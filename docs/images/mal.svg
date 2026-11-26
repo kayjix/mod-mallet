@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 430" width="340" height="430" role="img" aria-labelledby="t">
+  <title id="t">Mal the Rubber Mallet driving a gear one tooth at a time</title>
+  <!--
+    Mal, the mallet of the Mod Mallet logo (apps/desktop/src-tauri/icons/icon.svg),
+    hitting a gear once every 2.4 seconds. Plain CSS keyframes, no script, so it
+    also moves when GitHub shows the file as an image. With "reduce motion" on,
+    nothing moves and Mal rests as in the logo.
+  -->
+  <defs>
+    <clipPath id="head"><path d="M -122,-56 H 122 A 170 170 0 0 1 122,56 H -122 A 170 170 0 0 1 -122,-56 Z"/></clipPath>
+  </defs>
+  <style>
+    .swing { transform-origin: 70px 215px; transform: rotate(45deg); animation: swing 2.4s infinite; }
+    .gear  { transform-origin: 220px 348.75px; animation: turn 2.4s infinite; }
+    .jolt  { animation: jolt 2.4s infinite; }
+    .ring  { transform-origin: 220px 280.75px; opacity: 0; animation: ring 2.4s infinite; }
+    .spark { opacity: 0; animation: spark 2.4s infinite; }
+    .shadow { fill: #000; opacity: .16; }
+    @keyframes swing {
+      0%   { transform: rotate(45deg);  animation-timing-function: ease-in-out; }
+      38%  { transform: rotate(31deg);  animation-timing-function: cubic-bezier(.55,0,.9,.4); }
+      50%  { transform: rotate(90deg);  animation-timing-function: ease-out; }
+      54%  { transform: rotate(93deg);  animation-timing-function: ease-out; }
+      64%  { transform: rotate(72deg);  animation-timing-function: ease-in-out; }
+      100% { transform: rotate(45deg); }
+    }
+    @keyframes turn {
+      0%, 50% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.3,1.5,.5,1); }
+      72%, 100% { transform: rotate(36deg); }
+    }
+    @keyframes jolt {
+      0%, 49% { transform: translateY(0); }
+      53%     { transform: translateY(5px); }
+      62%, 100% { transform: translateY(0); }
+    }
+    @keyframes ring {
+      0%, 50% { opacity: 0; transform: scale(.3); }
+      52%     { opacity: .9; }
+      72%, 100% { opacity: 0; transform: scale(2.1); }
+    }
+    @keyframes spark {
+      0%, 50% { opacity: 0; transform: translate(0, 0); }
+      52%     { opacity: 1; }
+      70%, 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .swing, .gear, .jolt, .ring, .spark { animation: none; }
+      .swing { transform: rotate(45deg); }
+    }
+  </style>
+  <ellipse class="shadow" cx="220" cy="422.75" rx="74" ry="7"/>
+  <g class="jolt">
+    <g class="gear">
+      <path fill="#0B7285" fill-rule="evenodd" d="M212.0,301.4L215.5,280.9L224.5,280.9L228.0,301.4A48,48 0 0 1 241.4,305.8L241.4,305.8L256.2,291.2L263.5,296.5L254.3,315.1A48,48 0 0 1 262.6,326.5L262.6,326.5L283.1,323.5L285.9,332.1L267.5,341.7A48,48 0 0 1 267.5,355.8L267.5,355.8L285.9,365.4L283.1,374.0L262.6,371.0A48,48 0 0 1 254.3,382.4L254.3,382.4L263.5,401.0L256.2,406.3L241.4,391.7A48,48 0 0 1 228.0,396.1L228.0,396.1L224.5,416.6L215.5,416.6L212.0,396.1A48,48 0 0 1 198.6,391.7L198.6,391.7L183.8,406.3L176.5,401.0L185.7,382.4A48,48 0 0 1 177.4,371.0L177.4,371.0L156.9,374.0L154.1,365.4L172.5,355.8A48,48 0 0 1 172.5,341.7L172.5,341.7L154.1,332.1L156.9,323.5L177.4,326.5A48,48 0 0 1 185.7,315.1L185.7,315.1L176.5,296.5L183.8,291.2L198.6,305.8A48,48 0 0 1 212.0,301.4ZM209,348.75a11,11 0 1 0 22,0a11,11 0 1 0 -22,0ZM232.0,365.7a5,5 0 1 0 10,0a5,5 0 1 0 -10,0ZM198.0,365.7a5,5 0 1 0 10,0a5,5 0 1 0 -10,0ZM198.0,331.8a5,5 0 1 0 10,0a5,5 0 1 0 -10,0ZM232.0,331.8a5,5 0 1 0 10,0a5,5 0 1 0 -10,0Z"/>
+    </g>
+  </g>
+  <circle class="ring" cx="220" cy="280.75" r="24" fill="none" stroke="#FFA62B" stroke-width="5"/>
+  <g fill="#FFA62B">
+    <circle class="spark" style="--dx:-34px;--dy:-26px" cx="220" cy="280.75" r="4"/>
+    <circle class="spark" style="--dx:36px;--dy:-30px" cx="220" cy="280.75" r="4"/>
+    <circle class="spark" style="--dx:-52px;--dy:-4px" cx="220" cy="280.75" r="3"/>
+    <circle class="spark" style="--dx:54px;--dy:-8px" cx="220" cy="280.75" r="3"/>
+  </g>
+  <g class="swing">
+    <g transform="translate(70 65) scale(0.5)">
+      <path fill="#2EC4B6" d="M -17,80 L 17,80 L 24.99,321.17 A 25 25 0 1 1 -24.99,321.17 Z"/>
+      <path fill="#FF7A18" d="M -122,-56 H 122 A 170 170 0 0 1 122,56 H -122 A 170 170 0 0 1 -122,-56 Z"/>
+      <circle clip-path="url(#head)" cx="0" cy="-606" r="600" fill="#FFA62B"/>
+    </g>
+  </g>
+</svg>
