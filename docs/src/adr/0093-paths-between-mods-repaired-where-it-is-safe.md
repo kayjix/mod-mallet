@@ -128,12 +128,31 @@ version of every mesh read, Mod Mallet's own plugins of paths left out:
 
 ## Consequences
 
-- On the user's setup the take-back applies to the meshes whose winner only
-  carries an old copy: clockwork's, Open Cities', the College mod's and
-  moonandstar's copies over JK's mods and the unofficial patch, among them
-  Raven Rock and the outskirts of Solitude, Riften and Winterhold.
+- On the user's setup the scan lists 225 meshes (Mod Mallet's own copies
+  left out). The check offers a repair for 18: 16 taken back, mostly where
+  clockwork, Open Cities and moonandstar carry the game's old paths over JK's
+  Skyrim, JK's city mods and the unofficial patch, and 2 doors re-attached.
+  It refuses 101 because the winner changed the paths there too, 50 because
+  nothing is lost, 39 because several mods changed them without each other,
+  and 17 because links to the paths around would break. Of the 47 doors
+  the losers connected and nothing the game uses does, 5 are used again:
+  the entrances of the two Hammet's Dungeons (on Solstheim and near
+  Goblands), the cave door rkung-zel leaves behind, Vigilant's door in the
+  Windhelm Bloodworks and quest_pitfighter's door in Windhelm. Checking one
+  mesh takes under a second; written together, the 18 make one plugin in
+  about 7 seconds, and read back each mesh has exactly the loser's
+  vertices, triangles and links.
+- The check is the one the writer makes: a mesh is offered only where its
+  record, cell and worldspace can be copied. Solstheim's worldspace carries
+  the model of its clouds (`MODL`, `MODT`), a path and numbers without
+  references, which the copy now takes as they are.
 - A taken-back mesh undoes nothing of the winner's paths, because the winner
-  had changed none; the doors it took out stay out.
+  had changed none; the doors it took out stay out. Flags and cover of the
+  winner's triangles are not compared: a flag the winner set on the game's
+  own triangles and nothing else would be lost with them.
+- Most door findings stay with the Creation Kit: the winner changed the
+  paths there (Open Cities, Skyrim Sewers and JK's mods over each other), or
+  several mods changed the same place.
 - The plugin of paths names more masters: the losers whose versions it
   carries.
 - The info map stays the winner's for these meshes. A character planning a
@@ -142,9 +161,12 @@ version of every mesh read, Mod Mallet's own plugins of paths left out:
   game has to show.
 - A plugin loaded after the patch that changes the same mesh undoes the
   repair, as for every repair (ADR 0052).
-- The finding's over-reporting (72 cases with nothing lost) and the stale
-  copy of Mod Mallet's own plugin are visible on the page and left for the
-  analysis to learn later.
+- The finding's over-reporting (the meshes where nothing is lost) and the
+  stale copy of Mod Mallet's own plugin are visible on the page and left for
+  the analysis to learn later.
+- As for the repairs over hidden objects, a copied cell is the version the
+  game uses, which can be Mod Mallet's own plugin of moves of another
+  patch; that plugin then becomes a master of this patch's plugin of paths.
 
 ## Alternatives considered
 

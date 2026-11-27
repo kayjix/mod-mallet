@@ -22,7 +22,8 @@ Rubber Mallet.
 
 The sidebar and the pages are, from the top: *Overview* (the home of the
 game in use), *Step by step*, *Tasks*, *Map collisions*, *Asset
-collisions*, *Patch*, *Map*, *Assets* (the catalogue of things), *Mods*;
+collisions*, *Paths* (only where mods undo each other's paths, ADR 0093),
+*Patch*, *Map*, *Assets* (the catalogue of things), *Mods*;
 beside them *Toolbox* and *Settings*; and the start page behind the name
 *Mod Mallet*, which lists all games.
 
@@ -110,6 +111,7 @@ All games ──▶ Overview of a game ──▶ Step by step  (the guided revie
                       │             ├─▶ Tasks
                       │             ├─▶ Map collisions    (grouped by region, mod pair or passage)
                       │             ├─▶ Asset collisions  (Duels | Ranking)
+                      │             ├─▶ Paths             (meshes where one mod undoes another's, ADR 0093)
                       │             ├─▶ Patch             (several patches, ADR 0070)
                       │             ├─▶ Map
                       │             ├─▶ Assets            (the catalogue: by kind, material or as sets)
@@ -132,6 +134,7 @@ Toolbox, Settings: beside the game's pages, always reachable
 │ ☑ Tasks              12  │  ← open tasks (ADR 0045 counts.tasks)
 │ ⧉ Map collisions     37  │  ← open spots
 │ ▨ Asset collisions    4  │  ← duels about files without a side picked
+│ ⤳ Paths               3  │  ← meshes between mods not yet decided (ADR 0093)
 │ ✎ Patch               ●  │  ← dot: decided but not in the patch
 │   [editing: Patch 1]     │  ← the patch being edited, on the pages that decide
 │ ⌖ Map                    │
@@ -169,6 +172,7 @@ Toolbox, Settings: beside the game's pages, always reachable
 | **Map collisions** | Decide every collision spot | the worklist grouped by region, by pair of mods or by passage (ADR 0072), one spot at a time in 3D; a passage or a whole pair decided from the stage | build the patch |
 | **Patch** | Keep, build and install the patches: one patch is the one being edited, the others keep their decisions (ADR 0070) | the list of a patch's decisions (undo, or *change* in the page it was made on); create, load, switch off and install | make new decisions |
 | **Map** | Look at the places of any worldspace | flat or relief | decide; a spot links to the worklist |
+| **Paths** | Decide, mesh by mesh, the paths one mod undoes of another (ADR 0093) | the list with what the game does now; one mesh in 3D with what the repair takes away and brings back, *Repair* or *Leave* | repair what is not safe (it says why and sends to the Creation Kit) |
 | **Asset collisions** | Decide whose textures, meshes and faces the game shows where two mods bring their own | *Duels*: two mods side by side on the comparison stage; *Ranking*: which mods to prefer, which suggests every duel's side | decide placed objects (Map collisions does) |
 | **Assets** | Look at every thing of the game and the mods, and choose the version of one thing (ADR 0054) | the list, by kind, material or as sets; a thing's versions side by side | decide whole pairs of mods (Asset collisions does) |
 | **Mods** | Know the mods, one at a time | *List*: the mods and a mod's details; *Dependencies*: which plugin needs which, as arcs (ADR 0068) | decide collisions or duels in place |
@@ -203,10 +207,11 @@ them.
 | Passage (places where two mods build the same thing, ADR 0072) | Map collisions, when grouped by passage; Step by step, in its collisions step (ADR 0080) | the spots it holds |
 | Pair of mods whose objects collide | the pair's panel under the stage in Map collisions | a line in each mod's details with *open the pair*; the report per pair in Step by step |
 | Duel about placed objects | merged into its pair | – |
+| Paths one mod undoes of another (`navmeshes.door-cut-off`, `navmeshes.changes-undone`) | Paths | the finding in Tasks with *Look at the paths*; the decision in Patch |
 | Duel about files (textures, meshes, faces) | Asset collisions · Duels | a count on the overview and in Tasks' *choose* step, a line in each mod's details, each with *compare*, which opens Asset collisions at the duel |
 | The comparison stage | Asset collisions · Duels | the same stage shows a thing's versions on Assets |
 | Ranking of mods | Asset collisions · Ranking | the reason given under a duel's decision |
-| Patch choices | made in Map collisions, Asset collisions, Step by step and the 3D views, into the patch being edited; listed in Patch (ADR 0070, 0081) | the dot on Patch; *waiting* spots in the worklist |
+| Patch choices | made in Map collisions, Asset collisions, Paths, Step by step and the 3D views, into the patch being edited; listed in Patch (ADR 0070, 0081) | the dot on Patch; *waiting* spots in the worklist |
 | A preference between mods, learned from the decisions | Settings, *Preferences*; offered by Mal in the corner (ADR 0086) | – |
 | Version changes since the last scan (ADR 0079) | the overview | the toolbox counts the plugins that fit |
 | Places and worldspaces | Map | the place named on a spot |
