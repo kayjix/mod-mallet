@@ -655,6 +655,37 @@ function report(lang: Lang): RenderedReport {
       ],
       provider: { source: "vortex", id: "Mod Mallet Patch", name: "Mod Mallet Patch" },
     },
+    // Paths between mods (ADR 0093), made up: one taken back, one with a
+    // door re-attached, one refused.
+    pathConflicts: [
+      {
+        navmesh: "skyrim.esm:00a1b3",
+        place: "Tamriel 6,1",
+        location: { type: "exterior", world: "Tamriel", x: 6, y: 1 },
+        winner: "Old Town.esp",
+        losers: ["Patch Hub.esp"],
+        doorsCutOff: 1,
+        finding: "navmeshes.door-cut-off:Old Town.esp/Patch Hub.esp",
+      },
+      {
+        navmesh: "skyrim.esm:00a1b4",
+        place: "OldTownInn",
+        location: { type: "interior", cell: "OldTownInn" },
+        winner: "Old Town.esp",
+        losers: ["Patch Hub.esp"],
+        doorsCutOff: 1,
+        finding: "navmeshes.door-cut-off:Old Town.esp/Patch Hub.esp",
+      },
+      {
+        navmesh: "skyrim.esm:00a1b5",
+        place: "Tamriel 7,1",
+        location: { type: "exterior", world: "Tamriel", x: 7, y: 1 },
+        winner: "Old Town.esp",
+        losers: ["Patch Hub.esp"],
+        doorsCutOff: 0,
+        finding: "navmeshes.door-cut-off:Old Town.esp/Patch Hub.esp",
+      },
+    ],
     // Switched off in Vortex; the decisions about it wait (ADR 0061).
     switchedOffPlugins: [
       {
@@ -1845,6 +1876,59 @@ export const sampleApi: Api = {
       reached: true,
       through: true,
       known: true,
+    });
+  },
+  // Paths between mods (made up, ADR 0093): the first taken back, the
+  // second with its door re-attached, the third refused.
+  pathFix: (navmesh, location) => {
+    const [cx, cy] =
+      location.type === "exterior"
+        ? [(location.x + 0.5) * 4096, (location.y + 0.5) * 4096]
+        : [0, 0];
+    type Corner = [number, number, number];
+    const square = (x: number, y: number, z: number): [Corner, Corner, Corner][] => [
+      [
+        [x - 150, y - 150, z],
+        [x + 150, y - 150, z],
+        [x + 150, y + 150, z],
+      ],
+      [
+        [x - 150, y - 150, z],
+        [x + 150, y + 150, z],
+        [x - 150, y + 150, z],
+      ],
+    ];
+    const door = { plugin: "Patch Hub.esp", localId: 0x812 };
+    if (navmesh.endsWith("b3")) {
+      return later({
+        navmesh,
+        winner: "Old Town.esp",
+        fix: { type: "take-back" as const, loser: "Patch Hub.esp", doorsKeptOut: [] },
+        removed: square(cx, cy, 0),
+        added: [...square(cx + 300, cy, 0), ...square(cx + 300, cy + 300, 0)],
+        doors: [{ door, name: "Patch Hub Smithy", through: true }],
+        reach: [],
+      });
+    }
+    if (navmesh.endsWith("b4")) {
+      return later({
+        navmesh,
+        winner: "Old Town.esp",
+        fix: { type: "doors" as const, loser: "Patch Hub.esp", doors: [door] },
+        removed: [],
+        added: square(cx, cy, 0).slice(0, 1),
+        doors: [{ door, name: "Patch Hub Cellar", through: true }],
+        reach: [],
+      });
+    }
+    return later({
+      navmesh,
+      winner: "Old Town.esp",
+      fix: { type: "refused" as const, reason: { type: "winner-changed" as const } },
+      removed: [],
+      added: [],
+      doors: [],
+      reach: [],
     });
   },
   // The repair of the dock's paths (made up): two pieces on the planks

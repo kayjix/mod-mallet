@@ -30,6 +30,7 @@ import {
   type PatchChoices,
   partsOf,
 } from "./patch";
+import { PATHFIX, pathFixesOf, pathFixPlugin } from "./paths-between";
 import { repairsOf } from "./repair-paths";
 import { splitWaiting } from "./switched-off";
 
@@ -52,6 +53,15 @@ export function pluginsOf(decisions: PatchChoices): Map<string, string> {
   const found = new Map<string, string>();
   for (const [key, value] of Object.entries(decisions)) {
     if (key.startsWith(DUEL) || key.startsWith(NO_REPAIR)) {
+      continue;
+    }
+    // A repair between mods names the mesh by its first plugin; the plugin
+    // its paths come back from is what it is about (ADR 0093).
+    if (key.startsWith(PATHFIX)) {
+      const loser = pathFixPlugin(value);
+      if (loser !== null && !found.has(loser.toLowerCase())) {
+        found.set(loser.toLowerCase(), loser);
+      }
       continue;
     }
     for (const match of key.matchAll(PLUGIN_IN_KEY)) {
@@ -161,6 +171,8 @@ export function writtenPatch(
   }
   // The paths of merged doors re-attached to the kept ones (ADR 0088).
   repairs.places.push(...doorRelinksOf(active, spots));
+  // The paths between mods the user chose to repair (ADR 0093).
+  repairs.between = pathFixesOf(active);
   const plugins = [...pluginsOf(ticked).values()].sort((a, b) => a.localeCompare(b));
   const mods = [
     ...new Set(plugins.map(modOfPlugin).filter((mod): mod is string => mod !== null)),
@@ -180,7 +192,7 @@ export function writtenPatch(
     version: patch.version ?? null,
     parts: partsOf(pairs, active),
     moves: moves.length > 0 ? { moves } : null,
-    repairs: repairs.places.length > 0 ? repairs : null,
+    repairs: repairs.places.length > 0 || (repairs.between ?? []).length > 0 ? repairs : null,
     manifest,
   };
 }

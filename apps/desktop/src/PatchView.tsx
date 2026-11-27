@@ -448,8 +448,8 @@ function PatchDetail({
     state === "in-game" ? hidden.filter((object) => !installed.has(matchKey(object))).length : 0;
   const moved = toWrite.moves?.moves.length ?? 0;
   const paths =
-    toWrite.repairs?.places.filter((place) => place.every !== true && place.navmeshes.length > 0)
-      .length ?? 0;
+    (toWrite.repairs?.places.filter((place) => place.every !== true && place.navmeshes.length > 0)
+      .length ?? 0) + (toWrite.repairs?.between?.length ?? 0);
   // The paths of merged doors re-attached to the kept ones (ADR 0088).
   const doorPaths =
     toWrite.repairs?.places.reduce((sum, place) => sum + (place.doors?.length ?? 0), 0) ?? 0;
@@ -481,6 +481,9 @@ function PatchDetail({
         break;
       case "duel":
         session.openCompare(target.id, from);
+        break;
+      case "paths":
+        session.showPaths?.(target.navmesh, from);
         break;
     }
   };

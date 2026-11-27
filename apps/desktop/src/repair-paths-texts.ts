@@ -41,6 +41,8 @@ export interface RepairTexts {
     "unknown-field": (field: string) => string;
     "not-found": string;
     "unsupported-game": string;
+    /** A repair between mods (ADR 0093) that the check no longer finds safe. */
+    between: string;
   };
   limits: string;
 }
@@ -94,6 +96,8 @@ const en: RepairTexts = {
       `its cell has a field Mod Mallet does not know how to copy (${field})`,
     "not-found": "its cell was not found in the plugins",
     "unsupported-game": "Mod Mallet writes plugins only for Skyrim Special Edition and Enderal",
+    between:
+      "the mods changed since you chose it, and Mod Mallet no longer finds the repair safe; look at it again on the Paths page",
   },
   limits:
     "The repair lays new paths on the ground where the hidden objects stood. It writes no cover for fights and leaves the game's map of long ways as it is; a plugin loaded later that changes the same paths undoes it.",
@@ -145,6 +149,8 @@ const de: RepairTexts = {
       `seine Zelle hat ein Feld, das Mod Mallet nicht zu kopieren weiß (${field})`,
     "not-found": "seine Zelle wurde in den Plugins nicht gefunden",
     "unsupported-game": "Mod Mallet schreibt Plugins nur für Skyrim Special Edition und Enderal",
+    between:
+      "die Mods haben sich geändert, seit du es gewählt hast, und Mod Mallet hält die Reparatur nicht mehr für sicher; sieh sie dir auf der Seite Wege noch einmal an",
   },
   limits:
     "Die Reparatur legt neue Wege auf den Boden, wo die versteckten Objekte standen. Deckung für Kämpfe schreibt sie nicht, und die Karte des Spiels für weite Wege bleibt, wie sie ist; ein später geladenes Plugin, das dieselben Wege ändert, macht sie rückgängig.",

@@ -12,6 +12,7 @@ import { CM_PER_UNIT, isMoveKey, movesOf } from "./moves";
 import { keptBy, matchKey, type Pair, type PatchChoices } from "./patch";
 import { DUEL, NO_REPAIR, pluginsOf } from "./patch-book";
 import type { PatchTexts } from "./patch-texts";
+import { PATHFIX, readPathDecision } from "./paths-between";
 import { REPAIR } from "./repair-paths";
 import { pluginsInKey } from "./switched-off";
 
@@ -24,7 +25,9 @@ export type Target =
   | { kind: "spot"; spot: MapSpot }
   | { kind: "pair"; mods: [string, string] }
   | { kind: "map"; spot: MapSpot }
-  | { kind: "duel"; id: string };
+  | { kind: "duel"; id: string }
+  /** A navigation mesh between mods on the page of paths (ADR 0093). */
+  | { kind: "paths"; navmesh: string };
 
 /** One decision of a patch, in words. */
 export interface Entry {
@@ -256,6 +259,25 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
         text: p.pathsRepaired(at?.place ?? key.slice(REPAIR.length)),
         where: spot === undefined ? null : placeName(spot.location),
         target: spot === undefined ? null : { kind: "spot", spot },
+      });
+      continue;
+    }
+    if (key.startsWith(PATHFIX)) {
+      const navmesh = key.slice(PATHFIX.length);
+      const conflict = (report.pathConflicts ?? []).find(
+        (known) => known.navmesh.toLowerCase() === navmesh,
+      );
+      const decision = readPathDecision(value);
+      const place = conflict?.place ?? navmesh;
+      entries.push({
+        ...base,
+        group: "paths",
+        text:
+          decision?.type === "repair"
+            ? p.pathFixRepaired(modOf(decision.choice.loser), place)
+            : p.pathFixLeft(place),
+        where: conflict?.place ?? null,
+        target: { kind: "paths", navmesh },
       });
       continue;
     }

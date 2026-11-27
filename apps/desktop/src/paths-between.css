@@ -1,0 +1,131 @@
+/* The page of paths between mods (ADR 0093). */
+
+.paths-columns {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (width < 820px) {
+  .paths-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.paths-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paths-row {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.paths-row:hover {
+  border-color: var(--brand);
+}
+
+.paths-row[aria-current="true"] {
+  border-color: var(--brand);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.paths-row-place {
+  font-weight: 600;
+}
+
+.paths-row-who {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.paths-row-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.paths-panel {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.paths-place {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.paths-panel > p {
+  margin: 0;
+}
+
+.paths-doors-now {
+  color: var(--warning);
+}
+
+.paths-consequences {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
+.paths-decide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.paths-decide .aside {
+  margin: 0;
+}
+
+.paths-stage {
+  min-width: 0;
+}
+
+.paths-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+/* Okabe–Ito vermilion and bluish green, as the view draws them (ADR 0071). */
+.paths-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.35em;
+  border-radius: 2px;
+  vertical-align: -0.1em;
+}
+
+.paths-legend [data-colour="removed"]::before {
+  background: rgb(214 94 0 / 70%);
+}
+
+.paths-legend [data-colour="added"]::before {
+  background: rgb(0 158 115 / 70%);
+}

@@ -57,6 +57,7 @@ import {
   spotKey,
   withoutMisspelt,
 } from "./patch.ts";
+import { type PathDecision, pathDecisionOf, withPathDecision } from "./paths-between.ts";
 import { splitWaiting, type Waiting, withWaiting } from "./switched-off.ts";
 
 /** What is decided for some spots: nothing yet, both kept, one plugin hidden, or not all alike. */
@@ -169,6 +170,10 @@ export interface Decisions {
    * left (ADR 0067).
    */
   hide(objects: ObjectRef[]): PatchChoices;
+  /** What is decided for a navigation mesh between mods (ADR 0093); undefined if nothing. */
+  pathDecision(navmesh: string): PathDecision | undefined;
+  /** The choices with `decision` for a navigation mesh between mods, or none with null. */
+  decidePath(navmesh: string, decision: PathDecision | null): PatchChoices;
 }
 
 /** A passage's identity, the same as the review's: its two plugins and its first part. */
@@ -458,6 +463,8 @@ export function decisionsOf(input: DecisionInput): Decisions {
   const snapshot: Decisions = {
     whatIf: (next) => (next === choices ? snapshot : decisionsOf({ ...input, choices: next })),
     keepSide: (plan) => keepSide(choices, spots, plan),
+    pathDecision: (navmesh) => pathDecisionOf(choices, navmesh),
+    decidePath: (navmesh, decision) => withPathDecision(choices, navmesh, decision),
     choices,
     spots,
     duels,

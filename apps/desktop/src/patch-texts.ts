@@ -69,6 +69,10 @@ export interface PatchTexts {
   moved: (mod: string, name: string, centimetres: number, degrees: number) => string;
   doorMerged: (mod: string, name: string) => string;
   pathsRepaired: (place: string) => string;
+  /** Paths between mods brought back from a mod in a place (ADR 0093). */
+  pathFixRepaired: (mod: string, place: string) => string;
+  /** Paths between mods left as the game has them in a place. */
+  pathFixLeft: (place: string) => string;
   fileChoice: (winner: string, loser: string) => string;
   unknownDuel: string;
   notScanned: string;
@@ -240,6 +244,8 @@ const en: PatchTexts = {
     `${mod}’s ${name} moved by ${centimetres} cm${degrees === 0 ? "" : ` and turned by ${degrees}°`}`,
   doorMerged: (mod, name) => `${mod}’s ${name} merged with the doors stacked on it`,
   pathsRepaired: (place) => `Paths repaired in ${place}`,
+  pathFixRepaired: (mod, place) => `${mod}’s paths brought back in ${place}`,
+  pathFixLeft: (place) => `Paths between mods left as they are in ${place}`,
   fileChoice: (winner, loser) => `${winner}’s files used where ${loser} brings the same ones`,
   unknownDuel: "A file choice the last scan did not find",
   notScanned: "not in the last scan",
@@ -426,6 +432,8 @@ const de: PatchTexts = {
     `${name} von ${mod} um ${centimetres} cm verschoben${degrees === 0 ? "" : ` und um ${degrees}° gedreht`}`,
   doorMerged: (mod, name) => `${name} von ${mod} mit den Türen darüber zusammengelegt`,
   pathsRepaired: (place) => `Wege repariert in ${place}`,
+  pathFixRepaired: (mod, place) => `Wege von ${mod} zurückgeholt in ${place}`,
+  pathFixLeft: (place) => `Wege zwischen Mods so gelassen in ${place}`,
   fileChoice: (winner, loser) => `Dateien von ${winner} genommen, wo ${loser} dieselben mitbringt`,
   unknownDuel: "Eine Dateientscheidung, die der letzte Scan nicht gefunden hat",
   notScanned: "nicht im letzten Scan",

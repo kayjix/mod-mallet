@@ -100,6 +100,14 @@ export interface Session {
    * window has no toolbox to go to.
    */
   showToolbox?: () => void;
+  /**
+   * Switches to the page of paths between mods (ADR 0093), at one mesh or
+   * at the first mesh of a finding if given. Absent where the window has
+   * no such page.
+   */
+  showPaths?: (at: string | null, from?: PatchAt) => void;
+  /** The mesh or finding the page of paths is to open at, until the user goes elsewhere. */
+  pathsAt?: string | null;
   /** Switches to the mods page. Absent where the window has none to go to. */
   showMods?: () => void;
   /**

@@ -28,6 +28,12 @@ import type { MeshThumbnailRequest } from "./generated/mesh-thumbnail-request";
 import type { MeshView } from "./generated/mesh-view";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { PatchBook } from "./generated/patch-book";
+import type { PathFixCheck } from "./generated/path-fix-check";
+import type { PathConflict } from "./generated/rendered-report";
+
+/** Where a navigation mesh between mods lies (ADR 0093). */
+type PathLocation = PathConflict["location"];
+
 import type { PatchPreferences } from "./generated/preferences";
 import type { RenderedLink } from "./generated/rendered-link";
 import type { RenderedOutcome } from "./generated/rendered-outcome";
@@ -214,6 +220,11 @@ export interface Api {
     keep: ObjectRef,
     changes: RecordChange[],
   ): Promise<DoorReach | null>;
+  /**
+   * What repairing one navigation mesh between mods would do, or why it is
+   * not repaired (ADR 0093). `null` if the setup cannot be read.
+   */
+  pathFix(navmesh: string, location: PathLocation): Promise<PathFixCheck | null>;
   /** What repairing the paths over objects about to be hidden does (ADR 0058). */
   walkwayRepair(
     worldOrCell: string,
@@ -374,6 +385,7 @@ const tauriApi: Api = {
     invoke<WalkwayReach | null>("walkway_reach", { worldOrCell, x, y, objects }),
   doorReach: (worldOrCell, x, y, hidden, keep, changes) =>
     invoke<DoorReach | null>("door_reach", { worldOrCell, x, y, hidden, keep, changes }),
+  pathFix: (navmesh, location) => invoke<PathFixCheck | null>("path_fix", { navmesh, location }),
   walkwayRepair: (worldOrCell, x, y, objects) =>
     invoke<WalkwayRepair | null>("walkway_repair", { worldOrCell, x, y, objects }),
   walkwayRepairReach: (worldOrCell, x, y, objects) =>

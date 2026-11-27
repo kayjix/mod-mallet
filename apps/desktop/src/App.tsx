@@ -49,9 +49,12 @@ import { NavSteps } from "./nav-bar";
 import { Overview, openFileDuels } from "./Overview";
 import { reportFile } from "./PairReport";
 import { PatchView } from "./PatchView";
+import { PathsView } from "./PathsView";
 import { Places } from "./Places";
 import { type PatchChoices, withoutDecidedPins } from "./patch";
 import { bookFromChoices, countedChoices, withChange } from "./patch-book";
+import { openPathConflicts } from "./paths-between";
+import { pathsBetweenTexts } from "./paths-between-texts";
 import { pinTexts } from "./pins";
 import { PreferencesHost } from "./preferences-ui";
 import { Review } from "./Review";
@@ -84,6 +87,7 @@ type ViewName =
   | "patch"
   | "map"
   | "assets"
+  | "paths"
   | "catalogue"
   | "mods"
   | "toolbox"
@@ -114,6 +118,8 @@ interface Place {
   pinnedAsked?: boolean;
   /** The patch, and the entry of it, the patch page opens at. */
   patchAt?: PatchAt | null;
+  /** The mesh or finding the page of paths opens at (ADR 0093). */
+  pathsAt?: string | null;
   /** The entry of a patch this place was opened from, for the way back. */
   from?: PatchAt | null;
 }
@@ -299,6 +305,7 @@ export default function App({ api, startLang }: AppProps) {
   const workSpot = place.workSpot ?? null;
   const workPassage = place.workPassage ?? null;
   const compareAt = place.compareAt ?? null;
+  const pathsAt = place.pathsAt ?? null;
   const pairAt = place.pairAt ?? null;
   const mapMod = place.mapMod ?? null;
   const modsAt = place.modsAt ?? null;
@@ -532,6 +539,12 @@ export default function App({ api, startLang }: AppProps) {
     [navigate],
   );
 
+  const showPaths = useCallback(
+    (at: string | null, from?: PatchAt) =>
+      navigate({ view: "paths", pathsAt: at, from: from ?? null }),
+    [navigate],
+  );
+
   const showOnMap = useCallback(
     (spot: MapSpot, from?: PatchAt) => navigate({ view: "map", focus: spot, from: from ?? null }),
     [navigate],
@@ -625,6 +638,8 @@ export default function App({ api, startLang }: AppProps) {
       mapMod,
       showDependency,
       showToolbox,
+      showPaths,
+      pathsAt,
       toolbox,
       showPinned,
       pinnedAsked,
@@ -663,6 +678,8 @@ export default function App({ api, startLang }: AppProps) {
       mapMod,
       showDependency,
       showToolbox,
+      showPaths,
+      pathsAt,
       toolbox,
       showPinned,
       pinnedAsked,
@@ -860,6 +877,8 @@ export default function App({ api, startLang }: AppProps) {
             <Collisions report={report} start={workSpot} startPassage={workPassage} />
           ) : current === "assets" ? (
             <CompareView report={report} start={compareAt} />
+          ) : current === "paths" ? (
+            <PathsView report={report} start={pathsAt} />
           ) : current === "catalogue" && (report.game.lacks ?? []).includes("catalogue") ? (
             <GameLacks lack="catalogue" />
           ) : current === "catalogue" ? (
@@ -943,7 +962,7 @@ function Sidebar({
   steps,
 }: SidebarProps) {
   const reviewTexts = useReviewTexts();
-  const { decisions, lang } = useSession();
+  const { decisions, decided, ignored, lang } = useSession();
   const c = catalogueTexts[lang];
   const assets = report === null ? null : openFileDuels(report, decisions);
   // Two kinds of collisions side by side (ADR 0054): placed objects on the
@@ -959,6 +978,16 @@ function Sidebar({
       badge: health?.spots.open,
     },
     { name: "assets", label: c.navAssetCollisions, icon: <IconAssets />, badge: assets },
+    ...(report !== null && (report.pathConflicts ?? []).length > 0
+      ? [
+          {
+            name: "paths" as const,
+            label: pathsBetweenTexts[lang].nav,
+            icon: <IconPaths />,
+            badge: openPathConflicts(report, decided.choices, ignored).length,
+          },
+        ]
+      : []),
     {
       name: "patch",
       label: t.viewPatch,
@@ -1246,6 +1275,17 @@ function IconAssets() {
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <circle cx="9" cy="10" r="2" />
       <path d="M21 16l-5-5-9 9" />
+    </Icon>
+  );
+}
+
+function IconPaths() {
+  return (
+    <Icon>
+      <circle cx="6" cy="18" r="2" />
+      <circle cx="18" cy="6" r="2" />
+      <path d="M8 18h4a3 3 0 0 0 3-3v-1a3 3 0 0 1 3-3" />
+      <path d="M6 16V9a3 3 0 0 1 3-3h7" />
     </Icon>
   );
 }

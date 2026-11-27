@@ -40,6 +40,7 @@ import { type Tile, TileTabs } from "./ui/tiles";
 import { COLLIDES_WIDELY, toneOf, WideAdvice } from "./wide-advice";
 import "./overview.css";
 import "./tasks.css";
+import { pathsBetweenTexts } from "./paths-between-texts";
 
 /** A group with more findings than this starts folded. */
 const OPEN_GROUP_LIMIT = 3;
@@ -481,8 +482,18 @@ interface Way {
  * place on the map.
  */
 function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
-  const { t, api, spots, decideSpot, openPair, showToolbox, showOnMap, showModOnMap } =
-    useSession();
+  const {
+    t,
+    api,
+    lang,
+    spots,
+    decideSpot,
+    openPair,
+    showToolbox,
+    showOnMap,
+    showModOnMap,
+    showPaths,
+  } = useSession();
   const o = useOverviewTexts();
   const r = useTaskRowTexts();
   const { finding } = rendered;
@@ -542,6 +553,19 @@ function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
       label: r.modOnMap(mod),
       run: () => showModOnMap(mod),
       primary: single === null,
+    });
+  }
+  // Paths between mods are looked at, and repaired where safe, on their
+  // own page (ADR 0093).
+  if (
+    (finding.kind === "navmeshes.door-cut-off" || finding.kind === "navmeshes.changes-undone") &&
+    showPaths !== undefined
+  ) {
+    ways.push({
+      key: "paths",
+      label: pathsBetweenTexts[lang].openFromTask,
+      run: () => showPaths(finding.id),
+      primary: true,
     });
   }
   if (finding.kind.startsWith("navmeshes.") && showToolbox !== undefined) {
