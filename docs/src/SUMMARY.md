@@ -105,6 +105,7 @@
   - [0090 The vision draws its lines where Mod Mallet's own work ends](adr/0090-the-vision-catches-up.md)
   - [0091 A report to share, without who and where the user is](adr/0091-a-report-to-share.md)
   - [0092 Closing gaps in the games matrix](adr/0092-closing-gaps-in-the-games-matrix.md)
+  - [0093 Paths between mods are repaired where it is safe](adr/0093-paths-between-mods-repaired-where-it-is-safe.md)
   - [Template](adr/template.md)
 
 # Reference

@@ -134,3 +134,4 @@ used; no record with these numbers was ever committed.
 | [0090](0090-the-vision-catches-up.md) | The vision draws its lines where Mod Mallet's own work ends | accepted |
 | [0091](0091-a-report-to-share.md) | A report to share, without who and where the user is | accepted |
 | [0092](0092-closing-gaps-in-the-games-matrix.md) | Closing gaps in the games matrix: Fallout 4's catalogue, the older navigation meshes, LOOT and OBSE64 for Oblivion Remastered | accepted |
+| [0093](0093-paths-between-mods-repaired-where-it-is-safe.md) | Paths between mods are repaired where it is safe, on the user's word | accepted |

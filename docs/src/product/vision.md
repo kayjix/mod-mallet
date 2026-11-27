@@ -76,11 +76,14 @@ not where it would merely be inconvenient.
   characters, effects, weather or the game's lighting. How a place really
   looks is seen in the game, reached by a console command or, later, an
   in-game bridge.
-- **Not a navmesh generator.** Paths are repaired only where Mod Mallet's
-  own decisions broke them: cut around a hidden object, joined across the
-  hole it leaves, re-attached to a kept door. It does not lay paths for new
-  land or a new building, and it does not finalize navigation meshes the way
-  the Creation Kit does.
+- **Not a navmesh generator.** Paths are repaired where Mod Mallet's own
+  decisions broke them (cut around a hidden object, joined across the hole
+  it leaves, re-attached to a kept door) and, one mesh at a time on the
+  user's word, where two mods' paths no longer meet and a check shows the
+  repair is safe: an earlier mod's paths taken back, or its door
+  re-attached. It does not merge changed versions, lay paths for new land
+  or a new building, or finalize navigation meshes the way the Creation Kit
+  does.
 - **Not a universal modding platform.** The design targets the Bethesda
   family of games. Other games are not excluded, but nothing is built for
   them on speculation.
