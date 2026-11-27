@@ -664,7 +664,7 @@ pub fn map_image(options: &ScanOptions, world: &str) -> Option<mallet_core::MapI
     let started = Instant::now();
     let library = lod::library(options, world)?;
     let image = mallet_game_bethesda::lod::world_image_in(&library, MAP_PIXELS_PER_CELL)?;
-    let png = png::encode_rgb(image.width(), image.height(), &image.rgb)
+    let png = png::encode_rgba(image.width(), image.height(), &image.rgb, &image.alpha)
         .map_err(|error| tracing::warn!(%error, "map picture not encoded"))
         .ok()?;
     tracing::info!(

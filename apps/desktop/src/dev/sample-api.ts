@@ -978,6 +978,24 @@ function sampleMap(): RenderedReport["map"] {
       placed([7, 2, 0.5, 0.5], duplicate(7, 2, "Bridge / Lantern post", 0xb12)),
       placed([8, 2, 0.5, 0.5], duplicate(8, 2, "UpperShelf02 / Divider", 0xb20)),
       placed([5, 3, 0.5, 0.5], doors(5, 3)),
+      // On Solstheim, and inside houses and caves.
+      placed([2, 2, 0.5, 0.5], {
+        ...spot(2, 2, "Bone / Skull"),
+        location: { type: "exterior", world: "DLC2SolstheimWorld", x: 2, y: 2 },
+      }),
+      ...[
+        "SightlessPit03",
+        "WindhelmPalaceoftheKings",
+        "RiftenRatway01",
+        "OldTownInn",
+        "DarkBrotherhoodSanctuary",
+        "SolitudeBluePalace",
+        "MarkarthWarrens",
+        "WinterholdCollegeArchMageQuarters",
+      ].map((cell, index) => ({
+        ...spot(10 + index, 10, "Chair / Table"),
+        location: { type: "interior" as const, cell },
+      })),
     ],
     // The docks of Old Town and Water Mod, built twice (ADR 0072): the two
     // docks with their pillars, but not Water Mod's long pier beyond.

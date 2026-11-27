@@ -224,7 +224,7 @@ button.review-tile:hover {
   gap: 6px;
 }
 
-/* The map of the places. */
+/* The world map: the Map page's map of one world, and a short list of interiors. */
 .review-map-world {
   display: grid;
   gap: 6px;
@@ -235,20 +235,24 @@ button.review-tile:hover {
   font-size: 0.95rem;
 }
 
-.review-map-frame {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: #11161b;
+.review-map-world .tabs {
+  margin-bottom: 0;
 }
 
-.review-map-frame canvas {
-  display: block;
+.review-map-stage {
+  width: 100%;
+  margin-inline: auto;
 }
 
-.review-map-key,
-.review-map-place {
+.review-map-seen {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* A kind's dot in the legend. */
+.review-map-key {
   --kind: var(--spot-touch);
   display: inline-block;
   width: 12px;
@@ -259,63 +263,77 @@ button.review-tile:hover {
   vertical-align: -1px;
 }
 
-.review-map-key[data-kind="duplicate"],
-.review-map-place[data-kind="duplicate"] {
+.review-map-key[data-kind="duplicate"] {
   --kind: var(--spot-duplicate);
 }
 
-.review-map-key[data-kind="door"],
-.review-map-place[data-kind="door"] {
+.review-map-key[data-kind="door"] {
   --kind: var(--spot-door);
 }
 
-.review-map-key[data-kind="overlap"],
-.review-map-place[data-kind="overlap"] {
+.review-map-key[data-kind="overlap"] {
   --kind: var(--spot-overlap);
 }
 
-.review-map-key[data-kind="deep"],
-.review-map-place[data-kind="deep"] {
+.review-map-key[data-kind="deep"] {
   --kind: var(--spot-deep);
 }
 
-.review-map-key[data-decided],
-.review-map-place[data-decided] {
+.review-map-key[data-decided] {
   --kind: var(--ok);
   width: 9px;
   height: 9px;
   opacity: 0.8;
 }
 
-.review-map-place {
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  box-shadow: 0 0 0 2px rgb(255 255 255 / 35%);
-  transform: translate(-50%, -50%);
-  cursor: pointer;
-}
-
-.review-map-place:hover,
-.review-map-place:focus-visible {
-  z-index: 1;
-  box-shadow: 0 0 0 3px var(--brand);
-}
-
-.review-map-inside {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+/* The interiors: a place, its two mods, what kind, whether decided. */
+.review-inside {
+  display: grid;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.review-map-inside button {
-  display: inline-flex;
+.review-inside-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr) auto auto;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+}
+
+.review-inside-row[data-decided] {
+  opacity: 0.7;
+}
+
+.review-inside-place {
+  font-weight: 600;
+}
+
+.review-inside-mods {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.review-inside-more {
+  justify-self: start;
+}
+
+@media (max-width: 700px) {
+  .review-inside-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .review-inside-mods {
+    grid-column: 1 / -1;
+    order: 3;
+  }
 }
 
 @media (max-width: 900px) {

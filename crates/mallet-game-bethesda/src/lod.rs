@@ -17,6 +17,10 @@ use crate::lod_library::LodLibrary;
 /// How many cells one tile covers in each direction.
 const TILE_CELLS: i32 = 32;
 
+/// The flat colour the game's terrain textures are filled with where a
+/// world has no land (Blackreach's, for one). It is not part of the picture.
+pub const FILLER: [u8; 3] = [0, 255, 0];
+
 /// A picture of a worldspace: rows from north to south.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorldImage {
@@ -32,6 +36,9 @@ pub struct WorldImage {
     pub pixels_per_cell: u32,
     /// Red, green and blue of each pixel.
     pub rgb: Vec<u8>,
+    /// How opaque each pixel is: 0 where there is no tile, and where the
+    /// game fills a tile with [`FILLER`] because there is no land.
+    pub alpha: Vec<u8>,
 }
 
 impl WorldImage {
@@ -180,6 +187,7 @@ fn assemble<T>(
     let width = (columns * pixels_per_cell) as usize;
     let height = (rows * pixels_per_cell) as usize;
     let mut rgb = vec![0u8; width.checked_mul(height)?.checked_mul(3)?];
+    let mut alpha = vec![0u8; width.checked_mul(height)?];
     let tile_pixels = (TILE_CELLS as usize) * pixels_per_cell as usize;
 
     let mut any = false;
@@ -197,8 +205,14 @@ fn assemble<T>(
                 .get(row * tile_pixels * 3..(row + 1) * tile_pixels * 3);
             let start = ((top + row) * width + left) * 3;
             let target = rgb.get_mut(start..start + tile_pixels * 3);
-            if let (Some(source), Some(target)) = (source, target) {
+            let opacity = alpha
+                .get_mut((top + row) * width + left..)
+                .and_then(|rest| rest.get_mut(..tile_pixels));
+            if let (Some(source), Some(target), Some(opacity)) = (source, target, opacity) {
                 target.copy_from_slice(source);
+                for (pixel, opacity) in source.as_chunks::<3>().0.iter().zip(opacity) {
+                    *opacity = if *pixel == FILLER { 0 } else { u8::MAX };
+                }
             }
         }
     }
@@ -209,6 +223,7 @@ fn assemble<T>(
         rows,
         pixels_per_cell,
         rgb,
+        alpha,
     })
 }
 
@@ -256,6 +271,27 @@ mod tests {
         assert_eq!(&image.rgb[..3], &[0, 0, 255]);
         let last = image.rgb.len() - 3;
         assert_eq!(&image.rgb[last..], &[255, 0, 0]);
+    }
+
+    #[test]
+    fn the_fillers_colour_and_missing_tiles_are_see_through() {
+        let data = tempfile::tempdir().unwrap();
+        let folder = data.path().join("textures/terrain/Tamriel");
+        std::fs::create_dir_all(&folder).unwrap();
+        // Land in the north-west, the game's filler in the south-west and
+        // no tile at all in the north-east.
+        std::fs::write(folder.join("tamriel.32.0.32.dds"), tile(0xf800)).unwrap();
+        std::fs::write(folder.join("tamriel.32.0.0.dds"), tile(0x07e0)).unwrap();
+        std::fs::write(folder.join("tamriel.32.32.0.dds"), tile(0x07e0)).unwrap();
+
+        let image = world_image(data.path(), "Tamriel", 1).unwrap();
+        assert_eq!((image.columns, image.rows), (64, 64));
+        assert_eq!(image.alpha.len(), 64 * 64);
+        // North-west is land, south-west is the filler, north-east has no tile.
+        assert_eq!(image.alpha[0], 255);
+        assert_eq!(image.alpha[63 * 64], 0);
+        assert_eq!(image.alpha[63 * 64 + 63], 0);
+        assert_eq!(image.alpha[63], 0);
     }
 
     #[test]

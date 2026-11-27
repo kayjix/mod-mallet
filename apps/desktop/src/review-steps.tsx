@@ -3,26 +3,33 @@
 // pictures, and a map of where the collisions are. Each shows what is at
 // stake and leads to the page that has it all.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import { useCollisionStepTexts } from "./collision-step-texts";
 import { isPictured } from "./compare-files";
 import { duelNames, rankedSide } from "./Duels";
 import type { FilePreview } from "./generated/file-preview";
 import type {
-  MapTerrain,
-  MapWorld,
+  MapSpot,
   RenderedDuel,
   RenderedFinding,
   RenderedReport,
 } from "./generated/rendered-report";
-import { useWorldPicture } from "./MapView";
-import { CELL, readLand, type WorkKind } from "./map-places";
+import { Grid, type SpotLook, useWorldPicture } from "./MapView";
+import {
+  contentBounds,
+  isShown,
+  kindVariable,
+  type Picked,
+  startingFilter,
+  type WorkKind,
+} from "./map-places";
+import { compareInside, KINDS_WORST_FIRST, pluginName, readableCell } from "./map-step";
 import { type Cluster, openIn } from "./review-clusters";
 import { useReviewStepTexts } from "./review-step-texts";
 import { useReviewTexts } from "./review-texts";
 import { FindingRow } from "./Tasks";
-import { Chip, Note } from "./ui/kit";
+import { Chip, Note, Tabs } from "./ui/kit";
 import "./review-steps.css";
 
 /** How many rows of a group the installation step shows before it leads to the tasks. */
@@ -340,26 +347,35 @@ function DuelCard({ rendered }: { rendered: RenderedDuel }) {
   );
 }
 
-/** One place on the map of the open places. */
-interface MapPlace {
+/** One place of the review that has a spot on the map. */
+interface StepPlace {
   key: string;
-  /** Where it is, in cells (east, north). */
-  at: [number, number];
+  spot: MapSpot;
   kind: WorkKind;
   decided: boolean;
-  title: string;
+  /** The two mods, plugin names without their ending. */
+  mods: [string, string];
+  /** The world's name where it lies in one the map has, else null. */
+  world: string | null;
+  /** What to call it: the interior's name to read, else the world's. */
+  name: string;
 }
 
-/** The kinds of collisions, the worst first, for the legend. */
-const KINDS: WorkKind[] = ["duplicate", "door", "overlap", "deep", "touch"];
+/** How many interiors the list shows before "show all". */
+const INSIDE_ROWS = 6;
 
-/** A plugin's name without its extension. */
-const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
+/** The room the map leaves around the land, in pixels. */
+const MAP_PADDING = 24;
+
+/** How high the map may be, in pixels. */
+const MAP_HEIGHTS = { least: 320, most: 560 };
 
 /**
- * The map of the places (ADR 0083): for each world with collisions its
- * land and a point for each place, coloured by its worst kind, open ones
- * large; places inside as a list. A point leads to its place.
+ * The world map (ADR 0083): the Map page's own map of a world, with a
+ * point for each place of the review, coloured by its kind, open ones
+ * large and decided ones small. The main world comes first, the others
+ * are a click away; the places inside are a short list. A point leads to
+ * its place.
  */
 export function MapStep({
   report,
@@ -375,50 +391,108 @@ export function MapStep({
   const s = useReviewStepTexts();
   const c = useCollisionStepTexts();
   const worlds = report.map.worlds;
-  const { byWorld, inside } = useMemo(() => {
-    const byWorld = new Map<string, MapPlace[]>();
-    const inside: (MapPlace & { cell: string })[] = [];
+  const places = useMemo(() => {
+    const found: StepPlace[] = [];
     for (const cluster of clusters) {
       const spot = cluster.spots[0]?.item.spot;
       if (spot === undefined) {
         continue;
       }
-      const pair = `${short(cluster.plugins[0])} ⟷ ${short(cluster.plugins[1])}`;
-      const decided = openIn(cluster) === 0;
-      const place: MapPlace = {
-        key: cluster.key,
-        at: [cluster.centre[0] / CELL, cluster.centre[1] / CELL],
-        kind: cluster.kind,
-        decided,
-        title: s.placeTitle(pair, c.spotKind[cluster.kind], decided),
-      };
       const { location } = spot;
-      if (location.type === "interior") {
-        inside.push({ ...place, cell: location.cell });
-        continue;
-      }
-      const world =
-        worlds.find((candidate) => (candidate.children ?? []).includes(location.world))?.name ??
-        location.world;
-      byWorld.set(world, [...(byWorld.get(world) ?? []), place]);
+      const named =
+        location.type === "interior"
+          ? null
+          : (worlds.find((candidate) => (candidate.children ?? []).includes(location.world))
+              ?.name ?? location.world);
+      found.push({
+        key: cluster.key,
+        spot,
+        kind: cluster.kind,
+        decided: openIn(cluster) === 0,
+        mods: [pluginName(cluster.plugins[0]), pluginName(cluster.plugins[1])],
+        world: worlds.some((candidate) => candidate.name === named) ? named : null,
+        name: readableCell(location.type === "interior" ? location.cell : location.world),
+      });
     }
-    return { byWorld, inside };
-  }, [clusters, worlds, s, c]);
-  const open = clusters.filter((cluster) => openIn(cluster) > 0).length;
-  const shown = [...byWorld.entries()].sort(
-    (a, b) =>
-      b[1].filter((place) => !place.decided).length - a[1].filter((place) => !place.decided).length,
+    return found;
+  }, [clusters, worlds]);
+
+  // The worlds with places, the game's main world first as the report has them.
+  const choices = useMemo(
+    () =>
+      worlds
+        .map((world) => ({
+          world,
+          places: places.filter((place) => place.world === world.name),
+        }))
+        .filter((choice) => choice.places.length > 0),
+    [worlds, places],
   );
+  const [chosen, setChosen] = useState<string | null>(null);
+  const current = choices.find((choice) => choice.world.name === chosen) ?? choices[0];
+  const inside = useMemo(
+    () =>
+      places
+        .filter((place) => place.world === null)
+        .map((place) => ({ ...place, place: place.name }))
+        .sort(compareInside),
+    [places],
+  );
+
+  const [hover, setHover] = useState<Picked | null>(null);
+  const bySpot = useMemo(
+    () => new Map(places.map((place) => [place.spot, place] as const)),
+    [places],
+  );
+  const look = useCallback(
+    (spot: MapSpot): SpotLook => {
+      const place = bySpot.get(spot);
+      return { kind: place?.kind ?? "overlap", decided: place?.decided ?? false };
+    },
+    [bySpot],
+  );
+  const world = current?.world;
+  const spots = useMemo(() => (current?.places ?? []).map((place) => place.spot), [current]);
+  const markers = useMemo(() => {
+    const filter = startingFilter(world);
+    return (world?.markers ?? []).filter((marker) => isShown(marker, filter));
+  }, [world]);
+  const picture = useWorldPicture(world?.name);
+  // The map is as wide and high as the land is, so that no empty bands are left at its sides.
+  const shape = useMemo(() => {
+    const area = contentBounds({ cells: [], markers });
+    if (area !== null) {
+      return (area.maxX - area.minX + 1) / (area.maxY - area.minY + 1);
+    }
+    return world?.terrain == null ? 1.4 : world.terrain.columns / world.terrain.rows;
+  }, [markers, world]);
+  const heightFor = useCallback(
+    (width: number) =>
+      Math.round(
+        Math.min(
+          MAP_HEIGHTS.most,
+          Math.max(MAP_HEIGHTS.least, (width - MAP_PADDING) / shape + MAP_PADDING),
+        ),
+      ),
+    [shape],
+  );
+  const seen = hover?.type === "spot" ? bySpot.get(hover.spot) : undefined;
+
+  const [all, setAll] = useState(false);
+  const listed = all ? inside : inside.slice(0, INSIDE_ROWS);
+  const openInside = inside.filter((place) => !place.decided).length;
+
   return (
     <div className="review-map">
-      <p className="review-purpose">{s.mapPurpose}</p>
       <div className="review-progress">
-        <span>{s.mapSummary(open, byWorld.size + (inside.length > 0 ? 1 : 0))}</span>
-        {KINDS.filter((kind) => clusters.some((cluster) => cluster.kind === kind)).map((kind) => (
-          <span key={kind} className="review-map-legend">
-            <span className="review-map-key" data-kind={kind} /> {c.spotKind[kind]}
-          </span>
-        ))}
+        <span>{s.mapPurpose}</span>
+        {KINDS_WORST_FIRST.filter((kind) => clusters.some((cluster) => cluster.kind === kind)).map(
+          (kind) => (
+            <span key={kind} className="review-map-legend">
+              <span className="review-map-key" data-kind={kind} /> {c.spotKind[kind]}
+            </span>
+          ),
+        )}
         <span className="review-map-legend">
           <span className="review-map-key" data-decided="" /> {s.legendDecided}
         </span>
@@ -427,155 +501,98 @@ export function MapStep({
           {s.toMap} →
         </button>
       </div>
-      {shown.length === 0 && inside.length === 0 && <p className="aside">{s.noPlaces}</p>}
-      {shown.map(([name, places]) => {
-        const world = worlds.find((candidate) => candidate.name === name);
-        return (
-          <section key={name} className="review-map-world">
-            <h4>{world?.title ?? name}</h4>
-            <PlacesMap world={world} places={places} onPlace={onPlace} />
-          </section>
-        );
-      })}
+      {current === undefined && inside.length === 0 && <p className="aside">{s.noPlaces}</p>}
+      {current !== undefined && world !== undefined && (
+        <section className="review-map-world">
+          {choices.length > 1 && (
+            <Tabs
+              label={s.worlds}
+              value={current.world.name}
+              items={choices.map((choice) => ({
+                id: choice.world.name,
+                label: choice.world.title || choice.world.name,
+                count: choice.places.filter((place) => !place.decided).length,
+              }))}
+              onChange={setChosen}
+            />
+          )}
+          <div
+            className="review-map-stage"
+            style={{ maxWidth: Math.round((MAP_HEIGHTS.most - MAP_PADDING) * shape + MAP_PADDING) }}
+          >
+            <Grid
+              key={world.name}
+              cells={[]}
+              showCells={false}
+              terrain={world.terrain ?? null}
+              picture={picture}
+              owner={-1}
+              markers={markers}
+              spots={spots}
+              picked={null}
+              hover={hover}
+              onPick={(point) => {
+                const place = point?.type === "spot" ? bySpot.get(point.spot) : undefined;
+                if (place !== undefined) {
+                  onPlace(place.key);
+                }
+              }}
+              onHover={setHover}
+              focus={null}
+              height={heightFor}
+              look={look}
+            />
+          </div>
+          <p className="review-map-seen" aria-live="polite">
+            {seen !== undefined
+              ? s.placeTitle(
+                  `${seen.name} · ${seen.mods[0]} ⟷ ${seen.mods[1]}`,
+                  c.spotKind[seen.kind],
+                  seen.decided,
+                )
+              : hover?.type === "place"
+                ? hover.marker.name
+                : ""}
+          </p>
+        </section>
+      )}
       {inside.length > 0 && (
         <section className="review-map-world">
-          <h4>{s.interiors}</h4>
-          <ul className="review-map-inside">
-            {inside.map((place) => (
+          <h4>
+            {s.interiors} <span className="count">{openInside}</span>
+          </h4>
+          <ul className="review-inside">
+            {listed.map((place) => (
               <li key={place.key}>
                 <button
                   type="button"
-                  className="small"
+                  className="review-inside-row"
                   data-decided={place.decided ? "" : undefined}
+                  title={s.goThere}
                   onClick={() => onPlace(place.key)}
                 >
-                  <span className="review-map-key" data-kind={place.kind} />
-                  {place.cell} · {place.title}
+                  <span className="review-inside-place">{place.name}</span>
+                  <span className="review-inside-mods">
+                    <span>{place.mods[0]}</span> ⟷ <span>{place.mods[1]}</span>
+                  </span>
+                  <Chip colour={`var(${kindVariable(place.kind)})`}>{c.spotKind[place.kind]}</Chip>
+                  {place.decided && <Chip tone="ok">{s.legendDecided}</Chip>}
                 </button>
               </li>
             ))}
           </ul>
+          {inside.length > INSIDE_ROWS && (
+            <button
+              type="button"
+              className="small quiet review-inside-more"
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
+            >
+              {all ? s.showFewer : s.showAll(inside.length)}
+            </button>
+          )}
         </section>
       )}
     </div>
   );
-}
-
-/** How many cells the map shows around its outermost places. */
-const AROUND = 6;
-/** The height of a world's map, in pixels. */
-const MAP_HEIGHT = 320;
-
-/** One world's land, as the game pictures it or from its heights, with a point for each place. */
-function PlacesMap({
-  world,
-  places,
-  onPlace,
-}: {
-  world: MapWorld | undefined;
-  places: MapPlace[];
-  onPlace: (key: string) => void;
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const frame = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(800);
-  const picture = useWorldPicture(world?.name);
-  const land = useMemo(
-    () => (world?.terrain == null ? null : reliefOf(world.terrain)),
-    [world?.terrain],
-  );
-  useEffect(() => {
-    const element = frame.current;
-    if (element === null) {
-      return;
-    }
-    const observer = new ResizeObserver(() => setWidth(Math.max(200, element.clientWidth)));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  // The cells shown: the places with some land around them, as wide as the frame.
-  const xs = places.map((place) => place.at[0]);
-  const ys = places.map((place) => place.at[1]);
-  const middle = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
-  const spanX = Math.max(...xs) - Math.min(...xs) + AROUND * 2;
-  const spanY = Math.max(...ys) - Math.min(...ys) + AROUND * 2;
-  const perCell = Math.min(width / spanX, MAP_HEIGHT / spanY, 48);
-  const west = (middle[0] ?? 0) - width / perCell / 2;
-  const north = (middle[1] ?? 0) + MAP_HEIGHT / perCell / 2;
-  const toScreen = (x: number, y: number) => [(x - west) * perCell, (north - y) * perCell] as const;
-  useEffect(() => {
-    const element = canvas.current;
-    const context = element?.getContext("2d") ?? null;
-    if (element === null || context === null) {
-      return;
-    }
-    const ratio = window.devicePixelRatio || 1;
-    element.width = Math.round(width * ratio);
-    element.height = Math.round(MAP_HEIGHT * ratio);
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.clearRect(0, 0, width, MAP_HEIGHT);
-    context.imageSmoothingEnabled = true;
-    if (picture !== null) {
-      const { meta, image } = picture;
-      const [left, top] = toScreen(meta.west, meta.south + meta.rows);
-      context.drawImage(image, left, top, meta.columns * perCell, meta.rows * perCell);
-    } else if (land !== null && world?.terrain != null) {
-      const terrain = world.terrain;
-      const [left, top] = toScreen(terrain.west, terrain.south + terrain.rows);
-      context.drawImage(land, left, top, terrain.columns * perCell, terrain.rows * perCell);
-    }
-  });
-  return (
-    <div className="review-map-frame" ref={frame} style={{ height: MAP_HEIGHT }}>
-      <canvas ref={canvas} style={{ width, height: MAP_HEIGHT }} />
-      {[...places]
-        .sort((a, b) => Number(b.decided) - Number(a.decided))
-        .map((place) => {
-          const [x, y] = toScreen(place.at[0], place.at[1]);
-          return (
-            <button
-              type="button"
-              key={place.key}
-              className="review-map-place"
-              data-kind={place.kind}
-              data-decided={place.decided ? "" : undefined}
-              style={{ left: x, top: y }}
-              title={place.title}
-              aria-label={place.title}
-              onClick={() => onPlace(place.key)}
-            />
-          );
-        })}
-    </div>
-  );
-}
-
-/** The land from its heights, one pixel per sample: water dark blue, land grey-green by height. */
-function reliefOf(terrain: MapTerrain): HTMLCanvasElement | null {
-  const land = readLand(terrain);
-  const canvas = document.createElement("canvas");
-  const context = canvas.getContext("2d");
-  if (land === null || context === null) {
-    return null;
-  }
-  const { width, height, heights, kinds } = land;
-  canvas.width = width;
-  canvas.height = height;
-  const image = context.createImageData(width, height);
-  const span = Math.max(1, terrain.highest - terrain.lowest);
-  for (let index = 0; index < width * height; index++) {
-    const kind = kinds[index] ?? 0;
-    if (kind === 0) {
-      continue;
-    }
-    const share = ((heights[index] ?? terrain.lowest) - terrain.lowest) / span;
-    const colour: [number, number, number] =
-      kind === 1 ? [28, 52, 70] : [62 + share * 120, 72 + share * 110, 60 + share * 110];
-    image.data[index * 4] = colour[0];
-    image.data[index * 4 + 1] = colour[1];
-    image.data[index * 4 + 2] = colour[2];
-    image.data[index * 4 + 3] = 255;
-  }
-  context.putImageData(image, 0, 0);
-  return canvas;
 }

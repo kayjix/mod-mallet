@@ -44,11 +44,15 @@ practical, and the rest thin:
   side's file (the one in the game marked), what they disagree about and
   the way to compare; the way to Asset collisions is the step's main
   button.
-- **World map** shows, per world with collisions, its land (the game's
-  picture of it, else drawn from its heights) with a point per place,
-  coloured by its worst kind, decided ones small and green; places inside
-  are buttons below. A point leads to the place in the collisions step.
-  The user chose this over folding the map into the collisions step.
+- **World map** is the Map page's own map (the game's picture of the
+  land, else drawn from its heights, with the game's places, panned and
+  zoomed) with a point per place, coloured by its worst kind, decided
+  ones small and green. The main world is shown first; the other worlds
+  with collisions are a row of tabs with their open counts above it, not
+  pictures stacked. Places inside are a short list (place, the two mods,
+  kind, decided) that shows its first rows and all on request. A point
+  or a row leads to the place in the collisions step. The user chose this
+  over folding the map into the collisions step.
 - **Collisions**: each section of a place shows itself in the views,
   says in plain words what differs (only one mod; one builds at least
   half again as much; both alike) and the worst kind of collision there,
@@ -77,8 +81,12 @@ practical, and the rest thin:
 - A part's kind is a guess from its folder; a mod that keeps its models
   in a folder of its own name says "other", and the list leaves the kind
   out.
-- The world map step draws a world's land once per visit; the big map
-  stays the place to look around.
+- The world map step draws one world at a time with the Map page's code,
+  so the two pictures of a world cannot differ; the big map adds the
+  places panel, the details and the relief.
+- The game's terrain textures of a world without land are filled with
+  pure green. The picture of a world leaves that colour, and the tiles
+  that are missing, see-through, so that the map shows no bright blocks.
 
 ## Alternatives considered
 

@@ -38,7 +38,6 @@ import {
   readLand,
   type Shape,
   SPOT_KINDS,
-  type SpotKind,
   samePick,
   shapeOf,
   spotPosition,
@@ -46,7 +45,6 @@ import {
   startingFilter,
   tracePlace,
   type WorkKind,
-  worstKind,
 } from "./map-places";
 import { MapObjectActions } from "./object-actions";
 import { pinsOf, spotKey } from "./patch";
@@ -62,6 +60,17 @@ interface MapViewProps {
   /** A spot to show when the view opens. */
   focus: MapSpot | null;
 }
+
+/** How one collision is drawn on the map. */
+export interface SpotLook {
+  kind: WorkKind;
+  decided: boolean;
+}
+
+/** The kinds of the worklist, the worst first. */
+const WORST_FIRST: WorkKind[] = ["duplicate", "door", "overlap", "deep", "touch"];
+
+const scanLook = (spot: MapSpot): SpotLook => ({ kind: kindOf(spot), decided: false });
 
 /** How the grid is placed on the canvas: pixels per cell and the offset. */
 interface View {
@@ -491,7 +500,9 @@ function PlacesPanel({ markers, spots, filter, onChange }: PlacesPanelProps) {
 interface Palette {
   levels: string[];
   dim: string;
-  spots: Record<SpotKind, string>;
+  spots: Record<WorkKind, string>;
+  /** What is decided already. */
+  decided: string;
   line: string;
   edge: string;
   places: Record<PlaceOrigin, string>;
@@ -516,8 +527,10 @@ function palette(element: Element): Palette {
       duplicate: colour(kindVariable("duplicate")),
       door: colour(kindVariable("door")),
       overlap: colour(kindVariable("overlap")),
+      deep: colour(kindVariable("deep")),
       touch: colour(kindVariable("touch")),
     },
+    decided: colour("--ok"),
     line: colour("--text"),
     edge: colour("--place-edge"),
     places: {
@@ -671,9 +684,17 @@ interface GridProps {
   onPick: (picked: Picked | null) => void;
   onHover: (hover: Picked | null) => void;
   focus: MapSpot | null;
+  /** The height in pixels, from the width; else as much as the window leaves. */
+  height?: (width: number) => number;
+  /** How a collision is drawn: its kind and whether it is decided; else by what the scan says. */
+  look?: (spot: MapSpot) => SpotLook;
 }
 
-function Grid({
+/**
+ * The flat map of a worldspace: its land, the game's places, the collisions,
+ * panned and zoomed. The Map page and the review's world map draw it.
+ */
+export function Grid({
   cells,
   showCells,
   terrain,
@@ -686,6 +707,8 @@ function Grid({
   onPick,
   onHover,
   focus,
+  height: fixedHeight,
+  look = scanLook,
 }: GridProps) {
   const { t, patchChoices } = useSession();
   // Spots pinned to solve later get a pushpin (ADR 0050).
@@ -780,9 +803,10 @@ function Grid({
     }
     const measure = () => {
       const top = element.getBoundingClientRect().top;
+      const width = Math.max(320, Math.floor(element.clientWidth));
       setSize({
-        width: Math.max(320, Math.floor(element.clientWidth)),
-        height: Math.max(420, Math.floor(window.innerHeight - top - 24)),
+        width,
+        height: fixedHeight?.(width) ?? Math.max(420, Math.floor(window.innerHeight - top - 24)),
       });
     };
     const observer = new ResizeObserver(measure);
@@ -793,7 +817,7 @@ function Grid({
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, []);
+  }, [fixedHeight]);
 
   // Start with everything in view, or close to the spot to show.
   useEffect(() => {
@@ -947,16 +971,19 @@ function Grid({
     const exact = view.size >= 24;
     context.lineWidth = 1;
     if (exact) {
-      for (const spot of spots) {
+      // What is decided lies under what is open.
+      const looks = spots
+        .map((spot) => ({ spot, ...look(spot) }))
+        .sort((a, b) => Number(b.decided) - Number(a.decided));
+      for (const { spot, kind, decided } of looks) {
         const at = spotPosition(spot);
         if (at === null) {
           continue;
         }
         const { x, y } = toScreen(at);
-        const kind = kindOf(spot);
         context.beginPath();
-        context.arc(x, y, kind === "touch" ? 3.5 : 5, 0, Math.PI * 2);
-        context.fillStyle = colours.spots[kind];
+        context.arc(x, y, decided ? 3.5 : kind === "touch" ? 3.5 : 5, 0, Math.PI * 2);
+        context.fillStyle = decided ? colours.decided : colours.spots[kind];
         context.fill();
         context.strokeStyle = colours.line;
         context.stroke();
@@ -973,10 +1000,19 @@ function Grid({
         const px = view.x + (x - bounds.minX + 0.5) * view.size;
         const py = view.y + (bounds.maxY - y + 0.5) * view.size;
         context.beginPath();
-        const kind = worstKind(found);
-        const scale = kind === "touch" ? 0.2 : 0.3;
-        context.arc(px, py, Math.max(kind === "touch" ? 2 : 3, view.size * scale), 0, Math.PI * 2);
-        context.fillStyle = colours.spots[kind];
+        const looks = found.map(look);
+        const open = looks.filter((one) => !one.decided);
+        const kind = WORST_FIRST.find((one) => open.some((found) => found.kind === one)) ?? "touch";
+        const decided = open.length === 0;
+        const scale = decided || kind === "touch" ? 0.2 : 0.3;
+        context.arc(
+          px,
+          py,
+          Math.max(decided || kind === "touch" ? 2 : 3, view.size * scale),
+          0,
+          Math.PI * 2,
+        );
+        context.fillStyle = decided ? colours.decided : colours.spots[kind];
         context.fill();
         context.strokeStyle = colours.line;
         context.stroke();
@@ -1077,6 +1113,7 @@ function Grid({
     picked,
     toScreen,
     pictureOnLand,
+    look,
   ]);
 
   const zoom = (factor: number, aroundX = width / 2, aroundY = height / 2) => {

@@ -38,8 +38,9 @@ export interface ReviewStepTexts {
   decided: (name: string) => string;
   /** The map of the open places. */
   mapPurpose: string;
-  mapSummary: (open: number, worlds: number) => string;
-  legendOpen: string;
+  worlds: string;
+  showAll: (count: number) => string;
+  showFewer: string;
   legendDecided: string;
   interiors: string;
   noPlaces: string;
@@ -108,9 +109,9 @@ const en: ReviewStepTexts = {
   suggested: (name) => `suggested: ${name}`,
   decided: (name) => `decided: ${name}`,
   mapPurpose: "Where the collisions are. Click a point to go there.",
-  mapSummary: (open, worlds) =>
-    `${open} open ${open === 1 ? "place" : "places"} in ${worlds} ${worlds === 1 ? "world" : "worlds"}`,
-  legendOpen: "open",
+  worlds: "Worlds",
+  showAll: (count) => `Show all ${count}`,
+  showFewer: "Show fewer",
   legendDecided: "decided",
   interiors: "Inside",
   noPlaces: "No collisions with a place to show.",
@@ -181,9 +182,9 @@ const de: ReviewStepTexts = {
   suggested: (name) => `Vorschlag: ${name}`,
   decided: (name) => `entschieden: ${name}`,
   mapPurpose: "Wo die Kollisionen liegen. Ein Klick auf einen Punkt führt hin.",
-  mapSummary: (open, worlds) =>
-    `${open} ${open === 1 ? "offene Stelle" : "offene Stellen"} in ${worlds} ${worlds === 1 ? "Welt" : "Welten"}`,
-  legendOpen: "offen",
+  worlds: "Welten",
+  showAll: (count) => `Alle ${count} zeigen`,
+  showFewer: "Weniger zeigen",
   legendDecided: "entschieden",
   interiors: "Innen",
   noPlaces: "Keine Kollisionen mit einem Ort zum Zeigen.",
