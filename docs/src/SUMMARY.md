@@ -106,6 +106,7 @@
   - [0091 A report to share, without who and where the user is](adr/0091-a-report-to-share.md)
   - [0092 Closing gaps in the games matrix](adr/0092-closing-gaps-in-the-games-matrix.md)
   - [0093 Paths between mods are repaired where it is safe](adr/0093-paths-between-mods-repaired-where-it-is-safe.md)
+  - [0094 Picking several objects in 3D and moving them together](adr/0094-picking-several-objects-and-moving-them-together.md)
   - [Template](adr/template.md)
 
 # Reference

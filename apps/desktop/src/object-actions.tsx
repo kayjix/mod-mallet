@@ -18,6 +18,7 @@ import type { MapSpot, ObjectRef } from "./generated/rendered-report";
 import type { Texts } from "./i18n";
 import { LocateButton } from "./locate";
 import { MoveControls } from "./move-controls";
+import { useMovesTexts } from "./moves-texts";
 import { ObjectConflicts } from "./object-conflicts";
 import { passageTexts } from "./passage-texts";
 import { spotKey } from "./patch";
@@ -149,11 +150,14 @@ export function PartsTogether({ tools }: { tools: PartTools }) {
   const { decisions, setChoices } = useDecisions();
   const own = collisionsTexts[lang];
   const w = useWandTexts();
+  const m = useMovesTexts();
   const { selection: group, level } = tools;
-  if (level === 0) {
+  if (level === 0 && group.length <= 1) {
     return (
       <div className="parts-together">
-        <p className="aside parts-hint">{w.raise}</p>
+        <p className="aside parts-hint">
+          {w.raise} {m.pickHint}
+        </p>
       </div>
     );
   }
@@ -175,7 +179,7 @@ export function PartsTogether({ tools }: { tools: PartTools }) {
   return (
     <div className="parts-together">
       <p className="aside wand-took">
-        {w.took(group.length, level)} <LocateButton objects={group.map((part) => part.id)} />
+        {m.picked(group.length)} <LocateButton objects={group.map((part) => part.id)} />
       </p>
       {split.hidden.length > 0 && split.visible.length > 0 && (
         <p className="aside parts-hint">{w.mixed(split.hidden.length, split.visible.length)}</p>
@@ -241,7 +245,7 @@ export function FreeObjectActions({
   const conflicts = <ObjectConflicts objects={[object.id]} />;
   const together = tools === undefined ? null : <PartsTogether tools={tools} />;
   // Or a little to one side instead (ADR 0060).
-  const move = <MoveControls object={object} tools={tools} place={place} interior={interior} />;
+  const move = <MoveControls object={object} tools={tools} />;
   // What a place where characters do something is, and who uses it (ADR 0069).
   const action = (
     <ActionPlaceInfo

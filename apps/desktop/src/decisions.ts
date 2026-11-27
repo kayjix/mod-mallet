@@ -36,6 +36,7 @@ import type {
   SpotPart,
   SwitchedOffPlugin,
 } from "./generated/rendered-report";
+import { type Move, moveOf, withMoves } from "./moves.ts";
 import { stillColliding } from "./part-groups.ts";
 import {
   choicesOf,
@@ -174,6 +175,14 @@ export interface Decisions {
   pathDecision(navmesh: string): PathDecision | undefined;
   /** The choices with `decision` for a navigation mesh between mods, or none with null. */
   decidePath(navmesh: string, decision: PathDecision | null): PatchChoices;
+  /** Where an object is moved to (ADR 0060); null where it stands where its mod put it. */
+  moveOf(object: ObjectRef): Move | null;
+  /**
+   * The choices with one move per object of `changes` (ADR 0060, 0094),
+   * null putting an object back. Moving a part of a collision still open
+   * keeps both sides there: the move is instead of hiding.
+   */
+  move(changes: { object: ObjectRef; move: Move | null }[]): PatchChoices;
 }
 
 /** A passage's identity, the same as the review's: its two plugins and its first part. */
@@ -511,6 +520,27 @@ export function decisionsOf(input: DecisionInput): Decisions {
           door === null
             ? chooseObject(next, object, true)
             : hideDoor(next, door.key, door.group, object, spots);
+      }
+      return next;
+    },
+    moveOf: (object) => moveOf(choices, object),
+    move: (changes) => {
+      let next = withMoves(choices, changes);
+      const moved = new Set(
+        changes.filter((change) => change.move !== null).map((change) => matchKey(change.object)),
+      );
+      for (const [finding, list] of spots) {
+        for (const spot of list) {
+          const key = spotKey(spot);
+          const parts = spot.parts ?? [];
+          if (
+            key !== null &&
+            parts.some((part) => moved.has(matchKey(part.object))) &&
+            decisionAt(next, finding, key, parts) === undefined
+          ) {
+            next = chooseSpot(next, key, null);
+          }
+        }
       }
       return next;
     },

@@ -11,7 +11,7 @@
 
 import type { AreaObject } from "./generated/area-objects";
 import type { ObjectMove, ObjectRef } from "./generated/rendered-report";
-import { matchKey, type PatchChoices } from "./patch";
+import { matchKey, type PatchChoices } from "./patch.ts";
 
 /** The prefix of a move among the choices. */
 const MOVE = "move:";

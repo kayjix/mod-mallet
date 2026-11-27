@@ -19,6 +19,8 @@
 
 .view-toolbar {
   display: flex;
+  /* The card below gives way where the view is short, never the bar. */
+  flex-shrink: 0;
   align-self: stretch;
   align-items: center;
   gap: 8px 16px;
@@ -126,4 +128,37 @@
 
 .view-tool > .view-legend {
   flex-wrap: wrap;
+}
+
+/* Picking several objects and the move mode (ADR 0094). */
+.move-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toggle-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.picked-tool {
+  padding: 1px 2px 1px 8px;
+  border: 1px solid color-mix(in srgb, #2ec4b6 60%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, #2ec4b6 16%, transparent);
+}
+
+.picked-count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The view takes the keys once clicked; the outline of the focus is not needed there. */
+.relief-frame:focus {
+  outline: none;
 }

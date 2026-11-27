@@ -13,6 +13,7 @@ import { boxesTouch, occupancy, type PlacedBox, placedBox } from "./boxes.ts";
 import { isGamePlugin } from "./game-plugins";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { LodMesh } from "./generated/lod-mesh";
+import type { ObjectRef } from "./generated/rendered-report";
 import type { Mat4, Vec3 } from "./gl";
 import { LOCATE_MS } from "./locate-frame";
 import { CELL } from "./map-places";
@@ -166,8 +167,9 @@ void main() {
     // Part of the collision looked at.
     shaded = mix(shaded, u_focus, 0.6);
   } else if (v_look > 1.5) {
-    // Picked: lit up.
-    shaded = mix(shaded, vec3(1.0), 0.45);
+    // Picked (ADR 0094): tinted in the brand's teal and lit up, so that a
+    // selection of several objects stands out from what the wand only shows.
+    shaded = mix(mix(shaded, vec3(0.18, 0.77, 0.71), 0.4), vec3(1.0), 0.3);
   } else if (v_look > 0.5) {
     // Part of a collision.
     shaded = mix(shaded, u_mark, 0.55);
@@ -441,12 +443,21 @@ export function ownerOf(object: AreaObject): string {
 
 /** What the card of a picked object knows of the view it was picked in. */
 export interface PartTools {
-  /** What the magic wand took along with the object (ADR 0055), the object first. */
+  /**
+   * What is picked with the object (ADR 0094): what the magic wand took
+   * along (ADR 0055), with what Shift and Ctrl added or took out, the
+   * object first.
+   */
   selection: AreaObject[];
   /** The magic wand's level the selection was made at, 0 to {@link WAND_TOP}. */
   level: number;
   /** The view's objects, to see where moved objects would stand (ADR 0060). */
   layer?: AreaLayer;
+  /**
+   * Turns on the view's move mode for the selection (ADR 0094), checking
+   * a move against `against` (the other side of a collision) where given.
+   */
+  startMove?: (against?: ObjectRef[]) => void;
 }
 
 /** How long a located object glows, in milliseconds: as long as its arrow points. */
@@ -750,6 +761,25 @@ export class AreaLayer {
             object.position[2] - (point[2] ?? 0),
           ) <= radius,
       );
+  }
+
+  /**
+   * The objects within `radius` of `point` that have nothing to draw once
+   * their models are read, so that they cannot be picked: effects such as
+   * fire and smoke, and markers (ADR 0094).
+   */
+  undrawnNear(point: readonly number[], radius: number): AreaObject[] {
+    return this.objectsNear(point, radius).filter((object) => {
+      if (object.model === "") {
+        return true;
+      }
+      const model = this.models.get(object.model);
+      return (
+        model !== undefined &&
+        (model.surfaces === "missing" ||
+          (Array.isArray(model.surfaces) && model.surfaces.length === 0))
+      );
+    });
   }
 
   /** Draws the objects anew as `look` says, in view `view` (the first one unless given). */

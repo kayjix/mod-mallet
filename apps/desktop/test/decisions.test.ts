@@ -709,3 +709,45 @@ test("a section without spots in a place still open: its own choices decide it, 
   window.change((d) => d.keepSide({ kept: [], gone: [crate.object], spots: [], loser: TOWN }));
   assert.deepEqual(section(), { type: "hidden", plugin: TOWN });
 });
+
+test("a group moved as one: a move per object, both sides kept where it was still open, undone as one", () => {
+  const window = fresh();
+  const step = (dx: number) => ({
+    dx,
+    dy: 0,
+    dz: 0,
+    rz: 0,
+    at: [0, 0, 0] as [number, number, number],
+    cell: null,
+  });
+  // The house's wall and roof go 1 m east together; the ladder stays.
+  window.change((d) =>
+    d.move([wall.object, roof.object].map((object) => ({ object, move: step(70) }))),
+  );
+  const d = window.decisions;
+  assert.equal(d.moveOf(wall.object)?.dx, 70);
+  assert.equal(d.moveOf(roof.object)?.dx, 70);
+  assert.equal(d.moveOf(ladder.object), null);
+  // Moving instead of hiding: both collisions the group is part of keep both.
+  assert.equal(d.decisionOf(walls as never), null);
+  assert.equal(d.decisionOf(top as never), null);
+  assert.equal(d.isHidden(wall.object), false);
+  // A decision made before stays: hiding the ladder at the top first, then moving the roof.
+  const decided = fresh();
+  decided.change((d) =>
+    d.keepSide({
+      kept: [roof.object],
+      gone: [ladder.object],
+      spots: [spotKey(top as never) as string],
+      loser: TOWN,
+    }),
+  );
+  decided.change((d) => d.move([{ object: roof.object, move: step(7) }]));
+  assert.equal(decided.decisions.decisionOf(top as never), TOWN);
+  // Put back as one.
+  window.change((d) =>
+    d.move([wall.object, roof.object].map((object) => ({ object, move: null }))),
+  );
+  assert.equal(window.decisions.moveOf(wall.object), null);
+  assert.equal(window.decisions.moveOf(roof.object), null);
+});

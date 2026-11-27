@@ -20,13 +20,22 @@ import { LoadingMallet } from "./LoadingMallet";
 import { registerLocator } from "./locate";
 import { edgePointer, framing, LOCATE_MS, paintEdgePointer } from "./locate-frame";
 import { CELL } from "./map-places";
+import {
+  MovePanel,
+  RecordedNote,
+  SelectionTools,
+  useMoveMode,
+  useViewKeys,
+  useViewSelection,
+} from "./move-mode";
 import { moveKeysOf, moveOf } from "./moves";
 import { matchKey } from "./patch";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { watchView } from "./render-stats";
+import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
 import { ActionsTool, CameraTools, MarkingsTool, TreesTool, useTreesShown } from "./view-tools";
-import { useWandLevel, ViewToolbar, type WandPreview, WandTool } from "./wand";
+import { ViewToolbar, WandTool } from "./wand";
 
 export interface InteriorViewProps {
   /** The interior cell, by its editor ID. */
@@ -123,24 +132,18 @@ export function InteriorView({
   const [state, setState] = useState<"loading" | "missing" | "shown">("loading");
   const [area, setArea] = useState<AreaObjects | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
-  const [picked, setPicked] = useState<AreaObject | null>(null);
-  // What the magic wand takes along with the picked object (ADR 0055).
-  const [level, setLevel] = useWandLevel();
-  const [selection, setSelection] = useState<AreaObject[]>([]);
-  // A level pointed at on the wand: what it would take is lit meanwhile.
-  const [previewLevel, setPreviewLevel] = useState<number | null>(null);
-  const [preview, setPreview] = useState<WandPreview | null>(null);
-  useEffect(() => {
-    const found = picked === null ? [] : (layer.current?.wand(picked, level) ?? [picked]);
-    setSelection(found);
-    const shown =
-      previewLevel === null || picked === null
-        ? null
-        : (layer.current?.wand(picked, previewLevel) ?? [picked]);
-    setPreview(previewLevel === null ? null : { level: previewLevel, parts: shown });
-    layer.current?.showChain((shown ?? found).slice(1));
-    redrawNow.current();
-  }, [picked, level, previewLevel]);
+  // What is picked (ADR 0094): what the magic wand takes along with the
+  // object clicked (ADR 0055), with what Shift and Ctrl add or take out.
+  const picking = useViewSelection(layer, () => redrawNow.current());
+  const {
+    selection,
+    card: picked,
+    level,
+    setLevel,
+    preview,
+    setPreviewLevel,
+    clear: pickNothing,
+  } = picking;
   const [seeInside, setSeeInside] = useState(true);
   const [failed, setFailed] = useState(false);
   const camera = useRef<Camera>({
@@ -387,7 +390,7 @@ export function InteriorView({
     let gone = false;
     setState("loading");
     setArea(null);
-    setPicked(null);
+    pickNothing();
     api
       .interiorObjects(cell)
       .then((found) => {
@@ -415,7 +418,7 @@ export function InteriorView({
     return () => {
       gone = true;
     };
-  }, [api, cell]);
+  }, [api, cell, pickNothing]);
 
   // The camera goes to the point whenever it or the cell changes.
   useEffect(() => {
@@ -434,12 +437,6 @@ export function InteriorView({
   useEffect(() => {
     redraw();
   }, [height, seeInside, redraw]);
-
-  // Moved objects stand where their moves put them (ADR 0060).
-  useEffect(() => {
-    layer.current?.setMoves(moveKeysOf(patchChoices));
-    redraw();
-  }, [patchChoices, redraw]);
 
   // The icons follow their switch and the pick.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change of either redraws.
@@ -493,6 +490,35 @@ export function InteriorView({
     return found;
   };
 
+  // Moving what is picked together (ADR 0094).
+  const move = useMoveMode({
+    layer,
+    selection,
+    place: cell,
+    interior: true,
+    view: {
+      groundAt: (clientX, clientY, height) => {
+        const element = canvas.current;
+        const matrix = lastMatrix.current;
+        if (element === null || matrix === null) {
+          return null;
+        }
+        const rect = element.getBoundingClientRect();
+        const x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+        const y = 1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2;
+        return groundAt(matrix, [x, y], height, CELL);
+      },
+      objectAt: (clientX, clientY) => objectAt(clientX, clientY),
+      yaw: () => camera.current.yaw,
+    },
+  });
+  // Moved objects stand where their moves put them (ADR 0060), and a move
+  // being made where it puts them.
+  useEffect(() => {
+    layer.current?.setMoves(move.drawn);
+    redraw();
+  }, [move.drawn, redraw]);
+
   const drag = useRef<{
     x: number;
     y: number;
@@ -502,15 +528,23 @@ export function InteriorView({
   } | null>(null);
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
+    frame.current?.focus({ preventScroll: true });
+    if (move.onPointerDown(event)) {
+      drag.current = null;
+      return;
+    }
     drag.current = {
       x: event.clientX,
       y: event.clientY,
-      turn: event.button === 2 || event.shiftKey || event.ctrlKey,
+      turn: event.button === 2,
       moved: false,
       camera: { ...camera.current, target: [...camera.current.target] as Vec3 },
     };
   };
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (move.onPointerMove(event)) {
+      return;
+    }
     const start = drag.current;
     if (start === null) {
       return;
@@ -521,7 +555,7 @@ export function InteriorView({
       start.moved = true;
     }
     const from = start.camera;
-    if (start.turn) {
+    if (start.turn || event.shiftKey || event.ctrlKey) {
       camera.current = {
         ...from,
         yaw: from.yaw - dx * 0.008,
@@ -544,10 +578,15 @@ export function InteriorView({
     }
     redraw();
   };
-  const onPointerUp = () => {
+  const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (move.onPointerUp()) {
+      return;
+    }
     const start = drag.current;
     drag.current = null;
     if (start !== null && !start.moved && !start.turn) {
+      // Shift and Ctrl pick as in the lists (ADR 0094).
+      const how = pickHowOf(event);
       const rect = canvas.current?.getBoundingClientRect();
       const action =
         rect === undefined
@@ -557,14 +596,14 @@ export function InteriorView({
         action !== null
           ? asAreaObject(action, layer.current?.area ?? null)
           : objectAt(start.x, start.y);
-      setPicked(object);
-      onObject?.(object);
-      layer.current?.select(
-        object === null ? [] : [objectKey(object.id.plugin, object.id.localId)],
-      );
-      redraw();
+      if (how === "only") {
+        onObject?.(object);
+      }
+      picking.pick(object, how);
     }
   };
+  // Esc picks nothing; in the move mode the keys move what is picked.
+  useViewKeys(frame, picking, move);
 
   // The wheel zooms; attached directly so that the page does not scroll.
   useEffect(() => {
@@ -596,7 +635,12 @@ export function InteriorView({
   };
 
   return (
-    <div className="map-frame relief-frame" ref={frame} style={{ background: "#0d0f12" }}>
+    <div
+      className="map-frame relief-frame"
+      ref={frame}
+      style={{ background: "#0d0f12" }}
+      tabIndex={-1}
+    >
       <canvas
         className="map-canvas relief-canvas"
         ref={canvas}
@@ -638,6 +682,7 @@ export function InteriorView({
                 preview={preview}
                 onPreview={setPreviewLevel}
               />
+              <SelectionTools selection={selection} onClear={picking.clear} move={move} />
               {tools}
               <TreesTool />
               <ActionsTool />
@@ -659,7 +704,8 @@ export function InteriorView({
             />
           }
         />
-        {picked !== null && (
+        {move.on && <MovePanel state={move.panel} />}
+        {!move.on && picked !== null && (
           <div className="relief-object" role="status">
             <div className="relief-object-head">
               <strong>{picked.name ?? picked.model.split("/").pop()}</strong>
@@ -667,11 +713,7 @@ export function InteriorView({
                 type="button"
                 className="small quiet"
                 aria-label={t.viewerClose}
-                onClick={() => {
-                  setPicked(null);
-                  layer.current?.select([]);
-                  redraw();
-                }}
+                onClick={picking.clear}
               >
                 ✕
               </button>
@@ -698,10 +740,12 @@ export function InteriorView({
                 </>
               )}
             </dl>
+            {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
             {objectExtra?.(picked, {
-              selection: selection[0] === picked ? selection : [picked],
+              selection: [picked, ...selection.filter((part) => part !== picked)],
               level,
               layer: layer.current ?? undefined,
+              startMove: move.start,
             })}
           </div>
         )}

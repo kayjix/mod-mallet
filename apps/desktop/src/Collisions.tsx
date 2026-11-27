@@ -2306,15 +2306,9 @@ function Stage({
           <MoveControls
             object={object}
             tools={tools}
-            place={location.type === "interior" ? location.cell : location.world}
-            interior={location.type === "interior"}
             against={parts
               .filter((other) => other.object.plugin !== part.object.plugin)
               .map((other) => other.object)}
-            spotKey={(() => {
-              const key = spotKey(item.spot);
-              return key === null ? null : { finding: item.spot.finding, key, parts };
-            })()}
           />
         </>
       );

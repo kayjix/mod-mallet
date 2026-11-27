@@ -47,12 +47,21 @@ import {
   shapeOf,
   spotPosition,
 } from "./map-places";
+import {
+  MovePanel,
+  RecordedNote,
+  SelectionTools,
+  useMoveMode,
+  useViewKeys,
+  useViewSelection,
+} from "./move-mode";
 import { moveKeysOf, moveOf } from "./moves";
 import { matchKey, pinsOf, spotKey } from "./patch";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { drawPin, PIN_COLOUR } from "./pins";
 import { RealTops } from "./real-tops";
 import { watchView } from "./render-stats";
+import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
 import {
   ActionsTool,
@@ -62,7 +71,7 @@ import {
   useMarkings,
   useTreesShown,
 } from "./view-tools";
-import { useWandLevel, ViewToolbar, type WandPreview, WandTool } from "./wand";
+import { ViewToolbar, WandTool } from "./wand";
 
 interface MapView3DProps {
   world: MapWorld;
@@ -558,26 +567,11 @@ export function MapView3D({
   // How far the game's level of detail for the view has come (ADR 0085).
   const [lodProgress, setLodProgress] = useState<{ done: number; total: number } | null>(null);
   const lodProgressKey = useRef("");
-  const [pickedObject, setPickedObject] = useState<AreaObject | null>(null);
-  // What the magic wand takes along with the picked object (ADR 0055).
-  const [level, setLevel] = useWandLevel();
-  const [selection, setSelection] = useState<AreaObject[]>([]);
-  // A level pointed at on the wand: what it would take is lit meanwhile.
-  const [previewLevel, setPreviewLevel] = useState<number | null>(null);
-  const [preview, setPreview] = useState<WandPreview | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the layer is read when the pick or the level changes.
-  useEffect(() => {
-    const found =
-      pickedObject === null ? [] : (area.current?.wand(pickedObject, level) ?? [pickedObject]);
-    setSelection(found);
-    const shown =
-      previewLevel === null || pickedObject === null
-        ? null
-        : (area.current?.wand(pickedObject, previewLevel) ?? [pickedObject]);
-    setPreview(previewLevel === null ? null : { level: previewLevel, parts: shown });
-    area.current?.showChain((shown ?? found).slice(1));
-    redraw();
-  }, [pickedObject, level, previewLevel]);
+  // What is picked (ADR 0094): what the magic wand takes along with the
+  // object clicked (ADR 0055), with what Shift and Ctrl add or take out.
+  const redrawSoon = useRef<() => void>(() => {});
+  const picking = useViewSelection(area, () => redrawSoon.current());
+  const { selection, card: pickedObject, level, setLevel, preview, setPreviewLevel } = picking;
   const areaTimer = useRef<number | null>(null);
   const [areaState, setAreaState] = useState<"far" | "loading" | number>("far");
   const wantArea = useRef<(target: Vec3, distance: number) => void>(() => {});
@@ -1090,16 +1084,16 @@ export function MapView3D({
   }, [draw]);
   const drawNow = useRef(draw);
   drawNow.current = draw;
+  redrawSoon.current = redraw;
 
   useEffect(() => {
     pathsLayer.current?.set(paths);
     redraw();
   }, [paths, redraw]);
 
-  // A pin set or cleared shows at once; moved objects stand where their
-  // moves put them (ADR 0060).
+  // A pin set or cleared shows at once.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the choices hold the pins.
   useEffect(() => {
-    area.current?.setMoves(moveKeysOf(patchChoices));
     redraw();
   }, [patchChoices, redraw]);
 
@@ -1664,24 +1658,63 @@ export function MapView3D({
     return found;
   };
 
+  // Moving what is picked together (ADR 0094).
+  const move = useMoveMode({
+    layer: area,
+    selection,
+    place: world.name,
+    interior: false,
+    view: {
+      groundAt: (clientX, clientY, height) => {
+        const element = canvas.current;
+        const view = lastView.current;
+        if (element === null || view === null) {
+          return null;
+        }
+        const rect = element.getBoundingClientRect();
+        const x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+        const y = 1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2;
+        return groundAt(view.matrix, [x, y], height, CELL, view.raise);
+      },
+      objectAt: (clientX, clientY) => objectAt(clientX, clientY),
+      yaw: () => camera.current.yaw,
+    },
+  });
+  // Moved objects stand where their moves put them (ADR 0060), and a move
+  // being made where it puts them.
+  useEffect(() => {
+    area.current?.setMoves(move.drawn);
+    redraw();
+  }, [move.drawn, redraw]);
+
   const drag = useRef<{
     x: number;
     y: number;
     turn: boolean;
+    button: number;
     moved: boolean;
     camera: Camera;
   } | null>(null);
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
+    frame.current?.focus({ preventScroll: true });
+    if (move.onPointerDown(event)) {
+      drag.current = null;
+      return;
+    }
     drag.current = {
       x: event.clientX,
       y: event.clientY,
       turn: event.button === 2 || event.shiftKey || event.ctrlKey,
+      button: event.button,
       moved: false,
       camera: { ...camera.current, target: [...camera.current.target] as Vec3 },
     };
   };
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (move.onPointerMove(event)) {
+      return;
+    }
     const start = drag.current;
     if (start === null) {
       const found = pickAt(event.clientX, event.clientY);
@@ -1721,28 +1754,34 @@ export function MapView3D({
     redraw();
   };
   const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (move.onPointerUp()) {
+      return;
+    }
     const start = drag.current;
     drag.current = null;
     if (start !== null && !start.moved) {
+      // Shift and Ctrl pick as in the lists (ADR 0094); the right button picks nothing.
+      const how = pickHowOf(event);
+      const right = start.button === 2;
       const found = pickAt(event.clientX, event.clientY);
-      if (found !== null || !start.turn) {
+      if (found !== null || (!right && how === "only")) {
         onPick(found);
       }
-      if (found === null && !start.turn) {
+      if (found === null && !right) {
         const action = actionAtPointer(event.clientX, event.clientY);
         const object =
           action !== null
             ? asAreaObject(action, area.current?.area ?? null)
             : objectAt(event.clientX, event.clientY);
-        setPickedObject(object);
-        onObject?.(object);
-        area.current?.select(
-          object === null ? [] : [objectKey(object.id.plugin, object.id.localId)],
-        );
-        redraw();
+        if (how === "only") {
+          onObject?.(object);
+        }
+        picking.pick(object, how);
       }
     }
   };
+  // Esc picks nothing; in the move mode the keys move what is picked.
+  useViewKeys(frame, picking, move);
 
   // The wheel zooms; attached directly so that the page does not scroll.
   useEffect(() => {
@@ -1780,7 +1819,7 @@ export function MapView3D({
     });
   };
   return (
-    <div className="map-frame relief-frame" ref={frame}>
+    <div className="map-frame relief-frame" ref={frame} tabIndex={-1}>
       <canvas
         className="relief-canvas"
         ref={canvas}
@@ -1806,6 +1845,9 @@ export function MapView3D({
                 preview={preview}
                 onPreview={setPreviewLevel}
               />
+              {withObjects && (
+                <SelectionTools selection={selection} onClear={picking.clear} move={move} />
+              )}
               {tools}
               {withObjects && <TreesTool />}
               {withObjects && <ActionsTool />}
@@ -1820,7 +1862,8 @@ export function MapView3D({
             />
           }
         />
-        {pickedObject !== null && (
+        {move.on && <MovePanel state={move.panel} />}
+        {!move.on && pickedObject !== null && (
           <div className="relief-object" role="status">
             <div className="relief-object-head">
               <strong>{pickedObject.name ?? pickedObject.model.split("/").pop()}</strong>
@@ -1828,11 +1871,7 @@ export function MapView3D({
                 type="button"
                 className="small quiet"
                 aria-label={t.viewerClose}
-                onClick={() => {
-                  setPickedObject(null);
-                  area.current?.select([]);
-                  redraw();
-                }}
+                onClick={picking.clear}
               >
                 ✕
               </button>
@@ -1859,10 +1898,12 @@ export function MapView3D({
                 </>
               )}
             </dl>
+            {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
             {objectExtra?.(pickedObject, {
-              selection: selection[0] === pickedObject ? selection : [pickedObject],
+              selection: [pickedObject, ...selection.filter((part) => part !== pickedObject)],
               level,
               layer: area.current ?? undefined,
+              startMove: move.start,
             })}
           </div>
         )}

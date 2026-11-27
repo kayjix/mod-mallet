@@ -3,6 +3,33 @@
 
 import { useSession } from "./Actions";
 import type { Lang } from "./i18n";
+import type { Compass, GroupMoveSummary } from "./selection";
+
+/** A plugin's name for people: without its ending. */
+const modName = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
+
+const compass: Record<Lang, Record<Compass, string>> = {
+  en: {
+    n: "north",
+    ne: "north-east",
+    e: "east",
+    se: "south-east",
+    s: "south",
+    sw: "south-west",
+    w: "west",
+    nw: "north-west",
+  },
+  de: {
+    n: "nach Norden",
+    ne: "nach Nordosten",
+    e: "nach Osten",
+    se: "nach Südosten",
+    s: "nach Süden",
+    sw: "nach Südwesten",
+    w: "nach Westen",
+    nw: "nach Nordwesten",
+  },
+};
 
 export interface MovesTexts {
   move: string;
@@ -56,6 +83,32 @@ export interface MovesTexts {
   };
   putAllBack: string;
   limits: string;
+  /** Picking several objects and the move mode of the 3D views (ADR 0094). */
+  picked: (count: number) => string;
+  clearPicked: string;
+  pickHint: string;
+  moveMode: string;
+  moveModeHint: string;
+  moveModeEmpty: string;
+  /** In the card: moving what is picked in the move mode. */
+  startMove: (count: number) => string;
+  dragHint: string;
+  forward: string;
+  backward: string;
+  left: string;
+  right: string;
+  cancel: string;
+  record: string;
+  recordHint: string;
+  /** The offset of a move being made, as numbers: east, north, up in game units, degrees clockwise. */
+  readout: (east: number, north: number, up: number, degrees: number) => string;
+  /** One line: what the move being made does. */
+  groupSummary: (summary: GroupMoveSummary) => string;
+  /** Some picked objects cannot be moved: take them out. */
+  lockedTakeOut: (count: number) => string;
+  /** After a move was recorded. */
+  recorded: (count: number) => string;
+  undoRecorded: string;
 }
 
 const centimetres = (units: number) => Math.round(Math.abs(units) * 1.428);
@@ -145,6 +198,65 @@ const en: MovesTexts = {
   putAllBack: "Put all back",
   limits:
     "What moving cannot fix: the paths characters walk on, the distant view and loose things the game lets fall into place stay as they were.",
+  picked: (count) => (count === 1 ? "1 object picked" : `${count} objects picked`),
+  clearPicked: "Pick nothing (Esc)",
+  pickHint:
+    "Click picks an object, with what the magic wand takes along. Shift+click adds another with what the wand takes along, Ctrl+click adds or takes out one object alone. Esc picks nothing.",
+  moveMode: "Move objects",
+  moveModeHint:
+    "Moves everything picked together: drag one of the picked objects on the ground, or use the arrow keys (with Shift: bigger steps), Page Up and Page Down for up and down, Q and E to turn. Enter records the move, Esc leaves without it.",
+  moveModeEmpty:
+    "Pick the objects to move first: click one, then Ctrl+click to add or take out more.",
+  startMove: (count) => (count === 1 ? "Move…" : `Move the ${count} picked together…`),
+  dragHint:
+    "Drag a picked object on the ground, or use the arrows. They turn about the middle of what is picked.",
+  forward: "Away from you",
+  backward: "Towards you",
+  left: "Left",
+  right: "Right",
+  cancel: "Cancel",
+  record: "Done",
+  recordHint:
+    "Records one move per object. It goes into the plugin Mod Mallet - Moves, written on the Patch page.",
+  readout: (east, north, up, degrees) => {
+    const signed = (units: number, plus: string, minus: string) =>
+      `${length(units, "en")} ${units >= 0 ? plus : minus}`;
+    const turn = degrees % 360 > 180 ? 360 - (degrees % 360) : degrees % 360;
+    return [
+      signed(east, "east", "west"),
+      signed(north, "north", "south"),
+      signed(up, "up", "down"),
+      `${turn}° ${degrees % 360 > 180 ? "anticlockwise" : "clockwise"}`,
+    ].join(" · ");
+  },
+  groupSummary: (summary) => {
+    const objects = summary.count === 1 ? "1 object" : `${summary.count} objects`;
+    const mods = summary.byMod
+      .map(({ plugin, count }) => `${count} of ${modName(plugin)}`)
+      .join(", ");
+    const along =
+      summary.companions === 0
+        ? ""
+        : ` with the ${summary.companions === 1 ? "effect or marker" : `${summary.companions} effects and markers`} in them`;
+    const ways = [
+      summary.heading === null
+        ? null
+        : `${length(summary.along, "en")} ${compass.en[summary.heading]}`,
+      summary.up === 0 ? null : `${length(summary.up, "en")} ${summary.up > 0 ? "up" : "down"}`,
+      summary.turn === 0
+        ? null
+        : `turned ${Math.abs(summary.turn)}° ${summary.turn > 0 ? "clockwise" : "anticlockwise"}`,
+    ].filter((part) => part !== null);
+    return ways.length === 0
+      ? `${objects} picked (${mods}); not moved yet.`
+      : `Moves ${objects} (${mods})${along}: ${ways.join(", ")}.`;
+  },
+  lockedTakeOut: (count) =>
+    count === 1
+      ? "1 picked object cannot be moved: the game relies on it staying where it is. Take it out with Ctrl+click to record the move."
+      : `${count} picked objects cannot be moved: the game relies on them staying where they are. Take them out with Ctrl+click to record the move.`,
+  recorded: (count) => (count === 1 ? "1 object moved." : `${count} objects moved.`),
+  undoRecorded: "Undo the move",
 };
 
 const de: MovesTexts = {
@@ -229,6 +341,65 @@ const de: MovesTexts = {
   putAllBack: "Alle zurückstellen",
   limits:
     "Was Verschieben nicht richtet: Die Wege der Figuren, die Fernsicht und lose Dinge, die das Spiel an ihren Platz fallen lässt, bleiben, wie sie waren.",
+  picked: (count) => (count === 1 ? "1 Objekt gewählt" : `${count} Objekte gewählt`),
+  clearPicked: "Nichts wählen (Esc)",
+  pickHint:
+    "Ein Klick wählt ein Objekt mit dem, was der Zauberstab mitnimmt. Umschalt+Klick fügt ein weiteres mit dem hinzu, was der Zauberstab mitnimmt, Strg+Klick nimmt ein einzelnes Objekt dazu oder heraus. Esc wählt nichts.",
+  moveMode: "Objekte bewegen",
+  moveModeHint:
+    "Bewegt alles Gewählte zusammen: Zieh eines der gewählten Objekte über den Boden oder nimm die Pfeiltasten (mit Umschalt: größere Schritte), Bild auf und Bild ab für hoch und runter, Q und E zum Drehen. Enter hält die Verschiebung fest, Esc verlässt sie ohne.",
+  moveModeEmpty:
+    "Wähl zuerst die Objekte, die sich bewegen sollen: Klick eines an, dann nimm mit Strg+Klick weitere dazu oder heraus.",
+  startMove: (count) => (count === 1 ? "Bewegen …" : `Die ${count} gewählten zusammen bewegen …`),
+  dragHint:
+    "Zieh ein gewähltes Objekt über den Boden oder nimm die Pfeile. Gedreht wird um die Mitte des Gewählten.",
+  forward: "Von dir weg",
+  backward: "Zu dir her",
+  left: "Links",
+  right: "Rechts",
+  cancel: "Abbrechen",
+  record: "Fertig",
+  recordHint:
+    "Hält für jedes Objekt eine Verschiebung fest. Sie kommt ins Plugin Mod Mallet - Moves, das auf der Seite Patch geschrieben wird.",
+  readout: (east, north, up, degrees) => {
+    const signed = (units: number, plus: string, minus: string) =>
+      `${length(units, "de")} ${units >= 0 ? plus : minus}`;
+    const turn = degrees % 360 > 180 ? 360 - (degrees % 360) : degrees % 360;
+    return [
+      signed(east, "Osten", "Westen"),
+      signed(north, "Norden", "Süden"),
+      signed(up, "hoch", "runter"),
+      `${turn}° ${degrees % 360 > 180 ? "gegen den Uhrzeigersinn" : "im Uhrzeigersinn"}`,
+    ].join(" · ");
+  },
+  groupSummary: (summary) => {
+    const objects = summary.count === 1 ? "1 Objekt" : `${summary.count} Objekte`;
+    const mods = summary.byMod
+      .map(({ plugin, count }) => `${count} von ${modName(plugin)}`)
+      .join(", ");
+    const along =
+      summary.companions === 0
+        ? ""
+        : ` samt ${summary.companions === 1 ? "1 Effekt oder Markierung" : `${summary.companions} Effekten und Markierungen`} darin`;
+    const ways = [
+      summary.heading === null
+        ? null
+        : `${length(summary.along, "de")} ${compass.de[summary.heading]}`,
+      summary.up === 0 ? null : `${length(summary.up, "de")} ${summary.up > 0 ? "hoch" : "runter"}`,
+      summary.turn === 0
+        ? null
+        : `${Math.abs(summary.turn)}° ${summary.turn > 0 ? "im Uhrzeigersinn" : "gegen den Uhrzeigersinn"} gedreht`,
+    ].filter((part) => part !== null);
+    return ways.length === 0
+      ? `${objects} gewählt (${mods}); noch nicht bewegt.`
+      : `Bewegt ${objects} (${mods})${along}: ${ways.join(", ")}.`;
+  },
+  lockedTakeOut: (count) =>
+    count === 1
+      ? "1 gewähltes Objekt lässt sich nicht bewegen: Das Spiel verlässt sich darauf, dass es dort steht. Nimm es mit Strg+Klick heraus, um die Verschiebung festzuhalten."
+      : `${count} gewählte Objekte lassen sich nicht bewegen: Das Spiel verlässt sich darauf, dass sie dort stehen. Nimm sie mit Strg+Klick heraus, um die Verschiebung festzuhalten.`,
+  recorded: (count) => (count === 1 ? "1 Objekt verschoben." : `${count} Objekte verschoben.`),
+  undoRecorded: "Verschiebung zurücknehmen",
 };
 
 export const movesTexts: Record<Lang, MovesTexts> = { en, de };

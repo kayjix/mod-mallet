@@ -379,7 +379,9 @@ the spot, interior or exterior, in 3D with what collides tinted, says in a
 few words what differs, and offers the choices: keep one mod's version,
 keep both, hide single objects or parts of a mod there. *This pair* opens the pair's
 panel with all its spots below; a passage can be decided as a whole. The
-magic wand picks what belongs together in the 3D view (ADR 0055).
+magic wand picks what belongs together in the 3D view (ADR 0055); Ctrl+click
+takes single objects in or out, Shift+click adds another with what the wand
+takes, and the move mode moves everything picked together (ADR 0094).
 Duels about placed objects are folded into their pair, and the collision
 findings without a spot are listed with their pair. The *Mod against mod*
 tab of the first plan was removed with ADR 0072.

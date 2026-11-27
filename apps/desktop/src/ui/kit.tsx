@@ -327,6 +327,7 @@ export function ToggleChip({
   colour,
   icon,
   hint,
+  disabled = false,
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
@@ -337,6 +338,7 @@ export function ToggleChip({
   /** A sign after the ring, for what is not a colour. */
   icon?: ReactNode;
   hint?: string;
+  disabled?: boolean;
 }) {
   const style = colour === undefined ? undefined : ({ "--chip-colour": colour } as CSSProperties);
   return (
@@ -346,6 +348,7 @@ export function ToggleChip({
       aria-pressed={on}
       title={hint}
       style={style}
+      disabled={disabled}
       onClick={() => onChange(!on)}
     >
       <span className="toggle-chip-mark" aria-hidden="true">
