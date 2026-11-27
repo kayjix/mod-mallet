@@ -1,0 +1,260 @@
+//! Paths that two mods break for each other, and their repair (ADR 0093).
+//!
+//! A navigation mesh is replaced whole by every plugin that changes it, so
+//! the last version wins. The scan lists the meshes where the winner was
+//! made without an earlier mod's version ([`PathConflict`]); the window
+//! asks the engine, one mesh at a time, whether that can be repaired
+//! safely ([`PathFixCheck`]), and the user decides. A repair the user
+//! chose travels in the patch as a [`PathFixChoice`] and is checked again
+//! when the plugin of paths is written.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::ObjectRef;
+use crate::reach::ReachChange;
+
+/// The prefix of the patch choices about a mesh between mods: the choice
+/// `pathfix:<navmesh>`, with the mesh as in [`PathConflict::navmesh`],
+/// holds [`PATHFIX_LEAVE`] or the JSON of a [`PathFixChoice`].
+pub const PATHFIX_PREFIX: &str = "pathfix:";
+
+/// The value of a `pathfix:` choice that leaves the mesh as the game has
+/// it.
+pub const PATHFIX_LEAVE: &str = "leave";
+
+/// A navigation mesh whose version the game uses was made without an
+/// earlier mod's version of it: what the findings `navmeshes.door-cut-off`
+/// and `navmeshes.changes-undone` are about, one mesh at a time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathConflict {
+    /// The mesh, by the plugin that first defined it and its number there,
+    /// such as `skyrim.esm:0F33C4`.
+    pub navmesh: String,
+    /// Where it lies, for people: the internal name of its cell inside, or
+    /// the worldspace and the cell's column and row outside.
+    pub place: String,
+    /// Where it lies, for reading it again.
+    pub location: PathLocation,
+    /// The plugin whose version the game uses.
+    pub winner: String,
+    /// The earlier plugins whose versions it undoes, in load order.
+    pub losers: Vec<String>,
+    /// How many doors that mods add a loser's version connects and no
+    /// mesh the game uses does.
+    pub doors_cut_off: u32,
+    /// The finding about the winner and the loser it belongs to, for the
+    /// first loser.
+    pub finding: String,
+}
+
+/// Where a mesh lies.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum PathLocation {
+    /// In a cell of a worldspace.
+    Exterior {
+        /// The worldspace's internal name.
+        world: String,
+        /// The cell's column.
+        x: i32,
+        /// The cell's row.
+        y: i32,
+    },
+    /// In an interior cell.
+    Interior {
+        /// The cell's internal name.
+        cell: String,
+    },
+}
+
+impl PathLocation {
+    /// The place as the engine's commands take it: the worldspace or the
+    /// interior cell, and outside the middle of the cell, in game units.
+    pub fn place_and_centre(&self) -> (&str, Option<[i32; 2]>) {
+        match self {
+            Self::Exterior { world, x, y } => (
+                world,
+                Some([
+                    x.saturating_mul(CELL).saturating_add(CELL / 2),
+                    y.saturating_mul(CELL).saturating_add(CELL / 2),
+                ]),
+            ),
+            Self::Interior { cell } => (cell, None),
+        }
+    }
+
+    /// Reads a place as the scan names it for people
+    /// ([`crate::facts::navmeshes::NavmeshChange::place`]): `World x,y`
+    /// outside, an internal name inside. Internal names have no spaces.
+    pub fn parse(place: &str) -> Option<Self> {
+        match place.rsplit_once(' ') {
+            Some((world, grid)) => {
+                let (x, y) = grid.split_once(',')?;
+                Some(Self::Exterior {
+                    world: world.to_owned(),
+                    x: x.parse().ok()?,
+                    y: y.parse().ok()?,
+                })
+            }
+            None if !place.is_empty() => Some(Self::Interior {
+                cell: place.to_owned(),
+            }),
+            None => None,
+        }
+    }
+}
+
+/// Game units per cell side.
+const CELL: i32 = 4096;
+
+/// The repair the user chose for one mesh, as the patch carries it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathFixChoice {
+    /// The mesh, as in [`PathConflict::navmesh`].
+    pub navmesh: String,
+    /// Where it lies.
+    pub location: PathLocation,
+    /// The plugin whose paths are brought back. The repair is refused when
+    /// the plugin is written if the check then names another one.
+    pub loser: String,
+}
+
+/// What repairing one mesh would do, or why it is not repaired.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum PathFix {
+    /// The loser's version is written as it is: the winner's version only
+    /// carries the paths both were made from.
+    TakeBack {
+        /// The plugin whose version is brought back.
+        loser: String,
+        /// The doors the winner took out that stay out, by the plugin that
+        /// placed them.
+        #[serde(rename = "doorsKeptOut")]
+        doors_kept_out: Vec<ObjectRef>,
+    },
+    /// Door entries of the loser are added to the triangles of the
+    /// winner's version that have the same corners.
+    Doors {
+        /// The plugin whose doors are re-attached.
+        loser: String,
+        /// The doors.
+        doors: Vec<ObjectRef>,
+    },
+    /// Nothing is repaired.
+    Refused {
+        /// Why.
+        reason: PathFixRefusal,
+    },
+}
+
+/// Why a mesh between mods is not repaired.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum PathFixRefusal {
+    /// The game is not one whose plugins Mod Mallet writes.
+    UnsupportedGame,
+    /// The mesh or its versions could not be read.
+    NotRead,
+    /// The winner's version already has what the losers changed.
+    NothingLost,
+    /// Several plugins changed it without each other's version.
+    Independent {
+        /// Those plugins.
+        losers: Vec<String>,
+    },
+    /// No version was found that both the winner and the loser were made
+    /// from.
+    NoBase,
+    /// The winner changed the paths there itself: both changes would
+    /// have to be joined.
+    WinnerChanged,
+    /// Taking the loser's version back would break links to neighbouring
+    /// meshes that work today.
+    LinksWouldBreak {
+        /// How many.
+        count: u32,
+    },
+    /// Mod Mallet's own repair over hidden objects changes the same mesh
+    /// in this patch; that repair is kept.
+    RepairedOverHidden,
+    /// Its cell or worldspace cannot be copied into a plugin.
+    NotCopied,
+}
+
+/// What the window asks about one mesh between mods, and the answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathFixCheck {
+    /// The mesh, as in [`PathConflict::navmesh`].
+    pub navmesh: String,
+    /// The plugin whose version the game uses.
+    pub winner: String,
+    /// What a repair would do, or why there is none.
+    pub fix: PathFix,
+    /// Triangles of the winner's version that the repair takes away, three
+    /// corners each, in whole game units, in the coordinates of the
+    /// worldspace or the cell.
+    pub removed: Vec<[[i32; 3]; 3]>,
+    /// Triangles the repair brings back, likewise.
+    pub added: Vec<[[i32; 3]; 3]>,
+    /// The doors the loser's version connects that no mesh the game uses
+    /// does now, with whether characters reach and use them after the
+    /// repair.
+    pub doors: Vec<DoorAfter>,
+    /// Places characters walk to whose way the repair changes (ADR 0059).
+    pub reach: Vec<ReachChange>,
+}
+
+/// A door the losers' paths connected, before and after the repair.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DoorAfter {
+    /// The placed door.
+    pub door: ObjectRef,
+    /// Its name, where known.
+    pub name: Option<String>,
+    /// Whether characters reach it and step through it with the repair.
+    pub through: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn places_of_the_scan_are_read_back() {
+        assert_eq!(
+            PathLocation::parse("Tamriel 6,-26"),
+            Some(PathLocation::Exterior {
+                world: "Tamriel".to_owned(),
+                x: 6,
+                y: -26
+            })
+        );
+        assert_eq!(
+            PathLocation::parse("RiftenRatway01"),
+            Some(PathLocation::Interior {
+                cell: "RiftenRatway01".to_owned()
+            })
+        );
+        assert_eq!(PathLocation::parse(""), None);
+        assert_eq!(PathLocation::parse("Tamriel x,1"), None);
+        let location = PathLocation::parse("Tamriel -1,2").unwrap();
+        let (place, centre) = location.place_and_centre();
+        assert_eq!(place, "Tamriel");
+        assert_eq!(centre, Some([-2048, 10240]));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn reading_a_place_never_panics(place in ".{0,40}") {
+            if let Some(location) = PathLocation::parse(&place) {
+                let _ = location.place_and_centre();
+            }
+        }
+    }
+}

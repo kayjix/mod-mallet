@@ -25,6 +25,10 @@ pub struct PathRepairs {
     /// that stand there, so that it is the same whichever choice asked
     /// for it.
     pub hidden: Vec<crate::ObjectRef>,
+    /// Meshes whose paths between mods the user chose to repair (ADR
+    /// 0093). Each is checked again when the plugin is written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub between: Vec<crate::paths_between::PathFixChoice>,
 }
 
 /// The meshes to repair in one place.
@@ -49,6 +53,13 @@ pub struct RepairPlace {
     /// of paths with the repairs, in the same copies of the meshes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub doors: Vec<DoorRelink>,
+}
+
+impl PathRepairs {
+    /// Whether anything is to be written into the plugin of paths.
+    pub fn wanted(&self) -> bool {
+        !self.between.is_empty() || self.places.iter().any(RepairPlace::wanted)
+    }
 }
 
 impl RepairPlace {
@@ -128,6 +139,11 @@ pub enum PathRefusal {
     NotFound,
     /// The game is not one whose plugins Mod Mallet can write.
     UnsupportedGame,
+    /// A repair between mods (ADR 0093) that the check refuses now.
+    Between {
+        /// Why.
+        reason: crate::paths_between::PathFixRefusal,
+    },
 }
 
 /// The navigation meshes the user chose to repair, from the window's patch

@@ -224,6 +224,11 @@ export interface RenderedReport {
    */
   objectSwapper: boolean;
   /**
+   * The navigation meshes behind the findings about paths between mods
+   * (ADR 0093).
+   */
+  pathConflicts?: PathConflict[];
+  /**
    * How many active plugins were read.
    */
   pluginsChecked: number;
@@ -669,6 +674,11 @@ export interface ObjectRef2 {
  */
 export interface PathRepairs {
   /**
+   * Meshes whose paths between mods the user chose to repair (ADR
+   * 0093). Each is checked again when the plugin is written.
+   */
+  between?: PathFixChoice[];
+  /**
    * Every object the patch hides. The repair of a place takes those
    * that stand there, so that it is the same whichever choice asked
    * for it.
@@ -678,6 +688,46 @@ export interface PathRepairs {
    * Each place with meshes to repair.
    */
   places: RepairPlace[];
+}
+/**
+ * The repair the user chose for one mesh, as the patch carries it.
+ */
+export interface PathFixChoice {
+  /**
+   * Where it lies.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * The plugin whose paths are brought back. The repair is refused when
+   * the plugin is written if the check then names another one.
+   */
+  loser: string;
+  /**
+   * The mesh, as in [`PathConflict::navmesh`].
+   */
+  navmesh: string;
 }
 /**
  * The meshes to repair in one place.
@@ -786,6 +836,11 @@ export interface Moves1 {
  * objects the patch hides, whose paths are repaired.
  */
 export interface PathRepairs1 {
+  /**
+   * Meshes whose paths between mods the user chose to repair (ADR
+   * 0093). Each is checked again when the plugin is written.
+   */
+  between?: PathFixChoice[];
   /**
    * Every object the patch hides. The repair of a place takes those
    * that stand there, so that it is the same whichever choice asked
@@ -2241,6 +2296,67 @@ export interface ModRef4 {
    * The manager that knows this mod, for example `vortex`.
    */
   source: string;
+}
+/**
+ * A navigation mesh whose version the game uses was made without an
+ * earlier mod's version of it: what the findings `navmeshes.door-cut-off`
+ * and `navmeshes.changes-undone` are about, one mesh at a time.
+ */
+export interface PathConflict {
+  /**
+   * How many doors that mods add a loser's version connects and no
+   * mesh the game uses does.
+   */
+  doorsCutOff: number;
+  /**
+   * The finding about the winner and the loser it belongs to, for the
+   * first loser.
+   */
+  finding: string;
+  /**
+   * Where it lies, for reading it again.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * The earlier plugins whose versions it undoes, in load order.
+   */
+  losers: string[];
+  /**
+   * The mesh, by the plugin that first defined it and its number there,
+   * such as `skyrim.esm:0F33C4`.
+   */
+  navmesh: string;
+  /**
+   * Where it lies, for people: the internal name of its cell inside, or
+   * the worldspace and the cell's column and row outside.
+   */
+  place: string;
+  /**
+   * The plugin whose version the game uses.
+   */
+  winner: string;
 }
 /**
  * A plugin of a mod the mod manager keeps switched off (ADR 0061).

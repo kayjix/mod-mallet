@@ -454,6 +454,7 @@ fn repair_near_the_object() -> Action {
                 plugin: "Skyrim.esm".to_owned(),
                 local_id: 0x812,
             }],
+            between: Vec::new(),
         },
     }
 }

@@ -18,7 +18,8 @@ use std::collections::{HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::NavmeshChange;
-use mallet_core::{Facts, Finding, GamePath, Party, Subject, kinds};
+use mallet_core::paths_between::{PathConflict, PathLocation};
+use mallet_core::{Facts, Finding, GamePath, KindInfo, Party, Subject, kinds};
 
 use crate::{Analysis, Context, examples};
 
@@ -55,8 +56,75 @@ impl Analysis for NavmeshConflicts {
     }
 }
 
+/// One mesh where the version the game uses undoes earlier ones.
+struct Contested<'a> {
+    /// The mesh.
+    id: &'a RecordId,
+    /// Where it lies, for people.
+    place: Option<&'a str>,
+    /// The plugin whose version the game uses.
+    winner: &'a str,
+    /// The plugins whose versions it undoes, in load order.
+    losers: Vec<&'a str>,
+    /// How many doors mods add that the losers connect and nothing the
+    /// game uses does.
+    doors: usize,
+}
+
 /// What each later plugin undoes of each earlier one, by (winner, loser).
 fn undone(facts: &Facts) -> HashMap<(&str, &str), Undone<'_>> {
+    contested(facts).0
+}
+
+/// The meshes behind the findings `navmeshes.door-cut-off` and
+/// `navmeshes.changes-undone`, one by one, for the page of paths (ADR
+/// 0093), each with the finding about its winner and its first loser:
+/// those that cut doors off first, then by place.
+pub fn conflicts(context: &Context<'_>) -> Vec<PathConflict> {
+    let (pairs, meshes) = contested(context.facts);
+    let mut conflicts: Vec<PathConflict> = meshes
+        .into_iter()
+        .filter_map(|mesh| {
+            let place = mesh.place?;
+            let location = PathLocation::parse(place)?;
+            let first = *mesh.losers.first()?;
+            let kind = if pairs
+                .get(&(mesh.winner, first))
+                .is_some_and(|undone| undone.doors > 0)
+            {
+                &kinds::NAVMESHES_DOOR_CUT_OFF
+            } else {
+                &kinds::NAVMESHES_CHANGES_UNDONE
+            };
+            Some(PathConflict {
+                navmesh: mesh.id.to_string(),
+                place: place.to_owned(),
+                location,
+                winner: mesh.winner.to_owned(),
+                losers: mesh
+                    .losers
+                    .iter()
+                    .map(|loser| (*loser).to_owned())
+                    .collect(),
+                doors_cut_off: u32::try_from(mesh.doors).unwrap_or(u32::MAX),
+                finding: pair_finding(context, kind, mesh.winner, first)
+                    .id
+                    .to_string(),
+            })
+        })
+        .collect();
+    conflicts.sort_by(|a, b| {
+        b.doors_cut_off
+            .cmp(&a.doors_cut_off)
+            .then_with(|| a.place.cmp(&b.place))
+            .then_with(|| a.navmesh.cmp(&b.navmesh))
+    });
+    conflicts
+}
+
+/// What each later plugin undoes of each earlier one, by (winner, loser),
+/// and the meshes it happens in.
+fn contested(facts: &Facts) -> (HashMap<(&str, &str), Undone<'_>>, Vec<Contested<'_>>) {
     let mut changed_by: HashMap<&RecordId, Vec<(&str, &NavmeshChange)>> = HashMap::new();
     for changes in &facts.navmeshes.changes {
         for navmesh in &changes.navmeshes {
@@ -103,9 +171,17 @@ fn undone(facts: &Facts) -> HashMap<(&str, &str), Undone<'_>> {
     let mut ancestors: HashMap<String, HashSet<String>> = HashMap::new();
 
     let mut undone: HashMap<(&str, &str), Undone<'_>> = HashMap::new();
-    for plugins in changed_by.values() {
+    let mut meshes = Vec::new();
+    for (id, plugins) in &changed_by {
         let Some(((winner, used), earlier)) = plugins.split_last() else {
             continue;
+        };
+        let mut mesh = Contested {
+            id,
+            place: used.place.as_deref(),
+            winner,
+            losers: Vec::new(),
+            doors: 0,
         };
         let built_on = ancestors
             .entry(winner.to_lowercase())
@@ -122,9 +198,14 @@ fn undone(facts: &Facts) -> HashMap<(&str, &str), Undone<'_>> {
                 entry.doors += cut_off;
                 entry.door_places.extend(change.place.as_deref());
             }
+            mesh.losers.push(loser);
+            mesh.doors += cut_off;
+        }
+        if !mesh.losers.is_empty() {
+            meshes.push(mesh);
         }
     }
-    undone
+    (undone, meshes)
 }
 
 /// The doors that matter for whether characters can still use them.
@@ -151,8 +232,14 @@ impl Doors<'_> {
     }
 }
 
-/// The finding about what `winner` undoes of `loser`.
-fn finding(context: &Context<'_>, winner: &str, loser: &str, undone: Undone<'_>) -> Finding {
+/// The finding of `kind` about `winner` and `loser`, without its arguments.
+/// Its identity does not depend on which of the two wins.
+fn pair_finding(
+    context: &Context<'_>,
+    kind: &'static KindInfo,
+    winner: &str,
+    loser: &str,
+) -> Finding {
     let path_of = |name: &str| {
         context
             .facts
@@ -172,6 +259,18 @@ fn finding(context: &Context<'_>, winner: &str, loser: &str, undone: Undone<'_>)
     } else {
         (loser_path.clone(), winner_path)
     };
+    Finding::new(
+        kind,
+        Subject::Pair {
+            first: Party::File { path: first },
+            second: Party::File { path: second },
+        },
+    )
+    .with_provider(context.mods.provider_of(&loser_path))
+}
+
+/// The finding about what `winner` undoes of `loser`.
+fn finding(context: &Context<'_>, winner: &str, loser: &str, undone: Undone<'_>) -> Finding {
     let (kind, count, places) = if undone.doors > 0 {
         (
             &kinds::NAVMESHES_DOOR_CUT_OFF,
@@ -185,18 +284,11 @@ fn finding(context: &Context<'_>, winner: &str, loser: &str, undone: Undone<'_>)
             undone.places,
         )
     };
-    Finding::new(
-        kind,
-        Subject::Pair {
-            first: Party::File { path: first },
-            second: Party::File { path: second },
-        },
-    )
-    .with_arg("winner", winner)
-    .with_arg("loser", loser)
-    .with_arg("count", i64::try_from(count).unwrap_or(i64::MAX))
-    .with_arg("places", examples(places, EXAMPLE_LIMIT))
-    .with_provider(context.mods.provider_of(&loser_path))
+    pair_finding(context, kind, winner, loser)
+        .with_arg("winner", winner)
+        .with_arg("loser", loser)
+        .with_arg("count", i64::try_from(count).unwrap_or(i64::MAX))
+        .with_arg("places", examples(places, EXAMPLE_LIMIT))
 }
 
 /// Every plugin that `plugin` builds on, directly or through other masters,
@@ -466,6 +558,53 @@ mod tests {
             Vec::new()
         );
         assert_eq!(navmesh_findings(&facts).len(), 1);
+    }
+
+    #[test]
+    fn each_mesh_behind_the_findings_is_listed_with_its_finding() {
+        let house_door = id("house.esp", 0x0800);
+        let mut facts = facts(
+            vec![
+                plugin("House.esp", &["Skyrim.esm"]),
+                plugin("Paths.esp", &["Skyrim.esm"]),
+            ],
+            vec![
+                with_doors("House.esp", vec![house_door.clone()]),
+                with_doors("Paths.esp", Vec::new()),
+                changes("House.esp", &[(0x11, "Tamriel 5,-3")]),
+                changes("Paths.esp", &[(0x11, "Tamriel 5,-3")]),
+            ],
+        );
+        facts.objects = ObjectFacts {
+            placed: vec![door(house_door)],
+            ..ObjectFacts::default()
+        };
+        let context = Context::new(&facts, &NoModSource);
+        let finding = navmesh_findings_of(&facts, "navmeshes.door-cut-off");
+        let listed = conflicts(&context);
+        assert_eq!(listed.len(), 2);
+        // The mesh that cuts a door off comes first.
+        assert_eq!(listed[0].navmesh, "skyrim.esm:000010");
+        assert_eq!(
+            listed[0].location,
+            PathLocation::Interior {
+                cell: "Riverwood".to_owned()
+            }
+        );
+        assert_eq!(listed[0].winner, "Paths.esp");
+        assert_eq!(listed[0].losers, vec!["House.esp".to_owned()]);
+        assert_eq!(listed[0].doors_cut_off, 1);
+        assert_eq!(listed[0].finding, finding[0].id.as_str());
+        assert_eq!(
+            listed[1].location,
+            PathLocation::Exterior {
+                world: "Tamriel".to_owned(),
+                x: 5,
+                y: -3
+            }
+        );
+        assert_eq!(listed[1].doors_cut_off, 0);
+        assert_eq!(listed[1].finding, finding[0].id.as_str());
     }
 
     #[test]

@@ -91,6 +91,13 @@
       "description": "Whether Base Object Swapper, which patches need, is installed.",
       "type": "boolean"
     },
+    "pathConflicts": {
+      "description": "The navigation meshes behind the findings about paths between mods\n(ADR 0093).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PathConflict"
+      }
+    },
     "pluginsChecked": {
       "description": "How many active plugins were read.",
       "type": "integer",
@@ -2090,10 +2097,141 @@
         "objects"
       ]
     },
+    "PathConflict": {
+      "description": "A navigation mesh whose version the game uses was made without an\nearlier mod's version of it: what the findings `navmeshes.door-cut-off`\nand `navmeshes.changes-undone` are about, one mesh at a time.",
+      "type": "object",
+      "properties": {
+        "doorsCutOff": {
+          "description": "How many doors that mods add a loser's version connects and no\nmesh the game uses does.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "finding": {
+          "description": "The finding about the winner and the loser it belongs to, for the\nfirst loser.",
+          "type": "string"
+        },
+        "location": {
+          "description": "Where it lies, for reading it again.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "losers": {
+          "description": "The earlier plugins whose versions it undoes, in load order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "navmesh": {
+          "description": "The mesh, by the plugin that first defined it and its number there,\nsuch as `skyrim.esm:0F33C4`.",
+          "type": "string"
+        },
+        "place": {
+          "description": "Where it lies, for people: the internal name of its cell inside, or\nthe worldspace and the cell's column and row outside.",
+          "type": "string"
+        },
+        "winner": {
+          "description": "The plugin whose version the game uses.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "navmesh",
+        "place",
+        "location",
+        "winner",
+        "losers",
+        "doorsCutOff",
+        "finding"
+      ]
+    },
+    "PathFixChoice": {
+      "description": "The repair the user chose for one mesh, as the patch carries it.",
+      "type": "object",
+      "properties": {
+        "location": {
+          "description": "Where it lies.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "loser": {
+          "description": "The plugin whose paths are brought back. The repair is refused when\nthe plugin is written if the check then names another one.",
+          "type": "string"
+        },
+        "navmesh": {
+          "description": "The mesh, as in [`PathConflict::navmesh`].",
+          "type": "string"
+        }
+      },
+      "required": [
+        "navmesh",
+        "location",
+        "loser"
+      ]
+    },
+    "PathLocation": {
+      "description": "Where a mesh lies.",
+      "oneOf": [
+        {
+          "description": "In a cell of a worldspace.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "exterior"
+            },
+            "world": {
+              "description": "The worldspace's internal name.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The cell's column.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "description": "The cell's row.",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "required": [
+            "type",
+            "world",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "description": "In an interior cell.",
+          "type": "object",
+          "properties": {
+            "cell": {
+              "description": "The cell's internal name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "interior"
+            }
+          },
+          "required": [
+            "type",
+            "cell"
+          ]
+        }
+      ]
+    },
     "PathRepairs": {
       "description": "The repairs of paths to write into the plugin of paths: where, and the\nobjects the patch hides, whose paths are repaired.",
       "type": "object",
       "properties": {
+        "between": {
+          "description": "Meshes whose paths between mods the user chose to repair (ADR\n0093). Each is checked again when the plugin is written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathFixChoice"
+          }
+        },
         "hidden": {
           "description": "Every object the patch hides. The repair of a place takes those\nthat stand there, so that it is the same whichever choice asked\nfor it.",
           "type": "array",

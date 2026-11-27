@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
+use mallet_core::paths_between::PathFixRefusal;
 use mallet_core::walkway_repair::{
     CreatedPaths, DoorRelink, PATHS_NAME, PathRefusal, PathRepairs, RefusedPath,
 };
@@ -91,6 +92,7 @@ pub(crate) fn paths_plugin(
             }
         }
     }
+    between_records(scan, repairs, &mut records, &mut refused);
     for place in &repairs.places {
         for navmesh in &place.navmeshes {
             if !records.contains_key(navmesh)
@@ -154,6 +156,42 @@ pub(crate) fn paths_plugin(
         relinked,
         not_relinked,
     })
+}
+
+/// Adds the records of the repairs between mods of `repairs` (ADR 0093) to
+/// `records`, each checked again on the setup as it is; those refused go to
+/// `refused`. A mesh the repair over hidden objects already changes keeps
+/// that repair.
+fn between_records(
+    scan: &ScanOptions,
+    repairs: &PathRepairs,
+    records: &mut BTreeMap<String, NavmeshRecord>,
+    refused: &mut Vec<RefusedPath>,
+) {
+    for choice in &repairs.between {
+        let reason = if records.contains_key(&choice.navmesh) {
+            Some(PathFixRefusal::RepairedOverHidden)
+        } else {
+            match crate::paths_between::record_for(scan, choice) {
+                Ok(record) => {
+                    records.insert(choice.navmesh.clone(), record);
+                    None
+                }
+                Err(reason) => Some(reason),
+            }
+        };
+        if let Some(reason) = reason {
+            tracing::info!(
+                navmesh = choice.navmesh,
+                ?reason,
+                "path between mods not repaired"
+            );
+            refused.push(RefusedPath {
+                navmesh: choice.navmesh.clone(),
+                reason: PathRefusal::Between { reason },
+            });
+        }
+    }
 }
 
 /// The plugin of paths as built, with what it leaves out.

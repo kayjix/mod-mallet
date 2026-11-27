@@ -222,7 +222,7 @@ fn refusal(reason: MoveRefusal) -> PathRefusal {
 
 /// The plugins a repaired mesh names: its own, the one it was copied
 /// from, those of the records its field refers to, and those of the doors
-/// its door triangles are re-attached to (ADR 0088).
+/// its door triangles are re-attached or added to (ADR 0088, 0093).
 fn navmesh_plugins(record: &NavmeshRecord) -> Vec<String> {
     let mut names = vec![record.plugin.clone(), record.navmesh.plugin.clone()];
     names.extend(
@@ -230,6 +230,12 @@ fn navmesh_plugins(record: &NavmeshRecord) -> Vec<String> {
             .relinked
             .iter()
             .map(|relink| relink.to.plugin.clone()),
+    );
+    names.extend(
+        record
+            .doors_in
+            .iter()
+            .map(|added| added.door.plugin.clone()),
     );
     if let Some(mut data) = record
         .fields

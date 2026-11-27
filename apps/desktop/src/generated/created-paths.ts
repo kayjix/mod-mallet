@@ -117,5 +117,47 @@ export interface RefusedPath {
       }
     | {
         type: "unsupported-game";
+      }
+    | {
+        /**
+         * Why.
+         */
+        reason:
+          | {
+              type: "unsupported-game";
+            }
+          | {
+              type: "not-read";
+            }
+          | {
+              type: "nothing-lost";
+            }
+          | {
+              /**
+               * Those plugins.
+               */
+              losers: string[];
+              type: "independent";
+            }
+          | {
+              type: "no-base";
+            }
+          | {
+              type: "winner-changed";
+            }
+          | {
+              /**
+               * How many.
+               */
+              count: number;
+              type: "links-would-break";
+            }
+          | {
+              type: "repaired-over-hidden";
+            }
+          | {
+              type: "not-copied";
+            };
+        type: "between";
       };
 }

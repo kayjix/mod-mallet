@@ -281,6 +281,10 @@ pub struct ScanReport {
     /// no longer fits (ADR 0079).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version_changes: Option<crate::VersionChanges>,
+    /// The navigation meshes behind the findings about paths between mods,
+    /// one by one, for the page that repairs them (ADR 0093).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path_conflicts: Vec<crate::paths_between::PathConflict>,
 }
 
 /// An active plugin, at its place in the load order, and the plugins it

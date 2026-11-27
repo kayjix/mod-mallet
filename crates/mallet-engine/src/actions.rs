@@ -285,12 +285,10 @@ fn does_something(patch: &Patch) -> bool {
             .moves
             .as_ref()
             .is_some_and(|moves| !moves.moves.is_empty())
-        || patch.repairs.as_ref().is_some_and(|repairs| {
-            repairs
-                .places
-                .iter()
-                .any(mallet_core::walkway_repair::RepairPlace::wanted)
-        })
+        || patch
+            .repairs
+            .as_ref()
+            .is_some_and(mallet_core::walkway_repair::PathRepairs::wanted)
 }
 
 /// Writes `patch` into Mod Mallet's own folder as one archive, replacing
@@ -334,12 +332,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     }
     let mut repaired = 0;
     let mut relinked = 0;
-    if let Some(repairs) = patch.repairs.as_ref().filter(|repairs| {
-        repairs
-            .places
-            .iter()
-            .any(mallet_core::walkway_repair::RepairPlace::wanted)
-    }) {
+    if let Some(repairs) = patch.repairs.as_ref().filter(|repairs| repairs.wanted()) {
         let scan = options.setup.as_ref().ok_or(EngineError::SetupUnknown)?;
         let own = swap::paths_plugin_name(&patch.name);
         let crate::paths::BuiltPaths {

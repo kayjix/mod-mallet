@@ -313,7 +313,7 @@ navmeshes-door-cut-off = Figuren können Türen einer Mod nicht mehr benutzen
            *[other] die Türen nicht angebunden sind
         }. Zum Beispiel: { $places }. Angegeben ist ein Innenraum mit seinem internen Namen, draußen Weltraum und Zelle.
     .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Eine Tür können Figuren nur benutzen, wenn das Netz zu ihr führt. Eine Mod, die ein Haus hinzufügt, bindet das Netz an die Tür des Hauses an. Ersetzt eine spätere Mod dasselbe Netz durch ihre eigene Fassung, ist die Tür nicht mehr angebunden: Begleiter, Wachen und Bewohner bleiben davor stehen oder gehen nie hinein, und Quests, die jemanden hindurchschicken, können hängen bleiben. Nur du kannst sie noch öffnen.
-    .remedy = Sieh auf den Seiten beider Mods nach einem Kompatibilitäts-Patch und installiere ihn, wenn es einen gibt. Ohne Patch entscheide, welche der beiden Mods du für diese Orte behalten willst. Die Mod mit der Tür später zu laden, verschiebt das Problem nur: Dann gehen die Wege der anderen Mod verloren.
+    .remedy = Öffne diese Orte auf der Seite Wege. Wo die spätere Mod dort nur die alten Wege des Spiels mitbringt oder die Tür auf Wegen liegt, die beide Mods teilen, kann Mod Mallet die Tür mit deinem Patch wieder anschließen. Anderswo sieh auf den Seiten beider Mods nach einem Kompatibilitäts-Patch, oder entscheide, welche der beiden Mods du für diese Orte behalten willst. Die Mod mit der Tür später zu laden, verschiebt das Problem nur: Dann gehen die Wege der anderen Mod verloren.
 
 navmeshes-changes-undone = Eine Mod macht rückgängig, wo eine andere Mod Figuren laufen lässt
     .headline =
@@ -327,7 +327,7 @@ navmeshes-changes-undone = Eine Mod macht rückgängig, wo eine andere Mod Figur
            *[other] an { $count } Orten
         } laufen können. Das Spiel verwendet nur die Fassung von { $winner }, die nicht mit { $loser } erstellt wurde. Zum Beispiel: { $places }. Angegeben ist ein Innenraum mit seinem internen Namen, draußen Weltraum und Zelle.
     .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Eine Mod, die ein Haus oder eine Mauer baut, ändert dieses Netz, damit die Leute darum herumgehen. Ein Navigationsnetz wird immer als Ganzes ersetzt. Ändern zwei Mods dasselbe, zählt nur die Fassung der späteren Mod. Menschen und Tiere laufen dann durch die Gebäude der früheren Mod, bleiben an ihren Mauern hängen oder finden den Weg in das, was sie hinzugefügt hat, nicht mehr. Begleiter zeigen es oft als Erste.
-    .remedy = Sieh auf den Seiten beider Mods nach einem Kompatibilitäts-Patch und installiere ihn, wenn es einen gibt. Ohne Patch behalte für diese Orte nur eine der beiden Mods, oder sieh sie dir im Spiel an, um zu beurteilen, ob es dort stört.
+    .remedy = Öffne diese Orte auf der Seite Wege. Wo die spätere Mod dort nur die alten Wege des Spiels mitbringt, kann Mod Mallet die Wege der früheren Mod mit deinem Patch zurückholen. Anderswo sieh auf den Seiten beider Mods nach einem Kompatibilitäts-Patch; ohne einen behalte für diese Orte nur eine der beiden Mods, oder sieh sie dir im Spiel an, um zu beurteilen, ob es dort stört.
 
 meshes-made-for-other-game = Modelle einer Mod wurden für ein anderes Spiel gemacht
     .headline =

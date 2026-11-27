@@ -1,0 +1,518 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PathFixCheck",
+  "description": "What the window asks about one mesh between mods, and the answer.",
+  "type": "object",
+  "properties": {
+    "added": {
+      "description": "Triangles the repair brings back, likewise.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "maxItems": 3,
+        "minItems": 3
+      }
+    },
+    "doors": {
+      "description": "The doors the loser's version connects that no mesh the game uses\ndoes now, with whether characters reach and use them after the\nrepair.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DoorAfter"
+      }
+    },
+    "fix": {
+      "description": "What a repair would do, or why there is none.",
+      "$ref": "#/$defs/PathFix"
+    },
+    "navmesh": {
+      "description": "The mesh, as in [`PathConflict::navmesh`].",
+      "type": "string"
+    },
+    "reach": {
+      "description": "Places characters walk to whose way the repair changes (ADR 0059).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReachChange"
+      }
+    },
+    "removed": {
+      "description": "Triangles of the winner's version that the repair takes away, three\ncorners each, in whole game units, in the coordinates of the\nworldspace or the cell.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "maxItems": 3,
+        "minItems": 3
+      }
+    },
+    "winner": {
+      "description": "The plugin whose version the game uses.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "navmesh",
+    "winner",
+    "fix",
+    "removed",
+    "added",
+    "doors",
+    "reach"
+  ],
+  "$defs": {
+    "Destination": {
+      "description": "A place characters walk to.",
+      "type": "object",
+      "properties": {
+        "cell": {
+          "description": "Where it lies, for people: an interior cell's internal name, or the\nworldspace and the cell's grid position.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "What kind of place it is.",
+          "$ref": "#/$defs/DestinationKind"
+        },
+        "name": {
+          "description": "Its name: the one players see where known, else the internal one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "object": {
+          "description": "The placed object.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "position": {
+          "description": "Where it stands, in whole game units.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "usedBy": {
+          "description": "For an object a quest or routine uses: that quest or routine, by its\ninternal name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "object",
+        "kind",
+        "position"
+      ]
+    },
+    "DestinationKind": {
+      "description": "What kind of place characters walk to.",
+      "oneOf": [
+        {
+          "description": "A door, which may lead into another cell.",
+          "type": "string",
+          "const": "door"
+        },
+        {
+          "description": "Furniture: a bed, a chair, a work station.",
+          "type": "string",
+          "const": "furniture"
+        },
+        {
+          "description": "A spot where characters stand or do something, an idle marker.",
+          "type": "string",
+          "const": "idle-marker"
+        },
+        {
+          "description": "A place of the world map.",
+          "type": "string",
+          "const": "map-marker"
+        },
+        {
+          "description": "An object a quest or a character's routine sends characters to.",
+          "type": "string",
+          "const": "used"
+        }
+      ]
+    },
+    "DoorAfter": {
+      "description": "A door the losers' paths connected, before and after the repair.",
+      "type": "object",
+      "properties": {
+        "door": {
+          "description": "The placed door.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "name": {
+          "description": "Its name, where known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "through": {
+          "description": "Whether characters reach it and step through it with the repair.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "door",
+        "through"
+      ]
+    },
+    "ObjectRef": {
+      "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "description": "The object's number in that plugin.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugin": {
+          "description": "The plugin's file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "localId"
+      ]
+    },
+    "PathFix": {
+      "description": "What repairing one mesh would do, or why it is not repaired.",
+      "oneOf": [
+        {
+          "description": "The loser's version is written as it is: the winner's version only\ncarries the paths both were made from.",
+          "type": "object",
+          "properties": {
+            "doorsKeptOut": {
+              "description": "The doors the winner took out that stay out, by the plugin that\nplaced them.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObjectRef"
+              }
+            },
+            "loser": {
+              "description": "The plugin whose version is brought back.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "take-back"
+            }
+          },
+          "required": [
+            "type",
+            "loser",
+            "doorsKeptOut"
+          ]
+        },
+        {
+          "description": "Door entries of the loser are added to the triangles of the\nwinner's version that have the same corners.",
+          "type": "object",
+          "properties": {
+            "doors": {
+              "description": "The doors.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObjectRef"
+              }
+            },
+            "loser": {
+              "description": "The plugin whose doors are re-attached.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "doors"
+            }
+          },
+          "required": [
+            "type",
+            "loser",
+            "doors"
+          ]
+        },
+        {
+          "description": "Nothing is repaired.",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "description": "Why.",
+              "$ref": "#/$defs/PathFixRefusal"
+            },
+            "type": {
+              "type": "string",
+              "const": "refused"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "PathFixRefusal": {
+      "description": "Why a mesh between mods is not repaired.",
+      "oneOf": [
+        {
+          "description": "The game is not one whose plugins Mod Mallet writes.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unsupported-game"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The mesh or its versions could not be read.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-read"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The winner's version already has what the losers changed.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "nothing-lost"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Several plugins changed it without each other's version.",
+          "type": "object",
+          "properties": {
+            "losers": {
+              "description": "Those plugins.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "independent"
+            }
+          },
+          "required": [
+            "type",
+            "losers"
+          ]
+        },
+        {
+          "description": "No version was found that both the winner and the loser were made\nfrom.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "no-base"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The winner changed the paths there itself: both changes would\nhave to be joined.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "winner-changed"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Taking the loser's version back would break links to neighbouring\nmeshes that work today.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "How many.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "links-would-break"
+            }
+          },
+          "required": [
+            "type",
+            "count"
+          ]
+        },
+        {
+          "description": "Mod Mallet's own repair over hidden objects changes the same mesh\nin this patch; that repair is kept.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "repaired-over-hidden"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Its cell or worldspace cannot be copied into a plugin.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-copied"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "ReachChange": {
+      "description": "How the way to one destination changes.",
+      "type": "object",
+      "properties": {
+        "after": {
+          "description": "The way after, if there is one.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Route"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "before": {
+          "description": "The way before. For a destination cut off, the shortest way from\nwhere the paths lead on into the rest of the world.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Route"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "destination": {
+          "description": "Where characters want to go.",
+          "$ref": "#/$defs/Destination"
+        },
+        "from": {
+          "description": "For a longer way: where the way is measured from, another\ndestination nearby.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Destination"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outcome": {
+          "description": "What happens to it.",
+          "$ref": "#/$defs/ReachOutcome"
+        }
+      },
+      "required": [
+        "outcome",
+        "destination"
+      ]
+    },
+    "ReachOutcome": {
+      "description": "What happens to the way to a destination.",
+      "oneOf": [
+        {
+          "description": "What characters stood on to use it is gone with the hidden object.",
+          "type": "string",
+          "const": "gone"
+        },
+        {
+          "description": "No way leads there any more.",
+          "type": "string",
+          "const": "cut-off"
+        },
+        {
+          "description": "A way still leads there, but a much longer one, or one only\nthrough the places around that were not looked at.",
+          "type": "string",
+          "const": "longer"
+        }
+      ]
+    },
+    "Route": {
+      "description": "A way characters walk, to draw.",
+      "type": "object",
+      "properties": {
+        "metres": {
+          "description": "How long it is, in whole metres.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "points": {
+          "description": "Its points from start to end, in whole game units, in the\ncoordinates of the worldspace or the interior cell.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        }
+      },
+      "required": [
+        "metres",
+        "points"
+      ]
+    }
+  }
+}

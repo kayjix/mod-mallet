@@ -319,7 +319,7 @@ navmeshes-door-cut-off = Characters can no longer walk through doors of a mod
            *[other] doors are
         } not connected. For example: { $places }. An interior is given by its internal name, outside by worldspace and cell.
     .explanation = The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A door can only be used by characters if the net leads to it. A mod that adds a house connects the net to the house's door. When a later mod replaces the same net with its own version, the door is no longer connected: followers, guards and townspeople stop in front of it or never go in, and quests that send someone through it can get stuck. Only you can still open it.
-    .remedy = Look on the pages of both mods for a compatibility patch, and install it if there is one. Without a patch, decide which of the two mods you want to keep for these places. Loading the mod with the door later moves the problem elsewhere: then the other mod's paths are lost.
+    .remedy = Open these places on the Paths page. Where the later mod only carries the game's old paths there, or the door lies on paths both mods share, Mod Mallet can connect the door again with your patch. Elsewhere, look on the pages of both mods for a compatibility patch, or decide which of the two mods you want to keep for these places. Loading the mod with the door later moves the problem elsewhere: then the other mod's paths are lost.
 
 navmeshes-changes-undone = A mod undoes where another mod lets characters walk
     .headline =
@@ -333,7 +333,7 @@ navmeshes-changes-undone = A mod undoes where another mod lets characters walk
            *[other] in { $count } places
         }. The game uses only the version of { $winner }, which was not made with { $loser }. For example: { $places }. An interior is given by its internal name, outside by worldspace and cell.
     .explanation = The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A mod that builds a house or a wall changes that net so that people walk around it. A navigation mesh is replaced as a whole, so when two mods change the same one, only the later mod's version counts. People and creatures then walk through the earlier mod's buildings, get stuck at its walls, or no longer find the way into what it added. Followers are often the first to show it.
-    .remedy = Look on the pages of both mods for a compatibility patch, and install it if there is one. Without a patch, keep only one of the two mods for these places, or look at them in the game to judge whether it matters there.
+    .remedy = Open these places on the Paths page. Where the later mod only carries the game's old paths there, Mod Mallet can bring the earlier mod's paths back with your patch. Elsewhere, look on the pages of both mods for a compatibility patch; without one, keep only one of the two mods for these places, or look at them in the game to judge whether it matters there.
 
 meshes-made-for-other-game = Meshes of a mod were made for another game
     .headline =

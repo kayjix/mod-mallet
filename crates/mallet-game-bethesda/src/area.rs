@@ -113,6 +113,52 @@ pub struct AreaReader {
     interiors: Option<HashMap<String, interior::Interior>>,
     /// The furniture and idle markers of every plugin, once read (ADR 0069).
     actions: Option<HashMap<RecordId, crate::action_places::ActionBase>>,
+    /// Every plugin each active plugin builds on, once read (ADR 0093).
+    ancestry: Option<Ancestry>,
+}
+
+/// Which plugins each active plugin builds on: its masters, and theirs.
+#[derive(Debug, Clone, Default)]
+pub struct Ancestry {
+    /// By plugin in lower case, its masters and theirs in lower case.
+    built_on: HashMap<String, HashSet<String>>,
+}
+
+impl Ancestry {
+    /// The ancestry of plugins whose own masters are `masters`, by name.
+    pub fn new(masters: &HashMap<String, Vec<String>>) -> Self {
+        let lower: HashMap<String, Vec<String>> = masters
+            .iter()
+            .map(|(plugin, masters)| {
+                (
+                    plugin.to_lowercase(),
+                    masters.iter().map(|master| master.to_lowercase()).collect(),
+                )
+            })
+            .collect();
+        let built_on = lower
+            .keys()
+            .map(|plugin| {
+                let mut seen: HashSet<String> = HashSet::new();
+                let mut open: Vec<&String> = lower.get(plugin).into_iter().flatten().collect();
+                while let Some(master) = open.pop() {
+                    if seen.insert(master.clone()) {
+                        open.extend(lower.get(master).into_iter().flatten());
+                    }
+                }
+                (plugin.clone(), seen)
+            })
+            .collect();
+        Self { built_on }
+    }
+
+    /// Whether `plugin` has `master` among its masters, directly or
+    /// through other masters. Case does not matter.
+    pub fn builds_on(&self, plugin: &str, master: &str) -> bool {
+        self.built_on
+            .get(&plugin.to_lowercase())
+            .is_some_and(|masters| masters.contains(&master.to_lowercase()))
+    }
 }
 
 impl AreaReader {
@@ -126,7 +172,25 @@ impl AreaReader {
             last: None,
             interiors: None,
             actions: None,
+            ancestry: None,
         }
+    }
+
+    /// Which plugins each active plugin builds on. The first call reads
+    /// every plugin's header.
+    pub fn ancestry(&mut self) -> &Ancestry {
+        self.ancestry.get_or_insert_with(|| {
+            let masters: HashMap<String, Vec<String>> = self
+                .plugins
+                .iter()
+                .filter_map(|(name, path)| {
+                    let file = File::open(path).ok()?;
+                    let read = plugin::read(&mut BufReader::new(file), &[]).ok()?;
+                    Some((name.clone(), read.header.masters))
+                })
+                .collect();
+            Ancestry::new(&masters)
+        })
     }
 
     /// The model of a base object, if it has one that can be seen. The
@@ -193,6 +257,20 @@ impl AreaReader {
         repaired: &[crate::navmesh_records::Repaired<'_>],
     ) -> Vec<crate::navmesh_records::NavmeshRecord> {
         crate::navmesh_records::repaired_records(&self.without_paths(), around, repaired)
+    }
+
+    /// The navigation meshes and the ground of the cells `around`, every
+    /// version but those of Mod Mallet's plugins of paths, and the places
+    /// characters walk to there: what a repair between mods starts from
+    /// (ADR 0093).
+    pub fn navmeshes_to_repair_with_destinations(
+        &self,
+        around: &crate::walkways::Around,
+    ) -> (
+        mallet_core::facts::navmeshes::NearHidden,
+        Vec<mallet_core::facts::navmeshes::PlacedDestination>,
+    ) {
+        crate::walkways::read_plugins_with_destinations(&self.without_paths(), around)
     }
 
     /// The navigation meshes and the ground of the cells `around`, every
@@ -479,6 +557,24 @@ fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugins_build_on_their_masters_and_theirs_in_any_case() {
+        let masters = HashMap::from([
+            ("Skyrim.esm".to_owned(), Vec::new()),
+            ("Town.esp".to_owned(), vec!["Skyrim.esm".to_owned()]),
+            ("Town - Fix.esp".to_owned(), vec!["TOWN.esp".to_owned()]),
+            ("A.esp".to_owned(), vec!["B.esp".to_owned()]),
+            ("B.esp".to_owned(), vec!["A.esp".to_owned()]),
+        ]);
+        let ancestry = Ancestry::new(&masters);
+        assert!(ancestry.builds_on("town - fix.esp", "skyrim.esm"));
+        assert!(ancestry.builds_on("Town.esp", "Skyrim.esm"));
+        assert!(!ancestry.builds_on("Town.esp", "Town - Fix.esp"));
+        assert!(!ancestry.builds_on("Other.esp", "Skyrim.esm"));
+        // Masters in a circle end.
+        assert!(ancestry.builds_on("A.esp", "A.esp"));
+    }
 
     fn land(fields: Vec<(&[u8; 4], Vec<u8>)>, flags: u32) -> Record {
         Record {

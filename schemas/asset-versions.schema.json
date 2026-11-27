@@ -739,10 +739,93 @@
         "objects"
       ]
     },
+    "PathFixChoice": {
+      "description": "The repair the user chose for one mesh, as the patch carries it.",
+      "type": "object",
+      "properties": {
+        "location": {
+          "description": "Where it lies.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "loser": {
+          "description": "The plugin whose paths are brought back. The repair is refused when\nthe plugin is written if the check then names another one.",
+          "type": "string"
+        },
+        "navmesh": {
+          "description": "The mesh, as in [`PathConflict::navmesh`].",
+          "type": "string"
+        }
+      },
+      "required": [
+        "navmesh",
+        "location",
+        "loser"
+      ]
+    },
+    "PathLocation": {
+      "description": "Where a mesh lies.",
+      "oneOf": [
+        {
+          "description": "In a cell of a worldspace.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "exterior"
+            },
+            "world": {
+              "description": "The worldspace's internal name.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The cell's column.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "description": "The cell's row.",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "required": [
+            "type",
+            "world",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "description": "In an interior cell.",
+          "type": "object",
+          "properties": {
+            "cell": {
+              "description": "The cell's internal name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "interior"
+            }
+          },
+          "required": [
+            "type",
+            "cell"
+          ]
+        }
+      ]
+    },
     "PathRepairs": {
       "description": "The repairs of paths to write into the plugin of paths: where, and the\nobjects the patch hides, whose paths are repaired.",
       "type": "object",
       "properties": {
+        "between": {
+          "description": "Meshes whose paths between mods the user chose to repair (ADR\n0093). Each is checked again when the plugin is written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathFixChoice"
+          }
+        },
         "hidden": {
           "description": "Every object the patch hides. The repair of a place takes those\nthat stand there, so that it is the same whichever choice asked\nfor it.",
           "type": "array",

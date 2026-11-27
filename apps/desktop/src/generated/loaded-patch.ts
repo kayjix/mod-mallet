@@ -227,6 +227,11 @@ export interface ObjectRef2 {
  */
 export interface PathRepairs {
   /**
+   * Meshes whose paths between mods the user chose to repair (ADR
+   * 0093). Each is checked again when the plugin is written.
+   */
+  between?: PathFixChoice[];
+  /**
    * Every object the patch hides. The repair of a place takes those
    * that stand there, so that it is the same whichever choice asked
    * for it.
@@ -236,6 +241,46 @@ export interface PathRepairs {
    * Each place with meshes to repair.
    */
   places: RepairPlace[];
+}
+/**
+ * The repair the user chose for one mesh, as the patch carries it.
+ */
+export interface PathFixChoice {
+  /**
+   * Where it lies.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * The plugin whose paths are brought back. The repair is refused when
+   * the plugin is written if the check then names another one.
+   */
+  loser: string;
+  /**
+   * The mesh, as in [`PathConflict::navmesh`].
+   */
+  navmesh: string;
 }
 /**
  * The meshes to repair in one place.

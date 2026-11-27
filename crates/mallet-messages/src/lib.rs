@@ -354,6 +354,10 @@ pub struct RenderedReport {
     /// no longer fits (ADR 0079).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version_changes: Option<mallet_core::VersionChanges>,
+    /// The navigation meshes behind the findings about paths between mods
+    /// (ADR 0093).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path_conflicts: Vec<mallet_core::paths_between::PathConflict>,
     /// The findings with their texts, most severe first.
     pub findings: Vec<RenderedFinding>,
 }
@@ -823,6 +827,7 @@ impl Messages {
             },
             load_order: report.load_order.clone(),
             version_changes: report.version_changes.clone(),
+            path_conflicts: report.path_conflicts.clone(),
         }
     }
 

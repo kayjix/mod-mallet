@@ -435,6 +435,21 @@ fn walkway_repair_reach(
     ))
 }
 
+/// What repairing one navigation mesh between mods would do, or why it
+/// is not repaired (ADR 0093).
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn path_fix(
+    navmesh: String,
+    location: mallet_core::paths_between::PathLocation,
+) -> Result<Option<mallet_core::paths_between::PathFixCheck>, String> {
+    Ok(mallet_engine::path_fix(
+        &settings()?.scan_options(),
+        &navmesh,
+        &location,
+    ))
+}
+
 /// Shows one of Mod Mallet's own folders in the file explorer: `patches`
 /// or `logs`. Nothing else can be opened this way.
 #[tauri::command]
@@ -1111,6 +1126,7 @@ pub fn run() -> tauri::Result<()> {
             spots_reach,
             walkway_repair,
             walkway_repair_reach,
+            path_fix,
             area_paths,
             area_mesh,
             area_texture,

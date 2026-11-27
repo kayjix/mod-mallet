@@ -106,6 +106,143 @@
         "localId"
       ]
     },
+    "PathFixRefusal": {
+      "description": "Why a mesh between mods is not repaired.",
+      "oneOf": [
+        {
+          "description": "The game is not one whose plugins Mod Mallet writes.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unsupported-game"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The mesh or its versions could not be read.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-read"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The winner's version already has what the losers changed.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "nothing-lost"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Several plugins changed it without each other's version.",
+          "type": "object",
+          "properties": {
+            "losers": {
+              "description": "Those plugins.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "independent"
+            }
+          },
+          "required": [
+            "type",
+            "losers"
+          ]
+        },
+        {
+          "description": "No version was found that both the winner and the loser were made\nfrom.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "no-base"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The winner changed the paths there itself: both changes would\nhave to be joined.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "winner-changed"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Taking the loser's version back would break links to neighbouring\nmeshes that work today.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "How many.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "links-would-break"
+            }
+          },
+          "required": [
+            "type",
+            "count"
+          ]
+        },
+        {
+          "description": "Mod Mallet's own repair over hidden objects changes the same mesh\nin this patch; that repair is kept.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "repaired-over-hidden"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Its cell or worldspace cannot be copied into a plugin.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-copied"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
     "PathRefusal": {
       "description": "Why a mesh is not repaired.",
       "oneOf": [
@@ -164,6 +301,24 @@
           },
           "required": [
             "type"
+          ]
+        },
+        {
+          "description": "A repair between mods (ADR 0093) that the check refuses now.",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "description": "Why.",
+              "$ref": "#/$defs/PathFixRefusal"
+            },
+            "type": {
+              "type": "string",
+              "const": "between"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
           ]
         }
       ]

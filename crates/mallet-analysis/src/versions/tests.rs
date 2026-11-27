@@ -385,6 +385,7 @@ fn report(scanned_at: u64, versions: VersionSnapshot, mods: Vec<ModInfo>) -> Sca
         load_order: Vec::new(),
         versions,
         version_changes: None,
+        path_conflicts: Vec::new(),
     }
 }
 

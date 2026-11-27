@@ -1,0 +1,380 @@
+//! Paths that two mods break for each other, checked and repaired one
+//! navigation mesh at a time (ADR 0093). Only reads; the plugin of paths
+//! is written by [`crate::paths`].
+
+use std::collections::BTreeMap;
+
+use mallet_analysis::paths_between::{self, Fix, Plan, Plugins};
+use mallet_analysis::reachability;
+use mallet_core::ObjectRef;
+use mallet_core::facts::RecordId;
+use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
+use mallet_core::paths_between::{
+    DoorAfter, PathFix, PathFixCheck, PathFixChoice, PathFixRefusal, PathLocation,
+};
+use mallet_core::reach::ReachChange;
+use mallet_game_bethesda::navmesh_records::{AddedDoor, NavmeshRecord, Repaired};
+use mallet_game_bethesda::walkways::Around;
+
+use crate::ScanOptions;
+use crate::area::reader;
+
+/// One mesh between mods, read and checked.
+pub(crate) struct Checked {
+    /// The meshes of its cell and those around, every version but Mod
+    /// Mallet's own copies.
+    near: NearHidden,
+    /// The places characters walk to there.
+    destinations: Vec<PlacedDestination>,
+    /// The cells read.
+    around: Around,
+    /// The places of the mesh's versions among `near.navmeshes`, in load
+    /// order.
+    versions: Vec<usize>,
+    /// The check.
+    plan: Plan,
+    /// The worldspace or interior cell, for people.
+    place: String,
+    /// Whether it lies inside.
+    inside: bool,
+}
+
+impl Checked {
+    /// The version at `index` among the mesh's versions.
+    fn version(&self, index: usize) -> Option<&NavmeshShape> {
+        self.near.navmeshes.get(*self.versions.get(index)?)
+    }
+
+    /// The versions the game uses of the meshes read, with the mesh as the
+    /// repair leaves it, if there is a repair.
+    fn used_after(&self) -> Vec<NavmeshShape> {
+        let winner = self.plan.winner.and_then(|index| self.versions.get(index));
+        self.near
+            .navmeshes
+            .iter()
+            .enumerate()
+            .filter(|(_, shape)| shape.used)
+            .map(|(index, shape)| match (&self.plan.after, winner) {
+                (Some(after), Some(winner)) if *winner == index => after.clone(),
+                _ => shape.clone(),
+            })
+            .collect()
+    }
+}
+
+/// Reads and checks the mesh `navmesh` (as `plugin:NUMBER`, hexadecimal)
+/// at `location`. `None` if the setup or the mesh's cell cannot be read.
+pub(crate) fn check(
+    options: &ScanOptions,
+    navmesh: &str,
+    location: &PathLocation,
+) -> Option<Checked> {
+    let id = navmesh_id(navmesh)?;
+    let game = options.game().ok()?;
+    let reader = reader(options)?;
+    let mut reader = reader.lock().ok()?;
+    let mut around = Around::default();
+    let (place, inside) = match location {
+        PathLocation::Exterior { world, x, y } => {
+            let cells = around.worlds.entry(world.clone()).or_default();
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    cells.insert((x.saturating_add(dx), y.saturating_add(dy)));
+                }
+            }
+            (world.clone(), false)
+        }
+        PathLocation::Interior { cell } => {
+            around.interiors.insert(reader.interior_cell(cell)?);
+            (cell.clone(), true)
+        }
+    };
+    let (near, destinations) = reader.navmeshes_to_repair_with_destinations(&around);
+    let ancestry = reader.ancestry().clone();
+    drop(reader);
+
+    let versions: Vec<usize> = near
+        .navmeshes
+        .iter()
+        .enumerate()
+        .filter(|(_, shape)| shape.id == id)
+        .map(|(index, _)| index)
+        .collect();
+    let shapes: Vec<&NavmeshShape> = versions
+        .iter()
+        .filter_map(|index| near.navmeshes.get(*index))
+        .collect();
+    let neighbours: Vec<&NavmeshShape> = near
+        .navmeshes
+        .iter()
+        .filter(|shape| shape.used && shape.id != id)
+        .collect();
+    let connected = |door: &RecordId| {
+        neighbours
+            .iter()
+            .any(|shape| shape.doors.iter().any(|(_, known)| known == door))
+    };
+    let builds_on = |plugin: &str, master: &str| ancestry.builds_on(plugin, master);
+    let official = |plugin: &str| game.is_official(plugin);
+    let plan = paths_between::plan(
+        &shapes,
+        &neighbours,
+        &connected,
+        &Plugins {
+            builds_on: &builds_on,
+            official: &official,
+        },
+    );
+    drop(shapes);
+    drop(neighbours);
+    Some(Checked {
+        near,
+        destinations,
+        around,
+        versions,
+        plan,
+        place,
+        inside,
+    })
+}
+
+/// What repairing the mesh `navmesh` at `location`, a mesh between mods
+/// (ADR 0093), would do, or why it is not repaired, with the doors the
+/// losers connected and the places whose way changes. `None` if the setup
+/// cannot be read.
+pub fn path_fix(
+    options: &ScanOptions,
+    navmesh: &str,
+    location: &PathLocation,
+) -> Option<PathFixCheck> {
+    let started = std::time::Instant::now();
+    let writes = options
+        .game()
+        .is_ok_and(|game| mallet_game_bethesda::moves::plugin_format(game).is_some());
+    let checked = check(options, navmesh, location)?;
+    let winner = checked.plan.winner.and_then(|index| checked.version(index));
+    let name_of = |index: usize| {
+        checked
+            .version(index)
+            .map_or_default(|shape| shape.plugin.clone())
+    };
+    let fix = match (&checked.plan.fix, writes) {
+        (Fix::Refused(reason), _) => PathFix::Refused {
+            reason: reason.clone(),
+        },
+        (_, false) => PathFix::Refused {
+            reason: PathFixRefusal::UnsupportedGame,
+        },
+        (Fix::TakeBack { loser, doors_out }, true) => PathFix::TakeBack {
+            loser: name_of(*loser),
+            doors_kept_out: doors_out.iter().map(|(_, door)| object(door)).collect(),
+        },
+        (Fix::Doors { loser, doors }, true) => PathFix::Doors {
+            loser: name_of(*loser),
+            doors: doors.iter().map(|(_, _, door)| object(door)).collect(),
+        },
+    };
+    // A repair is offered only where its record can be copied, as writing
+    // the plugin of paths will copy it.
+    let fix = match &fix {
+        PathFix::TakeBack { loser, .. } | PathFix::Doors { loser, .. }
+            if !copies(options, navmesh, location, loser) =>
+        {
+            PathFix::Refused {
+                reason: PathFixRefusal::NotCopied,
+            }
+        }
+        _ => fix,
+    };
+    let repaired = !matches!(fix, PathFix::Refused { .. });
+    let (removed, added) = match (winner, &checked.plan.after, &checked.plan.fix) {
+        (Some(_), Some(after), Fix::Doors { doors, .. }) => {
+            let numbers: Vec<u32> = doors.iter().map(|(at, _, _)| *at).collect();
+            (Vec::new(), paths_between::triangles_of(after, &numbers))
+        }
+        (Some(winner), Some(after), _) => (
+            paths_between::triangles_not_in(winner, after),
+            paths_between::triangles_not_in(after, winner),
+        ),
+        _ => (Vec::new(), Vec::new()),
+    };
+
+    let (doors, reach) = consequences(&checked, repaired);
+    tracing::info!(
+        navmesh,
+        fix = ?fix,
+        removed = removed.len(),
+        added = added.len(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "checked a mesh between mods"
+    );
+    Some(PathFixCheck {
+        navmesh: navmesh.to_owned(),
+        winner: winner.map_or_default(|shape| shape.plugin.clone()),
+        fix,
+        removed,
+        added,
+        doors,
+        reach,
+    })
+}
+
+/// Where characters get to with the repair, or as the game has it where
+/// there is none: the doors the losers connected, and the places whose
+/// way the repair changes.
+fn consequences(checked: &Checked, repaired: bool) -> (Vec<DoorAfter>, Vec<ReachChange>) {
+    let before: Vec<NavmeshShape> = checked
+        .near
+        .navmeshes
+        .iter()
+        .filter(|shape| shape.used)
+        .cloned()
+        .collect();
+    let after = if repaired {
+        checked.used_after()
+    } else {
+        before.clone()
+    };
+    let doors = checked
+        .plan
+        .lost_doors
+        .iter()
+        .map(|door| {
+            let check = reachability::door_check(&after, &checked.destinations, door);
+            DoorAfter {
+                door: object(door),
+                name: checked
+                    .destinations
+                    .iter()
+                    .find(|destination| destination.id == *door)
+                    .and_then(|destination| destination.name.clone()),
+                through: check.reached && check.through,
+            }
+        })
+        .collect();
+    let reach = if repaired {
+        let found = reachability::reachability(&before, &after, &checked.destinations);
+        let place = checked.place.clone();
+        let inside = checked.inside;
+        crate::reach::changes_of(&found, &checked.destinations, &BTreeMap::new(), |at| {
+            crate::reach::cell_name(&place, inside, at)
+        })
+    } else {
+        Vec::new()
+    };
+    (doors, reach)
+}
+
+/// The record that carries the repair `choice` into the plugin of paths,
+/// checked again on the setup as it is now; or why it is not written.
+pub(crate) fn record_for(
+    options: &ScanOptions,
+    choice: &PathFixChoice,
+) -> Result<NavmeshRecord, PathFixRefusal> {
+    let checked =
+        check(options, &choice.navmesh, &choice.location).ok_or(PathFixRefusal::NotRead)?;
+    let reader = reader(options).ok_or(PathFixRefusal::NotRead)?;
+    let reader = reader.lock().map_err(|_| PathFixRefusal::NotRead)?;
+    let copy = |shape: &NavmeshShape| -> Option<NavmeshRecord> {
+        let empty = std::collections::BTreeSet::new();
+        reader
+            .navmesh_records(
+                &checked.around,
+                &[Repaired {
+                    before: shape,
+                    after: shape,
+                    removed: &empty,
+                    water: &empty,
+                }],
+            )
+            .into_iter()
+            .next()
+    };
+    match &checked.plan.fix {
+        Fix::Refused(reason) => Err(reason.clone()),
+        Fix::TakeBack { loser, doors_out } => {
+            let shape = checked.version(*loser).ok_or(PathFixRefusal::NotRead)?;
+            if !shape.plugin.eq_ignore_ascii_case(&choice.loser) {
+                return Err(PathFixRefusal::WinnerChanged);
+            }
+            let mut record = copy(shape).ok_or(PathFixRefusal::NotCopied)?;
+            record.doors_out = doors_out
+                .iter()
+                .filter_map(|(triangle, door)| Some((u16::try_from(*triangle).ok()?, door.clone())))
+                .collect();
+            Ok(record)
+        }
+        Fix::Doors { loser, doors } => {
+            let loser_shape = checked.version(*loser).ok_or(PathFixRefusal::NotRead)?;
+            if !loser_shape.plugin.eq_ignore_ascii_case(&choice.loser) {
+                return Err(PathFixRefusal::WinnerChanged);
+            }
+            let winner = checked
+                .plan
+                .winner
+                .and_then(|index| checked.version(index))
+                .ok_or(PathFixRefusal::NotRead)?;
+            let entries = copy(loser_shape)
+                .ok_or(PathFixRefusal::NotCopied)?
+                .door_entries();
+            let mut record = copy(winner).ok_or(PathFixRefusal::NotCopied)?;
+            for (at, from, door) in doors {
+                let kind = entries
+                    .iter()
+                    .find(|(triangle, _, known)| u32::from(*triangle) == *from && known == door)
+                    .map(|(_, kind, _)| *kind)
+                    .ok_or(PathFixRefusal::NotCopied)?;
+                record.doors_in.push(AddedDoor {
+                    triangle: u16::try_from(*at).map_err(|_| PathFixRefusal::NotCopied)?,
+                    kind,
+                    door: door.clone(),
+                });
+            }
+            Ok(record)
+        }
+    }
+}
+
+/// Whether the repair of `navmesh` from `loser` goes into a plugin of paths:
+/// its record and the copies of its cell and worldspace can be written.
+fn copies(options: &ScanOptions, navmesh: &str, location: &PathLocation, loser: &str) -> bool {
+    let repairs = mallet_core::walkway_repair::PathRepairs {
+        between: vec![PathFixChoice {
+            navmesh: navmesh.to_owned(),
+            location: location.clone(),
+            loser: loser.to_owned(),
+        }],
+        ..mallet_core::walkway_repair::PathRepairs::default()
+    };
+    crate::paths::paths_plugin(options, &repairs, "Mod Mallet - Check.esp")
+        .is_ok_and(|built| built.refused.is_empty() && built.plugin.bytes.is_some())
+}
+
+/// A mesh named as `plugin:NUMBER`, the number hexadecimal.
+pub(crate) fn navmesh_id(navmesh: &str) -> Option<RecordId> {
+    let (plugin, number) = navmesh.rsplit_once(':')?;
+    Some(RecordId::new(plugin, u32::from_str_radix(number, 16).ok()?))
+}
+
+/// A record as the window names objects.
+fn object(id: &RecordId) -> ObjectRef {
+    ObjectRef {
+        plugin: id.plugin.clone(),
+        local_id: id.local_id,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn meshes_are_named_by_plugin_and_number() {
+        assert_eq!(
+            navmesh_id("Skyrim.esm:0F33C4"),
+            Some(RecordId::new("skyrim.esm", 0x0F_33C4))
+        );
+        assert_eq!(navmesh_id("skyrim.esm"), None);
+        assert_eq!(navmesh_id("skyrim.esm:xyz"), None);
+    }
+}

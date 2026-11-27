@@ -32,6 +32,7 @@ mod moves;
 mod patch;
 mod patch_archive;
 mod paths;
+mod paths_between;
 mod png;
 mod preview;
 mod raster;
@@ -77,6 +78,7 @@ pub use mesh::mesh_view;
 pub use moves::{create_moves, moves_file};
 pub use patch_archive::load_patch;
 pub use paths::{create_paths, paths_file};
+pub use paths_between::path_fix;
 pub use preview::file_preview;
 pub use reach::{
     door_reach, spots_reach, walkway_reach, walkway_reach_after, walkway_repair_reach,
@@ -453,6 +455,7 @@ fn scan_with(
         .map(|changes| mallet_analysis::versions::with_unfit(changes, &findings));
     let map = mallet_analysis::map::world_map(&context);
     let duels = mallet_analysis::duels::duels(&findings, &context);
+    let path_conflicts = mallet_analysis::navmeshes::conflicts(&context);
     let shipped = mallet_game_bethesda::locate::shipped_plugins(game, &game_dir);
     let load_order = mallet_analysis::dependencies::load_order(&context, &|plugin| {
         mallet_game_bethesda::ingest::origin(game, &shipped, plugin)
@@ -498,6 +501,7 @@ fn scan_with(
         load_order,
         versions: snapshot,
         version_changes,
+        path_conflicts,
     })
 }
 

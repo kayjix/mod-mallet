@@ -739,6 +739,9 @@ fn layout(record: Signature, field: Signature) -> Option<Layout> {
         &[
             *b"MHDT", *b"WCTR", *b"PNAM", *b"NAM4", *b"DNAM", *b"MNAM", *b"ONAM", *b"NAMA",
             *b"DATA", *b"NAM0", *b"NAM9", *b"NNAM", *b"XNAM", *b"TNAM", *b"UNAM", *b"XWEM",
+            // The model of the clouds and its texture hashes, as Solstheim
+            // has them (ADR 0093): a path and numbers, no references.
+            *b"MODL", *b"MODT",
         ],
         &[
             *b"LTMP", *b"XEZN", *b"XLCN", *b"WNAM", *b"CNAM", *b"NAM2", *b"NAM3", *b"ZNAM",
@@ -1028,6 +1031,14 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn the_cloud_model_of_a_worldspace_is_copied_as_it_is() {
+        assert!(matches!(layout(*b"WRLD", *b"MODL"), Some(Layout::Plain)));
+        assert!(matches!(layout(*b"WRLD", *b"MODT"), Some(Layout::Plain)));
+        // Alternate textures name records: not known, so refused.
+        assert!(layout(*b"WRLD", *b"MODS").is_none());
+    }
 
     const MASTER: &str = "Skyrim.esm";
 

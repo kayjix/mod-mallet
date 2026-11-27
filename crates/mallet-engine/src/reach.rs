@@ -355,7 +355,7 @@ pub fn spots_reach(
 /// The changes of `found` for the window, with `cell` naming where each
 /// destination lies. Two mods may place the same thing at the same spot:
 /// it is told once.
-fn changes_of(
+pub(crate) fn changes_of(
     found: &reachability::Reachability,
     destinations: &[PlacedDestination],
     used_by: &BTreeMap<RecordId, String>,
@@ -557,7 +557,7 @@ fn add_used(
 
 /// Where a destination lies, for people: the interior cell, or the
 /// worldspace and the cell's grid position.
-fn cell_name(place: &str, inside: bool, destination: &PlacedDestination) -> String {
+pub(crate) fn cell_name(place: &str, inside: bool, destination: &PlacedDestination) -> String {
     if inside {
         return place.to_owned();
     }

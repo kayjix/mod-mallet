@@ -16,7 +16,9 @@ use std::path::PathBuf;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
 use mallet_core::facts::objects::Place;
-use mallet_formats_bethesda::navmesh_write::{EdgeLink, NONE, NavmeshData, Triangle, flags};
+use mallet_formats_bethesda::navmesh_write::{
+    DoorTriangle, EdgeLink, NONE, NavmeshData, Triangle, flags,
+};
 use mallet_formats_bethesda::plugin::{self, GroupLabel, Signature, Subrecord, group_type};
 
 use crate::cells::{CHILDREN, cell_position, holds_any, world_of};
@@ -53,6 +55,24 @@ pub struct NavmeshRecord {
     /// 0088). They are changed by [`Self::fields_for`], where the door kept
     /// can be named whichever plugin it is of.
     pub relinked: Vec<Relink>,
+    /// Door entries left out of the copy, by triangle and door: doors the
+    /// version the game used took out, where another mod's version is
+    /// brought back (ADR 0093).
+    pub doors_out: Vec<(u16, RecordId)>,
+    /// Door entries added to the copy (ADR 0093).
+    pub doors_in: Vec<AddedDoor>,
+}
+
+/// A door entry added to a copied mesh: a door of another mod's version
+/// re-attached to the triangle with the same corners (ADR 0093).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedDoor {
+    /// The triangle, by its number in the copied mesh.
+    pub triangle: u16,
+    /// The number the other version writes before the door, kept as it is.
+    pub kind: u32,
+    /// The door.
+    pub door: RecordId,
 }
 
 /// A door triangle that names another door in the written copy of a mesh:
@@ -102,6 +122,7 @@ impl NavmeshRecord {
                 for (index, to) in relinked {
                     data.doors.get_mut(index)?.door = form_id_in(to, masters, own)?;
                 }
+                self.change_doors(&mut data, masters, own)?;
                 // A triangle that named both the hidden and the kept door
                 // names the kept one once.
                 if !self.relinked.is_empty() {
@@ -119,6 +140,80 @@ impl NavmeshRecord {
                 })
             })
             .collect()
+    }
+}
+
+impl NavmeshRecord {
+    /// Leaves out [`Self::doors_out`] and adds [`Self::doors_in`] in
+    /// `data`, whose form IDs are already those of a plugin named `own`
+    /// with `masters`. A triangle with a door entry is flagged as lying in
+    /// a door, as every door triangle the game's meshes have is; one left
+    /// without any is not.
+    fn change_doors(&self, data: &mut NavmeshData, masters: &[String], own: &str) -> Option<()> {
+        if self.doors_out.is_empty() && self.doors_in.is_empty() {
+            return Some(());
+        }
+        let mut out = Vec::new();
+        for (triangle, door) in &self.doors_out {
+            out.push((*triangle, form_id_in(door, masters, own)?));
+        }
+        data.doors
+            .retain(|entry| !out.contains(&(entry.triangle, entry.door)));
+        for added in &self.doors_in {
+            let door = form_id_in(&added.door, masters, own)?;
+            if usize::from(added.triangle) >= data.triangles.len() {
+                return None;
+            }
+            if !data
+                .doors
+                .iter()
+                .any(|entry| entry.triangle == added.triangle && entry.door == door)
+            {
+                data.doors.push(DoorTriangle {
+                    triangle: added.triangle,
+                    kind: added.kind,
+                    door,
+                });
+            }
+        }
+        data.doors.sort_by_key(|entry| entry.triangle);
+        let with_door: BTreeSet<u16> = data.doors.iter().map(|entry| entry.triangle).collect();
+        let touched = self
+            .doors_out
+            .iter()
+            .map(|(triangle, _)| *triangle)
+            .chain(self.doors_in.iter().map(|added| added.triangle));
+        for triangle in touched {
+            let flags = &mut data.triangles.get_mut(usize::from(triangle))?.flags;
+            if with_door.contains(&triangle) {
+                *flags |= flags::DOOR;
+            } else {
+                *flags &= !flags::DOOR;
+            }
+        }
+        Some(())
+    }
+
+    /// The door entries of the copy as the plugin it was copied from
+    /// writes them: triangle, the number before the door, and the door.
+    /// Empty if the field cannot be read.
+    pub fn door_entries(&self) -> Vec<(u16, u32, RecordId)> {
+        self.fields
+            .iter()
+            .find(|field| &field.signature == b"NVNM")
+            .and_then(|field| NavmeshData::read(&field.data))
+            .map_or_default(|data| {
+                data.doors
+                    .iter()
+                    .map(|entry| {
+                        (
+                            entry.triangle,
+                            entry.kind,
+                            record_id(entry.door, &self.masters, &self.plugin),
+                        )
+                    })
+                    .collect()
+            })
     }
 }
 
@@ -247,11 +342,17 @@ fn records_of(
         let Some(mut data) = record.first(b"NVNM").and_then(NavmeshData::read) else {
             continue;
         };
-        let own_id = |id: &RecordId| form_id_in(id, masters, name);
-        if apply(&mut data, mesh, &own_id).is_none() {
-            continue;
-        }
-        let Some(written) = data.write() else {
+        // A mesh copied as it is keeps its field byte for byte.
+        let written = if mesh.before == mesh.after && mesh.removed.is_empty() {
+            field_of(record)
+        } else {
+            let own_id = |id: &RecordId| form_id_in(id, masters, name);
+            if apply(&mut data, mesh, &own_id).is_none() {
+                continue;
+            }
+            data.write()
+        };
+        let Some(written) = written else {
             continue;
         };
         let fields = record
@@ -284,9 +385,16 @@ fn records_of(
             grid,
             fields,
             relinked: relinks_of(mesh),
+            doors_out: Vec::new(),
+            doors_in: Vec::new(),
         });
     }
     records
+}
+
+/// The `NVNM` field of a record as it is.
+fn field_of(record: &plugin::Record) -> Option<Vec<u8>> {
+    record.first(b"NVNM").map(<[u8]>::to_vec)
 }
 
 /// The door triangles that name another door after than before: the
@@ -471,7 +579,7 @@ fn as_f32(value: i32) -> f32 {
 #[allow(clippy::cast_possible_truncation)]
 pub(crate) mod tests {
     use mallet_formats_bethesda::fixture::{self, RecordSpec};
-    use mallet_formats_bethesda::navmesh_write::{DoorTriangle, Grid, SKYRIM_VERSION};
+    use mallet_formats_bethesda::navmesh_write::{Grid, SKYRIM_VERSION};
     use proptest::prelude::*;
 
     use super::*;
@@ -819,6 +927,8 @@ pub(crate) mod tests {
                 data: data.write().unwrap(),
             }],
             relinked: relinks,
+            doors_out: Vec::new(),
+            doors_in: Vec::new(),
         };
         let masters = [
             "Skyrim.esm".to_owned(),
@@ -835,6 +945,71 @@ pub(crate) mod tests {
                 door: 0x0200_0800,
             }]
         );
+    }
+
+    #[test]
+    fn a_mesh_copied_as_it_is_keeps_its_bytes_and_changes_only_its_doors() {
+        let (_directory, plugins) = setup();
+        let near = read_plugins(&plugins, &around());
+        let used = near.navmeshes.iter().find(|shape| shape.used).unwrap();
+        let empty = BTreeSet::new();
+        let mut records = repaired_records(
+            &plugins,
+            &around(),
+            &[Repaired {
+                before: used,
+                after: used,
+                removed: &empty,
+                water: &empty,
+            }],
+        );
+        assert_eq!(records.len(), 1);
+        let record = &mut records[0];
+        let field = record
+            .fields
+            .iter()
+            .find(|f| &f.signature == b"NVNM")
+            .unwrap();
+        assert_eq!(field.data, docks().write().unwrap());
+        assert_eq!(
+            record.door_entries(),
+            vec![(1, 0xE48A_0A33, RecordId::new("docks.esp", 0x900))]
+        );
+
+        // The docks' door is left out; Town.esp's door goes onto the
+        // first triangle.
+        record.doors_out = vec![(1, RecordId::new("docks.esp", 0x900))];
+        record.doors_in = vec![AddedDoor {
+            triangle: 0,
+            kind: 7,
+            door: RecordId::new("town.esp", 0x800),
+        }];
+        let masters = [
+            "Skyrim.esm".to_owned(),
+            "Docks.esp".to_owned(),
+            "Town.esp".to_owned(),
+        ];
+        let fields = record.fields_for(&masters, "Patch.esp").unwrap();
+        let written = NavmeshData::read(&fields[0].data).unwrap();
+        assert_eq!(
+            written.doors,
+            vec![DoorTriangle {
+                triangle: 0,
+                kind: 7,
+                door: 0x0200_0800,
+            }]
+        );
+        assert_ne!(written.triangles[0].flags & flags::DOOR, 0);
+        assert_eq!(written.triangles[1].flags & flags::DOOR, 0);
+        // Everything else as the docks wrote it.
+        assert_eq!(written.triangles[0].edges, docks().triangles[0].edges);
+        assert_eq!(written.grid, docks().grid);
+        // A door on a triangle the mesh does not have, or of a plugin that
+        // is not a master, cannot be written.
+        record.doors_in[0].triangle = 9;
+        assert_eq!(record.fields_for(&masters, "Patch.esp"), None);
+        record.doors_in[0].triangle = 0;
+        assert_eq!(record.fields_for(&masters[..2], "Patch.esp"), None);
     }
 
     #[test]
@@ -877,6 +1052,35 @@ pub(crate) mod tests {
     }
 
     proptest! {
+        #[test]
+        fn never_panics_on_odd_door_changes(
+            out in prop::collection::vec((any::<u16>(), 0u32..0x1000), 0..4),
+            added in prop::collection::vec((any::<u16>(), any::<u32>(), 0u32..0x1000), 0..4),
+        ) {
+            let record = NavmeshRecord {
+                navmesh: RecordId::new("skyrim.esm", 0x210),
+                plugin: "Docks.esp".to_owned(),
+                masters: vec!["Skyrim.esm".to_owned()],
+                flags: 0,
+                form_version: 44,
+                place: Place::Interior { cell: RecordId::new("skyrim.esm", 0x200) },
+                cell: RecordId::new("skyrim.esm", 0x200),
+                grid: None,
+                fields: vec![Subrecord { signature: *b"NVNM", data: docks().write().unwrap() }],
+                relinked: Vec::new(),
+                doors_out: out.iter().map(|(t, d)| (*t, RecordId::new("docks.esp", *d))).collect(),
+                doors_in: added
+                    .iter()
+                    .map(|(t, kind, d)| AddedDoor { triangle: *t, kind: *kind, door: RecordId::new("docks.esp", *d) })
+                    .collect(),
+            };
+            let masters = ["Skyrim.esm".to_owned(), "Docks.esp".to_owned()];
+            if let Some(fields) = record.fields_for(&masters, "Patch.esp") {
+                prop_assert!(NavmeshData::read(&fields[0].data).is_some());
+            }
+            let _ = record.door_entries();
+        }
+
         #[test]
         fn never_panics_on_odd_repairs(
             removed in prop::collection::btree_set(0u32..4, 0..4),
