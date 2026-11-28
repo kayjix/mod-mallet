@@ -60,10 +60,16 @@ export class RealTops {
     this.frame = gl.createFramebuffer();
   }
 
-  /** The heights of what `layer` draws now, drawn anew when that has changed. */
-  update(layer: AreaLayer): RealTopsView | null {
+  /**
+   * The heights of what `layer` draws now, drawn anew when that has changed.
+   * A square read with nothing in it (a mod removed everything there) is
+   * cleared all the same: the game draws no level of detail in loaded cells.
+   */
+  update(
+    layer: Pick<AreaLayer, "area" | "version" | "progress" | "drawTops">,
+  ): RealTopsView | null {
     const area = layer.area;
-    if (area === null || area.objects.length === 0) {
+    if (area === null) {
       return null;
     }
     const [x, y] = area.centre;
@@ -83,7 +89,10 @@ export class RealTops {
       : { texture: this.texture, rect, range: RANGE, cleared: this.cleared };
   }
 
-  private render(layer: AreaLayer, rect: [number, number, number, number]): boolean {
+  private render(
+    layer: Pick<AreaLayer, "drawTops">,
+    rect: [number, number, number, number],
+  ): boolean {
     const { gl } = this;
     const most = Math.min(LARGEST, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
     const side = Math.max(256, Math.min(most, Math.ceil((rect[2] - rect[0]) / TEXEL)));
