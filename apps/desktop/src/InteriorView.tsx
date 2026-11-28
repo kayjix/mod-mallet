@@ -518,6 +518,7 @@ export function InteriorView({
   const move = useMoveMode({
     layer,
     selection,
+    steps: picking.steps,
     place: cell,
     interior: true,
     view: {

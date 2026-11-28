@@ -2,7 +2,7 @@
 // one side's version kept, or both, and the kept side's parts hidden by
 // hand. Pure, so that a script can test it without a window.
 
-import { isGamePlugin } from "./game-plugins.ts";
+import { isTheGamesOwn } from "./game-plugins.ts";
 import type { AreaObjects } from "./generated/area-objects";
 import type { MapPassage, MapSpot, ObjectRef } from "./generated/rendered-report";
 import {
@@ -76,7 +76,7 @@ export function keepPassage(
   const loser = cluster.plugins[other];
   let next = revealObjects(choices, spots, sideParts(passage, segments, side));
   for (const object of sideParts(passage, segments, other)) {
-    if (!isGamePlugin(object.plugin) && !needed.has(matchKey(object))) {
+    if (!isTheGamesOwn(object) && !needed.has(matchKey(object))) {
       next = chooseObject(next, object, true);
     }
   }

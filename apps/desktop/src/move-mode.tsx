@@ -66,10 +66,12 @@ import {
   draftBy,
   type GroupDraft,
   isStillDraft,
+  keepsDraft,
   middleOf,
   type PickHow,
   type PickStep,
   pickStep,
+  pressDrags,
   STILL,
   selectionOf,
   summaryOf,
@@ -123,6 +125,8 @@ export interface ViewSelection {
   setPreviewLevel: (level: number | null) => void;
   /** Everything picked, each once. */
   selection: AreaObject[];
+  /** The clicks that made it. */
+  steps: PickStep<AreaObject>[];
   /** The object whose card is shown: the one clicked last while it is picked. */
   card: AreaObject | null;
   /** A click on an object, or on nothing, picking as `how` says. */
@@ -172,6 +176,7 @@ export function useViewSelection(
     preview,
     setPreviewLevel,
     selection,
+    steps,
     card,
     pick: (object, how) => setSteps(pickStep(steps, selection, object, how, keyOfObject)),
     clear,
@@ -198,7 +203,14 @@ export interface MoveMode {
   /** What the move does to the paths characters walk on (ADR 0096); undefined while asking. */
   carried: MovedPaths | null | undefined;
   /** The pointer and the keys, each true where the move mode took the event. */
-  onPointerDown: (event: { button: number; clientX: number; clientY: number }) => boolean;
+  onPointerDown: (event: {
+    button: number;
+    clientX: number;
+    clientY: number;
+    shiftKey: boolean;
+    ctrlKey: boolean;
+    metaKey: boolean;
+  }) => boolean;
   onPointerMove: (event: { clientX: number; clientY: number }) => boolean;
   onPointerUp: () => boolean;
   onKeyDown: (event: KeyPress) => boolean;
@@ -256,12 +268,15 @@ export interface MovePanelState {
 export function useMoveMode({
   layer,
   selection,
+  steps,
   place,
   interior,
   view,
 }: {
   layer: RefObject<AreaLayer | null>;
   selection: AreaObject[];
+  /** The clicks that made the selection: a new pick drops the move being made. */
+  steps: PickStep<AreaObject>[];
   /** The worldspace or interior cell shown. */
   place: string | null;
   interior: boolean;
@@ -301,7 +316,10 @@ export function useMoveMode({
     const move = base(object);
     return move === null ? null : [move.dx, move.dy, move.dz];
   };
-  const pivot = middleOf(selection, offsetOf);
+  // The middle the group turns about is taken when the move starts, so
+  // that taking an object out does not swing the rest about another point.
+  const [origin, setOrigin] = useState<[number, number, number] | null>(null);
+  const pivot = on && origin !== null ? origin : middleOf(selection, offsetOf);
   const selectionKey = selection.map(keyOfObject).join(",");
   // What has nothing to draw and stands in what is picked goes along.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the selection.
@@ -358,8 +376,30 @@ export function useMoveMode({
     setOn(false);
     setDraft(STILL);
     setHistory([]);
+    setOrigin(null);
     drag.current = null;
   };
+  // A move drafted for what was picked is not carried over to a new pick:
+  // the new selection starts still. Taking objects out keeps it.
+  const stepsBefore = useRef(steps);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of the clicks counts.
+  useEffect(() => {
+    const before = stepsBefore.current;
+    stepsBefore.current = steps;
+    if (on && !keepsDraft(before, steps)) {
+      setDraft(STILL);
+      setHistory([]);
+      setOrigin(null);
+      drag.current = null;
+    }
+  }, [steps]);
+  // The new selection's middle, once it is made from the new clicks.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the selection.
+  useEffect(() => {
+    if (on && origin === null && selection.length > 0) {
+      setOrigin(middleOf(selection, offsetOf));
+    }
+  }, [on, origin, selectionKey]);
   // Nothing picked, nothing to move.
   // biome-ignore lint/correctness/useExhaustiveDependencies: leaving only sets state.
   useEffect(() => {
@@ -412,6 +452,7 @@ export function useMoveMode({
         setOn(true);
         setDraft(STILL);
         setHistory([]);
+        setOrigin(null);
       }
     },
     leave,
@@ -432,7 +473,8 @@ export function useMoveMode({
             },
           },
     onPointerDown: (event) => {
-      if (!on || event.button !== 0) {
+      // With Shift or Ctrl held a press picks, also in the move mode.
+      if (!on || event.button !== 0 || !pressDrags(event)) {
         return false;
       }
       const hit = view.objectAt(event.clientX, event.clientY);

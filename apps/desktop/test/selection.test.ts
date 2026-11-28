@@ -15,10 +15,12 @@ import {
   draftBy,
   groundAt,
   inverse,
+  keepsDraft,
   middleOf,
   type PickStep,
   pickHowOf,
   pickStep,
+  pressDrags,
   STILL,
   selectionOf,
   summaryOf,
@@ -297,4 +299,34 @@ test("what went along with a first move goes along with the next one too (ADR 01
       : null;
   const along = companionsOf([wall], [sentry, stranger], box, key, offsetOf);
   assert.deepEqual(names(along), ["sentry"]);
+});
+
+test("in the move mode Ctrl+click takes a picked object out instead of dragging", () => {
+  const none = { shiftKey: false, ctrlKey: false, metaKey: false };
+  assert.equal(pressDrags(none), true);
+  // The warning about an object the game relies on says to take it out
+  // with Ctrl+click: that press must pick, not drag.
+  assert.equal(pressDrags({ ...none, ctrlKey: true }), false);
+  assert.equal(pressDrags({ ...none, metaKey: true }), false);
+  assert.equal(pressDrags({ ...none, shiftKey: true }), false);
+});
+
+test("a move being made is dropped for a new pick, kept when objects are taken out", () => {
+  const gate = part("gate", "Gate.esp", 0, 0, 0);
+  const guard = part("guard", "Gate.esp", 10, 0, 0);
+  const cart = part("cart", "Cart.esp", 500, 0, 0);
+  const first: PickStep<Part>[] = [{ object: gate, how: "wand" }];
+  // The same clicks made anew (another wand level, models arriving) keep it.
+  assert.equal(keepsDraft(first, first), true);
+  // Ctrl+click takes the guard out: the gate goes on moving as drafted.
+  const without = pickStep(first, [gate, guard], guard, "toggle", key);
+  assert.equal(keepsDraft(first, without), true);
+  // A plain click on the cart: the gate's move is not the cart's.
+  assert.equal(keepsDraft(first, pickStep(first, [gate, guard], cart, "only", key)), false);
+  // Ctrl+click adds the cart, Shift+click adds it with the wand: neither
+  // carries the move over to it.
+  assert.equal(keepsDraft(first, pickStep(first, [gate, guard], cart, "toggle", key)), false);
+  assert.equal(keepsDraft(first, pickStep(first, [gate, guard], cart, "add", key)), false);
+  // Picking nothing.
+  assert.equal(keepsDraft(first, []), false);
 });

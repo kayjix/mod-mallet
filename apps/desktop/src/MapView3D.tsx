@@ -49,6 +49,7 @@ import {
   shapeOf,
   spotPosition,
 } from "./map-places";
+import { flightShare, reducedMotion } from "./motion";
 import {
   MovePanel,
   RecordedNote,
@@ -1552,7 +1553,7 @@ export function MapView3D({
     return () => observer.disconnect();
   }, [redraw]);
 
-  /** Moves the camera smoothly to `goal`. */
+  /** Moves the camera smoothly to `goal`, or at once where motion is reduced. */
   const fly = useCallback(
     (goal: Camera) => {
       if (animation.current !== null) {
@@ -1560,9 +1561,10 @@ export function MapView3D({
       }
       const start = { ...camera.current, target: [...camera.current.target] as Vec3 };
       const began = performance.now();
+      // Where the system asks for reduced motion, the camera is there at once.
+      const still = reducedMotion();
       const step = (now: number) => {
-        const share = Math.min(1, (now - began) / 450);
-        const ease = share * (2 - share);
+        const ease = flightShare(now - began, still);
         const mix = (a: number, b: number) => a + (b - a) * ease;
         camera.current = {
           target: [
@@ -1575,7 +1577,7 @@ export function MapView3D({
           pitch: mix(start.pitch, goal.pitch),
         };
         draw();
-        animation.current = share < 1 ? requestAnimationFrame(step) : null;
+        animation.current = ease < 1 ? requestAnimationFrame(step) : null;
       };
       animation.current = requestAnimationFrame(step);
     },
@@ -1710,6 +1712,7 @@ export function MapView3D({
   const move = useMoveMode({
     layer: area,
     selection,
+    steps: picking.steps,
     place: world.name,
     interior: false,
     view: {

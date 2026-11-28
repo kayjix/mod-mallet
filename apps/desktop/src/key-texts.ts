@@ -212,14 +212,14 @@ const de: KeyTexts = {
   groups: {
     move: "Objekte bewegen",
     view: "In jeder 3D-Ansicht",
-    spots: "Kartenkollisionen: durch die Stellen gehen",
+    spots: "Karten-Kollisionen: durch die Stellen gehen",
     window: "Überall im Fenster",
   },
   groupHints: {
     move: "Solange Objekte bewegt werden, wirken nur diese Tasten: Die Pfeile bewegen sie und gehen nicht zur nächsten Stelle.",
     view: "Solange die Maus über einer 3D-Ansicht ist oder die Ansicht den Fokus hat.",
     spots:
-      "Auf der Seite Kartenkollisionen, solange keine Passage offen ist und nichts bewegt wird.",
+      "Auf der Seite Karten-Kollisionen, solange keine Passage offen ist und nichts bewegt wird.",
     window: "Überall, solange nichts bewegt wird.",
   },
   actions: {

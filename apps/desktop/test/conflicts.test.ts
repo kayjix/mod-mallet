@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collidingWith, conflictsOf } from "../src/conflicts.ts";
+import { collidingWith, conflictsOf, modPairOf } from "../src/conflicts.ts";
 
 const part = (plugin: string, localId: number, name: string) => ({
   object: { plugin, localId },
@@ -83,4 +83,15 @@ test("what a spot collides with are the names of the other plugins' parts", () =
   assert.deepEqual(collidingWith(shelf, [{ plugin: "Old Town.esp", localId: 1 }]), ["Divider"]);
   assert.deepEqual(collidingWith(both, [{ plugin: "Old Town.esp", localId: 1 }]), ["Stall"]);
   assert.deepEqual(collidingWith({}, []), []);
+});
+
+test("a door spot's pair is the pair that placed the doors, keyed as the worklist keys it", () => {
+  // Two town mods stack a door; a third plugin (a patch) changes one of
+  // them, so its version wins. "Everything A and B collide at" must open
+  // the pair of the two town mods, the key the worklist lists them under.
+  const pair = modPairOf(["Village.esp", "Fort.esp"]);
+  assert.deepEqual(pair, { first: "Fort.esp", second: "Village.esp", key: "fort.esp|village.esp" });
+  assert.equal(modPairOf(["Village.esp"]), null);
+  assert.equal(modPairOf(["Village.esp", "village.esp"]), null);
+  assert.equal(modPairOf(["A.esp", "B.esp", "C.esp"]), null);
 });

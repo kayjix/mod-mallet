@@ -49,8 +49,9 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
    are left out), **places to sit, lean, work** (on at first) and
    **Markings** (on at first; off shows the place as the game would,
    nothing tinted and what the patch hides left out, with a legend on
-   hover). These switches are kept in the window's storage and are the same
-   in every view.
+   hover; its tooltip names its key on Map collisions as bound now). These
+   switches are kept in the window's storage and are the same in every
+   view.
 6. **The camera**: closer, farther, from above, show all.
 
 In `MapView3D` the trees, places and the picking tools show only while the
@@ -133,7 +134,15 @@ when the edit target switches to paths.
   ground at the height of its middle; the point under the pointer is found
   through the inverse of the view's matrix (`groundAt`), so the selection
   follows the pointer at any angle. Dragging elsewhere still moves the
-  camera.
+  camera. With Shift, Ctrl or ⌘ held a press picks as everywhere
+  (`pressDrags`): Ctrl+click takes an object the game cannot do without
+  out of the selection without leaving the move mode.
+- **Picking while moving**: taking objects out keeps the move drafted so
+  far for the rest, turned about the same middle, taken when the move
+  started. A new pick (a click, Shift+click, or Ctrl+click adding) drops
+  the draft and starts the new selection still (`keepsDraft`): a move
+  drafted for some objects never goes to others. The same clicks made anew
+  (another wand level, models arriving) keep it.
 - **Keys**: arrows move along the view (up is away from you) or by the
   compass (up is north), switched by C or a click on the compass between the
   panel's arrows; Page Up and Page Down go up and down; Q and E turn about
@@ -217,7 +226,9 @@ name, what choosing does, and up to two dials, a **level** and a
 - **Tools with objects**: magic wand (level), moving (level the step,
   strength the turn), hide or show what is picked, the paths overlay
   (strength its opacity: 25, 50, 75, 100 %) where the page adds it,
-  markings, trees, places to sit, lean, work. With paths: connect, block,
+  markings, trees, places to sit, lean, work. The overlay's opacity is one
+  shared value for every view (`paths-opacity.ts`), kept in the window's
+  storage. With paths: connect, block,
   fill and attach a door, then the paths overlay, markings, trees and
   places. Pages add tools through `ExtraViewTools`.
 
@@ -341,10 +352,11 @@ changed.
 - Keys, the arrows' direction and the gesture tips are kept per window
   storage, not per game or user profile; the wand's level, the steps and
   the edit target are not kept beyond the window.
-- Everything can be done with the mouse alone. ADR 0095 says the window
-  respects reduced motion; the 3D views' code does not check it (the
-  locating glow and the ring animate regardless), only the pages' own
-  styles and Mal do.
+- Everything can be done with the mouse alone. Where the system asks for
+  reduced motion (`motion.ts`), the camera is at its new view at once
+  instead of flying there for 450 ms, located objects glow steadily
+  instead of pulsing, and the ring opens and the hint line fades without
+  animation.
 - Not a game viewer: marker models are drawn as signs by kind, not as the
   game's editor models (vision, non-goals).
 
@@ -356,28 +368,18 @@ changed.
   developer, and nothing of it in the game.
 - Step by step's three views have no wand, picking, move mode, ring, edit
   target or card.
-- What looked like bugs when this book was written (2026-11-28):
-  - In the move mode a press on a picked object always starts a drag, so
-    Ctrl+click cannot take a locked object out, although the warning says
-    to do so; the user has to leave the move mode first.
-  - Picking another object while a move is drafted keeps the draft, which
-    then applies to the new selection.
+- What still looks like bugs (2026-11-28):
   - In `MapView3D` a right click on a spot's pin picks it, although the
     comment says the right button picks nothing.
   - The ring's *hide or show what is picked* uses only the scan's flag of
     what the game relies on, not the engine's answer the card uses.
   - The wand button in the bar remembers its last level on its own; a level
     set from the ring is not what its next click brings back.
-  - The opacity of the paths overlay is kept per view, not as a shared
-    value as ADR 0104 asks of every tool's value.
-  - The tooltip of *Markings* names the key V even when it was rebound.
   - With Shift as the tools' modifier (as it comes), Shift and a drag
     changes the level; if that modifier is rebound, Shift and a drag turns
     the camera again (the views still list Shift as a way to turn).
-- Left over in the code: the sign and texts of the old "Around" radius
-  (`RadiusIcon`, `view-control-texts.ts`), comments that still speak of the
-  wand's reach and of the path tools as placeholders, and texts of
-  `moves-texts.ts` and `view-control-texts.ts` that nothing shows.
+- Left over in the code: comments in `tool-registry.ts` and
+  `path-tools.tsx` that still speak of the path tools as placeholders.
 
 ## How it came to be
 
@@ -413,3 +415,8 @@ changed.
   actions in fixed places ([0105](../adr/0105-a-small-object-card.md)).
 - 2026-11-28: The paths overlay draws the ways characters walk; the
   triangles only in the edit target *Paths* ([0106](../adr/0106-ways-characters-walk.md)).
+- 2026-11-28: Fixes after this book was written: Ctrl+click takes an
+  object out in the move mode; a new pick drops the move drafted for the
+  old one; the paths overlay's opacity is one shared value; the
+  *Markings* tooltip names the key as bound; the 3D views honour reduced
+  motion; the old "Around" sign and texts nothing showed are gone.

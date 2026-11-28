@@ -5,7 +5,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDecisions, useSession } from "./Actions";
-import { AreaLayer, isGamePlugin, LOOK, objectKey } from "./area-layer";
+import { AreaLayer, LOOK, objectKey } from "./area-layer";
 import { isCollision, stepOf } from "./arrange";
 import {
   CompareStage3D,
@@ -16,6 +16,7 @@ import {
 import { useCollisionStepTexts } from "./collision-step-texts";
 import { decidedOfParts, keepSide, leftoversOf, mergeDoors, withLeftOnPurpose } from "./decisions";
 import { DoorPanel } from "./doors";
+import { isTheGamesOwn } from "./game-plugins";
 import type { AreaObject } from "./generated/area-objects";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type {
@@ -29,7 +30,7 @@ import { reportSpots } from "./health";
 import { InfoTip } from "./info-tip";
 import { CELL, type WorkKind } from "./map-places";
 import { fileDuels } from "./Overview";
-import { AnchorReasons, isGameObject } from "./object-actions";
+import { AnchorReasons } from "./object-actions";
 import { counted, rememberObjects } from "./pair-report";
 import { partKind } from "./part-groups";
 import { type ListedPart, PartList, type PartNote } from "./part-list";
@@ -48,6 +49,7 @@ import {
   decidedOf,
   openIn,
 } from "./review-clusters";
+import { assetTally, isStepDone, MeasuredPlaces, seenOnShow } from "./review-progress";
 import { ReportStep } from "./review-report";
 import { AssetsStep, InstallStep, MapStep } from "./review-steps";
 import { type ReviewStep, useReviewTexts } from "./review-texts";
@@ -57,6 +59,9 @@ import { Eye } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery, walkedOn } from "./walkways";
 import "./review.css";
 import { Chip, Note, UndoButton } from "./ui/kit";
+
+/** The places measured, per scan, while the window is open. */
+const measuredPlaces = new MeasuredPlaces<RenderedReport, StageSegment[]>();
 
 /** The steps, in their order. */
 export const REVIEW_STEPS: ReviewStep[] = ["install", "assets", "map", "collisions", "report"];
@@ -186,8 +191,11 @@ export function Review({ report, game, onOpen }: ReviewProps) {
   }, [book, setBook, legacyAccepted]);
   // Where the collisions step puts its buttons for every place: in the bar of the steps.
   const [bar, setBar] = useState<HTMLElement | null>(null);
-  // The segments of the places measured so far, by place, for the suggestions by size.
-  const [survey, setSurvey] = useState<Map<string, StageSegment[]>>(new Map());
+  // The segments of the places measured so far, by place, for the suggestions
+  // by size: kept per scan while the window is open, so that leaving the page
+  // does not forget them.
+  const [survey, setSurvey] = useState(() => measuredPlaces.of(report));
+  useEffect(() => setSurvey(measuredPlaces.of(report)), [report]);
   const index = REVIEW_STEPS.indexOf(stored.step);
   const previous = REVIEW_STEPS[index - 1];
   const following = REVIEW_STEPS[index + 1];
@@ -195,7 +203,7 @@ export function Review({ report, game, onOpen }: ReviewProps) {
   const mods = useMemo(() => findingsOf(report, ignored, "mods"), [report, ignored]);
   const plugins = useMemo(() => findingsOf(report, ignored, "plugins"), [report, ignored]);
   const allDuels = useMemo(() => fileDuels(report), [report]);
-  const duels = allDuels.filter((rendered) => decisions[rendered.duel.id] === undefined);
+  const assets = assetTally(allDuels, decisions);
   const clusters = useMemo(
     () => collisionClusters(reportSpots(report, ignored, patchChoices), report.map.passages ?? []),
     [report, ignored, patchChoices],
@@ -203,12 +211,20 @@ export function Review({ report, game, onOpen }: ReviewProps) {
   const openClusters = clusters.filter((cluster) => openIn(cluster) > 0).length;
   const open: Record<ReviewStep, number | null> = {
     install: mods.length + plugins.length,
-    assets: duels.length,
+    assets: assets.open,
     map: null,
     collisions: openClusters,
     report: null,
   };
   const go = (step: ReviewStep) => setStored((before) => ({ ...before, step }));
+  // The report has no next step: it counts as seen once it is shown.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked again whenever another step is shown.
+  useEffect(() => {
+    setStored((before) => {
+      const seen = seenOnShow(before.seen, before.step);
+      return seen === before.seen ? before : { ...before, seen: [...seen] };
+    });
+  }, [stored.step]);
   const next = () => {
     const seen = stored.seen.includes(stored.step) ? stored.seen : [...stored.seen, stored.step];
     setStored({ ...stored, step: following ?? stored.step, seen });
@@ -220,7 +236,7 @@ export function Review({ report, game, onOpen }: ReviewProps) {
         <ol className="review-steps">
           {REVIEW_STEPS.map((step, at) => {
             const count = open[step];
-            const done = count === 0 || (count === null && stored.seen.includes(step));
+            const done = isStepDone(step, count, stored.seen);
             return (
               <li key={step}>
                 <button
@@ -275,7 +291,7 @@ export function Review({ report, game, onOpen }: ReviewProps) {
             accepted={decided.leftOnPurpose}
             onAccept={leaveOnPurpose}
             survey={survey}
-            onSurvey={(key, found) => setSurvey((before) => new Map(before).set(key, found))}
+            onSurvey={(key, found) => setSurvey(measuredPlaces.add(report, key, found))}
             clusters={clusters}
             cursor={clusterAt}
             onCursor={setClusterAt}
@@ -287,6 +303,7 @@ export function Review({ report, game, onOpen }: ReviewProps) {
             game={game}
             clusters={clusters}
             open={open}
+            assets={assets}
             onCluster={(key) => {
               setClusterAt(key);
               go("collisions");
@@ -381,7 +398,7 @@ export function CollisionsStep({
   accepted: ReadonlySet<string>;
   /** Leaves these parts as they are where they still collide. */
   onAccept: (keys: string[]) => void;
-  survey: Map<string, StageSegment[]>;
+  survey: ReadonlyMap<string, StageSegment[]>;
   onSurvey: (key: string, segments: StageSegment[]) => void;
   clusters: Cluster[];
   cursor: string | null;
@@ -590,7 +607,7 @@ export function CollisionsStep({
     if (known.length > 0) {
       return known.map((object) => ({
         id: object.id,
-        game: isGameObject(object) && isGamePlugin(object.plugin),
+        game: isTheGamesOwn(object.id),
         name: object.name ?? object.model.split(/[\\/]/).pop() ?? object.model,
         model: object.model,
       }));
@@ -601,7 +618,7 @@ export function CollisionsStep({
           .filter((part) => part.object.plugin === sides[side])
           .map((part) => ({
             id: part.object,
-            game: isGameObject({ id: part.object }),
+            game: isTheGamesOwn(part.object),
             name: part.name,
             hideable: part.hideable,
           })),
@@ -659,7 +676,7 @@ export function CollisionsStep({
       })),
       partOf: (part): Part => ({
         id: part.object,
-        game: isGameObject({ id: part.object }),
+        game: isTheGamesOwn(part.object),
         name: part.name,
         hideable: part.hideable,
       }),
@@ -863,7 +880,7 @@ export function CollisionsStep({
       const loser = candidate.plugins[losingSide];
       const losing = found
         .flatMap((segment) => segment.parts[losingSide])
-        .filter((object) => !isGameObject(object) || !isGamePlugin(object.plugin));
+        .filter((object) => !isTheGamesOwn(object.id));
       const keeping = found.flatMap((segment) => segment.parts[suggestion.side]);
       const notHideable = new Set(
         candidate.spots.flatMap(({ item }) =>
@@ -952,7 +969,7 @@ export function CollisionsStep({
   const pick = (object: AreaObject) => {
     const part: Part = {
       id: object.id,
-      game: isGameObject(object),
+      game: isTheGamesOwn(object.id),
       name: object.name ?? object.model.split(/[\\/]/).pop() ?? object.model,
     };
     const plugin = object.id.plugin.toLowerCase();
@@ -1665,14 +1682,14 @@ function partsToAsk(
   const found = new Map<string, WalkQuery>();
   const add = (id: { plugin: string; localId: number }) => {
     const key = objectKey(id.plugin, id.localId);
-    if (!isGameObject({ id }) && !found.has(key)) {
+    if (!isTheGamesOwn(id) && !found.has(key)) {
       found.set(key, { id: { plugin: id.plugin, localId: id.localId } });
     }
   };
   for (const segment of segments) {
     for (const part of [...segment.parts[0], ...segment.parts[1]]) {
-      // Objects of the game a mod moved are asked about too (ADR 0032).
-      if (!isGameObject(part) || !isGamePlugin(part.plugin)) {
+      // The game's own parts stay whatever is decided: nothing to ask.
+      if (!isTheGamesOwn(part.id)) {
         found.set(objectKey(part.id.plugin, part.id.localId), {
           id: { plugin: part.id.plugin, localId: part.id.localId },
           position: part.position,

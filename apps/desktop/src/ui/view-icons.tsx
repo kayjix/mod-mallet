@@ -283,27 +283,6 @@ export function FitIcon() {
   );
 }
 
-/** A circle with its radius: how far around something reaches. */
-export function RadiusIcon() {
-  return (
-    <Sign>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 12h8.5" />
-      <circle cx="12" cy="12" r="1" />
-    </Sign>
-  );
-}
-
-/** A key cap: keys of the keyboard. */
-export function KeyIcon() {
-  return (
-    <Sign>
-      <rect x="3" y="6" width="18" height="12" rx="2" />
-      <path d="M7 10h.1M11 10h.1M15 10h.1M8 14h8" />
-    </Sign>
-  );
-}
-
 /** A ruler: the length of a step. */
 export function RulerIcon() {
   return (

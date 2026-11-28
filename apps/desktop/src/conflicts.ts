@@ -64,3 +64,30 @@ export function collidingWith(spot: ConflictSpot, objects: readonly Ref[]): stri
     .map((part) => part.name);
   return [...new Set(names)];
 }
+
+/** Two mods that collide, in the order of their names, and the key their pair is listed under. */
+export interface ModPair {
+  first: string;
+  second: string;
+  key: string;
+}
+
+/**
+ * The pair of a collision finding, from the plugins that placed the
+ * objects (its parties), not from the plugins whose versions win: a door a
+ * third plugin changed still belongs to the pair that placed it. Null
+ * unless there are exactly two plugins.
+ */
+export function modPairOf(plugins: readonly string[]): ModPair | null {
+  const named = new Map(plugins.map((plugin) => [plugin.toLowerCase(), plugin]));
+  const keys = [...named.keys()].sort();
+  const [first, second] = keys;
+  if (keys.length !== 2 || first === undefined || second === undefined) {
+    return null;
+  }
+  return {
+    first: named.get(first) ?? first,
+    second: named.get(second) ?? second,
+    key: `${first}|${second}`,
+  };
+}

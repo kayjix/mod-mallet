@@ -48,6 +48,7 @@ export function ReportStep({
   game,
   clusters,
   open,
+  assets,
   onCluster,
   onStep,
 }: {
@@ -56,6 +57,8 @@ export function ReportStep({
   clusters: Cluster[];
   /** What is open in each step, if it counts. */
   open: Record<ReviewStep, number | null>;
+  /** The asset collisions about files: open, decided and all. */
+  assets: { open: number; decided: number; total: number };
   onCluster: (key: string) => void;
   onStep: (step: ReviewStep) => void;
 }) {
@@ -73,7 +76,7 @@ export function ReportStep({
     if (first === undefined) {
       continue;
     }
-    const decided = decidedOf(cluster.spots, patchChoices);
+    const decided = decidedOf(cluster.spots, patchChoices, cluster.passage?.passage);
     const sides = cluster.plugins.map((plugin) => plugin.toLowerCase());
     const keys = new Set([
       ...cluster.spots.flatMap(({ item }) =>
@@ -118,8 +121,7 @@ export function ReportStep({
     pairs.set(pairKey, pair);
   }
   const decidedPlaces = clusters.filter((cluster) => openIn(cluster) === 0).length;
-  const duels = report.duels.length;
-  const openDuels = open.assets ?? 0;
+  const openDuels = assets.open;
   const hiddenTotal = hidden.size;
   const openPlaces = [...pairs.values()].flatMap((pair) =>
     pair.places.filter((place) => place.open).map((place) => ({ pair, place })),
@@ -145,7 +147,7 @@ export function ReportStep({
           onClick={() => onStep("collisions")}
         />
         <ReportTile
-          value={s.decidedOf(duels - openDuels, duels)}
+          value={s.decidedOf(assets.decided, assets.total)}
           label={s.tileAssets}
           done={openDuels === 0}
           onClick={() => onStep("assets")}

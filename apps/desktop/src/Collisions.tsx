@@ -20,6 +20,7 @@ import { ActionPlaceInfo } from "./action-places";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
 import { isCollision } from "./arrange";
 import { collisionsTexts } from "./collisions-texts";
+import { modPairOf } from "./conflicts";
 import { type HiddenWithNotes, mergeDoors as mergeDoorChoices } from "./decisions";
 import { doorTexts } from "./door-texts";
 import { DoorPanel, keptLabel } from "./doors";
@@ -43,7 +44,15 @@ import { LocateButton, locate } from "./locate";
 import { framing } from "./locate-frame";
 import { PlaceIcon, useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
-import { CELL, kindOf, nearest, type Picked, spotPosition, type WorkKind } from "./map-places";
+import {
+  CELL,
+  kindOf,
+  nearest,
+  type Picked,
+  spotPosition,
+  type WorkKind,
+  worldShowing,
+} from "./map-places";
 import { MoveButtons, MovedNote, SpotMoves } from "./move-controls";
 import { FreeObjectActions, NeededPart, PartsTogether, spotOf } from "./object-actions";
 import {
@@ -196,7 +205,12 @@ const UNITS_PER_METRE = 70;
 /** From this crossing on, in game units (2 m), a touch counts as deep. */
 const DEEP = 140;
 
-/** Spots of the same two mods this close (14 m) belong to one passage. */
+/**
+ * Spots of the same finding this close (about 8.6 m) belong to one small
+ * passage of the window, for "Hide it in this passage". On a real setup
+ * of about 400 plugins almost every spot had a neighbour within 300 units,
+ * and 14 m (ADR 0040) joined structures that are apart.
+ */
 const PASSAGE = 600;
 
 /** How far from a spot the camera comes, in cells: the two objects fill the view. */
@@ -300,7 +314,8 @@ function regionOf(
   if (at.interior) {
     return { key: `interior:${at.place}`, label: t.workInterior(at.place), aside: null };
   }
-  const world = worlds.get(at.place);
+  // A city inside its walls takes the places of the world it is drawn on.
+  const world = worldShowing(worlds.values(), at.place);
   const near =
     at.position === null ? undefined : nearest(world?.markers ?? [], at.position, 1)[0]?.marker;
   return near === undefined
@@ -2234,7 +2249,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
                 centre={walkCentre}
                 looking={doorLook}
                 onLookAt={setDoorLook}
-                pair={doorPair(spot.doors, props.onOpenMods)}
+                pair={doorPair(item, props.onOpenMods)}
                 onLocate={(door) => locate([door.object], door.position ?? spot.position)}
                 notesOf={(door) => {
                   const side = item.sides.find((candidate) =>
@@ -2820,23 +2835,15 @@ function PairPanel({
 }
 
 /**
- * The two mods whose doors stack, by the plugins whose versions the game
- * uses, to open all their collisions; null where the doors are one mod's.
+ * The two mods whose doors stack, to open all their collisions: the pair
+ * of the spot's finding, keyed as the worklist keys pairs (by the plugins
+ * that placed the doors, not those whose versions win); null where the
+ * doors are one mod's.
  */
 function doorPair(
-  group: DoorGroup,
+  item: Item,
   open: (key: string) => void,
 ): { first: string; second: string; onOpen: () => void } | null {
-  const plugins = [...new Set(group.doors.map((door) => door.plugin))].sort((a, b) =>
-    a.toLowerCase().localeCompare(b.toLowerCase()),
-  );
-  const [first, second] = plugins;
-  if (plugins.length !== 2 || first === undefined || second === undefined) {
-    return null;
-  }
-  return {
-    first,
-    second,
-    onOpen: () => open(`${first.toLowerCase()}|${second.toLowerCase()}`),
-  };
+  const pair = modPairOf(item.pairs[0]?.sides.map((side) => side.plugin) ?? []);
+  return pair === null ? null : { ...pair, onOpen: () => open(item.mods.key) };
 }

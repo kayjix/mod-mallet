@@ -7,6 +7,7 @@ import type { RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { counted, type PatchReport, type PlaceReport, patchReport } from "./pair-report";
 import { type ReportTexts, reportTexts, useReportTexts } from "./report-texts";
+import { managerOf } from "./review-steps";
 import "./review.css";
 
 /** A plugin's name without its extension. */
@@ -27,7 +28,13 @@ function stateOf(place: PlaceReport, t: ReportTexts): string {
 }
 
 /** The report as plain text, to keep as a file. */
-export function reportText(data: PatchReport, t: ReportTexts, when: string): string {
+export function reportText(
+  data: PatchReport,
+  t: ReportTexts,
+  when: string,
+  /** The mod manager that installed the mods, to say where to uninstall one. */
+  manager: string,
+): string {
   const lines: string[] = [t.fileTitle(when), "", t.intro, ""];
   if (data.pairs.length === 0) {
     lines.push(t.none);
@@ -60,7 +67,7 @@ export function reportText(data: PatchReport, t: ReportTexts, when: string): str
   if (data.leftovers.length > 0) {
     lines.push(`== ${t.leftoversTitle}`);
     for (const leftover of data.leftovers) {
-      lines.push(`  ${t.leftover(leftover.mod, leftover.total, leftover.left)}`);
+      lines.push(`  ${t.leftover(leftover.mod, leftover.total, leftover.left, manager)}`);
     }
     lines.push("");
   }
@@ -79,6 +86,7 @@ export function reportFile(
     patchReport(report, ignored, choices, game),
     reportTexts[lang],
     new Date().toLocaleString(lang),
+    managerOf(report),
   );
 }
 
@@ -98,7 +106,7 @@ export function PairReport({ report, game }: { report: RenderedReport; game: str
   const [saved, setSaved] = useState<string | null>(null);
   const save = () => {
     api
-      .savePatchReport(reportText(data, t, new Date().toLocaleString(lang)))
+      .savePatchReport(reportText(data, t, new Date().toLocaleString(lang), managerOf(report)))
       .then((path) => setSaved(t.saved(path)))
       .catch((error: unknown) => setSaved(String(error)));
   };
@@ -113,7 +121,9 @@ export function PairReport({ report, game }: { report: RenderedReport; game: str
         <div className="pair-report-leftovers">
           <h4>{t.leftoversTitle}</h4>
           {data.leftovers.map((leftover) => (
-            <p key={leftover.mod}>{t.leftover(leftover.mod, leftover.total, leftover.left)}</p>
+            <p key={leftover.mod}>
+              {t.leftover(leftover.mod, leftover.total, leftover.left, managerOf(report))}
+            </p>
           ))}
         </div>
       )}

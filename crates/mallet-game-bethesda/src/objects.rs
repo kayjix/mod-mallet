@@ -305,10 +305,36 @@ fn is_natural(record: &Record) -> bool {
     record
         .first(b"MODL")
         .map(plugin::zstring)
-        .is_some_and(|model| {
-            let model = model.to_ascii_lowercase().replace('/', "\\");
-            model.contains("landscape\\") || model.contains("snow")
-        })
+        .is_some_and(|model| model_is_natural(&model))
+}
+
+/// File names of models that are snow alone, laid over other objects.
+const SNOW_COVERS: [&str; 5] = [
+    "snowdrift",
+    "snowcover",
+    "snowpile",
+    "snowcube",
+    "snowshader",
+];
+
+/// Whether a model path is landscape or a snow cover.
+///
+/// Landscape is a `landscape` folder anywhere in the path. Snow covers are
+/// a folder or file of drifts, covers or piles of snow, or a file that is
+/// snow only (`inn01_snow_heavy_only`). A snowy variant of a building, a
+/// table or the Snow Elves' ruins is not natural: it is built, and touches
+/// what it stands in.
+fn model_is_natural(model: &str) -> bool {
+    let model = model.to_ascii_lowercase().replace('/', "\\");
+    let mut parts: Vec<&str> = model.split('\\').filter(|part| !part.is_empty()).collect();
+    let file = parts.pop().unwrap_or_default();
+    let file = file.strip_suffix(".nif").unwrap_or(file);
+    let snow_cover = |name: &str| SNOW_COVERS.iter().any(|cover| name.starts_with(cover));
+    parts
+        .iter()
+        .any(|folder| *folder == "landscape" || snow_cover(folder))
+        || snow_cover(file)
+        || (file.contains("snow") && file.ends_with("only"))
 }
 
 /// The box in an `OBND` field.
@@ -538,6 +564,39 @@ mod tests {
             .map(|name| name.editor_id.as_str())
             .collect();
         assert_eq!(names, ["Land", "Room"]);
+    }
+
+    #[test]
+    fn landscape_and_snow_covers_are_natural_but_snowy_buildings_are_not() {
+        for natural in [
+            r"Landscape\Rocks\RockCliff01.nif",
+            r"DLC01\Landscape\Trees\TreePineForestSnow01.nif",
+            r"landscape\snowdrifts\snowdriftl01.nif",
+            r"Dungeons\Caves\Ice\SnowDrift\SnowDriftL01Int.nif",
+            r"Architecture\Windhelm\SnowCube.nif",
+            r"SomeMod\Inn01_Snow_Heavy_Only.nif",
+            r"meshes/landscape/mountains/mountainslab01.nif",
+        ] {
+            assert!(model_is_natural(natural), "{natural}");
+        }
+        for built in [
+            r"Architecture\Riften\RTSnowShodHouse01.nif",
+            r"DLC01\Architecture\SnowElfRuins\Interior\SERuinsRmWall01.nif",
+            r"Clutter\ExteriorWoodenFurniture\ExteriorWoodenTable01Snow.nif",
+            r"Clutter\Stockade\StockadeScaffoldRamp01Snow.nif",
+            r"Architecture\Farmhouse\FarmhouseHeavySnow01.nif",
+            r"MyLandscapes\House.nif",
+            r"Architecture\House.nif",
+        ] {
+            assert!(!model_is_natural(built), "{built}");
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn any_model_path_is_judged_without_panicking(model in ".*") {
+            let _ = model_is_natural(&model);
+        }
     }
 
     #[test]

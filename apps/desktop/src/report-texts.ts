@@ -19,7 +19,8 @@ export interface ReportTexts {
   stays: (names: string) => string;
   elsewhere: string;
   leftoversTitle: string;
-  leftover: (mod: string, total: number, left: number) => string;
+  /** A mod of which little is left; `manager` the mod manager that installed it. */
+  leftover: (mod: string, total: number, left: number, manager: string) => string;
   save: string;
   saved: (path: string) => string;
   savedWithPatch: string;
@@ -43,8 +44,8 @@ const en: ReportTexts = {
   stays: (names) => `stays, the game needs it: ${names}`,
   elsewhere: "Hidden on their own elsewhere",
   leftoversTitle: "You might not need these any more",
-  leftover: (mod, total, left) =>
-    `Of ${mod}, only ${left} of its ${total} objects are left in your game. You might not need it any more; uninstalling it in Vortex is up to you.`,
+  leftover: (mod, total, left, manager) =>
+    `Of ${mod}, only ${left} of its ${total} objects are left in your game. You might not need it any more; uninstalling it in ${manager} is up to you.`,
   save: "Save as a file",
   saved: (path) => `Saved: ${path}`,
   savedWithPatch: "The report is also saved next to the patch whenever you create it.",
@@ -68,8 +69,8 @@ const de: ReportTexts = {
   stays: (names) => `bleibt, das Spiel braucht es: ${names}`,
   elsewhere: "Anderswo einzeln ausgeblendet",
   leftoversTitle: "Diese brauchst du vielleicht nicht mehr",
-  leftover: (mod, total, left) =>
-    `Von ${mod} sind in deinem Spiel nur noch ${left} von ${total} Objekten übrig. Vielleicht brauchst du ihn nicht mehr; ob du ihn in Vortex deinstallierst, entscheidest du.`,
+  leftover: (mod, total, left, manager) =>
+    `Von ${mod} sind in deinem Spiel nur noch ${left} von ${total} Objekten übrig. Vielleicht brauchst du ihn nicht mehr; ob du ihn in ${manager} deinstallierst, entscheidest du.`,
   save: "Als Datei speichern",
   saved: (path) => `Gespeichert: ${path}`,
   savedWithPatch:

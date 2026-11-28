@@ -7,3 +7,13 @@ const GAME_PLUGIN =
 export function isGamePlugin(plugin: string): boolean {
   return GAME_PLUGIN.test(plugin);
 }
+
+/**
+ * Whether a placed object is the game's own: placed by one of the game's
+ * plugins, whether or not a mod moved it since (ADR 0032). Keeping a side
+ * or a passage never hides it; the other mod and the game's quests may
+ * count on it, and hiding would take it from the game, not from the mod.
+ */
+export function isTheGamesOwn(object: { plugin: string }): boolean {
+  return isGamePlugin(object.plugin);
+}

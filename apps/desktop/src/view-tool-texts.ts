@@ -5,7 +5,8 @@ import type { Lang } from "./i18n";
 
 export interface ViewToolTexts {
   markings: string;
-  markingsHint: string;
+  /** What the switch does, with its key on Map collisions as bound now (none: "" leaves it out). */
+  markingsHint: (key: string) => string;
   /** What the markings mean where the page says nothing of its own. */
   legendCollisions: string;
   legendHidden: string;
@@ -20,8 +21,8 @@ export interface ViewToolTexts {
 export const viewToolTexts: Record<Lang, ViewToolTexts> = {
   en: {
     markings: "Markings",
-    markingsHint:
-      "Off: the place as the game would show it, nothing tinted and what the patch hides left out. The same in every 3D view. Key V on Map collisions.",
+    markingsHint: (key) =>
+      `Off: the place as the game would show it, nothing tinted and what the patch hides left out. The same in every 3D view.${key === "" ? "" : ` Key ${key} on Map collisions.`}`,
     legendCollisions: "Parts of collisions",
     legendHidden: "Red and see-through: what the patch hides.",
     trees: "Show trees",
@@ -34,8 +35,8 @@ export const viewToolTexts: Record<Lang, ViewToolTexts> = {
   },
   de: {
     markings: "Markierungen",
-    markingsHint:
-      "Aus: der Ort, wie das Spiel ihn zeigt, nichts eingefärbt und was der Patch ausblendet weggelassen. In jeder 3D-Ansicht gleich. Taste V in Karten-Kollisionen.",
+    markingsHint: (key) =>
+      `Aus: der Ort, wie das Spiel ihn zeigt, nichts eingefärbt und was der Patch ausblendet weggelassen. In jeder 3D-Ansicht gleich.${key === "" ? "" : ` Taste ${key} in Karten-Kollisionen.`}`,
     legendCollisions: "Teile von Kollisionen",
     legendHidden: "Rot und durchscheinend: was der Patch ausblendet.",
     trees: "Bäume zeigen",

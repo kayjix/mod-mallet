@@ -40,9 +40,14 @@ objects), `objects/passages.rs` (passages), `doors.rs` (stacked doors) and
 - **Solid.** A base object counts only if it has a model, and the model is
   not under `markers\`, does not lie in an `effects\`, `plants\` or `water\`
   folder, and its file name does not contain `marker` (`is_solid`).
-- **Natural.** A model under `landscape\`, or with `snow` anywhere in its
-  path, is a piece of landscape (`is_natural`). Two natural objects never
-  collide; a natural object can stand inside another, but never touches it.
+- **Natural.** A model in a `landscape` folder (anywhere in its path), or
+  snow laid over other things, is a piece of landscape (`is_natural`): a
+  folder or file of drifts, covers or piles of snow (`snowdrift`,
+  `snowcover`, `snowpile`, `snowcube`, `snowshader`), or a file that is
+  snow only (`…snow…only`). A snowy variant of something built (a house, a
+  table, Dawnguard's Snow Elf ruins) is not natural. Two natural objects
+  never collide; a natural object can stand inside another, but never
+  touches it.
 - **Size and turn.** An object's box is its base's bounds (`OBND`), scaled
   and turned as placed: clockwise about the world's z, then y, then x. The
   3D views and the test on models use the same order.
@@ -213,12 +218,15 @@ and installed on the patch page.
   whose depth is at least 140 units (2 m, `DEEP`).
 - **Grouping**: by *Region* (default), *Mod pair* or *Passage*. A region is
   the nearest marker of the game's map in that world (or "Inside: cell");
-  without a marker, the world. Grouped by passage, each passage is a group,
+  a city inside its walls (RiftenWorld) takes the markers of the world it
+  is drawn on (`worldShowing`); without a marker, the world. Grouped by passage, each passage is a group,
   and the spots in none fall back to their region.
 - **Spots near each other without a passage.** Spots of the same finding
-  and place within 600 units of each other form a small passage of the
-  window (`passagesOf`, `PASSAGE`) for "Hide it in this passage"; spots in
-  a scanned passage use that.
+  and place within 600 units (about 8.6 m) of each other, chained, form a
+  small passage of the window (`passagesOf`, `PASSAGE`) for "Hide it in
+  this passage"; spots in a scanned passage use that. On a real setup of
+  about 400 plugins almost every spot had a neighbour within 300 units,
+  and 14 m (ADR 0040) joined groups that are apart.
 - **Decisions** (`patch.ts`, `decisions.ts`):
   - a spot's own choice `spot:<finding>|<plugin:id,…>` (sorted object
     names, so it survives a new load order), value a plugin to hide, `null`
@@ -323,7 +331,9 @@ count), "Take every suggestion (N)" and "To the patch (N objects)".
   and *Merge into this one* (or *Keep only this one* where the doors lead
   apart). What keeping it means is said in sentences, starting with where
   it then leads; pointing at a card previews it. Under the cards *Keep all
-  of them* and *Everything A and B collide at*, and whether characters
+  of them* and *Everything A and B collide at* (the pair of the spot's
+  finding: the plugins that placed the doors, also where a third plugin's
+  version of a door wins), and whether characters
   reach the kept door (`doorReach`, with the paths re-attached).
 - **A passage** replaces the spot panel with its head: its kind ("Built
   twice", "Inside each other", "Across each other") and place, the parts of
@@ -378,8 +388,10 @@ collision on the map opens here.
   a little.
 - Objects the game relies on: locked ones are never offered; careful ones
   are offered with their reasons; objects of the game itself are offered
-  with the warning "Part of the game itself". Keeping a passage's version
-  leaves careful parts standing, while hiding with the wand lets careful
+  one by one with the warning "Part of the game itself". Keeping a
+  passage's version, or a side in Step by step, never hides an object of
+  the game, whether or not a mod moved it (`isTheGamesOwn`). Keeping a
+  passage's version leaves careful parts standing, while hiding with the wand lets careful
   parts go (counted "with care").
 - Hiding never removes an object: Base Object Swapper swaps its look for an
   invisible marker while the game runs; its links, quest roles and scripts
@@ -406,18 +418,13 @@ collision on the map opens here.
   window knows; the list cannot group them until a view holds them.
 - Collision findings without named objects (older readings) cannot be
   looked at; they only show under "Also".
-- What looked like bugs when this book was written (2026-11-28):
-  - Spots in a child worldspace (a walled city) get no nearest place as
-    their region name, since the markers are looked up by the exact world
-    name (`regionOf`).
-  - `is_natural` takes any model whose path contains `snow` for landscape,
-    so a snowy building (a farmhouse's snow variant) never touches anything
-    and passages never grow through it. ADR 0039 meant snow laid over
-    other things.
-  - A door spot's *Everything A and B collide at* builds the pair from the
-    plugins whose versions win (`doorPair`), while pairs are keyed by the
-    plugins that placed the objects; where another plugin changed a door,
-    the button opens nothing.
+- Which models are snow covers is read from folder and file names; a mod's
+  snow cover named otherwise counts as built and may be reported as
+  touching what it lies on.
+- An object of the game that a mod moved stays where the mod put it when
+  the other mod is kept; putting it back where the game had it would be a
+  move, which no decision offers yet.
+- What still looks like bugs (2026-11-28):
   - Keeping a passage's version leaves careful parts standing, while the
     column's wand hiding lets them go; *Hide it in this passage* sets only
     the spots' choices and leaves the passage's parts that no spot names.
@@ -437,8 +444,8 @@ collision on the map opens here.
   tabs *Spots* and *Mod against mod*, spot choices, objects hidden on their
   own, and the corrected order of turning ([0040](../adr/0040-collisions-as-a-worklist.md)).
   Its "passage" of spots within 14 m lives on only as the window's grouping
-  of spots in no scanned passage, at 600 units, which is about 8.6 m, not
-  14 m as the record and the code comment say.
+  of spots in no scanned passage, at 600 units (about 8.6 m); 14 m was
+  checked on a real setup and kept groups apart less well.
 - 2026-11-18: The game's ties of each object read once per setup, with a
   verdict locked, careful or free ([0046](../adr/0046-why-the-game-relies-on-an-object.md));
   amended 2026-11-25 so that large objects of the worldspace are careful,
@@ -464,3 +471,10 @@ collision on the map opens here.
   The objects hidden without a conflict glow on a click ([0105](../adr/0105-a-small-object-card.md)).
   The window's kinds now include doors and deep crossings, four of five on
   at first, where ADR 0040 named three.
+- 2026-11-28: Fixes after this book was written: only landscape and snow
+  covers are natural, no longer every model with `snow` in its path, so
+  Dawnguard's Snow Elf ruins and snowy houses touch again; spots in walled
+  cities get their nearest place's name; a door spot's pair opens the pair
+  that placed the doors; the grouping distance stays 600 units and its
+  comment says so; an object of the game is never hidden by keeping a
+  side, the same rule as for passages.

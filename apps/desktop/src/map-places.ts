@@ -321,3 +321,20 @@ export function contentBounds(world: Pick<MapWorld, "cells" | "markers">): CellB
   const margin = 2;
   return { minX: minX - margin, maxX: maxX + margin, minY: minY - margin, maxY: maxY + margin };
 }
+
+/**
+ * The world whose map shows a worldspace: the world itself where it is
+ * listed, else the one that draws it as a child (a city inside its walls,
+ * such as RiftenWorld on Tamriel, which shares its coordinates).
+ */
+export function worldShowing<W extends Pick<MapWorld, "name" | "children">>(
+  worlds: Iterable<W>,
+  name: string,
+): W | undefined {
+  const all = [...worlds];
+  const wanted = name.toLowerCase();
+  return (
+    all.find((world) => world.name.toLowerCase() === wanted) ??
+    all.find((world) => (world.children ?? []).some((child) => child.toLowerCase() === wanted))
+  );
+}

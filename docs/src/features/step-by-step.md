@@ -32,14 +32,17 @@ The page is `Review.tsx`; the steps other than collisions are in
 - **What is open** per step: the installation counts its open findings; the
   assets the file duels without a decision; the collisions the places with
   at least one open spot. The world map and the report have no count.
-- **A step is done** (✓) when its count is 0, or, for the two without a
-  count, once the user left it with *Next step*. A step with nothing open
-  shows ✓ from the start.
+- **A step is done** (✓, `review-progress.ts`) when its count is 0; the
+  world map once the user left it with *Next step*; the report, which has
+  no next step, once it was shown. A step with nothing open shows ✓ from
+  the start.
 - **What is remembered** per game in the window's storage
   (`mallet.review.<game>`): the step, the steps seen, and the place the
   collisions step shows. A stored step `order` (the old load order step)
-  opens the installation; an unknown step starts afresh. Measured places,
-  the undo history and notes live only while the page is open.
+  opens the installation; an unknown step starts afresh. Measured places
+  are kept per scan while the window is open (`MeasuredPlaces`), so
+  leaving the page does not forget them; a new scan starts afresh. The
+  undo history and notes live only while the page is open.
 - Steps inside the review are not places of the window's history; *Back*
   goes to the page before the review.
 - The page is the second entry in the sidebar, under the overview. The
@@ -122,7 +125,10 @@ The page is `Review.tsx`; the steps other than collisions are in
 ### Collisions: deciding
 
 - **What a part's fate would be** (`fateOf`): *the game's own* (an object
-  of the game), *locked* (the game cannot do without it, or the scan marks
+  the game places, also where a mod moved it: `isTheGamesOwn`, the same
+  rule as for keeping a passage's version in Map collisions; it is the
+  same before the sections are read, once they are, for *Take
+  suggestions* and for a click in the views), *locked* (the game cannot do without it, or the scan marks
   it as not hideable and nothing else is known), *walked on* (paths of the
   characters lie on it), *careful* (tied in), else it *goes*.
 - **Keeping a side** hides the other side's parts that *go*
@@ -163,9 +169,11 @@ The page is `Review.tsx`; the steps other than collisions are in
 
 ### Report
 
-- Four numbers: places decided, asset collisions decided, things to fix in
-  the installation, objects the patch hides. The first three lead to their
-  steps.
+- Four numbers: places decided (with their passages, as in the
+  collisions step), asset collisions decided of all (both counted among
+  the duels about files, as the assets step counts them), things to fix
+  in the installation, objects the patch hides. The first three lead to
+  their steps.
 - **What the patch does**, pair by pair of mods: places decided, which mod
   is kept where, how many parts are hidden, each place with *Go there*.
 - **Still open**: open places, asset collisions, things to fix, pinned
@@ -177,7 +185,8 @@ The page is `Review.tsx`; the steps other than collisions are in
   written as `Mod Mallet Patch - report.txt` into Mod Mallet's own folder
   beside the patch (`save_patch_report`). It names mods of which, after the
   decisions, no more than 15 % and no more than 30 objects are left ("You
-  might not need these any more"), from the `mods.collides-widely`
+  might not need these any more", naming the mod manager the mods come
+  from, Vortex or Mod Organizer 2), from the `mods.collides-widely`
   findings, never for mods with interiors of their own.
 
 ## What the user sees
@@ -250,20 +259,15 @@ from the first step*.
 - The world map step's real map pictures were checked only with the
   game's pictures by a test in Rust and with sample data in the browser; a
   place is drawn at its first spot's position, not the middle of the place.
-- Measured places are forgotten when the page is left.
-- What looked like bugs when this book was written (2026-11-28):
-  - The report step can never show ✓: nothing adds it to the steps seen.
-  - The report's "asset collisions decided" counts all duels as the total
-    but only file duels as open, so it overstates what is decided.
-  - The report decides whether a place is decided without its passage, and
-    its "parts hidden" counts only spot parts and passages; it can differ
-    from the collisions step. The full report groups places without
-    passages (`clustersOf`), so its places differ from the step's.
-  - Objects of the game that a mod moved are treated three ways: the game's
-    own before the sections are read, hideable once they are, refused on a
-    click in the views.
-  - "You might not need these any more" says "uninstalling it in Vortex"
-    also under Mod Organizer 2.
+- Measured places are forgotten when the window closes or the setup is
+  scanned again.
+- An object of the game that a mod moved stays where the mod put it when
+  the other mod is kept; putting it back where the game had it would be a
+  move, which no decision offers yet.
+- What still looks like bugs (2026-11-28):
+  - The report's "parts hidden" counts only spot parts and passages; it
+    can differ from the collisions step. The full report groups places
+    without passages (`clustersOf`), so its places differ from the step's.
   - The list "Left open because characters walk …" stays until the next
     *Take suggestions*, even after those places are decided.
 - The product journey's sketch of this page (`docs/src/product/journey.md`)
@@ -296,5 +300,10 @@ from the first step*.
   zoom per world instead of fitting again on every hover (commits
   `1f7e839`, `68ed226`; no decision record of its own).
 - Changed from ADR 0050 without a record: *Measure the open places* skips
-  places already measured, and the measurements are not kept beyond the
-  page.
+  places already measured.
+- 2026-11-28: Fixes after this book was written: the report gets its ✓
+  once shown; it counts decided asset collisions among the same duels as
+  the open ones and decides places with their passages; measured places
+  are kept while the window is open; objects of the game a mod moved are
+  the game's own everywhere in the step; the note on mods not needed any
+  more names Mod Organizer 2 where the mods come from it.

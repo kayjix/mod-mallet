@@ -33,11 +33,9 @@ const compass: Record<Lang, Record<Compass, string>> = {
 
 export interface MovesTexts {
   move: string;
-  moveTogether: (count: number) => string;
   moveHint: string;
   close: string;
   locked: string;
-  someLocked: (count: number) => string;
   careful: string;
   step: string;
   turnStep: string;
@@ -51,7 +49,6 @@ export interface MovesTexts {
   turnRight: string;
   /** How far an object is moved, in words; `null` parts are left out. */
   moved: (east: number, north: number, up: number, degrees: number) => string;
-  notMoved: string;
   noLongerTouches: (name: string) => string;
   stillOverlaps: (name: string, centimetres: number) => string;
   nowOverlaps: (name: string, centimetres: number) => string;
@@ -69,7 +66,6 @@ export interface MovesTexts {
     longer: number;
   }) => string;
   back: string;
-  intoPlugin: string;
   spotMoved: (count: number) => string;
   spotHint: string;
   /** The patch page. */
@@ -110,8 +106,6 @@ export interface MovesTexts {
   cancel: string;
   record: string;
   recordHint: string;
-  /** The offset of a move being made, as numbers: east, north, up in game units, degrees clockwise. */
-  readout: (east: number, north: number, up: number, degrees: number) => string;
   /** One line: what the move being made does. */
   groupSummary: (summary: GroupMoveSummary) => string;
   /** Some picked objects cannot be moved: take them out. */
@@ -135,15 +129,10 @@ export const length = (units: number, lang: Lang) => {
 
 const en: MovesTexts = {
   move: "Move a little",
-  moveTogether: (count) => `Move the ${count} parts together`,
   moveHint:
     "Instead of hiding it, put it a little to one side, so both mods' buildings can stay. The game's file stays as it is; a small plugin carries the move.",
   close: "Done",
   locked: "The game relies on this staying where it is, so it cannot be moved.",
-  someLocked: (count) =>
-    count === 1
-      ? "1 of the parts cannot be moved: the game relies on it staying where it is. Move the parts on their own instead."
-      : `${count} of the parts cannot be moved: the game relies on them staying where they are. Move the parts on their own instead.`,
   careful: "The game may rely on where this stands. Move it only a little:",
   step: "Step",
   turnStep: "Turn by",
@@ -166,7 +155,6 @@ const en: MovesTexts = {
     ].filter((part) => part !== null);
     return `Moved ${parts.join(", ")}.`;
   },
-  notMoved: "Where the mod put it.",
   noLongerTouches: (name) => `No longer touches ${name}.`,
   stillOverlaps: (name, cm) => `Still overlaps ${name} by about ${cm} cm.`,
   nowOverlaps: (name, cm) => `Now overlaps ${name} by about ${cm} cm.`,
@@ -207,8 +195,6 @@ const en: MovesTexts = {
     return parts.length === 0 ? "Paths: nothing changes." : `Paths: ${parts.join(" · ")}.`;
   },
   back: "Back to where it was",
-  intoPlugin:
-    "Moves go into the plugin Mod Mallet - Moves. Write and install it on the Patch page.",
   spotMoved: (count) =>
     count === 1
       ? "1 part is moved a little here instead of hidden."
@@ -260,17 +246,6 @@ const en: MovesTexts = {
   record: "Done",
   recordHint:
     "Records one move per object. It goes into the plugin Mod Mallet - Moves, written on the Patch page.",
-  readout: (east, north, up, degrees) => {
-    const signed = (units: number, plus: string, minus: string) =>
-      `${length(units, "en")} ${units >= 0 ? plus : minus}`;
-    const turn = degrees % 360 > 180 ? 360 - (degrees % 360) : degrees % 360;
-    return [
-      signed(east, "east", "west"),
-      signed(north, "north", "south"),
-      signed(up, "up", "down"),
-      `${turn}° ${degrees % 360 > 180 ? "anticlockwise" : "clockwise"}`,
-    ].join(" · ");
-  },
   groupSummary: (summary) => {
     const objects = summary.count === 1 ? "1 object" : `${summary.count} objects`;
     const mods = summary.byMod
@@ -303,16 +278,11 @@ const en: MovesTexts = {
 
 const de: MovesTexts = {
   move: "Ein Stück verschieben",
-  moveTogether: (count) => `Die ${count} Teile zusammen verschieben`,
   moveHint:
     "Statt es auszublenden, rück es ein Stück zur Seite, damit die Bauten beider Mods bleiben können. Die Datei des Spiels bleibt, wie sie ist; ein kleines Plugin trägt die Verschiebung.",
   close: "Fertig",
   locked:
     "Das Spiel verlässt sich darauf, dass es dort steht, darum lässt es sich nicht verschieben.",
-  someLocked: (count) =>
-    count === 1
-      ? "1 der Teile lässt sich nicht verschieben: Das Spiel verlässt sich darauf, dass es dort steht. Verschieb die Teile stattdessen einzeln."
-      : `${count} der Teile lassen sich nicht verschieben: Das Spiel verlässt sich darauf, dass sie dort stehen. Verschieb die Teile stattdessen einzeln.`,
   careful: "Das Spiel verlässt sich vielleicht darauf, wo es steht. Verschieb es nur ein wenig:",
   step: "Schritt",
   turnStep: "Drehen um",
@@ -335,7 +305,6 @@ const de: MovesTexts = {
     ].filter((part) => part !== null);
     return `Verschoben: ${parts.join(", ")}.`;
   },
-  notMoved: "Wo die Mod es hingestellt hat.",
   noLongerTouches: (name) => `Berührt ${name} nicht mehr.`,
   stillOverlaps: (name, cm) => `Ragt noch etwa ${cm} cm in ${name}.`,
   nowOverlaps: (name, cm) => `Ragt jetzt etwa ${cm} cm in ${name}.`,
@@ -374,8 +343,6 @@ const de: MovesTexts = {
     return parts.length === 0 ? "Wege: Es ändert sich nichts." : `Wege: ${parts.join(" · ")}.`;
   },
   back: "Zurück an seinen Platz",
-  intoPlugin:
-    "Verschiebungen kommen ins Plugin Mod Mallet - Moves. Schreib und installier es auf der Seite Patch.",
   spotMoved: (count) =>
     count === 1
       ? "1 Teil ist hier ein Stück verschoben statt ausgeblendet."
@@ -432,17 +399,6 @@ const de: MovesTexts = {
   record: "Fertig",
   recordHint:
     "Hält für jedes Objekt eine Verschiebung fest. Sie kommt ins Plugin Mod Mallet - Moves, das auf der Seite Patch geschrieben wird.",
-  readout: (east, north, up, degrees) => {
-    const signed = (units: number, plus: string, minus: string) =>
-      `${length(units, "de")} ${units >= 0 ? plus : minus}`;
-    const turn = degrees % 360 > 180 ? 360 - (degrees % 360) : degrees % 360;
-    return [
-      signed(east, "Osten", "Westen"),
-      signed(north, "Norden", "Süden"),
-      signed(up, "hoch", "runter"),
-      `${turn}° ${degrees % 360 > 180 ? "gegen den Uhrzeigersinn" : "im Uhrzeigersinn"}`,
-    ].join(" · ");
-  },
   groupSummary: (summary) => {
     const objects = summary.count === 1 ? "1 Objekt" : `${summary.count} Objekte`;
     const mods = summary.byMod

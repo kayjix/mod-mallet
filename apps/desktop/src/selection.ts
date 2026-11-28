@@ -350,6 +350,30 @@ export function groundAt(
   return [(near[0] + t * (far[0] - near[0])) * unit, (near[1] + t * (far[1] - near[1])) * unit];
 }
 
+/**
+ * Whether a press on a picked object in the move mode drags the selection.
+ * With Shift, Ctrl or ⌘ held it is a click that picks, as everywhere, so
+ * that an object the game cannot do without can be taken out of the
+ * selection without leaving the move mode.
+ */
+export const pressDrags = (keys: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
+  pickHowOf(keys) === "only";
+
+/**
+ * Whether a move being made stays when the clicks change from `before` to
+ * `after`: only when the new clicks take objects out (Ctrl+click). A move
+ * drafted for some objects is never carried over to others picked
+ * afterwards; it is dropped and the new selection starts still. The same
+ * clicks made anew (the wand's level, models arriving) keep it.
+ */
+export function keepsDraft<T>(before: readonly PickStep<T>[], after: readonly PickStep<T>[]) {
+  return (
+    after.length >= before.length &&
+    before.every((step, index) => after[index] === step) &&
+    after.slice(before.length).every((step) => step.how === "drop")
+  );
+}
+
 /** A move of a whole group being made: how far it goes, and how far it turns about its middle. */
 export interface GroupDraft {
   /** East, north and up, in whole game units. */

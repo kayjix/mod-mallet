@@ -19,14 +19,6 @@ export interface ViewControlTexts {
   heading: string;
   height: string;
   turned: string;
-  collisionClear: string;
-  /** Overlaps and the like said in the badge's corner. */
-  details: string;
-  hideDetails: string;
-  /** The tools of the bar, as their tooltips say them. */
-  fromAbove: string;
-  showAll: string;
-  around: (metres: string) => string;
   /** The ring of tools (ADR 0095). */
   toolMenu: string;
   /** In the ring: the wheel over a tool turns `dial` (ADR 0104). */
@@ -41,7 +33,6 @@ export interface ViewControlTexts {
   step: string;
   turnBy: string;
   opacity: string;
-  radius: string;
   hideShow: string;
   hidden: (count: number) => string;
   shown: (count: number) => string;
@@ -79,12 +70,6 @@ const en: ViewControlTexts = {
   heading: "How far and which way",
   height: "Up or down",
   turned: "Turned",
-  collisionClear: "Touches nothing of the other mod any more",
-  details: "Show why",
-  hideDetails: "Hide why",
-  fromAbove: "Look from above",
-  showAll: "Show all",
-  around: (metres) => `How far around the spot objects are shown: ${metres}`,
   toolMenu: "Tools",
   ringWheel: (dial) => `Mouse wheel here: ${dial}`,
   ringWheelHeld: (modifier, dial) => `Hold ${modifier} + mouse wheel here: ${dial}`,
@@ -96,7 +81,6 @@ const en: ViewControlTexts = {
   step: "Step",
   turnBy: "Turn by",
   opacity: "Opacity",
-  radius: "Around",
   hideShow: "Hide or show what is picked",
   hidden: (count) => (count === 1 ? "1 object hidden" : `${count} objects hidden`),
   shown: (count) => (count === 1 ? "1 object shown again" : `${count} objects shown again`),
@@ -134,12 +118,6 @@ const de: ViewControlTexts = {
   heading: "Wie weit und wohin",
   height: "Hoch oder runter",
   turned: "Gedreht",
-  collisionClear: "Berührt nichts mehr von der anderen Mod",
-  details: "Warum zeigen",
-  hideDetails: "Warum ausblenden",
-  fromAbove: "Von oben ansehen",
-  showAll: "Alles zeigen",
-  around: (metres) => `Wie weit um die Stelle Objekte gezeigt werden: ${metres}`,
   toolMenu: "Werkzeuge",
   ringWheel: (dial) => `Mausrad hier: ${dial}`,
   ringWheelHeld: (modifier, dial) => `${modifier} halten + Mausrad hier: ${dial}`,
@@ -151,7 +129,6 @@ const de: ViewControlTexts = {
   step: "Schritt",
   turnBy: "Drehen um",
   opacity: "Deckkraft",
-  radius: "Umkreis",
   hideShow: "Gewähltes aus- oder einblenden",
   hidden: (count) => (count === 1 ? "1 Objekt ausgeblendet" : `${count} Objekte ausgeblendet`),
   shown: (count) =>

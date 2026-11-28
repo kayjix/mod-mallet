@@ -72,14 +72,10 @@ export interface CompareStage3DProps {
    * objects carry a path sign wherever they are drawn (ADR 0051).
    */
   walked?: Map<string, number> | null;
-  /** Told about the two structures whenever they are known better. */
-  onStructures?: (structures: [AreaObject[], AreaObject[]]) => void;
   /** Told about the segments whenever they are known better. */
   onSegments?: (segments: StageSegment[]) => void;
   /** Told about the object clicked in any of the three views. */
   onPick?: (object: AreaObject) => void;
-  /** The height of the stage, in pixels. */
-  height?: number;
   /** The repair of paths to show in the views (ADR 0058), if any. */
   paths?: PathsOverlay | null;
   /** More tools for the bar over the views, after the view's own (such as pinning and undo). */
@@ -106,6 +102,9 @@ const MIN_PITCH = -0.2;
 const MAX_PITCH = 1.55;
 const MIN_DISTANCE = 0.005;
 const START_DISTANCE = 0.25;
+
+/** The height of the stage, in pixels. */
+const HEIGHT = 420;
 /** The angle the camera looks down at the structures from, above the horizon. */
 const FRAMING_PITCH = 0.8;
 
@@ -138,10 +137,8 @@ export function CompareStage3D({
   names,
   hidden,
   walked = null,
-  onStructures,
   onSegments,
   onPick,
-  height = 420,
   paths = null,
   tools = null,
   highlight = null,
@@ -206,8 +203,6 @@ export function CompareStage3D({
     yaw: 0.6,
     pitch: 0.55,
   });
-  const told = useRef(onStructures);
-  told.current = onStructures;
   const toldSegments = useRef(onSegments);
   toldSegments.current = onSegments;
   const reachNow = useRef(reach);
@@ -312,7 +307,6 @@ export function CompareStage3D({
         new Set(second.map((part) => objectKey(part.id.plugin, part.id.localId))),
       ];
       setCounts([first.length, second.length]);
-      told.current?.([first, second]);
       setOthers(othersAmong(area, structures.current, seedsNow.current));
     }
     // The camera frames both structures roughly as soon as they are known,
@@ -610,7 +604,7 @@ export function CompareStage3D({
   // biome-ignore lint/correctness/useExhaustiveDependencies: these change how objects look.
   useEffect(() => {
     redraw();
-  }, [markings, trees, hidden, walked, height, actionsShown, highlightKey, redraw]);
+  }, [markings, trees, hidden, walked, actionsShown, highlightKey, redraw]);
 
   // The canvas follows the width of its frame.
   useEffect(() => {
@@ -689,7 +683,7 @@ export function CompareStage3D({
         pitch: Math.min(MAX_PITCH, Math.max(MIN_PITCH, from.pitch + dy * 0.006)),
       };
     } else {
-      const perPixel = (2 * Math.tan(FIELD_OF_VIEW / 2) * from.distance) / Math.max(1, height);
+      const perPixel = (2 * Math.tan(FIELD_OF_VIEW / 2) * from.distance) / HEIGHT;
       const forward = [Math.sin(from.yaw), Math.cos(from.yaw)];
       const right = [Math.cos(from.yaw), -Math.sin(from.yaw)];
       camera.current = {
@@ -862,7 +856,7 @@ export function CompareStage3D({
         <canvas
           ref={canvas}
           className="stage3-canvas"
-          style={{ height }}
+          style={{ height: HEIGHT }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}

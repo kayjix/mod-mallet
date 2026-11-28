@@ -19,8 +19,6 @@ export interface ReviewTexts {
   toAssets: string;
   toMap: string;
   nothing: string;
-  modsLine: (enabled: number, total: number, newer: number) => string;
-  worldLine: (cells: number, places: number) => string;
   keepBoth: string;
   allDecided: string;
   parts: (name: string, count: number) => string;
@@ -34,11 +32,8 @@ export interface ReviewTexts {
   nextStructure: string;
   clusterOf: (index: number, total: number) => string;
   clusterSpots: (spots: number, segments: number) => string;
-  segmentsTitle: string;
   segmentName: (index: number, spots: number) => string;
-  segmentParts: (first: string, a: number, second: string, b: number) => string;
   stateMixed: (open: number) => string;
-  showSegment: string;
   keepHere: (name: string) => string;
   suggestedTag: string;
   suggestReason: (
@@ -50,7 +45,6 @@ export interface ReviewTexts {
     loserRoom: string,
     single: string | null,
   ) => string;
-  segmentSuggested: (name: string) => string;
   measuring: (done: number, total: number) => string;
   measureStop: string;
   takeAllDone: (
@@ -61,7 +55,6 @@ export interface ReviewTexts {
     walked: number,
   ) => string;
   pickHint: string;
-  partsTitle: (count: number) => string;
   singlyHidden: (count: number) => string;
   withExceptions: (count: number) => string;
   pickedHidden: (name: string) => string;
@@ -73,11 +66,6 @@ export interface ReviewTexts {
   hideAnyway: (loser: string, count: number) => string;
   keepBothHere: string;
   reportCollisions: (decided: number, total: number) => string;
-  reportDecidedTitle: string;
-  reportOpenTitle: string;
-  reportModsTitle: string;
-  reportOtherSteps: string;
-  reportLine: (step: string, open: number) => string;
   goThere: string;
   restart: string;
   stateOpen: string;
@@ -119,9 +107,6 @@ const en: ReviewTexts = {
   toAssets: "To the assets",
   toMap: "To the map",
   nothing: "Nothing here.",
-  modsLine: (enabled, total, newer) =>
-    `${enabled} of ${total} mods switched on${newer > 0 ? `, ${newer} with a newer version` : ""}.`,
-  worldLine: (cells, places) => `mods place objects in ${cells} cells · ${places} places`,
   keepBoth: "Keep both",
   allDecided: "Every collision is decided.",
   parts: (name, count) => `${name}: ${count} ${count === 1 ? "part" : "parts"}`,
@@ -134,12 +119,9 @@ const en: ReviewTexts = {
   clusterOf: (index, total) => `Place ${index} of ${total}`,
   clusterSpots: (spots, segments) =>
     `${spots} ${spots === 1 ? "spot" : "spots"} in ${segments} ${segments === 1 ? "section" : "sections"}`,
-  segmentsTitle: "Sections of this place",
   segmentName: (index, spots) => `Section ${index} · ${spots} ${spots === 1 ? "spot" : "spots"}`,
-  segmentParts: (first, a, second, b) => `${first} ${a} · ${second} ${b} parts`,
   stateMixed: (open) =>
     open > 0 ? `partly decided, ${open} open` : "decided differently by section",
-  showSegment: "Show",
   keepHere: (name) => `Keep ${name}'s here`,
   suggestedTag: "suggested",
   suggestReason: (winner, winnerParts, winnerRoom, loser, loserParts, loserRoom, single) =>
@@ -148,7 +130,6 @@ const en: ReviewTexts = {
         ? `${loser} has a single one, ${single} (about ${loserRoom} m³)`
         : `${loser} only ${loserParts} (about ${loserRoom} m³)`
     }. Keeping ${winner}'s is suggested.`,
-  segmentSuggested: (name) => `suggested: ${name}`,
   measuring: (done, total) => `Measuring places… ${done} of ${total}`,
   measureStop: "Stop",
   takeAllDone: (taken, doubtful, stuck, asking, walked) =>
@@ -158,7 +139,6 @@ const en: ReviewTexts = {
         : ""
     }${walked > 0 ? `, ${walked} where characters walk on what would go` : ""}${stuck > 0 ? `, ${stuck} where nothing can go` : ""}. Undo takes the whole batch back.`,
   pickHint: "click an object in the views to hide it or show it again",
-  partsTitle: (count) => `The ${count} objects one by one`,
   singlyHidden: (count) => (count === 1 ? "1 hidden on its own" : `${count} hidden on their own`),
   withExceptions: (count) => (count === 1 ? "(1 exception)" : `(${count} exceptions)`),
   pickedHidden: (name) => `${name} is hidden now.`,
@@ -173,11 +153,6 @@ const en: ReviewTexts = {
       : `Hide the ${count} tied parts of ${loser} anyway`,
   keepBothHere: "Keep both here",
   reportCollisions: (decided, total) => `${decided} of ${total} places decided`,
-  reportDecidedTitle: "Decided",
-  reportOpenTitle: "Still open",
-  reportModsTitle: "Mods involved",
-  reportOtherSteps: "The other steps",
-  reportLine: (step, open) => (open === 0 ? `${step}: nothing open` : `${step}: ${open} open`),
   goThere: "Go there",
   restart: "Start again from the first step",
   stateOpen: "not decided yet",
@@ -219,9 +194,6 @@ const de: ReviewTexts = {
   toAssets: "Zu den Assets",
   toMap: "Zur Karte",
   nothing: "Hier ist nichts.",
-  modsLine: (enabled, total, newer) =>
-    `${enabled} von ${total} Mods eingeschaltet${newer > 0 ? `, ${newer} mit neuerer Version` : ""}.`,
-  worldLine: (cells, places) => `Mods stellen Objekte in ${cells} Zellen · ${places} Orte`,
   keepBoth: "Beide behalten",
   allDecided: "Jede Kollision ist entschieden.",
   parts: (name, count) => `${name}: ${count} ${count === 1 ? "Teil" : "Teile"}`,
@@ -234,13 +206,10 @@ const de: ReviewTexts = {
   clusterOf: (index, total) => `Bereich ${index} von ${total}`,
   clusterSpots: (spots, segments) =>
     `${spots} ${spots === 1 ? "Stelle" : "Stellen"} in ${segments} ${segments === 1 ? "Abschnitt" : "Abschnitten"}`,
-  segmentsTitle: "Abschnitte dieses Bereichs",
   segmentName: (index, spots) =>
     `Abschnitt ${index} · ${spots} ${spots === 1 ? "Stelle" : "Stellen"}`,
-  segmentParts: (first, a, second, b) => `${first} ${a} · ${second} ${b} Teile`,
   stateMixed: (open) =>
     open > 0 ? `teils entschieden, ${open} offen` : "je Abschnitt verschieden entschieden",
-  showSegment: "Zeigen",
   keepHere: (name) => `Hier ${name} behalten`,
   suggestedTag: "Vorschlag",
   suggestReason: (winner, winnerParts, winnerRoom, loser, loserParts, loserRoom, single) =>
@@ -249,7 +218,6 @@ const de: ReviewTexts = {
         ? `${loser} hat ein einzelnes, ${single} (etwa ${loserRoom} m³)`
         : `${loser} nur ${loserParts} (etwa ${loserRoom} m³)`
     }. Vorschlag: ${winner} behalten.`,
-  segmentSuggested: (name) => `Vorschlag: ${name}`,
   measuring: (done, total) => `Messe Bereiche … ${done} von ${total}`,
   measureStop: "Anhalten",
   takeAllDone: (taken, doubtful, stuck, asking, walked) =>
@@ -259,7 +227,6 @@ const de: ReviewTexts = {
         : ""
     }${walked > 0 ? `, ${walked}, in denen Figuren auf dem laufen, was weg würde` : ""}${stuck > 0 ? `, ${stuck}, in denen nichts weg kann` : ""}. Rückgängig nimmt alle auf einmal zurück.`,
   pickHint: "ein Objekt in den Ansichten anklicken blendet es aus oder wieder ein",
-  partsTitle: (count) => `Die ${count} Objekte einzeln`,
   singlyHidden: (count) =>
     count === 1 ? "1 einzeln ausgeblendet" : `${count} einzeln ausgeblendet`,
   withExceptions: (count) => (count === 1 ? "(1 Ausnahme)" : `(${count} Ausnahmen)`),
@@ -275,11 +242,6 @@ const de: ReviewTexts = {
       : `Die ${count} eingebundenen Teile von ${loser} trotzdem ausblenden`,
   keepBothHere: "Hier beide behalten",
   reportCollisions: (decided, total) => `${decided} von ${total} Bereichen entschieden`,
-  reportDecidedTitle: "Entschieden",
-  reportOpenTitle: "Noch offen",
-  reportModsTitle: "Beteiligte Mods",
-  reportOtherSteps: "Die anderen Schritte",
-  reportLine: (step, open) => (open === 0 ? `${step}: nichts offen` : `${step}: ${open} offen`),
   goThere: "Hingehen",
   restart: "Noch einmal von vorn",
   stateOpen: "noch nicht entschieden",

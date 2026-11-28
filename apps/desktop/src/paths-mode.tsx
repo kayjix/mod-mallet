@@ -17,6 +17,7 @@ import { CELL } from "./map-places";
 import type { PatchChoices } from "./patch";
 import type { MarkShape, PathGroup, PathMarks, PathPattern, PathsOverlay } from "./paths-layer";
 import { pathsModeTexts } from "./paths-mode-texts";
+import { PATH_OPACITIES, pathsOpacity } from "./paths-opacity";
 import { REPAIR, repairKey } from "./repair-paths";
 import { type RoutesTexts, routesTexts } from "./routes-texts";
 import {
@@ -27,6 +28,7 @@ import {
   type RouteStyle,
   STATE_COLOURS,
 } from "./routes-view";
+import { useShared } from "./use-shared";
 import { viewControlTexts } from "./view-control-texts";
 import type { ViewToolSpec } from "./view-tool-control";
 import "./paths-mode.css";
@@ -522,32 +524,6 @@ export interface PathsMode {
   show: () => void;
 }
 
-/** How opaque the pieces of path are drawn, as a share of their colours' own (ADR 0095). */
-export const PATH_OPACITIES = [0.25, 0.5, 0.75, 1] as const;
-
-/** The opacity of the paths, the same in every view, kept for the next start. */
-function usePathsOpacity(): [number, (opacity: number) => void] {
-  const [opacity, setOpacity] = useState(() => {
-    try {
-      const stored = Number(localStorage.getItem("mod-mallet.paths-mode.opacity"));
-      return PATH_OPACITIES.includes(stored as (typeof PATH_OPACITIES)[number]) ? stored : 1;
-    } catch {
-      return 1;
-    }
-  });
-  return [
-    opacity,
-    (next) => {
-      setOpacity(next);
-      try {
-        localStorage.setItem("mod-mallet.paths-mode.opacity", String(next));
-      } catch {
-        // Only a convenience.
-      }
-    },
-  ];
-}
-
 /**
  * The paths mode for a view: `area` as the view tells it (`onArea`),
  * `interior` whether it is an interior cell, `hidden` the objects the
@@ -628,7 +604,8 @@ export function usePathsMode(input: {
           }),
     [shown, highlight, actions, found, input.area],
   );
-  const [opacity, setOpacity] = usePathsOpacity();
+  // One value for every view (ADR 0104).
+  const [opacity, setOpacity] = useShared(pathsOpacity);
   const overlay = useMemo((): PathsMode["overlay"] => {
     if (!meshShown) {
       if (shownRoutes === null) {

@@ -18,6 +18,7 @@ import type { Mat4, Vec3 } from "./gl";
 import { LOCATE_MS } from "./locate-frame";
 import { CELL } from "./map-places";
 import { MeshPool, normalsOf, POOL_LOCATIONS, Sight } from "./mesh-pool";
+import { glowPhase, reducedMotion } from "./motion";
 import { type Move, movedMatrix } from "./moves";
 import { noteMeshes } from "./render-stats";
 import {
@@ -1602,8 +1603,9 @@ export class AreaLayer {
     gl.uniform3f(at("u_mark"), ...colours.mark);
     gl.uniform3f(at("u_focus"), ...colours.focus);
     gl.uniform3f(at("u_ghost"), ...colours.ghost);
-    // Two glows a second, from the moment the pulse began.
-    gl.uniform1f(at("u_pulse"), ((performance.now() - this.pulseStart) / 1000) * Math.PI * 4);
+    // Two glows a second, from the moment the pulse began; steady where
+    // the system asks for reduced motion.
+    gl.uniform1f(at("u_pulse"), glowPhase(performance.now() - this.pulseStart, reducedMotion()));
     this.drawBatches(this.program, this.seenWith(matrix, exaggeration, LEAST_PIXELS), false);
   }
 

@@ -8,6 +8,8 @@ import { type ReactNode, useSyncExternalStore } from "react";
 import { useSession } from "./Actions";
 import { ActionIconsToggle } from "./action-places";
 import type { Lang } from "./i18n";
+import { firstKey, useKeyBindings } from "./key-settings";
+import { useKeyTexts } from "./key-texts";
 import { IconToggle } from "./ui/icon-badge";
 import { FitIcon, FromAboveIcon, TreeIcon } from "./ui/view-icons";
 import { viewToolTexts } from "./view-tool-texts";
@@ -87,13 +89,15 @@ export function MarkingsTool({ legend }: { legend?: ReactNode }) {
   const { lang } = useSession();
   const v = viewToolTexts[lang];
   const [on, setOn] = useMarkings();
+  const [bindings] = useKeyBindings();
+  const k = useKeyTexts();
   return (
     <span className="view-tool markings-tool">
       <IconToggle
         on={on}
         onChange={setOn}
         icon={<Eye open={on} />}
-        label={`${v.markings}: ${v.markingsHint}`}
+        label={`${v.markings}: ${v.markingsHint(firstKey(bindings, "spots.markings", k))}`}
       />
       {on && legend !== null && (
         <span className="view-legend view-legend-tip" aria-hidden="true">

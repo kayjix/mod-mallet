@@ -1,5 +1,6 @@
 // One value of a tool, the same wherever it is shown (ADR 0104): the
-// magic wand's level and reach, the move mode's step and turn. The bar
+// magic wand's level, the move mode's step and turn, the paths overlay's
+// opacity. The bar
 // above a 3D view, the ring of tools, the move panel and the hint over the
 // view all read and change the same value, so that none of them shows an
 // old one. Pure, so that a test can run it; `use-shared.ts` hands it to
