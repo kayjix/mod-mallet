@@ -1,0 +1,81 @@
+/* The keys of the 3D views in the settings (ADR 0095). */
+
+.key-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 7.5rem;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.key-row:last-child {
+  border-bottom: 0;
+}
+
+.key-chords {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.key-chord {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* A key as on the keyboard: a cap with a thicker lower edge. */
+.key-cap {
+  min-width: 2.6rem;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-bottom-width: 3px;
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.key-cap:hover {
+  border-color: var(--brand);
+}
+
+.key-cap[data-waiting] {
+  border-color: var(--brand);
+  border-style: dashed;
+  font-family: inherit;
+}
+
+/* A key with another action on it: dashed and in the warning's colour. */
+.key-cap[data-conflict] {
+  border-style: dashed;
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.key-add {
+  color: var(--muted);
+}
+
+.key-remove {
+  padding: 0 4px;
+}
+
+.key-tools {
+  text-align: right;
+}
+
+.key-conflict {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--warning);
+}

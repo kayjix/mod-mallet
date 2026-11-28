@@ -169,3 +169,64 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/*
+ * The compass between the arrows (ADR 0095): the needle shows north in the
+ * view; filled and lit while the arrows go by the compass.
+ */
+.move-compass {
+  display: grid;
+  grid-column: 2;
+  grid-row: 2;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.move-compass svg {
+  width: 30px;
+  height: 30px;
+  overflow: visible;
+}
+
+.move-compass-ring {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.move-compass:hover .move-compass-ring,
+.move-compass:focus-visible .move-compass-ring {
+  stroke: var(--brand);
+}
+
+.move-compass[aria-pressed="true"] .move-compass-ring {
+  fill: color-mix(in srgb, var(--brand) 22%, transparent);
+  stroke: var(--brand);
+  stroke-width: 2.5;
+}
+
+.move-compass-north {
+  fill: var(--muted);
+}
+
+.move-compass[aria-pressed="true"] .move-compass-north {
+  fill: #d55e00;
+}
+
+.move-compass-south {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.move-compass-n {
+  fill: var(--text);
+  font-size: 6.5px;
+  font-weight: 700;
+}

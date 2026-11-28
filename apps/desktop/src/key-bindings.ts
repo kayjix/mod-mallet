@@ -1,0 +1,370 @@
+// The keys of the 3D views (ADR 0095): which key does what, as the user
+// set it in the settings or as it comes. Pure: a key press becomes a chord
+// such as "Ctrl+ArrowUp", a chord finds its action, and two actions on
+// one chord are a conflict to show. Where the bindings are kept and how
+// the settings change them is in `key-settings.tsx`.
+
+/** Something a key does in a 3D view. */
+export type KeyAction =
+  | "move.forward"
+  | "move.back"
+  | "move.left"
+  | "move.right"
+  | "move.up"
+  | "move.down"
+  | "move.turnLeft"
+  | "move.turnRight"
+  | "move.stepSmaller"
+  | "move.stepBigger"
+  | "move.directions"
+  | "move.undo"
+  | "move.done"
+  | "move.cancel"
+  | "view.pickNothing"
+  | "view.toolMenu"
+  | "view.moveMode"
+  | "view.editTarget";
+
+/** A key held while doing something else, which changes how it is done. */
+export type KeyModifier = "move.coarse" | "move.fine" | "tool.drag";
+
+/** The modifiers a held binding can be. */
+export type Modifier = "Ctrl" | "Alt" | "Shift";
+
+export const MODIFIERS: readonly Modifier[] = ["Ctrl", "Alt", "Shift"];
+
+/** The actions, in the order the settings list them, by group. */
+export const KEY_GROUPS: readonly { group: "move" | "view"; actions: readonly KeyAction[] }[] = [
+  {
+    group: "move",
+    actions: [
+      "move.forward",
+      "move.back",
+      "move.left",
+      "move.right",
+      "move.up",
+      "move.down",
+      "move.turnLeft",
+      "move.turnRight",
+      "move.stepSmaller",
+      "move.stepBigger",
+      "move.directions",
+      "move.undo",
+      "move.done",
+      "move.cancel",
+    ],
+  },
+  {
+    group: "view",
+    actions: ["view.pickNothing", "view.toolMenu", "view.moveMode", "view.editTarget"],
+  },
+];
+
+/** How many keys one action can have. */
+export const KEYS_PER_ACTION = 2;
+
+/** The keys as they come: arrows and the number block alike. */
+export const DEFAULT_KEYS: Readonly<Record<KeyAction, readonly string[]>> = {
+  "move.forward": ["ArrowUp", "Numpad8"],
+  "move.back": ["ArrowDown", "Numpad2"],
+  "move.left": ["ArrowLeft", "Numpad4"],
+  "move.right": ["ArrowRight", "Numpad6"],
+  "move.up": ["PageUp", "Numpad9"],
+  "move.down": ["PageDown", "Numpad3"],
+  "move.turnLeft": ["Q", "Numpad7"],
+  "move.turnRight": ["E", "Numpad1"],
+  "move.stepSmaller": ["-", "NumpadSubtract"],
+  "move.stepBigger": ["+", "NumpadAdd"],
+  "move.directions": ["C"],
+  "move.undo": ["Ctrl+Z"],
+  "move.done": ["Enter", "NumpadEnter"],
+  "move.cancel": ["Escape"],
+  "view.pickNothing": ["Escape"],
+  "view.toolMenu": ["Space"],
+  "view.moveMode": ["G"],
+  "view.editTarget": ["P"],
+};
+
+/** The modifiers as they come. */
+export const DEFAULT_MODIFIERS: Readonly<Record<KeyModifier, Modifier>> = {
+  "move.coarse": "Shift",
+  "move.fine": "Alt",
+  "tool.drag": "Shift",
+};
+
+/** What the user changed: the keys of the actions and the modifiers set apart from how they come. */
+export interface KeyBindings {
+  keys: Partial<Record<KeyAction, string[]>>;
+  modifiers: Partial<Record<KeyModifier, Modifier>>;
+}
+
+export const NO_CHANGES: KeyBindings = { keys: {}, modifiers: {} };
+
+/** The keys of an action as bound now. */
+export function keysOf(bindings: KeyBindings, action: KeyAction): readonly string[] {
+  return bindings.keys[action] ?? DEFAULT_KEYS[action];
+}
+
+/** A modifier as bound now. */
+export function modifierOf(bindings: KeyBindings, modifier: KeyModifier): Modifier {
+  return bindings.modifiers[modifier] ?? DEFAULT_MODIFIERS[modifier];
+}
+
+/** What of a key press makes a chord. */
+export interface KeyPress {
+  key: string;
+  code?: string;
+  /** 3 for the number block. */
+  location?: number;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  metaKey: boolean;
+}
+
+/** Keys that are only modifiers: pressed alone they make no chord. */
+const ONLY_MODIFIERS = new Set(["Control", "Alt", "Shift", "Meta", "AltGraph", "OS"]);
+
+/**
+ * The key of a press, without modifiers: a letter in capitals, "Space",
+ * "Numpad…" on the number block (by its code, so that it stays itself
+ * with Num Lock off), else the key's name; null for a modifier alone.
+ */
+export function keyName(press: KeyPress): string | null {
+  if (ONLY_MODIFIERS.has(press.key)) {
+    return null;
+  }
+  if (press.location === 3 && press.code !== undefined && press.code.startsWith("Numpad")) {
+    return press.code;
+  }
+  if (press.key === " " || press.key === "Spacebar") {
+    return "Space";
+  }
+  if (press.key.length === 1) {
+    return press.key.toUpperCase();
+  }
+  return press.key;
+}
+
+/**
+ * A key press as a chord: "Ctrl+Alt+Shift+Key", the modifiers held in
+ * that order. Shift is left out of a sign that is not a letter, since the
+ * sign already says it ("+" is Shift+= on some keyboards, a key of its
+ * own on others); ⌘ counts as Ctrl. Null for a modifier alone.
+ */
+export function chordOf(press: KeyPress, without: readonly Modifier[] = []): string | null {
+  const key = keyName(press);
+  if (key === null) {
+    return null;
+  }
+  const sign = key.length === 1 && !/[A-Z0-9]/.test(key);
+  const held: Modifier[] = [];
+  if ((press.ctrlKey || press.metaKey) && !without.includes("Ctrl")) {
+    held.push("Ctrl");
+  }
+  if (press.altKey && !without.includes("Alt")) {
+    held.push("Alt");
+  }
+  if (press.shiftKey && !sign && !without.includes("Shift")) {
+    held.push("Shift");
+  }
+  return [...held, key].join("+");
+}
+
+/** Whether a modifier is held in a press. */
+export function holds(press: KeyPress, modifier: Modifier): boolean {
+  switch (modifier) {
+    case "Ctrl":
+      return press.ctrlKey || press.metaKey;
+    case "Alt":
+      return press.altKey;
+    default:
+      return press.shiftKey;
+  }
+}
+
+/** All actions bound to `chord`. */
+export function actionsOn(bindings: KeyBindings, chord: string): KeyAction[] {
+  return KEY_GROUPS.flatMap((group) => group.actions).filter((action) =>
+    keysOf(bindings, action).includes(chord),
+  );
+}
+
+/** What a key press asks of the move mode, with how big a step: 1, or more or less with the step modifiers held. */
+export interface MoveKey {
+  action: KeyAction;
+  scale: number;
+}
+
+/** How much bigger the coarse modifier makes a step, and how much smaller the fine one. */
+export const COARSE = 5;
+export const FINE = 1 / 5;
+
+/**
+ * The action of the move mode a press asks for, if any: bound to its
+ * chord as it is, or to it without the step modifiers held, which make
+ * the step bigger or smaller.
+ */
+export function moveKeyOf(bindings: KeyBindings, press: KeyPress): MoveKey | null {
+  const isMove = (action: KeyAction) => action.startsWith("move.");
+  const exact = chordOf(press);
+  const found = exact === null ? undefined : actionsOn(bindings, exact).find(isMove);
+  if (found !== undefined) {
+    return { action: found, scale: 1 };
+  }
+  const coarse = modifierOf(bindings, "move.coarse");
+  const fine = modifierOf(bindings, "move.fine");
+  const bigger = holds(press, coarse);
+  const smaller = holds(press, fine);
+  if (!bigger && !smaller) {
+    return null;
+  }
+  const bare = chordOf(press, [...(bigger ? [coarse] : []), ...(smaller ? [fine] : [])]);
+  const stepped = bare === null ? undefined : actionsOn(bindings, bare).find(isMove);
+  if (stepped === undefined) {
+    return null;
+  }
+  return { action: stepped, scale: (bigger ? COARSE : 1) * (smaller ? FINE : 1) };
+}
+
+/** The action outside the move mode a press asks for, if any. */
+export function viewKeyOf(bindings: KeyBindings, press: KeyPress): KeyAction | null {
+  const chord = chordOf(press);
+  if (chord === null) {
+    return null;
+  }
+  return actionsOn(bindings, chord).find((action) => action.startsWith("view.")) ?? null;
+}
+
+/**
+ * Actions that are pressed with the same chord and would get in each
+ * other's way, by chord. Leaving the move mode and picking nothing share
+ * Esc as they come: the move mode takes it first, then the view, which is
+ * meant, so actions of the move mode and of the view never conflict.
+ */
+export function conflictsOf(bindings: KeyBindings): Map<string, KeyAction[]> {
+  const found = new Map<string, KeyAction[]>();
+  for (const group of KEY_GROUPS) {
+    const byChord = new Map<string, KeyAction[]>();
+    for (const action of group.actions) {
+      for (const chord of keysOf(bindings, action)) {
+        byChord.set(chord, [...(byChord.get(chord) ?? []), action]);
+      }
+    }
+    for (const [chord, actions] of byChord) {
+      if (actions.length > 1) {
+        found.set(chord, [...(found.get(chord) ?? []), ...actions]);
+      }
+    }
+  }
+  return found;
+}
+
+/** Whether the two step modifiers are the same key, so that neither works. */
+export function modifiersClash(bindings: KeyBindings): boolean {
+  return modifierOf(bindings, "move.coarse") === modifierOf(bindings, "move.fine");
+}
+
+/** The bindings with `action` on `keys`, kept as a change only where it differs from how it comes. */
+export function withKeys(bindings: KeyBindings, action: KeyAction, keys: string[]): KeyBindings {
+  const next = { ...bindings.keys };
+  const same =
+    keys.length === DEFAULT_KEYS[action].length &&
+    keys.every((key, index) => key === DEFAULT_KEYS[action][index]);
+  if (same) {
+    delete next[action];
+  } else {
+    next[action] = keys.slice(0, KEYS_PER_ACTION);
+  }
+  return { ...bindings, keys: next };
+}
+
+/** The bindings with `modifier` on `to`. */
+export function withModifier(
+  bindings: KeyBindings,
+  modifier: KeyModifier,
+  to: Modifier,
+): KeyBindings {
+  const next = { ...bindings.modifiers };
+  if (to === DEFAULT_MODIFIERS[modifier]) {
+    delete next[modifier];
+  } else {
+    next[modifier] = to;
+  }
+  return { ...bindings, modifiers: next };
+}
+
+/** Bindings read back from storage, keeping only what is known and well formed. */
+export function parseBindings(stored: unknown): KeyBindings {
+  if (typeof stored !== "object" || stored === null) {
+    return NO_CHANGES;
+  }
+  const record = stored as { keys?: unknown; modifiers?: unknown };
+  const keys: Partial<Record<KeyAction, string[]>> = {};
+  const actions = new Set<string>(KEY_GROUPS.flatMap((group) => group.actions));
+  if (typeof record.keys === "object" && record.keys !== null) {
+    for (const [action, value] of Object.entries(record.keys)) {
+      if (
+        actions.has(action) &&
+        Array.isArray(value) &&
+        value.every((key) => typeof key === "string")
+      ) {
+        keys[action as KeyAction] = (value as string[]).slice(0, KEYS_PER_ACTION);
+      }
+    }
+  }
+  const modifiers: Partial<Record<KeyModifier, Modifier>> = {};
+  if (typeof record.modifiers === "object" && record.modifiers !== null) {
+    for (const [modifier, value] of Object.entries(record.modifiers)) {
+      if (modifier in DEFAULT_MODIFIERS && MODIFIERS.includes(value as Modifier)) {
+        modifiers[modifier as KeyModifier] = value as Modifier;
+      }
+    }
+  }
+  return { keys, modifiers };
+}
+
+/** Which way the arrow keys move: as the view looks, or by the compass (up is north). */
+export type Directions = "view" | "compass";
+
+/**
+ * Where a step `forward` and `right` goes on the ground, as east and
+ * north: along the view turned by `yaw` (east is `sin`, north `cos` of
+ * it), or by the compass, where forward is north.
+ */
+export function stepOnGround(
+  directions: Directions,
+  yaw: number,
+  forward: number,
+  right: number,
+): [number, number] {
+  if (directions === "compass") {
+    return [right, forward];
+  }
+  const [fx, fy] = [Math.sin(yaw), Math.cos(yaw)];
+  const [rx, ry] = [Math.cos(yaw), -Math.sin(yaw)];
+  return [fx * forward + rx * right, fy * forward + ry * right];
+}
+
+/** The next step of `steps` up (1) or down (-1) from `now`, staying at the ends. */
+export function nextStep(steps: readonly number[], now: number, by: 1 | -1): number {
+  const at = steps.indexOf(now);
+  const index = at < 0 ? 0 : Math.min(steps.length - 1, Math.max(0, at + by));
+  return steps[index] ?? now;
+}
+
+/** A chord taken apart: the modifiers held, and the key. */
+export function splitChord(chord: string): { modifiers: Modifier[]; key: string } {
+  const modifiers: Modifier[] = [];
+  let rest = chord;
+  for (;;) {
+    const found = MODIFIERS.find(
+      (modifier) => rest.startsWith(`${modifier}+`) && rest.length > modifier.length + 1,
+    );
+    if (found === undefined) {
+      return { modifiers, key: rest };
+    }
+    modifiers.push(found);
+    rest = rest.slice(found.length + 1);
+  }
+}

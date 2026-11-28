@@ -23,6 +23,24 @@ import type { ObjectAnchors } from "./generated/object-anchors";
 import type { ObjectRef } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import {
+  type KeyAction,
+  type KeyPress,
+  moveKeyOf,
+  nextStep,
+  stepOnGround,
+  viewKeyOf,
+} from "./key-bindings";
+import {
+  currentBindings,
+  currentDirections,
+  firstKey,
+  moveKeysHint,
+  toggleDirections,
+  useDirections,
+  useKeyBindings,
+} from "./key-settings";
+import { useKeyTexts } from "./key-texts";
+import {
   AnchorList,
   CollisionBadge,
   STEPS,
@@ -169,7 +187,7 @@ export interface MoveMode {
   onPointerDown: (event: { button: number; clientX: number; clientY: number }) => boolean;
   onPointerMove: (event: { clientX: number; clientY: number }) => boolean;
   onPointerUp: () => boolean;
-  onKeyDown: (event: { key: string; shiftKey: boolean }) => boolean;
+  onKeyDown: (event: KeyPress) => boolean;
   /** What the panel shows and does. */
   panel: MovePanelState;
 }
@@ -202,8 +220,10 @@ export interface MovePanelState {
   setStep: (units: number) => void;
   turn: number;
   setTurn: (degrees: number) => void;
-  /** Moves along the ground relative to the camera: forward and right, in steps. */
+  /** Moves along the ground forward and right, in steps: along the view or by the compass, as set. */
   nudgeScreen: (forward: number, right: number) => void;
+  /** Which way the camera looks along the ground, for the compass. */
+  yaw: () => number;
   nudge: (offset: [number, number, number], degrees: number) => void;
   canUndo: boolean;
   undo: () => void;
@@ -331,10 +351,8 @@ export function useMoveMode({
     setDraft(draftBy(draft, offset, degrees));
   };
   const nudgeScreen = (forward: number, right: number) => {
-    const yaw = view.yaw();
-    const [fx, fy] = [Math.sin(yaw), Math.cos(yaw)];
-    const [rx, ry] = [Math.cos(yaw), -Math.sin(yaw)];
-    nudge([(fx * forward + rx * right) * step, (fy * forward + ry * right) * step, 0], 0);
+    const [east, north] = stepOnGround(currentDirections(), view.yaw(), forward, right);
+    nudge([east * step, north * step, 0], 0);
   };
   const undo = () => {
     const previous = history[history.length - 1];
@@ -432,39 +450,53 @@ export function useMoveMode({
       if (!on) {
         return false;
       }
-      const big = event.shiftKey ? 5 : 1;
-      switch (event.key) {
-        case "ArrowUp":
+      const found = moveKeyOf(currentBindings(), event);
+      if (found === null) {
+        return false;
+      }
+      const big = found.scale;
+      switch (found.action) {
+        case "move.forward":
           nudgeScreen(big, 0);
           return true;
-        case "ArrowDown":
+        case "move.back":
           nudgeScreen(-big, 0);
           return true;
-        case "ArrowLeft":
+        case "move.left":
           nudgeScreen(0, -big);
           return true;
-        case "ArrowRight":
+        case "move.right":
           nudgeScreen(0, big);
           return true;
-        case "PageUp":
+        case "move.up":
           nudge([0, 0, step * big], 0);
           return true;
-        case "PageDown":
+        case "move.down":
           nudge([0, 0, -step * big], 0);
           return true;
-        case "q":
-        case "Q":
+        case "move.turnLeft":
           nudge([0, 0, 0], -turn * big);
           return true;
-        case "e":
-        case "E":
+        case "move.turnRight":
           nudge([0, 0, 0], turn * big);
           return true;
-        case "Enter":
+        case "move.stepSmaller":
+          setStep((now) => nextStep(STEPS, now, -1));
+          return true;
+        case "move.stepBigger":
+          setStep((now) => nextStep(STEPS, now, 1));
+          return true;
+        case "move.directions":
+          toggleDirections();
+          return true;
+        case "move.undo":
+          undo();
+          return true;
+        case "move.done":
           // Records only what may be moved; the panel says why not.
           record();
           return true;
-        case "Escape":
+        case "move.cancel":
           leave();
           return true;
         default:
@@ -489,6 +521,7 @@ export function useMoveMode({
       turn,
       setTurn,
       nudgeScreen,
+      yaw: view.yaw,
       nudge,
       canUndo: history.length > 0,
       undo,
@@ -499,8 +532,9 @@ export function useMoveMode({
 }
 
 /**
- * The keys of a view (ADR 0094): Esc picks nothing, and in the move mode
- * the keys move what is picked. Taken while the focus is in the view or
+ * The keys of a view (ADR 0094, 0095), as bound in the settings: Esc
+ * picks nothing, G moves what is picked, and in the move mode the keys
+ * move it. Taken while the focus is in the view or
  * nowhere (as after a button of its card went away); never from a field,
  * nor Enter and Space from a button, which press it.
  */
@@ -508,9 +542,11 @@ export function useViewKeys(
   frame: RefObject<HTMLElement | null>,
   picking: ViewSelection,
   move: MoveMode,
+  /** More keys of the view, such as its tool menu (ADR 0095): true where it took the action. */
+  onAction?: (action: KeyAction) => boolean,
 ) {
-  const now = useRef({ picking, move });
-  now.current = { picking, move };
+  const now = useRef({ picking, move, onAction });
+  now.current = { picking, move, onAction };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null;
@@ -528,14 +564,25 @@ export function useViewKeys(
       ) {
         return;
       }
-      const { picking: picked, move: moving } = now.current;
+      const { picking: picked, move: moving, onAction: more } = now.current;
       if (moving.onKeyDown(event)) {
         event.preventDefault();
         return;
       }
-      if (event.key === "Escape" && picked.selection.length > 0) {
+      const action = viewKeyOf(currentBindings(), event);
+      if (action === null) {
+        return;
+      }
+      if (more?.(action) === true) {
+        event.preventDefault();
+        return;
+      }
+      if (action === "view.pickNothing" && picked.selection.length > 0) {
         event.preventDefault();
         picked.clear();
+      } else if (action === "view.moveMode" && picked.selection.length > 0 && !moving.on) {
+        event.preventDefault();
+        moving.start();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -640,6 +687,14 @@ export function MovePanel({ state }: { state: MovePanelState }) {
   const open = (which: Exclude<Opened, null>) => setOpened(opened === which ? null : which);
   const said = m.groupSummary(summary);
   const turn = summary.turn;
+  const k = useKeyTexts();
+  const [bindings] = useKeyBindings();
+  const [directions, setDirections] = useDirections();
+  const compass = directions === "compass";
+  const key = (action: KeyAction) => {
+    const first = keyLabelOf(bindings, action, k);
+    return first === "" ? "" : ` (${first})`;
+  };
   return (
     <section className="relief-object move-panel" aria-label={m.moveMode}>
       <div className="relief-object-head">
@@ -647,7 +702,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
           <MoveIcon />
           {m.moveMode}
         </strong>
-        <InfoTip text={`${m.moveModeHint} ${m.dragHint}`} />
+        <InfoTip text={`${m.moveModeHint} ${m.dragHint} ${moveKeysHint(bindings, k)}`} />
       </div>
       <BadgeRow label={said}>
         {countKinds(selection, kindOfPicked).map(({ kind, count }) => (
@@ -672,30 +727,47 @@ export function MovePanel({ state }: { state: MovePanelState }) {
         <fieldset className="move-arrows">
           {(
             [
-              { label: m.forward, text: "↑", go: [1, 0] },
-              { label: m.left, text: "←", go: [0, -1] },
-              { label: m.right, text: "→", go: [0, 1] },
-              { label: m.backward, text: "↓", go: [-1, 0] },
+              {
+                label: compass ? m.north : m.forward,
+                action: "move.forward",
+                text: "↑",
+                go: [1, 0],
+              },
+              { label: compass ? m.west : m.left, action: "move.left", text: "←", go: [0, -1] },
+              { label: compass ? m.east : m.right, action: "move.right", text: "→", go: [0, 1] },
+              {
+                label: compass ? m.south : m.backward,
+                action: "move.back",
+                text: "↓",
+                go: [-1, 0],
+              },
             ] as const
           ).map((arrow) => (
             <button
-              key={arrow.label}
+              key={arrow.text}
               type="button"
               className="small move-arrow"
               data-direction={arrow.text}
-              title={arrow.label}
+              title={`${arrow.label}${key(arrow.action)}`}
               aria-label={arrow.label}
               onClick={() => state.nudgeScreen(arrow.go[0], arrow.go[1])}
             >
               {arrow.text}
             </button>
           ))}
+          <CompassButton
+            yaw={state.yaw}
+            compass={compass}
+            label={`${k.directions}: ${compass ? k.directionsCompass : k.directionsView}${key("move.directions")}. ${k.directionsHint}`}
+            north={k.compassNorth}
+            onToggle={() => setDirections(compass ? "view" : "compass")}
+          />
         </fieldset>
         <fieldset className="move-column">
           <button
             type="button"
             className="small"
-            title={m.up}
+            title={`${m.up}${key("move.up")}`}
             aria-label={m.up}
             onClick={() => state.nudge([0, 0, state.step], 0)}
           >
@@ -704,7 +776,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
           <button
             type="button"
             className="small"
-            title={m.down}
+            title={`${m.down}${key("move.down")}`}
             aria-label={m.down}
             onClick={() => state.nudge([0, 0, -state.step], 0)}
           >
@@ -715,7 +787,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
           <button
             type="button"
             className="small"
-            title={m.turnLeft}
+            title={`${m.turnLeft}${key("move.turnLeft")}`}
             aria-label={m.turnLeft}
             onClick={() => state.nudge([0, 0, 0], -state.turn)}
           >
@@ -724,7 +796,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
           <button
             type="button"
             className="small"
-            title={m.turnRight}
+            title={`${m.turnRight}${key("move.turnRight")}`}
             aria-label={m.turnRight}
             onClick={() => state.nudge([0, 0, 0], state.turn)}
           >
@@ -732,7 +804,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
           </button>
         </fieldset>
         <div className="move-steps">
-          <label title={m.step}>
+          <label title={`${m.step}${key("move.stepSmaller")}${key("move.stepBigger")}`}>
             <RulerIcon />
             <span className="visually-hidden">{m.step}</span>
             <select
@@ -837,6 +909,76 @@ export function MovePanel({ state }: { state: MovePanelState }) {
         <p className="aside relief-object-warning move-walked">{m.walked(walked)}</p>
       )}
     </section>
+  );
+}
+
+/** The first key of an action for people, or nothing. */
+function keyLabelOf(
+  bindings: ReturnType<typeof useKeyBindings>[0],
+  action: KeyAction,
+  k: ReturnType<typeof useKeyTexts>,
+): string {
+  return firstKey(bindings, action, k);
+}
+
+/** Which way the camera looks along the ground, followed while shown, in whole degrees. */
+function useYawDegrees(yaw: () => number): number {
+  const [degrees, setDegrees] = useState(() => Math.round((yaw() * 180) / Math.PI));
+  const read = useRef(yaw);
+  read.current = yaw;
+  useEffect(() => {
+    let frame = 0;
+    const follow = () => {
+      const now = Math.round((read.current() * 180) / Math.PI);
+      setDegrees((before) => (before === now ? before : now));
+      frame = window.requestAnimationFrame(follow);
+    };
+    frame = window.requestAnimationFrame(follow);
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  return degrees;
+}
+
+/**
+ * The compass between the arrows (ADR 0095): its needle shows where north
+ * is in the view as the camera turns. A click switches the arrows between
+ * along the view and by the compass; by the compass the ring is filled and
+ * north is lit.
+ */
+function CompassButton({
+  yaw,
+  compass,
+  label,
+  north,
+  onToggle,
+}: {
+  yaw: () => number;
+  compass: boolean;
+  label: string;
+  north: string;
+  onToggle: () => void;
+}) {
+  const degrees = useYawDegrees(yaw);
+  return (
+    <button
+      type="button"
+      className="move-compass"
+      aria-pressed={compass}
+      title={label}
+      aria-label={label}
+      onClick={onToggle}
+    >
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <circle className="move-compass-ring" cx="16" cy="16" r="14" />
+        <g transform={`rotate(${-degrees} 16 16)`}>
+          <path className="move-compass-north" d="M16 9l3.5 7h-7z" />
+          <path className="move-compass-south" d="M16 24l3.5-8h-7z" />
+          <text className="move-compass-n" x="16" y="8" textAnchor="middle">
+            {north}
+          </text>
+        </g>
+      </svg>
+    </button>
   );
 }
 

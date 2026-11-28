@@ -205,7 +205,7 @@ const en: MovesTexts = {
     "Click picks an object, with what the magic wand takes along. Shift+click adds another with what the wand takes along, Ctrl+click adds or takes out one object alone. Esc picks nothing.",
   moveMode: "Move objects",
   moveModeHint:
-    "Moves everything picked together: drag one of the picked objects on the ground, or use the arrow keys (with Shift: bigger steps), Page Up and Page Down for up and down, Q and E to turn. Enter records the move, Esc leaves without it.",
+    "Moves everything picked together: drag one of the picked objects on the ground, or use the arrows and their keys. Done records the move, Cancel leaves without it.",
   moveModeEmpty:
     "Pick the objects to move first: click one, then Ctrl+click to add or take out more.",
   startMove: (count) => (count === 1 ? "Move…" : `Move the ${count} picked together…`),
@@ -348,7 +348,7 @@ const de: MovesTexts = {
     "Ein Klick wählt ein Objekt mit dem, was der Zauberstab mitnimmt. Umschalt+Klick fügt ein weiteres mit dem hinzu, was der Zauberstab mitnimmt, Strg+Klick nimmt ein einzelnes Objekt dazu oder heraus. Esc wählt nichts.",
   moveMode: "Objekte bewegen",
   moveModeHint:
-    "Bewegt alles Gewählte zusammen: Zieh eines der gewählten Objekte über den Boden oder nimm die Pfeiltasten (mit Umschalt: größere Schritte), Bild auf und Bild ab für hoch und runter, Q und E zum Drehen. Enter hält die Verschiebung fest, Esc verlässt sie ohne.",
+    "Bewegt alles Gewählte zusammen: Zieh eines der gewählten Objekte über den Boden oder nimm die Pfeile und ihre Tasten. Fertig hält die Verschiebung fest, Abbrechen verlässt sie ohne.",
   moveModeEmpty:
     "Wähl zuerst die Objekte, die sich bewegen sollen: Klick eines an, dann nimm mit Strg+Klick weitere dazu oder heraus.",
   startMove: (count) => (count === 1 ? "Bewegen …" : `Die ${count} gewählten zusammen bewegen …`),
