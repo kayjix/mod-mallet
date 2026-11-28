@@ -37,6 +37,7 @@ const TEXT: [&str; 13] = [
 /// same order, compared. `mods` names the mod manager's folders of the
 /// mods concerned; their loose copies that are not in the game are read
 /// from there. `None` if the setup cannot be read.
+#[allow(clippy::too_many_lines)]
 pub fn compare_files(
     options: &ScanOptions,
     paths: &[String],
@@ -45,8 +46,23 @@ pub fn compare_files(
     let (game, game_dir) = options.known_game()?;
     let data_dir = game_dir.join("Data");
     let paths: Vec<&str> = paths.iter().take(MAX_FILES).map(String::as_str).collect();
-    let found = files::versions_of_each(game, &game_dir, options.local_dir.as_deref(), &paths);
-    let deployment = deployment(options, &game_dir);
+    // Under Mod Organizer every switched-on mod's copy lies in its folder,
+    // which the versions already hold (ADR 0064); Vortex keeps the copies
+    // it did not deploy in its staging folder.
+    let view = crate::managers::GameView::of(options);
+    let local_dir = view.local_dir(options);
+    let found = files::versions_of_each_in(
+        game,
+        &game_dir,
+        local_dir.as_deref(),
+        &view.virtual_data,
+        &paths,
+    );
+    let deployment = if view.layout.is_some() {
+        None
+    } else {
+        deployment(options, &game_dir)
+    };
     let staging = deployment.as_ref().and_then(|deployment| {
         options
             .staging_dir
@@ -67,16 +83,29 @@ pub fn compare_files(
             let mut read: Vec<(ComparedVersion, Vec<u8>)> = versions
                 .into_iter()
                 .map(|version| {
+                    let dir = version.folder.as_deref().unwrap_or(&data_dir);
+                    let by_folder = version.folder.as_deref().map(|folder| view.mod_in(folder));
                     let (archive, provider, on_disk) = match version.origin {
-                        Origin::Loose => (None, provider_of(&normal), data_dir.join(&normal)),
+                        Origin::Loose => (
+                            None,
+                            by_folder.unwrap_or_else(|| provider_of(&normal)),
+                            dir.join(&normal),
+                        ),
                         Origin::Archive(name) => {
-                            let provider = provider_of(&name);
-                            let on_disk = data_dir.join(&name);
+                            let provider = by_folder.unwrap_or_else(|| provider_of(&name));
+                            let on_disk = dir.join(&name);
                             (Some(name), provider, on_disk)
                         }
                     };
+                    let original = provider.is_none()
+                        && archive
+                            .as_deref()
+                            .is_some_and(|name| game.ships_archive(name));
                     (
-                        describe(&normal, archive, false, provider, &on_disk, &version.bytes),
+                        ComparedVersion {
+                            original,
+                            ..describe(&normal, archive, false, provider, &on_disk, &version.bytes)
+                        },
                         version.bytes,
                     )
                 })
@@ -175,6 +204,7 @@ fn describe(
         archive,
         staged,
         provider,
+        original: false,
         size: bytes.len() as u64,
         modified: modified(on_disk),
         same_as: None,

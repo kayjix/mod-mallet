@@ -223,3 +223,18 @@ test("the program of a tool the user added follows Mod Mallet; any other tool is
   assert.equal(link.keepToolCurrent(gone, dir, userData), false);
   assert.deepEqual(gone.dispatched, []);
 });
+
+test("the tool can be added for every game Mod Mallet knows, Enderal and Oblivion Remastered too", (t) => {
+  const { env, exists } = environment(t);
+  for (const game of ["enderalspecialedition", "oblivionremastered"]) {
+    assert.ok(link.MALLET_GAMES.has(game), game);
+    const planned = link.planMalletTool(
+      toolsState({}, game),
+      request("add-to-tools", game),
+      env,
+      exists,
+    );
+    assert.equal(planned.code, "applied", game);
+    assert.equal(planned.tool.game, game);
+  }
+});

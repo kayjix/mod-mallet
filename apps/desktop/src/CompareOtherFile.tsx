@@ -7,6 +7,7 @@ import {
   formatSize,
   kindOf,
   type SideVersion,
+  sameness,
   sameOnBothSides,
   sideVersions,
 } from "./compare-files";
@@ -293,30 +294,31 @@ function ScriptDifference({
 export function DuelSameness({
   duel,
   comparisons,
+  total,
 }: {
   duel: ModDuel;
   comparisons: FileComparison[];
+  /** How many files the two mods disagree about in all, listed or not. */
+  total: number;
 }) {
   const { decisions, decide } = useSession();
   const c = useCompareFilesTexts();
-  const verdicts = comparisons.map((comparison) => sameOnBothSides(duel, comparison));
-  const known = verdicts.filter((verdict) => verdict !== null);
-  if (known.length === 0) {
+  const found = sameness(duel, comparisons, total);
+  if (found.kind === "unknown") {
     return null;
   }
-  const differ = known.filter((verdict) => verdict === false).length;
-  if (differ > 0) {
-    return <p className="aside compare-sameness">{c.someDiffer(differ, known.length)}</p>;
+  if (found.kind === "differ") {
+    return <p className="aside compare-sameness">{c.someDiffer(found.differ, found.compared)}</p>;
   }
-  if (known.length < verdicts.length) {
-    return null;
+  if (found.kind === "partly") {
+    return <p className="aside compare-sameness">{c.partlySame(found.same, found.total)}</p>;
   }
   const decided = decisions[duel.id] !== undefined;
   // Settled as it stands: the side the game takes the files from now.
   const now = duel.topics.find((topic) => topic.topic === "files")?.winning ?? 0;
   return (
     <div className="compare-sameness" data-same="true">
-      <p>{decided ? c.markedNothing : c.allSame(known.length)}</p>
+      <p>{decided ? c.markedNothing : c.allSame(found.count)}</p>
       {!decided && (
         <button type="button" className="primary small" onClick={() => decide(duel.id, now)}>
           {c.nothingToDecide}

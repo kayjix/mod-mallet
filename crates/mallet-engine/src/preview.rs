@@ -3,11 +3,12 @@
 
 use std::path::Path;
 
-use mallet_core::{FilePreview, GamePath, ModSource, NoModSource, PreviewVersion};
+use mallet_core::{FilePreview, GamePath, ModRef, ModSource, NoModSource, PreviewVersion};
 use mallet_game_bethesda::files::{self, Origin};
 use mallet_source_vortex::VortexDeployment;
 
 use crate::ScanOptions;
+use crate::managers::GameView;
 
 /// The largest width or height of a picture.
 const MAX_SIDE: u32 = 256;
@@ -17,7 +18,16 @@ const MAX_SIDE: u32 = 256;
 /// the version the game uses comes last. Only reads.
 pub fn file_preview(options: &ScanOptions, path: &str) -> Option<FilePreview> {
     let (game, game_dir) = options.known_game()?;
-    let found = files::versions(game, &game_dir, options.local_dir.as_deref(), path);
+    // Under Mod Organizer the copies lie in the mods' folders (ADR 0064).
+    let view = GameView::of(options);
+    let local_dir = view.local_dir(options);
+    let found = files::versions_in(
+        game,
+        &game_dir,
+        local_dir.as_deref(),
+        &view.virtual_data,
+        path,
+    );
     let mods = deployment(options, &game_dir);
     let inside = |name: &str| GamePath::new(&format!("data/{name}"));
     let versions = found
@@ -30,9 +40,19 @@ pub fn file_preview(options: &ScanOptions, path: &str) -> Option<FilePreview> {
                     (Some(name), provided_by)
                 }
             };
+            let provider = provider_of_version(
+                &view,
+                mods.as_ref(),
+                version.folder.as_deref(),
+                &provided_by,
+            );
             PreviewVersion {
+                original: provider.is_none()
+                    && archive
+                        .as_deref()
+                        .is_some_and(|name| game.ships_archive(name)),
                 archive,
-                provider: mods.provider_of(&provided_by),
+                provider,
                 image: picture(&version.bytes),
             }
         })
@@ -41,6 +61,23 @@ pub fn file_preview(options: &ScanOptions, path: &str) -> Option<FilePreview> {
         path: path.to_owned(),
         versions,
     })
+}
+
+/// The mod a version of a file comes from: under Mod Organizer the mod
+/// whose folder holds the copy or its archive (`folder`), and nobody's for
+/// a copy in the data directory itself; else the mod Vortex deployed
+/// `provided_by` from.
+pub(crate) fn provider_of_version(
+    view: &GameView,
+    mods: &dyn ModSource,
+    folder: Option<&Path>,
+    provided_by: &GamePath,
+) -> Option<ModRef> {
+    match folder {
+        Some(folder) => view.mod_in(folder),
+        None if view.layout.is_some() => None,
+        None => mods.provider_of(provided_by),
+    }
 }
 
 /// Which mod deployed which file, if Vortex says so; otherwise nothing.

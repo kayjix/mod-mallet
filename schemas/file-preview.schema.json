@@ -62,6 +62,11 @@
             "null"
           ]
         },
+        "original": {
+          "description": "Whether it is the game's own copy, from an archive the game itself\nbrings: what a mod leaves in place where it has none.",
+          "type": "boolean",
+          "default": false
+        },
         "provider": {
           "description": "The mod it comes from, if the mod manager knows.",
           "anyOf": [

@@ -326,6 +326,10 @@ pub struct PreviewVersion {
     pub provider: Option<ModRef>,
     /// The picture, a PNG as a `data:` address, if the file could be shown.
     pub image: Option<String>,
+    /// Whether it is the game's own copy, from an archive the game itself
+    /// brings: what a mod leaves in place where it has none.
+    #[serde(default)]
+    pub original: bool,
 }
 
 /// A picture of a worldspace from above, made from the terrain textures in

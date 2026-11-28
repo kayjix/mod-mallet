@@ -266,6 +266,71 @@ impl ScanManager {
     }
 }
 
+/// How the game sees its data directory under the mod manager of a setup,
+/// for what reads a few files outside a scan: the folders Mod Organizer
+/// lays over it, and its profile's folder, which holds `plugins.txt`
+/// (ADR 0064). Nothing for Vortex, which puts the files into the data
+/// directory itself.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct GameView {
+    /// The folders over the data directory, the one that wins first.
+    pub(crate) virtual_data: VirtualData,
+    /// Mod Organizer's layout, if it manages the game.
+    pub(crate) layout: Option<mallet_source_mo2::Mo2Layout>,
+}
+
+impl GameView {
+    /// Reads Mod Organizer's settings and list of mods, if `options` say
+    /// it manages the game; no mod's folder is listed. Nothing for Vortex,
+    /// or where the instance cannot be read or manages another game.
+    pub(crate) fn of(options: &ScanOptions) -> Self {
+        let ModManager::ModOrganizer { instance, profile } = &options.manager else {
+            return Self::default();
+        };
+        let Ok(game) = options.game() else {
+            return Self::default();
+        };
+        let Some(found) = instance_for(game, instance.as_deref()) else {
+            return Self::default();
+        };
+        let layout = match mallet_source_mo2::Mo2Layout::read(&found, profile.as_deref()) {
+            Ok(layout) => layout,
+            Err(error) => {
+                tracing::info!(%error, "Mod Organizer's layout not read");
+                return Self::default();
+            }
+        };
+        if layout
+            .settings
+            .game_id()
+            .is_some_and(|other| other != game.id())
+        {
+            return Self::default();
+        }
+        Self {
+            virtual_data: VirtualData {
+                folders: layout.folders.clone(),
+            },
+            layout: Some(layout),
+        }
+    }
+
+    /// The folder of `plugins.txt` for `options`: the one named, else Mod
+    /// Organizer's profile.
+    pub(crate) fn local_dir(&self, options: &ScanOptions) -> Option<PathBuf> {
+        options.local_dir.clone().or_else(|| {
+            self.layout
+                .as_ref()
+                .map(|layout| layout.profile_dir.clone())
+        })
+    }
+
+    /// The mod whose folder over the data directory is `folder`.
+    pub(crate) fn mod_in(&self, folder: &Path) -> Option<ModRef> {
+        self.layout.as_ref()?.mod_in(folder)
+    }
+}
+
 /// What a scan learned from Mod Organizer.
 pub(crate) struct Mo2Reading {
     /// The mods and their files.

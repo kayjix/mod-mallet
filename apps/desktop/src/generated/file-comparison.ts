@@ -34,6 +34,11 @@ export interface ComparedVersion {
    */
   modified?: number | null;
   /**
+   * Whether it is the game's own copy, from an archive the game itself
+   * brings: what a mod leaves in place where it has none.
+   */
+  original?: boolean;
+  /**
    * The mod it comes from, if the mod manager knows.
    */
   provider?: ModRef | null;

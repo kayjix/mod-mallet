@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { useAssetsTexts } from "./assets-texts";
 import { DuelSameness, OtherFileStage } from "./CompareOtherFile";
-import { isPictured, kindOf, sameOnBothSides } from "./compare-files";
+import { isPictured, kindOf, sameOnBothSides, sideVersionIndex } from "./compare-files";
 import { useCompareFilesTexts } from "./compare-files-texts";
 import {
   duelNames,
@@ -18,7 +18,7 @@ import { LoadingLine } from "./LoadingMallet";
 
 import "./assets.css";
 import type { FileComparison } from "./generated/file-comparison";
-import type { FilePreview, PreviewVersion } from "./generated/file-preview";
+import type { FilePreview } from "./generated/file-preview";
 import type {
   DuelFile,
   RenderedDuel,
@@ -487,31 +487,18 @@ function DuelWorkspace({
     if (path === null || found == null) {
       return [];
     }
-    const sideOf = (version: PreviewVersion): 0 | 1 | null => {
-      const id = version.provider?.id;
-      if (id === undefined) {
-        return null;
-      }
-      if (duel.sides[0].mod?.id === id) {
-        return 0;
-      }
-      return duel.sides[1].mod?.id === id ? 1 : null;
-    };
     const label = (side: 0 | 1, own: boolean) => {
       const name = side === 0 ? nameA : nameB;
       return own ? name : `${name} – ${original}`;
     };
-    // Each side's own version, or what it leaves in place: the original.
-    const indexFor = (side: 0 | 1) => {
-      const own = found.versions.findIndex((version) => sideOf(version) === side);
-      return own >= 0 ? own : found.versions.findIndex((version) => sideOf(version) === null);
-    };
     return ([0, 1] as const).flatMap((side): StageItem[] => {
-      const index = indexFor(side);
-      if (index < 0) {
+      // Each side's own version, or what it leaves in place: the game's
+      // own; the same pick as the comparison of other files.
+      const picked = sideVersionIndex(duel, found.versions, side);
+      if (picked === null) {
         return [];
       }
-      const own = sideOf(found.versions[index] ?? {}) === side;
+      const { index, own } = picked;
       if (isMesh(path)) {
         return [{ kind: "mesh", label: label(side, own), path, version: index }];
       }
@@ -591,7 +578,7 @@ function DuelWorkspace({
           </div>
         )}
         {compared != null && others.length === every.length && (
-          <DuelSameness duel={duel} comparisons={compared} />
+          <DuelSameness duel={duel} comparisons={compared} total={otherCount} />
         )}
         <DuelDecision rendered={rendered} byId={byId} />
       </section>
@@ -742,6 +729,19 @@ function DuelDecision({
   const decided = decisions[duel.id];
   const suggested = duel.suggestion?.side;
   const ranked = rankedSide(duel, ranking);
+  // The load-after rules a pick hands the mod manager stay there when the
+  // pair is decided again; the user is told so, and where to remove them.
+  const [rulesLeft, setRulesLeft] = useState<string[]>([]);
+  const decideAgain = () => {
+    setRulesLeft(
+      duel.resolutions
+        .filter((resolution) => resolution.side === decided)
+        .flatMap(({ action }) =>
+          action.type === "load-after" ? [t.duelRuleStays(action.plugin, action.after)] : [],
+        ),
+    );
+    decide(duel.id, null);
+  };
 
   return (
     <div className="compare-decision">
@@ -767,9 +767,13 @@ function DuelDecision({
         <PreferenceMark duel={duel.id} named /> {rendered.suggestion}
       </p>
       <p className="aside">{rendered.topicLabels.join(" · ")}</p>
-      {decided !== undefined && (
-        <UndoButton label={t.duelUndo} onClick={() => decide(duel.id, null)} />
-      )}
+      {decided !== undefined && <UndoButton label={t.duelUndo} onClick={decideAgain} />}
+      {decided === undefined &&
+        rulesLeft.map((rule) => (
+          <p key={rule} className="aside" role="status">
+            {rule}
+          </p>
+        ))}
       {applied !== null && (
         <div className="duel-applied" role="status">
           {applied.messages.map((message) => (
@@ -806,6 +810,8 @@ function RankingPanel({
   const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  // What Mod Organizer leaves to the user, one step each (ADR 0064).
+  const [steps, setSteps] = useState<string[]>([]);
 
   // Every mod in a duel, with how many duels it is in.
   const everyMod = useMemo(() => {
@@ -853,10 +859,12 @@ function RankingPanel({
   const apply = async () => {
     setConfirming(false);
     setResult(null);
+    setSteps([]);
     let choices = session.patchChoices;
     let hidden = 0;
     let failed = 0;
     let decidedNow = 0;
+    const byHand: string[] = [];
     let stopped: string | null = null;
     setProgress({ done: 0, total: deciding.length });
     for (const [index, { duel }] of deciding.entries()) {
@@ -866,6 +874,7 @@ function RankingPanel({
       }
       const applied = await resolveDuel(session, duel, byId, side, choices);
       failed += applied.failed;
+      byHand.push(...applied.byHand);
       if (applied.unreachable) {
         // Without the mod manager nothing more can happen; what was
         // decided so far stays decided.
@@ -881,6 +890,7 @@ function RankingPanel({
     if (hidden > 0) {
       setPatchChoices(choices);
     }
+    setSteps([...new Set(byHand)]);
     setProgress(null);
     setResult(
       stopped === null
@@ -977,6 +987,13 @@ function RankingPanel({
           <p className="ranking-apply-text" role="status">
             {result}
           </p>
+        )}
+        {steps.length > 0 && (
+          <ul className="ranking-steps">
+            {steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ul>
         )}
       </div>
       <h4>{t.rankingUnplaced}</h4>

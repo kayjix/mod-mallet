@@ -497,3 +497,21 @@ fn under_mod_organizer_a_repair_is_left_to_the_user() {
     let outcome = run_action(&repair_near_the_object(), &options);
     assert_eq!(outcome.status, ActionStatus::ByHand);
 }
+
+/// The extension refuses to add Mod Mallet to Vortex's tools for a game
+/// its own list lacks, while the toolbox offers the button for every game
+/// Mod Mallet knows: the two lists must agree.
+#[test]
+fn the_vortex_extension_knows_every_game_mod_mallet_knows() {
+    let index = include_str!("../../../integrations/vortex-extension/index.js");
+    let start = index.find("const MALLET_GAMES = new Set([").unwrap();
+    let list = &index[start..];
+    let list = &list[..list.find("]);").unwrap()];
+    for game in mallet_game_bethesda::Game::ALL {
+        assert!(
+            list.contains(&format!("\"{}\"", game.id())),
+            "{} is missing from MALLET_GAMES",
+            game.id()
+        );
+    }
+}

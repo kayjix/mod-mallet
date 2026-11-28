@@ -134,22 +134,7 @@ impl Sources {
         if let Some(found) = self.mod_of(name) {
             return format!("mod:{}", found.id);
         }
-        let lower = name.to_ascii_lowercase();
-        let stem = lower
-            .rsplit_once('.')
-            .map_or(lower.as_str(), |(stem, _)| stem);
-        let plugin = stem.split(" - ").next().unwrap_or(stem);
-        let base = self
-            .game
-            .base_archive_prefixes()
-            .iter()
-            .any(|prefix| lower.starts_with(prefix))
-            || self.game.base_archives_last().contains(&lower.as_str());
-        if base
-            || ["esm", "esp", "esl"]
-                .iter()
-                .any(|extension| self.game.is_official(&format!("{plugin}.{extension}")))
-        {
+        if self.game.ships_archive(name) {
             "game".to_owned()
         } else {
             format!("archive:{name}")

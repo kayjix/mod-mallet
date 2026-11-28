@@ -50,12 +50,17 @@ pub fn toolbox(scan: &ScanOptions, manager: &ManagerOptions) -> Vec<Tool> {
                     .and_then(|path| std::fs::read_to_string(path).ok())
                     .and_then(|text| skse_log::parse(game, &text).game_version)
             });
-        found.extend(tools::requirements(
+        // Under Mod Organizer the libraries lie in the mods' folders, where
+        // the game finds them (ADR 0064).
+        let view = crate::managers::GameView::of(scan);
+        let folders = &view.virtual_data.folders;
+        found.extend(tools::requirements_in(
             game,
             &game_dir,
             game_version.as_deref(),
+            folders,
         ));
-        found.extend(version_tools(game, &install));
+        found.extend(version_tools(game, &install, folders));
         // Vortex has LOOT built in; then LOOT on its own is not needed.
         if let Some(built_in) = loot_in_vortex(manager, scan.game_id()).filter(|_| !manager.by_hand)
             && let Some(loot) = found.iter_mut().find(|tool| tool.id == "loot")
@@ -140,15 +145,14 @@ const LIBRARIES: [(&str, &str, &str); 3] = [
 
 /// The lines of the toolbox about versions (ADR 0079): how many of the
 /// script extender's plugins fit the game version now, and the libraries
-/// most plugins need, each with whether it fits.
-fn version_tools(game: Game, install: &Path) -> Vec<Tool> {
+/// most plugins need, each with whether it fits. The plugins are looked
+/// for in `folders` laid over the data directory first, as the game finds
+/// them.
+fn version_tools(game: Game, install: &Path, folders: &[std::path::PathBuf]) -> Vec<Tool> {
     use mallet_analysis::versions::{Verdict, verdict};
     use mallet_core::facts::versions::PluginDeclaration;
 
-    let dirs = [mallet_game_bethesda::locate::on_disk(
-        install,
-        game.script_extender().plugin_dir,
-    )];
+    let dirs = locate::extender_plugin_dirs(game, install, folders);
     let facts = versions::read(game, install, &dirs);
     let Some(game_version) = facts.game else {
         return Vec::new();
@@ -208,7 +212,13 @@ fn version_tools(game: Game, install: &Path) -> Vec<Tool> {
             Tool::new(id, ToolNeed::Recommended, state)
                 .with_page(page)
                 .with_version(plugin.file_version.clone())
-                .with_path(Some(dirs[0].join(&plugin.file_name).display().to_string())),
+                .with_path(
+                    // The copy the game loads: in the first folder that has it.
+                    dirs.iter()
+                        .map(|dir| dir.join(&plugin.file_name))
+                        .find(|path| path.is_file())
+                        .map(|path| path.display().to_string()),
+                ),
         );
     }
     tools

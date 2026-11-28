@@ -2,7 +2,7 @@
 //! most of its plugins need, and the tools that are used to make or check
 //! mods.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use mallet_core::{Tool, ToolGroup, ToolNeed, ToolState};
 
@@ -24,17 +24,30 @@ const LOOT_PAGE: &str = "https://loot.github.io/";
 /// `game_version` is the version the game last ran in, as the script
 /// extender logged it (`1.7.104`); without it, versions are not compared.
 pub fn requirements(game: Game, game_dir: &Path, game_version: Option<&str>) -> Vec<Tool> {
+    requirements_in(game, game_dir, game_version, &[])
+}
+
+/// [`requirements`] for a game whose data directory a mod manager extends
+/// with `folders`, the one that wins first, as Mod Organizer 2 does
+/// (ADR 0064): the Address Library and Base Object Swapper are found in a
+/// mod's folder as the game finds them there.
+pub fn requirements_in(
+    game: Game,
+    game_dir: &Path,
+    game_version: Option<&str>,
+    folders: &[PathBuf],
+) -> Vec<Tool> {
     // The extender and the editor lie in the installation, which for
     // Oblivion Remastered is above the folder the checks read (ADR 0065).
     let install = crate::locate::install_dir(game, game_dir);
-    let plugins = crate::locate::on_disk(&install, game.script_extender().plugin_dir);
+    let plugin_dirs = crate::locate::extender_plugin_dirs(game, &install, folders);
     let mut tools = vec![script_extender(game, &install, game_version)];
     if let Some(library) = game.address_library() {
-        tools.push(address_library(library, &plugins, game_version));
+        tools.push(address_library(library, &plugin_dirs, game_version));
     }
     tools.push(vc_runtime(game.is_64_bit()));
     if game.has_object_swapper() {
-        tools.push(swapper(game_dir));
+        tools.push(swapper(game_dir, folders));
     }
     if let Some(program) = game.ue4ss() {
         tools.push(ue4ss(&install.join(program)));
@@ -133,12 +146,19 @@ fn script_extender(game: Game, game_dir: &Path, game_version: Option<&str>) -> T
 
 /// Address Library: one database file per game version. Files for
 /// Skyrim 1.5, Skyrim VR and Fallout 4 are called `version-…`, those for
-/// Skyrim 1.6 and later `versionlib-…`.
-fn address_library(library: AddressLibrary, plugins: &Path, game_version: Option<&str>) -> Tool {
-    let names: Vec<String> = std::fs::read_dir(plugins).map_or_else(
-        |_| Vec::new(),
-        |entries| {
-            entries
+/// Skyrim 1.6 and later `versionlib-…`. `plugin_dirs` are the folders the
+/// extender's plugins are found in, the one that wins first.
+fn address_library(
+    library: AddressLibrary,
+    plugin_dirs: &[PathBuf],
+    game_version: Option<&str>,
+) -> Tool {
+    let names: Vec<(String, &PathBuf)> = plugin_dirs
+        .iter()
+        .flat_map(|dir| {
+            std::fs::read_dir(dir)
+                .into_iter()
+                .flatten()
                 .filter_map(Result::ok)
                 .filter_map(|entry| entry.file_name().into_string().ok())
                 .filter(|name| {
@@ -148,9 +168,9 @@ fn address_library(library: AddressLibrary, plugins: &Path, game_version: Option
                             extension.eq_ignore_ascii_case(library.extension)
                         })
                 })
-                .collect()
-        },
-    );
+                .map(move |name| (name, dir))
+        })
+        .collect();
     let tool =
         |state| Tool::new(library.tool, ToolNeed::Recommended, state).with_page(library.page);
     if names.is_empty() {
@@ -166,18 +186,24 @@ fn address_library(library: AddressLibrary, plugins: &Path, game_version: Option
     ];
     let found = names
         .iter()
-        .find(|name| wanted.iter().any(|want| name.eq_ignore_ascii_case(want)));
+        .find(|(name, _)| wanted.iter().any(|want| name.eq_ignore_ascii_case(want)));
     match found {
-        Some(name) => tool(ToolState::Ready)
+        Some((name, dir)) => tool(ToolState::Ready)
             .with_version(Some(version.to_owned()))
-            .with_path(Some(plugins.join(name).display().to_string())),
+            .with_path(Some(dir.join(name).display().to_string())),
         None => tool(ToolState::Outdated),
     }
 }
 
-/// Base Object Swapper, which Mod Mallet's patches use.
-fn swapper(game_dir: &Path) -> Tool {
-    let path = crate::locate::on_disk(game_dir, &format!("Data/{SWAPPER_PLUGIN}"));
+/// Base Object Swapper, which Mod Mallet's patches use: its plugin in the
+/// first of `folders` laid over the data directory that has it, else in
+/// the data directory.
+fn swapper(game_dir: &Path, folders: &[PathBuf]) -> Tool {
+    let path = folders
+        .iter()
+        .map(|folder| crate::locate::on_disk(folder, SWAPPER_PLUGIN))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| crate::locate::on_disk(game_dir, &format!("Data/{SWAPPER_PLUGIN}")));
     let state = if path.is_file() {
         ToolState::Ready
     } else {
@@ -366,6 +392,33 @@ mod tests {
         let tools = requirements(Game::OblivionRemastered, &root, None);
         assert_eq!(state_of(&tools, "obse64"), ToolState::Ready);
         assert_eq!(state_of(&tools, "ue4ss"), ToolState::Ready);
+    }
+
+    #[test]
+    fn the_address_library_and_swapper_are_found_in_a_mod_managers_folders() {
+        let dir = game();
+        let mods = tempfile::tempdir().unwrap();
+        let library = mods.path().join("Address Library");
+        std::fs::create_dir_all(library.join("SKSE/Plugins")).unwrap();
+        std::fs::write(library.join("SKSE/Plugins/versionlib-1-7-104-0.bin"), b"").unwrap();
+        let swapper = mods.path().join("Base Object Swapper");
+        std::fs::create_dir_all(swapper.join("SKSE/Plugins")).unwrap();
+        std::fs::write(swapper.join(SWAPPER_PLUGIN), b"").unwrap();
+
+        let tools = requirements(Game::SkyrimSe, dir.path(), Some("1.7.104"));
+        assert_eq!(state_of(&tools, "address-library"), ToolState::Missing);
+        assert_eq!(state_of(&tools, "base-object-swapper"), ToolState::Missing);
+
+        let folders = [library.clone(), swapper];
+        let tools = requirements_in(Game::SkyrimSe, dir.path(), Some("1.7.104"), &folders);
+        assert_eq!(state_of(&tools, "address-library"), ToolState::Ready);
+        assert_eq!(state_of(&tools, "base-object-swapper"), ToolState::Ready);
+        let path = tools
+            .iter()
+            .find(|tool| tool.id == "address-library")
+            .and_then(|tool| tool.path.clone())
+            .unwrap();
+        assert!(Path::new(&path).starts_with(&library), "{path}");
     }
 
     #[test]

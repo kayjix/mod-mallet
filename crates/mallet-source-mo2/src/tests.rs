@@ -215,6 +215,43 @@ fn switched_off_mods_are_found_by_their_files() {
 }
 
 #[test]
+fn every_file_of_a_switched_off_mod_is_listed_with_the_mod() {
+    let dir = portable_instance();
+    let setup = read(dir.path());
+    let off: Vec<_> = setup
+        .switched_off_files()
+        .into_iter()
+        .map(|(path, found)| (path.as_str().to_owned(), found.id))
+        .collect();
+    assert_eq!(
+        off,
+        [
+            ("data/textures/old.dds".to_owned(), "Old Sky".to_owned()),
+            ("data/textures/sky.dds".to_owned(), "Old Sky".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn the_layout_gives_the_same_folders_without_listing_the_mods() {
+    let dir = portable_instance();
+    let setup = read(dir.path());
+    let layout = Mo2Layout::read(&Instance::at(dir.path()).unwrap(), None).unwrap();
+    assert_eq!(layout.folders, setup.data_folders());
+    assert_eq!(layout.profile_dir, setup.profile().dir);
+    let mods = dir.path().join("mods");
+    assert_eq!(
+        layout.mod_in(&mods.join("Sky Textures")).map(|m| m.id),
+        Some("Sky Textures".to_owned())
+    );
+    assert_eq!(
+        layout.mod_in(&dir.path().join("overwrite")).map(|m| m.id),
+        Some(OVERWRITE_ID.to_owned())
+    );
+    assert_eq!(layout.mod_in(dir.path()), None);
+}
+
+#[test]
 fn the_game_sees_the_overwrite_folder_first_then_the_mods_by_priority() {
     let dir = portable_instance();
     let setup = read(dir.path());

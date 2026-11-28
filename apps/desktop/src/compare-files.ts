@@ -84,8 +84,20 @@ export interface SideVersion {
   own: boolean;
 }
 
+/**
+ * What a version of a file says about where it comes from, as the
+ * comparison of other files and the pictures of textures and meshes both
+ * have it.
+ */
+export interface VersionOrigin {
+  archive?: string | null;
+  provider?: { id: string } | null;
+  /** Whether it is the game's own copy, from an archive the game brings. */
+  original?: boolean;
+}
+
 /** Whether `version` belongs to side `side` of `duel`. */
-function belongs(duel: ModDuel, side: 0 | 1, version: ComparedVersion): boolean {
+function belongs(duel: ModDuel, side: 0 | 1, version: VersionOrigin): boolean {
   const owner = duel.sides[side];
   if (owner.mod != null) {
     return version.provider?.id === owner.mod.id;
@@ -95,29 +107,45 @@ function belongs(duel: ModDuel, side: 0 | 1, version: ComparedVersion): boolean 
 }
 
 /**
- * The version each side brings: its own, the last one if it has several,
- * as the game would take it; or else the game's original, which is what
- * the side leaves in place.
+ * Which of `versions` (the one the game uses last) side `side` of `duel`
+ * brings: its own, the last one if it has several, as the game would take
+ * it; or else the game's own copy, which is what the side leaves in place.
+ * Never a third mod's copy. The stage and the comparison of other files
+ * both ask this, so that they show the same version.
  */
+export function sideVersionIndex(
+  duel: ModDuel,
+  versions: readonly VersionOrigin[],
+  side: 0 | 1,
+): { index: number; own: boolean } | null {
+  const last = (wanted: (version: VersionOrigin) => boolean) => {
+    for (let index = versions.length - 1; index >= 0; index -= 1) {
+      const version = versions[index];
+      if (version !== undefined && wanted(version)) {
+        return index;
+      }
+    }
+    return -1;
+  };
+  const own = last((version) => belongs(duel, side, version));
+  if (own >= 0) {
+    return { index: own, own: true };
+  }
+  const original = last(
+    (version) => version.original === true && !belongs(duel, side === 0 ? 1 : 0, version),
+  );
+  return original >= 0 ? { index: original, own: false } : null;
+}
+
+/** The version each side brings, as [`sideVersionIndex`] picks it. */
 export function sideVersions(
   duel: ModDuel,
   comparison: FileComparison,
 ): [SideVersion | null, SideVersion | null] {
   const pick = (side: 0 | 1): SideVersion | null => {
-    let found: SideVersion | null = null;
-    comparison.versions.forEach((version, index) => {
-      if (belongs(duel, side, version)) {
-        found = { index, version, own: true };
-      }
-    });
-    if (found !== null) {
-      return found;
-    }
-    const original = comparison.versions.findIndex(
-      (version) => version.provider == null && !belongs(duel, side === 0 ? 1 : 0, version),
-    );
-    const version = comparison.versions[original];
-    return version === undefined ? null : { index: original, version, own: false };
+    const found = sideVersionIndex(duel, comparison.versions, side);
+    const version = found === null ? undefined : comparison.versions[found.index];
+    return found === null || version === undefined ? null : { ...found, version };
   };
   return [pick(0), pick(1)];
 }
@@ -134,6 +162,47 @@ export function sameOnBothSides(duel: ModDuel, comparison: FileComparison): bool
     return null;
   }
   return group(comparison, a.index) === group(comparison, b.index);
+}
+
+/** What can be said about a duel about other files as a whole. */
+export type Sameness =
+  /** Neither side has a version of any file compared. */
+  | { kind: "unknown" }
+  /** Some files differ between the two mods. */
+  | { kind: "differ"; differ: number; compared: number }
+  /** Every file the two disagree about was compared and is the same in both. */
+  | { kind: "same"; count: number }
+  /**
+   * Every file compared is the same, but not every file the two disagree
+   * about was compared (a finding lists 400 at most, and so does one
+   * comparison), or a side has no version of some.
+   */
+  | { kind: "partly"; same: number; total: number };
+
+/**
+ * Whether the two mods of `duel` bring the same files, from the
+ * comparisons of the files read; `total` is how many files they disagree
+ * about in all. Nothing to decide is claimed only when every one of them
+ * was compared.
+ */
+export function sameness(
+  duel: ModDuel,
+  comparisons: readonly FileComparison[],
+  total: number,
+): Sameness {
+  const verdicts = comparisons.map((comparison) => sameOnBothSides(duel, comparison));
+  const known = verdicts.filter((verdict) => verdict !== null);
+  if (known.length === 0) {
+    return { kind: "unknown" };
+  }
+  const differ = known.filter((verdict) => verdict === false).length;
+  if (differ > 0) {
+    return { kind: "differ", differ, compared: known.length };
+  }
+  const all = Math.max(total, verdicts.length);
+  return known.length < all
+    ? { kind: "partly", same: known.length, total: all }
+    : { kind: "same", count: known.length };
 }
 
 /** A function's identity within a script. */

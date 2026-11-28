@@ -42,12 +42,19 @@ pub(crate) fn moves_plugin(
 ) -> Result<mallet_game_bethesda::moves::MovesPlugin, EngineError> {
     let game = scan.game()?;
     let (game_dir, _) = scan.located_game_dir().ok_or(EngineError::GameNotFound)?;
-    let plugins =
-        mallet_game_bethesda::moves::active_plugins(game, &game_dir, scan.local_dir.as_deref());
+    // Under Mod Organizer the plugins lie in the mods' folders (ADR 0064).
+    let view = crate::managers::GameView::of(scan);
+    let local_dir = view.local_dir(scan);
+    let plugins = mallet_game_bethesda::moves::active_plugins_in(
+        game,
+        &game_dir,
+        local_dir.as_deref(),
+        &view.virtual_data,
+    );
     let tables = LodLibrary::with_prefixes(
         game,
         &game_dir,
-        scan.local_dir.as_deref(),
+        local_dir.as_deref(),
         &["strings/".to_owned()],
     );
     let read: RefCell<HashMap<String, HashMap<u32, String>>> = RefCell::new(HashMap::new());

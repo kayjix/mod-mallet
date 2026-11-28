@@ -345,3 +345,218 @@ fn snapshot(root: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
     found.sort();
     found
 }
+
+/// Options for actions under Mod Organizer, with Mod Mallet's own folder
+/// in the test's folder.
+fn by_hand_options(setup: &Mo2Setup) -> ManagerOptions {
+    ManagerOptions {
+        game: Some("skyrimse".to_owned()),
+        link_dir: Some(setup.root.path().join("bridge")),
+        setup: Some(setup.options()),
+        by_hand: true,
+        ..ManagerOptions::default()
+    }
+}
+
+#[test]
+fn a_patch_installed_as_a_mod_is_seen_in_its_folder() {
+    let setup = Mo2Setup::new();
+    setup.write(
+        "MO2/profiles/Default/modlist.txt",
+        b"+Mod Mallet Patch\r\n+Flora Mod\r\n-Old Flora\r\n+Grass Mod\r\n",
+    );
+    setup.write(
+        "MO2/mods/Mod Mallet Patch/ModMallet_SWAP.ini",
+        b"[References]\n0x812~Grass.esp|0x3B~Skyrim.esm\n",
+    );
+    let report = scan(&setup.options()).unwrap();
+
+    let patch = report.installed_patch.unwrap();
+    assert_eq!(
+        patch.objects,
+        [mallet_core::ObjectRef {
+            plugin: "Grass.esp".to_owned(),
+            local_id: 0x812,
+        }]
+    );
+    assert_eq!(
+        patch.provider.map(|provider| provider.name).as_deref(),
+        Some("Mod Mallet Patch")
+    );
+}
+
+#[test]
+fn a_patch_of_a_switched_off_mod_is_not_in_the_game() {
+    let setup = Mo2Setup::new();
+    setup.write(
+        "MO2/profiles/Default/modlist.txt",
+        b"-Mod Mallet Patch\r\n+Flora Mod\r\n+Grass Mod\r\n",
+    );
+    setup.write(
+        "MO2/mods/Mod Mallet Patch/ModMallet_SWAP.ini",
+        b"[References]\n0x812~Grass.esp|0x3B~Skyrim.esm\n",
+    );
+    let report = scan(&setup.options()).unwrap();
+    assert_eq!(report.installed_patch, None);
+}
+
+#[test]
+fn the_plugins_of_a_switched_off_mod_are_named_and_not_loaded() {
+    let setup = Mo2Setup::new();
+    setup.write(
+        "MO2/mods/Old Flora/OldFlora.esp",
+        &fixture::plugin(&["Skyrim.esm"], 0, &[]),
+    );
+    let report = scan(&setup.options()).unwrap();
+
+    let [plugin] = report.switched_off_plugins.as_slice() else {
+        panic!("{:#?}", report.switched_off_plugins);
+    };
+    assert!(plugin.plugin.eq_ignore_ascii_case("OldFlora.esp"));
+    assert_eq!(plugin.mod_ref.name, "Old Flora");
+    assert!(!plugin.loaded);
+}
+
+#[test]
+fn objects_of_a_plugin_in_a_mods_folder_can_be_moved() {
+    use mallet_formats_bethesda::fixture::RecordSpec;
+
+    let setup = Mo2Setup::new();
+    let mut grid = 0i32.to_le_bytes().to_vec();
+    grid.extend(0i32.to_le_bytes());
+    grid.extend(0u32.to_le_bytes());
+    let world = RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = RecordSpec::new(*b"CELL", 0x0100_9001).with(*b"XCLC", grid);
+    let object = fixture::reference(0x0100_0812, 0x10, [100.0, 200.0, 0.0], [0.0; 3], None);
+    setup.write(
+        "MO2/mods/Grass Mod/Grass.esp",
+        &fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[fixture::worldspace(&world, &[(cell, vec![object])])],
+        ),
+    );
+    let moves = mallet_core::moves::Moves {
+        moves: vec![mallet_core::moves::ObjectMove {
+            object: mallet_core::ObjectRef {
+                plugin: "Grass.esp".to_owned(),
+                local_id: 0x812,
+            },
+            cell: None,
+            from: [100, 200, 0],
+            offset: [0, 0, 10],
+            turn: 0,
+            teleport: None,
+        }],
+    };
+    let options = by_hand_options(&setup);
+    let before = snapshot(&setup.instance());
+
+    let created = mallet_engine::create_moves(&setup.options(), &moves, &options).unwrap();
+
+    assert_eq!(created.refused, []);
+    assert_eq!(created.moved, 1);
+    // Into Mod Mallet's own folder, beside the link's.
+    assert!(Path::new(&created.path).starts_with(setup.root.path()));
+    assert!(!Path::new(&created.path).starts_with(setup.instance()));
+    assert_eq!(snapshot(&setup.instance()), before);
+}
+
+#[test]
+fn the_toolbox_finds_the_address_library_and_swapper_in_mods_folders() {
+    let setup = Mo2Setup::new();
+    let state = |tools: &[mallet_core::Tool], id: &str| {
+        tools
+            .iter()
+            .find(|tool| tool.id == id)
+            .map(|tool| tool.state)
+    };
+    let tools = mallet_engine::toolbox(&setup.options(), &by_hand_options(&setup));
+    assert_eq!(
+        state(&tools, "address-library"),
+        Some(mallet_core::ToolState::Missing)
+    );
+
+    setup.write(
+        "MO2/profiles/Default/modlist.txt",
+        b"+Address Library\r\n+Base Object Swapper\r\n+Flora Mod\r\n+Grass Mod\r\n",
+    );
+    setup.write(
+        "MO2/mods/Address Library/SKSE/Plugins/versionlib-1-7-104-0.bin",
+        b"",
+    );
+    setup.write(
+        "MO2/mods/Base Object Swapper/SKSE/Plugins/po3_BaseObjectSwapper.dll",
+        b"",
+    );
+    let tools = mallet_engine::toolbox(&setup.options(), &by_hand_options(&setup));
+    assert_eq!(
+        state(&tools, "address-library"),
+        Some(mallet_core::ToolState::Ready)
+    );
+    assert_eq!(
+        state(&tools, "base-object-swapper"),
+        Some(mallet_core::ToolState::Ready)
+    );
+}
+
+#[test]
+fn every_version_of_a_texture_names_the_mod_whose_folder_holds_it() {
+    let setup = Mo2Setup::new();
+    // The game's own copy, and a third mod's, which is not the original.
+    setup.write(
+        "Game/Data/Skyrim - Textures0.bsa",
+        &fixture::bsa(&["textures/landscape/grass/fern.dds"]),
+    );
+    let preview =
+        mallet_engine::file_preview(&setup.options(), "textures/landscape/grass/fern.dds").unwrap();
+    let providers: Vec<_> = preview
+        .versions
+        .iter()
+        .map(|version| {
+            (
+                version.archive.clone(),
+                version.provider.as_ref().map(|found| found.name.clone()),
+                version.original,
+            )
+        })
+        .collect();
+    // The game's archive first, then the archive of Grass Mod, the loose copy of Flora Mod, which
+    // the game uses, last.
+    assert_eq!(
+        providers,
+        [
+            (Some("Skyrim - Textures0.bsa".to_owned()), None, true),
+            (
+                Some("Grass.bsa".to_owned()),
+                Some("Grass Mod".to_owned()),
+                false
+            ),
+            (None, Some("Flora Mod".to_owned()), false),
+        ]
+    );
+}
+
+#[test]
+fn other_files_are_compared_from_each_mods_folder() {
+    let setup = Mo2Setup::new();
+    setup.write("MO2/mods/Grass Mod/interface/grass.txt", b"grass");
+    setup.write("MO2/mods/Flora Mod/interface/grass.txt", b"flora");
+    let [compared] = mallet_engine::compare_files(
+        &setup.options(),
+        &["interface/grass.txt".to_owned()],
+        &["Grass Mod".to_owned(), "Flora Mod".to_owned()],
+    )
+    .unwrap()
+    .try_into()
+    .unwrap();
+    let providers: Vec<_> = compared
+        .versions
+        .iter()
+        .map(|version| version.provider.as_ref().map(|found| found.name.clone()))
+        .collect();
+    assert_eq!(
+        providers,
+        [Some("Grass Mod".to_owned()), Some("Flora Mod".to_owned())]
+    );
+}

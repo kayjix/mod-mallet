@@ -418,7 +418,7 @@ fn scan_with(
     // (ADR 0051).
     let installed_patch = game
         .has_object_swapper()
-        .then(|| installed_patch(&game_dir, mods.as_ref()))
+        .then(|| installed_patch(&game_dir, &virtual_data, mods.as_ref()))
         .flatten();
     facts.hidden_objects = walkways::hidden_by(installed_patch.as_ref());
 
@@ -573,28 +573,52 @@ const MAX_SWAP_FILE_BYTES: u64 = 4 * 1024 * 1024;
 /// now: the swap files in the data directory that describe themselves as
 /// parts of a patch (ADR 0053), and the one file of patches written before
 /// patches had parts. Each patch with the parts that are installed and the
-/// mod it came with. Only reads.
-fn installed_patch(game_dir: &Path, mods: &dyn ModSource) -> Option<InstalledPatch> {
+/// mod it came with. Under Mod Organizer the swap files lie in the mods'
+/// folders of `virtual_data`, and the copy in the first folder that has
+/// one is the one the game reads (ADR 0064). Only reads.
+fn installed_patch(
+    game_dir: &Path,
+    virtual_data: &VirtualData,
+    mods: &dyn ModSource,
+) -> Option<InstalledPatch> {
     use mallet_game_bethesda::swap;
 
     let data = game_dir.join("Data");
-    let mut names: Vec<String> = std::fs::read_dir(&data)
-        .map_err(|error| tracing::warn!(%error, "data directory not listed"))
-        .ok()?
-        .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .metadata()
-                .is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_SWAP_FILE_BYTES)
-        })
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| swap::is_swap_file(name))
-        .collect();
-    names.sort_by_key(|name| name.to_lowercase());
+    let swap_files = |dir: &Path| -> Vec<(String, PathBuf)> {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter(|entry| {
+                entry
+                    .metadata()
+                    .is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_SWAP_FILE_BYTES)
+            })
+            .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path())))
+            .filter(|(name, _)| swap::is_swap_file(name))
+            .collect()
+    };
+    if !data.is_dir() {
+        tracing::warn!(data = %data.display(), "data directory not listed");
+        return None;
+    }
+    // The first folder that has a file wins; the data directory comes last.
+    let mut files: Vec<(String, PathBuf)> = Vec::new();
+    for dir in virtual_data.folders.iter().chain(std::iter::once(&data)) {
+        for (name, path) in swap_files(dir) {
+            if !files
+                .iter()
+                .any(|(known, _)| known.eq_ignore_ascii_case(&name))
+            {
+                files.push((name, path));
+            }
+        }
+    }
+    files.sort_by_key(|(name, _)| name.to_lowercase());
 
     let mut patches: Vec<mallet_core::PatchInGame> = Vec::new();
-    for name in names {
-        let Ok(bytes) = std::fs::read(data.join(&name)) else {
+    for (name, path) in files {
+        let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
         let text = String::from_utf8_lossy(&bytes);

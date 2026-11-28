@@ -1,52 +1,9 @@
 import { useMemo, useState } from "react";
 import { type Session, useSession } from "./Actions";
-import { useAssetsTexts } from "./assets-texts";
-import type {
-  DuelSide,
-  MapSpot,
-  ModDuel,
-  RenderedDuel,
-  RenderedFinding,
-} from "./generated/rendered-report";
+import { tallyOf, UNREACHABLE } from "./action-outcomes";
+import type { DuelSide, ModDuel, RenderedFinding } from "./generated/rendered-report";
 import "./assets.css";
-import { chooseFinding, decisionAt, type PatchChoices, pairFor, spotKey } from "./patch";
-import { PreferenceMark } from "./preferences-ui";
-
-/**
- * The side the collisions' worklist lets win at every spot of a duel (the
- * other side's objects hidden everywhere), if it does (ADR 0040).
- */
-function collisionWinner(
-  duel: ModDuel,
-  spots: Map<string, MapSpot[]>,
-  choices: PatchChoices,
-): 0 | 1 | null {
-  const losers = new Set<string>();
-  for (const id of duel.findings) {
-    for (const spot of spots.get(id) ?? []) {
-      const key = spotKey(spot);
-      if (key === null) {
-        continue;
-      }
-      const decided = decisionAt(choices, id, key, spot.parts ?? []);
-      if (decided === undefined || decided === null) {
-        return null;
-      }
-      losers.add(decided.toLowerCase());
-    }
-  }
-  const [loser] = [...losers];
-  if (losers.size !== 1 || loser === undefined) {
-    return null;
-  }
-  const index = duel.sides.findIndex((side) =>
-    (side.plugins ?? []).some((plugin) => plugin.toLowerCase() === loser),
-  );
-  return index === 0 ? 1 : index === 1 ? 0 : null;
-}
-
-/** How many open duels are shown at first; the largest come first. */
-const OPEN_LIMIT = 8;
+import { chooseFinding, type PatchChoices, pairFor } from "./patch";
 
 /** Where the mods the user did not place stand in the ranking. */
 export const OTHERS = "*";
@@ -96,14 +53,32 @@ export interface Applied {
   choices: PatchChoices;
   /** How many actions the mod manager did not carry out. */
   failed: number;
+  /**
+   * What the user is to do in a mod manager that takes no requests (Mod
+   * Organizer, ADR 0064), one step each; these did not fail.
+   */
+  byHand: string[];
   /** Whether the mod manager cannot be reached, so that trying more is no use. */
   unreachable: boolean;
 }
 
-/** Outcomes after which no further action can succeed either. */
-const UNREACHABLE = new Set(["link-missing", "manager-not-running", "no-answer", "wrong-game"]);
-/** Outcomes that mean the action was carried out or is under way. */
-const DONE = new Set(["started", "installing", "applied"]);
+/** The words a finding of `duel` gives `action`, for doing it by hand. */
+function describedAction(
+  duel: ModDuel,
+  byId: Map<string, RenderedFinding>,
+  action: ModDuel["resolutions"][number]["action"],
+): string | undefined {
+  const wanted = JSON.stringify(action);
+  for (const id of duel.findings) {
+    const found = byId
+      .get(id)
+      ?.actions.find((candidate) => JSON.stringify(candidate.action) === wanted);
+    if (found !== undefined) {
+      return found.description;
+    }
+  }
+  return undefined;
+}
 
 /**
  * Makes one side of a duel win: the other side's objects go into the
@@ -123,6 +98,7 @@ export async function resolveDuel(
   let next = { ...choices };
   let hidden = 0;
   let failed = 0;
+  const byHand: string[] = [];
   let unreachable = false;
   for (const id of duel.findings) {
     const finding = byId.get(id);
@@ -146,10 +122,19 @@ export async function resolveDuel(
   for (const resolution of duel.resolutions.filter((candidate) => candidate.side === side)) {
     try {
       const outcome = await api.runAction(resolution.action, lang);
-      messages.push(outcome.message);
-      if (!DONE.has(outcome.outcome.status)) {
+      const tally = tallyOf(outcome.outcome.status);
+      if (tally === "by-hand") {
+        // The answer says to do it "as described": the description is the
+        // finding's, which this page does not show.
+        const step = describedAction(duel, byId, resolution.action);
+        if (step !== undefined) {
+          byHand.push(step);
+          messages.push(step);
+        }
+      } else if (tally === "failed") {
         failed += 1;
       }
+      messages.push(outcome.message);
       if (UNREACHABLE.has(outcome.outcome.status)) {
         unreachable = true;
         break;
@@ -159,7 +144,14 @@ export async function resolveDuel(
       failed += 1;
     }
   }
-  return { hidden, messages: [...new Set(messages)], choices: next, failed, unreachable };
+  return {
+    hidden,
+    messages: [...new Set(messages)],
+    choices: next,
+    failed,
+    byHand: [...new Set(byHand)],
+    unreachable,
+  };
 }
 
 /** Picking a side of one duel, with what became of it. */
@@ -186,217 +178,5 @@ export function useFindings(findings: RenderedFinding[]): Map<string, RenderedFi
   return useMemo(
     () => new Map(findings.map((rendered) => [rendered.finding.id, rendered])),
     [findings],
-  );
-}
-
-interface DuelsProps {
-  duels: RenderedDuel[];
-  findings: RenderedFinding[];
-  /** Only duels about these topics, if given. */
-  topics?: string[];
-}
-
-/**
- * Everything two mods disagree about, one card per pair: what they fight
- * over, who wins now, which side Mod Mallet would pick and why, and one
- * button per side that makes it win everywhere at once.
- */
-export function Duels({ duels, findings, topics }: DuelsProps) {
-  const { t, decisions, openCompare } = useSession();
-  // Duels decided while this list is shown stay where they are, with what
-  // became of the decision.
-  const [recent, setRecent] = useState<Set<string>>(new Set());
-  const [limit, setLimit] = useState(OPEN_LIMIT);
-  const shown = duels.filter(
-    (rendered) =>
-      topics === undefined || rendered.duel.topics.some((topic) => topics.includes(topic.topic)),
-  );
-  const settled = (id: string) => decisions[id] !== undefined && !recent.has(id);
-  const open = shown.filter((rendered) => !settled(rendered.duel.id));
-  const decided = shown.filter((rendered) => settled(rendered.duel.id));
-  const byId = useFindings(findings);
-
-  if (shown.length === 0) {
-    return null;
-  }
-  return (
-    <section className="duels">
-      <header className="duels-head">
-        <h2>
-          {t.duelsTitle} <span className="count">{open.length}</span>
-        </h2>
-        <p className="aside">{t.duelsHint}</p>
-        <span className="spacer" />
-        <button
-          type="button"
-          className="primary"
-          onClick={() => openCompare(open[0]?.duel.id ?? null)}
-        >
-          {t.compareOpen}
-        </button>
-      </header>
-      <div className="duel-list">
-        {open.slice(0, limit).map((rendered) => (
-          <DuelCard
-            key={rendered.duel.id}
-            rendered={rendered}
-            byId={byId}
-            onDecided={(id) => setRecent((known) => new Set(known).add(id))}
-          />
-        ))}
-      </div>
-      {open.length > limit && (
-        <button type="button" className="quiet" onClick={() => setLimit(limit + OPEN_LIMIT)}>
-          {t.duelsMore(open.length - limit)}
-        </button>
-      )}
-      {decided.length > 0 && (
-        <details className="duels-decided">
-          <summary className="more">{t.duelsDecided(decided.length)}</summary>
-          <div className="duel-list">
-            {decided.map((rendered) => (
-              <DuelCard
-                key={rendered.duel.id}
-                rendered={rendered}
-                byId={byId}
-                onDecided={(id) => setRecent((known) => new Set(known).add(id))}
-              />
-            ))}
-          </div>
-        </details>
-      )}
-    </section>
-  );
-}
-
-/**
- * One duel about files in one line, for the pages that only lead to the
- * assets page (ADR 0048): the two mods, where it stands, and the button that
- * opens it there.
- */
-export function DuelLine({ rendered }: { rendered: RenderedDuel }) {
-  const { t, decisions, mods, ranking, openCompare } = useSession();
-  const a = useAssetsTexts();
-  const { duel } = rendered;
-  const names = duelNames(duel, mods);
-  const decided = decisions[duel.id];
-  const suggested = rankedSide(duel, ranking) ?? duel.suggestion?.side ?? null;
-  const files = duel.files?.length ?? 0;
-  const state =
-    decided === 0 || decided === 1
-      ? a.lineDecided(names[decided])
-      : suggested === 0 || suggested === 1
-        ? a.lineSuggested(names[suggested])
-        : a.lineOpen;
-  return (
-    <div className="duel-line" data-decided={decided !== undefined}>
-      <span className="duel-line-names">
-        {names[0]} <span aria-hidden="true">⚔</span> {names[1]}
-      </span>
-      <span className="aside duel-line-topics">{rendered.topicLabels.join(" · ")}</span>
-      <span className="duel-line-state">{state}</span>
-      <button type="button" className="small quiet" onClick={() => openCompare(duel.id)}>
-        {files > 0 ? t.duelCompareFiles(files) : t.duelCompare} ▸
-      </button>
-    </div>
-  );
-}
-
-function DuelCard({
-  rendered,
-  byId,
-  onDecided,
-}: {
-  rendered: RenderedDuel;
-  byId: Map<string, RenderedFinding>;
-  onDecided: (id: string) => void;
-}) {
-  const { t, decisions, decide, showPatch, mods, ranking, openCompare, spots, patchChoices } =
-    useSession();
-  const { duel } = rendered;
-  const fromCollisions = collisionWinner(duel, spots, patchChoices);
-  const { busy, applied, pick } = usePick(duel, byId, () => onDecided(duel.id));
-  const decided = decisions[duel.id];
-  const names = duelNames(duel, mods);
-  const suggested = duel.suggestion?.side;
-  const ranked = rankedSide(duel, ranking);
-  const files = duel.files?.length ?? 0;
-
-  return (
-    <article className="duel" data-decided={decided !== undefined}>
-      <div className="duel-main">
-        <div className="duel-sides">
-          {([0, 1] as const).map((index) => (
-            <div className="duel-side" key={index} data-suggested={suggested === index}>
-              <strong>{names[index]}</strong>
-              {suggested === index && <span className="suggested-mark">{t.patchSuggested}</span>}
-              {ranked === index && <span className="ranked-mark">{t.rankedMark}</span>}
-              <PreferenceMark duel={duel.id} side={index} />
-              {decided === index && <span className="duel-winner">{t.duelWinner}</span>}
-            </div>
-          ))}
-          <span className="duel-versus" aria-hidden="true">
-            ⚔
-          </span>
-        </div>
-        <ul className="duel-topics">
-          {duel.topics.map((topic, index) => (
-            <li className="duel-topic" key={topic.topic}>
-              {rendered.topicLabels[index]}
-              {topic.winning != null && (
-                <span className="aside"> · {t.duelNow(names[topic.winning === 0 ? 0 : 1])}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-        {rendered.suggestion != null && <p className="duel-why">{rendered.suggestion}</p>}
-        {decided === undefined && fromCollisions !== null && (
-          <p className="duel-why duel-from-collisions">
-            {t.duelFromCollisions(names[fromCollisions])}{" "}
-            <button
-              type="button"
-              className="small primary"
-              disabled={busy}
-              onClick={() => pick(fromCollisions)}
-            >
-              {t.duelTakeOver}
-            </button>
-          </p>
-        )}
-        <div className="duel-actions">
-          {([0, 1] as const).map((index) => (
-            <button
-              type="button"
-              key={index}
-              className={suggested === index ? "primary" : undefined}
-              disabled={busy}
-              onClick={() => pick(index)}
-            >
-              {t.duelPick(names[index])}
-            </button>
-          ))}
-          <button type="button" className="quiet" onClick={() => openCompare(duel.id)}>
-            {files > 0 ? t.duelCompareFiles(files) : t.duelCompare}
-          </button>
-          {decided !== undefined && (
-            <button type="button" className="quiet" onClick={() => decide(duel.id, null)}>
-              {t.duelUndo}
-            </button>
-          )}
-        </div>
-        {applied !== null && (
-          <div className="duel-applied" role="status">
-            {applied.messages.map((message) => (
-              <p key={message}>{message}</p>
-            ))}
-            {applied.hidden > 0 && (
-              <button type="button" className="small quiet" onClick={showPatch}>
-                {t.choiceToPatch}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </article>
   );
 }

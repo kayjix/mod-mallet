@@ -338,6 +338,91 @@ impl ModSource for Mo2Setup {
             .filter_map(|index| self.mod_at(Some(*index)))
             .collect()
     }
+
+    fn switched_off_files(&self) -> Vec<(GamePath, ModRef)> {
+        let mut found: Vec<(GamePath, ModRef)> = self
+            .switched_off
+            .iter()
+            .flat_map(|(path, indices)| {
+                indices
+                    .iter()
+                    .filter_map(|index| Some((path.clone(), self.mod_at(Some(*index))?)))
+            })
+            .collect();
+        found.sort_by(|a, b| (a.0.as_str(), &a.1.id).cmp(&(b.0.as_str(), &b.1.id)));
+        found
+    }
+}
+
+/// Where the game's data directory takes its files from under Mod
+/// Organizer, read from `ModOrganizer.ini` and the profile's
+/// `modlist.txt` alone, without listing a mod's folder: cheap enough for
+/// anything that reads a few files of the setup as the game sees them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Mo2Layout {
+    /// What `ModOrganizer.ini` says.
+    pub settings: InstanceSettings,
+    /// The folder of the profile in use, which holds `plugins.txt`.
+    pub profile_dir: PathBuf,
+    /// The folders laid over the data directory, the one that wins first,
+    /// as [`Mo2Setup::data_folders`] gives them.
+    pub folders: Vec<PathBuf>,
+}
+
+impl Mo2Layout {
+    /// Reads the layout of the profile `profile` of `instance`, or of the
+    /// profile in use if `None`. Only reads two files.
+    ///
+    /// # Errors
+    ///
+    /// If `ModOrganizer.ini` or the profile's `modlist.txt` cannot be read,
+    /// or the profile does not exist.
+    pub fn read(instance: &Instance, profile: Option<&str>) -> Result<Self, Mo2Error> {
+        let settings = InstanceSettings::parse(&read_text(&instance.ini_path())?, &instance.dir);
+        let name = settings.profile_name(profile);
+        let profile_dir = settings.profile_dir(&name);
+        if !profile_dir.is_dir() {
+            return Err(Mo2Error::NoProfile {
+                name,
+                dir: settings.profiles_dir.clone(),
+            });
+        }
+        let modlist = profile::parse_modlist(&read_text(&profile_dir.join(profile::MODLIST_FILE))?);
+        let mut seen = std::collections::HashSet::new();
+        let mut folders = vec![settings.overwrite_dir.clone()];
+        // The file lists the highest priority first; a mod listed twice
+        // keeps its first place.
+        folders.extend(
+            modlist
+                .iter()
+                .filter(|entry| entry.state != EntryState::Unmanaged)
+                .filter(|entry| seen.insert(entry.name.as_str()))
+                .filter(|entry| entry.state == EntryState::Enabled && !entry.is_separator())
+                .map(|entry| settings.mods_dir.join(&entry.name)),
+        );
+        Ok(Self {
+            settings,
+            profile_dir,
+            folders,
+        })
+    }
+
+    /// The mod whose folder is `folder`, one of [`Self::folders`]: the
+    /// overwrite folder is the mod [`OVERWRITE_ID`].
+    pub fn mod_in(&self, folder: &Path) -> Option<ModRef> {
+        let id = if folder == self.settings.overwrite_dir {
+            OVERWRITE_ID.to_owned()
+        } else if folder.parent() == Some(self.settings.mods_dir.as_path()) {
+            folder.file_name()?.to_string_lossy().into_owned()
+        } else {
+            return None;
+        };
+        Some(ModRef {
+            source: SOURCE_ID.to_owned(),
+            name: id.clone(),
+            id,
+        })
+    }
 }
 
 /// The files below one mod's folder, as paths relative to it with

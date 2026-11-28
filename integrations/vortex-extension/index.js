@@ -25,7 +25,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const PROTOCOL = 1;
-const VERSION = "0.9.0";
+const VERSION = "0.9.1";
 
 /** How often status.json is refreshed. */
 const HEARTBEAT_MS = 5000;
@@ -704,6 +704,8 @@ const MALLET_GAMES = new Set([
   "fallout4",
   "fallout4vr",
   "oblivion",
+  "oblivionremastered",
+  "enderalspecialedition",
 ]);
 /** The games the user added the tool to, with the program it was given. */
 const DASHBOARD_MARKER = "dashboard-tool.json";
@@ -1006,6 +1008,7 @@ module.exports = {
   // For the tests.
   PROTOCOL,
   VERSION,
+  MALLET_GAMES,
   appendLog,
   bridgeDir,
   plan,

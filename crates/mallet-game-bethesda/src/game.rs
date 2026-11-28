@@ -516,6 +516,24 @@ impl Game {
             .any(|official| official.eq_ignore_ascii_case(plugin))
     }
 
+    /// Whether the archive `name` is one the game itself brings: one its
+    /// settings list, or one named after its own plugins (`Dawnguard.bsa`,
+    /// `Skyrim - Textures0.bsa`). Creation Club archives are not.
+    pub fn ships_archive(self, name: &str) -> bool {
+        let lower = name.to_ascii_lowercase();
+        let stem = lower
+            .rsplit_once('.')
+            .map_or(lower.as_str(), |(stem, _)| stem);
+        let plugin = stem.split(" - ").next().unwrap_or(stem);
+        self.base_archive_prefixes()
+            .iter()
+            .any(|prefix| lower.starts_with(prefix))
+            || self.base_archives_last().contains(&lower.as_str())
+            || ["esm", "esp", "esl"]
+                .iter()
+                .any(|extension| self.is_official(&format!("{plugin}.{extension}")))
+    }
+
     /// The file in the game directory that lists the Creation Club
     /// content the game counts as its own, if the game has one.
     pub const fn creation_club_list(self) -> Option<&'static str> {

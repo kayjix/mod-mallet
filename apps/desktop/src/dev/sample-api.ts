@@ -2230,7 +2230,12 @@ export const sampleApi: Api = {
     later({
       path,
       versions: [
-        { archive: "Skyrim - Textures1.bsa", provider: null, image: samplePicture("#8a6f5a") },
+        {
+          archive: "Skyrim - Textures1.bsa",
+          provider: null,
+          original: true,
+          image: samplePicture("#8a6f5a"),
+        },
         {
           archive: null,
           provider: {
@@ -2297,6 +2302,7 @@ export const sampleApi: Api = {
               archive: "Skyrim - Misc.bsa",
               staged: false,
               provider: null,
+              original: true,
               size: 1100,
               modified: 1_225_494_000,
               sameAs: null,

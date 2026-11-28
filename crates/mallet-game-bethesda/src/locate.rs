@@ -406,6 +406,25 @@ mod tests {
     }
 }
 
+/// The folders the script extender's plugins of `game` are looked for in,
+/// as the game sees them: below each of `folders` that a mod manager lays
+/// over the data directory (ADR 0064), the one that wins first, then in
+/// the installation `install`. Only reads directory listings.
+pub fn extender_plugin_dirs(game: Game, install: &Path, folders: &[PathBuf]) -> Vec<PathBuf> {
+    let plugin_dir = game.script_extender().plugin_dir;
+    let below_data = mallet_core::GamePath::new(plugin_dir)
+        .strip_base(&mallet_core::GamePath::new("data"))
+        .map(|below| below.as_str().to_owned());
+    let mut dirs: Vec<PathBuf> = below_data.map_or_else(Vec::new, |below| {
+        folders
+            .iter()
+            .map(|folder| on_disk(folder, &below))
+            .collect()
+    });
+    dirs.push(on_disk(install, plugin_dir));
+    dirs
+}
+
 /// `relative` (folders separated by `/`) below `base`, as it is spelt on
 /// disk. Windows does not care how a folder's name is spelt; Linux does,
 /// and games keep `Data`, `SKSE` and `Plugins` in whatever case their

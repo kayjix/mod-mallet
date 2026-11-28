@@ -33,6 +33,10 @@ pub struct ComparedVersion {
     pub staged: bool,
     /// The mod it comes from, if the mod manager knows.
     pub provider: Option<ModRef>,
+    /// Whether it is the game's own copy, from an archive the game itself
+    /// brings: what a mod leaves in place where it has none.
+    #[serde(default)]
+    pub original: bool,
     /// Its size in bytes.
     pub size: u64,
     /// When the file, or the archive it is in, was last written, in

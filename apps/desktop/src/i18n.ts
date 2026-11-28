@@ -107,15 +107,10 @@ export interface Texts {
   viewerSkeleton: string;
   view3d: string;
   view3dBoth: string;
-  duelsTitle: string;
-  duelsHint: string;
-  duelsDecided: (count: number) => string;
-  duelsMore: (count: number) => string;
-  duelWinner: string;
-  duelNow: (name: string) => string;
   duelPick: (name: string) => string;
-  duelCompare: string;
   duelUndo: string;
+  /** A load-after rule a pick gave the mod manager, which deciding again leaves in place. */
+  duelRuleStays: (plugin: string, after: string) => string;
   duelPatchChosen: (count: number) => string;
   duelNoPictures: string;
   duelOriginal: string;
@@ -123,7 +118,6 @@ export interface Texts {
   previewInGame: string;
   previewLoose: string;
   previewNoPicture: string;
-  compareOpen: string;
   compareDuels: string;
   compareRanking: string;
   compareOpenLabel: string;
@@ -137,7 +131,6 @@ export interface Texts {
   compareTechnical: (count: number) => string;
   topicName: Record<"faces" | "textures" | "meshes" | "objects" | "contained" | "files", string>;
   objectKinds: Record<string, string>;
-  rankedMark: string;
   rankedFor: (name: string) => string;
   rankingHint: string;
   rankingOthers: (count: number) => string;
@@ -153,7 +146,6 @@ export interface Texts {
   rankingRunning: (done: number, total: number) => string;
   rankingDone: (decided: number, hidden: number, failed: number) => string;
   rankingNothing: string;
-  duelCompareFiles: (count: number) => string;
   stageStop: string;
   stageTurn: string;
   stageReset: string;
@@ -280,8 +272,6 @@ export interface Texts {
   >;
   workWinsEverywhere: (mod: string) => string;
   workDuelWinner: (mod: string) => string;
-  duelFromCollisions: (mod: string) => string;
-  duelTakeOver: string;
   workHideObject: string;
   workDecideHere: string;
   workAfterDecide: string;
@@ -443,16 +433,10 @@ export const texts: Record<Lang, Texts> = {
     viewerSkeleton: "A skeleton: only bones, drawn as lines.",
     view3d: "View in 3D",
     view3dBoth: "Both in 3D",
-    duelsTitle: "Mod against mod",
-    duelsHint:
-      "Two mods that get in each other's way, with everything they disagree about. Pick the one that should win; it then wins everywhere at once.",
-    duelsDecided: (count) => (count === 1 ? "1 decided" : `${count} decided`),
-    duelsMore: (count) => `Show ${Math.min(count, 8)} more (${count} left)`,
-    duelWinner: "wins",
-    duelNow: (name) => `now: ${name}`,
     duelPick: (name) => `${name} wins`,
-    duelCompare: "Compare",
     duelUndo: "Decide again",
+    duelRuleStays: (plugin, after) =>
+      `If your mod manager got the rule to load ${plugin} after ${after}, it keeps it: "Decide again" only forgets the choice here. If you no longer want the rule, remove it in your mod manager's list of plugins.`,
     duelPatchChosen: (count) =>
       count === 1
         ? "1 object of the other mod goes into the patch."
@@ -463,7 +447,6 @@ export const texts: Record<Lang, Texts> = {
     previewInGame: "in the game",
     previewLoose: "loose file",
     previewNoPicture: "no picture",
-    compareOpen: "Open the comparison",
     compareDuels: "Pairs",
     compareRanking: "Ranking",
     compareOpenLabel: "open",
@@ -493,7 +476,6 @@ export const texts: Record<Lang, Texts> = {
       door: "Door",
       activator: "Activator",
     },
-    rankedMark: "ranking",
     rankedFor: (name) => `Your ranking: ${name}`,
     rankingHint:
       "Put the mods you like best at the top. In every pair, the one higher up wins. All mods you have not placed stand where the grey line is: move a mod below it, and it loses against all of them.",
@@ -529,7 +511,6 @@ export const texts: Record<Lang, Texts> = {
         .filter((part) => part !== "")
         .join(" "),
     rankingNothing: "The ranking decides no open pair yet",
-    duelCompareFiles: (count) => `Compare (${count === 1 ? "1 file" : `${count} files`})`,
     stageStop: "Stop turning",
     stageTurn: "Turn",
     stageReset: "Reset",
@@ -670,9 +651,6 @@ export const texts: Record<Lang, Texts> = {
     },
     workWinsEverywhere: (mod) => `✓ ${mod} wins everywhere`,
     workDuelWinner: (mod) => `Duel: ${mod} wins`,
-    duelFromCollisions: (mod) =>
-      `In the collisions you let ${mod} win at every spot. Take that over here, for its files too?`,
-    duelTakeOver: "Take it over",
     workNeeded: "Needed by the game",
     workBothNeeded:
       "The game needs both objects (for example doors with a loading screen, or things scripts refer to). Nothing here can be hidden safely; keeping both is usually right.",
@@ -898,16 +876,10 @@ export const texts: Record<Lang, Texts> = {
     viewerSkeleton: "Ein Skelett: nur Knochen, als Linien gezeichnet.",
     view3d: "In 3D ansehen",
     view3dBoth: "Beide in 3D",
-    duelsTitle: "Mod gegen Mod",
-    duelsHint:
-      "Zwei Mods, die sich in die Quere kommen, mit allem, worin sie sich uneins sind. Wähle die, die gewinnen soll; sie gewinnt dann überall auf einmal.",
-    duelsDecided: (count) => `${count} entschieden`,
-    duelsMore: (count) => `${Math.min(count, 8)} weitere zeigen (${count} übrig)`,
-    duelWinner: "gewinnt",
-    duelNow: (name) => `jetzt: ${name}`,
     duelPick: (name) => `${name} gewinnt`,
-    duelCompare: "Vergleichen",
     duelUndo: "Neu entscheiden",
+    duelRuleStays: (plugin, after) =>
+      `Hat deine Mod-Verwaltung die Regel bekommen, ${plugin} nach ${after} zu laden, behält sie sie: „Neu entscheiden“ vergisst nur die Wahl hier. Wenn du die Regel nicht mehr willst, entferne sie in der Liste der Plugins deiner Mod-Verwaltung.`,
     duelPatchChosen: (count) =>
       count === 1
         ? "1 Objekt der anderen Mod kommt in den Patch."
@@ -918,7 +890,6 @@ export const texts: Record<Lang, Texts> = {
     previewInGame: "im Spiel",
     previewLoose: "lose Datei",
     previewNoPicture: "kein Bild",
-    compareOpen: "Vergleich öffnen",
     compareDuels: "Paare",
     compareRanking: "Rangfolge",
     compareOpenLabel: "offen",
@@ -948,7 +919,6 @@ export const texts: Record<Lang, Texts> = {
       door: "Tür",
       activator: "Aktivator",
     },
-    rankedMark: "Rangfolge",
     rankedFor: (name) => `Deine Rangfolge: ${name}`,
     rankingHint:
       "Die Mods, die dir am besten gefallen, nach oben. In jedem Paar gewinnt der weiter oben. Alle Mods, die du nicht einordnest, stehen bei der grauen Linie: Schiebst du einen Mod darunter, verliert er gegen alle.",
@@ -980,7 +950,6 @@ export const texts: Record<Lang, Texts> = {
         .filter((part) => part !== "")
         .join(" "),
     rankingNothing: "Die Rangfolge entscheidet noch kein offenes Paar",
-    duelCompareFiles: (count) => `Vergleichen (${count === 1 ? "1 Datei" : `${count} Dateien`})`,
     stageStop: "Drehen anhalten",
     stageTurn: "Drehen",
     stageReset: "Zurücksetzen",
@@ -1124,9 +1093,6 @@ export const texts: Record<Lang, Texts> = {
     },
     workWinsEverywhere: (mod) => `✓ ${mod} gewinnt überall`,
     workDuelWinner: (mod) => `Duell: ${mod} gewinnt`,
-    duelFromCollisions: (mod) =>
-      `In den Kollisionen hast du ${mod} an jeder Stelle gewinnen lassen. Hier übernehmen, auch für die Dateien?`,
-    duelTakeOver: "Übernehmen",
     workNeeded: "Vom Spiel gebraucht",
     workBothNeeded:
       "Das Spiel braucht beide Objekte (zum Beispiel Türen mit Ladebildschirm oder Dinge, auf die Skripte verweisen). Hier lässt sich nichts gefahrlos ausblenden; beide zu behalten ist meist richtig.",

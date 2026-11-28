@@ -79,6 +79,8 @@ export interface CompareFilesTexts {
   nothingToDecide: string;
   markedNothing: string;
   someDiffer: (differ: number, total: number) => string;
+  /** All files compared are the same, but `total - same` were not compared. */
+  partlySame: (same: number, total: number) => string;
   /** More files than listed: the report lists only some. */
   moreFiles: (count: number) => string;
   /** The report is older and names no files of this duel. */
@@ -244,6 +246,8 @@ const en: CompareFilesTexts = {
     differ === 1
       ? `1 of ${total} files differs between the two mods.`
       : `${differ} of ${total} files differ between the two mods.`,
+  partlySame: (same, total) =>
+    `${same} of ${total} files are the same in both mods, byte for byte. The other ${total - same} could not be compared, so Mod Mallet cannot say there is nothing to decide: look at them in your mod manager.`,
   moreFiles: (count) => (count === 1 ? "and 1 more file" : `and ${count} more files`),
   rescanForFiles:
     "This scan is older and names only a few of the files. Scan again to see all of them.",
@@ -416,6 +420,8 @@ const de: CompareFilesTexts = {
     differ === 1
       ? `1 von ${total} Dateien unterscheidet sich zwischen den beiden Mods.`
       : `${differ} von ${total} Dateien unterscheiden sich zwischen den beiden Mods.`,
+  partlySame: (same, total) =>
+    `${same} von ${total} Dateien sind in beiden Mods Byte für Byte gleich. Die übrigen ${total - same} ließen sich nicht vergleichen; ob es nichts zu entscheiden gibt, kann Mod Mallet daher nicht sagen. Sieh sie dir in deiner Mod-Verwaltung an.`,
   moreFiles: (count) => (count === 1 ? "und 1 weitere Datei" : `und ${count} weitere Dateien`),
   rescanForFiles:
     "Dieser Scan ist älter und nennt nur einige der Dateien. Neu scannen, um alle zu sehen.",

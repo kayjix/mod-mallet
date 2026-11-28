@@ -87,7 +87,7 @@ pub struct VirtualData {
 impl VirtualData {
     /// The file the game sees as `name` directly in its data directory: the
     /// copy in the first folder that has one, else the one in `data_dir`.
-    fn resolve(&self, data_dir: &Path, name: &str) -> PathBuf {
+    pub(crate) fn resolve(&self, data_dir: &Path, name: &str) -> PathBuf {
         self.folders
             .iter()
             .map(|folder| folder.join(name))
@@ -98,7 +98,7 @@ impl VirtualData {
     /// The archives of `game` the game sees in its data directory, by file
     /// name: those in `data_dir` and in the folders. A folder that cannot
     /// be listed adds none.
-    fn archives(&self, game: Game, data_dir: &Path) -> io::Result<Vec<String>> {
+    pub(crate) fn archive_names(&self, game: Game, data_dir: &Path) -> io::Result<Vec<String>> {
         let mut names = archives_in(game, data_dir)?;
         for folder in &self.folders {
             for name in archives_in(game, folder).unwrap_or_default() {
@@ -172,7 +172,7 @@ pub fn read_setup_in(
     };
     let archive_names = archives::load_order(
         game,
-        &virtual_data.archives(game, &data_dir)?,
+        &virtual_data.archive_names(game, &data_dir)?,
         &active_plugins,
     );
     let loaded_archives = read_archives(
@@ -604,12 +604,24 @@ pub(crate) fn active_plugin_files(
     game_dir: &Path,
     local_dir: Option<&Path>,
 ) -> Vec<(String, PathBuf)> {
+    active_plugin_files_in(game, game_dir, local_dir, &VirtualData::default())
+}
+
+/// [`active_plugin_files`] for a game whose data directory a mod manager
+/// extends with the folders of `virtual_data` (ADR 0064): plugins are
+/// looked for there too, each at the copy the game sees.
+pub fn active_plugin_files_in(
+    game: Game,
+    game_dir: &Path,
+    local_dir: Option<&Path>,
+    virtual_data: &VirtualData,
+) -> Vec<(String, PathBuf)> {
     let data_dir = game_dir.join("Data");
-    active_plugin_names(game, game_dir, local_dir)
-        .unwrap_or_default()
+    active_plugins_in(game, game_dir, local_dir, &virtual_data.folders)
+        .map_or_default(|(names, _)| names)
         .into_iter()
         .map(|name| {
-            let path = data_dir.join(&name);
+            let path = virtual_data.resolve(&data_dir, &name);
             (name, path)
         })
         .collect()

@@ -4,6 +4,7 @@
 
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { ActionResult, useAction, useSession } from "./Actions";
+import { refreshAfterChoice } from "./catalogue-refresh";
 import {
   type CatalogueTexts,
   GROUP_OF,
@@ -600,6 +601,7 @@ function ItemPage({
     }
     if (action.outcome.outcome.status === "applied") {
       onChoice(item.id, pending);
+      setRefreshFor({ version: pending });
     }
     setPending(undefined);
   }, [action.busy, action.outcome, pending, item.id, onChoice]);
@@ -608,6 +610,30 @@ function ItemPage({
     void action.run(choice);
   };
   const [versions, setVersions] = useState<AssetVersions | null | undefined>(undefined);
+  // After a choice is in, the versions are read again until the game shows
+  // it: Vortex deploys after it answers.
+  const [refreshFor, setRefreshFor] = useState<{ version: string | null } | null>(null);
+  useEffect(() => {
+    if (refreshFor === null) {
+      return;
+    }
+    let live = true;
+    void refreshAfterChoice(
+      () => api.assetVersions(item.models),
+      setVersions,
+      (found) =>
+        refreshFor.version !== null &&
+        (found?.versions ?? []).some(
+          (version) =>
+            version.id === refreshFor.version && version.shown.length === version.files.length,
+        ),
+      () => live,
+      (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, item, refreshFor]);
   const [model, setModel] = useState(0);
   // The versions on the stage; until the user picks, the first ones.
   const [chosen, setChosen] = useState<string[] | null>(null);

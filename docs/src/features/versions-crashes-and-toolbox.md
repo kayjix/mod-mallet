@@ -102,9 +102,9 @@ A `Tool` has:
 | Tool | Need | How its state is told |
 |---|---|---|
 | the game's script extender (`skse`, `skse-vr`, `f4se`, `nvse`, `obse`, `obse64`, …) | required | loader missing → `missing`; where the extender ships one library per game version, the library for the game version (`skse64_1_7_104.dll`) missing → `outdated` |
-| Address Library (Skyrim SE, Skyrim VR, Fallout 4) | recommended | no file → `missing`; no file for the game version → `outdated` |
+| Address Library (Skyrim SE, Skyrim VR, Fallout 4) | recommended | no file → `missing`; no file for the game version → `outdated`; looked for in the extender's plugin folder of every folder Mod Organizer lays over the data directory too |
 | Visual C++ runtime | required | 64-bit for the newer games, 32-bit for the older: version from the registry |
-| Base Object Swapper (games where patches work) | optional | its plugin in the data folder |
+| Base Object Swapper (games where patches work) | optional | its plugin in the data folder, or in a mod's folder under Mod Organizer |
 | UE4SS (Oblivion Remastered) | optional | its library beside the Unreal program |
 | the editor Bethesda released (Creation Kit, GECK, Construction Set) | optional | its program in the installation |
 | LOOT | optional (recommended when Vortex has it built in) | on its own: LOOT's folder or program; "built into Vortex" when Vortex keeps LOOT's masterlist for the game, with its date |
@@ -116,7 +116,7 @@ A `Tool` has:
 | Mod Mallet in Vortex's tool list (`mod-mallet-tool`) | optional | shown once the link can carry the request out, or when already listed |
 | the tools Vortex lists for the game on its dashboard (xEdit, xEdit's quick clean, Wrye Bash, FNIS, BodySlide, Creation Kit; others as `vortex-tool-<id>`) | optional | ready if the program Vortex noted is still there; hidden tools, the game, its script extender and what the toolbox already has are left out |
 
-The game version for these lines is taken from the game's program first, else from the extender's log. Under Mod Organizer, Vortex's tools and Mod Mallet's place among them do not apply and there is no link to install or restart (ADR 0064).
+The game version for these lines is taken from the game's program first, else from the extender's log. Under Mod Organizer, Vortex's tools and Mod Mallet's place among them do not apply and there is no link to install or restart (ADR 0064); the Address Library, Base Object Swapper, the line of extender plugins that fit and the libraries are looked for in the mods' folders first, as the game finds them (`tools::requirements_in`, `locate::extender_plugin_dirs`; the folders come from `ModOrganizer.ini` and `modlist.txt` alone, so the look every 15 s lists no mod folder).
 
 **Actions of the toolbox**, all on a click:
 
@@ -145,7 +145,7 @@ The game version for these lines is taken from the game's program first, else fr
 - **Version data is SKSE's only**, for Skyrim Special Edition only. Other games' script extenders (F4SE, SKSEVR, …) describe their plugins differently; their DLLs are read for versions, not judged.
 - **A change is kept a week**, unless something it broke is still broken.
 - **Nothing is sent anywhere.** Logs hold paths on the user's machine and names of mods; the user reads before passing one on.
-- **The Address Library and the script extender's libraries are looked for beside the loader and in the plugin folder only.**
+- **The Address Library and the script extender's libraries are looked for beside the loader and in the plugin folder only**, and under Mod Organizer in the plugin folder of each switched-on mod and the overwrite folder.
 
 ## Not tried yet, and open
 
@@ -165,6 +165,7 @@ The game version for these lines is taken from the game's program first, else fr
 - **2026-11-21** — Which plugin needs which: the load order in the report, a transitive "what goes with this mod", and an arc diagram ([0068](../adr/0068-which-plugin-needs-which.md)). Wired into the suggestions about mods to remove ([0061](../adr/0061-switched-off-mods-and-mods-to-remove.md)).
 - **2026-11-28** — Crashes of other games' extender plugins are traced to their mods, and the version and crash kinds count in the score as the task list shows them.
 - **2026-11-22** — After Steam updated the game to 1.7.104 and the extender switched RaceMenu off, versions are read from the files, the extender's rule applied before the game starts, and each scan compared with the one before ([0079](../adr/0079-version-changes.md)). The toolbox got the game version from the program and a line for the plugins that fit.
+- **2026-11-28** — Under Mod Organizer the toolbox finds the Address Library, Base Object Swapper and the extender's plugins in the mods' folders; before, it read only the game's own folder and called them missing.
 
 ### Where the decision records no longer hold
 

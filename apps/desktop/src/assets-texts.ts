@@ -14,10 +14,6 @@ export interface AssetsTexts {
   /** Duels about placed objects, which Collisions decides. */
   objectsElsewhere: (count: number) => string;
   toCollisions: string;
-  /** The compact line other pages show for a duel. */
-  lineDecided: (name: string) => string;
-  lineSuggested: (name: string) => string;
-  lineOpen: string;
   /** The patches the picks of the decided duels are in (ADR 0081). */
   decidedIn: (patches: string[]) => string;
   /** Every duel decided: they are listed, and where a new pick goes. */
@@ -33,9 +29,6 @@ const en: AssetsTexts = {
       ? "1 pair of mods places objects in the same spots; that is decided under Collisions."
       : `${count} pairs of mods place objects in the same spots; that is decided under Collisions.`,
   toCollisions: "To the collisions",
-  lineDecided: (name) => `${name} wins`,
-  lineSuggested: (name) => `suggested: ${name}`,
-  lineOpen: "not decided",
   decidedIn: (patches) => `in “${patches.join("”, “")}”`,
   allDecided: (count, patches) =>
     `All ${count} are decided, in “${patches.join("”, “")}”, and listed below. What you pick now goes into the patch you are editing.`,
@@ -50,9 +43,6 @@ const de: AssetsTexts = {
       ? "1 Mod-Paar stellt Objekte an dieselben Stellen; das wird unter Kollisionen entschieden."
       : `${count} Mod-Paare stellen Objekte an dieselben Stellen; das wird unter Kollisionen entschieden.`,
   toCollisions: "Zu den Kollisionen",
-  lineDecided: (name) => `${name} gewinnt`,
-  lineSuggested: (name) => `Vorschlag: ${name}`,
-  lineOpen: "nicht entschieden",
   decidedIn: (patches) => `in „${patches.join("“, „")}“`,
   allDecided: (count, patches) =>
     `Alle ${count} sind entschieden, in „${patches.join("“, „")}“, und stehen unten. Was du jetzt wählst, geht in den Patch, den du bearbeitest.`,

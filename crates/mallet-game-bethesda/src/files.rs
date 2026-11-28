@@ -4,12 +4,13 @@
 //! were gone. Only reads.
 
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use mallet_formats_bethesda::dds;
 pub use mallet_formats_bethesda::pex::{FunctionKind, PexScript};
 
 use crate::game::Game;
+use crate::ingest::VirtualData;
 use crate::{archive, archives, ingest};
 
 /// Files larger than this are not read for showing.
@@ -29,6 +30,9 @@ pub enum Origin {
 pub struct FileVersion {
     /// Where it comes from.
     pub origin: Origin,
+    /// The folder a mod manager lays over the data directory that holds
+    /// this copy or its archive (ADR 0064); `None` for the data directory.
+    pub folder: Option<PathBuf>,
     /// Its content.
     pub bytes: Vec<u8>,
 }
@@ -51,7 +55,20 @@ pub fn versions(
     local_dir: Option<&Path>,
     path: &str,
 ) -> Vec<FileVersion> {
-    versions_of_each(game, game_dir, local_dir, &[path])
+    versions_in(game, game_dir, local_dir, &VirtualData::default(), path)
+}
+
+/// [`versions`] for a game whose data directory a mod manager extends with
+/// the folders of `virtual_data` (ADR 0064): the copies in those folders
+/// and the archives they hold are versions too, each with its folder.
+pub fn versions_in(
+    game: Game,
+    game_dir: &Path,
+    local_dir: Option<&Path>,
+    virtual_data: &VirtualData,
+    path: &str,
+) -> Vec<FileVersion> {
+    versions_of_each_in(game, game_dir, local_dir, virtual_data, &[path])
         .into_iter()
         .next()
         .unwrap_or_default()
@@ -63,6 +80,18 @@ pub fn versions_of_each(
     game: Game,
     game_dir: &Path,
     local_dir: Option<&Path>,
+    paths: &[&str],
+) -> Vec<Vec<FileVersion>> {
+    versions_of_each_in(game, game_dir, local_dir, &VirtualData::default(), paths)
+}
+
+/// [`versions_of_each`] through the folders of `virtual_data`, as
+/// [`versions_in`] reads them.
+pub fn versions_of_each_in(
+    game: Game,
+    game_dir: &Path,
+    local_dir: Option<&Path>,
+    virtual_data: &VirtualData,
     paths: &[&str],
 ) -> Vec<Vec<FileVersion>> {
     let wanted: Vec<Option<String>> = paths
@@ -78,31 +107,54 @@ pub fn versions_of_each(
     }
     let data_dir = game_dir.join("Data");
 
-    let active = ingest::active_plugin_names(game, game_dir, local_dir).unwrap_or_default();
-    let on_disk = ingest::archives_in(game, &data_dir).unwrap_or_default();
+    let active = ingest::active_plugin_files_in(game, game_dir, local_dir, virtual_data)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    let on_disk = virtual_data
+        .archive_names(game, &data_dir)
+        .unwrap_or_default();
     for name in archives::load_order(game, &on_disk, &active) {
-        for (slot, bytes) in from_archive(&data_dir.join(&name), &wanted) {
+        let file = virtual_data.resolve(&data_dir, &name);
+        let folder = file
+            .parent()
+            .filter(|dir| *dir != data_dir)
+            .map(Path::to_path_buf);
+        for (slot, bytes) in from_archive(&file, &wanted) {
             if let Some(versions) = found.get_mut(slot) {
                 versions.push(FileVersion {
                     origin: Origin::Archive(name.clone()),
+                    folder: folder.clone(),
                     bytes,
                 });
             }
         }
     }
 
-    for (versions, wanted) in found.iter_mut().zip(&wanted) {
-        let Some(wanted) = wanted else {
-            continue;
-        };
-        let loose = data_dir.join(wanted);
-        let small =
-            std::fs::metadata(&loose).is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_BYTES);
-        if small && let Ok(bytes) = std::fs::read(&loose) {
-            versions.push(FileVersion {
-                origin: Origin::Loose,
-                bytes,
-            });
+    // The data directory lies behind the folders a mod manager lays over
+    // it, and of those the first wins: the game's copy comes last.
+    let loose_dirs = std::iter::once((&data_dir, None)).chain(
+        virtual_data
+            .folders
+            .iter()
+            .rev()
+            .map(|folder| (folder, Some(folder))),
+    );
+    for (dir, folder) in loose_dirs {
+        for (versions, wanted) in found.iter_mut().zip(&wanted) {
+            let Some(wanted) = wanted else {
+                continue;
+            };
+            let loose = dir.join(wanted);
+            let small = std::fs::metadata(&loose)
+                .is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_BYTES);
+            if small && let Ok(bytes) = std::fs::read(&loose) {
+                versions.push(FileVersion {
+                    origin: Origin::Loose,
+                    folder: folder.cloned(),
+                    bytes,
+                });
+            }
         }
     }
     found

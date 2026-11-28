@@ -52,7 +52,26 @@ pub fn active_plugins(
     game_dir: &Path,
     local_dir: Option<&Path>,
 ) -> Vec<(String, PathBuf)> {
-    let mut plugins = crate::ingest::active_plugin_files(game, game_dir, local_dir);
+    active_plugins_in(
+        game,
+        game_dir,
+        local_dir,
+        &crate::ingest::VirtualData::default(),
+    )
+}
+
+/// [`active_plugins`] for a game whose data directory a mod manager
+/// extends with the folders of `virtual_data`, as Mod Organizer 2 does
+/// (ADR 0064): the plugins in the mods' folders are found where the game
+/// sees them.
+pub fn active_plugins_in(
+    game: Game,
+    game_dir: &Path,
+    local_dir: Option<&Path>,
+    virtual_data: &crate::ingest::VirtualData,
+) -> Vec<(String, PathBuf)> {
+    let mut plugins =
+        crate::ingest::active_plugin_files_in(game, game_dir, local_dir, virtual_data);
     plugins.retain(|(name, _)| !crate::swap::is_moves_plugin(name));
     plugins
 }

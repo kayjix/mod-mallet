@@ -176,6 +176,24 @@ in [Releases](docs/src/contributing/releases.md).
   scans.
 - The legend of the paths in a 3D view no longer scrolls sideways or cuts
   its text: it had taken over a rule of the paths page's legend.
+- With Mod Organizer 2, Mod Mallet now finds what lies in your mods' folders
+  outside a scan too: its patch once you installed it, the plugins whose
+  objects you move, the Address Library and Base Object Swapper in the
+  toolbox, and each mod's version of a texture or file when you compare two
+  mods. Plugins of mods you switched off are recognised, and a step you take
+  in Mod Organizer yourself no longer counts as a change that did not work.
+  The hint for plugins that need cleaning says how to start SSEEdit from
+  Mod Organizer.
+- Adding Mod Mallet to Vortex's tools now works for Enderal Special Edition
+  and Oblivion Remastered too (Vortex link 0.9.1; update the link in the
+  toolbox).
+- When two mods are compared, the picture and the file comparison show the
+  same version of each mod, and "the game's original" is the game's own file,
+  never a third mod's. "Nothing to decide" is only offered when every file
+  was compared. "Decide again" says that a plugin rule already given to the
+  mod manager stays there.
+- After you put a version of a thing into the game from the catalogue, its
+  versions are read again, so "in the game" shows the new state.
 
 ## [0.2.2] - 2026-11-19
 

@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
 import { ActionResult, type ActionState, CopyButton, useAction, useSession } from "./Actions";
+import { HANDED_ON } from "./action-outcomes";
 import {
   duelsOnTasks,
   type Filter,
@@ -50,9 +51,6 @@ const OPEN_GROUP_LIMIT = 3;
 
 /** How many spots of a finding are listed. The map shows all of them. */
 const SPOT_LIMIT = 8;
-
-/** Action outcomes after which the task is in the mod manager's hands. */
-const HANDED_ON = new Set(["started", "installing", "applied"]);
 
 /** What a finding does to the game, for its mark. */
 const impactOf = (rendered: RenderedFinding): Impact => weightOf(rendered).impact;
