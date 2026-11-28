@@ -248,11 +248,11 @@ export function AnchorList({ careful }: { careful: ObjectAnchors[] }) {
 }
 
 /**
- * In the card of a picked object: where it stands moved, the way into the
- * view's move mode for everything picked (ADR 0094), and putting what is
- * picked back where its mods put it.
+ * The buttons of moving, for the actions row of a picked object's card:
+ * the way into the view's move mode for everything picked (ADR 0094), and
+ * putting what is picked back where its mods put it.
  */
-export function MoveControls({
+export function MoveButtons({
   object,
   tools,
   against,
@@ -266,34 +266,50 @@ export function MoveControls({
   const m = useMovesTexts();
   const group = tools?.selection ?? [object];
   const moved = group.filter((part) => decisions.moveOf(part.id) !== null);
-  const own = decisions.moveOf(object.id);
   const start = tools?.startMove;
+  return (
+    <>
+      {start !== undefined && (
+        <button
+          type="button"
+          className="small"
+          title={`${m.moveHint} ${m.moveModeHint}`}
+          onClick={() => start(against)}
+        >
+          {m.startMove(group.length)}
+        </button>
+      )}
+      {moved.length > 0 && (
+        <button
+          type="button"
+          className="small"
+          onClick={() =>
+            setChoices(decisions.move(moved.map((part) => ({ object: part.id, move: null }))))
+          }
+        >
+          {m.back}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Where an object stands moved, in numbers; nothing for one that is not. */
+export function MovedNote({ object }: { object: AreaObject }) {
+  const { decisions } = useDecisions();
+  const m = useMovesTexts();
+  const own = decisions.moveOf(object.id);
+  return own === null ? null : <p className="aside">{m.moved(own.dx, own.dy, own.dz, own.rz)}</p>;
+}
+
+/** Moving, as a block of its own: its buttons and where the object stands moved. */
+export function MoveControls(props: Parameters<typeof MoveButtons>[0]) {
   return (
     <div className="move-controls">
       <span className="relief-object-buttons">
-        {start !== undefined && (
-          <button
-            type="button"
-            className="small"
-            title={`${m.moveHint} ${m.moveModeHint}`}
-            onClick={() => start(against)}
-          >
-            {m.startMove(group.length)}
-          </button>
-        )}
-        {moved.length > 0 && (
-          <button
-            type="button"
-            className="small"
-            onClick={() =>
-              setChoices(decisions.move(moved.map((part) => ({ object: part.id, move: null }))))
-            }
-          >
-            {m.back}
-          </button>
-        )}
+        <MoveButtons {...props} />
       </span>
-      {own !== null && <p className="aside">{m.moved(own.dx, own.dy, own.dz, own.rz)}</p>}
+      <MovedNote object={props.object} />
     </div>
   );
 }

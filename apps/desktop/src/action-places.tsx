@@ -18,6 +18,7 @@ import type { Destination } from "./generated/walkway-reach";
 import { type Move, moveOf, withMoves } from "./moves";
 import { useMovesTexts } from "./moves-texts";
 import { useAnchors } from "./object-actions";
+import { CardLine } from "./object-card";
 import { chooseObject, matchKey, revealObjects } from "./patch";
 import "./action-places.css";
 import { IconToggle } from "./ui/icon-badge";
@@ -472,6 +473,7 @@ export function ActionPlaceInfo({
   }
   const moved = move !== null;
   const spot = reach?.[0];
+  const state = reach === undefined ? "checking" : (spot?.state ?? "unknown");
   const reachLine =
     reach === undefined
       ? a.checking
@@ -488,17 +490,49 @@ export function ActionPlaceInfo({
             : moved
               ? a.offPathsMoved(spot.metresOff ?? null)
               : a.offPaths(spot.metresOff ?? null);
+  const short = a.reachShort;
+  const reachShort =
+    state === "checking"
+      ? short.checking
+      : state === "reached"
+        ? moved
+          ? short.reachedMoved
+          : short.reached
+        : state === "cut-off"
+          ? moved
+            ? short.cutOffMoved
+            : short.cutOff
+          : state === "off-paths"
+            ? short.off(spot?.metresOff ?? null, moved)
+            : short.unknown;
+  const reachTone =
+    state === "reached"
+      ? "ok"
+      : state === "cut-off"
+        ? "danger"
+        : state === "off-paths"
+          ? "warning"
+          : "neutral";
   const users = anchors == null ? [] : usersOf(anchors, a);
   const what = action.drawn ? a.seen : action.idleMarker ? a.idleMarker : a.marker;
   return (
     <div className="action-place-info">
-      <p className="action-place-kind">
-        <span className="action-place-icon" data-kind={action.kind} aria-hidden="true">
-          {ICON[action.kind]}
-        </span>
-        <strong>{a.kind[action.kind]}</strong> <span className="aside">· {what}</span>
-      </p>
-      {action.base && <p className="aside">{a.base(action.base)}</p>}
+      <CardLine
+        icon={
+          <span className="action-place-icon" data-kind={action.kind} aria-hidden="true">
+            {ICON[action.kind]}
+          </span>
+        }
+        more={
+          <>
+            <p>{what.charAt(0).toUpperCase() + what.slice(1)}.</p>
+            {action.base && <p>{a.base(action.base)}</p>}
+            <p>{a.hideNote(action.kind)}</p>
+          </>
+        }
+      >
+        <strong>{a.kind[action.kind]}</strong>
+      </CardLine>
       <p className="action-place-head">{a.usersTitle}</p>
       {anchors === undefined ? (
         <p className="aside">{a.asking}</p>
@@ -509,15 +543,19 @@ export function ActionPlaceInfo({
           ))}
         </ul>
       )}
-      <p className="action-place-head">{a.reachTitle}</p>
-      <p
-        className="action-place-reach"
-        data-state={reach === undefined ? "checking" : (spot?.state ?? "unknown")}
+      <CardLine
+        tone={reachTone}
+        title={a.reachTitle}
+        state={state}
+        more={
+          <>
+            <p>{reachLine}</p>
+            {hidden.length > 0 && <p>{a.withHidden(hidden.length)}</p>}
+          </>
+        }
       >
-        {reachLine}
-      </p>
-      {hidden.length > 0 && <p className="aside">{a.withHidden(hidden.length)}</p>}
-      <p className="aside action-place-hide">{a.hideNote(action.kind)}</p>
+        {reachShort}
+      </CardLine>
     </div>
   );
 }

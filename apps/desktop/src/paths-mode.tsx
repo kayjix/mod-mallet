@@ -606,7 +606,9 @@ export function usePathsMode(input: {
                         onBlur={() => setPointed(null)}
                         onClick={() => setPinned(pinned === index ? null : index)}
                       >
-                        <span className="paths-legend-mod-name">{maker.plugin}</span>
+                        <span className="paths-legend-mod-name" title={maker.plugin}>
+                          {maker.plugin}
+                        </span>
                         <span className="paths-legend-count">
                           {count === 0 ? p.replaced : p.pieces(count)}
                         </span>
@@ -669,7 +671,7 @@ export function usePathsMode(input: {
       );
     }
     legend = (
-      <section className="paths-legend" aria-label={p.title}>
+      <section className="paths-mode-legend" aria-label={p.title}>
         <strong className="paths-legend-title">{p.title}</strong>
         {body}
       </section>

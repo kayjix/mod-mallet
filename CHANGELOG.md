@@ -114,6 +114,18 @@ in [Releases](docs/src/contributing/releases.md).
   may still show from afar until the distant view (LOD) is generated
   again with DynDOLOD or xLODGen. Doors with a way through and objects a
   quest needs stay locked (ADR 0046).
+- The card of an object picked in a 3D view is much smaller: the number
+  in its plugin is a small ID in the corner, every explanation sits behind
+  a small ⓘ at its line, warnings keep their sign and a short line, and
+  whether characters can get to a place is a sign and a few words. The
+  actions stay in the same places (ADR 0105).
+- A click on the sign of what is hidden without a conflict in the
+  collisions' list makes those objects glow in the 3D view for a moment.
+
+### Fixed
+
+- The legend of the paths in a 3D view no longer scrolls sideways or cuts
+  its text: it had taken over a rule of the paths page's legend.
 
 ## [0.2.2] - 2026-11-19
 

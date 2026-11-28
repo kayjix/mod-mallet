@@ -6,12 +6,13 @@
 // hid it, show this one alone.
 
 import "./object-reason.css";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useId, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { spotsOfPassage } from "./decisions";
 import { doorTexts } from "./door-texts";
 import type { AreaObject } from "./generated/area-objects";
 import type { MapPassage, MapSpot, ObjectRef, RenderedReport } from "./generated/rendered-report";
+import { MoreButton } from "./object-card";
 import { useObjectReasonTexts } from "./object-reason-texts";
 import { usePassageTitle } from "./passages";
 import { matchKey } from "./patch";
@@ -112,14 +113,19 @@ export function ObjectReason({
   where,
   around,
   extra,
+  note,
 }: {
   object: ObjectRef;
   where: Whereabouts | null;
   around?: readonly AreaObject[];
   /** Actions of the page, after the reason's own, in the same row. */
   extra?: ReactNode;
+  /** An explanation of the actions, behind a ⓘ at the end of their row. */
+  note?: ReactNode;
 }) {
   const r = useObjectReasonTexts();
+  const [noteOpen, setNoteOpen] = useState(false);
+  const noteId = useId();
   const { t, lang, decideSpot, decidePassage } = useSession();
   const { decisions, setChoices } = useDecisions();
   const page = useContext(ReasonPage);
@@ -229,7 +235,7 @@ export function ObjectReason({
           )}
         </span>
       </p>
-      {(hidden || extra !== undefined) && (
+      {(hidden || extra !== undefined || note !== undefined) && (
         <div className="object-reason-actions">
           {hidden &&
             (why.wider ? (
@@ -251,6 +257,20 @@ export function ObjectReason({
               </button>
             ))}
           {extra}
+          {note !== undefined && (
+            <span className="object-reason-info">
+              <MoreButton
+                open={noteOpen}
+                onToggle={() => setNoteOpen(!noteOpen)}
+                controls={noteId}
+              />
+            </span>
+          )}
+        </div>
+      )}
+      {note !== undefined && noteOpen && (
+        <div className="card-line-more object-reason-note" id={noteId}>
+          {note}
         </div>
       )}
     </div>

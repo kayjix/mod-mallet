@@ -37,10 +37,11 @@ import { reportSpots } from "./health";
 import { InteriorView } from "./InteriorView";
 import type { Texts } from "./i18n";
 import { LocateButton, locate } from "./locate";
+import { framing } from "./locate-frame";
 import { PlaceIcon, useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import { CELL, kindOf, nearest, type Picked, spotPosition, type WorkKind } from "./map-places";
-import { MoveControls, SpotMoves } from "./move-controls";
+import { MoveButtons, MovedNote, SpotMoves } from "./move-controls";
 import { FreeObjectActions, NeededPart, PartsTogether, spotOf } from "./object-actions";
 import {
   type ConflictTarget,
@@ -1417,15 +1418,37 @@ interface Orphan {
 }
 
 /**
+ * Makes the objects a place's patch hides without a conflict glow in the 3D
+ * view for a moment, like the locate button of one object (ADR 0105); where
+ * the view does not hold them, an arrow points to where they stand.
+ */
+function flashOrphans(objects: Orphan[]) {
+  const centre = framing(objects.flatMap(({ at }) => (at !== null && at.length >= 3 ? [at] : [])));
+  locate(
+    objects.map(({ object }) => object),
+    centre?.target ?? null,
+  );
+}
+
+/**
  * The objects a place's patch hides without a conflict (ADR 0102), as a
  * small group under its spots: each to find in the view and to show again.
+ * Clicking its heading makes them all glow in the view (ADR 0105).
  */
 function Orphans({ objects }: { objects: Orphan[] }) {
   const r = useObjectReasonTexts();
   const { decisions, setChoices } = useDecisions();
   return (
-    <details className="work-orphans">
-      <summary title={r.withoutConflictHint}>
+    <details
+      className="work-orphans"
+      onToggle={(event) => {
+        // Opening the group makes its objects glow in the view (ADR 0105).
+        if (event.currentTarget.open) {
+          flashOrphans(objects);
+        }
+      }}
+    >
+      <summary title={`${r.withoutConflictHint} ${r.flashHint}`}>
         <Eye open={false} />
         {r.withoutConflict}
         <span className="aside">{objects.length}</span>
@@ -1552,7 +1575,20 @@ function WorkList({
                 group.passage !== undefined && group.passage === passageAt ? "true" : undefined
               }
               data-passage={group.passage === undefined ? undefined : true}
-              onClick={() => {
+              onClick={(event) => {
+                // The sign of what is hidden without a conflict makes it glow in the view
+                // (ADR 0105), and opens the list of it; it never closes the group.
+                if (
+                  without.length > 0 &&
+                  event.target instanceof Element &&
+                  event.target.closest(".icon-badge") !== null
+                ) {
+                  flashOrphans(without);
+                  if (!isOpen) {
+                    setOpen(new Set(open).add(group.key));
+                  }
+                  return;
+                }
                 const next = new Set(open);
                 // A passage's name frames the passage; it closes only when framed already.
                 if (group.passage !== undefined && group.passage !== passageAt) {
@@ -1581,7 +1617,7 @@ function WorkList({
                   <IconBadge
                     icon={<Eye open={false} />}
                     count={without.length}
-                    label={r.withoutConflict}
+                    label={`${r.withoutConflict} · ${r.flashHint}`}
                     tone="warning"
                   />
                 )}
@@ -1645,8 +1681,9 @@ function WorkList({
               <IconBadge
                 icon={<Eye open={false} />}
                 count={objects.length}
-                label={r.withoutConflict}
+                label={`${r.withoutConflict} · ${r.flashHint}`}
                 tone="warning"
+                onClick={() => flashOrphans(objects)}
               />
             </span>
           </div>
@@ -2515,6 +2552,10 @@ function Stage({
       const hidden = decisions.isHidden(part.object);
       const place = location.type === "interior" ? location.cell : location.world;
       const interior = location.type === "interior";
+      // Moving is offered for what is shown, beside hiding it, in the same row.
+      const against = parts
+        .filter((other) => other.object.plugin !== part.object.plugin)
+        .map((other) => other.object);
       return (
         <>
           {/* Why the patch hides, moves or keeps it, and showing it again (ADR 0102). */}
@@ -2523,19 +2564,27 @@ function Stage({
             where={whereaboutsOf(object, place, interior)}
             around={tools.layer?.area?.objects}
             extra={
-              hidden ? undefined : part.hideable ? (
-                <button
-                  type="button"
-                  className="small primary"
-                  onClick={() => (door ? onDoor(part.object, true) : onDecide(part.object.plugin))}
-                >
-                  {t.workHideObject}
-                </button>
-              ) : (
-                <span className="aside">{t.workCannotHide}</span>
+              hidden ? undefined : (
+                <>
+                  {part.hideable ? (
+                    <button
+                      type="button"
+                      className="small primary"
+                      onClick={() =>
+                        door ? onDoor(part.object, true) : onDecide(part.object.plugin)
+                      }
+                    >
+                      {t.workHideObject}
+                    </button>
+                  ) : (
+                    <span className="aside">{t.workCannotHide}</span>
+                  )}
+                  <MoveButtons object={object} tools={tools} against={against} />
+                </>
               )
             }
           />
+          {!hidden && <MovedNote object={object} />}
           <ActionPlaceInfo
             object={object}
             place={place}
@@ -2543,16 +2592,6 @@ function Stage({
             around={tools.layer?.area?.objects}
           />
           <PartsTogether tools={tools} place={place} interior={interior} />
-          {/* Moving is offered for what is shown. */}
-          {!hidden && (
-            <MoveControls
-              object={object}
-              tools={tools}
-              against={parts
-                .filter((other) => other.object.plugin !== part.object.plugin)
-                .map((other) => other.object)}
-            />
-          )}
         </>
       );
     }

@@ -15,14 +15,17 @@ import type { Anchor, ObjectAnchors } from "./generated/object-anchors";
 import type { MapSpot, ObjectRef } from "./generated/rendered-report";
 import type { Texts } from "./i18n";
 import { LocateButton } from "./locate";
-import { MoveControls } from "./move-controls";
+import { MoveButtons, MovedNote } from "./move-controls";
 import { useMovesTexts } from "./moves-texts";
+import { CardLine } from "./object-card";
 import { ObjectConflicts } from "./object-conflicts";
 import { ObjectReason, whereaboutsOf } from "./object-reason";
+import { useObjectReasonTexts } from "./object-reason-texts";
 import { matchKey, spotKey } from "./patch";
 import { PinButton } from "./pins";
 import { handNotes, togetherNotes } from "./provenance";
-import { useWandTexts } from "./wand";
+import { LockIcon } from "./ui/view-icons";
+import { useWandTexts, WandIcon } from "./wand";
 import { offersFor, splitParts } from "./wand-parts";
 
 /** The plugins of the games themselves, whose objects quests may need. */
@@ -109,8 +112,11 @@ export function AnchorReasons({ anchors }: { anchors: ObjectAnchors }) {
 export function WaitingNote({ object }: { object: ObjectRef }) {
   const { lang } = useSession();
   const { decisions } = useDecisions();
+  const r = useObjectReasonTexts();
   return decisions.waits(object) ? (
-    <p className="aside">{collisionsTexts[lang].hiddenWhenOn}</p>
+    <CardLine tone="warning" more={<p>{collisionsTexts[lang].hiddenWhenOn}</p>}>
+      {r.waitingShort}
+    </CardLine>
   ) : null;
 }
 
@@ -137,17 +143,26 @@ export function PartsTogether({
   if (level === 0 && group.length <= 1) {
     return (
       <div className="parts-together">
-        <p className="aside parts-hint">
-          {w.raise} {m.pickHint}
-        </p>
+        <CardLine
+          tone="neutral"
+          icon={<WandIcon />}
+          more={
+            <p>
+              {w.raise} {m.pickHint}
+            </p>
+          }
+        >
+          {m.picked(1)}
+        </CardLine>
       </div>
     );
   }
   if (group.length <= 1) {
     return (
       <div className="parts-together">
-        <p className="aside wand-took">{w.took(group.length, level)}</p>
-        <p className="aside">{w.alone}</p>
+        <CardLine tone="neutral" icon={<WandIcon />} more={<p>{w.alone}</p>}>
+          {w.took(group.length, level)}
+        </CardLine>
       </div>
     );
   }
@@ -226,27 +241,30 @@ export function FreeObjectActions({
   const { t, lang } = useSession();
   const { decisions, setChoices } = useDecisions();
   const own = collisionsTexts[lang];
+  const r = useObjectReasonTexts();
   const anchors = useAnchors(place, object.id);
   // Without an answer, the two flags of the placed object decide as before.
   const locked = anchors === null ? object.anchored : anchors?.verdict === "locked";
   const careful = anchors?.verdict === "careful";
   const hiding = decisions.hiding(object.id);
-  // Why the patch hides, moves or keeps it, first and in the same place (ADR 0102).
-  const reasonWith = (extra?: ReactNode) => (
+  // Why the patch hides, moves or keeps it, first; its actions in the row below,
+  // always in the same places: hide or show, move, and the ⓘ at the end (ADR 0102, 0105).
+  const reasonWith = (extra?: ReactNode, note?: ReactNode) => (
     <ObjectReason
       object={object.id}
       where={whereaboutsOf(object, place, interior)}
       around={tools?.layer?.area?.objects}
       extra={extra}
+      note={note}
     />
   );
-  const reason = reasonWith();
   // The collisions and door spots it is part of, and which hiding it decided.
   const conflicts = <ObjectConflicts objects={[object.id]} />;
   const together =
     tools === undefined ? null : <PartsTogether tools={tools} place={place} interior={interior} />;
   // Or a little to one side instead (ADR 0060).
-  const move = <MoveControls object={object} tools={tools} />;
+  const move = <MoveButtons object={object} tools={tools} />;
+  const movedNote = <MovedNote object={object} />;
   // What a place where characters do something is, and who uses it (ADR 0069).
   const action = (
     <ActionPlaceInfo
@@ -259,7 +277,7 @@ export function FreeObjectActions({
   if (hiding !== null) {
     return (
       <div className="relief-object-action">
-        {reason}
+        {reasonWith()}
         {action}
         {conflicts}
         {together}
@@ -269,25 +287,50 @@ export function FreeObjectActions({
   if (anchors === undefined) {
     return (
       <div className="relief-object-action">
-        {reason}
-        {action}
+        {reasonWith(
+          <>
+            {/* Held in the place of the hide button, so that nothing moves when the answer comes. */}
+            <button type="button" className="small primary" disabled>
+              {t.workObjectHide}
+            </button>
+            {move}
+          </>,
+        )}
+        {movedNote}
         <p className="aside">{t.anchorAsking}</p>
+        {action}
         {conflicts}
         {together}
-        {move}
       </div>
     );
   }
   if (locked) {
     return (
       <div className="relief-object-action">
-        {reason}
+        {reasonWith(
+          <>
+            <button type="button" className="small primary" disabled title={r.lockedShort}>
+              {t.workObjectHide}
+            </button>
+            {move}
+          </>,
+        )}
+        {movedNote}
+        <CardLine
+          tone="warning"
+          icon={<LockIcon />}
+          more={
+            <>
+              <p>{t.anchorLocked}</p>
+              {anchors !== null && <AnchorReasons anchors={anchors} />}
+            </>
+          }
+        >
+          {r.lockedShort}
+        </CardLine>
         {action}
-        <p className="aside">{t.anchorLocked}</p>
-        {anchors !== null && <AnchorReasons anchors={anchors} />}
         {conflicts}
         {together}
-        {move}
       </div>
     );
   }
@@ -308,20 +351,36 @@ export function FreeObjectActions({
   );
   return (
     <div className="relief-object-action">
-      {reasonWith(hide)}
-      {action}
-      {careful && anchors !== null && (
+      {reasonWith(
         <>
-          <p className="aside relief-object-warning">{t.anchorCareful}</p>
-          <AnchorReasons anchors={anchors} />
-        </>
+          {hide}
+          {move}
+        </>,
+        <p>{own.hideHint}</p>,
       )}
-      {isGameObject(object) && <p className="aside relief-object-warning">{t.workObjectGame}</p>}
+      {movedNote}
+      {careful && anchors !== null && (
+        <CardLine
+          tone="warning"
+          more={
+            <>
+              <p>{t.anchorCareful}</p>
+              <AnchorReasons anchors={anchors} />
+            </>
+          }
+        >
+          {r.carefulShort}
+        </CardLine>
+      )}
+      {isGameObject(object) && (
+        <CardLine tone="warning" more={<p>{t.workObjectGame}</p>}>
+          {r.gameShort}
+        </CardLine>
+      )}
       <WaitingNote object={object.id} />
-      <p className="aside parts-hint">{own.hideHint}</p>
+      {action}
       {conflicts}
       {together}
-      {move}
     </div>
   );
 }

@@ -9,7 +9,7 @@
   stroke-linecap: round;
 }
 
-.paths-legend {
+.paths-mode-legend {
   position: absolute;
   right: 10px;
   bottom: 54px;
@@ -18,7 +18,10 @@
   gap: 6px;
   width: min(330px, calc(100% - 20px));
   max-height: calc(100% - 130px);
+  /* It scrolls up and down only; what is too long wraps or is cut with a tooltip. */
+  overflow-x: hidden;
   overflow-y: auto;
+  box-sizing: border-box;
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -27,11 +30,17 @@
   font-size: 0.8rem;
 }
 
-.paths-legend p {
-  margin: 0;
+/* Nothing inside is wider than the box: what is too long wraps. */
+.paths-mode-legend > * {
+  min-width: 0;
 }
 
-.paths-legend ul {
+.paths-mode-legend p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.paths-mode-legend ul {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -40,10 +49,17 @@
   list-style: none;
 }
 
-.paths-legend li {
+.paths-mode-legend li {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+
+/* A label that does not fit wraps; the count stays whole at the right. */
+.paths-mode-legend li > span:not([class]) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .paths-legend-count {
@@ -53,7 +69,7 @@
   white-space: nowrap;
 }
 
-.paths-legend li.paths-legend-mods {
+.paths-mode-legend li.paths-legend-mods {
   flex-direction: column;
   align-items: stretch;
   padding-left: 22px;
@@ -61,7 +77,9 @@
 
 .paths-legend-mod {
   display: flex;
+  box-sizing: border-box;
   width: 100%;
+  min-width: 0;
   gap: 6px;
   padding: 1px 4px;
   border: 1px solid transparent;
@@ -86,6 +104,8 @@
 }
 
 .paths-legend-mod-name {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -128,7 +148,7 @@
     repeating-linear-gradient(-45deg, rgb(204 121 167) 0 2px, rgb(204 121 167 / 18%) 2px 5px);
 }
 
-.paths-legend ul.paths-legend-marks {
+.paths-mode-legend ul.paths-legend-marks {
   flex-flow: row wrap;
   gap: 3px 12px;
 }

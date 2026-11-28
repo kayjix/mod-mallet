@@ -58,6 +58,7 @@ import {
   useViewSelection,
 } from "./move-mode";
 import { moveKeysOf, moveOf } from "./moves";
+import { ObjectCardHead } from "./object-card";
 import { useObjectTools } from "./object-tools";
 import { matchKey, pinsOf, spotKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
@@ -2010,39 +2011,7 @@ export function MapView3D({
         {!move.on && editing.target === "paths" && editing.panel}
         {!move.on && editing.target === "objects" && pickedObject !== null && (
           <div className="relief-object" role="status">
-            <div className="relief-object-head">
-              <strong>{pickedObject.name ?? pickedObject.model.split("/").pop()}</strong>
-              <button
-                type="button"
-                className="small quiet"
-                aria-label={t.viewerClose}
-                onClick={picking.clear}
-              >
-                ✕
-              </button>
-            </div>
-            <dl>
-              <dt>{t.mapObjectFrom}</dt>
-              <dd>{pickedObject.plugin}</dd>
-              {pickedObject.id.plugin.toLowerCase() !== pickedObject.plugin.toLowerCase() && (
-                <>
-                  <dt>{t.mapObjectPlacedBy}</dt>
-                  <dd>{pickedObject.id.plugin}</dd>
-                </>
-              )}
-              <dt>{t.mapObjectId}</dt>
-              <dd>
-                <code>{pickedObject.id.localId.toString(16).padStart(6, "0").toUpperCase()}</code>
-              </dd>
-              {pickedObject.model !== "" && (
-                <>
-                  <dt>{t.mapObjectModel}</dt>
-                  <dd>
-                    <code>{pickedObject.model}</code>
-                  </dd>
-                </>
-              )}
-            </dl>
+            <ObjectCardHead object={pickedObject} onClose={picking.clear} />
             {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
             {objectExtra?.(pickedObject, {
               selection: [pickedObject, ...selection.filter((part) => part !== pickedObject)],

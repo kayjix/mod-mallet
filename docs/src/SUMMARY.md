@@ -116,6 +116,7 @@
   - [0101 No level of detail where a place is drawn whole](adr/0101-no-level-of-detail-where-a-place-is-drawn-whole.md)
   - [0102 Every object says why](adr/0102-every-object-says-why.md)
   - [0103 The wand decides what goes with a part](adr/0103-the-wand-decides-what-goes-with-a-part.md)
+  - [0105 A small object card](adr/0105-a-small-object-card.md)
   - [Template](adr/template.md)
 
 # Reference

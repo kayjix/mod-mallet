@@ -1,0 +1,143 @@
+/* The pieces of an object's card (ADR 0105). */
+
+/* Name, the number in its plugin as a small ID in the corner, close. */
+.relief-object-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.object-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.object-number {
+  color: var(--muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.03em;
+}
+
+.object-plugin {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.object-plugin-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.object-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  margin: 0;
+}
+
+.object-facts dt {
+  color: var(--muted);
+}
+
+.object-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The ⓘ that opens the longer text of a line. */
+.card-more {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.72rem;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.card-more:hover,
+.card-more[aria-expanded="true"] {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+/* One short line with a sign, and the longer text below it behind the ⓘ. */
+.card-line {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.card-line-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.card-line-sign {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--muted);
+}
+
+.card-line-sign svg {
+  width: 18px;
+  height: 18px;
+}
+
+.card-line-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.card-line[data-tone="warning"] .card-line-sign,
+.card-line[data-tone="warning"] .card-line-text {
+  color: var(--warning);
+}
+
+.card-line[data-tone="danger"] .card-line-sign,
+.card-line[data-tone="danger"] .card-line-text {
+  color: var(--danger);
+}
+
+.card-line[data-tone="ok"] .card-line-sign,
+.card-line[data-tone="ok"] .card-line-text {
+  color: var(--ok, #009e73);
+}
+
+/* The longer text: set in from the sign, a little smaller. */
+.card-line-more {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 0 26px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.card-line-more > p {
+  margin: 0;
+}
+
+.card-line-more ul {
+  margin: 0;
+  padding-left: 18px;
+}

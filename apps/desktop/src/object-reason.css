@@ -60,6 +60,18 @@
   place-items: center;
 }
 
+/* The ⓘ of the actions keeps the right end of their row. */
+.object-reason-info {
+  display: inline-grid;
+  min-width: 30px;
+  margin-left: auto;
+  place-items: center;
+}
+
+.object-reason-note {
+  margin-left: 0;
+}
+
 .object-reason-actions {
   display: flex;
   flex-wrap: wrap;

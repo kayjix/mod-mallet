@@ -42,7 +42,14 @@ export interface ObjectReasonTexts {
   /** The group of a place's objects the patch hides without a conflict. */
   withoutConflict: string;
   withoutConflictHint: string;
+  /** What a click on their sign does. */
+  flashHint: string;
   showAgain: string;
+  /** The warnings of the card in a few words; the longer text is behind their ⓘ. */
+  carefulShort: string;
+  lockedShort: string;
+  gameShort: string;
+  waitingShort: string;
   /** An object by its number, where its name is not known. */
   unnamed: (plugin: string, id: string) => string;
 }
@@ -74,7 +81,12 @@ const en: ObjectReasonTexts = {
   withoutConflict: "Hidden without a conflict",
   withoutConflictHint:
     "Objects the patch hides here although no collision involves them. Check them and show again what should stay.",
+  flashHint: "Click to make them glow in the 3D view.",
   showAgain: "Show it again",
+  carefulShort: "The game may miss it",
+  lockedShort: "The game needs this object",
+  gameShort: "Part of the game itself",
+  waitingShort: "Waits for a switched-off mod",
   unnamed: (plugin, id) => `${plugin} ${id}`,
 };
 
@@ -105,7 +117,12 @@ const de: ObjectReasonTexts = {
   withoutConflict: "Ohne Konflikt ausgeblendet",
   withoutConflictHint:
     "Objekte, die der Patch hier ausblendet, obwohl keine Kollision sie betrifft. Prüfe sie und zeige wieder, was bleiben soll.",
+  flashHint: "Ein Klick lässt sie in der 3D-Ansicht aufleuchten.",
   showAgain: "Wieder zeigen",
+  carefulShort: "Das Spiel könnte es vermissen",
+  lockedShort: "Das Spiel braucht dieses Objekt",
+  gameShort: "Teil des Spiels selbst",
+  waitingShort: "Wartet auf eine ausgeschaltete Mod",
   unnamed: (plugin, id) => `${plugin} ${id}`,
 };
 

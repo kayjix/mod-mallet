@@ -45,6 +45,16 @@ export interface ActionPlaceTexts {
   offPaths: (metres: number | null) => string;
   offPathsMoved: (metres: number | null) => string;
   unknown: string;
+  /** The same in a few words, for the line on the card; the long texts are behind its ⓘ. */
+  reachShort: {
+    reached: string;
+    reachedMoved: string;
+    cutOff: string;
+    cutOffMoved: string;
+    unknown: string;
+    checking: string;
+    off: (metres: number | null, moved: boolean) => string;
+  };
   /** That the hidden objects around count. */
   withHidden: (count: number) => string;
   /** What hiding it does. */
@@ -111,8 +121,7 @@ const en: ActionPlaceTexts = {
   locationRole: (name, role) =>
     role ? `It is the “${role}” of the place “${name}”.` : `It has a role in the place “${name}”.`,
   script: (name) => `A script of “${name}” names it.`,
-  foundByKind:
-    "Nothing names it. Characters whose routine looks for such a place nearby may use it.",
+  foundByKind: "Nothing names it; characters nearby may use it.",
   asking: "Finding out who uses it…",
   reachTitle: "Can characters get there?",
   checking: "Following the paths characters walk on…",
@@ -129,6 +138,22 @@ const en: ActionPlaceTexts = {
       ? "Not reachable there: no path characters walk on is near."
       : `Not reachable there: the nearest path characters walk on is ${metres} m away.`,
   unknown: "The paths here could not be read.",
+  reachShort: {
+    reached: "Characters can get there",
+    reachedMoved: "Reachable at the new place",
+    cutOff: "Characters cannot get there",
+    cutOffMoved: "Not reachable at the new place",
+    unknown: "The paths could not be read",
+    checking: "Checking the paths…",
+    off: (metres, moved) =>
+      metres === null
+        ? moved
+          ? "No path near the new place"
+          : "No path nearby"
+        : moved
+          ? `Nearest path ${metres} m from the new place`
+          : `Nearest path ${metres} m away`,
+  },
   withHidden: (count) =>
     count === 1
       ? "Counted with the 1 object nearby that the patch hides."
@@ -201,8 +226,7 @@ const de: ActionPlaceTexts = {
   locationRole: (name, role) =>
     role ? `Es ist „${role}“ des Ortes „${name}“.` : `Es hat eine Rolle im Ort „${name}“.`,
   script: (name) => `Ein Skript von „${name}“ nennt es.`,
-  foundByKind:
-    "Nichts nennt es. Figuren, deren Tagesablauf in der Nähe einen solchen Platz sucht, können es benutzen.",
+  foundByKind: "Nichts nennt es; Figuren in der Nähe können es benutzen.",
   asking: "Es wird geschaut, wer es benutzt …",
   reachTitle: "Kommen Figuren dorthin?",
   checking: "Die Wege der Figuren werden verfolgt …",
@@ -219,6 +243,22 @@ const de: ActionPlaceTexts = {
       ? "Dort nicht erreichbar: kein Weg, auf dem Figuren gehen, ist in der Nähe."
       : `Dort nicht erreichbar: der nächste Weg, auf dem Figuren gehen, ist ${metres} m entfernt.`,
   unknown: "Die Wege hier ließen sich nicht lesen.",
+  reachShort: {
+    reached: "Figuren kommen hin",
+    reachedMoved: "An der neuen Stelle erreichbar",
+    cutOff: "Figuren kommen nicht hin",
+    cutOffMoved: "An der neuen Stelle nicht erreichbar",
+    unknown: "Die Wege ließen sich nicht lesen",
+    checking: "Wege werden geprüft …",
+    off: (metres, moved) =>
+      metres === null
+        ? moved
+          ? "Kein Weg nahe der neuen Stelle"
+          : "Kein Weg in der Nähe"
+        : moved
+          ? `Nächster Weg ${metres} m von der neuen Stelle`
+          : `Nächster Weg ${metres} m entfernt`,
+  },
   withHidden: (count) =>
     count === 1
       ? "Gerechnet mit dem 1 Objekt in der Nähe, das der Patch versteckt."

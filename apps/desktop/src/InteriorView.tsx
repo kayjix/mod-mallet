@@ -39,6 +39,7 @@ import {
   useViewSelection,
 } from "./move-mode";
 import { moveKeysOf, moveOf } from "./moves";
+import { ObjectCardHead } from "./object-card";
 import { useObjectTools } from "./object-tools";
 import { matchKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
@@ -129,7 +130,7 @@ export function InteriorView({
   tools,
   paths = null,
 }: InteriorViewProps) {
-  const { t, api, lang, patchChoices } = useSession();
+  const { api, lang, patchChoices } = useSession();
   // The choices, for a layer of objects made later (moves, ADR 0060).
   const choicesNow = useRef(patchChoices);
   choicesNow.current = patchChoices;
@@ -832,39 +833,7 @@ export function InteriorView({
         {!move.on && editing.target === "paths" && editing.panel}
         {!move.on && editing.target === "objects" && picked !== null && (
           <div className="relief-object" role="status">
-            <div className="relief-object-head">
-              <strong>{picked.name ?? picked.model.split("/").pop()}</strong>
-              <button
-                type="button"
-                className="small quiet"
-                aria-label={t.viewerClose}
-                onClick={picking.clear}
-              >
-                ✕
-              </button>
-            </div>
-            <dl>
-              <dt>{t.mapObjectFrom}</dt>
-              <dd>{picked.plugin}</dd>
-              {picked.id.plugin.toLowerCase() !== picked.plugin.toLowerCase() && (
-                <>
-                  <dt>{t.mapObjectPlacedBy}</dt>
-                  <dd>{picked.id.plugin}</dd>
-                </>
-              )}
-              <dt>{t.mapObjectId}</dt>
-              <dd>
-                <code>{picked.id.localId.toString(16).padStart(6, "0").toUpperCase()}</code>
-              </dd>
-              {picked.model !== "" && (
-                <>
-                  <dt>{t.mapObjectModel}</dt>
-                  <dd>
-                    <code>{picked.model}</code>
-                  </dd>
-                </>
-              )}
-            </dl>
+            <ObjectCardHead object={picked} onClose={picking.clear} />
             {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
             {objectExtra?.(picked, {
               selection: [picked, ...selection.filter((part) => part !== picked)],
