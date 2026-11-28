@@ -14,7 +14,14 @@ type Reasons = Record<
   | "winner-changed"
   | "links-would-break"
   | "repaired-over-hidden"
-  | "not-copied",
+  | "not-copied"
+  | "same-place"
+  | "blocked"
+  | "not-joined"
+  | "too-large"
+  | "restores-nothing"
+  | "would-lose"
+  | "neighbour-taken",
   string
 >;
 
@@ -72,6 +79,13 @@ export interface PathsBetweenTexts {
   takeBack: (loser: string, winner: string) => string;
   keptOut: (count: number, winner: string) => string;
   doors: (count: number, loser: string, winner: string) => string;
+  /** The graft: the loser's own paths added to the winner's. */
+  graft: (loser: string, winner: string) => string;
+  graftDetails: (triangles: number, restored: number, doors: number) => string;
+  graftLeftOut: (count: number, loser: string) => string;
+  graftNeighbours: (count: number) => string;
+  /** Places the graft would cost. */
+  lose: (count: number) => string;
   /** The colours of the view. */
   legendRemoved: (winner: string) => string;
   legendAdded: (loser: string) => string;
@@ -201,6 +215,25 @@ const en: PathsBetweenTexts = {
     count === 1
       ? `Repair: connect 1 door of ${loser} to ${winner}’s paths again. Nothing else changes.`
       : `Repair: connect ${count} doors of ${loser} to ${winner}’s paths again. Nothing else changes.`,
+  graft: (loser, winner) =>
+    `Repair: graft ${loser}’s paths into ${winner}’s. Where ${winner} has no paths, ${loser}’s come back and are joined to ${winner}’s; ${winner}’s own paths stay as they are.`,
+  graftDetails: (triangles, restored, doors) =>
+    `${[
+      triangles === 1 ? "1 piece of path is added" : `${triangles} pieces of path are added`,
+      restored === 1
+        ? "1 lost place is reached again"
+        : `${restored} lost places are reached again`,
+      ...(doors > 0 ? [doors === 1 ? "1 door comes along" : `${doors} doors come along`] : []),
+    ].join(", ")}.`,
+  graftLeftOut: (count, loser) =>
+    count === 1
+      ? `1 piece of ${loser}’s paths is left out: where the other mod has paths of its own, something now stands, or it would lead nowhere.`
+      : `${count} pieces of ${loser}’s paths are left out: where the other mod has paths of its own, something now stands, or they would lead nowhere.`,
+  graftNeighbours: (count) =>
+    count === 1
+      ? "The paths of 1 place next to it change too, so that they still join."
+      : `The paths of ${count} places next to it change too, so that they still join.`,
+  lose: (count) => (count === 1 ? "(1 place)" : `(${count} places)`),
   legendRemoved: (winner) => `red: ${winner}’s paths the repair takes away`,
   legendAdded: (loser) => `green: ${loser}’s paths it brings back`,
   legendDoors: "green: where characters step through the door",
@@ -225,6 +258,16 @@ const en: PathsBetweenTexts = {
     "repaired-over-hidden":
       "your patch already repairs these paths around something it hides; that repair is kept.",
     "not-copied": "the place cannot be copied into a plugin.",
+    "same-place":
+      "both mods laid the paths of the same spot, each in its own way, and joining them means deciding what stands where.",
+    blocked: "the other mod’s paths lie where things of other mods now stand.",
+    "not-joined": "the other mod’s paths would not meet the paths the game uses anywhere.",
+    "too-large": "the paths would get more pieces than the game can count.",
+    "restores-nothing":
+      "with the other mod’s paths grafted in, characters would still not reach what is lost.",
+    "would-lose": "grafting the other mod’s paths would cost characters places they reach today",
+    "neighbour-taken":
+      "your patch already changes the paths next to it in another repair; that repair is kept.",
   },
   nextPatch: (winner, loser) =>
     `Look on the pages of ${loser} and ${winner} for a patch that makes them work together, and install it. The next scan shows whether it helped.`,
@@ -336,6 +379,25 @@ const de: PathsBetweenTexts = {
     count === 1
       ? `Reparatur: 1 Tür von ${loser} wieder an die Wege von ${winner} anschließen. Sonst ändert sich nichts.`
       : `Reparatur: ${count} Türen von ${loser} wieder an die Wege von ${winner} anschließen. Sonst ändert sich nichts.`,
+  graft: (loser, winner) =>
+    `Reparatur: die Wege von ${loser} in die von ${winner} einsetzen. Wo ${winner} keine Wege hat, kommen die von ${loser} zurück und werden an die von ${winner} angeschlossen; die eigenen Wege von ${winner} bleiben, wie sie sind.`,
+  graftDetails: (triangles, restored, doors) =>
+    `${[
+      triangles === 1 ? "1 Wegstück kommt hinzu" : `${triangles} Wegstücke kommen hinzu`,
+      restored === 1
+        ? "1 verlorener Ort wird wieder erreicht"
+        : `${restored} verlorene Orte werden wieder erreicht`,
+      ...(doors > 0 ? [doors === 1 ? "1 Tür kommt mit" : `${doors} Türen kommen mit`] : []),
+    ].join(", ")}.`,
+  graftLeftOut: (count, loser) =>
+    count === 1
+      ? `1 Wegstück von ${loser} bleibt draußen: wo die andere Mod eigene Wege hat, jetzt etwas steht oder es nirgends hinführen würde.`
+      : `${count} Wegstücke von ${loser} bleiben draußen: wo die andere Mod eigene Wege hat, jetzt etwas steht oder sie nirgends hinführen würden.`,
+  graftNeighbours: (count) =>
+    count === 1
+      ? "Die Wege von 1 Ort daneben ändern sich mit, damit sie weiter anschließen."
+      : `Die Wege von ${count} Orten daneben ändern sich mit, damit sie weiter anschließen.`,
+  lose: (count) => (count === 1 ? "(1 Ort)" : `(${count} Orte)`),
   legendRemoved: (winner) => `rot: Wege von ${winner}, die die Reparatur wegnimmt`,
   legendAdded: (loser) => `grün: Wege von ${loser}, die sie zurückholt`,
   legendDoors: "grün: wo Figuren durch die Tür gehen",
@@ -360,6 +422,18 @@ const de: PathsBetweenTexts = {
     "repaired-over-hidden":
       "Dein Patch repariert diese Wege schon um etwas, das er versteckt; diese Reparatur bleibt.",
     "not-copied": "Der Ort lässt sich nicht in ein Plugin übernehmen.",
+    "same-place":
+      "Beide Mods haben die Wege derselben Stelle gelegt, jede auf ihre Art, und sie zusammenzuführen heißt zu entscheiden, was wo steht.",
+    blocked: "Die Wege der anderen Mod liegen dort, wo jetzt Dinge anderer Mods stehen.",
+    "not-joined":
+      "Die Wege der anderen Mod würden nirgends an die Wege stoßen, die das Spiel nutzt.",
+    "too-large": "Die Wege bekämen mehr Stücke, als das Spiel zählen kann.",
+    "restores-nothing":
+      "Auch mit den eingesetzten Wegen der anderen Mod würden Figuren nicht erreichen, was verloren ist.",
+    "would-lose":
+      "Die Wege der anderen Mod einzusetzen würde Figuren Orte kosten, die sie heute erreichen",
+    "neighbour-taken":
+      "Dein Patch ändert die Wege daneben schon in einer anderen Reparatur; diese bleibt.",
   },
   nextPatch: (winner, loser) =>
     `Such auf den Seiten von ${loser} und ${winner} nach einem Patch, der beide zusammen arbeiten lässt, und installiere ihn. Der nächste Scan zeigt, ob es geholfen hat.`,

@@ -262,13 +262,15 @@ fn a_door_cut_off_by_an_old_copy_is_brought_back_and_used_again() {
     assert_eq!(written, house_mesh());
 }
 
-#[test]
-fn a_mesh_the_later_mod_changed_itself_is_left_to_the_creation_kit() {
-    let root = tempfile::tempdir().unwrap();
-    let options = setup(root.path());
-    // The later mod moves a corner of the game's square.
+/// Writes the later mod's version of the mesh: the game's square with
+/// one corner moved, and `extra`, triangles over corners 4 and on.
+fn later_mod(options: &mallet_engine::ScanOptions, extra: &[([f32; 3], Triangle)]) -> NavmeshData {
     let mut changed = game_mesh();
     changed.vertices[1][0] = 20_600.0;
+    for (vertex, triangle) in extra {
+        changed.vertices.push(*vertex);
+        changed.triangles.push(*triangle);
+    }
     let world = RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
     let cell = RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
     let mesh = RecordSpec::new(*b"NAVM", 0x210).with(*b"NVNM", changed.write().unwrap());
@@ -286,11 +288,143 @@ fn a_mesh_the_later_mod_changed_itself_is_left_to_the_creation_kit() {
         ),
     )
     .unwrap();
+    changed
+}
+
+#[test]
+fn the_houses_paths_are_grafted_into_a_mesh_the_later_mod_changed_itself() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+    // The later mod moves a corner of the game's square: it changed the
+    // paths there itself, so the house's version cannot simply come back.
+    let changed = later_mod(&options, &[]);
+    let check = mallet_engine::path_fix(&options, MESH, &location()).unwrap();
+    let door = ObjectRef {
+        plugin: "house.esp".to_owned(),
+        local_id: 0x800,
+    };
+    assert_eq!(
+        check.fix,
+        PathFix::Graft {
+            loser: "House.esp".to_owned(),
+            triangles: 1,
+            doors: vec![door.clone()],
+            neighbours: 0,
+            left_out: 0,
+            restored: 1,
+        }
+    );
+    // Drawn: the house's triangle comes; nothing of the later mod goes.
+    assert_eq!(check.added.len(), 1);
+    assert_eq!(check.removed, Vec::<[[i32; 3]; 3]>::new());
+    assert_eq!(check.doors.len(), 1);
+    assert_eq!(check.doors[0].door, door);
+    assert!(check.doors[0].through);
+
+    // Chosen and written, the plugin of paths carries the later mod's mesh
+    // with the house's triangle and its door after its own.
+    let patch = mallet_core::Patch {
+        name: "Paths Test".to_owned(),
+        repairs: Some(PathRepairs {
+            between: vec![PathFixChoice {
+                navmesh: MESH.to_owned(),
+                location: location(),
+                loser: "House.esp".to_owned(),
+            }],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert_eq!(created.repaired, 1);
+    let files = unzip(&fs::read(&created.path).unwrap());
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with("Paths Test - Mod Mallet Paths.esp"))
+        .unwrap();
+    let read = plugin::read_request(
+        &mut std::io::Cursor::new(bytes),
+        &plugin::Request {
+            flat: &[],
+            nested: &[*b"WRLD"],
+            nested_records: &[*b"WRLD", *b"CELL", *b"NAVM"],
+            nested_overrides: &[],
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        read.header.masters,
+        vec![
+            "Skyrim.esm".to_owned(),
+            "House.esp".to_owned(),
+            "Copy.esp".to_owned()
+        ]
+    );
+    let navmesh = read
+        .records
+        .iter()
+        .find(|record| &record.signature == b"NAVM")
+        .unwrap();
+    let written = NavmeshData::read(navmesh.first(b"NVNM").unwrap()).unwrap();
+    // The later mod's triangles keep their numbers, corners and link; only
+    // the edge the graft joins changes.
+    let mut expected = changed.triangles.clone();
+    expected[1].edges[1] = 2;
+    assert_eq!(written.triangles[..2], expected[..]);
+    assert_eq!(written.vertices[..4], changed.vertices[..]);
+    assert_eq!(written.edge_links, changed.edge_links);
+    // The house's triangle follows, with its flags, joined both ways to
+    // the square's north edge.
+    assert_eq!(written.triangles.len(), 3);
+    assert_eq!(written.vertices[4], [20_530.0, 12_450.0, 0.0]);
+    let grafted = written.triangles[2];
+    assert_eq!(grafted.vertices, [3, 2, 4]);
+    assert_eq!(grafted.edges, [1, NONE, NONE]);
+    assert_eq!(
+        grafted.flags & (flags::FOUND | flags::DOOR),
+        flags::FOUND | flags::DOOR
+    );
+    // Its door entry, named through the house mod, with the house's number
+    // before it.
+    assert_eq!(
+        written.doors,
+        vec![DoorTriangle {
+            triangle: 2,
+            kind: 0x1234_5678,
+            door: 0x0100_0800,
+        }]
+    );
+    // The new triangle is in the search grid.
+    assert!(written.grid.cells.iter().any(|cell| cell.contains(&2)));
+}
+
+#[test]
+fn where_both_laid_the_same_place_the_creation_kit_is_needed() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+    // The later mod lays a triangle of its own where the house's lies.
+    later_mod(
+        &options,
+        &[(
+            [20_530.0, 12_440.0, 0.0],
+            Triangle {
+                vertices: [3, 2, 4],
+                edges: [NONE, NONE, NONE],
+                flags: flags::FOUND,
+                cover: 0,
+            },
+        )],
+    );
     let check = mallet_engine::path_fix(&options, MESH, &location()).unwrap();
     assert_eq!(
         check.fix,
         PathFix::Refused {
-            reason: PathFixRefusal::WinnerChanged
+            reason: PathFixRefusal::SamePlace
         }
     );
     assert!(check.added.is_empty() && check.removed.is_empty());

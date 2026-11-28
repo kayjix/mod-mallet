@@ -43,6 +43,7 @@ pub mod objects;
 pub mod path_edits;
 pub mod path_repair;
 pub mod paths_between;
+pub mod paths_graft;
 pub mod paths_lost;
 pub mod paths_origin;
 mod places;

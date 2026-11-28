@@ -746,7 +746,7 @@ function report(lang: Lang): RenderedReport {
             },
           ],
         },
-        repairable: false,
+        repairable: true,
       },
       {
         navmesh: "skyrim.esm:00a1b5",
@@ -2274,14 +2274,28 @@ export const sampleApi: Api = {
         reach: [],
       });
     }
+    // The inn's upper floor, grafted: the winner changed the ground
+    // floor itself, so only what lies where it has no paths comes back.
     if (navmesh.endsWith("b4")) {
       return later({
         navmesh,
         winner: "Old Town.esp",
-        fix: { type: "doors" as const, loser: "Patch Hub.esp", doors: [door] },
-        removed: [],
-        added: square(cx, cy, 0).slice(0, 1),
-        doors: [{ door, name: "Patch Hub Cellar", through: true }],
+        fix: {
+          type: "graft" as const,
+          loser: "Patch Hub.esp",
+          triangles: 6,
+          doors: [],
+          neighbours: 0,
+          leftOut: 12,
+          restored: 2,
+        },
+        removed: square(cx + 150, cy - 340, 0).slice(0, 1),
+        added: [
+          ...square(cx + 150, cy - 340, 0),
+          ...square(cx + 150, cy - 340, 160),
+          ...square(cx + 150, cy - 40, 160).slice(0, 1),
+        ],
+        doors: [],
         reach: [],
       });
     }

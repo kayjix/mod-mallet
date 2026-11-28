@@ -32,6 +32,36 @@ export interface PathFixCheck {
       }
     | {
         /**
+         * The doors whose paths come along.
+         */
+        doors: ObjectRef1[];
+        /**
+         * How many of the earlier mod's triangles are left out: where the
+         * winner has paths of its own there, where objects now stand, or
+         * where they would join nothing.
+         */
+        leftOut: number;
+        /**
+         * The plugin whose paths are grafted.
+         */
+        loser: string;
+        /**
+         * How many neighbouring meshes change with it, for the links
+         * between them.
+         */
+        neighbours: number;
+        /**
+         * How many of the lost places characters reach again.
+         */
+        restored: number;
+        /**
+         * How many triangles are added.
+         */
+        triangles: number;
+        type: "graft";
+      }
+    | {
+        /**
          * The doors.
          */
         doors: ObjectRef1[];
@@ -80,6 +110,31 @@ export interface PathFixCheck {
             }
           | {
               type: "not-copied";
+            }
+          | {
+              type: "same-place";
+            }
+          | {
+              type: "blocked";
+            }
+          | {
+              type: "not-joined";
+            }
+          | {
+              type: "too-large";
+            }
+          | {
+              type: "restores-nothing";
+            }
+          | {
+              /**
+               * How many.
+               */
+              count: number;
+              type: "would-lose";
+            }
+          | {
+              type: "neighbour-taken";
             };
         type: "refused";
       };

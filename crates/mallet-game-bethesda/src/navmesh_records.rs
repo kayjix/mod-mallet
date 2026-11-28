@@ -61,6 +61,21 @@ pub struct NavmeshRecord {
     pub doors_out: Vec<(u16, RecordId)>,
     /// Door entries added to the copy (ADR 0093).
     pub doors_in: Vec<AddedDoor>,
+    /// Flags given to triangles of the copy, as another version has them
+    /// on the triangle they come from: triangles grafted from an earlier
+    /// mod's version and pieces of a split triangle. Whether an edge is a
+    /// link and whether the triangle lies in a door stay as the copy says.
+    pub kept_flags: Vec<KeptFlags>,
+}
+
+/// The flags a triangle of a copied mesh takes from the triangle it comes
+/// from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeptFlags {
+    /// The triangle, by its number in the copy.
+    pub triangle: u16,
+    /// The flags of the triangle it comes from.
+    pub flags: u16,
 }
 
 /// The number Skyrim's meshes write before the door of every door entry:
@@ -126,6 +141,11 @@ impl NavmeshRecord {
                 }
                 for (index, to) in relinked {
                     data.doors.get_mut(index)?.door = form_id_in(to, masters, own)?;
+                }
+                for kept in &self.kept_flags {
+                    let triangle = data.triangles.get_mut(usize::from(kept.triangle))?;
+                    let own_bits = flags::EDGE_LINKS | flags::DOOR;
+                    triangle.flags = (kept.flags & !own_bits) | (triangle.flags & own_bits);
                 }
                 self.change_doors(&mut data, masters, own)?;
                 // A triangle that named both the hidden and the kept door
@@ -244,6 +264,21 @@ impl NavmeshRecord {
             }
         }
         made
+    }
+
+    /// The flags of every triangle of the copy, by number, as the plugin it
+    /// was copied from writes them. Empty if the field cannot be read.
+    pub fn triangle_flags(&self) -> Vec<u16> {
+        self.fields
+            .iter()
+            .find(|field| &field.signature == b"NVNM")
+            .and_then(|field| NavmeshData::read(&field.data))
+            .map_or_default(|data| {
+                data.triangles
+                    .iter()
+                    .map(|triangle| triangle.flags)
+                    .collect()
+            })
     }
 
     /// The door entries of the copy as the plugin it was copied from
@@ -395,10 +430,31 @@ fn records_of(
             continue;
         };
         // A mesh copied as it is keeps its field byte for byte.
+        let mut record_masters = masters.to_vec();
         let written = if mesh.before == mesh.after && mesh.removed.is_empty() {
             field_of(record)
         } else {
-            let own_id = |id: &RecordId| form_id_in(id, masters, name);
+            // Links to meshes of plugins the copied one does not know: its
+            // form IDs are written for its masters, itself, and those.
+            let own_name = match widened_masters(masters, name, mesh.after) {
+                Some(widened) => {
+                    let mut fits = true;
+                    for form_id in data.form_ids_mut() {
+                        let id = record_id(*form_id, masters, name);
+                        match form_id_in(&id, &widened, "") {
+                            Some(value) => *form_id = value,
+                            None => fits = false,
+                        }
+                    }
+                    if !fits {
+                        continue;
+                    }
+                    record_masters = widened;
+                    ""
+                }
+                None => name,
+            };
+            let own_id = |id: &RecordId| form_id_in(id, &record_masters, own_name);
             if apply(&mut data, mesh, &own_id).is_none() {
                 continue;
             }
@@ -429,7 +485,7 @@ fn records_of(
         records.push(NavmeshRecord {
             navmesh: id,
             plugin: name.to_owned(),
-            masters: masters.to_vec(),
+            masters: record_masters,
             flags: record.flags,
             form_version: *form_version,
             place,
@@ -439,9 +495,40 @@ fn records_of(
             relinked: relinks_of(mesh),
             doors_out: Vec::new(),
             doors_in: Vec::new(),
+            kept_flags: Vec::new(),
         });
     }
     records
+}
+
+/// The masters a copy of the plugin `name` with `masters` needs to name
+/// every mesh `after` links to: `None` where those do, else its masters,
+/// the plugin itself, and the plugins of the meshes they lack, in that
+/// order, so that every form ID the plugin writes keeps naming the same
+/// record.
+fn widened_masters(masters: &[String], name: &str, after: &NavmeshShape) -> Option<Vec<String>> {
+    let mut extra: Vec<String> = Vec::new();
+    for beyond in after.edges.iter().flatten() {
+        let Beyond::Link { navmesh, .. } = beyond else {
+            continue;
+        };
+        let plugin = &navmesh.plugin;
+        let known = masters
+            .iter()
+            .chain(&extra)
+            .any(|master| master.eq_ignore_ascii_case(plugin))
+            || name.eq_ignore_ascii_case(plugin);
+        if !known {
+            extra.push(plugin.clone());
+        }
+    }
+    if extra.is_empty() {
+        return None;
+    }
+    let mut widened = masters.to_vec();
+    widened.push(name.to_owned());
+    widened.extend(extra);
+    Some(widened)
 }
 
 /// The `NVNM` field of a record as it is.
@@ -870,6 +957,82 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_link_to_a_mesh_of_a_plugin_the_copy_does_not_know_widens_its_masters() {
+        let (_directory, plugins) = setup();
+        let near = read_plugins(&plugins, &around());
+        let before = near.navmeshes.iter().find(|shape| shape.used).unwrap();
+        // A grafted triangle leads onto triangle 4 of a mesh `Pier.esp`
+        // adds; the docks do not have the pier among their masters.
+        let mut after = before.clone();
+        after.vertices.push([20_530, 12_200, 10]);
+        after.triangles.push([1, 0, 4]);
+        after.edges.push([
+            Beyond::Nothing,
+            Beyond::Link {
+                navmesh: RecordId::new("pier.esp", 0x801),
+                triangle: 4,
+            },
+            Beyond::Nothing,
+        ]);
+        let empty = BTreeSet::new();
+        let records = repaired_records(
+            &plugins,
+            &around(),
+            &[Repaired {
+                before,
+                after: &after,
+                removed: &empty,
+                water: &empty,
+            }],
+        );
+        let mut record = records.into_iter().next().unwrap();
+        // Its masters, itself, then the pier: every form ID it wrote still
+        // names the same record.
+        assert_eq!(
+            record.masters,
+            vec![
+                "Skyrim.esm".to_owned(),
+                "Docks.esp".to_owned(),
+                "pier.esp".to_owned()
+            ]
+        );
+        assert_eq!(
+            record.door_entries(),
+            vec![(1, 0xE48A_0A33, RecordId::new("docks.esp", 0x900))]
+        );
+        // Grafted with the flags of where it comes from; whether it lies in
+        // a door and which edges are links stay the copy's.
+        record.kept_flags.push(KeptFlags {
+            triangle: 2,
+            flags: flags::FOUND | flags::PREFERRED | flags::DOOR | 0b001,
+        });
+        let masters = [
+            "Skyrim.esm".to_owned(),
+            "Docks.esp".to_owned(),
+            "Pier.esp".to_owned(),
+        ];
+        let fields = record.fields_for(&masters, "Patch.esp").unwrap();
+        let patched = NavmeshData::read(&fields[0].data).unwrap();
+        let link = patched.triangles[2].edges[1];
+        assert_eq!(
+            patched.edge_links[usize::from(link)],
+            EdgeLink {
+                kind: 0,
+                navmesh: 0x0200_0801,
+                triangle: 4
+            }
+        );
+        assert_eq!(
+            patched.triangles[2].flags,
+            flags::FOUND | flags::PREFERRED | 0b010
+        );
+        // The docks' own door is named through the docks in the patch.
+        assert_eq!(patched.doors[0].door, 0x0100_0900);
+        // A patch without the pier among its masters cannot hold it.
+        assert_eq!(record.fields_for(&masters[..2], "Patch.esp"), None);
+    }
+
+    #[test]
     fn a_door_triangle_is_re_attached_to_the_kept_door_of_another_plugin() {
         let (_directory, plugins) = setup();
         let near = read_plugins(&plugins, &around());
@@ -1013,6 +1176,7 @@ pub(crate) mod tests {
             relinked: relinks,
             doors_out: Vec::new(),
             doors_in: Vec::new(),
+            kept_flags: Vec::new(),
         };
         let masters = [
             "Skyrim.esm".to_owned(),
@@ -1227,6 +1391,7 @@ pub(crate) mod tests {
                     .iter()
                     .map(|(t, kind, d)| AddedDoor { triangle: *t, kind: *kind, door: RecordId::new("docks.esp", *d) })
                     .collect(),
+                kept_flags: out.iter().map(|(t, d)| KeptFlags { triangle: *t, flags: u16::try_from(*d).unwrap_or(0) }).collect(),
             };
             let masters = ["Skyrim.esm".to_owned(), "Docks.esp".to_owned()];
             if let Some(fields) = record.fields_for(&masters, "Patch.esp") {

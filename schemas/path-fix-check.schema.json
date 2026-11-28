@@ -232,6 +232,60 @@
           ]
         },
         {
+          "description": "The earlier mod's own paths, where the winner has none, are added to\nthe winner's version and joined to it; the winner's paths stay as\nthey are.",
+          "type": "object",
+          "properties": {
+            "doors": {
+              "description": "The doors whose paths come along.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObjectRef"
+              }
+            },
+            "leftOut": {
+              "description": "How many of the earlier mod's triangles are left out: where the\nwinner has paths of its own there, where objects now stand, or\nwhere they would join nothing.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "loser": {
+              "description": "The plugin whose paths are grafted.",
+              "type": "string"
+            },
+            "neighbours": {
+              "description": "How many neighbouring meshes change with it, for the links\nbetween them.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "restored": {
+              "description": "How many of the lost places characters reach again.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "triangles": {
+              "description": "How many triangles are added.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "graft"
+            }
+          },
+          "required": [
+            "type",
+            "loser",
+            "triangles",
+            "doors",
+            "neighbours",
+            "leftOut",
+            "restored"
+          ]
+        },
+        {
           "description": "Door entries of the loser are added to the triangles of the\nwinner's version that have the same corners.",
           "type": "object",
           "properties": {
@@ -406,6 +460,104 @@
             "type": {
               "type": "string",
               "const": "not-copied"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Both mods laid the paths of the same place, each its own way: the\nearlier mod's own paths lie over the winner's.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "same-place"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The earlier mod's own paths lie where objects other mods placed now\nstand.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "blocked"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The earlier mod's own paths would not meet the winner's anywhere.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-joined"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The mesh would have more triangles than it can number.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "too-large"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "With the earlier mod's paths grafted in, characters would still not\nreach anything that is lost.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "restores-nothing"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The graft would cost characters places they reach today.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "How many.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "would-lose"
+            }
+          },
+          "required": [
+            "type",
+            "count"
+          ]
+        },
+        {
+          "description": "Another repair of this patch changes a neighbouring mesh the graft\nhas to change too; that repair is kept.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "neighbour-taken"
             }
           },
           "required": [

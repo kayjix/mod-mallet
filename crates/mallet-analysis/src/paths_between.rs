@@ -10,6 +10,10 @@
 //!   from (the *base*) unchanged, so the loser's version can be written as
 //!   it is. Doors the winner took out stay out. No link to a neighbouring
 //!   mesh that works today may break.
+//! - **Graft**: where the winner changed the paths itself, the loser's own
+//!   triangles that lie where the winner has none (an upper floor, a yard)
+//!   are added after the winner's and joined to them
+//!   ([`crate::paths_graft`]).
 //! - **Doors**: a door the loser added, which no mesh the game uses
 //!   connects, lies on a triangle the winner has with the same three
 //!   corners; the door entry is added to that triangle.
@@ -22,6 +26,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
 use mallet_core::paths_between::PathFixRefusal;
+
+use crate::paths_graft::{self, Graft, GraftRefusal};
+use crate::walkways::Hidden;
 
 /// A triangle by its three corners, in a fixed order.
 type Key = [[i32; 3]; 3];
@@ -47,6 +54,14 @@ pub enum Fix {
         /// in the loser's, and the door.
         doors: Vec<(u32, u32, RecordId)>,
     },
+    /// The loser's own paths grafted into the winner's version, as
+    /// `after`, with the neighbouring meshes in `neighbours_after`.
+    Graft {
+        /// The loser, by its place among the versions.
+        loser: usize,
+        /// What is grafted.
+        graft: Box<Graft>,
+    },
     /// Nothing is repaired.
     Refused(PathFixRefusal),
 }
@@ -62,6 +77,9 @@ pub struct Plan {
     /// The mesh as the repair leaves it, the version the game would use;
     /// `None` when refused.
     pub after: Option<NavmeshShape>,
+    /// The neighbouring meshes the repair changes too, as the game would
+    /// use them: only a graft changes any.
+    pub neighbours_after: Vec<NavmeshShape>,
     /// The doors the losers' versions connect that no mesh the game uses
     /// does now: those the repair is for.
     pub lost_doors: Vec<RecordId>,
@@ -73,6 +91,7 @@ impl Plan {
             winner,
             fix: Fix::Refused(reason),
             after: None,
+            neighbours_after: Vec::new(),
             lost_doors,
         }
     }
@@ -100,6 +119,38 @@ pub fn plan(
     neighbours: &[&NavmeshShape],
     connected: &dyn Fn(&RecordId) -> bool,
     plugins: &Plugins<'_>,
+) -> Plan {
+    plan_with(versions, neighbours, connected, plugins, Checks::PLAIN)
+}
+
+/// What else a check takes into account.
+#[derive(Clone, Copy)]
+pub struct Checks<'a> {
+    /// Whether a graft may be planned.
+    pub graft: bool,
+    /// The objects placed there, each with the plugin whose version the
+    /// game uses: a graft leaves out the loser's triangles on those placed
+    /// or changed by a plugin other than the loser and those it builds on.
+    pub objects: &'a [(Hidden<'a>, &'a str)],
+}
+
+impl Checks<'_> {
+    /// A graft without objects to look at.
+    pub const PLAIN: Checks<'static> = Checks {
+        graft: true,
+        objects: &[],
+    };
+}
+
+/// As [`plan`], with the objects a graft must leave alone, or without a
+/// graft.
+#[allow(clippy::too_many_lines)]
+pub fn plan_with(
+    versions: &[&NavmeshShape],
+    neighbours: &[&NavmeshShape],
+    connected: &dyn Fn(&RecordId) -> bool,
+    plugins: &Plugins<'_>,
+    checks: Checks<'_>,
 ) -> Plan {
     let Some((winner_index, earlier)) = versions.split_last() else {
         return Plan::refused(None, PathFixRefusal::NotRead, Vec::new());
@@ -131,58 +182,91 @@ pub fn plan(
             .iter()
             .all(|&other| other == loser || (plugins.builds_on)(name(loser), name(other)))
     });
+    let mut refusal = match top {
+        None => PathFixRefusal::Independent {
+            losers: losers.iter().map(|&index| name(index).to_owned()).collect(),
+        },
+        Some(loser_at) => {
+            match taken_back_plan(versions, loser_at, neighbours, plugins, &lost_doors) {
+                Ok(plan) => return plan,
+                Err(None) => {
+                    return Plan::refused(winner_at, PathFixRefusal::NothingLost, lost_doors);
+                }
+                Err(Some(reason)) => reason,
+            }
+        }
+    };
+
+    // The loser's own paths grafted into the winner's: the loser that has
+    // every other's change, else each, the latest first.
+    if checks.graft {
+        let known: Vec<&NavmeshShape> = earlier
+            .iter()
+            .copied()
+            .filter(|version| {
+                (plugins.official)(&version.plugin)
+                    || (plugins.builds_on)(&winner.plugin, &version.plugin)
+            })
+            .collect();
+        let candidates: Vec<usize> =
+            top.map_or_else(|| losers.iter().rev().copied().collect(), |at| vec![at]);
+        let mut best: Option<(usize, Graft)> = None;
+        let mut graft_reason: Option<GraftRefusal> = None;
+        for loser_at in candidates {
+            let Some(loser) = versions.get(loser_at).copied() else {
+                continue;
+            };
+            let objects: Vec<Hidden<'_>> = checks
+                .objects
+                .iter()
+                .filter(|(_, plugin)| {
+                    !plugin.eq_ignore_ascii_case(&loser.plugin)
+                        && !(plugins.builds_on)(&loser.plugin, plugin)
+                })
+                .map(|(object, _)| Hidden {
+                    object: object.object,
+                    mesh: object.mesh,
+                    bounds: object.bounds,
+                })
+                .collect();
+            match paths_graft::graft(winner, loser, &known, neighbours, &objects, &lost_doors) {
+                Ok(graft) => {
+                    if best
+                        .as_ref()
+                        .is_none_or(|(_, known)| graft.counts.grafted > known.counts.grafted)
+                    {
+                        best = Some((loser_at, graft));
+                    }
+                }
+                Err((reason, _)) => {
+                    graft_reason.get_or_insert(reason);
+                }
+            }
+        }
+        if let Some((loser_at, graft)) = best {
+            return Plan {
+                winner: winner_at,
+                after: Some(graft.after.clone()),
+                neighbours_after: graft.neighbours.clone(),
+                fix: Fix::Graft {
+                    loser: loser_at,
+                    graft: Box::new(graft),
+                },
+                lost_doors,
+            };
+        }
+        if let Some(reason) = graft_reason.and_then(graft_refusal) {
+            refusal = reason;
+        }
+    }
+
     let Some(loser_at) = top else {
-        let names = losers.iter().map(|&index| name(index).to_owned()).collect();
-        return Plan::refused(
-            winner_at,
-            PathFixRefusal::Independent { losers: names },
-            lost_doors,
-        );
+        return Plan::refused(winner_at, refusal, lost_doors);
     };
     let Some(loser) = versions.get(loser_at).copied() else {
         return Plan::refused(winner_at, PathFixRefusal::NotRead, lost_doors);
     };
-    // The version both were made from.
-    let base = earlier.get(..loser_at).and_then(|before| {
-        before.iter().rev().find(|version| {
-            (plugins.builds_on)(&loser.plugin, &version.plugin)
-                && (plugins.builds_on)(&winner.plugin, &version.plugin)
-        })
-    });
-    let Some(base) = base.copied() else {
-        return Plan::refused(winner_at, PathFixRefusal::NoBase, lost_doors);
-    };
-
-    let (base_keys, winner_keys) = (keys(base), keys(winner));
-    let (winner_doors, base_doors) = (door_set(winner), door_set(base));
-    if !loses_something(base, loser, winner) {
-        return Plan::refused(winner_at, PathFixRefusal::NothingLost, lost_doors);
-    }
-    let unchanged = winner_keys.len() == base_keys.len()
-        && winner_keys.keys().all(|key| base_keys.contains_key(key))
-        && connections(winner) == connections(base)
-        && winner_doors.is_subset(&base_doors);
-    let mut refusal = PathFixRefusal::WinnerChanged;
-    if unchanged {
-        let after = taken_back(loser, &base_doors, &winner_doors);
-        let today = holding(winner, neighbours);
-        let then = holding(&after.0, neighbours);
-        let broken = today.difference(&then).count();
-        if broken == 0 {
-            return Plan {
-                winner: winner_at,
-                fix: Fix::TakeBack {
-                    loser: loser_at,
-                    doors_out: after.1,
-                },
-                after: Some(after.0),
-                lost_doors,
-            };
-        }
-        refusal = PathFixRefusal::LinksWouldBreak {
-            count: u32::try_from(broken).unwrap_or(u32::MAX),
-        };
-    }
+    let winner_keys = keys(winner);
 
     let doors = shared_doors(loser, winner, &winner_keys, &lost_doors);
     if doors.is_empty() {
@@ -203,8 +287,78 @@ pub fn plan(
             doors,
         },
         after: Some(after),
+        neighbours_after: Vec::new(),
         lost_doors,
     }
+}
+
+/// Why a graft is refused, as the window says it; `None` where the loser
+/// has nothing of its own, so that the reason found before stands.
+fn graft_refusal(reason: GraftRefusal) -> Option<PathFixRefusal> {
+    match reason {
+        GraftRefusal::NothingOwn => None,
+        GraftRefusal::Overlaps => Some(PathFixRefusal::SamePlace),
+        GraftRefusal::Blocked => Some(PathFixRefusal::Blocked),
+        GraftRefusal::NotJoined => Some(PathFixRefusal::NotJoined),
+        GraftRefusal::TooLarge => Some(PathFixRefusal::TooLarge),
+    }
+}
+
+/// Taking the loser at `loser_at` back (ADR 0093): the plan, or why not;
+/// `Err(None)` where the winner lacks nothing of the loser's.
+fn taken_back_plan(
+    versions: &[&NavmeshShape],
+    loser_at: usize,
+    neighbours: &[&NavmeshShape],
+    plugins: &Plugins<'_>,
+    lost_doors: &[RecordId],
+) -> Result<Plan, Option<PathFixRefusal>> {
+    let (Some(winner), Some(loser)) = (versions.last().copied(), versions.get(loser_at).copied())
+    else {
+        return Err(Some(PathFixRefusal::NotRead));
+    };
+    let winner_at = Some(versions.len().saturating_sub(1));
+    // The version both were made from.
+    let base = versions.get(..loser_at).and_then(|before| {
+        before.iter().rev().find(|version| {
+            (plugins.builds_on)(&loser.plugin, &version.plugin)
+                && (plugins.builds_on)(&winner.plugin, &version.plugin)
+        })
+    });
+    let Some(base) = base.copied() else {
+        return Err(Some(PathFixRefusal::NoBase));
+    };
+    let (base_keys, winner_keys) = (keys(base), keys(winner));
+    let (winner_doors, base_doors) = (door_set(winner), door_set(base));
+    if !loses_something(base, loser, winner) {
+        return Err(None);
+    }
+    let unchanged = winner_keys.len() == base_keys.len()
+        && winner_keys.keys().all(|key| base_keys.contains_key(key))
+        && connections(winner) == connections(base)
+        && winner_doors.is_subset(&base_doors);
+    if !unchanged {
+        return Err(Some(PathFixRefusal::WinnerChanged));
+    }
+    let after = taken_back(loser, &base_doors, &winner_doors);
+    let today = holding(winner, neighbours);
+    let then = holding(&after.0, neighbours);
+    let broken = today.difference(&then).count();
+    if broken > 0 {
+        return Err(Some(PathFixRefusal::LinksWouldBreak {
+            count: u32::try_from(broken).unwrap_or(u32::MAX),
+        }));
+    }
+    Ok(Plan {
+        winner: winner_at,
+        fix: Fix::TakeBack {
+            loser: loser_at,
+            doors_out: after.1,
+        },
+        after: Some(after.0),
+        neighbours_after: Vec::new(),
+        lost_doors: lost_doors.to_vec(),
+    })
 }
 
 /// Whether `winner` lacks anything `loser` changed of `base`: a triangle it
@@ -536,6 +690,24 @@ mod tests {
         )
     }
 
+    /// As `check`, without a graft: the rules of taking back and doors.
+    fn check_plain(versions: &[&NavmeshShape], neighbours: &[&NavmeshShape]) -> Plan {
+        let (builds_on, official) = plugins();
+        plan_with(
+            versions,
+            neighbours,
+            &|_| false,
+            &Plugins {
+                builds_on: &builds_on,
+                official: &official,
+            },
+            Checks {
+                graft: false,
+                objects: &[],
+            },
+        )
+    }
+
     /// The game's strip; a house mod that takes out the last square and
     /// adds a door on a new triangle beyond; a later mod that only carries
     /// the game's strip.
@@ -593,12 +765,16 @@ mod tests {
     fn a_winner_that_adds_a_door_or_changes_the_paths_is_not_undone() {
         let (game, house, mut copy) = case();
         copy.doors.push((1, id("copy.esp", 0x801)));
-        let plan = check(&[&game, &house, &copy], &[]);
+        let plan = check_plain(&[&game, &house, &copy], &[]);
         assert_eq!(plan.fix, Fix::Refused(PathFixRefusal::WinnerChanged));
+        // The house's triangle lies where the winner has the game's last
+        // square: no graft either.
+        let plan = check(&[&game, &house, &copy], &[]);
+        assert_eq!(plan.fix, Fix::Refused(PathFixRefusal::SamePlace));
 
         let (game, house, _) = case();
         let changed = strip("Copy.esp", 0, 4);
-        let plan = check(&[&game, &house, &changed], &[]);
+        let plan = check_plain(&[&game, &house, &changed], &[]);
         assert_eq!(plan.fix, Fix::Refused(PathFixRefusal::WinnerChanged));
         assert_eq!(plan.after, None);
     }
@@ -650,13 +826,16 @@ mod tests {
         other.vertices.push([260, -50, 0]);
         other.triangles.push([4, 6, 5]);
         other.edges = joined(&other);
-        let plan = check(&[&game, &house, &other, &copy], &[]);
+        let plan = check_plain(&[&game, &house, &other, &copy], &[]);
         assert_eq!(
             plan.fix,
             Fix::Refused(PathFixRefusal::Independent {
                 losers: vec!["House.esp".to_owned(), "Farm.esp".to_owned()]
             })
         );
+        // Both lay the last square their own way over the winner's.
+        let plan = check(&[&game, &house, &other, &copy], &[]);
+        assert_eq!(plan.fix, Fix::Refused(PathFixRefusal::SamePlace));
         // A mod made with the other is the one taken back.
         let mut extended = house.clone();
         extended.plugin = "House Extended.esp".to_owned();
@@ -677,7 +856,7 @@ mod tests {
         // Without the game's version nothing says what both started from.
         let (_, house, copy) = case();
         assert_eq!(
-            check(&[&house, &copy], &[]).fix,
+            check_plain(&[&house, &copy], &[]).fix,
             Fix::Refused(PathFixRefusal::NoBase)
         );
     }
@@ -705,7 +884,7 @@ mod tests {
         house.triangles.swap(0, 1);
         house.edges = joined(&house);
         house.edges[0][2] = link.clone();
-        let plan = check(&[&game, &house, &copy], &[&neighbour]);
+        let plan = check_plain(&[&game, &house, &copy], &[&neighbour]);
         assert_eq!(
             plan.fix,
             Fix::Refused(PathFixRefusal::LinksWouldBreak { count: 1 })
@@ -715,6 +894,36 @@ mod tests {
         house.edges[1][2] = link;
         let plan = check(&[&game, &house, &copy], &[&neighbour]);
         assert!(matches!(plan.fix, Fix::TakeBack { .. }));
+    }
+
+    #[test]
+    fn where_both_changed_the_paths_the_losers_own_are_grafted() {
+        let game = strip("Skyrim.esm", 0, 3);
+        // The house adds a triangle north of the first square, with its
+        // door; the winner adds a square of its own in the east.
+        let mut house = strip("House.esp", 0, 3);
+        house.vertices.push([50, 180, 0]);
+        house.triangles.push([3, 1, 8]);
+        house.edges = joined(&house);
+        house.doors.push((6, id("house.esp", 0x800)));
+        let winner = strip("Copy.esp", 0, 4);
+        let plan = check(&[&game, &house, &winner], &[]);
+        let Fix::Graft { loser, graft } = &plan.fix else {
+            panic!("{:?}", plan.fix);
+        };
+        assert_eq!(*loser, 1);
+        assert_eq!(graft.grafted, vec![(6, 8)]);
+        assert_eq!(graft.doors, vec![(8, 6, id("house.esp", 0x800))]);
+        let after = plan.after.unwrap();
+        assert_eq!(after.triangles.len(), 9);
+        assert_eq!(after.triangles[..8], winner.triangles[..]);
+        assert_eq!(plan.neighbours_after, Vec::new());
+        // Without the graft, only the door could be re-attached, and it
+        // lies on the new triangle.
+        assert_eq!(
+            check_plain(&[&game, &house, &winner], &[]).fix,
+            Fix::Refused(PathFixRefusal::WinnerChanged)
+        );
     }
 
     fn arbitrary_shape(plugin: &'static str) -> impl Strategy<Value = NavmeshShape> {

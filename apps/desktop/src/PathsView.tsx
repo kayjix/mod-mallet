@@ -425,13 +425,20 @@ function WhatToDo({
       <>
         <Note tone="info">
           <p>
-            {fix.type === "take-back"
-              ? t.takeBack(fix.loser, found.winner)
-              : t.doors(fix.doors.length, fix.loser, found.winner)}
+            {fix.type === "take-back" && t.takeBack(fix.loser, found.winner)}
+            {fix.type === "graft" && t.graft(fix.loser, found.winner)}
+            {fix.type === "doors" && t.doors(fix.doors.length, fix.loser, found.winner)}
             {fix.type === "take-back" &&
               fix.doorsKeptOut.length > 0 &&
               ` ${t.keptOut(fix.doorsKeptOut.length, found.winner)}`}
           </p>
+          {fix.type === "graft" && (
+            <p>
+              {t.graftDetails(fix.triangles, fix.restored, fix.doors.length)}
+              {fix.leftOut > 0 && ` ${t.graftLeftOut(fix.leftOut, fix.loser)}`}
+              {fix.neighbours > 0 && ` ${t.graftNeighbours(fix.neighbours)}`}
+            </p>
+          )}
           <Consequences check={found} loser={fix.loser} t={t} />
         </Note>
         <div className="paths-decide">
@@ -480,6 +487,7 @@ function WhatToDo({
             {t.notRepaired} {t.reasons[reason.type]}{" "}
             {reason.type === "independent" && t.independent(reason.losers)}
             {reason.type === "links-would-break" && t.links(reason.count)}
+            {reason.type === "would-lose" && t.lose(reason.count)}
           </li>
         )}
         {check === null && <li>{t.failed}</li>}
@@ -681,12 +689,14 @@ function PathsStage({
           {repair !== null && fix !== null && fix.type === "doors" && (
             <span data-colour="added">{t.legendDoors}</span>
           )}
-          {repair !== null && fix !== null && fix.type === "take-back" && (
-            <>
-              <span data-colour="removed">{t.legendRemoved(check?.winner ?? "")}</span>
-              <span data-colour="added">{t.legendAdded(fix.loser)}</span>
-            </>
-          )}
+          {repair !== null &&
+            fix !== null &&
+            (fix.type === "take-back" || fix.type === "graft") && (
+              <>
+                <span data-colour="removed">{t.legendRemoved(check?.winner ?? "")}</span>
+                <span data-colour="added">{t.legendAdded(fix.loser)}</span>
+              </>
+            )}
         </p>
       )}
       {pathsMode.legend}

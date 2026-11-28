@@ -106,6 +106,8 @@ impl<'a> Around<'a> {
     /// characters lose places with the version the game uses that a
     /// loser's version leads them to. `builds_on` tells whether the first
     /// plugin has the second among its masters, directly or not.
+    // Each loser after the other, and a graft's proof.
+    #[allow(clippy::too_many_lines)]
     pub fn diagnose(
         &self,
         navmesh: &RecordId,
@@ -147,7 +149,7 @@ impl<'a> Around<'a> {
                 official: &official,
             },
         );
-        let repairable = !matches!(checked.fix, Fix::Refused(_));
+        let mut repairable = !matches!(checked.fix, Fix::Refused(_));
 
         let mut game: Vec<NavmeshShape> = neighbours.iter().map(|shape| (*shape).clone()).collect();
         let mut used = winner.clone();
@@ -158,6 +160,23 @@ impl<'a> Around<'a> {
             .iter()
             .filter_map(|index| self.between.destinations.get(*index).cloned())
             .collect();
+        // A graft counts only where it brings something back and costs
+        // nothing.
+        if let (Fix::Graft { loser, .. }, Some(after)) = (&checked.fix, &checked.after)
+            && let Some(loser) = versions.get(*loser)
+        {
+            let repaired = with_changed(&game, after, &checked.neighbours_after);
+            let proof = prove(
+                loser,
+                &neighbours,
+                &game,
+                &repaired,
+                &destination_list,
+                &checked.lost_doors,
+                location,
+            );
+            repairable = !proof.restored.is_empty() && proof.newly_lost.is_empty();
+        }
 
         let losers = versions
             .iter()
@@ -260,6 +279,88 @@ impl<'a> Around<'a> {
         near.sort_unstable();
         near
     }
+}
+
+/// What a repair of one mesh does to the places a loser's version leads to.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Proof {
+    /// Places lost with the game's paths that characters reach again.
+    pub restored: Vec<LostPlace>,
+    /// Places still lost.
+    pub still_lost: Vec<LostPlace>,
+    /// Places characters reach with the game's paths and no longer would.
+    pub newly_lost: Vec<RecordId>,
+}
+
+/// What changing the game's paths `before` into `after` does: which of the
+/// places `loser`'s version leads to (among `neighbours`, the versions the
+/// game uses of the meshes around) characters reach again, which stay
+/// lost, and which places they reach today they would lose.
+pub fn prove(
+    loser: &NavmeshShape,
+    neighbours: &[&NavmeshShape],
+    before: &[NavmeshShape],
+    after: &[NavmeshShape],
+    destinations: &[PlacedDestination],
+    lost_doors: &[RecordId],
+    location: &PathLocation,
+) -> Proof {
+    let lost_before = lost_with(
+        loser,
+        neighbours,
+        before,
+        destinations,
+        lost_doors,
+        location,
+    );
+    let lost_after = lost_with(loser, neighbours, after, destinations, lost_doors, location);
+    let still = |place: &LostPlace| {
+        lost_after
+            .iter()
+            .any(|other| other.destination.object == place.destination.object)
+    };
+    let mut restored: Vec<LostPlace> = Vec::new();
+    for place in &lost_before {
+        let counted = restored
+            .iter()
+            .any(|other| other.destination.object == place.destination.object);
+        if !still(place) && !counted {
+            restored.push(place.clone());
+        }
+    }
+    let mut newly_lost: Vec<RecordId> = reachability(before, after, destinations)
+        .reaches
+        .iter()
+        .filter(|reach| matches!(reach.outcome, Outcome::Gone | Outcome::CutOff))
+        .filter_map(|reach| destinations.get(reach.destination))
+        .map(|place| place.id.clone())
+        .collect();
+    newly_lost.sort();
+    newly_lost.dedup();
+    Proof {
+        restored,
+        still_lost: lost_after,
+        newly_lost,
+    }
+}
+
+/// The versions the game uses in `game` with `after` and `changed` in place
+/// of the versions of the same meshes.
+pub fn with_changed(
+    game: &[NavmeshShape],
+    after: &NavmeshShape,
+    changed: &[NavmeshShape],
+) -> Vec<NavmeshShape> {
+    let mut out: Vec<NavmeshShape> = game
+        .iter()
+        .filter(|shape| shape.id != after.id && !changed.iter().any(|other| other.id == shape.id))
+        .cloned()
+        .collect();
+    let mut repaired = after.clone();
+    repaired.used = true;
+    out.push(repaired);
+    out.extend(changed.iter().cloned());
+    out
 }
 
 /// The places characters reach with `loser`'s version among

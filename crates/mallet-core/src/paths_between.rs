@@ -194,6 +194,27 @@ pub enum PathFix {
         #[serde(rename = "doorsKeptOut")]
         doors_kept_out: Vec<ObjectRef>,
     },
+    /// The earlier mod's own paths, where the winner has none, are added to
+    /// the winner's version and joined to it; the winner's paths stay as
+    /// they are.
+    Graft {
+        /// The plugin whose paths are grafted.
+        loser: String,
+        /// How many triangles are added.
+        triangles: u32,
+        /// The doors whose paths come along.
+        doors: Vec<ObjectRef>,
+        /// How many neighbouring meshes change with it, for the links
+        /// between them.
+        neighbours: u32,
+        /// How many of the earlier mod's triangles are left out: where the
+        /// winner has paths of its own there, where objects now stand, or
+        /// where they would join nothing.
+        #[serde(rename = "leftOut")]
+        left_out: u32,
+        /// How many of the lost places characters reach again.
+        restored: u32,
+    },
     /// Door entries of the loser are added to the triangles of the
     /// winner's version that have the same corners.
     Doors {
@@ -241,6 +262,27 @@ pub enum PathFixRefusal {
     RepairedOverHidden,
     /// Its cell or worldspace cannot be copied into a plugin.
     NotCopied,
+    /// Both mods laid the paths of the same place, each its own way: the
+    /// earlier mod's own paths lie over the winner's.
+    SamePlace,
+    /// The earlier mod's own paths lie where objects other mods placed now
+    /// stand.
+    Blocked,
+    /// The earlier mod's own paths would not meet the winner's anywhere.
+    NotJoined,
+    /// The mesh would have more triangles than it can number.
+    TooLarge,
+    /// With the earlier mod's paths grafted in, characters would still not
+    /// reach anything that is lost.
+    RestoresNothing,
+    /// The graft would cost characters places they reach today.
+    WouldLose {
+        /// How many.
+        count: u32,
+    },
+    /// Another repair of this patch changes a neighbouring mesh the graft
+    /// has to change too; that repair is kept.
+    NeighbourTaken,
 }
 
 /// What the window asks about one mesh between mods, and the answer.

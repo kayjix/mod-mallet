@@ -223,13 +223,39 @@ fn between_records(
     records: &mut BTreeMap<String, NavmeshRecord>,
     refused: &mut Vec<RefusedPath>,
 ) {
+    // A mesh is taken under the name its choice gives or its record's.
+    let taken = |records: &BTreeMap<String, NavmeshRecord>, navmesh: &str| {
+        let id = crate::paths_between::navmesh_id(navmesh).map(|id| id.to_string());
+        records.contains_key(navmesh)
+            || id.is_some_and(|id| {
+                records
+                    .values()
+                    .any(|record| record.navmesh.to_string() == id)
+            })
+    };
     for choice in &repairs.between {
-        let reason = if records.contains_key(&choice.navmesh) {
+        let reason = if taken(records, &choice.navmesh) {
             Some(PathFixRefusal::RepairedOverHidden)
         } else {
             match crate::paths_between::record_for(scan, choice) {
-                Ok(record) => {
-                    records.insert(choice.navmesh.clone(), record);
+                // A graft changes neighbouring meshes too: none may be one
+                // another repair of the patch writes.
+                Ok(found)
+                    if found
+                        .iter()
+                        .skip(1)
+                        .any(|record| taken(records, &record.navmesh.to_string())) =>
+                {
+                    Some(PathFixRefusal::NeighbourTaken)
+                }
+                Ok(found) => {
+                    let mut found = found.into_iter();
+                    if let Some(record) = found.next() {
+                        records.insert(choice.navmesh.clone(), record);
+                    }
+                    for record in found {
+                        records.insert(record.navmesh.to_string(), record);
+                    }
                     None
                 }
                 Err(reason) => Some(reason),

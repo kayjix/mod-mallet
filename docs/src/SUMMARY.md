@@ -139,6 +139,7 @@
   - [0107 Mal is always there and speaks up for what is open](adr/0107-mal-is-always-there-and-speaks-up-for-what-is-open.md)
   - [0108 Feature books describe the app; decision records are for architecture](adr/0108-feature-books-describe-the-app.md)
   - [0113 What a removed mod leaves behind](adr/0113-what-a-removed-mod-leaves-behind.md)
+  - [0114 An earlier mod's paths grafted into the winner's](adr/0114-an-earlier-mods-paths-grafted-into-the-winners.md)
   - [Template](adr/template.md)
 
 # Reference
