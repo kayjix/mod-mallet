@@ -1,5 +1,7 @@
 # The journey through the app
 
+> **Snapshot of 2026-11-26.** Pages, panels and controls have changed since (Step by step, Tasks, Settings, Mal, the 3D tools). How each part works **now** is described in the [feature books](../features/README.md); this page keeps the reasoning behind one job per page and the order a user meets the pages.
+
 The desktop app grew one view at a time, each added for a problem found in
 a real setup. By November 2026 the same things were shown and decided in
 several places: a collision could be decided on four pages, the duels
