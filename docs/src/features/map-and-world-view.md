@@ -72,7 +72,7 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 1. **Map** in the sidebar. A select of worlds, grouped as the game, Creation Club, mods and small worlds (folded), each named by its name in the user's language with its editor ID and, for a mod's world, the mod; a world without a name gets a readable one from its editor ID. A select of mods ("All mods") tints that mod's cells. A switch between *Map* and *3D relief*.
 2. **The flat map** with the places panel beside it: places filtered by origin and by kind, each with a count, "show all" and "hide all", and a switch for collisions. Clicking a spot, place or cell opens the card on the side:
    - a spot: its parts, the nearest place and how far, the console command, and *decide here*, which opens it in Map collisions;
-   - a place: its origin and mod, its console command, and up to 8 collisions within 400 m;
+   - a place: its origin and mod, its console command, and up to 8 collisions within 400 m, those of the cities drawn on the map among them (`spotsNear`);
    - a cell: the mods placing objects there, how many objects, and `cow <world> x y`.
 3. **The 3D relief**: the same pins on the land, "Game detail", "On a base", and, coming close, the place up close with its dashed square and the count of models still to come. The object card, the tools and the paths switch are those of [Working in the 3D views](3d-interaction.md) and [Paths characters walk](paths.md).
 4. **Map collisions** shows a spot in the same 3D view: outside in `MapView3D` framed close on the spot (0.9 cells), inside in `InteriorView`. Go through it draws the same place three times for its comparison.
@@ -90,7 +90,7 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 ## Not tried yet, and open
 
 - **Small worlds' fine land.** The window asks for a world's full land when it has at most 1,024 land cells; the engine refuses when the square of the larger side of its bounds exceeds 1,024. A small world with wide bounds silently gets no fine land.
-- **City collisions on the place card.** The card of a place lists collisions near it by the exact world, so collisions inside a city world drawn on the host's map are on the map but missing from that list. A cell's console command names the host world, also for a city's cells.
+- **A city's cells.** A cell's console command names the host world, also for a city's cells.
 - The ground textures' repetition (6 per cell) has not been compared with the game.
 - The picture of a mesh is drawn at a pitch of 0.3, the 3D viewer starts at 0.25; ADR 0085 says they are the same.
 - Small things: the relief's zoom buttons are not held to the wheel's upper limit; the flat map's card with nothing picked shows the world's editor ID instead of its name; the level of detail's land texture is fetched at 512 pixels by the level-of-detail layer and again at 1024 by the ground; a failed level-of-detail texture does not redraw the view.
@@ -108,6 +108,7 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 - **2026-11-28** Objects the game starts with switched off, also through enable parents, and Mod Mallet's own moves read from the plugin are left out ([0099](../adr/0099-what-a-place-up-close-leaves-out.md)); no level of detail inside the square read once its models are there, after reduced roofs floated at Heljarchen ([0101](../adr/0101-no-level-of-detail-where-a-place-is-drawn-whole.md)).
 - **2026-11-28** The 3D views read the setup anew after every scan instead of keeping their first reads until the app is started again.
 - **2026-11-28** An empty square up close leaves out the reduced objects as well, as ADR 0101 says for every square read.
+- **2026-11-28** A place's card lists the collisions of the cities drawn on its map, as the map itself shows them.
 
 Where the records and the code differ, the code is described above:
 

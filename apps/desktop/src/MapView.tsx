@@ -1386,7 +1386,7 @@ function Detail({ world, owners, owner, markers, spots, headlines, shown, onPick
 
   if (shown.type === "place") {
     const marker = shown.marker;
-    const close = spotsNear(spots, world.name, marker.position, 400);
+    const close = spotsNear(spots, world, marker.position, 400);
     return (
       <aside className="map-detail">
         <h3 className="place-title">

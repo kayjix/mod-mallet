@@ -226,15 +226,20 @@ export function nearest(
     .slice(0, count);
 }
 
-/** The collisions of `world` within `radius` metres of `position`, nearest first. */
+/**
+ * The collisions on the map of `world` within `radius` metres of `position`,
+ * nearest first: those of the world itself and of the worlds drawn on it,
+ * such as a city that uses its land.
+ */
 export function spotsNear(
   spots: MapSpot[],
-  world: string,
+  world: Pick<MapWorld, "name" | "children">,
   position: readonly number[],
   radius: number,
 ): { spot: MapSpot; metres: number }[] {
+  const shown = new Set([world.name, ...(world.children ?? [])]);
   return spots
-    .filter((spot) => spot.location.type === "exterior" && spot.location.world === world)
+    .filter((spot) => spot.location.type === "exterior" && shown.has(spot.location.world))
     .flatMap((spot) => {
       const at = spotPosition(spot);
       return at === null ? [] : [{ spot, metres: metres(at, position) }];
