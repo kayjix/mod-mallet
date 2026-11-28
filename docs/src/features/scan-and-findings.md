@@ -1,19 +1,229 @@
 # Scan, findings and knowledge
 
-<!-- Feature book. Being written; see docs/src/features/README.md. -->
-
 Scope: What a scan reads and in which order, what a finding is (kinds, confidence, identity), where knowledge comes from (LOOT, installers, the mod manager), and the checks that are not about places: masters, installers, meshes and textures, faces, generated plugins, the game rewriting the load order.
 
 Decisions this book replaces as the place to read: [0004](../adr/0004-pipeline.md), [0005](../adr/0005-read-only-and-reversible.md), [0006](../adr/0006-store-is-a-cache.md), [0007](../adr/0007-findings.md), [0008](../adr/0008-knowledge-sources.md), [0013](../adr/0013-untrusted-input.md), [0019](../adr/0019-archives-through-7zip.md), [0021](../adr/0021-state-from-the-link.md), [0028](../adr/0028-pictures-of-textures.md), [0030](../adr/0030-rules-from-the-loot-masterlist.md), [0034](../adr/0034-installer-options-ticked-in-advance.md), [0035](../adr/0035-loots-messages-are-quoted.md), [0049](../adr/0049-the-files-every-mod-brings.md), [0056](../adr/0056-missing-textures-found-in-switched-off-mods.md), [0089](../adr/0089-when-the-game-rewrites-the-load-order.md).
 
+This book is about the scan itself and the findings that are not about a place in the world. Findings about placed objects, doors and paths belong to the books on [map collisions](map-collisions.md) and [paths](paths.md); script extender versions, crash reports and plugin dependencies to [versions, crashes and the toolbox](versions-crashes-and-toolbox.md); the page that lists the findings to [overview and tasks](overview-and-tasks.md); the actions that act on them to [mod managers and actions](mod-managers-and-actions.md).
+
 ## What it is for
+
+A person with several hundred mods cannot see what is wrong with the setup: the game starts, but a patch is missing, a plugin was switched off, a texture is purple. A scan reads the game's files and the mod manager's records, compares what it finds with what the files themselves, the mod manager and the community's lists say should be there, and returns a short list of things that are wrong, each explained in plain words and each with a stated confidence. A scan never changes anything.
 
 ## How it works now
 
+### The three stages
+
+A scan is a pipeline with all file, process and network access at the edges (ADR 0004). `mallet_engine::scan_with` (`crates/mallet-engine/src/lib.rs`) is the only place where the stages meet.
+
+1. **Ingest.** Adapters read files and produce `Facts`, plain data defined in `mallet-core` (`crates/mallet-core/src/facts/`). Parsing is a pure function from bytes or text to facts; finding and opening the file is separate code.
+2. **Analyse.** Each analysis is a pure function from `Facts` (and a `ModSource`, see below) to `Finding`s. `mallet_analysis::all()` lists them; `run_all` runs them all and sorts the result by severity, then confidence, then finding identity, so the order is the same on every run.
+3. **Present.** `mallet-messages` turns findings into text in the reader's language; the shells (command line, desktop app) show them. Nothing in the analyses knows a language.
+
+`mallet-core` and `mallet-analysis` do no I/O at all. An analysis is tested with hand-written facts and no file on disk. This is enforced by the dependency rules in [crates](../architecture/crates.md) and checked by `cargo xtask ci`.
+
+### The steps of a scan
+
+`ScanStep` (`crates/mallet-core/src/progress.rs`) has eight steps, always in this order. The engine reports the step and, for the slow ones, `done` of `of` items; counts are rationed to one report per 200 ms, except the first and the last of a step (`Progress`).
+
+| # | Step | What happens |
+|---|---|---|
+| 1 | `library` | Find the game and list the files of its data folder. |
+| 2 | `archives` | Read the file lists of the archives the game loads, in load order. |
+| 3 | `meshes` | Read the loose meshes that matter: which textures meshes name, which were made for another game, which replace an archive's mesh. |
+| 4 | `plugins` | Read the active plugins: masters, characters, placed objects, land, markers, navigation meshes, doors. |
+| 5 | `mods` | Read the mod manager: which mod owns which file, installers (via 7-Zip), mod versions. Also reads LOOT's rules and the versions of the game and its script extender, without a step of their own. |
+| 6 | `models` | Read the models of the objects that may collide, and of the hidden ones. |
+| 7 | `checking` | Run the analyses, the world map, the duels, the path conflicts, the load order. |
+| 8 | `saving` | Write the report into the store. Only `scan_and_store` has this step. |
+
+Inside `scan_with` the order is: the manager's settings first (for Mod Organizer, whose profile decides what the game sees, ADR 0064); `gather_facts` (the extender log, crash reports, then the setup: steps 2–4); LOOT's rules; the mod manager (step 5); plugins of switched-off mods; whether the game rewrote the plugin list; the versions and what changed since the last scan; the patches Mod Mallet itself installed; models; paths between mods; analyses; report. The window shows the step as "Reading plugins 37 of 398" and "Step 3 of 8" (`scan-progress.tsx`, `scan-texts.ts`). The text of step 7 is "Checking collisions", though that step runs every analysis.
+
+A scan that cannot read something does not fail. Without a load order the scan still reports what it can and adds `setup.load-order-unknown`; a file that cannot be read becomes `setup.file-unreadable` (ADR 0013, point 4). It fails only if the game directory is unknown or missing (`EngineError::GameNotFound`, `GameDirMissing`) or the game is not one Mod Mallet knows.
+
+`ScanOptions` says where to look; every field that is `None` is found by a rule. The shells never decide anything: the command line (`mallet scan`) and the desktop app both build `ScanOptions` and call the engine.
+
+### The report
+
+The result is a `ScanReport` (`crates/mallet-core/src/report.rs`, contract version `SCHEMA_VERSION = 1`, see [contracts](../reference/contracts.md)): the findings, the places that were read (`locations`), the game's name and version, counts (plugins, archives, installers, meshes), the mods the manager knows, the world map, duels, the installed patch, the load order, versions and version changes. Fields added later carry a serde default so the version number did not have to change.
+
+### The store is a cache
+
+`mallet-store` (`crates/mallet-store/src/lib.rs`) is a SQLite file that holds only what a scan can recreate (ADR 0006):
+
+- the last report (without findings) in one row, each finding in a row of its own;
+- a `text_cache` table, `(namespace, key) → (fingerprint, value)`.
+
+The layout has a version (`SCHEMA_VERSION = 3` of the store, not of the report). A file with another number is emptied on the next open; there are no migrations. A report that this version cannot parse counts as no report (`last_report`). `synchronous` is off: the file holds nothing that cannot be recreated.
+
+Adapters never see the store. They get the `TextCache` trait of `mallet-core`: a text under a namespace and a key, with a fingerprint of the files it came from. Asking with another fingerprint finds nothing. The namespaces in use today are `fomod` (installer descriptions, by archive size and modification time), `staged-files-1` (a mod's folder listing, by the folder's modification time), `loose-meshes`, `archive-meshes` and `mesh-textures` (what meshes name), `lod-texture`, `mesh-thumbnail`, and the per-plugin caches of the game's own plugins (land, markers, doors). Reading the setup writes thousands of small entries, so it runs inside one transaction (`Store::batched`).
+
+Each game has its own cache file: Skyrim Special Edition's is `cache.sqlite` in `%LOCALAPPDATA%\mod-mallet`, every other game's has its identifier added (`cache-fallout4.sqlite`, `game_cache_path`). `--no-cache` on the command line and a missing store give a scan without any of this; it then also reports no version changes (below).
+
+What the user decided is not in the store. It lives in `%APPDATA%\mod-mallet\settings.json`, one section per game (`Settings`: places, findings set aside, duels, patches, ranking, chosen mod manager, last health). Deleting the cache is always safe; deleting the settings loses decisions.
+
+### What a finding is
+
+A finding (`crates/mallet-core/src/finding.rs`) carries no prose. It names a kind and the arguments for that kind's message; the text is made later.
+
+- **Kind.** Declared once in `crates/mallet-core/src/kinds.rs` (`KindInfo`: id, severity, confidence, argument names) and listed in `ALL`. The id is `area.what-is-wrong`, is permanent and is never renamed or reused, because decisions refer to it. Adding a kind is described in [adding a finding](../architecture/findings.md); the generated [finding catalog](../reference/findings.md) lists all 47 kinds with their texts.
+- **Severity** (`Severity`): `error` (something does not work), `warning` (probably looks or behaves wrong), `info` (shown as "note"; worth knowing). Fixed per kind.
+- **Confidence** (`Confidence`): `certain` (a fact read from the setup), `likely` (a heuristic that is usually right), `hint` (knowledge that may not apply here). Fixed per kind. Only `certain` findings may ever be fixed without asking, and only by an action that is trivially undone. No kind does that today: every action waits for a click.
+- **Subject** (`Subject`): a `File` (path relative to the game directory, lower-cased, with `/`), a `Mod` (manager and the manager's own id), an `Override` (winner and loser), a `Pair` (two parties in a fixed order that does not depend on the load order), or the `Setup`.
+- **Identity** is `kind:subject`, for example `extender.plugin-incompatible:file:data/skse/plugins/example.dll`. It must not depend on the load order, the machine or the language. Never put a full FormID into a subject (its first byte is the load-order slot); use the plugin's file name and the record's local number.
+- **Arguments** (`args`) fill the placeholders of the message. Every finding must carry exactly the arguments its kind declares; a scan test checks it.
+- **Provider**, the mod the subject comes from, if the manager knows; **actions**, what can be done about it (empty if Mod Mallet can only describe it); **previews**, files worth looking at.
+
+`mallet-messages` renders a finding from Fluent catalogs, `locales/<lang>/findings.ftl`, English the source, German so far. Each kind needs a title, `.explanation`, `.remedy`, `.summary` and `.headline` in every language; a test fails otherwise and `cargo xtask ci` runs it. Only `.summary` and `.headline` may use the arguments. Texts of the app's own controls live in the frontend; `locales/*/ui.ftl` holds the words of actions, tools and shared reports that Rust renders.
+
+### Where knowledge comes from
+
+Mod Mallet judges from these sources, in this order of trust (ADR 0008):
+
+1. **The mod's own content**: file paths, record types in its plugins, DLLs, the installer description. A mod that ships `textures/landscape/grass` changes grass, whatever its page says.
+2. **The mod manager's metadata**: which mod owns which file, version, category, source, the installer choices.
+3. **Community-maintained data**, first of all the LOOT masterlist.
+4. **Mod Mallet's own rules**, as code or data that can be reviewed.
+5. **Language models**: not used. The rule that their output could only ever be a *hint* and that no feature depends on them still stands.
+
+This makes a scan work offline and without an account, and makes it reproducible. Nothing is sent anywhere ([ADR 0014](../adr/0014-offline-and-private.md)).
+
+#### The mod manager as a source
+
+Analyses ask a `ModSource` (`crates/mallet-core/src/mods.rs`): `provider_of(path)` (which mod brought this file), `staged_files(mod)` (every file the manager keeps for a mod, deployed or not; default `None`) and `switched_off_with(path)` (the switched-off mods that bring a file at this path; default none). Vortex (`mallet-source-vortex`) and Mod Organizer 2 (`mallet-source-mo2`) implement all three; see [mod managers and actions](mod-managers-and-actions.md). The rest of this section describes Vortex.
+
+- **Deployment manifest.** Names the winner of every deployed file and the staging folder (`stagingPath`).
+- **Vortex's state.** Installed mods, their versions, installer choices and archives. Two files can hold it: Vortex's own backup, which Vortex writes about once an hour, and the Mod Mallet link's copy (`vortex-bridge\state\<game>.json`), which the extension rewrites within a second of a change, in the same shape (ADR 0021). A scan reads **the newer of the two by modification time** (`StateSources::newer_live`) and the report's places name the one it read (role `manager-state`). If the link's file cannot be parsed, the backup is read. A state file named explicitly (`--manager-state`) is read as it is and the link's file is not looked for. The scan never asks the link for anything.
+- **Staging folders** (ADR 0049). So that "mostly overridden" can see the common case of two mods bringing the same loose file, the engine lists every deployed mod's folder in the staging folder (`crates/mallet-engine/src/staging.rs`). Only folder listings are read, never a file. A listing is cached under the folder's modification time, which Vortex changes when it installs the mod again. A file changed by hand deep inside a mod's folder is seen only after the cache is cleared or the mod is reinstalled. The staging folder is a place of its own on the places page: found as "named in Vortex's list of deployed files" (`origin: manager`), shown without a path until the user has agreed, or named with `--staging-dir`.
+- **Switched-off mods** (ADR 0056). The folders of mods that are installed but not enabled in the profile are listed too, in the same way and cache, but kept apart (`with_switched_off_files`): their files do not reach the game, so the suggestions about whole mods do not count them. They are used for one thing: telling where a missing texture is.
+
+#### LOOT's masterlist, evaluated by libloot
+
+`mallet-knowledge` (`crates/mallet-knowledge/src/lib.rs`) reads the masterlist with `libloot` and evaluates every rule's condition (`active("x.esp")`, `file(…)`, `checksum(…)`, `version(…)`) against the game as it is, so that only rules that apply reach the analysis (`KnowledgeFacts`). It only reads: files are looked up, checksums computed.
+
+- **The list is not downloaded.** Mod Mallet reads the most recently modified of Vortex's copy (`%APPDATA%\Vortex\<game>\masterlist\masterlist.yaml`) and LOOT's (`%LOCALAPPDATA%\LOOT\games\<folder>\masterlist.yaml`, `standard_places`, `find_masterlist`). It is found automatically only if Vortex's state is found automatically too; whoever names the state wants exactly the files they named (`planned_masterlist`). No masterlist, no LOOT checks, and the scan says nothing about it except in its places.
+- **Games.** Every game Mod Mallet knows has a LOOT type; Enderal is read as Skyrim Special Edition from a folder of its own; Oblivion Remastered is handed the installation's top folder, from which libloot finds the old game's data itself (ADR 0065, 0092). The load-order list must be named `Plugins.txt` for the library; Mod Organizer's profiles say `plugins.txt`, so where that matters a renamed copy is read in a temporary folder (`ListCopy`) and removed again.
+- **What the analysis (`mallet-analysis::knowledge`) decides**, per active plugin:
+  - a required file that is missing, or a required plugin that is not active → `plugins.requirement-missing` (warning, likely);
+  - an incompatible file that is there, or an incompatible plugin that is active → `plugins.incompatible` (warning, likely), one finding per pair; both sides' mods are offered for switching off;
+  - a version known to delete references or navigation meshes → `plugins.needs-cleaning` (warning); one with nothing but unchanged copies of records → `plugins.identical-records` (note). Both name the cleaning utility from the list. The game's own plugins, the Creation Club content in `Skyrim.ccc` / `Fallout4.ccc`, and the files of `Game::official_plugins` are never reported for cleaning (updates replace them, and whether to clean them is disputed); their requirements are still checked;
+  - LOOT's own messages, quoted in English as plain text (emphasis dropped, a link becomes its text with the address in brackets): `plugins.loot-warning` (warning) for its errors and warnings, `plugins.loot-note` (note) for the rest, both *hints*, one finding per plugin and level (ADR 0035). The kind's own text says that what follows is LOOT's.
+  - General messages of the masterlist that name active plugins in their condition (`knowledge.general`) are not findings of their own; they appear as "LOOT says" lines (at most three) under the suggestion about a mod that collides widely. General messages about versions become `versions.loot-warning` (see the versions book).
+- **Not used:** tags, groups and load-after rules (sorting stays with the mod manager).
+- A rule that cannot be evaluated is left out and logged, not reported.
+
+#### Installers, through 7-Zip
+
+A mod's installer description (`fomod/ModuleConfig.xml`) lies inside the archive the mod was installed from. Mod Mallet reads it by running a 7-Zip that is already on the machine (`mallet-unpack`, ADR 0019). It never unpacks to disk: `7z l -slt` for the listing, then `7z e -so` to write one file to standard output; the archive's path comes after `--` so that a name cannot be taken for an option.
+
+- **Where 7-Zip is looked for**, in a fixed list (`Unpacker::locate`, nothing is searched on the disk): the 7-Zip Vortex ships (`…\Vortex\resources\app.asar.unpacked\node_modules\7z-bin\win32\7z.exe` under `ProgramFiles`, `ProgramW6432` and `%LOCALAPPDATA%\Programs`), `7-Zip\7z.exe` in the program folders, then `7z`, `7zz`, `7za` on `PATH`. The user can name another. The place used is listed in the report. Zip, 7z and rar are all covered this way, which is why no archive library (and no rar library with an unsuitable licence) is needed.
+- **Which mods.** Only mods that are enabled, went through an installer (have installer choices saved), are deployed, and have an archive name in the manager's state. The archive is looked for in the downloads folder (taken from the manager's state, or named by the user).
+- **How many at a time.** Up to six workers (`MAX_WORKERS`), fewer on a small machine; more only makes them compete for the disk. A worker that panics contributes nothing.
+- **Caching.** The text is kept under the archive's size and modification time, and an empty entry records "no installer". An archive is opened again only when it changed. A setup with about forty installers needs around fifteen seconds the first time and about one second later (ADR 0019, measured on the reference setup).
+- **Without a 7-Zip** the checks that need archives do not run and the places list says that no unpacker was found. Everything else works. Tests that need a real 7-Zip are skipped where there is none.
+
+### The checks, by kind
+
+The kinds below belong to this book. Severity and confidence are fixed per kind; "note" is severity `info`.
+
+| Kind | Sev. | Conf. | What it says | Based on |
+|---|---|---|---|---|
+| `setup.file-unreadable` | warning | certain | A file of the setup could not be read. Makes a scan never look more complete than it was. | the reader's error |
+| `setup.load-order-unknown` | warning | certain | The load order could not be read; the rest still runs. | load-order library error |
+| `extender.plugin-incompatible` | error | certain | The script extender switched a plugin off for this game version. | the extender's log |
+| `extender.plugin-not-loaded` | error | certain | A plugin was not loaded for another reason, quoted from the log. | the extender's log |
+| `extender.plugin-no-version-data` | note | certain | A DLL in the plugin folder is not a plugin. | the extender's log |
+| `plugins.master-missing` | error | certain | An active plugin builds on a plugin that is not installed; the game would close while starting. A master that is installed but switched off is left to the mod manager. | masters in plugin headers; the data folder |
+| `plugins.generated-outdated` | warning | likely | A plugin generated from the load order (DynDOLOD, `Occlusion.esp`, Synthesis, Mator Smash, Wrye Bash's `Bashed Patch, N.esp`) lists its masters in an order that no longer matches the load order: the tool must run again. Only these file names are looked at. | masters order |
+| `plugins.requirement-missing`, `plugins.incompatible`, `plugins.needs-cleaning`, `plugins.identical-records`, `plugins.loot-warning`, `plugins.loot-note` | see above | | LOOT's rules and messages | masterlist |
+| `installer.options-now-recommended` | warning | likely | A mod's installer would now tick options that were not installed. | installer description, choices, the current setup |
+| `npcs.face-mismatch` | warning | likely | The face mesh comes from one mod and the winning character record from another that describes other head parts: the "dark face" bug. Shown with the face textures. | facegen files, character records, who wins |
+| `meshes.made-for-other-game` | note | hint | Meshes of a mod were made for another game or edition; skinned ones crash the game when shown. | NIF headers |
+| `meshes.texture-missing` | warning | hint | A mod's meshes name textures the game does not have. | see below |
+| `meshes.retexture-bypassed` | warning | likely | A loose mesh replaces an archive's mesh and no longer uses a texture that a retexture mod provides. | textures both meshes name |
+| `assets.loose-over-archive`, `assets.archive-over-archive` | note | certain | Loose files, or one archive, cover files in another mod's archive; maybe intended. | the order the game loads in |
+| `plugins.switched-off-but-loaded`, `plugins.switched-off-left-behind` | warning / note | certain | A mod switched off in the manager is still in the game, and what a switched-off mod left behind in the data folder. | manager state against the data folder |
+| `plugins.game-rewrote-load-order` | warning | likely | The game switched plugins off at its last start. | see below |
+
+`extender.*` and `plugins.master-missing` have not changed since the first rounds. The extender's log describes the *last start* of the game, so a plugin it names that is no longer in the game is dropped (`without_removed_plugins`) and a plugin the version checks have read themselves is not repeated from the log.
+
+#### Installer options ticked now (`installer.options-now-recommended`)
+
+`mallet_analysis::installer` replays the installer's own rules against the current setup. An option is reported when all of this holds:
+
+1. it was not chosen;
+2. the first rule of the installer that applies marks it *recommended* or *required*, and that rule looks at an installed file (`Condition::File`); options recommended to everyone are left alone: not choosing those was the user's decision;
+3. its step is shown, given the flags set by the chosen options;
+4. its group allows adding it without replacing a choice: groups of the kinds *exactly one*, *at most one* and *all* are skipped.
+
+A file counts as installed if it is a loose file the game sees; a plugin is "active" if it is in the load order. An unknown condition counts as true. The finding names the first five options as `step › group › option`, with the page they are on, and offers one action, `ReinstallMod` with `tick`: step, group, option, position in the group, page and page count. The link adds these options to the choices Vortex saved with the mod (the `installerChoices` attribute), so that Vortex's own installer opens with them ticked; if the install is cancelled or fails, the previous choices are put back (ADR 0034, extension 0.6.0; the protocol stays at version 1 because the field is optional). Without saved FOMOD choices nothing is ticked in advance: a preset of a few options would replace the installer's defaults.
+
+#### Missing textures (`meshes.texture-missing`)
+
+For every mesh the game actually uses (a loose mesh, or one in an archive that no loose file or later archive covers), the texture paths it names are checked against everything the game provides: loose files and archives (`AssetIndex`). Findings are per mod, since the meshes of one mod usually miss the same thing for the same reason. A finding keeps up to 500 textures with the meshes that name them (`list`), counts the textures a switched-off mod brings (`offCount`), names those mods (`offMods`) and offers `EnableMod` for up to three of them, the one that brings the most first. The kind stays a *hint*; the window lists a finding that offers to switch a mod on with the one-click tasks and everything else under checks (`arrange.ts`). What the finding cannot tell: whether any plugin uses the meshes at all, and whether the textures are an installer option that was not ticked.
+
+#### When the game rewrites the load order (`plugins.game-rewrote-load-order`)
+
+When the game starts and finds a plugin it cannot load, it switches it off and writes `Plugins.txt` itself, with a header of its own; Vortex then warns that another program changed the load order, and people suspect Mod Mallet (ADR 0089). Mod Mallet answers why.
+
+- **Who wrote the list** is read from its header comment (`plugin_list::writer_of`): "generated by Vortex", the game's own ("this file is used by … to keep track of …"), or anything else, which is left alone. Only games whose list marks active plugins with `*` are read this way: Skyrim Special Edition, Skyrim VR, Enderal Special Edition, Fallout 4 and Fallout 4 VR (`uses_asterisks`).
+- **What the game switched off.** A plugin counts if the game wrote the list, it is listed unticked and not among the active ones, it is not one of the game's own, and either it stands in the block of unticked plugins at the top (where the game puts them) or the game could not load it anyway (missing file, not a plugin, missing master). If Vortex's `loadorder.txt` is there, only plugins it lists count, in its order; a plugin Vortex never had does not count.
+- **Why**, from the files, in this order: file not in the Data folder; file does not read as a plugin; masters not among the plugins the game loads (each with whether its file is there and the switched-off mod that has it); otherwise too many (more than 254 full or 4,096 light plugins are on); else unknown.
+- **The finding** is one for the whole setup: game, plugins, the shared cause (or "mixed"), the missing masters, the mods that have them. With Vortex it offers `EnableMod` for each switched-off mod that has a missing master and `DisablePlugins` for the plugins, so that Vortex's list agrees with the game's; both on the user's click only. Without Vortex there is no action and the text says what to do by hand.
+- **Only reads.** `Plugins.txt` and `loadorder.txt` are never written; the mod manager settles the list. The text is read as UTF-8, else Windows-1252.
+
+#### Textures shown as pictures
+
+A finding can name files worth looking at (`Finding::previews`): face textures of a few of the characters, a few textures a mod replaces, the textures of a replaced mesh and of the replacing one. The window shows every version of such a file that the setup has, side by side, from the archives in the order the game loads them and the loose file, with the mod each comes from, and marks the one the game uses (`file_preview`, `Preview.tsx`). Nothing is rendered, lit or put on a mesh; the picture is the largest mipmap level that fits 256 pixels. The decoder reads BC1, BC2, BC3 and BC7; any other format shows "no picture". Files are read from the user's installation only when a finding is opened and are never stored or sent anywhere. Face textures show colour and markings, not the shape of a face.
+
 ## What the user sees
+
+- **The places page** (first start, and in the settings). Before anything is read, Mod Mallet shows every place a scan reads and how each was found (`planned_locations`): the game folder, the plugin list, the script extender's log, the mod manager's files (deployment manifest, staging folder, saved state, downloads), the masterlist and the unpacker, each with "given", "registry", "standard", "Steam", "GOG", "named by the manager" or "named in the manager's settings". The user agrees, types or pastes another path, or picks one; a field left as suggested stays "found by its rule" and only changes are remembered. Nothing is read before the user has agreed (ADR 0018). The manager picker on this page is described in the mod-manager book.
+- **While scanning**: the step, a bar by the step's own counts, and "Step n of 8". The first scan of a game shows this on the loading screen.
+- **When it is done**: the findings, in the app's own order of work: [overview and tasks](overview-and-tasks.md). Each finding has a headline for lists, a summary (what exactly is wrong in this setup), an explanation (what the problem is and why it matters), a remedy, and its severity and confidence in words (`RenderedFinding`). Findings the user set aside stay in the report and are shown apart.
+- **Live rescans.** While the app is open it looks every 5 seconds at a fingerprint of the files a scan starts from (`setup_fingerprint`: the plugin list, the manager's records, the extender's log, the data folder) and scans again by itself when it changes, for example after Vortex deployed.
+- **On the command line**: `mallet scan`, `mallet report`, `mallet explain <kind>`, `mallet kinds`, with `--game`, the places as options (`--game-dir`, `--staging-dir`, `--unpacker`, `--masterlist`, `--manager-state`, `--no-cache`), `--lang`, `--verbose` (events on standard error) and `--share`. See [the command line](../reference/cli.md).
+- **Logs.** The desktop app writes the engine's events to `%LOCALAPPDATA%\mod-mallet\logs\mod-mallet.log`; see [logs](../reference/logs.md).
 
 ## Rules and limits
 
+- **A scan only reads** (ADR 0005). It changes nothing in the game directory, in a mod, or in the mod manager's data; `scanning_changes_nothing_in_the_game_directory` (`crates/mallet-engine/tests/scan.rs`) compares the game directory before and after. Original mod files are never modified by any feature. Changes go through the tool that owns the thing changed, as an action the user starts. The only things written are Mod Mallet's own: the cache, the settings, logs, its patch plugins, and, on request, its Vortex extension in its own folder.
+- **Mod files are untrusted input** (ADR 0013). Code that reads external data never panics: `unwrap`, `expect`, `panic!`, indexing, `todo!`, `unimplemented!` and `dbg!` are denied for the whole workspace (`Cargo.toml`, `[workspace.lints.clippy]`), `unsafe` is denied (`deny`, not `forbid`, so one reviewed exception stays possible; none exists). Every parser has a property test (`proptest`) that feeds it arbitrary bytes. Sizes and counts read from a file are checked before memory is allocated for them (for example crash reports of at most 16 MB, programs of at most 512 MB).
+- **Run only what is listed.** The only program Mod Mallet starts for reading is a 7-Zip at one of the listed places or one the user named. It also uses `tasklist` and `taskkill` for Vortex (toolbox book).
+- **Findings carry no prose.** One-off wording is impossible by design; free-form detail has to be an argument. LOOT's messages are the one place where English prose from outside is quoted.
+- **Identities must not depend on the load order.** No FormID in a subject.
+- **Confidence belongs to the kind.** `meshes.texture-missing` stays a hint even when a switched-off mod brings the textures; the difference shows in the window's order of tasks, not in the kind (ADR 0056).
+- **Test data is synthetic** (ADR 0017): no game or mod file in the repository.
+- **What is deliberately not done:** no language model; no download of the masterlist; no use of LOOT's tags, groups or load-after rules; no listing of dirty game plugins; no writing of `Plugins.txt`.
+
 ## Not tried yet, and open
 
+- **Pre-ticked installer options (ADR 0034) have never run in a real Vortex.** The extension's side is tested. How Vortex's FOMOD engine matches a preset (by title or by position) is not documented; both are sent. If a mod's installer orders its options differently from the way Mod Mallet reads them, a wrong option could be ticked; the user still sees every page before anything is installed.
+- **Mod Organizer 2 has never run on a real instance.** Both the scan and the staging question are tested against made-up instances.
+- **LOOT's masterlist licence** has not been checked, and the LOOT team has not been contacted before a release. The masterlist itself is never fetched by Mod Mallet; with neither Vortex nor LOOT on the machine the rules are skipped, and updating it from Mod Mallet would have to be an explicit, visible action ([ADR 0014](../adr/0014-offline-and-private.md)).
+- **Oblivion Remastered's LOOT check** ran against a masterlist written for the check; no real one is on the reference machine.
+- **`meshes.texture-missing` cannot tell** whether a plugin uses the meshes at all, or whether the textures are an installer option that was not ticked.
+- **A mod's folder changed deep inside** without the folder itself changing is seen by the staging listing only after the cache is cleared.
+- **Previews read the Vortex manifest only** (`preview::deployment`), so with Mod Organizer a version of a texture is shown without the mod it came from.
+- **The Linux job in CI** was green for the first time on 2026-11-28; case-sensitive paths (`locate::on_disk`, `ListCopy`) are covered by it, not by a Linux user.
+- **The label of step 7** says "Checking collisions" (and "Prüfe Kollisionen"), though the step runs every analysis: a small wording gap.
+
 ## How it came to be
+
+- **2026-11-15** — A scan is a pipeline with I/O at the edges ([0004](../adr/0004-pipeline.md)); it only reads and every change is a reversible action ([0005](../adr/0005-read-only-and-reversible.md)); the store is a cache that is emptied, not migrated ([0006](../adr/0006-store-is-a-cache.md)); findings have kinds, a fixed confidence and a load-order-free identity ([0007](../adr/0007-findings.md)); knowledge comes from the setup first, a model never ([0008](../adr/0008-knowledge-sources.md)); mod files are untrusted ([0013](../adr/0013-untrusted-input.md)); archives are read with the 7-Zip Vortex ships, because rar could not be read by a licence-compatible library ([0019](../adr/0019-archives-through-7zip.md)).
+- **2026-11-15** — The Vortex backup is an hour old, so a user who ticked the missing patches was told they were still missing: the link now writes the state itself and a scan reads the newer file ([0021](../adr/0021-state-from-the-link.md)). Verified on a real Vortex that evening.
+- **2026-11-16** — Textures are shown as flat pictures ([0028](../adr/0028-pictures-of-textures.md)). LOOT's masterlist is read with libloot, not with a reader of our own ([0030](../adr/0030-rules-from-the-loot-masterlist.md)); its messages were first left out, then quoted ([0035](../adr/0035-loots-messages-are-quoted.md)). Missing installer options are ticked in advance, after the first real reinstall left a hidden option unticked twice ([0034](../adr/0034-installer-options-ticked-in-advance.md)).
+- **2026-11-18** — Staging folders give the files every mod brings, deployed or not ([0049](../adr/0049-the-files-every-mod-brings.md)).
+- **2026-11-19** — The folders of switched-off mods are listed too, so that a missing texture can name the mod that has it and offer to switch it on ([0056](../adr/0056-missing-textures-found-in-switched-off-mods.md)).
+- **2026-11-25** — The game's rewrite of `Plugins.txt` is explained, after Vortex blamed another program for the game's own change ([0089](../adr/0089-when-the-game-rewrites-the-load-order.md)).
+
+### Where the decision records no longer hold
+
+- ADR 0006 says decisions go into "a separate, human-readable, versioned file that is migrated with care". The file is `settings.json`, readable, with one section per game ([0036](../adr/0036-one-adapter-for-the-bethesda-family.md)); it has **no version number** and relies on serde defaults, and the one migration (a file from before the per-game layout is read as Skyrim Special Edition's) is decided by the shape of the file.
+- ADR 0004 says facts will move into the store when ingest becomes expensive. They have not: the store caches per-file texts (see above) and the last report, not facts.
+- ADR 0013 asks for fuzzing targets for binary parsers, run on Linux in CI. There are property tests everywhere, but **no fuzzing target exists in the repository**.
+- ADR 0007's table does not mention severity. Severity (`error`, `warning`, `info`/note) is the second fixed property of a kind; the catalogue shows both.
+- ADR 0030 says LOOT-based findings are *likely*. `plugins.requirement-missing` and `plugins.incompatible` are; `plugins.needs-cleaning` and `plugins.identical-records` are *certain* (the checksum matches a known dirty version); the two quoted-message kinds are hints.
+- ADR 0049 describes the staging question for Vortex only. Mod Organizer 2 answers `staged_files` and `switched_off_with` as well.
+- ADR 0028 names BC1, BC3 and BC7; the decoder reads BC2 as well. Its "3D stays a decision of its own" was overtaken by the 3D views ([0029](../adr/0029-duels-and-a-3d-view-of-single-things.md) and later).
+- ADR 0026 and the `extender` findings: see the versions book.
