@@ -253,13 +253,10 @@ impl ObjectShape {
     /// The shape of what `object` places, as the setup `reader` reads knows
     /// it.
     pub(crate) fn of(reader: &mut AreaReader, object: &AreaObject) -> Self {
-        reader
-            .base(&object.base)
-            .map(|base| Self {
-                model: (!base.model.is_empty()).then(|| base.model.clone()),
-                bounds: base.bounds,
-            })
-            .unwrap_or_default()
+        reader.base(&object.base).map_or_default(|base| Self {
+            model: (!base.model.is_empty()).then(|| base.model.clone()),
+            bounds: base.bounds,
+        })
     }
 
     /// `object` with this shape, its model taken from `meshes` where it was
