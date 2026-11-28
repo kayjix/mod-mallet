@@ -1,0 +1,378 @@
+//! Whether characters lose anything where a later plugin's navigation mesh
+//! replaces an earlier mod's (ADR 0097).
+//!
+//! Most of the meshes that mods replace for each other still work: the
+//! later version was made from the game's paths, the earlier mod changed a
+//! few triangles beside a fence, and characters still get everywhere. Only
+//! where something demonstrably breaks does a mesh need attention. So each
+//! mesh is looked at twice with the paths around it: with the loser's
+//! version, as its author made it, and with the version the game uses.
+//! What characters reach in the first and not in the second is lost (ADR
+//! 0059): a door no path leads through any more, a bed or work place whose
+//! ground is gone, a place no way leads to.
+
+use std::collections::{BTreeMap, HashMap};
+
+use mallet_core::ObjectRef;
+use mallet_core::facts::RecordId;
+use mallet_core::facts::navmeshes::{BetweenMods, NavmeshShape, PlacedDestination};
+use mallet_core::facts::objects::Place;
+use mallet_core::paths_between::{LostHow, LostPlace, PathLocation, PathState};
+use mallet_core::reach::Destination;
+
+use crate::paths_between::{Fix, Plugins, plan};
+use crate::reachability::{Outcome, SpotState, door_check, reach_spots, reachability};
+
+/// Game units per cell side.
+const CELL: i32 = 4096;
+
+/// What one mesh between mods does to the game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnosis {
+    /// Broken, or still working; never [`PathState::Repaired`], which only
+    /// the versions tell.
+    pub state: PathState,
+    /// How many places each loser's version leads to that the game's does
+    /// not, by the loser.
+    pub lost_by: BTreeMap<String, usize>,
+    /// Whether the check of ADR 0093 offers a repair.
+    pub repairable: bool,
+}
+
+impl Diagnosis {
+    fn unchecked() -> Self {
+        Self {
+            state: PathState::Unchecked,
+            lost_by: BTreeMap::new(),
+            repairable: false,
+        }
+    }
+}
+
+/// The paths around the meshes between mods, sorted by cell, to look at
+/// one mesh after the other.
+pub struct Around<'a> {
+    between: &'a BetweenMods,
+    /// The versions in each outside cell, by worldspace (lower case) and
+    /// cell, as places in [`BetweenMods::near`], in load order.
+    outside: HashMap<(String, i32, i32), Vec<usize>>,
+    /// The versions in each inside cell, by its internal name in lower
+    /// case.
+    inside: HashMap<String, Vec<usize>>,
+    /// The destinations by the place they lie in and, outside, their cell.
+    destinations: HashMap<(&'a Place, i32, i32), Vec<usize>>,
+}
+
+impl<'a> Around<'a> {
+    /// Sorts what was read by cell.
+    pub fn new(between: &'a BetweenMods) -> Self {
+        let mut outside: HashMap<(String, i32, i32), Vec<usize>> = HashMap::new();
+        let mut inside: HashMap<String, Vec<usize>> = HashMap::new();
+        for (index, shape) in between.near.navmeshes.iter().enumerate() {
+            match shape.place_name.as_deref().and_then(PathLocation::parse) {
+                Some(PathLocation::Exterior { world, x, y }) => outside
+                    .entry((world.to_lowercase(), x, y))
+                    .or_default()
+                    .push(index),
+                Some(PathLocation::Interior { cell }) => {
+                    inside.entry(cell.to_lowercase()).or_default().push(index);
+                }
+                None => {}
+            }
+        }
+        let mut destinations: HashMap<(&Place, i32, i32), Vec<usize>> = HashMap::new();
+        for (index, destination) in between.destinations.iter().enumerate() {
+            let cell = match destination.place {
+                Place::Interior { .. } => (0, 0),
+                Place::Exterior { .. } => (
+                    cell_of(destination.position[0]),
+                    cell_of(destination.position[1]),
+                ),
+            };
+            destinations
+                .entry((&destination.place, cell.0, cell.1))
+                .or_default()
+                .push(index);
+        }
+        Self {
+            between,
+            outside,
+            inside,
+            destinations,
+        }
+    }
+
+    /// What the mesh `navmesh` at `location` does to the game: whether
+    /// characters lose places with the version the game uses that a
+    /// loser's version leads them to. `builds_on` tells whether the first
+    /// plugin has the second among its masters, directly or not.
+    pub fn diagnose(
+        &self,
+        navmesh: &RecordId,
+        location: &PathLocation,
+        builds_on: &dyn Fn(&str, &str) -> bool,
+    ) -> Diagnosis {
+        let near = self.near(location);
+        let shapes = &self.between.near.navmeshes;
+        let versions: Vec<&NavmeshShape> = near
+            .iter()
+            .filter_map(|index| shapes.get(*index))
+            .filter(|shape| shape.id == *navmesh)
+            .collect();
+        let Some(winner) = versions.last().copied() else {
+            return Diagnosis::unchecked();
+        };
+        let neighbours: Vec<&NavmeshShape> = near
+            .iter()
+            .filter_map(|index| shapes.get(*index))
+            .filter(|shape| shape.used && shape.id != *navmesh)
+            .collect();
+        let official = |plugin: &str| {
+            self.between
+                .official
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(plugin))
+        };
+        let connected = |door: &RecordId| {
+            neighbours
+                .iter()
+                .any(|shape| shape.doors.iter().any(|(_, known)| known == door))
+        };
+        let checked = plan(
+            &versions,
+            &neighbours,
+            &connected,
+            &Plugins {
+                builds_on,
+                official: &official,
+            },
+        );
+        let repairable = !matches!(checked.fix, Fix::Refused(_));
+
+        let mut game: Vec<NavmeshShape> = neighbours.iter().map(|shape| (*shape).clone()).collect();
+        let mut used = winner.clone();
+        used.used = true;
+        game.push(used);
+        let destinations = self.destinations_near(winner, location);
+        let destination_list: Vec<PlacedDestination> = destinations
+            .iter()
+            .filter_map(|index| self.between.destinations.get(*index).cloned())
+            .collect();
+
+        let losers = versions
+            .iter()
+            .take(versions.len().saturating_sub(1))
+            .filter(|version| {
+                !official(&version.plugin)
+                    && !builds_on(&winner.plugin, &version.plugin)
+                    && !version.plugin.eq_ignore_ascii_case(&winner.plugin)
+            });
+        let mut lost: Vec<LostPlace> = Vec::new();
+        let mut lost_by: BTreeMap<String, usize> = BTreeMap::new();
+        for loser in losers {
+            let found = lost_with(
+                loser,
+                &neighbours,
+                &game,
+                &destination_list,
+                &checked.lost_doors,
+                location,
+            );
+            let mut count = 0;
+            let mut counted: Vec<ObjectRef> = Vec::new();
+            for place in found {
+                if counted.contains(&place.destination.object) {
+                    continue;
+                }
+                counted.push(place.destination.object.clone());
+                count += 1;
+                let known = lost
+                    .iter()
+                    .any(|other| other.destination.object == place.destination.object);
+                if !known {
+                    lost.push(place);
+                }
+            }
+            if count > 0 {
+                lost_by.insert(loser.plugin.clone(), count);
+            }
+        }
+        let state = state_of(lost, &lost_by);
+        Diagnosis {
+            state,
+            lost_by,
+            repairable,
+        }
+    }
+
+    /// The versions in the cell of `location` and, outside, the cells
+    /// around it, in load order.
+    fn near(&self, location: &PathLocation) -> Vec<usize> {
+        let mut near: Vec<usize> = match location {
+            PathLocation::Exterior { world, x, y } => {
+                let world = world.to_lowercase();
+                (-1..=1)
+                    .flat_map(|dx| (-1..=1).map(move |dy| (dx, dy)))
+                    .filter_map(|(dx, dy)| {
+                        self.outside.get(&(
+                            world.clone(),
+                            x.saturating_add(dx),
+                            y.saturating_add(dy),
+                        ))
+                    })
+                    .flatten()
+                    .copied()
+                    .collect()
+            }
+            PathLocation::Interior { cell } => self
+                .inside
+                .get(&cell.to_lowercase())
+                .cloned()
+                .unwrap_or_default(),
+        };
+        near.sort_unstable();
+        near.dedup();
+        near
+    }
+
+    /// The destinations where `winner` lies: its cell inside, the cells
+    /// around outside.
+    fn destinations_near(&self, winner: &NavmeshShape, location: &PathLocation) -> Vec<usize> {
+        let mut near: Vec<usize> = match location {
+            PathLocation::Exterior { x, y, .. } => (-1..=1)
+                .flat_map(|dx| (-1..=1).map(move |dy| (dx, dy)))
+                .filter_map(|(dx, dy)| {
+                    self.destinations.get(&(
+                        &winner.place,
+                        x.saturating_add(dx),
+                        y.saturating_add(dy),
+                    ))
+                })
+                .flatten()
+                .copied()
+                .collect(),
+            PathLocation::Interior { .. } => self
+                .destinations
+                .get(&(&winner.place, 0, 0))
+                .cloned()
+                .unwrap_or_default(),
+        };
+        near.sort_unstable();
+        near
+    }
+}
+
+/// The places characters reach with `loser`'s version among
+/// `neighbours` and not with the paths the `game` uses: the `lost_doors`
+/// it leads through, and the destinations no way reaches any more.
+fn lost_with(
+    loser: &NavmeshShape,
+    neighbours: &[&NavmeshShape],
+    game: &[NavmeshShape],
+    destinations: &[PlacedDestination],
+    lost_doors: &[RecordId],
+    location: &PathLocation,
+) -> Vec<LostPlace> {
+    let mut as_loser: Vec<NavmeshShape> = neighbours.iter().map(|shape| (*shape).clone()).collect();
+    let mut theirs = loser.clone();
+    theirs.used = true;
+    as_loser.push(theirs);
+    let mut found = Vec::new();
+    // Doors only the loser's version led through.
+    for door in lost_doors {
+        if !loser.doors.iter().any(|(_, known)| known == door) {
+            continue;
+        }
+        let before = door_check(&as_loser, destinations, door);
+        let after = door_check(game, destinations, door);
+        if before.reached
+            && !(after.reached && after.through)
+            && let Some(place) = destinations
+                .iter()
+                .find(|destination| destination.id == *door)
+        {
+            found.push(lost_place(LostHow::DoorUnused, place, location));
+        }
+    }
+    let reached = reachability(&as_loser, game, destinations);
+    let changed: Vec<(LostHow, &PlacedDestination)> = reached
+        .reaches
+        .iter()
+        .filter_map(|reach| {
+            let how = match reach.outcome {
+                Outcome::Gone => LostHow::Gone,
+                Outcome::CutOff => LostHow::CutOff,
+                Outcome::Longer { .. } => return None,
+            };
+            Some((how, destinations.get(reach.destination)?))
+        })
+        .collect();
+    // Only what characters do not reach at all with the game's paths is
+    // lost: a bed whose nearest path is now a step farther away is still
+    // used.
+    let spots: Vec<[f64; 3]> = changed
+        .iter()
+        .map(|(_, place)| place.position.map(f64::from))
+        .collect();
+    let now = reach_spots(game, destinations, &spots);
+    for ((how, place), now) in changed.iter().zip(&now) {
+        if now.state != SpotState::Reached {
+            found.push(lost_place(*how, place, location));
+        }
+    }
+    found
+}
+
+/// Broken with `lost`, the doors first, and the loser that loses most;
+/// working where nothing is lost.
+fn state_of(mut lost: Vec<LostPlace>, lost_by: &BTreeMap<String, usize>) -> PathState {
+    lost.sort_by_key(|place| match place.how {
+        LostHow::DoorUnused => 0,
+        LostHow::CutOff => 1,
+        LostHow::Gone => 2,
+    });
+    match lost_by
+        .iter()
+        .max_by_key(|(name, count)| (**count, std::cmp::Reverse((*name).clone())))
+    {
+        Some((loser, _)) => PathState::Broken {
+            loser: loser.clone(),
+            lost,
+        },
+        None => PathState::Works,
+    }
+}
+
+/// The cell a coordinate lies in.
+fn cell_of(unit: i32) -> i32 {
+    unit.div_euclid(CELL)
+}
+
+/// A lost place as the report names it.
+fn lost_place(how: LostHow, place: &PlacedDestination, location: &PathLocation) -> LostPlace {
+    let cell = match location {
+        PathLocation::Interior { cell } => cell.clone(),
+        PathLocation::Exterior { world, .. } => format!(
+            "{world} {},{}",
+            cell_of(place.position[0]),
+            cell_of(place.position[1])
+        ),
+    };
+    LostPlace {
+        how,
+        destination: Destination {
+            object: ObjectRef {
+                plugin: place.id.plugin.clone(),
+                local_id: place.id.local_id,
+            },
+            kind: place.kind,
+            name: place.name.clone(),
+            used_by: None,
+            position: place.position,
+            cell: Some(cell),
+        },
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

@@ -87,18 +87,19 @@ const MARK_OF_KIND: Record<ActionPlace["kind"], MarkName> = {
 /** The farthest around the point that is read, in game units, as the engine reads it. */
 const MAX_RADIUS = 2.5 * CELL;
 
-/** Reads a remembered switch; only a convenience. */
-function rememberedSwitch(name: string): boolean {
+/** Reads a remembered switch, `fallback` where none is remembered; only a convenience. */
+function rememberedSwitch(name: string, fallback = false): boolean {
   try {
-    return localStorage.getItem(name) === "on";
+    const kept = localStorage.getItem(name);
+    return kept === null ? fallback : kept === "on";
   } catch {
-    return false;
+    return fallback;
   }
 }
 
 /** A switch remembered in this browser; only a convenience. */
-function useSwitch(name: string): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => rememberedSwitch(name));
+function useSwitch(name: string, fallback = false): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => rememberedSwitch(name, fallback));
   return [
     on,
     (next) => {
@@ -473,11 +474,19 @@ export function usePathsMode(input: {
   hidden: ObjectRef[];
   spots: MapSpot[];
   onOpen?: (spot: MapSpot) => void;
+  /**
+   * Where this view remembers whether the mode is on, and whether it
+   * starts on; one switch for every view where left out.
+   */
+  remember?: { name: string; on: boolean };
 }): PathsMode {
   const { lang, patchChoices } = useSession();
   const p = pathsModeTexts[lang];
   const notRead = useGameLack("walkways");
-  const [on, setOn] = useSwitch("mod-mallet.paths-mode");
+  const [on, setOn] = useSwitch(
+    input.remember?.name ?? "mod-mallet.paths-mode",
+    input.remember?.on ?? false,
+  );
   const [actions, setActions] = useSwitch("mod-mallet.paths-mode.actions");
   const [pointed, setPointed] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);

@@ -93,10 +93,15 @@ export function weightOf(rendered: RenderedFinding): Weight {
   switch (kind) {
     case "plugins.master-missing":
       return { impact: "crash", points: 30, severe: true };
+    // Paths between mods (ADR 0097): only where characters demonstrably
+    // lose a door, a bed or a place does it count; it breaks quests and
+    // routines, it does not crash the game. Changed paths that still work
+    // are a note.
+    case "navmeshes.paths-broken":
     case "navmeshes.door-cut-off":
-      return { impact: "crash", points: 8, severe: true };
+      return { impact: "broken", points: 6 };
     case "navmeshes.changes-undone":
-      return { impact: "crash", points: 1.5 };
+      return { impact: "note", points: 0 };
     case "plugins.needs-cleaning":
       // Deleted navigation meshes are a well-known cause of crashes.
       return numberArg(rendered, "navmeshes") > 0

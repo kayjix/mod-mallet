@@ -138,5 +138,6 @@ used; no record with these numbers was ever committed.
 | [0094](0094-picking-several-objects-and-moving-them-together.md) | Picking several objects in 3D and moving them together | accepted |
 | [0095](0095-signs-keys-a-ring-of-tools-and-edit-targets-in-3d.md) | Signs, keys, a ring of tools and edit targets in 3D | accepted |
 | [0095](0095-what-a-place-up-close-leaves-out.md) | What a place up close leaves out | accepted |
+| [0097](0097-paths-between-mods-diagnosed-by-what-is-lost.md) | Paths between mods are diagnosed by what characters lose | accepted |
 | [0099](0099-what-a-place-up-close-leaves-out.md) | What a place up close leaves out | accepted |
 | [0101](0101-no-level-of-detail-where-a-place-is-drawn-whole.md) | No level of detail where a place is drawn whole | accepted |

@@ -42,6 +42,7 @@ pub mod navmeshes;
 pub mod objects;
 pub mod path_repair;
 pub mod paths_between;
+pub mod paths_lost;
 pub mod paths_origin;
 mod places;
 pub mod reachability;
@@ -70,6 +71,9 @@ pub struct Context<'a> {
     collisions: OnceCell<objects::Collisions>,
     /// The comparison of doors, made when first asked for.
     doors: OnceCell<doors::DoorGroups>,
+    /// The meshes between mods and what they do, made when first asked
+    /// for.
+    between: OnceCell<navmeshes::Between>,
 }
 
 impl<'a> Context<'a> {
@@ -81,7 +85,15 @@ impl<'a> Context<'a> {
             assets: AssetIndex::new(facts),
             collisions: OnceCell::new(),
             doors: OnceCell::new(),
+            between: OnceCell::new(),
         }
+    }
+
+    /// The meshes that mods replace for each other and what each does to
+    /// the game (ADR 0097), shared by the analysis that reports them and
+    /// the page of paths: looking at them takes a moment.
+    pub fn paths_between(&self) -> &navmeshes::Between {
+        self.between.get_or_init(|| navmeshes::compute(self))
     }
 
     /// Where objects of different mods collide. The comparison takes a

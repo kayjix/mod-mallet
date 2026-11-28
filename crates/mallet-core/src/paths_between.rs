@@ -44,9 +44,67 @@ pub struct PathConflict {
     /// How many doors that mods add a loser's version connects and no
     /// mesh the game uses does.
     pub doors_cut_off: u32,
-    /// The finding about the winner and the loser it belongs to, for the
-    /// first loser.
+    /// The finding about the winner and the loser it belongs to: the loser
+    /// whose places are lost, else the first.
     pub finding: String,
+    /// What it does to the game (ADR 0097).
+    #[serde(default)]
+    pub state: PathState,
+    /// Whether the check of ADR 0093 offers a repair, before the window
+    /// asks whether its record can be written.
+    #[serde(default)]
+    pub repairable: bool,
+}
+
+/// What a mesh between mods does to the game (ADR 0097): most of them
+/// still work, only where characters demonstrably lose something does it
+/// need attention.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum PathState {
+    /// Characters no longer reach or use places they did with a loser's
+    /// version.
+    Broken {
+        /// The loser whose places are lost.
+        loser: String,
+        /// What is lost, the doors first.
+        lost: Vec<LostPlace>,
+    },
+    /// The paths differ, but characters reach everything they reached with
+    /// the losers' versions.
+    Works,
+    /// The version the game uses is Mod Mallet's plugin of paths, made with
+    /// the losers' versions: a repair in the game.
+    Repaired {
+        /// The plugin of paths.
+        plugin: String,
+    },
+    /// The paths around were not read, so nothing is known.
+    #[default]
+    Unchecked,
+}
+
+/// A place characters walk to that a loser's version leads to and the
+/// version the game uses does not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LostPlace {
+    /// How it is lost.
+    pub how: LostHow,
+    /// The place.
+    pub destination: crate::reach::Destination,
+}
+
+/// How a place is lost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum LostHow {
+    /// A door no path leads through any more: characters do not use it.
+    DoorUnused,
+    /// No way leads there any more.
+    CutOff,
+    /// What characters stood on to use it is gone.
+    Gone,
 }
 
 /// Where a mesh lies.

@@ -1,7 +1,8 @@
-// Texts of the page of paths between mods (ADR 0093): kept apart from
-// `i18n.ts`, as every page of that plan does.
+// Texts of the page of paths between mods (ADR 0093, 0097): kept apart
+// from `i18n.ts`, as every page of that plan does.
 
 import type { Lang } from "./i18n";
+import type { LostCounts } from "./paths-between";
 
 /** Why a mesh is not repaired, by the reason's type (`PathFixRefusal`). */
 type Reasons = Record<
@@ -17,27 +18,55 @@ type Reasons = Record<
   string
 >;
 
+/** A lost place's sort, for words: a door, a seat or bed or work place, a spot. */
+export type LostSort = "door" | "furniture" | "spot";
+
 export interface PathsBetweenTexts {
   /** The page in the sidebar. */
   nav: string;
-  /** How many places are listed, and how many wait for a decision. */
-  status: (count: number, open: number) => string;
+  /** What the page found: broken, still working, repaired. */
+  status: (broken: number, works: number, repaired: number) => string;
   /** Nothing to show. */
   empty: string;
-  /** The list, for a screen reader. */
+  /** Nothing broken, but changed paths. */
+  noneBroken: string;
+  /** The lists, for a screen reader, and their headings. */
   listLabel: string;
-  /** Who wins over whom, in a row of the list. */
-  wins: (winner: string, losers: string[]) => string;
-  /** Doors cut off, as a chip. */
-  doorsCut: (count: number) => string;
-  /** The decision, as a chip. */
+  brokenHeading: (count: number) => string;
+  worksHeading: (count: number) => string;
+  worksHint: string;
+  repairedHeading: (count: number) => string;
+  uncheckedHeading: (count: number) => string;
+  /** Near a named place of the map. */
+  near: (name: string) => string;
+  /** What is lost, in one line. */
+  lostLine: (counts: LostCounts, doorsCutOff: number) => string;
+  /** Who breaks whose paths, in a row of the list. */
+  over: (winner: string, loser: string) => string;
+  /** The state, as a chip. */
+  chipRepairable: string;
   chosenRepair: string;
   chosenLeave: string;
-  open: string;
+  chipPatch: string;
+  /** The panel's sections. */
+  lostHeading: string;
+  causeHeading: string;
+  doHeading: string;
   /** What the game does now. */
-  now: (winner: string, losers: string[]) => string;
-  /** The doors cut off now. */
+  cause: (winner: string, loser: string) => string;
+  /** One lost place: how, and what. */
+  lostItem: (how: "door-unused" | "cut-off" | "gone", what: string, count: number) => string;
+  /** A place without a name a player reads, by its sort. */
+  someThing: Record<LostSort, string>;
+  /** A name in quotation marks. */
+  quoted: (name: string) => string;
+  /** Doors cut off where the paths around were not read. */
   nowDoors: (count: number, loser: string) => string;
+  /** The panel of a mesh that still works, that is repaired, that was not checked. */
+  worksPanel: (winner: string, loser: string) => string;
+  repairedPanel: (plugin: string, loser: string) => string;
+  uncheckedPanel: string;
+  nothingToDo: string;
   /** While the engine checks. */
   checking: string;
   failed: string;
@@ -51,22 +80,22 @@ export interface PathsBetweenTexts {
   legendRemoved: (winner: string) => string;
   legendAdded: (loser: string) => string;
   legendDoors: string;
+  legendLost: string;
   /** What happens to the doors with the repair. */
   doorThrough: (name: string) => string;
   doorStill: (name: string) => string;
   /** A door without a name. */
   aDoor: string;
-  /** A name in quotation marks. */
-  quoted: (name: string) => string;
   /** A place characters walked to that the loser's paths no longer reach. */
   gone: (what: string, loser: string) => string;
   /** Nothing else changes for the places around. */
   nothingElse: string;
-  /** Why not. */
-  refused: string;
+  /** Why Mod Mallet does not repair it here. */
+  notRepaired: string;
   reasons: Reasons;
   /** What to do instead, where Mod Mallet does not repair it. */
-  byHand: string;
+  nextPatch: (winner: string, loser: string) => string;
+  nextLater: string;
   /** Several mods changed it independently. */
   independent: (losers: string[]) => string;
   /** Links that would break. */
@@ -78,6 +107,9 @@ export interface PathsBetweenTexts {
   /** Said once decided. */
   decidedRepair: string;
   decidedLeave: string;
+  /** The switch for the names of objects in the view. */
+  names: string;
+  namesHint: string;
   /** Where in the game. */
   inGame: string;
   /** A finding's way to this page. */
@@ -86,24 +118,84 @@ export interface PathsBetweenTexts {
 
 const en: PathsBetweenTexts = {
   nav: "Paths",
-  status: (count, open) =>
-    `${count === 1 ? "1 place" : `${count} places`} · ${open === 0 ? "all decided" : `${open} to decide`}`,
+  status: (broken, works, repaired) =>
+    [
+      broken === 1 ? "1 place broken" : `${broken} places broken`,
+      `${works} changed, still working`,
+      ...(repaired > 0 ? [`${repaired} repaired`] : []),
+    ].join(" · "),
   empty: "No mod undoes the paths of another here. Characters walk where the mods meant them to.",
-  listLabel: "Places where one mod undoes the paths of another",
-  wins: (winner, losers) => `${winner} undoes ${list(losers)}`,
-  doorsCut: (count) => (count === 1 ? "1 door cut off" : `${count} doors cut off`),
+  noneBroken:
+    "Nothing is broken: wherever one mod’s paths replace another’s, characters still reach every door, bed and place.",
+  listLabel: "Places where one mod replaces the paths of another",
+  brokenHeading: (count) => `Broken (${count})`,
+  worksHeading: (count) => `Changed, still works (${count})`,
+  worksHint:
+    "Another mod’s paths are used in these places, but characters still reach every door, bed and place. Nothing to do.",
+  repairedHeading: (count) => `Repaired by Mod Mallet (${count})`,
+  uncheckedHeading: (count) => `Not checked (${count})`,
+  near: (name) => `near ${name}`,
+  lostLine: (counts, doorsCutOff) => {
+    const parts: string[] = [];
+    if (counts.doors > 0) {
+      parts.push(counts.doors === 1 ? "1 door" : `${counts.doors} doors`);
+    }
+    if (counts.furniture > 0) {
+      parts.push(
+        counts.furniture === 1
+          ? "1 seat, bed or work place"
+          : `${counts.furniture} seats, beds or work places`,
+      );
+    }
+    if (counts.spots > 0) {
+      parts.push(counts.spots === 1 ? "1 spot" : `${counts.spots} spots`);
+    }
+    if (parts.length === 0 && doorsCutOff > 0) {
+      parts.push(doorsCutOff === 1 ? "1 door" : `${doorsCutOff} doors`);
+    }
+    return parts.length === 0 ? "" : `Lost: ${parts.join(", ")}`;
+  },
+  over: (winner, loser) => `${winner} over ${loser}`,
+  chipRepairable: "Can be repaired",
   chosenRepair: "Repair chosen",
-  chosenLeave: "Left as it is",
-  open: "Open",
-  now: (winner, losers) =>
-    `The game uses ${winner}’s paths here, which were made without ${list(losers)}. What ${list(losers)} changed about where characters walk is gone.`,
+  chosenLeave: "Accepted",
+  chipPatch: "Needs a patch",
+  lostHeading: "What is lost",
+  causeHeading: "Why",
+  doHeading: "What you can do",
+  cause: (winner, loser) =>
+    `${loser} changed the paths characters walk on here. ${winner} replaces them with its own version, made without ${loser}, and the game uses only that one.`,
+  lostItem: (how, what, count) => {
+    const times = count > 1 ? ` (${count}×)` : "";
+    switch (how) {
+      case "door-unused":
+        return `Characters no longer walk through ${what}${times}.`;
+      case "cut-off":
+        return `No way leads to ${what}${times} any more.`;
+      case "gone":
+        return `The ground in front of ${what}${times} is gone: characters can no longer get to it.`;
+    }
+  },
+  someThing: {
+    door: "a door",
+    furniture: "a seat, bed or work place",
+    spot: "a spot where people stand",
+  },
+  quoted: (name) => `“${name}”`,
   nowDoors: (count, loser) =>
     count === 1
       ? `Characters can no longer use 1 door ${loser} added. Only you can still open it.`
       : `Characters can no longer use ${count} doors ${loser} added. Only you can still open them.`,
+  worksPanel: (winner, loser) =>
+    `${winner} replaces ${loser}’s paths here, but characters still reach every door, bed and place they reached with ${loser}’s.`,
+  repairedPanel: (plugin, loser) =>
+    `Your patch’s plugin of paths, ${plugin}, brings ${loser}’s paths back here.`,
+  uncheckedPanel:
+    "Mod Mallet could not follow the paths here, so it cannot tell whether anything is lost.",
+  nothingToDo: "Nothing to do.",
   checking: "Mod Mallet checks whether this can be repaired safely…",
   failed: "This place could not be read.",
-  pick: "Pick a place on the left to see what is wrong there.",
+  pick: "Pick a place on the left to see what is lost there.",
   takeBack: (loser, winner) =>
     `Repair: bring back ${loser}’s paths. ${winner} only carries the game’s paths here, unchanged, so nothing of ${winner} is lost.`,
   keptOut: (count, winner) =>
@@ -117,67 +209,129 @@ const en: PathsBetweenTexts = {
   legendRemoved: (winner) => `red: ${winner}’s paths the repair takes away`,
   legendAdded: (loser) => `green: ${loser}’s paths it brings back`,
   legendDoors: "green: where characters step through the door",
+  legendLost: "ringed: what is lost",
   doorThrough: (name) => `Characters reach the door ${name} again and walk through it.`,
   doorStill: (name) => `Characters still do not use the door ${name}.`,
   aDoor: "without a name",
-  quoted: (name) => `“${name}”`,
   gone: (what, loser) =>
     `${capital(what)} is no longer on the paths: ${loser} took the paths there away, probably for something it built.`,
   nothingElse: "Characters still reach every other place they go to nearby.",
-  refused: "Mod Mallet does not repair this place.",
+  notRepaired: "Mod Mallet cannot repair this safely:",
   reasons: {
     "unsupported-game": "Mod Mallet writes plugins only for Skyrim Special Edition and Enderal.",
     "not-read": "The paths of this place could not be read.",
-    "nothing-lost":
-      "Nothing is lost here: the paths the game uses already have what the other mod changed.",
-    independent: "Several mods changed these paths without each other.",
+    "nothing-lost": "the paths the game uses already have what the other mod changed.",
+    independent: "several mods changed these paths without each other.",
     "no-base": "Mod Mallet found no version of these paths that both mods were made from.",
     "winner-changed":
-      "Both mods changed these paths, each in its own way. Joining them means deciding what stands where, which needs someone who looks at it.",
+      "both mods changed these paths, each in its own way, and joining them means deciding what stands where.",
     "links-would-break":
-      "The other mod’s paths would no longer join the paths of the places around.",
+      "the other mod’s paths would no longer join the paths of the places around.",
     "repaired-over-hidden":
-      "Your patch already repairs these paths around something it hides; that repair is kept.",
-    "not-copied": "The place cannot be copied into a plugin.",
+      "your patch already repairs these paths around something it hides; that repair is kept.",
+    "not-copied": "the place cannot be copied into a plugin.",
   },
-  byHand:
-    "Look for a patch that makes the two mods work together on their pages, or fix the paths in the Creation Kit (the Toolbox has it): open the place, join both mods’ paths and finalize them.",
+  nextPatch: (winner, loser) =>
+    `Look on the pages of ${loser} and ${winner} for a patch that makes them work together, and install it. The next scan shows whether it helped.`,
+  nextLater: "Later you will be able to join the paths here yourself with Mod Mallet’s path tools.",
   independent: (losers) => `They are: ${list(losers)}.`,
   links: (count) =>
     count === 1
       ? "1 join to the paths around would break."
       : `${count} joins to the paths around would break.`,
   repair: "Repair",
-  leave: "Leave as it is",
+  leave: "Accept as it is",
   undecide: "Decide again",
   decidedRepair:
     "Chosen: the patch you are editing brings these paths back when it is written and installed.",
-  decidedLeave: "Chosen: left as the game has it.",
+  decidedLeave: "Accepted: left as the game has it.",
+  names: "Names",
+  namesHint: "Show the names of the objects in the view",
   inGame: "To see it in the game, open the console with ~ and enter:",
   openFromTask: "Look at the paths",
 };
 
 const de: PathsBetweenTexts = {
   nav: "Wege",
-  status: (count, open) =>
-    `${count === 1 ? "1 Ort" : `${count} Orte`} · ${open === 0 ? "alles entschieden" : `${open} zu entscheiden`}`,
+  status: (broken, works, repaired) =>
+    [
+      broken === 1 ? "1 Ort kaputt" : `${broken} Orte kaputt`,
+      `${works} geändert, funktionieren`,
+      ...(repaired > 0 ? [`${repaired} repariert`] : []),
+    ].join(" · "),
   empty:
     "Keine Mod macht hier die Wege einer anderen rückgängig. Figuren gehen, wo die Mods es wollen.",
-  listLabel: "Orte, an denen eine Mod die Wege einer anderen rückgängig macht",
-  wins: (winner, losers) => `${winner} macht ${list(losers, "und")} rückgängig`,
-  doorsCut: (count) => (count === 1 ? "1 Tür abgeschnitten" : `${count} Türen abgeschnitten`),
+  noneBroken:
+    "Nichts ist kaputt: Wo die Wege einer Mod die einer anderen ersetzen, erreichen Figuren weiter jede Tür, jedes Bett und jeden Ort.",
+  listLabel: "Orte, an denen eine Mod die Wege einer anderen ersetzt",
+  brokenHeading: (count) => `Kaputt (${count})`,
+  worksHeading: (count) => `Geändert, funktioniert (${count})`,
+  worksHint:
+    "An diesen Orten gelten die Wege einer anderen Mod, aber Figuren erreichen weiter jede Tür, jedes Bett und jeden Ort. Nichts zu tun.",
+  repairedHeading: (count) => `Von Mod Mallet repariert (${count})`,
+  uncheckedHeading: (count) => `Nicht geprüft (${count})`,
+  near: (name) => `bei ${name}`,
+  lostLine: (counts, doorsCutOff) => {
+    const parts: string[] = [];
+    if (counts.doors > 0) {
+      parts.push(counts.doors === 1 ? "1 Tür" : `${counts.doors} Türen`);
+    }
+    if (counts.furniture > 0) {
+      parts.push(
+        counts.furniture === 1
+          ? "1 Sitz, Bett oder Arbeitsplatz"
+          : `${counts.furniture} Sitze, Betten oder Arbeitsplätze`,
+      );
+    }
+    if (counts.spots > 0) {
+      parts.push(counts.spots === 1 ? "1 Stelle" : `${counts.spots} Stellen`);
+    }
+    if (parts.length === 0 && doorsCutOff > 0) {
+      parts.push(doorsCutOff === 1 ? "1 Tür" : `${doorsCutOff} Türen`);
+    }
+    return parts.length === 0 ? "" : `Verloren: ${parts.join(", ")}`;
+  },
+  over: (winner, loser) => `${winner} über ${loser}`,
+  chipRepairable: "Reparierbar",
   chosenRepair: "Reparatur gewählt",
-  chosenLeave: "So gelassen",
-  open: "Offen",
-  now: (winner, losers) =>
-    `Das Spiel nutzt hier die Wege von ${winner}, die ohne ${list(losers, "und")} gemacht wurden. Was ${list(losers, "und")} daran geändert hat, wo Figuren gehen, ist weg.`,
+  chosenLeave: "Hingenommen",
+  chipPatch: "Braucht einen Patch",
+  lostHeading: "Was verloren ist",
+  causeHeading: "Warum",
+  doHeading: "Was du tun kannst",
+  cause: (winner, loser) =>
+    `${loser} hat hier die Wege geändert, auf denen Figuren laufen. ${winner} ersetzt sie durch eine eigene Fassung, die ohne ${loser} gemacht wurde, und das Spiel nutzt nur diese.`,
+  lostItem: (how, what, count) => {
+    const times = count > 1 ? ` (${count}×)` : "";
+    switch (how) {
+      case "door-unused":
+        return `Figuren gehen nicht mehr durch ${what}${times}.`;
+      case "cut-off":
+        return `Kein Weg führt mehr zu ${dative(what)}${times}.`;
+      case "gone":
+        return `Der Boden vor ${dative(what)}${times} fehlt: Figuren kommen nicht mehr heran.`;
+    }
+  },
+  someThing: {
+    door: "eine Tür",
+    furniture: "einen Sitz, ein Bett oder einen Arbeitsplatz",
+    spot: "eine Stelle, an der Leute stehen",
+  },
+  quoted: (name) => `„${name}“`,
   nowDoors: (count, loser) =>
     count === 1
       ? `Figuren können 1 Tür, die ${loser} hinzufügt, nicht mehr benutzen. Nur du kannst sie noch öffnen.`
       : `Figuren können ${count} Türen, die ${loser} hinzufügt, nicht mehr benutzen. Nur du kannst sie noch öffnen.`,
+  worksPanel: (winner, loser) =>
+    `${winner} ersetzt hier die Wege von ${loser}, aber Figuren erreichen weiter jede Tür, jedes Bett und jeden Ort, die sie mit den Wegen von ${loser} erreicht haben.`,
+  repairedPanel: (plugin, loser) =>
+    `Das Wege-Plugin deines Patches, ${plugin}, holt hier die Wege von ${loser} zurück.`,
+  uncheckedPanel:
+    "Mod Mallet konnte den Wegen hier nicht folgen und kann daher nicht sagen, ob etwas verloren ist.",
+  nothingToDo: "Nichts zu tun.",
   checking: "Mod Mallet prüft, ob sich das sicher reparieren lässt …",
   failed: "Dieser Ort ließ sich nicht lesen.",
-  pick: "Wähle links einen Ort, um zu sehen, was dort nicht stimmt.",
+  pick: "Wähle links einen Ort, um zu sehen, was dort verloren ist.",
   takeBack: (loser, winner) =>
     `Reparatur: die Wege von ${loser} zurückholen. ${winner} bringt hier nur die Wege des Spiels mit, unverändert, deshalb geht von ${winner} nichts verloren.`,
   keptOut: (count, winner) =>
@@ -191,42 +345,45 @@ const de: PathsBetweenTexts = {
   legendRemoved: (winner) => `rot: Wege von ${winner}, die die Reparatur wegnimmt`,
   legendAdded: (loser) => `grün: Wege von ${loser}, die sie zurückholt`,
   legendDoors: "grün: wo Figuren durch die Tür gehen",
+  legendLost: "eingekreist: was verloren ist",
   doorThrough: (name) => `Figuren erreichen die Tür ${name} wieder und gehen hindurch.`,
   doorStill: (name) => `Figuren benutzen die Tür ${name} weiterhin nicht.`,
   aDoor: "ohne Namen",
-  quoted: (name) => `„${name}“`,
   gone: (what, loser) =>
     `${capital(what)} liegt nicht mehr auf den Wegen: ${loser} hat die Wege dort weggenommen, wohl für etwas, das es dort baut.`,
   nothingElse: "Figuren erreichen weiter alle anderen Orte in der Nähe, zu denen sie gehen.",
-  refused: "Mod Mallet repariert diesen Ort nicht.",
+  notRepaired: "Mod Mallet kann das nicht sicher reparieren:",
   reasons: {
     "unsupported-game": "Mod Mallet schreibt Plugins nur für Skyrim Special Edition und Enderal.",
     "not-read": "Die Wege dieses Orts ließen sich nicht lesen.",
-    "nothing-lost":
-      "Hier geht nichts verloren: Die Wege, die das Spiel nutzt, haben schon, was die andere Mod geändert hat.",
+    "nothing-lost": "Die Wege, die das Spiel nutzt, haben schon, was die andere Mod geändert hat.",
     independent: "Mehrere Mods haben diese Wege ohne einander geändert.",
     "no-base": "Mod Mallet hat keine Fassung dieser Wege gefunden, von der beide Mods ausgehen.",
     "winner-changed":
-      "Beide Mods haben diese Wege geändert, jede auf ihre Art. Sie zusammenzuführen heißt zu entscheiden, was wo steht, und dafür muss jemand hinsehen.",
+      "Beide Mods haben diese Wege geändert, jede auf ihre Art, und sie zusammenzuführen heißt zu entscheiden, was wo steht.",
     "links-would-break":
       "Die Wege der anderen Mod würden nicht mehr an die Wege der Orte ringsum anschließen.",
     "repaired-over-hidden":
       "Dein Patch repariert diese Wege schon um etwas, das er versteckt; diese Reparatur bleibt.",
     "not-copied": "Der Ort lässt sich nicht in ein Plugin übernehmen.",
   },
-  byHand:
-    "Such auf den Seiten der beiden Mods nach einem Patch, der sie zusammen arbeiten lässt, oder repariere die Wege im Creation Kit (es steht im Werkzeugkasten): Ort öffnen, die Wege beider Mods verbinden und fertigstellen.",
+  nextPatch: (winner, loser) =>
+    `Such auf den Seiten von ${loser} und ${winner} nach einem Patch, der beide zusammen arbeiten lässt, und installiere ihn. Der nächste Scan zeigt, ob es geholfen hat.`,
+  nextLater:
+    "Später kannst du die Wege hier mit den Wege-Werkzeugen von Mod Mallet selbst verbinden.",
   independent: (losers) => `Es sind: ${list(losers, "und")}.`,
   links: (count) =>
     count === 1
       ? "1 Anschluss an die Wege ringsum ginge verloren."
       : `${count} Anschlüsse an die Wege ringsum gingen verloren.`,
   repair: "Reparieren",
-  leave: "So lassen",
+  leave: "So hinnehmen",
   undecide: "Neu entscheiden",
   decidedRepair:
     "Gewählt: Der Patch, den du bearbeitest, holt diese Wege zurück, wenn er geschrieben und installiert wird.",
-  decidedLeave: "Gewählt: so gelassen, wie das Spiel es hat.",
+  decidedLeave: "Hingenommen: so gelassen, wie das Spiel es hat.",
+  names: "Namen",
+  namesHint: "Die Namen der Objekte in der Ansicht zeigen",
   inGame: "Um es im Spiel zu sehen, öffne die Konsole mit ^ und gib ein:",
   openFromTask: "Wege ansehen",
 };
@@ -242,6 +399,17 @@ function list(names: string[], and = "and"): string {
 /** The first letter in capitals. */
 function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** A German object of `someThing` after "zu" or "vor": "eine Tür" as "einer Tür". */
+function dative(what: string): string {
+  return what
+    .replace(/^eine Tür$/u, "einer Tür")
+    .replace(
+      /^einen Sitz, ein Bett oder einen Arbeitsplatz$/u,
+      "einem Sitz, einem Bett oder einem Arbeitsplatz",
+    )
+    .replace(/^eine Stelle, an der Leute stehen$/u, "einer Stelle, an der Leute stehen");
 }
 
 export const pathsBetweenTexts: Record<Lang, PathsBetweenTexts> = { en, de };

@@ -14,6 +14,17 @@ pub const REPAIR_CHOICE_PREFIX: &str = "repair:";
 /// (ADR 0058); the plugin is `Mod Mallet - Paths.esp`.
 pub const PATHS_NAME: &str = "Mod Mallet - Paths";
 
+/// The end of the name of every plugin of paths a patch brings (ADR 0070).
+pub const PATHS_PLUGIN_END: &str = " - Mod Mallet Paths.esp";
+
+/// Whether a plugin is one of Mod Mallet's plugins of paths: a patch's, or
+/// the one plugin of paths written before patches were mods of their own.
+pub fn is_paths_plugin(plugin: &str) -> bool {
+    let lower = plugin.to_ascii_lowercase();
+    lower.ends_with(&PATHS_PLUGIN_END.to_ascii_lowercase())
+        || lower == format!("{PATHS_NAME}.esp").to_ascii_lowercase()
+}
+
 /// The repairs of paths to write into the plugin of paths: where, and the
 /// objects the patch hides, whose paths are repaired.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]

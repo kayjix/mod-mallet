@@ -22,6 +22,26 @@ pub struct NavmeshFacts {
     /// The places characters walk to in the cells of [`Self::near_hidden`]
     /// (ADR 0059).
     pub destinations: Vec<PlacedDestination>,
+    /// The paths around the meshes that a later plugin replaces without an
+    /// earlier one's version (ADR 0097), to tell whether characters lose
+    /// anything there. `None` where they were not read, as in games whose
+    /// navigation meshes Mod Mallet does not read.
+    pub between: Option<BetweenMods>,
+}
+
+/// The paths around the meshes that mods replace for each other, every
+/// version but Mod Mallet's own plugins of paths, and the places characters
+/// walk to there (ADR 0097).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BetweenMods {
+    /// Every version of every mesh in the cells of those meshes and the
+    /// cells around them outside, in load order.
+    pub near: NearHidden,
+    /// The places characters walk to in those cells.
+    pub destinations: Vec<PlacedDestination>,
+    /// The plugins among the versions that come with the game: their
+    /// paths are what everybody starts from, never a loser's.
+    pub official: Vec<String>,
 }
 
 /// The navigation meshes of other plugins that one plugin changes.

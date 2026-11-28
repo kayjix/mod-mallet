@@ -1,6 +1,6 @@
 # 0093 Paths between mods are repaired where it is safe, on the user's word
 
-- Status: accepted
+- Status: accepted; changed by [ADR 0097](0097-paths-between-mods-diagnosed-by-what-is-lost.md): the page is a diagnosis, and only places where characters lose something count
 - Date: 2026-11-27
 - Changes: [ADR 0090](0090-the-vision-catches-up.md) and the non-goal "Not a
   navmesh generator" in [Vision and non-goals](../product/vision.md) (paths

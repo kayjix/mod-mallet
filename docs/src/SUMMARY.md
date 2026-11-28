@@ -109,6 +109,7 @@
   - [0094 Picking several objects in 3D and moving them together](adr/0094-picking-several-objects-and-moving-them-together.md)
   - [0095 Signs, keys, a ring of tools and edit targets in 3D](adr/0095-signs-keys-a-ring-of-tools-and-edit-targets-in-3d.md)
   - [0095 What a place up close leaves out](adr/0095-what-a-place-up-close-leaves-out.md)
+  - [0097 Paths between mods are diagnosed by what characters lose](adr/0097-paths-between-mods-diagnosed-by-what-is-lost.md)
   - [0099 What a place up close leaves out](adr/0099-what-a-place-up-close-leaves-out.md)
   - [0101 No level of detail where a place is drawn whole](adr/0101-no-level-of-detail-where-a-place-is-drawn-whole.md)
   - [Template](adr/template.md)

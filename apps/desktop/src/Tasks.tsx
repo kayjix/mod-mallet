@@ -558,7 +558,9 @@ function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
   // Paths between mods are looked at, and repaired where safe, on their
   // own page (ADR 0093).
   if (
-    (finding.kind === "navmeshes.door-cut-off" || finding.kind === "navmeshes.changes-undone") &&
+    (finding.kind === "navmeshes.paths-broken" ||
+      finding.kind === "navmeshes.door-cut-off" ||
+      finding.kind === "navmeshes.changes-undone") &&
     showPaths !== undefined
   ) {
     ways.push({

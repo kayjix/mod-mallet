@@ -326,8 +326,22 @@ navmeshes-changes-undone = Eine Mod macht rückgängig, wo eine andere Mod Figur
             [one] an einem Ort
            *[other] an { $count } Orten
         } laufen können. Das Spiel verwendet nur die Fassung von { $winner }, die nicht mit { $loser } erstellt wurde. Zum Beispiel: { $places }. Angegeben ist ein Innenraum mit seinem internen Namen, draußen Weltraum und Zelle.
-    .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Eine Mod, die ein Haus oder eine Mauer baut, ändert dieses Netz, damit die Leute darum herumgehen. Ein Navigationsnetz wird immer als Ganzes ersetzt. Ändern zwei Mods dasselbe, zählt nur die Fassung der späteren Mod. Menschen und Tiere laufen dann durch die Gebäude der früheren Mod, bleiben an ihren Mauern hängen oder finden den Weg in das, was sie hinzugefügt hat, nicht mehr. Begleiter zeigen es oft als Erste.
-    .remedy = Öffne diese Orte auf der Seite Wege. Wo die spätere Mod dort nur die alten Wege des Spiels mitbringt, kann Mod Mallet die Wege der früheren Mod mit deinem Patch zurückholen. Anderswo sieh auf den Seiten beider Mods nach einem Kompatibilitäts-Patch; ohne einen behalte für diese Orte nur eine der beiden Mods, oder sieh sie dir im Spiel an, um zu beurteilen, ob es dort stört.
+    .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Ein Navigationsnetz wird immer als Ganzes ersetzt. Ändern zwei Mods dasselbe, zählt nur die Fassung der späteren Mod. Das kommt zwischen Mods oft vor und fällt meist nicht auf. Wo Mod Mallet den Wegen folgen konnte, erreichen Figuren mit der späteren Fassung jede Tür, jedes Bett und jeden Ort, die sie mit der früheren erreicht haben; höchstens laufen sie etwas anders oder durch eine Ecke eines Gebäudes der früheren Mod.
+    .remedy = Nichts zu tun, solange dir an diesen Orten keine Figuren auffallen, die hängen bleiben. Die Seite Wege führt sie unter „Geändert, funktioniert“.
+
+navmeshes-paths-broken = Figuren kommen nicht mehr zu Orten einer Mod
+    .headline =
+        { $winner } macht { $count ->
+            [one] 1 Ort
+           *[other] { $count } Orte
+        } von { $loser } unerreichbar
+    .summary =
+        { $loser } und { $winner } ändern beide, wo Figuren laufen können, und das Spiel verwendet nur die Fassung von { $winner }, die ohne { $loser } erstellt wurde. Mod Mallet ist den Wegen mit beiden Fassungen gefolgt: Mit der von { $winner } kommen Figuren nicht mehr zu { $count ->
+            [one] einer Tür, einem Bett oder einem Ort
+           *[other] { $count } Türen, Betten oder Orten
+        }, zu denen sie mit der von { $loser } kamen. Zum Beispiel in: { $places }. Angegeben ist ein Innenraum mit seinem internen Namen, draußen Weltraum und Zelle.
+    .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Ein Navigationsnetz wird immer als Ganzes ersetzt. Ändern zwei Mods dasselbe, zählt nur die Fassung der späteren Mod. Meist fällt das nicht auf. Hier schon: Eine Tür, die die frühere Mod angebunden hat, führt für Figuren nirgendwohin, der Boden vor einem Bett oder einem Arbeitsplatz fehlt, oder kein Weg führt mehr zu einem Ort. Begleiter, Wachen und Bewohner bleiben dort stehen oder gehen nie hinein, und Quests, die jemanden dorthin schicken, können hängen bleiben.
+    .remedy = Öffne die Seite Wege. Dort steht jeder Ort mit dem, was verloren ist. Wo die spätere Mod nur die alten Wege des Spiels mitbringt, kann Mod Mallet die Wege der früheren Mod mit deinem Patch zurückholen. Anderswo sieh auf den Seiten beider Mods nach einem Kompatibilitäts-Patch, oder entscheide, welche der beiden Mods du für diese Orte behalten willst.
 
 meshes-made-for-other-game = Modelle einer Mod wurden für ein anderes Spiel gemacht
     .headline =

@@ -129,6 +129,12 @@ interface MapView3DProps {
   ) => void;
   /** The repair of paths to show over the view (ADR 0058), if any. */
   paths?: PathsOverlay | null;
+  /**
+   * Which objects are named over the view: `true` every marked one and
+   * those in `focus`, `false` only those in `focus`. Left out, those in
+   * `focus`, or every marked one while `focus` is empty.
+   */
+  allNames?: boolean;
 }
 
 const NO_KEYS = new Set<string>();
@@ -526,6 +532,7 @@ export function MapView3D({
   onLayer,
   paint,
   paths = null,
+  allNames,
 }: MapView3DProps) {
   const { t, api, patchChoices } = useSession();
   // The spots pinned to solve later, read while drawing.
@@ -660,6 +667,9 @@ export function MapView3D({
   /** What more to draw over the relief, read while drawing. */
   const paintNow = useRef(paint);
   paintNow.current = paint;
+  /** Which objects are named, read while drawing. */
+  const allNamesNow = useRef(allNames);
+  allNamesNow.current = allNames;
   // The places where characters do something, drawn last (ADR 0069).
   const actionsShown = useActionIconsShown();
   const actionsShownNow = useRef(actionsShown);
@@ -982,9 +992,17 @@ export function MapView3D({
     // looked at, if one is.
     if (shownArea !== null && area.current !== null && !state.current.plain) {
       const named = state.current.focus;
+      const all = allNamesNow.current;
       for (const shown of area.current.shown) {
         const { plugin, localId } = shown.object.id;
-        if (named.size === 0 ? !shown.marked : !named.has(objectKey(plugin, localId))) {
+        const inFocus = named.has(objectKey(plugin, localId));
+        const wanted =
+          all === true
+            ? shown.marked || inFocus
+            : all === false || named.size > 0
+              ? inFocus
+              : shown.marked;
+        if (!wanted) {
           continue;
         }
         const [x, y, z] = shown.centre;
@@ -1112,6 +1130,12 @@ export function MapView3D({
   useEffect(() => {
     redraw();
   }, [patchChoices, redraw]);
+
+  // Names switched on or off show at once.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read while drawing.
+  useEffect(() => {
+    redraw();
+  }, [allNames, redraw]);
 
   // The context and the land are made once per worldspace.
   useEffect(() => {

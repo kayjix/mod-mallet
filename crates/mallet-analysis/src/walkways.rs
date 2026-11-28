@@ -905,6 +905,7 @@ mod tests {
                     ground: vec![flat_ground(-200)],
                 },
                 destinations: Vec::new(),
+                between: None,
             },
             ..Facts::default()
         }

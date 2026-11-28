@@ -4,23 +4,32 @@
 //! several plugins that change the same one, only the last one's version
 //! is used. That is fine when the last plugin was made with the earlier
 //! ones as masters: its author saw their changes and could keep them. When
-//! it was not, characters walk where the earlier mod's buildings now stand,
-//! or no longer find the way into what the earlier mod added.
+//! it was not, characters may walk where the earlier mod's buildings now
+//! stand, or no longer find the way into what the earlier mod added.
 //!
 //! Plugins are compared through all their masters: a plugin made on top of
-//! a patch counts as made with everything the patch was made with.
+//! a patch counts as made with everything the patch was made with. Mod
+//! Mallet's own plugins of paths are no loser and no winner: where one is
+//! the version the game uses and was made with the losers' versions, the
+//! mesh is repaired.
 //!
-//! Where the earlier version connects a door that a mod added and the
-//! winning version does not, nobody but the player can use that door any
-//! more. That is reported as a warning; the rest as notes.
+//! Most such meshes still work. Where the paths around were read, each
+//! mesh is looked at with the loser's version and with the game's (ADR
+//! 0097, [`crate::paths_lost`]): a pair whose meshes lose characters a
+//! door, a bed, a work place or a whole place is a warning, the rest is a
+//! note. Where they were not read, a door that a mod added and only the
+//! earlier version connects is the warning, as before.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::NavmeshChange;
-use mallet_core::paths_between::{PathConflict, PathLocation};
+use mallet_core::paths_between::{PathConflict, PathLocation, PathState};
+use mallet_core::walkway_repair::is_paths_plugin;
 use mallet_core::{Facts, Finding, GamePath, KindInfo, Party, Subject, kinds};
 
+use crate::paths_lost::{Around, Diagnosis};
 use crate::{Analysis, Context, examples};
 
 /// How many places a finding names.
@@ -32,15 +41,20 @@ pub struct NavmeshConflicts;
 
 /// What one plugin undoes of another.
 #[derive(Default)]
-struct Undone<'a> {
+struct Undone {
     /// How many navigation meshes.
     count: usize,
     /// Where they lie.
-    places: Vec<&'a str>,
+    places: Vec<String>,
     /// How many doors that mods add they no longer connect.
     doors: usize,
     /// Where those doors are.
-    door_places: Vec<&'a str>,
+    door_places: Vec<String>,
+    /// How many places characters reach with the earlier plugin's versions
+    /// and not with the later one's (ADR 0097).
+    lost: usize,
+    /// Where those meshes lie.
+    lost_places: Vec<String>,
 }
 
 impl Analysis for NavmeshConflicts {
@@ -49,82 +63,226 @@ impl Analysis for NavmeshConflicts {
     }
 
     fn run(&self, context: &Context<'_>) -> Vec<Finding> {
-        undone(context.facts)
-            .into_iter()
-            .map(|((winner, loser), undone)| finding(context, winner, loser, undone))
+        let between = context.paths_between();
+        between
+            .pairs
+            .iter()
+            .map(|((winner, loser), undone)| {
+                finding(context, winner, loser, undone, between.checked)
+            })
             .collect()
     }
 }
 
 /// One mesh where the version the game uses undoes earlier ones.
-struct Contested<'a> {
+struct Contested {
     /// The mesh.
-    id: &'a RecordId,
+    id: RecordId,
     /// Where it lies, for people.
-    place: Option<&'a str>,
-    /// The plugin whose version the game uses.
-    winner: &'a str,
+    place: Option<String>,
+    /// The plugin whose version the game uses, Mod Mallet's own plugins of
+    /// paths left out.
+    winner: String,
     /// The plugins whose versions it undoes, in load order.
-    losers: Vec<&'a str>,
+    losers: Vec<String>,
     /// How many doors mods add that the losers connect and nothing the
     /// game uses does.
     doors: usize,
+    /// Mod Mallet's plugin of paths whose version the game uses, made with
+    /// every loser's: the mesh is repaired.
+    repaired_by: Option<String>,
+    /// What it does to the game, where the paths around were read.
+    diagnosis: Option<Diagnosis>,
 }
 
-/// What each later plugin undoes of each earlier one, by (winner, loser).
-fn undone(facts: &Facts) -> HashMap<(&str, &str), Undone<'_>> {
-    contested(facts).0
+/// The meshes between mods and what they do, made once per scan and
+/// shared by the findings and the page of paths.
+pub struct Between {
+    /// What each later plugin undoes of each earlier one, by (winner,
+    /// loser).
+    pairs: HashMap<(String, String), Undone>,
+    /// The meshes, the repaired ones included.
+    meshes: Vec<Contested>,
+    /// Whether the paths around were read, so that broken and working
+    /// meshes are told apart.
+    checked: bool,
 }
 
-/// The meshes behind the findings `navmeshes.door-cut-off` and
-/// `navmeshes.changes-undone`, one by one, for the page of paths (ADR
-/// 0093), each with the finding about its winner and its first loser:
-/// those that cut doors off first, then by place.
-pub fn conflicts(context: &Context<'_>) -> Vec<PathConflict> {
-    let (pairs, meshes) = contested(context.facts);
-    let mut conflicts: Vec<PathConflict> = meshes
-        .into_iter()
-        .filter_map(|mesh| {
-            let place = mesh.place?;
-            let location = PathLocation::parse(place)?;
-            let first = *mesh.losers.first()?;
-            let kind = if pairs
-                .get(&(mesh.winner, first))
-                .is_some_and(|undone| undone.doors > 0)
-            {
-                &kinds::NAVMESHES_DOOR_CUT_OFF
-            } else {
-                &kinds::NAVMESHES_CHANGES_UNDONE
+/// Compares the versions of every mesh that mods change, and where the
+/// paths around were read, looks at what characters lose.
+pub(crate) fn compute(context: &Context<'_>) -> Between {
+    let facts = context.facts;
+    let (mut pairs, mut meshes) = contested(facts);
+    let Some(read) = facts.navmeshes.between.as_ref() else {
+        return Between {
+            pairs,
+            meshes,
+            checked: false,
+        };
+    };
+    let around = Around::new(read);
+    let masters = masters_of(facts);
+    let ancestors: RefCell<HashMap<String, HashSet<String>>> = RefCell::new(HashMap::new());
+    let builds_on = |plugin: &str, master: &str| {
+        let mut known = ancestors.borrow_mut();
+        known
+            .entry(plugin.to_lowercase())
+            .or_insert_with_key(|plugin| all_masters(plugin, &masters))
+            .contains(&master.to_lowercase())
+    };
+    for mesh in &mut meshes {
+        if mesh.repaired_by.is_some() {
+            continue;
+        }
+        let Some(location) = mesh.place.as_deref().and_then(PathLocation::parse) else {
+            continue;
+        };
+        let diagnosis = around.diagnose(&mesh.id, &location, &builds_on);
+        for (loser, count) in &diagnosis.lost_by {
+            let Some(name) = mesh
+                .losers
+                .iter()
+                .find(|known| known.eq_ignore_ascii_case(loser))
+            else {
+                continue;
             };
-            Some(PathConflict {
-                navmesh: mesh.id.to_string(),
-                place: place.to_owned(),
-                location,
-                winner: mesh.winner.to_owned(),
-                losers: mesh
+            let entry = pairs
+                .entry((mesh.winner.clone(), name.clone()))
+                .or_default();
+            entry.lost += count;
+            entry.lost_places.extend(mesh.place.clone());
+        }
+        mesh.diagnosis = Some(diagnosis);
+    }
+    Between {
+        pairs,
+        meshes,
+        checked: true,
+    }
+}
+
+/// The places of the meshes between mods, to read the paths around them
+/// before the analyses run (ADR 0097): Mod Mallet's repaired ones left out.
+pub fn places_to_read(facts: &Facts) -> Vec<PathLocation> {
+    let (_, meshes) = contested(facts);
+    let mut places: Vec<PathLocation> = meshes
+        .iter()
+        .filter(|mesh| mesh.repaired_by.is_none())
+        .filter_map(|mesh| mesh.place.as_deref().and_then(PathLocation::parse))
+        .collect();
+    places.sort_by(|a, b| format!("{a:?}").cmp(&format!("{b:?}")));
+    places.dedup();
+    places
+}
+
+/// The meshes behind the findings `navmeshes.paths-broken`,
+/// `navmeshes.door-cut-off` and `navmeshes.changes-undone`, one by one,
+/// for the page of paths (ADR 0093, 0097), each with the finding about its
+/// winner and the loser that matters: broken ones first, those that lose
+/// most first, then those not checked, working and repaired ones, each by
+/// place.
+pub fn conflicts(context: &Context<'_>) -> Vec<PathConflict> {
+    let between = context.paths_between();
+    let mut conflicts: Vec<(usize, PathConflict)> = between
+        .meshes
+        .iter()
+        .filter_map(|mesh| {
+            let place = mesh.place.as_deref()?;
+            let location = PathLocation::parse(place)?;
+            let (state, repairable) = match (&mesh.repaired_by, &mesh.diagnosis) {
+                (Some(plugin), _) => (
+                    PathState::Repaired {
+                        plugin: plugin.clone(),
+                    },
+                    false,
+                ),
+                (None, Some(diagnosis)) => (diagnosis.state.clone(), diagnosis.repairable),
+                (None, None) => (PathState::Unchecked, false),
+            };
+            let first = mesh.losers.first()?.as_str();
+            let loser = match &state {
+                PathState::Broken { loser, .. } => mesh
                     .losers
                     .iter()
-                    .map(|loser| (*loser).to_owned())
-                    .collect(),
-                doors_cut_off: u32::try_from(mesh.doors).unwrap_or(u32::MAX),
-                finding: pair_finding(context, kind, mesh.winner, first)
-                    .id
-                    .to_string(),
-            })
+                    .find(|known| known.eq_ignore_ascii_case(loser))
+                    .map_or(first, String::as_str),
+                _ => first,
+            };
+            let kind = between.kind_of(&mesh.winner, loser);
+            let lost = match &state {
+                PathState::Broken { lost, .. } => lost.len(),
+                _ => 0,
+            };
+            Some((
+                lost,
+                PathConflict {
+                    navmesh: mesh.id.to_string(),
+                    place: place.to_owned(),
+                    location,
+                    winner: mesh.winner.clone(),
+                    losers: mesh.losers.clone(),
+                    doors_cut_off: u32::try_from(mesh.doors).unwrap_or(u32::MAX),
+                    finding: pair_finding(context, kind, &mesh.winner, loser)
+                        .id
+                        .to_string(),
+                    state,
+                    repairable,
+                },
+            ))
         })
         .collect();
-    conflicts.sort_by(|a, b| {
-        b.doors_cut_off
-            .cmp(&a.doors_cut_off)
+    let rank = |state: &PathState| match state {
+        PathState::Broken { .. } => 0,
+        PathState::Unchecked => 1,
+        PathState::Works => 2,
+        PathState::Repaired { .. } => 3,
+    };
+    conflicts.sort_by(|(a_lost, a), (b_lost, b)| {
+        rank(&a.state)
+            .cmp(&rank(&b.state))
+            .then_with(|| b_lost.cmp(a_lost))
+            .then_with(|| b.doors_cut_off.cmp(&a.doors_cut_off))
             .then_with(|| a.place.cmp(&b.place))
             .then_with(|| a.navmesh.cmp(&b.navmesh))
     });
     conflicts
+        .into_iter()
+        .map(|(_, conflict)| conflict)
+        .collect()
+}
+
+impl Between {
+    /// The kind of the finding about `winner` and `loser`.
+    fn kind_of(&self, winner: &str, loser: &str) -> &'static KindInfo {
+        let undone = self.pairs.get(&(winner.to_owned(), loser.to_owned()));
+        kind_for(undone, self.checked)
+    }
+}
+
+/// The kind of the finding about a pair that undoes `undone`.
+fn kind_for(undone: Option<&Undone>, checked: bool) -> &'static KindInfo {
+    match undone {
+        Some(undone) if checked && undone.lost > 0 => &kinds::NAVMESHES_PATHS_BROKEN,
+        Some(undone) if !checked && undone.doors > 0 => &kinds::NAVMESHES_DOOR_CUT_OFF,
+        _ => &kinds::NAVMESHES_CHANGES_UNDONE,
+    }
+}
+
+/// Each plugin's masters, in lower case.
+fn masters_of(facts: &Facts) -> HashMap<String, Vec<String>> {
+    facts
+        .plugins
+        .iter()
+        .map(|plugin| {
+            let masters = plugin.masters.iter().map(|master| master.to_lowercase());
+            (plugin.name.to_lowercase(), masters.collect())
+        })
+        .collect()
 }
 
 /// What each later plugin undoes of each earlier one, by (winner, loser),
 /// and the meshes it happens in.
-fn contested(facts: &Facts) -> (HashMap<(&str, &str), Undone<'_>>, Vec<Contested<'_>>) {
+fn contested(facts: &Facts) -> (HashMap<(String, String), Undone>, Vec<Contested>) {
     let mut changed_by: HashMap<&RecordId, Vec<(&str, &NavmeshChange)>> = HashMap::new();
     for changes in &facts.navmeshes.changes {
         for navmesh in &changes.navmeshes {
@@ -160,50 +318,72 @@ fn contested(facts: &Facts) -> (HashMap<(&str, &str), Undone<'_>>, Vec<Contested
             .flatten()
             .collect(),
     };
-    let masters: HashMap<String, Vec<String>> = facts
-        .plugins
-        .iter()
-        .map(|plugin| {
-            let masters = plugin.masters.iter().map(|master| master.to_lowercase());
-            (plugin.name.to_lowercase(), masters.collect())
-        })
-        .collect();
+    let masters = masters_of(facts);
     let mut ancestors: HashMap<String, HashSet<String>> = HashMap::new();
 
-    let mut undone: HashMap<(&str, &str), Undone<'_>> = HashMap::new();
+    let mut undone: HashMap<(String, String), Undone> = HashMap::new();
     let mut meshes = Vec::new();
-    for (id, plugins) in &changed_by {
+    for (id, all) in &changed_by {
+        // Mod Mallet's own plugins of paths are neither winner nor loser.
+        let own = all
+            .last()
+            .filter(|(plugin, _)| is_paths_plugin(plugin))
+            .map(|(plugin, _)| *plugin);
+        let plugins: Vec<(&str, &NavmeshChange)> = all
+            .iter()
+            .filter(|(plugin, _)| !is_paths_plugin(plugin))
+            .copied()
+            .collect();
         let Some(((winner, used), earlier)) = plugins.split_last() else {
             continue;
         };
-        let mut mesh = Contested {
-            id,
-            place: used.place.as_deref(),
-            winner,
-            losers: Vec::new(),
-            doors: 0,
-        };
         let built_on = ancestors
             .entry(winner.to_lowercase())
-            .or_insert_with_key(|winner| all_masters(winner, &masters));
-        for (loser, change) in earlier {
-            if built_on.contains(&loser.to_lowercase()) {
+            .or_insert_with_key(|winner| all_masters(winner, &masters))
+            .clone();
+        let losers: Vec<(&str, &NavmeshChange)> = earlier
+            .iter()
+            .filter(|(loser, _)| !built_on.contains(&loser.to_lowercase()))
+            .copied()
+            .collect();
+        if losers.is_empty() {
+            continue;
+        }
+        let repaired_by = own.filter(|own| {
+            let own_masters = ancestors
+                .entry(own.to_lowercase())
+                .or_insert_with_key(|own| all_masters(own, &masters));
+            losers
+                .iter()
+                .all(|(loser, _)| own_masters.contains(&loser.to_lowercase()))
+        });
+        let mut mesh = Contested {
+            id: (*id).clone(),
+            place: used.place.clone(),
+            winner: (*winner).to_owned(),
+            losers: Vec::new(),
+            doors: 0,
+            repaired_by: repaired_by.map(str::to_owned),
+            diagnosis: None,
+        };
+        for (loser, change) in losers {
+            mesh.losers.push(loser.to_owned());
+            if repaired_by.is_some() {
                 continue;
             }
-            let entry = undone.entry((*winner, *loser)).or_default();
+            let entry = undone
+                .entry(((*winner).to_owned(), loser.to_owned()))
+                .or_default();
             entry.count += 1;
-            entry.places.extend(change.place.as_deref());
+            entry.places.extend(change.place.clone());
             let cut_off = doors.cut_off(change, used);
             if cut_off > 0 {
                 entry.doors += cut_off;
-                entry.door_places.extend(change.place.as_deref());
+                entry.door_places.extend(change.place.clone());
             }
-            mesh.losers.push(loser);
             mesh.doors += cut_off;
         }
-        if !mesh.losers.is_empty() {
-            meshes.push(mesh);
-        }
+        meshes.push(mesh);
     }
     (undone, meshes)
 }
@@ -269,26 +449,31 @@ fn pair_finding(
     .with_provider(context.mods.provider_of(&loser_path))
 }
 
-/// The finding about what `winner` undoes of `loser`.
-fn finding(context: &Context<'_>, winner: &str, loser: &str, undone: Undone<'_>) -> Finding {
-    let (kind, count, places) = if undone.doors > 0 {
-        (
-            &kinds::NAVMESHES_DOOR_CUT_OFF,
-            undone.doors,
-            undone.door_places,
-        )
+/// The finding about what `winner` undoes of `loser`; `checked` when the
+/// paths around were read and what is lost is known.
+fn finding(
+    context: &Context<'_>,
+    winner: &str,
+    loser: &str,
+    undone: &Undone,
+    checked: bool,
+) -> Finding {
+    let kind = kind_for(Some(undone), checked);
+    let (count, places) = if kind.id == kinds::NAVMESHES_PATHS_BROKEN.id {
+        (undone.lost, &undone.lost_places)
+    } else if kind.id == kinds::NAVMESHES_DOOR_CUT_OFF.id {
+        (undone.doors, &undone.door_places)
     } else {
-        (
-            &kinds::NAVMESHES_CHANGES_UNDONE,
-            undone.count,
-            undone.places,
-        )
+        (undone.count, &undone.places)
     };
     pair_finding(context, kind, winner, loser)
         .with_arg("winner", winner)
         .with_arg("loser", loser)
         .with_arg("count", i64::try_from(count).unwrap_or(i64::MAX))
-        .with_arg("places", examples(places, EXAMPLE_LIMIT))
+        .with_arg(
+            "places",
+            examples(places.iter().map(String::as_str), EXAMPLE_LIMIT),
+        )
 }
 
 /// Every plugin that `plugin` builds on, directly or through other masters,
@@ -307,7 +492,7 @@ fn all_masters(plugin: &str, masters: &HashMap<String, Vec<String>>) -> HashSet<
 #[cfg(test)]
 mod tests {
     use mallet_core::facts::PluginFacts;
-    use mallet_core::facts::navmeshes::{NavmeshChanges, NavmeshFacts};
+    use mallet_core::facts::navmeshes::{NavmeshChanges, NavmeshFacts, NavmeshShape};
     use mallet_core::facts::objects::{ObjectFacts, Place, PlacedObject};
     use mallet_core::{ArgValue, Confidence, NoModSource, Severity};
 
@@ -636,6 +821,137 @@ mod tests {
             ],
         );
         assert_eq!(navmesh_findings(&facts), Vec::new());
+    }
+
+    /// House.esp and Paths.esp change the mesh in Tamriel 0,0, as
+    /// [`crate::paths_lost::tests`] makes it up, with `winner` the version
+    /// of Paths.esp that was read.
+    fn read_between(winner: NavmeshShape) -> Facts {
+        let mut facts = facts(
+            vec![
+                plugin("Skyrim.esm", &[]),
+                plugin("House.esp", &["Skyrim.esm"]),
+                plugin("Paths.esp", &["Skyrim.esm"]),
+            ],
+            vec![
+                changes("House.esp", &[(0x10, "Tamriel 0,0")]),
+                changes("Paths.esp", &[(0x10, "Tamriel 0,0")]),
+            ],
+        );
+        facts.navmeshes.between = Some(crate::paths_lost::tests::read(winner));
+        facts
+    }
+
+    #[test]
+    fn a_pair_whose_paths_lose_a_place_is_a_warning_with_the_mesh_broken() {
+        use crate::paths_lost::tests::strip;
+        let facts = read_between(strip("Paths.esp", 5, true));
+        let findings = navmesh_findings_of(&facts, "navmeshes.paths-broken");
+        let [finding] = findings.as_slice() else {
+            panic!("expected one finding, got {findings:?}");
+        };
+        assert_eq!(finding.severity, Severity::Warning);
+        assert_eq!(finding.args["winner"], ArgValue::from("Paths.esp"));
+        assert_eq!(finding.args["loser"], ArgValue::from("House.esp"));
+        // The door and the bed.
+        assert_eq!(finding.args["count"], ArgValue::Number(2));
+        assert_eq!(finding.args["places"], ArgValue::from("Tamriel 0,0"));
+        assert_eq!(navmesh_findings(&facts), Vec::new());
+
+        let listed = conflicts(&Context::new(&facts, &NoModSource));
+        let [mesh] = listed.as_slice() else {
+            panic!("expected one mesh, got {listed:?}");
+        };
+        assert!(matches!(&mesh.state, PathState::Broken { lost, .. } if lost.len() == 2));
+        assert!(mesh.repairable);
+        assert_eq!(mesh.finding, finding.id.as_str());
+    }
+
+    #[test]
+    fn a_pair_whose_paths_still_lead_everywhere_is_a_note() {
+        use crate::paths_lost::tests::{door, strip};
+        let mut winner = strip("Paths.esp", 8, true);
+        winner.doors.push((15, door()));
+        let facts = read_between(winner);
+        assert_eq!(
+            navmesh_findings_of(&facts, "navmeshes.paths-broken"),
+            Vec::new()
+        );
+        let notes = navmesh_findings(&facts);
+        assert_eq!(notes.len(), 1);
+        let listed = conflicts(&Context::new(&facts, &NoModSource));
+        assert_eq!(
+            listed.iter().map(|mesh| &mesh.state).collect::<Vec<_>>(),
+            vec![&PathState::Works]
+        );
+        assert_eq!(
+            listed.first().map(|mesh| mesh.finding.clone()),
+            notes.first().map(|note| note.id.to_string())
+        );
+    }
+
+    #[test]
+    fn a_mesh_mod_mallets_plugin_of_paths_carries_is_repaired_and_reported_no_more() {
+        let own = "Mod Mallet Patch - Mod Mallet Paths.esp";
+        let facts = facts(
+            vec![
+                plugin("House.esp", &["Skyrim.esm"]),
+                plugin("Paths.esp", &["Skyrim.esm"]),
+                plugin(own, &["Skyrim.esm", "House.esp", "Paths.esp"]),
+            ],
+            vec![
+                changes("House.esp", &[(0x10, "Tamriel 0,0")]),
+                changes("Paths.esp", &[(0x10, "Tamriel 0,0")]),
+                changes(own, &[(0x10, "Tamriel 0,0")]),
+            ],
+        );
+        assert_eq!(navmesh_findings(&facts), Vec::new());
+        assert_eq!(
+            navmesh_findings_of(&facts, "navmeshes.paths-broken"),
+            Vec::new()
+        );
+        let listed = conflicts(&Context::new(&facts, &NoModSource));
+        let [mesh] = listed.as_slice() else {
+            panic!("expected one mesh, got {listed:?}");
+        };
+        assert_eq!(mesh.winner, "Paths.esp");
+        assert_eq!(mesh.losers, vec!["House.esp".to_owned()]);
+        assert_eq!(
+            mesh.state,
+            PathState::Repaired {
+                plugin: own.to_owned()
+            }
+        );
+        assert_eq!(places_to_read(&facts), Vec::new());
+    }
+
+    #[test]
+    fn a_stale_copy_of_mod_mallets_paths_leaves_the_mods_pair() {
+        // Written before House.esp came: no master of it.
+        let own = "Mod Mallet Patch - Mod Mallet Paths.esp";
+        let facts = facts(
+            vec![
+                plugin("House.esp", &["Skyrim.esm"]),
+                plugin("Paths.esp", &["Skyrim.esm"]),
+                plugin(own, &["Skyrim.esm", "Paths.esp"]),
+            ],
+            vec![
+                changes("House.esp", &[(0x10, "Tamriel 0,0")]),
+                changes("Paths.esp", &[(0x10, "Tamriel 0,0")]),
+                changes(own, &[(0x10, "Tamriel 0,0")]),
+            ],
+        );
+        let findings = navmesh_findings(&facts);
+        let [finding] = findings.as_slice() else {
+            panic!("expected one finding, got {findings:?}");
+        };
+        assert_eq!(finding.args["winner"], ArgValue::from("Paths.esp"));
+        assert_eq!(finding.args["loser"], ArgValue::from("House.esp"));
+        let listed = conflicts(&Context::new(&facts, &NoModSource));
+        assert_eq!(
+            listed.first().map(|mesh| &mesh.state),
+            Some(&PathState::Unchecked)
+        );
     }
 
     #[test]

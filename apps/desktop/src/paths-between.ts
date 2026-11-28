@@ -5,7 +5,7 @@
 // every page read them alike.
 
 import type { PathFixChoice } from "./generated/loaded-patch";
-import type { PathConflict, RenderedReport } from "./generated/rendered-report";
+import type { LostPlace, PathConflict, RenderedReport } from "./generated/rendered-report";
 import type { PatchChoices } from "./patch";
 
 /** The prefix of the choices about meshes between mods. */
@@ -85,7 +85,11 @@ export function pathFixesOf(choices: PatchChoices): PathFixChoice[] {
   return found.sort((a, b) => a.navmesh.localeCompare(b.navmesh));
 }
 
-/** The meshes between mods of the report, and how many of them nobody decided yet. */
+/**
+ * The meshes between mods of the report that need attention (ADR 0097):
+ * broken ones nobody decided yet and nobody set aside. Changed paths that
+ * still work are not among them.
+ */
 export function openPathConflicts(
   report: RenderedReport,
   choices: PatchChoices,
@@ -93,7 +97,9 @@ export function openPathConflicts(
 ): PathConflict[] {
   return (report.pathConflicts ?? []).filter(
     (conflict) =>
-      !setAside.has(conflict.finding) && pathDecisionOf(choices, conflict.navmesh) === undefined,
+      isBroken(conflict) &&
+      !setAside.has(conflict.finding) &&
+      pathDecisionOf(choices, conflict.navmesh) === undefined,
   );
 }
 
@@ -101,4 +107,120 @@ export function openPathConflicts(
 export function pathFixPlugin(value: string | null | undefined): string | null {
   const decision = readPathDecision(value);
   return decision?.type === "repair" ? decision.choice.loser : null;
+}
+
+/** What a mesh between mods does to the game (ADR 0097); a report from before says nothing. */
+export type PathStateOf = NonNullable<PathConflict["state"]>;
+
+/** The state of `conflict`, "unchecked" where the report does not say. */
+export function pathState(conflict: PathConflict): PathStateOf {
+  return conflict.state ?? { type: "unchecked" };
+}
+
+/**
+ * Whether a mesh needs attention: characters demonstrably lose something
+ * there, or, where the paths around were not read, a door is cut off.
+ * Changed paths that still work need none (ADR 0097).
+ */
+export function isBroken(conflict: PathConflict): boolean {
+  const state = pathState(conflict);
+  return state.type === "broken" || (state.type === "unchecked" && conflict.doorsCutOff > 0);
+}
+
+/** The places in a mesh characters lose, the doors first; none where nothing is known. */
+export function lostOf(conflict: PathConflict): LostPlace[] {
+  const state = pathState(conflict);
+  return state.type === "broken" ? state.lost : [];
+}
+
+/** How many lost places of each sort, for one line: doors, seats and beds and work places, spots. */
+export interface LostCounts {
+  doors: number;
+  furniture: number;
+  spots: number;
+}
+
+/** Counts what is lost by sort. */
+export function lostCounts(lost: LostPlace[]): LostCounts {
+  const counts: LostCounts = { doors: 0, furniture: 0, spots: 0 };
+  for (const place of lost) {
+    const kind = place.destination.kind;
+    if (kind === "door") {
+      counts.doors += 1;
+    } else if (kind === "furniture") {
+      counts.furniture += 1;
+    } else {
+      counts.spots += 1;
+    }
+  }
+  return counts;
+}
+
+/** Game units per cell side. */
+const CELL_UNITS = 4096;
+
+/**
+ * Where a mesh lies, for people: outside the nearest place of the map with
+ * a name (a city's worldspace shares the coordinates of the land it lies
+ * on), inside the cell's internal name spelled out in words. `aside` is the
+ * internal place, for those who look it up; null where it says nothing more.
+ */
+export function readablePlace(
+  report: RenderedReport,
+  conflict: PathConflict,
+): { name: string; near: boolean; aside: string | null } {
+  const location = conflict.location;
+  if (location.type === "interior") {
+    const name = spellOut(location.cell);
+    return { name, near: false, aside: name === location.cell ? null : location.cell };
+  }
+  const world = report.map.worlds.find(
+    (candidate) =>
+      candidate.name === location.world || (candidate.children ?? []).includes(location.world),
+  );
+  const at = lostOf(conflict)[0]?.destination.position ?? [
+    (location.x + 0.5) * CELL_UNITS,
+    (location.y + 0.5) * CELL_UNITS,
+    0,
+  ];
+  let best: { name: string; distance: number } | null = null;
+  for (const marker of world?.markers ?? []) {
+    if (marker.origin === "removed" || marker.name === "") {
+      continue;
+    }
+    const distance = Math.hypot(marker.position[0] - at[0], marker.position[1] - at[1]);
+    if (best === null || distance < best.distance) {
+      best = { name: marker.name, distance };
+    }
+  }
+  // Farther than about two cells, a place's name says little.
+  if (best === null || best.distance > CELL_UNITS * 2.5) {
+    return { name: spellOut(location.world), near: false, aside: conflict.place };
+  }
+  return { name: best.name, near: true, aside: conflict.place };
+}
+
+/**
+ * An internal name in words: "SolitudeBluePalace" as "Solitude Blue
+ * Palace", "RiftenRatway01" as "Riften Ratway 01". Words the name runs
+ * together stay together.
+ */
+export function spellOut(internal: string): string {
+  return (
+    internal
+      .replace(/^(DLC\d+|cc[A-Z]+SSE\d+)/u, "")
+      .replace(/([a-z])([A-Z])/gu, "$1 $2")
+      // Small words run into the one before: "Palaceofthe Kings".
+      .replace(/([a-z]{3,})(of)(the)? /gu, (_, word: string, of: string, the?: string) =>
+        the === undefined ? `${word} ${of} ` : `${word} ${of} ${the} `,
+      )
+      .replace(/([A-Za-z])(\d)/gu, "$1 $2")
+      .replace(/_/gu, " ")
+      .trim() || internal
+  );
+}
+
+/** A name a player reads, as opposed to an internal one such as "NobleChair01". */
+export function isSpokenName(name: string | null | undefined): name is string {
+  return typeof name === "string" && /\s/u.test(name.trim());
 }

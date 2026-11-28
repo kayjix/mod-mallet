@@ -409,6 +409,86 @@
         }
       ]
     },
+    "Destination": {
+      "description": "A place characters walk to.",
+      "type": "object",
+      "properties": {
+        "cell": {
+          "description": "Where it lies, for people: an interior cell's internal name, or the\nworldspace and the cell's grid position.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "What kind of place it is.",
+          "$ref": "#/$defs/DestinationKind"
+        },
+        "name": {
+          "description": "Its name: the one players see where known, else the internal one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "object": {
+          "description": "The placed object.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "position": {
+          "description": "Where it stands, in whole game units.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "usedBy": {
+          "description": "For an object a quest or routine uses: that quest or routine, by its\ninternal name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "object",
+        "kind",
+        "position"
+      ]
+    },
+    "DestinationKind": {
+      "description": "What kind of place characters walk to.",
+      "oneOf": [
+        {
+          "description": "A door, which may lead into another cell.",
+          "type": "string",
+          "const": "door"
+        },
+        {
+          "description": "Furniture: a bed, a chair, a work station.",
+          "type": "string",
+          "const": "furniture"
+        },
+        {
+          "description": "A spot where characters stand or do something, an idle marker.",
+          "type": "string",
+          "const": "idle-marker"
+        },
+        {
+          "description": "A place of the world map.",
+          "type": "string",
+          "const": "map-marker"
+        },
+        {
+          "description": "An object a quest or a character's routine sends characters to.",
+          "type": "string",
+          "const": "used"
+        }
+      ]
+    },
     "DoorDestination": {
       "description": "Where a door leads.",
       "type": "object",
@@ -1041,6 +1121,44 @@
           "type": "string",
           "const": "manager-mods"
         }
+      ]
+    },
+    "LostHow": {
+      "description": "How a place is lost.",
+      "oneOf": [
+        {
+          "description": "A door no path leads through any more: characters do not use it.",
+          "type": "string",
+          "const": "door-unused"
+        },
+        {
+          "description": "No way leads there any more.",
+          "type": "string",
+          "const": "cut-off"
+        },
+        {
+          "description": "What characters stood on to use it is gone.",
+          "type": "string",
+          "const": "gone"
+        }
+      ]
+    },
+    "LostPlace": {
+      "description": "A place characters walk to that a loser's version leads to and the\nversion the game uses does not.",
+      "type": "object",
+      "properties": {
+        "destination": {
+          "description": "The place.",
+          "$ref": "#/$defs/Destination"
+        },
+        "how": {
+          "description": "How it is lost.",
+          "$ref": "#/$defs/LostHow"
+        }
+      },
+      "required": [
+        "how",
+        "destination"
       ]
     },
     "MapBounds": {
@@ -2115,7 +2233,7 @@
           "minimum": 0
         },
         "finding": {
-          "description": "The finding about the winner and the loser it belongs to, for the\nfirst loser.",
+          "description": "The finding about the winner and the loser it belongs to: the loser\nwhose places are lost, else the first.",
           "type": "string"
         },
         "location": {
@@ -2136,6 +2254,18 @@
         "place": {
           "description": "Where it lies, for people: the internal name of its cell inside, or\nthe worldspace and the cell's column and row outside.",
           "type": "string"
+        },
+        "repairable": {
+          "description": "Whether the check of ADR 0093 offers a repair, before the window\nasks whether its record can be written.",
+          "type": "boolean",
+          "default": false
+        },
+        "state": {
+          "description": "What it does to the game (ADR 0097).",
+          "$ref": "#/$defs/PathState",
+          "default": {
+            "type": "unchecked"
+          }
         },
         "winner": {
           "description": "The plugin whose version the game uses.",
@@ -2257,6 +2387,81 @@
       "required": [
         "places",
         "hidden"
+      ]
+    },
+    "PathState": {
+      "description": "What a mesh between mods does to the game (ADR 0097): most of them\nstill work, only where characters demonstrably lose something does it\nneed attention.",
+      "oneOf": [
+        {
+          "description": "Characters no longer reach or use places they did with a loser's\nversion.",
+          "type": "object",
+          "properties": {
+            "loser": {
+              "description": "The loser whose places are lost.",
+              "type": "string"
+            },
+            "lost": {
+              "description": "What is lost, the doors first.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/LostPlace"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "broken"
+            }
+          },
+          "required": [
+            "type",
+            "loser",
+            "lost"
+          ]
+        },
+        {
+          "description": "The paths differ, but characters reach everything they reached with\nthe losers' versions.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "works"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The version the game uses is Mod Mallet's plugin of paths, made with\nthe losers' versions: a repair in the game.",
+          "type": "object",
+          "properties": {
+            "plugin": {
+              "description": "The plugin of paths.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "repaired"
+            }
+          },
+          "required": [
+            "type",
+            "plugin"
+          ]
+        },
+        {
+          "description": "The paths around were not read, so nothing is known.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unchecked"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
       ]
     },
     "PlaceKind": {

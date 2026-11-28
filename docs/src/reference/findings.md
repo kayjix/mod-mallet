@@ -33,6 +33,7 @@ Every kind of finding Mod Mallet can report. `mallet explain <kind>` prints the 
 | `objects.overlapping` | Warning | hint | Objects of two mods stand inside each other |
 | `objects.touching` | Note | hint | Objects of two mods cut into each other |
 | `doors.stacked` | Warning | likely | Doors of two mods stand on top of each other |
+| `navmeshes.paths-broken` | Warning | likely | Characters can no longer get to places of a mod |
 | `navmeshes.door-cut-off` | Warning | likely | Characters can no longer walk through doors of a mod |
 | `navmeshes.changes-undone` | Note | likely | A mod undoes where another mod lets characters walk |
 | `meshes.made-for-other-game` | Note | hint | Meshes of a mod were made for another game |
@@ -377,6 +378,18 @@ Many mods add doors, and a second mod often puts its own door where the first, o
 
 **What to do:** Open the spot on the collisions page. It shows the doors side by side, where each leads, and which one Mod Mallet suggests to keep: usually the one whose other side leads back and that characters walk through. Choose "merge into this one": the others are hidden, and whatever used them is to use the kept door.
 
+## navmeshes.paths-broken
+
+**Characters can no longer get to places of a mod**
+
+- Severity: Warning
+- Confidence: likely
+- Message arguments: `winner`, `loser`, `count`, `places`
+
+The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A navigation mesh is replaced as a whole, so when two mods change the same one, only the later mod's version counts. Mostly that goes unnoticed. Here it does not: a door the earlier mod connected leads nowhere for characters, the ground in front of a bed or a work place is gone, or no way leads to a place any more. Followers, guards and townspeople stop there or never go in, and quests that send someone there can get stuck.
+
+**What to do:** Open the Paths page. It shows each place with what is lost. Where the later mod only carries the game's old paths, Mod Mallet can bring the earlier mod's paths back with your patch. Elsewhere, look on the pages of both mods for a compatibility patch, or decide which of the two mods you want to keep for these places.
+
 ## navmeshes.door-cut-off
 
 **Characters can no longer walk through doors of a mod**
@@ -397,9 +410,9 @@ The game keeps an invisible net on the ground of every place, which characters u
 - Confidence: likely
 - Message arguments: `winner`, `loser`, `count`, `places`
 
-The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A mod that builds a house or a wall changes that net so that people walk around it. A navigation mesh is replaced as a whole, so when two mods change the same one, only the later mod's version counts. People and creatures then walk through the earlier mod's buildings, get stuck at its walls, or no longer find the way into what it added. Followers are often the first to show it.
+The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A navigation mesh is replaced as a whole, so when two mods change the same one, only the later mod's version counts. That happens a lot between mods and mostly goes unnoticed. Where Mod Mallet could follow the paths, characters still reach every door, bed and place with the later version that they reached with the earlier one; at most they walk a little differently, or through a corner of the earlier mod's building.
 
-**What to do:** Open these places on the Paths page. Where the later mod only carries the game's old paths there, Mod Mallet can bring the earlier mod's paths back with your patch. Elsewhere, look on the pages of both mods for a compatibility patch; without one, keep only one of the two mods for these places, or look at them in the game to judge whether it matters there.
+**What to do:** Nothing to do unless you notice characters getting stuck in these places. The Paths page lists them under "Changed, still works".
 
 ## meshes.made-for-other-game
 

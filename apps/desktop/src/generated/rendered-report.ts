@@ -2309,8 +2309,8 @@ export interface PathConflict {
    */
   doorsCutOff: number;
   /**
-   * The finding about the winner and the loser it belongs to, for the
-   * first loser.
+   * The finding about the winner and the loser it belongs to: the loser
+   * whose places are lost, else the first.
    */
   finding: string;
   /**
@@ -2354,9 +2354,99 @@ export interface PathConflict {
    */
   place: string;
   /**
+   * Whether the check of ADR 0093 offers a repair, before the window
+   * asks whether its record can be written.
+   */
+  repairable?: boolean;
+  /**
+   * What it does to the game (ADR 0097).
+   */
+  state?:
+    | {
+        /**
+         * The loser whose places are lost.
+         */
+        loser: string;
+        /**
+         * What is lost, the doors first.
+         */
+        lost: LostPlace[];
+        type: "broken";
+      }
+    | {
+        type: "works";
+      }
+    | {
+        /**
+         * The plugin of paths.
+         */
+        plugin: string;
+        type: "repaired";
+      }
+    | {
+        type: "unchecked";
+      };
+  /**
    * The plugin whose version the game uses.
    */
   winner: string;
+}
+/**
+ * A place characters walk to that a loser's version leads to and the
+ * version the game uses does not.
+ */
+export interface LostPlace {
+  destination: Destination;
+  /**
+   * How it is lost.
+   */
+  how: "door-unused" | "cut-off" | "gone";
+}
+/**
+ * The place.
+ */
+export interface Destination {
+  /**
+   * Where it lies, for people: an interior cell's internal name, or the
+   * worldspace and the cell's grid position.
+   */
+  cell?: string | null;
+  /**
+   * What kind of place it is.
+   */
+  kind: "door" | "furniture" | "idle-marker" | "map-marker" | "used";
+  /**
+   * Its name: the one players see where known, else the internal one.
+   */
+  name?: string | null;
+  object: ObjectRef14;
+  /**
+   * Where it stands, in whole game units.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  position: [number, number, number];
+  /**
+   * For an object a quest or routine uses: that quest or routine, by its
+   * internal name.
+   */
+  usedBy?: string | null;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef14 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
 }
 /**
  * A plugin of a mod the mod manager keeps switched off (ADR 0061).

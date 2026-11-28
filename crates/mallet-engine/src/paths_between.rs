@@ -8,7 +8,7 @@ use mallet_analysis::paths_between::{self, Fix, Plan, Plugins};
 use mallet_analysis::reachability;
 use mallet_core::ObjectRef;
 use mallet_core::facts::RecordId;
-use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
+use mallet_core::facts::navmeshes::{BetweenMods, NavmeshShape, NearHidden, PlacedDestination};
 use mallet_core::paths_between::{
     DoorAfter, PathFix, PathFixCheck, PathFixChoice, PathFixRefusal, PathLocation,
 };
@@ -18,6 +18,80 @@ use mallet_game_bethesda::walkways::Around;
 
 use crate::ScanOptions;
 use crate::area::reader;
+
+/// The paths around every mesh that a later plugin replaces without an
+/// earlier mod's version, read once during the scan so that the analyses
+/// can tell where characters lose something (ADR 0097). `None` where the
+/// game's navigation meshes are not read, or no mesh is contested.
+pub(crate) fn read_between(
+    game: mallet_game_bethesda::Game,
+    game_dir: &std::path::Path,
+    local_dir: Option<&std::path::Path>,
+    facts: &mallet_core::Facts,
+) -> Option<BetweenMods> {
+    // Only where the geometry of meshes is read are the doors known.
+    let geometry = facts
+        .navmeshes
+        .changes
+        .iter()
+        .flat_map(|changes| &changes.navmeshes)
+        .any(|navmesh| navmesh.doors.is_some());
+    if !geometry {
+        return None;
+    }
+    let places = mallet_analysis::navmeshes::places_to_read(facts);
+    if places.is_empty() {
+        return None;
+    }
+    let started = std::time::Instant::now();
+    let cells: BTreeMap<String, &RecordId> = facts
+        .objects
+        .place_names
+        .iter()
+        .map(|place| (place.editor_id.to_lowercase(), &place.id))
+        .collect();
+    let mut around = Around::default();
+    for place in &places {
+        match place {
+            PathLocation::Exterior { world, x, y } => {
+                let read = around.worlds.entry(world.clone()).or_default();
+                for dx in -1..=1 {
+                    for dy in -1..=1 {
+                        read.insert((x.saturating_add(dx), y.saturating_add(dy)));
+                    }
+                }
+            }
+            PathLocation::Interior { cell } => {
+                if let Some(id) = cells.get(&cell.to_lowercase()) {
+                    around.interiors.insert((*id).clone());
+                }
+            }
+        }
+    }
+    let (near, destinations) = mallet_game_bethesda::walkways::read_without_paths_with_destinations(
+        game, game_dir, local_dir, &around,
+    );
+    let mut official: Vec<String> = near
+        .navmeshes
+        .iter()
+        .filter(|shape| game.is_official(&shape.plugin))
+        .map(|shape| shape.plugin.clone())
+        .collect();
+    official.sort_unstable();
+    official.dedup();
+    tracing::info!(
+        meshes = places.len(),
+        navmeshes = near.navmeshes.len(),
+        destinations = destinations.len(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "read the paths around the meshes mods replace for each other"
+    );
+    Some(BetweenMods {
+        near,
+        destinations,
+        official,
+    })
+}
 
 /// One mesh between mods, read and checked.
 pub(crate) struct Checked {

@@ -199,6 +199,7 @@ const STEP_OF_KIND: Record<string, Step> = {
   "plugins.incompatible": "choose",
   "npcs.face-mismatch": "choose",
   "meshes.retexture-bypassed": "choose",
+  "navmeshes.paths-broken": "choose",
   "navmeshes.door-cut-off": "choose",
   "navmeshes.changes-undone": "choose",
   "setup.file-unreadable": "scan",

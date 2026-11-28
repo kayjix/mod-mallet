@@ -321,24 +321,24 @@ const samples: Sample[] = [
     args: { first: "Old Town", second: "Water Mod", count: 1 },
   },
   {
-    kind: "navmeshes.door-cut-off",
+    kind: "navmeshes.paths-broken",
     severity: "warning",
     confidence: "likely",
     key: "Old Town.esp/Patch Hub.esp",
     mod: "Old Town",
     title: two(
-      "Doors that mods add are cut off from the paths of characters",
-      "Türen, die Mods hinzufügen, sind von den Wegen der Figuren abgeschnitten",
+      "Characters can no longer get to places of a mod",
+      "Figuren kommen nicht mehr zu Orten einer Mod",
     ),
     headline: two(
-      "Old Town.esp cuts off 2 doors of Patch Hub.esp",
-      "Old Town.esp schneidet 2 Türen von Patch Hub.esp ab",
+      "Old Town.esp breaks 3 places of Patch Hub.esp",
+      "Old Town.esp macht 3 Orte von Patch Hub.esp unerreichbar",
     ),
     summary: two(
-      "Old Town.esp replaces the paths of characters in 2 places where Patch Hub.esp connects new doors.",
-      "Old Town.esp ersetzt die Wege der Figuren an 2 Stellen, an denen Patch Hub.esp neue Türen anbindet.",
+      "With Old Town.esp's paths, characters no longer get to 3 doors, beds or places they got to with Patch Hub.esp's.",
+      "Mit den Wegen von Old Town.esp kommen Figuren nicht mehr zu 3 Türen, Betten oder Orten, zu denen sie mit denen von Patch Hub.esp kamen.",
     ),
-    args: { winner: "Old Town", loser: "Patch Hub", count: 2, places: "Riverwood" },
+    args: { winner: "Old Town", loser: "Patch Hub", count: 3, places: "OldTownInn, Tamriel 6,1" },
   },
   {
     kind: "plugins.loot-warning",
@@ -655,8 +655,9 @@ function report(lang: Lang): RenderedReport {
       ],
       provider: { source: "vortex", id: "Mod Mallet Patch", name: "Mod Mallet Patch" },
     },
-    // Paths between mods (ADR 0093), made up: one taken back, one with a
-    // door re-attached, one refused.
+    // Paths between mods (ADR 0093, 0097), made up: two places broken
+    // (one repairable, one needing a patch), one changed but working, one
+    // repaired by Mod Mallet.
     pathConflicts: [
       {
         navmesh: "skyrim.esm:00a1b3",
@@ -665,7 +666,32 @@ function report(lang: Lang): RenderedReport {
         winner: "Old Town.esp",
         losers: ["Patch Hub.esp"],
         doorsCutOff: 1,
-        finding: "navmeshes.door-cut-off:Old Town.esp/Patch Hub.esp",
+        finding: "navmeshes.paths-broken:Old Town.esp/Patch Hub.esp",
+        state: {
+          type: "broken",
+          loser: "Patch Hub.esp",
+          lost: [
+            {
+              how: "door-unused",
+              destination: {
+                object: { plugin: "Patch Hub.esp", localId: 0x812 },
+                kind: "door",
+                name: "Patch Hub Smithy",
+                position: [26900, 6200, 0],
+              },
+            },
+            {
+              how: "gone",
+              destination: {
+                object: { plugin: "Patch Hub.esp", localId: 0x813 },
+                kind: "furniture",
+                name: "CommonChair01",
+                position: [27050, 6300, 0],
+              },
+            },
+          ],
+        },
+        repairable: true,
       },
       {
         navmesh: "skyrim.esm:00a1b4",
@@ -673,8 +699,33 @@ function report(lang: Lang): RenderedReport {
         location: { type: "interior", cell: "OldTownInn" },
         winner: "Old Town.esp",
         losers: ["Patch Hub.esp"],
-        doorsCutOff: 1,
-        finding: "navmeshes.door-cut-off:Old Town.esp/Patch Hub.esp",
+        doorsCutOff: 0,
+        finding: "navmeshes.paths-broken:Old Town.esp/Patch Hub.esp",
+        state: {
+          type: "broken",
+          loser: "Patch Hub.esp",
+          lost: [
+            {
+              how: "cut-off",
+              destination: {
+                object: { plugin: "Patch Hub.esp", localId: 0x820 },
+                kind: "furniture",
+                name: "NobleBedSingle01",
+                position: [120, -340, 0],
+              },
+            },
+            {
+              how: "cut-off",
+              destination: {
+                object: { plugin: "Patch Hub.esp", localId: 0x821 },
+                kind: "furniture",
+                name: "NobleBedSingle01",
+                position: [180, -340, 0],
+              },
+            },
+          ],
+        },
+        repairable: false,
       },
       {
         navmesh: "skyrim.esm:00a1b5",
@@ -683,7 +734,20 @@ function report(lang: Lang): RenderedReport {
         winner: "Old Town.esp",
         losers: ["Patch Hub.esp"],
         doorsCutOff: 0,
-        finding: "navmeshes.door-cut-off:Old Town.esp/Patch Hub.esp",
+        finding: "navmeshes.changes-undone:Old Town.esp/Busy Streets.esp",
+        state: { type: "works" },
+        repairable: false,
+      },
+      {
+        navmesh: "skyrim.esm:00a1b6",
+        place: "Tamriel 5,1",
+        location: { type: "exterior", world: "Tamriel", x: 5, y: 1 },
+        winner: "Old Town.esp",
+        losers: ["Patch Hub.esp"],
+        doorsCutOff: 0,
+        finding: "navmeshes.changes-undone:Old Town.esp/Busy Streets.esp",
+        state: { type: "repaired", plugin: "Mod Mallet Patch - Mod Mallet Paths.esp" },
+        repairable: false,
       },
     ],
     // Switched off in Vortex; the decisions about it wait (ADR 0061).

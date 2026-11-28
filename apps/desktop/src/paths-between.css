@@ -1,16 +1,68 @@
-/* The page of paths between mods (ADR 0093). */
+/* The page of paths between mods (ADR 0093, 0097): a diagnosis that fits
+   the window. The lists scroll inside, the place in 3D fills the rest. */
+
+.content[data-view="paths"]:has(.paths-page) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.paths-page {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  min-height: 0;
+}
 
 .paths-columns {
   display: grid;
-  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
   gap: var(--space-4);
-  align-items: start;
+  min-height: 0;
 }
 
 @media (width < 820px) {
   .paths-columns {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 40vh) minmax(0, 1fr);
   }
+}
+
+.paths-lists {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.paths-group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.paths-group-head {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--warning);
+}
+
+.paths-fold > summary {
+  padding: var(--space-1) 0;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.paths-fold[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.paths-fold-hint {
+  margin: 0 0 var(--space-2);
 }
 
 .paths-list {
@@ -35,6 +87,11 @@
   cursor: pointer;
 }
 
+.paths-row[data-quiet] {
+  padding: var(--space-2) var(--space-3);
+  background: transparent;
+}
+
 .paths-row:hover {
   border-color: var(--brand);
 }
@@ -48,9 +105,23 @@
   font-weight: 600;
 }
 
+.paths-row[data-quiet] .paths-row-place {
+  font-weight: 500;
+}
+
+.paths-row-aside {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.paths-row-lost {
+  font-size: 0.9rem;
+}
+
 .paths-row-who {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.85rem;
 }
 
 .paths-row-chips {
@@ -59,24 +130,79 @@
   gap: var(--space-1);
 }
 
+.paths-pick {
+  margin: 0;
+}
+
 .paths-panel {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-4);
+  min-height: 0;
+}
+
+/* The words above the view: as long as they need, but never more than
+   about a third of the window, so that the place stays in sight. */
+.paths-info {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  max-height: 34vh;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
 }
 
+/* Wide windows: the words beside the place, both as tall as the window. */
+@media (width >= 1400px) {
+  .paths-panel {
+    grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .paths-info {
+    max-height: none;
+  }
+}
+
+.paths-info > p,
+.paths-info > .console {
+  margin: 0;
+}
+
 .paths-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
   margin: 0;
   font-size: 1.1rem;
 }
 
-.paths-panel > p {
+.paths-place-aside {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.paths-section {
+  margin: var(--space-1) 0 0;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.paths-lost,
+.paths-next {
+  display: grid;
+  gap: var(--space-1);
   margin: 0;
+  padding-left: var(--space-4);
 }
 
 .paths-doors-now {
@@ -101,6 +227,7 @@
 
 .paths-stage {
   min-width: 0;
+  min-height: 0;
 }
 
 .paths-legend {
@@ -111,7 +238,7 @@
   font-size: 0.85rem;
 }
 
-/* Okabe–Ito vermilion and bluish green, as the view draws them (ADR 0071). */
+/* Okabe–Ito vermilion, bluish green and yellow, as the view draws them (ADR 0071). */
 .paths-legend span::before {
   content: "";
   display: inline-block;
@@ -128,4 +255,10 @@
 
 .paths-legend [data-colour="added"]::before {
   background: rgb(0 158 115 / 70%);
+}
+
+.paths-legend [data-colour="lost"]::before {
+  border: 2px solid rgb(240 228 66);
+  border-radius: 50%;
+  background: transparent;
 }

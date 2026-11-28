@@ -51,6 +51,23 @@ pub fn read(game: Game, game_dir: &Path, local_dir: Option<&Path>, around: &Arou
     read_plugins(&plugins, around)
 }
 
+/// The navigation meshes, the ground and the places characters walk to in
+/// the cells `around`, as [`read_with_destinations`], every version but
+/// that of Mod Mallet's plugins of paths (ADR 0070): the setup as the mods
+/// make it, to tell what they do to each other (ADR 0097).
+pub fn read_without_paths_with_destinations(
+    game: Game,
+    game_dir: &Path,
+    local_dir: Option<&Path>,
+    around: &Around,
+) -> (NearHidden, Vec<PlacedDestination>) {
+    let plugins: Vec<(String, PathBuf)> = ingest::active_plugin_files(game, game_dir, local_dir)
+        .into_iter()
+        .filter(|(name, _)| !crate::swap::is_paths_plugin(name))
+        .collect();
+    read_plugins_with_destinations(&plugins, around)
+}
+
 /// The navigation meshes and the ground of the cells `around` in
 /// `plugins`, the active plugins in load order by name and file.
 pub fn read_plugins(plugins: &[(String, PathBuf)], around: &Around) -> NearHidden {

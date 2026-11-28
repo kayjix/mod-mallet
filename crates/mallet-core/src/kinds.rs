@@ -397,6 +397,17 @@ pub const NAVMESHES_DOOR_CUT_OFF: KindInfo = KindInfo {
     args: &["winner", "loser", "count", "places"],
 };
 
+/// A later plugin replaces navigation meshes an earlier plugin changed,
+/// and with its version characters no longer reach or use places they did
+/// with the earlier one's: a door, a bed, a work place, a place cut off
+/// (ADR 0097).
+pub const NAVMESHES_PATHS_BROKEN: KindInfo = KindInfo {
+    id: "navmeshes.paths-broken",
+    severity: Severity::Warning,
+    confidence: Confidence::Likely,
+    args: &["winner", "loser", "count", "places"],
+};
+
 /// The recent crash reports, summed up.
 pub const CRASHES_RECENT: KindInfo = KindInfo {
     id: "crashes.recent",
@@ -451,6 +462,7 @@ pub const ALL: &[KindInfo] = &[
     OBJECTS_OVERLAPPING,
     OBJECTS_TOUCHING,
     DOORS_STACKED,
+    NAVMESHES_PATHS_BROKEN,
     NAVMESHES_DOOR_CUT_OFF,
     NAVMESHES_CHANGES_UNDONE,
     MESHES_MADE_FOR_OTHER_GAME,

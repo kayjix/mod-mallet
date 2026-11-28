@@ -444,6 +444,11 @@ fn scan_with(
         "read the models of objects that may collide"
     );
 
+    // The paths around the meshes mods replace for each other, to tell
+    // where characters lose something (ADR 0097).
+    facts.navmeshes.between =
+        paths_between::read_between(game, &game_dir, options.local_dir.as_deref(), &facts);
+
     progress.step(ScanStep::Checking);
     let started = Instant::now();
     let context = Context::new(&facts, mods.as_ref());

@@ -204,8 +204,7 @@ pub fn archive_name(name: &str) -> String {
 /// The end of the name of every plugin of moves a patch brings (ADR 0070).
 const MOVES_PLUGIN_END: &str = " - Mod Mallet Moves.esp";
 
-/// The end of the name of every plugin of paths a patch brings (ADR 0070).
-const PATHS_PLUGIN_END: &str = " - Mod Mallet Paths.esp";
+use mallet_core::walkway_repair::PATHS_PLUGIN_END;
 
 /// The patch's name as a file name would carry it.
 fn patch_word(name: &str) -> String {
@@ -240,9 +239,7 @@ pub fn is_moves_plugin(plugin: &str) -> bool {
 /// Whether a plugin is one of Mod Mallet's plugins of paths: a patch's, or
 /// the one plugin of paths written before patches were mods of their own.
 pub fn is_paths_plugin(plugin: &str) -> bool {
-    let lower = plugin.to_ascii_lowercase();
-    lower.ends_with(&PATHS_PLUGIN_END.to_ascii_lowercase())
-        || lower == format!("{}.esp", mallet_core::walkway_repair::PATHS_NAME).to_ascii_lowercase()
+    mallet_core::walkway_repair::is_paths_plugin(plugin)
 }
 
 /// A plugin's name without its extension.

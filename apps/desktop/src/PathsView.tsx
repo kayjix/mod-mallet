@@ -1,32 +1,53 @@
-// The page of paths between mods (ADR 0093): the navigation meshes where
-// the version the game uses undoes an earlier mod's, each looked at in the
-// paths mode of the 3D view, with what a repair would do, and "Repair" or
-// "Leave" decided like any other decision (ADR 0081).
+// The page of paths between mods (ADR 0093, 0097): a diagnosis. Most
+// navigation meshes that one mod replaces for another still work; only the
+// places where characters demonstrably lose a door, a bed or a place are
+// listed on top, each with what is lost, the mod that causes it and what can
+// be done: "Repair" where the check of ADR 0093 says it is safe, else the
+// next step. Changed paths that still work and those Mod Mallet repaired
+// are folded away below.
 
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { CopyButton, useDecisions, useSession } from "./Actions";
+import { objectKey } from "./area-layer";
 import { EditingChip } from "./editing-chip";
 import type { AreaObjects } from "./generated/area-objects";
 import type { PathFixCheck } from "./generated/path-fix-check";
-import type { MapSpot, PathConflict, RenderedReport } from "./generated/rendered-report";
+import type { LostPlace, MapSpot, PathConflict, RenderedReport } from "./generated/rendered-report";
 import { InteriorView } from "./InteriorView";
 import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import type { Picked } from "./map-places";
-import { openPathConflicts, type PathDecision } from "./paths-between";
-import { type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
-import type { PathsOverlay } from "./paths-layer";
+import {
+  isBroken,
+  isSpokenName,
+  lostCounts,
+  lostOf,
+  type PathDecision,
+  pathState,
+  readablePlace,
+} from "./paths-between";
+import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
+import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { reachTexts } from "./reach-texts";
-import { Chip, EmptyState, LoadingLine, Note, PageHeader } from "./ui/kit";
+import { Chip, EmptyState, LoadingLine, Note, PageHeader, ToggleChip } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
 import "./paths-between.css";
 
-/** Nothing lit up or left out in the view: the page is about paths. */
+/** Nothing left out in the view: the page is about paths. */
 const NO_KEYS = new Set<string>();
 
 /** How far from the place the camera comes, in cells. */
 const CLOSE = 0.9;
+
+/** Where this page remembers the paths mode: on unless switched off here. */
+const PATHS_MODE = { name: "mod-mallet.paths-page.paths-mode", on: true };
+
+/** Where this page remembers whether objects are named in the view. */
+const NAMES = "mod-mallet.paths-page.names";
+
+/** The ring around a lost place: Okabe–Ito yellow, seen on paths of any colour. */
+const LOST_RING: [number, number, number, number] = [0.94, 0.89, 0.26, 1];
 
 /** The page, opened at a mesh or at the first mesh of a finding if `start` names one. */
 export function PathsView({ report, start }: { report: RenderedReport; start: string | null }) {
@@ -37,13 +58,31 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     () => (report.pathConflicts ?? []).filter((conflict) => !ignored.has(conflict.finding)),
     [report, ignored],
   );
-  const open = openPathConflicts(report, decisions.choices, ignored).length;
+  const groups = useMemo(() => {
+    const broken: PathConflict[] = [];
+    const works: PathConflict[] = [];
+    const repaired: PathConflict[] = [];
+    const unchecked: PathConflict[] = [];
+    for (const conflict of conflicts) {
+      const state = pathState(conflict).type;
+      if (isBroken(conflict)) {
+        broken.push(conflict);
+      } else if (state === "works") {
+        works.push(conflict);
+      } else if (state === "repaired") {
+        repaired.push(conflict);
+      } else {
+        unchecked.push(conflict);
+      }
+    }
+    return { broken, works, repaired, unchecked };
+  }, [conflicts]);
   const first =
     conflicts.find(
       (conflict) =>
         conflict.navmesh.toLowerCase() === start?.toLowerCase() || conflict.finding === start,
     ) ??
-    conflicts[0] ??
+    groups.broken[0] ??
     null;
   const firstMesh = first?.navmesh ?? null;
   const [chosen, setChosen] = useState<string | null>(firstMesh);
@@ -54,82 +93,164 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     }
   }, [start, firstMesh]);
   const shown = conflicts.find((conflict) => conflict.navmesh === chosen) ?? null;
+  const shownGroup = (list: PathConflict[]) =>
+    shown !== null && list.some((conflict) => conflict.navmesh === shown.navmesh);
 
   if (conflicts.length === 0) {
     return <EmptyState>{t.empty}</EmptyState>;
   }
+  const row = (conflict: PathConflict, quiet: boolean) => (
+    <ConflictRow
+      key={conflict.navmesh}
+      report={report}
+      conflict={conflict}
+      quiet={quiet}
+      current={conflict.navmesh === chosen}
+      decision={decisions.pathDecision(conflict.navmesh)}
+      onPick={() => setChosen(conflict.navmesh)}
+      t={t}
+    />
+  );
+  const folded = (heading: string, list: PathConflict[], hint: string | null): ReactNode =>
+    list.length === 0 ? null : (
+      <details className="paths-fold" open={shownGroup(list) || undefined}>
+        <summary>{heading}</summary>
+        {hint !== null && <p className="aside paths-fold-hint">{hint}</p>}
+        <ul className="paths-list">{list.map((conflict) => row(conflict, true))}</ul>
+      </details>
+    );
+
   return (
-    <div className="paths-page">
-      <PageHeader status={t.status(conflicts.length, open)} actions={<EditingChip />} />
+    <section className="paths-page">
+      <PageHeader
+        status={t.status(groups.broken.length, groups.works.length, groups.repaired.length)}
+        actions={<EditingChip />}
+      />
       <div className="paths-columns">
-        <ul className="paths-list" aria-label={t.listLabel}>
-          {conflicts.map((conflict) => (
-            <ConflictRow
-              key={conflict.navmesh}
-              conflict={conflict}
-              current={conflict.navmesh === chosen}
-              decision={decisions.pathDecision(conflict.navmesh)}
-              onPick={() => setChosen(conflict.navmesh)}
-              t={t}
-            />
-          ))}
-        </ul>
+        <nav className="paths-lists" aria-label={t.listLabel}>
+          {groups.broken.length === 0 ? (
+            <Note tone="ok">
+              <p>{t.noneBroken}</p>
+            </Note>
+          ) : (
+            <section className="paths-group">
+              <h2 className="paths-group-head">{t.brokenHeading(groups.broken.length)}</h2>
+              <ul className="paths-list">
+                {groups.broken.map((conflict) => row(conflict, false))}
+              </ul>
+            </section>
+          )}
+          {folded(t.repairedHeading(groups.repaired.length), groups.repaired, null)}
+          {folded(t.uncheckedHeading(groups.unchecked.length), groups.unchecked, null)}
+          {folded(t.worksHeading(groups.works.length), groups.works, t.worksHint)}
+        </nav>
         {shown === null ? (
-          <p className="aside">{t.pick}</p>
+          <p className="aside paths-pick">{t.pick}</p>
         ) : (
           <ConflictPanel key={shown.navmesh} report={report} conflict={shown} t={t} />
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
-/** One mesh in the list. */
+/** One mesh in a list: where, what is lost, who causes it, where it stands. */
 function ConflictRow({
+  report,
   conflict,
+  quiet,
   current,
   decision,
   onPick,
   t,
 }: {
+  report: RenderedReport;
   conflict: PathConflict;
+  quiet: boolean;
   current: boolean;
   decision: PathDecision | undefined;
   onPick: () => void;
   t: PathsBetweenTexts;
 }) {
+  const place = readablePlace(report, conflict);
+  const state = pathState(conflict);
+  const loser = state.type === "broken" ? state.loser : (conflict.losers[0] ?? "");
+  const lost = t.lostLine(lostCounts(lostOf(conflict)), conflict.doorsCutOff);
   return (
     <li>
       <button
         type="button"
         className="paths-row"
+        data-quiet={quiet || undefined}
         aria-current={current ? "true" : undefined}
         onClick={onPick}
       >
-        <span className="paths-row-place">{conflict.place}</span>
-        <span className="paths-row-who">{t.wins(conflict.winner, conflict.losers)}</span>
-        <span className="paths-row-chips">
-          {conflict.doorsCutOff > 0 && (
-            <Chip tone="warning" icon>
-              {t.doorsCut(conflict.doorsCutOff)}
-            </Chip>
-          )}
-          {decision === undefined ? (
-            <Chip>{t.open}</Chip>
-          ) : decision.type === "repair" ? (
+        <span className="paths-row-place">
+          {place.near ? t.near(place.name) : place.name}
+          {place.aside !== null && <span className="paths-row-aside"> · {place.aside}</span>}
+        </span>
+        {!quiet && lost !== "" && <span className="paths-row-lost">{lost}</span>}
+        <span className="paths-row-who">{t.over(conflict.winner, loser)}</span>
+        {!quiet && (
+          <span className="paths-row-chips">
+            {decision?.type === "repair" ? (
+              <Chip tone="ok" icon>
+                {t.chosenRepair}
+              </Chip>
+            ) : decision?.type === "leave" ? (
+              <Chip>{t.chosenLeave}</Chip>
+            ) : conflict.repairable ? (
+              <Chip tone="ok">{t.chipRepairable}</Chip>
+            ) : (
+              <Chip tone="warning">{t.chipPatch}</Chip>
+            )}
+          </span>
+        )}
+        {state.type === "repaired" && (
+          <span className="paths-row-chips">
             <Chip tone="ok" icon>
               {t.chosenRepair}
             </Chip>
-          ) : (
-            <Chip>{t.chosenLeave}</Chip>
-          )}
-        </span>
+          </span>
+        )}
       </button>
     </li>
   );
 }
 
-/** What is wrong at one mesh, what a repair would do, and the decision. */
+/** One lost place in words, with how many alike. */
+interface LostLine {
+  key: string;
+  text: string;
+}
+
+/** The lost places in words, alike ones counted together. */
+function lostLines(lost: LostPlace[], t: PathsBetweenTexts): LostLine[] {
+  const lines = new Map<string, { how: LostPlace["how"]; what: string; count: number }>();
+  for (const place of lost) {
+    const sort: LostSort =
+      place.destination.kind === "door"
+        ? "door"
+        : place.destination.kind === "furniture"
+          ? "furniture"
+          : "spot";
+    const name = place.destination.name;
+    const what = isSpokenName(name) ? t.quoted(name) : t.someThing[sort];
+    const key = `${place.how}|${what}`;
+    const known = lines.get(key);
+    if (known === undefined) {
+      lines.set(key, { how: place.how, what, count: 1 });
+    } else {
+      known.count += 1;
+    }
+  }
+  return [...lines.entries()].map(([key, line]) => ({
+    key,
+    text: t.lostItem(line.how, line.what, line.count),
+  }));
+}
+
+/** What is lost at one mesh, why, and what can be done, over the place in 3D. */
 function ConflictPanel({
   report,
   conflict,
@@ -139,10 +260,96 @@ function ConflictPanel({
   conflict: PathConflict;
   t: PathsBetweenTexts;
 }) {
+  const state = pathState(conflict);
+  const broken = isBroken(conflict);
+  const place = readablePlace(report, conflict);
+  const lost = lostOf(conflict);
+  const loser = state.type === "broken" ? state.loser : (conflict.losers.at(-1) ?? "");
+  const [check, setCheck] = useState<PathFixCheck | null>(null);
+  const console =
+    conflict.location.type === "exterior"
+      ? `cow ${conflict.location.world} ${conflict.location.x} ${conflict.location.y}`
+      : `coc ${conflict.location.cell}`;
+
+  let body: ReactNode;
+  if (state.type === "works") {
+    body = (
+      <p>
+        {t.worksPanel(conflict.winner, loser)} {t.nothingToDo}
+      </p>
+    );
+  } else if (state.type === "repaired") {
+    body = (
+      <p>
+        {t.repairedPanel(state.plugin, loser)} {t.nothingToDo}
+      </p>
+    );
+  } else if (!broken) {
+    body = <p>{t.uncheckedPanel}</p>;
+  } else {
+    const lines = lostLines(lost, t);
+    body = (
+      <>
+        <h3 className="paths-section">{t.lostHeading}</h3>
+        {lines.length > 0 ? (
+          <ul className="paths-lost">
+            {lines.map((line) => (
+              <li key={line.key}>{line.text}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="paths-doors-now">{t.nowDoors(conflict.doorsCutOff, loser)}</p>
+        )}
+        <h3 className="paths-section">{t.causeHeading}</h3>
+        <p>{t.cause(conflict.winner, loser)}</p>
+        <h3 className="paths-section">{t.doHeading}</h3>
+        <WhatToDo conflict={conflict} loser={loser} onCheck={setCheck} t={t} />
+      </>
+    );
+  }
+
+  return (
+    <section className="paths-panel" aria-label={place.name}>
+      <div className="paths-info">
+        <h2 className="paths-place">
+          {place.near ? t.near(place.name) : place.name}
+          {place.aside !== null && <span className="paths-place-aside">{place.aside}</span>}
+        </h2>
+        {body}
+        <div className="console">
+          <span className="aside">{t.inGame}</span> <code className="command">{console}</code>
+          <CopyButton text={console} />
+        </div>
+      </div>
+      <PathsStage report={report} conflict={conflict} lost={lost} check={check} t={t} />
+    </section>
+  );
+}
+
+/**
+ * What can be done about a broken mesh: the repair where the check says it
+ * is safe, else the next step. No "Repair" where nothing can be repaired.
+ */
+function WhatToDo({
+  conflict,
+  loser,
+  onCheck,
+  t,
+}: {
+  conflict: PathConflict;
+  loser: string;
+  onCheck: (check: PathFixCheck | null) => void;
+  t: PathsBetweenTexts;
+}) {
   const { api } = useSession();
   const { decisions, setChoices } = useDecisions();
-  const [check, setCheck] = useState<PathFixCheck | null | "working">("working");
+  const [check, setCheck] = useState<PathFixCheck | null | "working" | "none">(
+    conflict.repairable ? "working" : "none",
+  );
   useEffect(() => {
+    if (!conflict.repairable) {
+      return;
+    }
     let current = true;
     setCheck("working");
     api
@@ -150,6 +357,7 @@ function ConflictPanel({
       .then((found) => {
         if (current) {
           setCheck(found);
+          onCheck(found);
         }
       })
       .catch(() => {
@@ -160,57 +368,29 @@ function ConflictPanel({
     return () => {
       current = false;
     };
-  }, [api, conflict.navmesh, conflict.location]);
+  }, [api, conflict.navmesh, conflict.location, conflict.repairable, onCheck]);
 
   const decision = decisions.pathDecision(conflict.navmesh);
-  const found = typeof check === "object" ? check : null;
-  const fix = found?.fix ?? null;
-  const loser =
-    fix !== null && (fix.type === "take-back" || fix.type === "doors")
-      ? fix.loser
-      : (conflict.losers.at(-1) ?? "");
-  const repairable = fix !== null && fix.type !== "refused";
   const decide = (next: PathDecision | null) =>
     setChoices(decisions.decidePath(conflict.navmesh, next));
-  const repair = () =>
-    decide({
-      type: "repair",
-      choice: { navmesh: conflict.navmesh, location: conflict.location, loser },
-    });
-  const overlay = useMemo<PathsOverlay | null>(
-    () => (found === null ? null : { removed: found.removed, added: found.added }),
-    [found],
-  );
-  const loserAdded = conflict.losers.at(-1) ?? "";
-  const console =
-    conflict.location.type === "exterior"
-      ? `cow ${conflict.location.world} ${conflict.location.x} ${conflict.location.y}`
-      : `coc ${conflict.location.cell}`;
-
-  return (
-    <section className="paths-panel" aria-label={conflict.place}>
-      <h2 className="paths-place">{conflict.place}</h2>
-      <p>{t.now(conflict.winner, conflict.losers)}</p>
-      {conflict.doorsCutOff > 0 && (
-        <p className="paths-doors-now">{t.nowDoors(conflict.doorsCutOff, loserAdded)}</p>
-      )}
-
-      {check === "working" ? (
-        <LoadingLine text={t.checking} />
-      ) : found === null || fix === null ? (
-        <Note tone="danger">
-          <p>{t.failed}</p>
-        </Note>
-      ) : fix.type === "refused" ? (
-        <Note tone="info">
-          <p>
-            <strong>{t.refused}</strong> {t.reasons[fix.reason.type]}{" "}
-            {fix.reason.type === "independent" && t.independent(fix.reason.losers)}
-            {fix.reason.type === "links-would-break" && t.links(fix.reason.count)}
-          </p>
-          {fix.reason.type !== "nothing-lost" && <p>{t.byHand}</p>}
-        </Note>
-      ) : (
+  if (decision !== undefined) {
+    return (
+      <div className="paths-decide">
+        <p className="aside">{decision.type === "repair" ? t.decidedRepair : t.decidedLeave}</p>
+        <button type="button" className="small quiet" onClick={() => decide(null)}>
+          {t.undecide}
+        </button>
+      </div>
+    );
+  }
+  if (check === "working") {
+    return <LoadingLine text={t.checking} />;
+  }
+  const found = typeof check === "object" ? check : null;
+  const fix = found?.fix ?? null;
+  if (found !== null && fix !== null && fix.type !== "refused") {
+    return (
+      <>
         <Note tone="info">
           <p>
             {fix.type === "take-back"
@@ -222,54 +402,52 @@ function ConflictPanel({
           </p>
           <Consequences check={found} loser={fix.loser} t={t} />
         </Note>
-      )}
-
-      <div className="paths-decide">
-        {decision === undefined ? (
-          <>
-            <button type="button" className="primary" disabled={!repairable} onClick={repair}>
-              {t.repair}
-            </button>
-            <button type="button" onClick={() => decide({ type: "leave" })}>
-              {t.leave}
-            </button>
-          </>
-        ) : (
-          <>
-            <p className="aside">{decision.type === "repair" ? t.decidedRepair : t.decidedLeave}</p>
-            <button type="button" className="small quiet" onClick={() => decide(null)}>
-              {t.undecide}
-            </button>
-          </>
+        <div className="paths-decide">
+          <button
+            type="button"
+            className="primary"
+            onClick={() =>
+              decide({
+                type: "repair",
+                choice: {
+                  navmesh: conflict.navmesh,
+                  location: conflict.location,
+                  loser: fix.loser,
+                },
+              })
+            }
+          >
+            {t.repair}
+          </button>
+          <button type="button" onClick={() => decide({ type: "leave" })}>
+            {t.leave}
+          </button>
+        </div>
+      </>
+    );
+  }
+  // Nothing Mod Mallet repairs safely: the next step, and no "Repair".
+  const reason = fix !== null && fix.type === "refused" ? fix.reason : null;
+  return (
+    <>
+      <ul className="paths-next">
+        {reason !== null && (
+          <li>
+            {t.notRepaired} {t.reasons[reason.type]}{" "}
+            {reason.type === "independent" && t.independent(reason.losers)}
+            {reason.type === "links-would-break" && t.links(reason.count)}
+          </li>
         )}
+        {check === null && <li>{t.failed}</li>}
+        <li>{t.nextPatch(conflict.winner, loser)}</li>
+        <li className="aside">{t.nextLater}</li>
+      </ul>
+      <div className="paths-decide">
+        <button type="button" className="small quiet" onClick={() => decide({ type: "leave" })}>
+          {t.leave}
+        </button>
       </div>
-
-      <PathsStage
-        report={report}
-        conflict={conflict}
-        overlay={overlay}
-        check={found}
-        legend={
-          found !== null && fix !== null && fix.type !== "refused" ? (
-            <p className="paths-legend">
-              {fix.type === "doors" ? (
-                <span data-colour="added">{t.legendDoors}</span>
-              ) : (
-                <>
-                  <span data-colour="removed">{t.legendRemoved(found.winner)}</span>
-                  <span data-colour="added">{t.legendAdded(fix.loser)}</span>
-                </>
-              )}
-            </p>
-          ) : null
-        }
-      />
-
-      <div className="console">
-        <span className="aside">{t.inGame}</span> <code className="command">{console}</code>
-        <CopyButton text={console} />
-      </div>
-    </section>
+    </>
   );
 }
 
@@ -322,23 +500,45 @@ function Consequences({
   );
 }
 
-/** The place in 3D, in the paths mode, with the repair drawn over it. */
+/** Reads the remembered switch of names; only a convenience. */
+function rememberedNames(): boolean {
+  try {
+    return localStorage.getItem(NAMES) === "on";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The place in 3D, in the paths mode, with the lost places lit up, ringed
+ * and, outside, pinned, and the repair drawn over it once checked. Objects
+ * are named only where they are lost, unless the names are switched on.
+ */
 function PathsStage({
   report,
   conflict,
-  overlay,
+  lost,
   check,
-  legend,
+  t,
 }: {
   report: RenderedReport;
   conflict: PathConflict;
-  overlay: PathsOverlay | null;
+  lost: LostPlace[];
   check: PathFixCheck | null;
-  legend: ReactNode;
+  t: PathsBetweenTexts;
 }) {
   const [area, setArea] = useState<AreaObjects | null>(null);
   const onArea = useCallback((next: AreaObjects | null) => setArea(next), []);
   const { decisions } = useDecisions();
+  const [names, setNamesNow] = useState(rememberedNames);
+  const setNames = (on: boolean) => {
+    setNamesNow(on);
+    try {
+      localStorage.setItem(NAMES, on ? "on" : "off");
+    } catch {
+      // Only a convenience.
+    }
+  };
   const location = conflict.location;
   const interior = location.type === "interior";
   const pathsMode = usePathsMode({
@@ -346,9 +546,53 @@ function PathsStage({
     interior,
     hidden: decisions.hiddenObjects,
     spots: [],
+    remember: PATHS_MODE,
   });
-  const paths = useMemo(() => withPaths(pathsMode.overlay, overlay), [pathsMode.overlay, overlay]);
-  const centre = middleOf(check);
+  const fix = check?.fix ?? null;
+  const repair = useMemo<PathsOverlay | null>(
+    () =>
+      check === null || fix === null || fix.type === "refused"
+        ? null
+        : { removed: check.removed, added: check.added },
+    [check, fix],
+  );
+  const rings = useMemo<PathMarks | null>(
+    () =>
+      lost.length === 0
+        ? null
+        : {
+            points: new Float32Array(lost.flatMap((place) => place.destination.position)),
+            colour: LOST_RING,
+            shape: "ring",
+            size: 26,
+          },
+    [lost],
+  );
+  const paths = useMemo(() => {
+    const drawn = withPaths(pathsMode.overlay, repair);
+    if (rings === null) {
+      return drawn;
+    }
+    return {
+      removed: drawn?.removed ?? [],
+      added: drawn?.added ?? [],
+      groups: drawn?.groups,
+      marks: [...(drawn?.marks ?? []), rings],
+    };
+  }, [pathsMode.overlay, repair, rings]);
+  const focus = useMemo(
+    () =>
+      new Set(
+        lost.map((place) =>
+          objectKey(place.destination.object.plugin, place.destination.object.localId),
+        ),
+      ),
+    [lost],
+  );
+  const centre = useMemo<[number, number, number] | null>(() => {
+    const first = lost[0]?.destination.position;
+    return first === undefined ? middleOf(check) : [first[0], first[1], first[2]];
+  }, [lost, check]);
   const worldName = location.type === "exterior" ? location.world : undefined;
   const world = report.map.worlds.find(
     (candidate) =>
@@ -356,8 +600,8 @@ function PathsStage({
       (worldName !== undefined && (candidate.children ?? []).includes(worldName)),
   );
   const picture = useWorldPicture(world?.terrain ? world.name : undefined);
-  const spot = useMemo<MapSpot>(
-    () => ({
+  const spotOf = useCallback(
+    (position: [number, number, number] | null): MapSpot => ({
       console: "",
       finding: conflict.finding,
       location:
@@ -365,16 +609,47 @@ function PathsStage({
           ? { type: "exterior", world: location.world, x: location.x, y: location.y }
           : { type: "interior", cell: location.cell },
       objects: "",
-      position: centre,
+      position,
     }),
-    [conflict.finding, location, centre],
+    [conflict.finding, location],
+  );
+  const spot = useMemo(() => spotOf(centre), [spotOf, centre]);
+  // A pin on every lost place outside, as the map pins collisions.
+  const pins = useMemo(
+    () =>
+      lost.map((place) => {
+        const [x, y, z] = place.destination.position;
+        return spotOf([x, y, z]);
+      }),
+    [lost, spotOf],
   );
   const picked = useMemo<Picked>(() => ({ type: "spot", spot }), [spot]);
   const [hover, setHover] = useState<Picked | null>(null);
   const legendShown = (
     <>
-      {legend}
+      {(repair !== null || rings !== null) && (
+        <p className="paths-legend">
+          {rings !== null && <span data-colour="lost">{t.legendLost}</span>}
+          {repair !== null && fix !== null && fix.type === "doors" && (
+            <span data-colour="added">{t.legendDoors}</span>
+          )}
+          {repair !== null && fix !== null && fix.type === "take-back" && (
+            <>
+              <span data-colour="removed">{t.legendRemoved(check?.winner ?? "")}</span>
+              <span data-colour="added">{t.legendAdded(fix.loser)}</span>
+            </>
+          )}
+        </p>
+      )}
       {pathsMode.legend}
+    </>
+  );
+  const tools = (
+    <>
+      {pathsMode.tool}
+      <span className="view-tool">
+        <ToggleChip on={names} onChange={setNames} label={t.names} hint={t.namesHint} />
+      </span>
     </>
   );
 
@@ -389,7 +664,7 @@ function PathsStage({
             key={location.cell}
             cell={location.cell}
             centre={centre}
-            focus={NO_KEYS}
+            focus={focus}
             hidden={NO_KEYS}
             plain={false}
             onArea={onArea}
@@ -419,15 +694,17 @@ function PathsStage({
           owner={-1}
           showCells={false}
           markers={[]}
-          spots={[]}
+          spots={pins}
           picked={picked}
           hover={hover}
           onPick={() => undefined}
           onHover={setHover}
           spotDistance={CLOSE}
           plain={false}
+          focus={focus}
+          allNames={names}
           onArea={onArea}
-          tools={pathsMode.tool}
+          tools={tools}
           paths={paths}
         >
           {legendShown}
