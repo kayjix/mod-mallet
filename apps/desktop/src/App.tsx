@@ -49,6 +49,8 @@ import type { ScanProgress } from "./generated/scan-progress";
 import { type Health, healthOf } from "./health";
 import { initialLive, type Lang, rememberLang, rememberLive, type Texts, texts } from "./i18n";
 import { type JourneyTexts, journeyTexts } from "./journey-texts";
+import { pageKeyOf } from "./key-bindings";
+import { currentBindings } from "./key-settings";
 import { LoadingMallet, LoadingScreen } from "./LoadingMallet";
 import { Mallet } from "./Mallet";
 import { MapView } from "./MapView";
@@ -499,8 +501,8 @@ export default function App({ api, startLang }: AppProps) {
       })),
     [],
   );
-  // The mouse's back and forward buttons and Alt+← / Alt+→ go back and
-  // forward, as in a browser.
+  // The mouse's back and forward buttons and Alt+← / Alt+→ (or the keys
+  // set in the settings) go back and forward, as in a browser.
   useEffect(() => {
     const onMouse = (event: MouseEvent) => {
       if (event.button === 3 || event.button === 4) {
@@ -512,14 +514,18 @@ export default function App({ api, startLang }: AppProps) {
         }
       }
     };
+    // As bound in the settings, and never while a move mode is open,
+    // whose Alt+arrows make small steps (ADR 0104).
     const onKey = (event: KeyboardEvent) => {
-      if (!event.altKey || event.ctrlKey || event.metaKey) {
+      const target = event.target as HTMLElement | null;
+      if (event.defaultPrevented || target?.closest("input, select, textarea") != null) {
         return;
       }
-      if (event.key === "ArrowLeft") {
+      const action = pageKeyOf(currentBindings(), event, "window");
+      if (action === "window.back") {
         event.preventDefault();
         goBack();
-      } else if (event.key === "ArrowRight") {
+      } else if (action === "window.forward") {
         event.preventDefault();
         goForward();
       }

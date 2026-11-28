@@ -241,7 +241,6 @@ export interface Texts {
   workNextOpen: string;
   workEverywhere: (plugin: string) => string;
   workKeepEverywhere: string;
-  workKeys: string;
   workToPatch: (objects: number) => string;
   workPickSpot: string;
   workInside: string;
@@ -627,7 +626,6 @@ export const texts: Record<Lang, Texts> = {
     workNextOpen: "Next open",
     workEverywhere: (plugin) => `Hide ${plugin} everywhere`,
     workKeepEverywhere: "Keep both everywhere",
-    workKeys: "Keys: ← → spots · 1, 2 hide · 0 keep both · V markings",
     workToPatch: (objects) =>
       objects === 1 ? "To the patch (1 object)" : `To the patch (${objects} objects)`,
     workPickSpot: "Pick a spot from the list.",
@@ -1077,7 +1075,6 @@ export const texts: Record<Lang, Texts> = {
     workNextOpen: "Nächste offene",
     workEverywhere: (plugin) => `Überall ${plugin} ausblenden`,
     workKeepEverywhere: "Überall beide behalten",
-    workKeys: "Tasten: ← → Stellen · 1, 2 ausblenden · 0 beide behalten · V Markierungen",
     workToPatch: (objects) =>
       objects === 1 ? "Zum Patch (1 Objekt)" : `Zum Patch (${objects} Objekte)`,
     workPickSpot: "Wähle links eine Stelle.",

@@ -29,8 +29,12 @@ export interface ViewControlTexts {
   around: (metres: string) => string;
   /** The ring of tools (ADR 0095). */
   toolMenu: string;
-  /** How the active tool's dials are turned, with the modifier held. */
-  dialHow: (modifier: string) => string;
+  /** In the ring: the wheel over a tool turns `dial` (ADR 0104). */
+  ringWheel: (dial: string) => string;
+  /** In the ring: the wheel over a tool with `modifier` held turns `dial`. */
+  ringWheelHeld: (modifier: string, dial: string) => string;
+  /** The first times a tool is chosen: how to change its `dial` over the view, in plain words. */
+  gestureTip: (modifier: string, dial: string) => string;
   on: string;
   off: string;
   level: string;
@@ -82,7 +86,10 @@ const en: ViewControlTexts = {
   showAll: "Show all",
   around: (metres) => `How far around the spot objects are shown: ${metres}`,
   toolMenu: "Tools",
-  dialHow: (modifier) => `${modifier}+drag: level · ${modifier}+wheel: strength`,
+  ringWheel: (dial) => `Mouse wheel here: ${dial}`,
+  ringWheelHeld: (modifier, dial) => `Hold ${modifier} + mouse wheel here: ${dial}`,
+  gestureTip: (modifier, dial) =>
+    `To change the ${dial.toLowerCase()}, hold ${modifier} and move the mouse up or down, or turn the mouse wheel`,
   on: "on",
   off: "off",
   level: "Level",
@@ -98,7 +105,7 @@ const en: ViewControlTexts = {
   editObjects: "Objects: clicks pick objects",
   editPaths: "Paths: clicks pick pieces of path, never objects",
   editPathsHint:
-    "Click a piece of path to pick it, near its edge to pick the edge. Shift+click adds, Ctrl+click takes in or out, Esc picks nothing.",
+    "Click a piece of path to pick it, near its edge to pick the edge. Hold Shift and click to add, hold Ctrl and click to take in or out, Esc picks nothing.",
   noPaths: "This view shows no paths to pick",
   triangles: (count) => (count === 1 ? "1 piece of path picked" : `${count} pieces of path picked`),
   edges: (count) => (count === 1 ? "1 edge picked" : `${count} edges picked`),
@@ -134,7 +141,10 @@ const de: ViewControlTexts = {
   showAll: "Alles zeigen",
   around: (metres) => `Wie weit um die Stelle Objekte gezeigt werden: ${metres}`,
   toolMenu: "Werkzeuge",
-  dialHow: (modifier) => `${modifier}+Ziehen: Stufe · ${modifier}+Rad: Stärke`,
+  ringWheel: (dial) => `Mausrad hier: ${dial}`,
+  ringWheelHeld: (modifier, dial) => `${modifier} halten + Mausrad hier: ${dial}`,
+  gestureTip: (modifier, dial) =>
+    `${dial} ändern: ${modifier} halten und die Maus hoch oder runter bewegen oder das Mausrad drehen`,
   on: "an",
   off: "aus",
   level: "Stufe",
@@ -151,7 +161,7 @@ const de: ViewControlTexts = {
   editObjects: "Objekte: Klicks wählen Objekte",
   editPaths: "Wege: Klicks wählen Wegstücke, nie Objekte",
   editPathsHint:
-    "Klick ein Wegstück an, um es zu wählen, nah an seinem Rand, um den Rand zu wählen. Umschalt+Klick fügt hinzu, Strg+Klick nimmt dazu oder heraus, Esc wählt nichts.",
+    "Klick ein Wegstück an, um es zu wählen, nah an seinem Rand, um den Rand zu wählen. Umschalt halten und klicken fügt hinzu, Strg halten und klicken nimmt dazu oder heraus, Esc wählt nichts.",
   noPaths: "Diese Ansicht zeigt keine Wege zum Wählen",
   triangles: (count) => (count === 1 ? "1 Wegstück gewählt" : `${count} Wegstücke gewählt`),
   edges: (count) => (count === 1 ? "1 Rand gewählt" : `${count} Ränder gewählt`),

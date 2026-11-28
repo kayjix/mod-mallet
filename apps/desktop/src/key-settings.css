@@ -1,4 +1,4 @@
-/* The keys of the 3D views in the settings (ADR 0095). */
+/* The keys of the window in the settings (ADR 0095, 0104). */
 
 .key-list {
   margin: 0;
@@ -78,4 +78,24 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--warning);
+}
+
+/* A key or gesture that stays as it is: what it does, then how, in words. */
+.key-fixed {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+}
+
+.key-how {
+  color: var(--muted);
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .key-fixed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .key-how {
+    text-align: left;
+  }
 }

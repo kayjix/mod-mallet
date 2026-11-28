@@ -116,6 +116,7 @@
   - [0101 No level of detail where a place is drawn whole](adr/0101-no-level-of-detail-where-a-place-is-drawn-whole.md)
   - [0102 Every object says why](adr/0102-every-object-says-why.md)
   - [0103 The wand decides what goes with a part](adr/0103-the-wand-decides-what-goes-with-a-part.md)
+  - [0104 One value per tool and every key in one list](adr/0104-one-value-per-tool-and-every-key-in-one-list.md)
   - [0105 A small object card](adr/0105-a-small-object-card.md)
   - [0107 Mal is always there and speaks up for what is open](adr/0107-mal-is-always-there-and-speaks-up-for-what-is-open.md)
   - [Template](adr/template.md)

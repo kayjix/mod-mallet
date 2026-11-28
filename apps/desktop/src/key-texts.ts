@@ -1,14 +1,34 @@
-// Texts of the keys of the 3D views and their settings (ADR 0095), kept
-// apart from `i18n.ts` like the texts of every newer part of the window.
+// Texts of the keys of the window and their settings (ADR 0095, 0104),
+// kept apart from `i18n.ts` like the texts of every newer part of the
+// window.
 
 import { useSession } from "./Actions";
 import type { Lang } from "./i18n";
-import type { KeyAction, KeyModifier, Modifier } from "./key-bindings";
+import type { KeyAction, KeyGroup, KeyModifier, Modifier } from "./key-bindings";
+
+/** Keys and gestures that are not changed in the settings, listed so that every one is found in one place. */
+export interface FixedKeys {
+  title: string;
+  /** What to do, and what it does. */
+  rows: [string, string][];
+}
+
+/** The keys of the spots for their hint, each as the settings name it. */
+export interface SpotKeys {
+  spots: string;
+  open: string;
+  hide: string;
+  keep: string;
+  markings: string;
+  fast: string;
+}
 
 export interface KeyTexts {
   tab: string;
   intro: string;
-  groups: Record<"move" | "view", string>;
+  groups: Record<KeyGroup, string>;
+  /** When the keys of a group work. */
+  groupHints: Record<KeyGroup, string>;
   actions: Record<KeyAction, string>;
   modifiers: Record<KeyModifier, string>;
   modifierNames: Record<Modifier, string>;
@@ -38,13 +58,29 @@ export interface KeyTexts {
   hintSmaller: (modifier: string) => string;
   hintKeys: (parts: string[]) => string;
   compassNorth: string;
+  /** The keys of the spots in one line, for the tooltip beside "Spot 3 of 40". */
+  hintSpots: (keys: SpotKeys) => string;
+  /** The keys and gestures that stay as they are; `modifier` turns a tool's dial, `ring` opens the ring. */
+  fixed: (modifier: string, ring: string) => FixedKeys[];
+  fixedIntro: string;
 }
 
 const en: KeyTexts = {
   tab: "Keys",
   intro:
-    "The keys of the 3D views. Click a key to change it, then press the new one. Every key also has a button on screen.",
-  groups: { move: "Moving objects", view: "In every 3D view" },
+    "Every key of Mod Mallet. Click a key to change it, then press the new one. Every key also has a button on screen.",
+  groups: {
+    move: "Moving objects",
+    view: "In every 3D view",
+    spots: "Map collisions: going through the spots",
+    window: "Anywhere in the window",
+  },
+  groupHints: {
+    move: "While objects are being moved, only these keys work: the arrows move them and do not go to the next spot.",
+    view: "While the mouse is over a 3D view or the view has the focus.",
+    spots: "On the page Map collisions, while no passage is open and nothing is being moved.",
+    window: "Everywhere, while nothing is being moved.",
+  },
   actions: {
     "move.forward": "Move forward (or north)",
     "move.back": "Move back (or south)",
@@ -64,11 +100,22 @@ const en: KeyTexts = {
     "view.toolMenu": "Tool menu at the mouse",
     "view.moveMode": "Move what is picked",
     "view.editTarget": "Switch between objects and paths",
+    "spots.previous": "Previous spot",
+    "spots.next": "Next spot",
+    "spots.nextOpen": "Next open spot",
+    "spots.keepBoth": "Keep both",
+    "spots.hideFirst": "Hide the left mod's part",
+    "spots.hideSecond": "Hide the right mod's part",
+    "spots.markings": "Markings on or off",
+    "spots.fastForward": "Fast forward on or off",
+    "window.back": "Back to the page before",
+    "window.forward": "Forward again",
   },
   modifiers: {
     "move.coarse": "Hold for steps 5 times bigger",
     "move.fine": "Hold for steps 5 times smaller",
-    "tool.drag": "Hold and drag up or down to set a tool's level",
+    "tool.drag":
+      "Hold and move the mouse up or down, or turn the mouse wheel, to change a tool's level",
   },
   modifierNames: { Ctrl: "Ctrl", Alt: "Alt", Shift: "Shift" },
   keyNames: {
@@ -113,13 +160,68 @@ const en: KeyTexts = {
   hintSmaller: (modifier) => `${modifier}: smaller steps`,
   hintKeys: (parts) => `Keys: ${parts.join(" · ")}. Change them under Settings, Keys.`,
   compassNorth: "N",
+  hintSpots: ({ spots, open, hide, keep, markings, fast }) =>
+    `Keys: ${spots} spots · ${open} next open · ${hide} hide · ${keep} keep both · ${markings} markings · ${fast} fast forward. Change them under Settings, Keys.`,
+  fixedIntro: "These stay as they are.",
+  fixed: (modifier, ring) => [
+    {
+      title: "Mouse in a 3D view",
+      rows: [
+        ["Click an object", "Pick it, with what the magic wand takes along"],
+        ["Hold Shift and click", "Add it to what is picked"],
+        ["Hold Ctrl and click", "Take one object in or out alone"],
+        ["Hold the left button and move the mouse", "Slide the view"],
+        ["Hold the right button and move the mouse, or hold Ctrl and do the same", "Turn the view"],
+        ["Turn the mouse wheel", "Come closer or go farther away"],
+        [
+          `Hold ${modifier} and move the mouse up or down`,
+          "Change the level of the tool chosen in the ring",
+        ],
+        [`Hold ${modifier} and turn the mouse wheel`, "The same, one notch a step"],
+      ],
+    },
+    {
+      title: "In the ring of tools",
+      rows: [
+        [`Hold ${ring}, point at a tool, let go`, "Choose it"],
+        ["1 to 9", "Choose that tool"],
+        ["Arrow keys, then Enter", "Point at a tool and choose it"],
+        ["Point at a tool and turn the mouse wheel", "Change its level"],
+        [
+          `Hold ${modifier}, point at a tool and turn the mouse wheel`,
+          "Change its second setting, such as how far moving turns",
+        ],
+        ["Esc, or a click beside the ring", "Close it"],
+      ],
+    },
+    {
+      title: "Everywhere",
+      rows: [
+        ["The mouse's back and forward buttons", "Back to the page before, forward again"],
+        ["Esc", "Close an open picture, tip or menu"],
+        ["Tab, then Enter or Space", "Go from button to button and press it"],
+      ],
+    },
+  ],
 };
 
 const de: KeyTexts = {
   tab: "Tasten",
   intro:
-    "Die Tasten der 3D-Ansichten. Klick eine Taste an, um sie zu ändern, und drück dann die neue. Jede Taste hat auch einen Knopf auf dem Bildschirm.",
-  groups: { move: "Objekte bewegen", view: "In jeder 3D-Ansicht" },
+    "Alle Tasten von Mod Mallet. Klick eine Taste an, um sie zu ändern, und drück dann die neue. Jede Taste hat auch einen Knopf auf dem Bildschirm.",
+  groups: {
+    move: "Objekte bewegen",
+    view: "In jeder 3D-Ansicht",
+    spots: "Kartenkollisionen: durch die Stellen gehen",
+    window: "Überall im Fenster",
+  },
+  groupHints: {
+    move: "Solange Objekte bewegt werden, wirken nur diese Tasten: Die Pfeile bewegen sie und gehen nicht zur nächsten Stelle.",
+    view: "Solange die Maus über einer 3D-Ansicht ist oder die Ansicht den Fokus hat.",
+    spots:
+      "Auf der Seite Kartenkollisionen, solange keine Passage offen ist und nichts bewegt wird.",
+    window: "Überall, solange nichts bewegt wird.",
+  },
   actions: {
     "move.forward": "Nach vorn (oder Norden)",
     "move.back": "Nach hinten (oder Süden)",
@@ -139,11 +241,22 @@ const de: KeyTexts = {
     "view.toolMenu": "Werkzeugmenü an der Maus",
     "view.moveMode": "Gewähltes bewegen",
     "view.editTarget": "Zwischen Objekten und Wegen wechseln",
+    "spots.previous": "Vorige Stelle",
+    "spots.next": "Nächste Stelle",
+    "spots.nextOpen": "Nächste offene Stelle",
+    "spots.keepBoth": "Beide behalten",
+    "spots.hideFirst": "Teil der linken Mod ausblenden",
+    "spots.hideSecond": "Teil der rechten Mod ausblenden",
+    "spots.markings": "Markierungen an oder aus",
+    "spots.fastForward": "Schnell weiter an oder aus",
+    "window.back": "Zurück zur Seite davor",
+    "window.forward": "Wieder vor",
   },
   modifiers: {
     "move.coarse": "Halten für 5-mal größere Schritte",
     "move.fine": "Halten für 5-mal kleinere Schritte",
-    "tool.drag": "Halten und hoch oder runter ziehen, um die Stufe eines Werkzeugs zu stellen",
+    "tool.drag":
+      "Halten und die Maus hoch oder runter bewegen oder das Mausrad drehen, um die Stufe eines Werkzeugs zu ändern",
   },
   modifierNames: { Ctrl: "Strg", Alt: "Alt", Shift: "Umschalt" },
   keyNames: {
@@ -189,6 +302,52 @@ const de: KeyTexts = {
   hintSmaller: (modifier) => `${modifier}: kleinere Schritte`,
   hintKeys: (parts) => `Tasten: ${parts.join(" · ")}. Ändern unter Einstellungen, Tasten.`,
   compassNorth: "N",
+  hintSpots: ({ spots, open, hide, keep, markings, fast }) =>
+    `Tasten: ${spots} Stellen · ${open} nächste offene · ${hide} ausblenden · ${keep} beide behalten · ${markings} Markierungen · ${fast} schnell weiter. Ändern unter Einstellungen, Tasten.`,
+  fixedIntro: "Diese bleiben, wie sie sind.",
+  fixed: (modifier, ring) => [
+    {
+      title: "Maus in einer 3D-Ansicht",
+      rows: [
+        ["Ein Objekt anklicken", "Es wählen, mit dem, was der Zauberstab mitnimmt"],
+        ["Umschalt halten und klicken", "Zum Gewählten hinzufügen"],
+        ["Strg halten und klicken", "Ein Objekt allein dazu- oder herausnehmen"],
+        ["Linke Taste halten und die Maus bewegen", "Die Ansicht schieben"],
+        [
+          "Rechte Taste halten und die Maus bewegen, oder Strg halten und dasselbe tun",
+          "Die Ansicht drehen",
+        ],
+        ["Mausrad drehen", "Näher heran oder weiter weg"],
+        [
+          `${modifier} halten und die Maus hoch oder runter bewegen`,
+          "Die Stufe des im Ring gewählten Werkzeugs ändern",
+        ],
+        [`${modifier} halten und das Mausrad drehen`, "Dasselbe, eine Raste pro Schritt"],
+      ],
+    },
+    {
+      title: "Im Werkzeugring",
+      rows: [
+        [`${ring} halten, auf ein Werkzeug zeigen, loslassen`, "Es wählen"],
+        ["1 bis 9", "Dieses Werkzeug wählen"],
+        ["Pfeiltasten, dann Enter", "Auf ein Werkzeug zeigen und es wählen"],
+        ["Auf ein Werkzeug zeigen und das Mausrad drehen", "Seine Stufe ändern"],
+        [
+          `${modifier} halten, auf ein Werkzeug zeigen und das Mausrad drehen`,
+          "Seine zweite Einstellung ändern, etwa wie weit das Bewegen dreht",
+        ],
+        ["Esc oder ein Klick neben den Ring", "Ihn schließen"],
+      ],
+    },
+    {
+      title: "Überall",
+      rows: [
+        ["Die Zurück- und Vor-Tasten der Maus", "Zurück zur Seite davor, wieder vor"],
+        ["Esc", "Ein offenes Bild, einen Hinweis oder ein Menü schließen"],
+        ["Tab, dann Enter oder Leertaste", "Von Knopf zu Knopf gehen und ihn drücken"],
+      ],
+    },
+  ],
 };
 
 export const keyTexts: Record<Lang, KeyTexts> = { en, de };

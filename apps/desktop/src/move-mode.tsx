@@ -27,6 +27,7 @@ import { InfoTip } from "./info-tip";
 import {
   type KeyAction,
   type KeyPress,
+  markMoveModeOpen,
   moveKeyOf,
   nextStep,
   stepOnGround,
@@ -45,6 +46,8 @@ import { useKeyTexts } from "./key-texts";
 import {
   AnchorList,
   CollisionBadge,
+  moveStep,
+  moveTurn,
   STEPS,
   stepLabel,
   TURNS,
@@ -93,6 +96,7 @@ import {
   UpDownIcon,
   WorkIcon,
 } from "./ui/view-icons";
+import { useShared } from "./use-shared";
 import { useViewControlTexts } from "./view-control-texts";
 import { PathIcon } from "./walkways";
 import { useLayerArrivals, useWandLevel, type WandPreview } from "./wand";
@@ -268,11 +272,13 @@ export function useMoveMode({
 } {
   const { decisions, setChoices } = useDecisions();
   const [on, setOn] = useState(false);
+  // While it is open, its keys are the only ones that work (ADR 0104).
+  useEffect(() => (on ? markMoveModeOpen() : undefined), [on]);
   const [against, setAgainst] = useState<ObjectRef[] | undefined>(undefined);
   const [draft, setDraft] = useState<GroupDraft>(STILL);
   const [history, setHistory] = useState<GroupDraft[]>([]);
-  const [step, setStep] = useState(STEPS[1] ?? 35);
-  const [turn, setTurn] = useState(TURNS[1] ?? 5);
+  const [step, setStep] = useShared(moveStep);
+  const [turn, setTurn] = useShared(moveTurn);
   const [last, setLast] = useState<{
     before: { object: ObjectRef; move: Move | null }[];
     spots: string[];
@@ -556,8 +562,9 @@ export function useMoveMode({
  * The keys of a view (ADR 0094, 0095), as bound in the settings: Esc
  * picks nothing, G moves what is picked, and in the move mode the keys
  * move it. Taken while the focus is in the view or
- * nowhere (as after a button of its card went away); never from a field,
- * nor Enter and Space from a button, which press it.
+ * nowhere (as after a button of its card went away), and the move mode's
+ * from anywhere while it is open (ADR 0104); never from a field or the
+ * ring of tools, nor Enter and Space from a button, which press it.
  */
 export function useViewKeys(
   frame: RefObject<HTMLElement | null>,
@@ -572,9 +579,18 @@ export function useViewKeys(
     const onKey = (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (
-        target?.closest("input, select, textarea") != null ||
+        target?.closest("input, select, textarea, .radial-layer") != null ||
         ((event.key === "Enter" || event.key === " ") && target?.closest("button, a") != null)
       ) {
+        return;
+      }
+      const { picking: picked, move: moving, onAction: more } = now.current;
+      // While the move mode is open, its keys are its own wherever the
+      // focus is: heard first and by nothing else, so that an arrow never
+      // also goes to the next spot or back a page (ADR 0104).
+      if (moving.on && moving.onKeyDown(event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
         return;
       }
       const active = document.activeElement;
@@ -583,11 +599,6 @@ export function useViewKeys(
         element === null ||
         !(active === null || active === document.body || element.contains(active))
       ) {
-        return;
-      }
-      const { picking: picked, move: moving, onAction: more } = now.current;
-      if (moving.onKeyDown(event)) {
-        event.preventDefault();
         return;
       }
       const action = viewKeyOf(currentBindings(), event);
@@ -615,8 +626,9 @@ export function useViewKeys(
         moving.start();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Heard before the keys of the page and the window (ADR 0104).
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [frame]);
 }
 

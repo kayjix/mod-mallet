@@ -1,5 +1,6 @@
-// Tests of the keys of the 3D views (ADR 0095): chords, the actions they
-// find with the step modifiers, conflicts, storage and directions. Run by
+// Tests of the keys of the window (ADR 0095, 0104): chords, the actions they
+// find with the step modifiers, conflicts, the move mode taking the keys
+// alone, storage and directions. Run by
 // `npm test --workspace apps/desktop`.
 
 import assert from "node:assert/strict";
@@ -10,15 +11,22 @@ import {
   conflictsOf,
   DEFAULT_KEYS,
   FINE,
+  groupKeyOf,
+  groupOf,
+  KEY_GROUPS,
   type KeyPress,
   keysOf,
+  markMoveModeOpen,
   modifiersClash,
   moveKeyOf,
+  moveModeOpen,
   NO_CHANGES,
   nextStep,
+  pageKeyOf,
   parseBindings,
   splitChord,
   stepOnGround,
+  together,
   viewKeyOf,
   withKeys,
   withModifier,
@@ -130,4 +138,86 @@ test("a chord comes apart into its modifiers and its key", () => {
   assert.deepEqual(splitChord("+"), { modifiers: [], key: "+" });
   assert.deepEqual(splitChord("Ctrl++"), { modifiers: ["Ctrl"], key: "+" });
   assert.deepEqual(splitChord("Shift"), { modifiers: [], key: "Shift" });
+});
+
+test("every key of the window is listed with keys as it comes, and none conflict", () => {
+  for (const { actions } of KEY_GROUPS) {
+    for (const action of actions) {
+      assert.ok(DEFAULT_KEYS[action].length > 0, action);
+    }
+  }
+  assert.deepEqual(conflictsOf(NO_CHANGES), new Map());
+});
+
+test("keys of the view, the spots and the window conflict; the move mode only within itself", () => {
+  // The arrows move objects and go through the spots: the move mode takes them alone.
+  assert.equal(conflictsOf(NO_CHANGES).has("ArrowLeft"), false);
+  assert.equal(together("move", "spots"), false);
+  assert.equal(together("view", "spots"), true);
+  const onN = withKeys(NO_CHANGES, "view.moveMode", ["N"]);
+  assert.deepEqual(conflictsOf(onN).get("N"), ["view.moveMode", "spots.nextOpen"]);
+  const back = withKeys(NO_CHANGES, "spots.markings", ["Alt+ArrowLeft"]);
+  assert.deepEqual(conflictsOf(back).get("Alt+ArrowLeft"), ["spots.markings", "window.back"]);
+  const moveOnV = withKeys(NO_CHANGES, "move.directions", ["V"]);
+  assert.equal(conflictsOf(moveOnV).has("V"), false);
+  assert.equal(groupOf("spots.next"), "spots");
+  assert.equal(groupOf("window.back"), "window");
+});
+
+test("the spots and the window find their keys, digits on the number block too", () => {
+  assert.equal(groupKeyOf(NO_CHANGES, press("ArrowLeft"), "spots"), "spots.previous");
+  assert.equal(groupKeyOf(NO_CHANGES, press("ArrowDown"), "spots"), "spots.next");
+  assert.equal(groupKeyOf(NO_CHANGES, press("n"), "spots"), "spots.nextOpen");
+  assert.equal(groupKeyOf(NO_CHANGES, press("f"), "spots"), "spots.fastForward");
+  assert.equal(groupKeyOf(NO_CHANGES, press("1"), "spots"), "spots.hideFirst");
+  assert.equal(
+    groupKeyOf(NO_CHANGES, press("1", { code: "Numpad1", location: 3 }), "spots"),
+    "spots.hideFirst",
+  );
+  assert.equal(groupKeyOf(NO_CHANGES, press("0"), "spots"), "spots.keepBoth");
+  // Alt+← is the window's, not a spot's.
+  assert.equal(groupKeyOf(NO_CHANGES, press("ArrowLeft", { altKey: true }), "spots"), null);
+  assert.equal(
+    groupKeyOf(NO_CHANGES, press("ArrowLeft", { altKey: true }), "window"),
+    "window.back",
+  );
+  // Rebound, the old key does nothing.
+  const rebound = withKeys(NO_CHANGES, "spots.next", ["L"]);
+  assert.equal(groupKeyOf(rebound, press("ArrowRight"), "spots"), null);
+  assert.equal(groupKeyOf(rebound, press("l"), "spots"), "spots.next");
+});
+
+test("while a move mode is open, the arrows only move and nothing goes to another spot or page", () => {
+  assert.equal(moveModeOpen(), false);
+  assert.equal(pageKeyOf(NO_CHANGES, press("ArrowLeft"), "spots"), "spots.previous");
+  const close = markMoveModeOpen();
+  try {
+    assert.equal(moveModeOpen(), true);
+    assert.equal(pageKeyOf(NO_CHANGES, press("ArrowLeft"), "spots"), null);
+    assert.equal(pageKeyOf(NO_CHANGES, press("ArrowRight"), "spots"), null);
+    assert.equal(pageKeyOf(NO_CHANGES, press("1"), "spots"), null);
+    assert.equal(pageKeyOf(NO_CHANGES, press("ArrowLeft", { altKey: true }), "window"), null);
+    // The same keys move the objects, Alt+← a small step.
+    assert.deepEqual(moveKeyOf(NO_CHANGES, press("ArrowLeft")), { action: "move.left", scale: 1 });
+    assert.deepEqual(moveKeyOf(NO_CHANGES, press("ArrowLeft", { altKey: true })), {
+      action: "move.left",
+      scale: FINE,
+    });
+    // A second view's move mode keeps the keys still after the first closes.
+    const second = markMoveModeOpen();
+    close();
+    assert.equal(pageKeyOf(NO_CHANGES, press("ArrowLeft"), "spots"), null);
+    second();
+  } finally {
+    close();
+  }
+  assert.equal(moveModeOpen(), false);
+  assert.equal(pageKeyOf(NO_CHANGES, press("ArrowRight"), "spots"), "spots.next");
+});
+
+test("rebindings of the spots are kept and read back", () => {
+  assert.deepEqual(parseBindings({ keys: { "spots.nextOpen": ["J"], "window.back": ["Alt+B"] } }), {
+    keys: { "spots.nextOpen": ["J"], "window.back": ["Alt+B"] },
+    modifiers: {},
+  });
 });

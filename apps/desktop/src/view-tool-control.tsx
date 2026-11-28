@@ -1,9 +1,12 @@
-// Tools of the 3D views controlled more like Blender (ADR 0095): a key
-// opens a ring of tools around the mouse; one of them is the active tool,
-// whose level a held modifier and a drag up or down change and whose
-// strength the wheel with the modifier changes; each change says what it
-// does in a few words over the view. Every tool stays in the bar above the
-// view as well, so that the mouse alone reaches all of it.
+// Tools of the 3D views controlled more like Blender (ADR 0095, 0104): a
+// key opens a ring of tools around the mouse; one of them is the active
+// tool, whose level a held modifier changes with the mouse moved up or
+// down or the wheel turned. In the ring, the wheel over a tool changes its
+// level, with the modifier held its strength. Each change says what it
+// does over the view in the words the bar and the ring use for the same
+// value, and the first times a tool is chosen a line says how to change
+// it. Every tool stays in the bar above the view as well, so that the
+// mouse alone reaches all of it.
 //
 // A view hands its tools in as specs: those of objects (`object-tools.tsx`),
 // what its page adds through {@link ExtraViewTools}, and what other code
@@ -11,6 +14,7 @@
 
 import "./view-tool-control.css";
 import {
+  type CSSProperties,
   createContext,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -18,6 +22,7 @@ import {
   type RefObject,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -26,7 +31,15 @@ import type { AreaPaths } from "./generated/area-paths";
 import { type Held, holds, type KeyPress, keyName, keysOf, modifierOf } from "./key-bindings";
 import { currentBindings, keyLabel, useKeyBindings } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
-import { dialIndex, dragSteps, ringIndex } from "./tool-dials";
+import {
+  dialIndex,
+  dialLine,
+  dragSteps,
+  GESTURE_TIPS,
+  hintLine,
+  ringIndex,
+  wheelSteps,
+} from "./tool-dials";
 import { useViewControlTexts } from "./view-control-texts";
 
 /** What clicks in a 3D view pick: placed objects, or pieces of path (ADR 0095). */
@@ -59,9 +72,13 @@ export interface ViewToolSpec {
    * dials, such as switching it; the words of what happened, for the hint.
    */
   choose?: () => string | undefined;
-  /** Changed by dragging up or down with the modifier held. */
+  /**
+   * Its main value, the one the bar shows: changed over the view with the
+   * modifier held and the mouse moved up or down or the wheel turned, in
+   * the ring by the wheel over the tool.
+   */
   level?: ToolDial;
-  /** Changed by the wheel with the modifier held; the level where it has none. */
+  /** A second value, changed in the ring by the wheel over the tool with the modifier held; the level where it has none. */
   strength?: ToolDial;
   disabled?: boolean;
   /** Why it is greyed out, for its tooltip. */
@@ -137,11 +154,38 @@ function useActiveTool(target: EditTarget): [string, (id: string) => void] {
   ];
 }
 
-/** How much wheel makes one step of a strength. */
-const WHEEL_STEP = 100;
-
 /** How long a hint stays, in milliseconds. */
 const HINT_MS = 1600;
+
+/** How long the line that says how to change a tool stays, in milliseconds: long enough to read. */
+const TIP_MS = 5000;
+
+const TIPS_STORE = "mallet.gestureTips";
+
+/** How many times the line that says how to change a tool was shown, kept for the next start. */
+function tipsShown(): number {
+  try {
+    const stored = Number(window.localStorage.getItem(TIPS_STORE));
+    return Number.isFinite(stored) ? stored : 0;
+  } catch {
+    return GESTURE_TIPS;
+  }
+}
+
+function countTip(shown: number) {
+  try {
+    window.localStorage.setItem(TIPS_STORE, String(shown + 1));
+  } catch {
+    // Only a convenience.
+  }
+}
+
+/** Which dial of a tool: its level, or its strength. */
+type DialOf = "level" | "strength";
+
+/** A tool's dial, falling back to the other where it has only one. */
+const dialOf = (tool: ViewToolSpec, which: DialOf) =>
+  which === "level" ? (tool.level ?? tool.strength) : (tool.strength ?? tool.level);
 
 /** The ring of tools as open: where, which item is pointed at, and whether its key is held. */
 interface MenuState {
@@ -163,7 +207,7 @@ export interface ToolControl {
   onPointerMove: (event: { clientX: number; clientY: number }) => boolean;
   /** Ends a drag: true where it changed the level, false where it was only a click. */
   onPointerUp: () => boolean;
-  /** Takes the wheel with the modifier held: true where it changed a strength. */
+  /** Takes the wheel with the modifier held: true where it turned the active tool's level. */
   onWheel: (event: Held & { deltaX: number; deltaY: number }) => boolean;
   /** Takes the keys of the view it handles: the ring. */
   onAction: (action: string, press?: KeyPress) => boolean;
@@ -189,6 +233,7 @@ export function useToolControl({
   target: EditTarget;
 }): ToolControl {
   const c = useViewControlTexts();
+  const keyTexts = useKeyTexts();
   const shown = tools
     .filter((tool) => (tool.target ?? "both") === "both" || tool.target === target)
     .sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
@@ -199,36 +244,79 @@ export function useToolControl({
     shown.find(hasDials) ??
     null;
   const [menu, setMenu] = useState<MenuState | null>(null);
-  const [hint, setHint] = useState<{ key: number; icon: ReactNode; text: string } | null>(null);
+  const [hint, setHint] = useState<{
+    key: number;
+    icon: ReactNode;
+    text: string;
+    ms: number;
+  } | null>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const drag = useRef<{ y: number; start: number; moved: boolean } | null>(null);
   const wheel = useRef(0);
   const now = useRef({ current, shown });
   now.current = { current, shown };
+  // Values just set and not drawn yet, by tool and dial, so that notches
+  // of the wheel quicker than a frame each count (ADR 0104).
+  const pending = useRef(new Map<string, number>());
+  useEffect(() => {
+    pending.current.clear();
+  });
+  const dialValue = (tool: ViewToolSpec, dial: ToolDial) =>
+    pending.current.get(`${tool.id}|${dial.name}`) ?? dial.value;
 
   useEffect(() => {
     if (hint === null) {
       return;
     }
-    const timer = window.setTimeout(() => setHint(null), HINT_MS);
+    const timer = window.setTimeout(() => setHint(null), hint.ms);
     return () => window.clearTimeout(timer);
   }, [hint]);
 
-  const say = (tool: ViewToolSpec, text: string) =>
+  const say = (tool: ViewToolSpec, text: string, ms = HINT_MS) =>
     setHint({
       key: Date.now(),
       icon: tool.icon,
       text: text === "" ? tool.label : `${tool.label} · ${text}`,
+      ms,
     });
 
+  /** Sets a dial to its value at `to` and says it in the words the bar and the ring use (ADR 0104). */
   const turnDial = (tool: ViewToolSpec, dial: ToolDial, to: number) => {
     const index = Math.min(dial.values.length - 1, Math.max(0, to));
-    const value = dial.values[index];
-    if (value !== undefined && value !== dial.value) {
+    const value = dial.values[index] ?? dialValue(tool, dial);
+    if (value !== dialValue(tool, dial)) {
+      pending.current.set(`${tool.id}|${dial.name}`, value);
       dial.set(value);
     }
-    const said = dial.say(value ?? dial.value);
-    say(tool, dial.name === tool.label ? said : `${dial.name}: ${said}`);
+    setHint({
+      key: Date.now(),
+      icon: tool.icon,
+      text: hintLine(tool.label, dial.name, dial.say(value)),
+      ms: HINT_MS,
+    });
+  };
+
+  /** Turns a dial of a tool by `steps`, as the wheel over it in the ring does. */
+  const turnBy = (tool: ViewToolSpec, which: DialOf, steps: number) => {
+    const dial = dialOf(tool, which);
+    if (tool.disabled === true || dial === undefined || steps === 0) {
+      return;
+    }
+    turnDial(tool, dial, dialIndex(dial.values, dialValue(tool, dial)) + steps);
+  };
+
+  /** The first times a tool with dials is chosen, how to change it, in plain words. */
+  const tip = (tool: ViewToolSpec, said: string | undefined) => {
+    const dial = dialOf(tool, "level");
+    const shown = tipsShown();
+    if (dial === undefined || shown >= GESTURE_TIPS) {
+      return false;
+    }
+    countTip(shown);
+    const modifier = keyTexts.modifierNames[modifierOf(currentBindings(), "tool.drag")];
+    const how = c.gestureTip(modifier, dial.name);
+    say(tool, said === undefined || said === "" ? how : `${said} · ${how}`, TIP_MS);
+    return true;
   };
 
   const choose = (tool: ViewToolSpec) => {
@@ -240,6 +328,9 @@ export function useToolControl({
     const said = tool.choose?.();
     if (hasDials(tool)) {
       setActiveId(tool.id);
+      if (tip(tool, said)) {
+        return;
+      }
     }
     say(tool, said ?? "");
   };
@@ -293,7 +384,7 @@ export function useToolControl({
       }
       started.moved = true;
       const to = started.start + dragSteps(started.y, event.clientY);
-      if (to !== dialIndex(level.values, level.value) || hint === null) {
+      if (to !== dialIndex(level.values, dialValue(tool, level)) || hint === null) {
         turnDial(tool, level, to);
       }
       return true;
@@ -305,7 +396,9 @@ export function useToolControl({
     },
     onWheel: (event) => {
       const tool = now.current.current;
-      const dial = tool?.strength ?? tool?.level;
+      // The level, as the mouse moved up or down turns it: the value the
+      // bar shows, so that its pips follow (ADR 0104).
+      const dial = tool === null ? undefined : dialOf(tool, "level");
       if (
         tool === null ||
         dial === undefined ||
@@ -313,13 +406,10 @@ export function useToolControl({
       ) {
         return false;
       }
-      // With Shift held, some systems turn the wheel sideways.
-      wheel.current += event.deltaY !== 0 ? event.deltaY : event.deltaX;
-      const steps = Math.trunc(wheel.current / WHEEL_STEP);
-      if (steps !== 0) {
-        wheel.current -= steps * WHEEL_STEP;
-        // Rolling away from you makes it stronger.
-        turnDial(tool, dial, dialIndex(dial.values, dial.value) - steps);
+      const turned = wheelSteps(wheel.current, event.deltaY, event.deltaX);
+      wheel.current = turned.rest;
+      if (turned.steps !== 0) {
+        turnDial(tool, dial, dialIndex(dial.values, dialValue(tool, dial)) + turned.steps);
       }
       return true;
     },
@@ -344,6 +434,7 @@ export function useToolControl({
             onHover={(hover) => setMenu((open) => (open === null ? null : { ...open, hover }))}
             onLetGo={() => setMenu((open) => (open === null ? null : { ...open, held: null }))}
             onChoose={choose}
+            onTurn={turnBy}
             onClose={() => {
               setMenu(null);
               frame.current?.focus({ preventScroll: true });
@@ -352,7 +443,13 @@ export function useToolControl({
           />
         )}
         {hint !== null && (
-          <p key={hint.key} className="tool-hint-line" role="status">
+          <p
+            key={hint.key}
+            className="tool-hint-line"
+            role="status"
+            data-tip={hint.ms > HINT_MS || undefined}
+            style={{ "--hint-ms": `${hint.ms}ms` } as CSSProperties}
+          >
             {hint.icon}
             <span>{hint.text}</span>
           </p>
@@ -413,8 +510,10 @@ const RING = 104;
 /**
  * The ring of tools around the mouse (ADR 0095): pointing towards a tool
  * and letting go of the key chooses it, as does a click or its number;
- * Esc or a click beside the ring closes it. The middle names the tool
- * pointed at and how its dials are turned.
+ * Esc or a click beside the ring closes it. The wheel over a tool changes
+ * its level, with the modifier held its strength (ADR 0104); only while
+ * the pointer is on it. The middle names the tool pointed at, its values
+ * and how to change them.
  */
 function RadialMenu({
   menu,
@@ -423,6 +522,7 @@ function RadialMenu({
   onHover,
   onLetGo,
   onChoose,
+  onTurn,
   onClose,
   frame,
 }: {
@@ -432,6 +532,8 @@ function RadialMenu({
   onHover: (index: number | null) => void;
   onLetGo: () => void;
   onChoose: (tool: ViewToolSpec) => void;
+  /** Turns a dial of the tool under the pointer by the wheel's steps. */
+  onTurn: (tool: ViewToolSpec, which: DialOf, steps: number) => void;
   onClose: () => void;
   frame: RefObject<HTMLElement | null>;
 }) {
@@ -451,6 +553,38 @@ function RadialMenu({
 
   useEffect(() => {
     layer.current?.focus({ preventScroll: true });
+  }, []);
+
+  // The wheel over a tool turns its dial; anywhere else in the ring it
+  // does nothing, and never scrolls the page under it. Attached directly,
+  // since a wheel handed by React cannot be stopped.
+  const wheel = useRef(0);
+  const turnNow = useRef({ tools, onTurn, onHover, bindings });
+  turnNow.current = { tools, onTurn, onHover, bindings };
+  useLayoutEffect(() => {
+    const element = layer.current;
+    if (element === null) {
+      return;
+    }
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const { tools: all, onTurn: turn, onHover: hover, bindings: keys } = turnNow.current;
+      const item =
+        event.target instanceof Element ? event.target.closest<HTMLElement>(".radial-item") : null;
+      const index = Number(item?.dataset.index);
+      const tool = item === null ? undefined : all[index];
+      if (tool === undefined) {
+        wheel.current = 0;
+        return;
+      }
+      hover(index);
+      const turned = wheelSteps(wheel.current, event.deltaY, event.deltaX);
+      wheel.current = turned.rest;
+      const which = holds(event, modifierOf(keys, "tool.drag")) ? "strength" : "level";
+      turn(tool, which, turned.steps);
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
   }, []);
 
   // Letting go of the key that opened the ring chooses what is pointed at.
@@ -515,13 +649,16 @@ function RadialMenu({
     }
   };
 
+  // The same words as the bar and the hint (ADR 0104).
   const dials = (tool: ViewToolSpec) =>
+    [tool.level, tool.strength]
+      .filter((dial) => dial !== undefined)
+      .map((dial) => dialLine(dial.name, dial.say(dial.value)));
+  const how = (tool: ViewToolSpec) =>
     [
-      tool.level === undefined ? null : `${tool.level.name}: ${tool.level.say(tool.level.value)}`,
-      tool.strength === undefined
-        ? null
-        : `${tool.strength.name}: ${tool.strength.say(tool.strength.value)}`,
-    ].filter((part) => part !== null);
+      tool.level === undefined ? null : c.ringWheel(tool.level.name),
+      tool.strength === undefined ? null : c.ringWheelHeld(modifier, tool.strength.name),
+    ].filter((line) => line !== null);
 
   return (
     <div
@@ -557,6 +694,7 @@ function RadialMenu({
                 : { role: "menuitemcheckbox", "aria-checked": tool.on })}
               aria-label={label}
               title={label}
+              data-index={index}
               data-hover={menu.hover === index || undefined}
               data-active={tool === current || undefined}
               data-on={tool.on === true || undefined}
@@ -576,7 +714,12 @@ function RadialMenu({
               {dials(shownTool).map((line) => (
                 <span key={line}>{line}</span>
               ))}
-              {hasDials(shownTool) && <span className="radial-how">{c.dialHow(modifier)}</span>}
+              {shownTool.disabled !== true &&
+                how(shownTool).map((line) => (
+                  <span key={line} className="radial-how">
+                    {line}
+                  </span>
+                ))}
             </>
           )}
         </div>

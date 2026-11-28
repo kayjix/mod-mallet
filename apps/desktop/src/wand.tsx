@@ -3,12 +3,16 @@
 // along the top of a 3D view that holds it.
 
 import "./view-toolbar.css";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { type AreaLayer, WAND_TOP } from "./area-layer";
 import type { AreaObject } from "./generated/area-objects";
 import type { Lang } from "./i18n";
+import { SharedValue } from "./shared-value";
+import { dialLine } from "./tool-dials";
 import { LevelToggle } from "./ui/kit";
+import { useShared } from "./use-shared";
+import { useViewControlTexts } from "./view-control-texts";
 
 interface WandTexts {
   wand: string;
@@ -99,32 +103,26 @@ export function useWandTexts(): WandTexts {
   return wandTexts[lang];
 }
 
-/** The magic wand's level, the same in every view while the app runs; off at first. */
-let levelNow = 0;
-const levelListeners = new Set<() => void>();
+/**
+ * The magic wand's level, the same in every view, its bar, the ring of
+ * tools and the hint while the window is open (ADR 0104): one level for
+ * every view, so that what a page offers to hide with the wand (ADR 0103)
+ * says the level the view above it shows. Off at first.
+ */
+export const wandLevel = new SharedValue(0);
+
+/** The magic wand's level and its change, kept between off and the highest level. */
+export function useWandLevel(): [number, (level: number) => void] {
+  const [level, setLevel] = useShared(wandLevel);
+  return [level, (next) => setLevel(Math.max(0, Math.min(WAND_TOP, Math.round(next))))];
+}
 
 /**
- * The magic wand's level and its change: one level for every view, so that
- * what a page offers to hide with the wand (ADR 0103) says the level the
- * view above it shows.
+ * A level of the magic wand in words, the same in its bar, the ring of
+ * tools and the hint (ADR 0104): "4 · This structure: …".
  */
-export function useWandLevel(): [number, (level: number) => void] {
-  const level = useSyncExternalStore(
-    (listener) => {
-      levelListeners.add(listener);
-      return () => levelListeners.delete(listener);
-    },
-    () => levelNow,
-  );
-  return [
-    level,
-    (next) => {
-      levelNow = Math.max(0, Math.min(WAND_TOP, Math.round(next)));
-      for (const listener of levelListeners) {
-        listener();
-      }
-    },
-  ];
+export function wandLevelSay(w: WandTexts, level: number): string {
+  return `${level} · ${w.levels[level] ?? ""}`;
 }
 
 /** How long models may keep arriving before what the wand took is measured again, in milliseconds. */
@@ -186,7 +184,10 @@ export function WandTool({
   onPreview?: (level: number | null) => void;
 }) {
   const w = useWandTexts();
+  const c = useViewControlTexts();
   const { decisions } = useDecisions();
+  // The same words as the ring of tools and the hint say (ADR 0104).
+  const levelWords = w.levels.map((_, index) => dialLine(c.level, wandLevelSay(w, index)));
   const name = preview === null ? "" : (w.levels[preview.level] ?? "");
   const note =
     preview === null
@@ -205,7 +206,7 @@ export function WandTool({
         label={w.wand}
         iconOnly
         level={level}
-        levels={w.levels}
+        levels={levelWords}
         onLevel={onLevel}
         hint={`${w.wand}: ${w.hint}`}
         onPreview={onPreview}

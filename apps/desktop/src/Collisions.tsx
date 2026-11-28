@@ -36,6 +36,9 @@ import type {
 import { reportSpots } from "./health";
 import { InteriorView } from "./InteriorView";
 import type { Texts } from "./i18n";
+import { pageKeyOf } from "./key-bindings";
+import { currentBindings, spotKeysHint, useKeyBindings } from "./key-settings";
+import { useKeyTexts } from "./key-texts";
 import { LocateButton, locate } from "./locate";
 import { framing } from "./locate-frame";
 import { PlaceIcon, useWorldPicture } from "./MapView";
@@ -564,6 +567,10 @@ export function Collisions({
   const [advance, setAdvance] = useState(() =>
     remembered("mallet.workAdvance2", false, (value) => value === "on"),
   );
+  const changeAdvance = (next: boolean) => {
+    setAdvance(next);
+    remember("mallet.workAdvance2", next ? "on" : "off");
+  };
   // The spot's notes in full, or as badges in their cards (the default),
   // which leaves the 3D view its height.
   const [notesInFull, setNotesInFull] = useState(() =>
@@ -818,36 +825,55 @@ export function Collisions({
     setPreview(next);
   };
 
-  // Keys: arrows go through the spots, digits decide, V switches the markings.
+  // Keys, as bound in the settings (ADR 0104): arrows go through the
+  // spots, digits decide, V switches the markings, F fast forward. None
+  // while a move mode is open, whose arrows move objects.
   const keys = useRef<(event: KeyboardEvent) => void>(() => {});
   keys.current = (event) => {
     const target = event.target as HTMLElement | null;
     if (
       openedPassage !== null ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
+      event.defaultPrevented ||
       target?.closest("input, select, textarea, [contenteditable]")
     ) {
       return;
     }
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      go(step(1, shown));
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      go(step(-1, shown));
-    } else if (event.key === "n") {
-      go(step(1, (item) => decision(item) === undefined));
-    } else if (event.key === "v") {
-      setMarks(!marks);
-    } else if (current !== null && event.key === "0") {
-      decide(current, null);
-    } else if (current !== null && (event.key === "1" || event.key === "2")) {
-      const side = current.sides[Number(event.key) - 1];
-      if (side?.hideable) {
-        decide(current, side.plugin);
+    const action = pageKeyOf(currentBindings(), event, "spots");
+    const side = (index: number) => {
+      const found = current?.sides[index];
+      if (current !== null && found?.hideable === true) {
+        decide(current, found.plugin);
       }
-    } else {
-      return;
+    };
+    switch (action) {
+      case "spots.next":
+        go(step(1, shown));
+        break;
+      case "spots.previous":
+        go(step(-1, shown));
+        break;
+      case "spots.nextOpen":
+        go(step(1, (item) => decision(item) === undefined));
+        break;
+      case "spots.markings":
+        setMarks(!marks);
+        break;
+      case "spots.fastForward":
+        changeAdvance(!advance);
+        break;
+      case "spots.keepBoth":
+        if (current !== null) {
+          decide(current, null);
+        }
+        break;
+      case "spots.hideFirst":
+        side(0);
+        break;
+      case "spots.hideSecond":
+        side(1);
+        break;
+      default:
+        return;
     }
     event.preventDefault();
   };
@@ -1373,10 +1399,7 @@ export function Collisions({
               preview={preview}
               marks={marks}
               advance={advance}
-              onAdvance={(next) => {
-                setAdvance(next);
-                remember("mallet.workAdvance2", next ? "on" : "off");
-              }}
+              onAdvance={changeAdvance}
               notesInFull={notesInFull}
               onNotesInFull={(next) => {
                 setNotesInFull(next);
@@ -1796,6 +1819,8 @@ interface SpotProps {
 function Spot(props: SpotProps & SpotFrameProps) {
   const { t, lang, showOnMap } = useSession();
   const own = collisionsTexts[lang];
+  const k = useKeyTexts();
+  const [bindings] = useKeyBindings();
   const { item, passage, preview, decided, marks } = props;
   const { spot, pairs } = item;
   const depth = spot.depth ?? null;
@@ -2163,7 +2188,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
                 <span className="aside">· {t.workDepth(depth / UNITS_PER_METRE)}</span>
               )}
               <span className="spacer" />
-              <span className="aside" title={t.workKeys}>
+              <span className="aside" title={spotKeysHint(bindings, k)}>
                 {props.index >= 0 ? t.workSpotOf(props.index + 1, props.total) : ""}
               </span>
               <span className="work-nav-group">

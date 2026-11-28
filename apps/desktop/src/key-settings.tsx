@@ -1,8 +1,8 @@
-// The keys of the 3D views as the user set them (ADR 0095): kept in the
-// window's storage for every view and the next start, and the settings tab
-// that changes them: a list of what each key does, a click to press a new
-// one, conflicts shown, and the way back to how they came. The rules are
-// in `key-bindings.ts`.
+// The keys of the window as the user set them (ADR 0095, 0104): kept in
+// the window's storage for every view and the next start, and the settings
+// tab that changes them: a list of what each key does, a click to press a
+// new one, conflicts shown, the way back to how they came, and the keys
+// and gestures that stay as they are. The rules are in `key-bindings.ts`.
 
 import "./key-settings.css";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -146,10 +146,29 @@ export function moveKeysHint(bindings: KeyBindings, k: KeyTexts): string {
   ]);
 }
 
+/** The keys of the spots of map collisions in one line, for the tooltip beside "Spot 3 of 40". */
+export function spotKeysHint(bindings: KeyBindings, k: KeyTexts): string {
+  const keys = (separator: string, ...actions: KeyAction[]) =>
+    actions
+      .map((action) => firstKey(bindings, action, k))
+      .filter((key) => key !== "")
+      .join(separator);
+  return k.hintSpots({
+    spots: keys(" ", "spots.previous", "spots.next"),
+    open: keys(" ", "spots.nextOpen"),
+    hide: keys(", ", "spots.hideFirst", "spots.hideSecond"),
+    keep: keys(" ", "spots.keepBoth"),
+    markings: keys(" ", "spots.markings"),
+    fast: keys(" ", "spots.fastForward"),
+  });
+}
+
 /**
- * The settings tab of the keys (ADR 0095): each action with its keys, a
- * click on one waits for the new key, conflicts are marked on the rows
- * they touch, and each row and the whole list go back to how they came.
+ * The settings tab of the keys (ADR 0095, 0104): each action with its
+ * keys, a click on one waits for the new key, conflicts are marked on the
+ * rows they touch, and each row and the whole list go back to how they
+ * came. Below them, the keys and gestures that stay as they are, so that
+ * every one is found here.
  */
 export function KeySettings() {
   const k = useKeyTexts();
@@ -243,6 +262,7 @@ export function KeySettings() {
             <h2>{k.groups[group]}</h2>
           </div>
           <div className="panel-body">
+            <p className="aside">{k.groupHints[group]}</p>
             <ul className="key-list">
               {actions.map((action) => {
                 const keys = keysOf(bindings, action);
@@ -348,6 +368,29 @@ export function KeySettings() {
           {k.resetAll}
         </button>
       </div>
+      {k
+        .fixed(
+          k.modifierNames[modifierOf(bindings, "tool.drag")],
+          firstKey(bindings, "view.toolMenu", k),
+        )
+        .map((fixed, index) => (
+          <section className="panel key-settings" key={fixed.title}>
+            <div className="panel-head">
+              <h2>{fixed.title}</h2>
+            </div>
+            <div className="panel-body">
+              {index === 0 && <p className="aside">{k.fixedIntro}</p>}
+              <ul className="key-list">
+                {fixed.rows.map(([how, does]) => (
+                  <li key={how} className="key-row key-fixed">
+                    <span className="key-action">{does}</span>
+                    <span className="key-how">{how}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        ))}
     </div>
   );
 }

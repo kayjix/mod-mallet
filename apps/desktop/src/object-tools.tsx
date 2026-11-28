@@ -16,7 +16,7 @@ import { useViewControlTexts } from "./view-control-texts";
 import type { ViewToolSpec } from "./view-tool-control";
 import { viewToolTexts } from "./view-tool-texts";
 import { Eye, useMarkings, useTreesShown } from "./view-tools";
-import { useWandTexts, WandIcon } from "./wand";
+import { useWandTexts, WandIcon, wandLevelSay } from "./wand";
 
 /** The levels of the magic wand, from off to the highest. */
 const levelsOf = (count: number) => Array.from({ length: count }, (_, index) => index);
@@ -55,7 +55,7 @@ export function useObjectTools({
         values: levelsOf(w.levels.length),
         value: picking.level,
         set: picking.setLevel,
-        say: (level) => `${level} · ${w.levels[level] ?? ""}`,
+        say: (level) => wandLevelSay(w, level),
       },
     },
     {

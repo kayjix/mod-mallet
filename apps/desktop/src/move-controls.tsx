@@ -22,6 +22,7 @@ import { CM_PER_UNIT, type Move, moveOf, movesOf, objectMovesOf, withMoves } fro
 import { useMovesTexts } from "./moves-texts";
 import { AnchorReasons } from "./object-actions";
 import { keyOf, matchKey, type PatchChoices } from "./patch";
+import { SharedValue } from "./shared-value";
 import { Note } from "./spot-notes";
 import { spotNotesTexts } from "./spot-notes-texts";
 import { walkedOn } from "./walkways";
@@ -34,6 +35,10 @@ import { OverlapIcon } from "./ui/view-icons";
 export const STEPS = [7, 35, 70, 350];
 /** The steps a turn can take, in degrees. */
 export const TURNS = [1, 5, 15, 90];
+/** The step of the move mode, the same in its panel, the ring of tools and the hint (ADR 0104). */
+export const moveStep = new SharedValue<number>(STEPS[1] ?? 35);
+/** How far a turn of the move mode goes, shared like {@link moveStep}. */
+export const moveTurn = new SharedValue<number>(TURNS[1] ?? 5);
 /** A step's length for people, rounded to ten centimetres. */
 export function stepLabel(units: number): string {
   const cm = Math.round((units * CM_PER_UNIT) / 10) * 10;

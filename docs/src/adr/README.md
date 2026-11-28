@@ -145,5 +145,6 @@ used; no record with these numbers was ever committed.
 | [0101](0101-no-level-of-detail-where-a-place-is-drawn-whole.md) | No level of detail where a place is drawn whole | accepted |
 | [0102](0102-every-object-says-why.md) | Every object says why it is hidden, moved or kept, and goes to its conflict | accepted |
 | [0103](0103-the-wand-decides-what-goes-with-a-part.md) | The magic wand decides what goes with a part, with no hidden radius | accepted |
+| [0104](0104-one-value-per-tool-and-every-key-in-one-list.md) | One value per tool, the wheel in the ring, and every key in one list | accepted |
 | [0105](0105-a-small-object-card.md) | The object card is small: short lines, the rest behind an ⓘ, actions in fixed places | accepted |
 | [0107](0107-mal-is-always-there-and-speaks-up-for-what-is-open.md) | Mal is always there, and speaks up for what is still open | accepted |

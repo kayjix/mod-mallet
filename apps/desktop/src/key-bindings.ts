@@ -1,10 +1,12 @@
-// The keys of the 3D views (ADR 0095): which key does what, as the user
-// set it in the settings or as it comes. Pure: a key press becomes a chord
-// such as "Ctrl+ArrowUp", a chord finds its action, and two actions on
-// one chord are a conflict to show. Where the bindings are kept and how
-// the settings change them is in `key-settings.tsx`.
+// The keys of the window (ADR 0095, 0104): which key does what, as the
+// user set it in the settings or as it comes. Pure: a key press becomes a
+// chord such as "Ctrl+ArrowUp", a chord finds its action, and two actions
+// that work at the same time on one chord are a conflict to show. While a
+// move mode is open, its keys are the only ones that work. Where the
+// bindings are kept and how the settings change them is in
+// `key-settings.tsx`.
 
-/** Something a key does in a 3D view. */
+/** Something a key does: in a 3D view, on the page of map collisions, or anywhere in the window. */
 export type KeyAction =
   | "move.forward"
   | "move.back"
@@ -23,7 +25,23 @@ export type KeyAction =
   | "view.pickNothing"
   | "view.toolMenu"
   | "view.moveMode"
-  | "view.editTarget";
+  | "view.editTarget"
+  | "spots.previous"
+  | "spots.next"
+  | "spots.nextOpen"
+  | "spots.keepBoth"
+  | "spots.hideFirst"
+  | "spots.hideSecond"
+  | "spots.markings"
+  | "spots.fastForward"
+  | "window.back"
+  | "window.forward";
+
+/**
+ * Where a key works: the move mode (alone while it is open), every 3D
+ * view, the spots of map collisions, the whole window.
+ */
+export type KeyGroup = "move" | "view" | "spots" | "window";
 
 /** A key held while doing something else, which changes how it is done. */
 export type KeyModifier = "move.coarse" | "move.fine" | "tool.drag";
@@ -34,7 +52,7 @@ export type Modifier = "Ctrl" | "Alt" | "Shift";
 export const MODIFIERS: readonly Modifier[] = ["Ctrl", "Alt", "Shift"];
 
 /** The actions, in the order the settings list them, by group. */
-export const KEY_GROUPS: readonly { group: "move" | "view"; actions: readonly KeyAction[] }[] = [
+export const KEY_GROUPS: readonly { group: KeyGroup; actions: readonly KeyAction[] }[] = [
   {
     group: "move",
     actions: [
@@ -58,7 +76,38 @@ export const KEY_GROUPS: readonly { group: "move" | "view"; actions: readonly Ke
     group: "view",
     actions: ["view.pickNothing", "view.toolMenu", "view.moveMode", "view.editTarget"],
   },
+  {
+    group: "spots",
+    actions: [
+      "spots.previous",
+      "spots.next",
+      "spots.nextOpen",
+      "spots.keepBoth",
+      "spots.hideFirst",
+      "spots.hideSecond",
+      "spots.markings",
+      "spots.fastForward",
+    ],
+  },
+  {
+    group: "window",
+    actions: ["window.back", "window.forward"],
+  },
 ];
+
+/** The group an action belongs to. */
+export function groupOf(action: KeyAction): KeyGroup {
+  return KEY_GROUPS.find((group) => group.actions.includes(action))?.group ?? "view";
+}
+
+/**
+ * Which groups work at the same time, so that one key in two of them is
+ * a conflict. The move mode works alone: while it is open, the keys of
+ * the others do nothing (ADR 0104), so it conflicts with none of them.
+ */
+export function together(a: KeyGroup, b: KeyGroup): boolean {
+  return a === b || (a !== "move" && b !== "move");
+}
 
 /** How many keys one action can have. */
 export const KEYS_PER_ACTION = 2;
@@ -83,6 +132,16 @@ export const DEFAULT_KEYS: Readonly<Record<KeyAction, readonly string[]>> = {
   "view.toolMenu": ["Space"],
   "view.moveMode": ["G"],
   "view.editTarget": ["P"],
+  "spots.previous": ["ArrowLeft", "ArrowUp"],
+  "spots.next": ["ArrowRight", "ArrowDown"],
+  "spots.nextOpen": ["N"],
+  "spots.keepBoth": ["0", "Numpad0"],
+  "spots.hideFirst": ["1", "Numpad1"],
+  "spots.hideSecond": ["2", "Numpad2"],
+  "spots.markings": ["V"],
+  "spots.fastForward": ["F"],
+  "window.back": ["Alt+ArrowLeft"],
+  "window.forward": ["Alt+ArrowRight"],
 };
 
 /** The modifiers as they come. */
@@ -232,32 +291,74 @@ export function moveKeyOf(bindings: KeyBindings, press: KeyPress): MoveKey | nul
 
 /** The action outside the move mode a press asks for, if any. */
 export function viewKeyOf(bindings: KeyBindings, press: KeyPress): KeyAction | null {
+  return groupKeyOf(bindings, press, "view");
+}
+
+/** The action of `group` a press asks for, if any. */
+export function groupKeyOf(
+  bindings: KeyBindings,
+  press: KeyPress,
+  group: KeyGroup,
+): KeyAction | null {
   const chord = chordOf(press);
   if (chord === null) {
     return null;
   }
-  return actionsOn(bindings, chord).find((action) => action.startsWith("view.")) ?? null;
+  return actionsOn(bindings, chord).find((action) => groupOf(action) === group) ?? null;
+}
+
+/** The move modes open now: while there is one, only its keys work (ADR 0104). */
+const openMoveModes = new Set<object>();
+
+/** Notes that a move mode is open, until the function given back is called. */
+export function markMoveModeOpen(): () => void {
+  const token = {};
+  openMoveModes.add(token);
+  return () => {
+    openMoveModes.delete(token);
+  };
+}
+
+/** Whether a move mode is open, so that the keys of pages and the window keep still. */
+export function moveModeOpen(): boolean {
+  return openMoveModes.size > 0;
+}
+
+/**
+ * The action of a page or of the window (`spots`, `window`) a press
+ * asks for: none while a move mode is open, whose arrows move objects
+ * and must not also go to the next spot or back a page (ADR 0104).
+ */
+export function pageKeyOf(
+  bindings: KeyBindings,
+  press: KeyPress,
+  group: "spots" | "window",
+): KeyAction | null {
+  return moveModeOpen() ? null : groupKeyOf(bindings, press, group);
 }
 
 /**
  * Actions that are pressed with the same chord and would get in each
- * other's way, by chord. Leaving the move mode and picking nothing share
- * Esc as they come: the move mode takes it first, then the view, which is
- * meant, so actions of the move mode and of the view never conflict.
+ * other's way, by chord: two of one group, or of groups that work at the
+ * same time ({@link together}). Leaving the move mode and picking nothing
+ * share Esc as they come, and the arrows move objects as well as go
+ * through the spots: the move mode takes its keys alone while it is open,
+ * which is meant, so the move mode conflicts only within itself.
  */
 export function conflictsOf(bindings: KeyBindings): Map<string, KeyAction[]> {
-  const found = new Map<string, KeyAction[]>();
-  for (const group of KEY_GROUPS) {
-    const byChord = new Map<string, KeyAction[]>();
-    for (const action of group.actions) {
-      for (const chord of keysOf(bindings, action)) {
-        byChord.set(chord, [...(byChord.get(chord) ?? []), action]);
-      }
+  const byChord = new Map<string, KeyAction[]>();
+  for (const action of KEY_GROUPS.flatMap((group) => group.actions)) {
+    for (const chord of keysOf(bindings, action)) {
+      byChord.set(chord, [...(byChord.get(chord) ?? []), action]);
     }
-    for (const [chord, actions] of byChord) {
-      if (actions.length > 1) {
-        found.set(chord, [...(found.get(chord) ?? []), ...actions]);
-      }
+  }
+  const found = new Map<string, KeyAction[]>();
+  for (const [chord, actions] of byChord) {
+    const clashing = actions.filter((action) =>
+      actions.some((other) => other !== action && together(groupOf(action), groupOf(other))),
+    );
+    if (clashing.length > 0) {
+      found.set(chord, clashing);
     }
   }
   return found;
