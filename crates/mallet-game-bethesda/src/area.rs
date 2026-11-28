@@ -93,6 +93,15 @@ pub struct CellLand {
 /// The cells (west, east, south, north) around a point.
 type Cells = (i32, i32, i32, i32);
 
+/// What a pass reads of each plugin: the worldspaces with what is placed
+/// in them, their cells and their land.
+const PASS: plugin::Request<'static> = plugin::Request {
+    flat: &[],
+    nested: &[*b"WRLD"],
+    nested_records: &[*b"WRLD", *b"REFR", *b"CELL", *b"LAND"],
+    nested_overrides: &[],
+};
+
 /// What one pass over the plugins found around a point. Objects and land
 /// are asked for one after the other; the second asks takes its part
 /// from here instead of reading every plugin again.
@@ -100,6 +109,8 @@ type Cells = (i32, i32, i32, i32);
 struct Pass {
     world: String,
     cells: Cells,
+    /// The worldspace asked for, if a plugin has it.
+    host: Option<RecordId>,
     objects: Option<HashMap<RecordId, Option<AreaObject>>>,
     land: Option<Vec<CellLand>>,
 }
@@ -216,16 +227,29 @@ impl AreaReader {
     }
 
     /// The objects in the worldspace named `world` (its internal name, such
-    /// as `Tamriel`) whose position lies within `radius` game units of
-    /// `centre` in both directions.
+    /// as `Tamriel`) and in the cities on its land whose position lies
+    /// within `radius` game units of `centre` in both directions. The
+    /// world's own stand-ins for a city are left out where the city's
+    /// objects are drawn ([`leave_out_stand_ins`]).
     pub fn objects(&mut self, world: &str, centre: [f32; 2], radius: f32) -> Vec<AreaObject> {
         let cells = cells_around(centre, radius);
-        let found = self.part(world, cells, |pass| pass.objects.take());
+        let (host, found) = self.part(world, cells, |pass| {
+            pass.objects.take().map(|found| (pass.host.clone(), found))
+        });
+        let mut placed: Vec<AreaObject> = found.into_values().flatten().collect();
+        if let Some(host) = host {
+            let models = self
+                .models
+                .get_or_insert_with(|| read_models(&self.plugins));
+            placed = leave_out_stand_ins(placed, &host, |base| {
+                models.get(base).map(|base| base.model.as_str())
+            });
+        }
         let within = |object: &AreaObject| {
             (object.position[0] - centre[0]).abs() <= radius
                 && (object.position[1] - centre[1]).abs() <= radius
         };
-        let mut objects: Vec<AreaObject> = found.into_values().flatten().filter(within).collect();
+        let mut objects: Vec<AreaObject> = placed.into_iter().filter(within).collect();
         objects.sort_by(|a, b| a.id.cmp(&b.id));
         objects
     }
@@ -364,12 +388,6 @@ impl AreaReader {
     /// starts with switched off are left out.
     fn pass(&self, world: &str, cells: Cells) -> Pass {
         let descend = |group: GroupLabel| holds_within(group, cells);
-        let request = plugin::Request {
-            flat: &[],
-            nested: &[*b"WRLD"],
-            nested_records: &[*b"WRLD", *b"REFR", *b"CELL", *b"LAND"],
-            nested_overrides: &[],
-        };
         let (west, east, south, north) = cells;
         let inside = |(x, y): (i32, i32)| x >= west && x <= east && y >= south && y <= north;
         let mut world_id: Option<RecordId> = None;
@@ -382,8 +400,7 @@ impl AreaReader {
             let Ok(file) = File::open(path) else {
                 continue;
             };
-            let Ok(read) =
-                plugin::read_request_where(&mut BufReader::new(file), &request, &descend)
+            let Ok(read) = plugin::read_request_where(&mut BufReader::new(file), &PASS, &descend)
             else {
                 continue;
             };
@@ -466,10 +483,123 @@ impl AreaReader {
         Pass {
             world: world.to_owned(),
             cells,
+            host: world_id,
             objects: Some(found),
             land: Some(land.into_values().collect()),
         }
     }
+}
+
+/// How close, in game units along each axis, an object of a city stands
+/// to its host's object with the same model for the two to be one thing
+/// seen from two worlds.
+const TWIN_DISTANCE: f32 = 16.0;
+
+/// Whether `model` is a reduced model made to be seen from afar, by the
+/// game's naming: its file name ends in `lod`, maybe followed by a number
+/// (`wrbreezehome01lod.nif`, `whinnlandlod02.nif`), or `lod` follows the
+/// two or three letters of a city's kit (`wrlodwindowglow01.nif`).
+pub fn is_reduced_model(model: &str) -> bool {
+    let file = model.rsplit(['/', '\\']).next().unwrap_or(model);
+    let stem = file.split('.').next().unwrap_or(file).to_ascii_lowercase();
+    let ends = stem
+        .trim_end_matches(|c: char| c.is_ascii_digit() || c == '_')
+        .ends_with("lod");
+    let after_kit = stem.find("lod").is_some_and(|at| {
+        (2..=3).contains(&at)
+            && stem
+                .get(..at)
+                .is_some_and(|kit| kit.chars().all(|c| c.is_ascii_alphabetic()))
+    });
+    ends || after_kit
+}
+
+/// The objects `placed` without the stand-ins the worldspace `host` keeps
+/// for the cities on its land, and without the copies worlds on the same
+/// land keep of each other.
+///
+/// A walled city is a worldspace of its own on its host's land (Whiterun
+/// on Tamriel's). So that the city can be seen from outside its walls, the
+/// host places stand-ins where the city stands: reduced models of its
+/// houses and its ground (`wrbreezehome01lod.nif`,
+/// `wrplainsdistrictterrainlod.nif`) and copies of its walls. Worlds made
+/// for a scene of a quest copy the city once more (Windhelm's
+/// `WindhelmPitWorldspace`). Drawn together, the copies stand in each other
+/// and the reduced ground lies over the streets.
+///
+/// So, in the cells where a child world places objects, an object of the
+/// host whose model is a reduced one ([`is_reduced_model`]) is left out.
+/// And where several of these worlds place an object with the same model
+/// at the same spot, one is kept: that of the world with the most objects
+/// read, the host's last. `model_of` gives a base object's model.
+pub fn leave_out_stand_ins<'a>(
+    placed: Vec<AreaObject>,
+    host: &RecordId,
+    model_of: impl Fn(&RecordId) -> Option<&'a str>,
+) -> Vec<AreaObject> {
+    let cell = |object: &AreaObject| (cell_of(object.position[0]), cell_of(object.position[1]));
+    let in_child = |object: &AreaObject| object.world.as_ref().is_some_and(|world| world != host);
+    let child_cells: HashSet<(i32, i32)> = placed
+        .iter()
+        .filter(|object| in_child(object))
+        .map(cell)
+        .collect();
+    if child_cells.is_empty() {
+        return placed;
+    }
+    // Which world's copy is kept: the child worlds by how much they place,
+    // then the host.
+    let mut counts: HashMap<&RecordId, usize> = HashMap::new();
+    for world in placed.iter().filter_map(|object| object.world.as_ref()) {
+        *counts.entry(world).or_default() += 1;
+    }
+    let mut worlds: Vec<(&RecordId, usize)> = counts.into_iter().collect();
+    worlds.sort_by(|(a, count_a), (b, count_b)| {
+        (*a == host)
+            .cmp(&(*b == host))
+            .then(count_b.cmp(count_a))
+            .then(a.cmp(b))
+    });
+    let rank_of = |object: &AreaObject| {
+        object
+            .world
+            .as_ref()
+            .and_then(|world| worlds.iter().position(|(known, _)| *known == world))
+            .unwrap_or(usize::MAX)
+    };
+    let mut spots: HashMap<&str, Vec<(usize, [f32; 3])>> = HashMap::new();
+    for object in &placed {
+        if let Some(model) = model_of(&object.base) {
+            spots
+                .entry(model)
+                .or_default()
+                .push((rank_of(object), object.position));
+        }
+    }
+    let left_out = |object: &AreaObject| {
+        let Some(model) = model_of(&object.base) else {
+            return false;
+        };
+        if !in_child(object) && child_cells.contains(&cell(object)) && is_reduced_model(model) {
+            return true;
+        }
+        let rank = rank_of(object);
+        spots.get(model).is_some_and(|spots| {
+            spots.iter().any(|(other, spot)| {
+                *other < rank
+                    && spot
+                        .iter()
+                        .zip(object.position)
+                        .all(|(a, b)| (a - b).abs() <= TWIN_DISTANCE)
+            })
+        })
+    };
+    let kept: Vec<bool> = placed.iter().map(|object| !left_out(object)).collect();
+    placed
+        .into_iter()
+        .zip(kept)
+        .filter_map(|(object, keep)| keep.then_some(object))
+        .collect()
 }
 
 /// How far a chain of enable parents is followed before it counts as a
@@ -773,6 +903,7 @@ mod tests {
         reader.last = Some(Pass {
             world: "Tamriel".to_owned(),
             cells,
+            host: None,
             objects: Some(HashMap::new()),
             land: Some(Vec::new()),
         });
@@ -947,6 +1078,128 @@ mod tests {
             switches.note(&parent(2), &[], "a.esp", &a);
             switches.note(&parent(1), &[], "a.esp", &b);
             assert!(switches.starts_on(&a));
+        }
+
+        /// A worldspace named `name` on the land of `Tamriel`.
+        fn on_tamriels_land(form_id: u32, name: &str) -> RecordSpec {
+            RecordSpec::new(*b"WRLD", form_id)
+                .with(*b"EDID", fixture::zstring(name))
+                .with(*b"WNAM", 0x3Cu32.to_le_bytes().to_vec())
+                .with(*b"PNAM", vec![0x01, 0x00])
+        }
+
+        /// The cell at (`x`, `y`) of a world.
+        fn cell_at(form_id: u32, x: i32, y: i32) -> RecordSpec {
+            RecordSpec::new(*b"CELL", form_id).with(*b"XCLC", fixture::cell_grid(x, y))
+        }
+
+        fn object(form_id: u32, base: u32, x: f32, y: f32) -> RecordSpec {
+            fixture::reference(form_id, base, [x, y, 0.0], [0.0; 3], None)
+        }
+
+        /// A walled town on Tamriel's land, as the game has its cities:
+        /// Tamriel keeps a reduced house, a reduced piece of ground and a
+        /// copy of the wall where the town stands, so that it is seen from
+        /// outside; a world made for a scene of a quest copies the house
+        /// once more.
+        fn walled_town() -> Vec<u8> {
+            let model = |form_id: u32, path: &str| {
+                fixture::record(
+                    &RecordSpec::new(*b"STAT", form_id).with(*b"MODL", fixture::zstring(path)),
+                )
+            };
+            let bases = [
+                model(0x901, "architecture\\town\\house01.nif"),
+                model(0x902, "architecture\\town\\house01lod.nif"),
+                model(0x903, "architecture\\town\\wall01.nif"),
+                model(0x904, "architecture\\town\\streetslod02.nif"),
+                model(0x905, "landscape\\rock01.nif"),
+            ]
+            .concat();
+            fixture::plugin_with_raw_groups(
+                &[],
+                0,
+                &[
+                    fixture::group(*b"STAT", 0, &bases),
+                    fixture::worldspace(
+                        &world(),
+                        &[
+                            (
+                                cell(),
+                                vec![
+                                    object(0x210, 0x902, 4300.0, 4300.0),
+                                    object(0x211, 0x903, 4500.0, 4300.0),
+                                    object(0x212, 0x904, 4400.0, 4400.0),
+                                    object(0x213, 0x905, 5000.0, 5000.0),
+                                ],
+                            ),
+                            // Far from the town, a reduced model stays.
+                            (
+                                cell_at(0x201, 0, 0),
+                                vec![object(0x214, 0x902, 3000.0, 3000.0)],
+                            ),
+                        ],
+                    ),
+                    fixture::worldspace(
+                        &on_tamriels_land(0x50, "TownWorld"),
+                        &[(
+                            cell_at(0x300, 1, 1),
+                            vec![
+                                object(0x310, 0x901, 4300.0, 4300.0),
+                                object(0x311, 0x903, 4504.0, 4300.0),
+                                object(0x312, 0x905, 6000.0, 4500.0),
+                            ],
+                        )],
+                    ),
+                    fixture::worldspace(
+                        &on_tamriels_land(0x60, "TownSceneWorld"),
+                        &[(
+                            cell_at(0x400, 1, 1),
+                            vec![object(0x410, 0x901, 4302.0, 4300.0)],
+                        )],
+                    ),
+                ],
+            )
+        }
+
+        #[test]
+        fn a_city_on_its_hosts_land_is_drawn_once_without_the_hosts_stand_ins() {
+            let (_folder, mut reader) = reader(&[("Skyrim.esm", walled_town())]);
+            let objects = reader.objects("Tamriel", [4200.0, 4200.0], 4096.0);
+            let drawn: Vec<(u32, u32)> = objects
+                .iter()
+                .map(|object| (object.id.local_id, object.world.as_ref().unwrap().local_id))
+                .collect();
+            assert_eq!(
+                drawn,
+                [
+                    (0x213, 0x3C),
+                    (0x214, 0x3C),
+                    (0x310, 0x50),
+                    (0x311, 0x50),
+                    (0x312, 0x50)
+                ]
+            );
+        }
+
+        #[test]
+        fn reduced_models_are_known_by_their_names() {
+            for reduced in [
+                "meshes/architecture/whiterun/wrbuildings/wrbreezehome01lod.nif",
+                "meshes/architecture/windhelm/whinnlandlod02.nif",
+                "meshes\\architecture\\whiterun\\wrbuildings\\WRLODWindowGlow01.NIF",
+                "meshes/architecture/markarth/mrkcastlelod.nif",
+            ] {
+                assert!(is_reduced_model(reduced), "{reduced}");
+            }
+            for full in [
+                "meshes/architecture/whiterun/wrbuildings/wrbreezehome01.nif",
+                "meshes/clutter/flood01.nif",
+                "meshes/architecture/lodge/lodgewall01.nif",
+                "",
+            ] {
+                assert!(!is_reduced_model(full), "{full}");
+            }
         }
     }
 
