@@ -99,7 +99,7 @@ used; no record with these numbers was ever committed.
 | [0052](0052-paths-over-hidden-objects-are-cut-out.md) | Paths over hidden objects are cut out of the navigation meshes | accepted; changed by 0058, 0059, 0078 |
 | [0053](0053-shareable-patches-in-parts.md) | Shareable patches in parts, with an installer | accepted; changed by 0060, 0070 |
 | [0054](0054-a-catalogue-of-the-games-things.md) | A catalogue of the game's things, and asset collisions beside map collisions | accepted |
-| [0055](0055-a-magic-wand-for-what-belongs-together.md) | A magic wand for what belongs together, and one column per mod | accepted; amended 2026-11-25 |
+| [0055](0055-a-magic-wand-for-what-belongs-together.md) | A magic wand for what belongs together, and one column per mod | accepted; amended 2026-11-25; changed by 0094, 0103 |
 | [0056](0056-missing-textures-found-in-switched-off-mods.md) | Missing textures are looked for in switched-off mods | accepted |
 | [0057](0057-one-version-for-the-app.md) | One version for the app, shown with its build | accepted |
 | [0058](0058-paths-repaired-on-the-ground-below.md) | Paths over hidden objects are repaired on the ground below | accepted; changed by 0070, 0071, 0088 |
@@ -135,8 +135,8 @@ used; no record with these numbers was ever committed.
 | [0091](0091-a-report-to-share.md) | A report to share, without who and where the user is | accepted |
 | [0092](0092-closing-gaps-in-the-games-matrix.md) | Closing gaps in the games matrix: Fallout 4's catalogue, the older navigation meshes, LOOT and OBSE64 for Oblivion Remastered | accepted |
 | [0093](0093-paths-between-mods-repaired-where-it-is-safe.md) | Paths between mods are repaired where it is safe, on the user's word | accepted |
-| [0094](0094-picking-several-objects-and-moving-them-together.md) | Picking several objects in 3D and moving them together | accepted |
-| [0095](0095-signs-keys-a-ring-of-tools-and-edit-targets-in-3d.md) | Signs, keys, a ring of tools and edit targets in 3D | accepted |
+| [0094](0094-picking-several-objects-and-moving-them-together.md) | Picking several objects in 3D and moving them together | accepted; changed by 0096, 0103 |
+| [0095](0095-signs-keys-a-ring-of-tools-and-edit-targets-in-3d.md) | Signs, keys, a ring of tools and edit targets in 3D | accepted; changed by 0096, 0103 |
 | [0096](0096-a-move-carries-its-paths.md) | A move carries the paths characters walk on | accepted |
 | [0097](0097-paths-between-mods-diagnosed-by-what-is-lost.md) | Paths between mods are diagnosed by what characters lose | accepted |
 | [0098](0098-small-path-edits-by-hand.md) | Small edits of the paths by hand, each checked and confirmed by the user | accepted |
@@ -144,3 +144,4 @@ used; no record with these numbers was ever committed.
 | [0100](0100-duplicates-by-model-and-own-plugins-are-no-patch.md) | Duplicates are found by their model, and Mod Mallet's own plugins are no patch | accepted |
 | [0101](0101-no-level-of-detail-where-a-place-is-drawn-whole.md) | No level of detail where a place is drawn whole | accepted |
 | [0102](0102-every-object-says-why.md) | Every object says why it is hidden, moved or kept, and goes to its conflict | accepted |
+| [0103](0103-the-wand-decides-what-goes-with-a-part.md) | The magic wand decides what goes with a part, with no hidden radius | accepted |

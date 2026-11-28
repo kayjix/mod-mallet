@@ -115,6 +115,7 @@
   - [0100 Duplicates are found by their model](adr/0100-duplicates-by-model-and-own-plugins-are-no-patch.md)
   - [0101 No level of detail where a place is drawn whole](adr/0101-no-level-of-detail-where-a-place-is-drawn-whole.md)
   - [0102 Every object says why](adr/0102-every-object-says-why.md)
+  - [0103 The wand decides what goes with a part](adr/0103-the-wand-decides-what-goes-with-a-part.md)
   - [Template](adr/template.md)
 
 # Reference
