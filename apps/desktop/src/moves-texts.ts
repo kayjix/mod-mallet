@@ -71,22 +71,6 @@ export interface MovesTexts {
   /** The patch page. */
   title: string;
   summary: (count: number) => string;
-  create: string;
-  creating: string;
-  install: string;
-  installHint: string;
-  written: (moved: number, masters: string) => string;
-  writtenLight: string;
-  outdated: string;
-  nothingWritten: string;
-  refusedTitle: (count: number) => string;
-  reasons: {
-    "not-found": string;
-    gone: string;
-    "unknown-field": (field: string) => string;
-    "name-not-found": string;
-    "unsupported-game": string;
-  };
   putAllBack: string;
   limits: string;
   /** Picking several objects and the move mode of the 3D views (ADR 0094). */
@@ -202,30 +186,9 @@ const en: MovesTexts = {
   spotHint: "To keep both, pick a part in the view and move it a little to one side.",
   title: "Moved objects",
   summary: (count) => (count === 1 ? "1 object moved a little" : `${count} objects moved a little`),
-  create: "Write the moves",
-  creating: "Writing…",
-  install: "Install the moves in Vortex",
-  installHint:
-    "Vortex installs the plugin Mod Mallet - Moves like a downloaded mod. Remove it there to put every object back.",
-  written: (moved, masters) =>
-    `Written: it moves ${moved === 1 ? "1 object" : `${moved} objects`} and loads after ${masters}.`,
-  writtenLight: "It is flagged as light, so it takes no place in the load order.",
-  outdated: "The moves changed since they were written. Write them again before installing.",
-  nothingWritten: "None of the objects could be moved, so nothing was written.",
-  refusedTitle: (count) =>
-    count === 1 ? "1 object cannot be moved:" : `${count} objects cannot be moved:`,
-  reasons: {
-    "not-found": "it is no longer where it was. Scan again and move it anew.",
-    gone: "the game no longer shows it.",
-    "unknown-field": (field) =>
-      `it carries data Mod Mallet does not know how to copy safely (${field}).`,
-    "name-not-found": "the name of its place could not be read from the game's string tables.",
-    "unsupported-game":
-      "Mod Mallet writes plugins only for Skyrim Special Edition and Enderal so far.",
-  },
   putAllBack: "Put all back",
   limits:
-    "What moving cannot fix: the paths characters walk on, the distant view and loose things the game lets fall into place stay as they were.",
+    "What moving cannot fix: the distant view and loose things the game lets fall into place stay as they were. The paths characters walk on go along with the objects.",
   picked: (count) => (count === 1 ? "1 object picked" : `${count} objects picked`),
   clearPicked: "Pick nothing (Esc)",
   pickHint:
@@ -244,8 +207,7 @@ const en: MovesTexts = {
   right: "Right",
   cancel: "Cancel",
   record: "Done",
-  recordHint:
-    "Records one move per object. It goes into the plugin Mod Mallet - Moves, written on the Patch page.",
+  recordHint: "Records one move per object, in the patch you are editing.",
   groupSummary: (summary) => {
     const objects = summary.count === 1 ? "1 object" : `${summary.count} objects`;
     const mods = summary.byMod
@@ -351,34 +313,9 @@ const de: MovesTexts = {
   title: "Verschobene Objekte",
   summary: (count) =>
     count === 1 ? "1 Objekt ein Stück verschoben" : `${count} Objekte ein Stück verschoben`,
-  create: "Verschiebungen schreiben",
-  creating: "Wird geschrieben …",
-  install: "Verschiebungen in Vortex installieren",
-  installHint:
-    "Vortex installiert das Plugin Mod Mallet - Moves wie eine heruntergeladene Mod. Entfernst du es dort, steht alles wieder an seinem Platz.",
-  written: (moved, masters) =>
-    `Geschrieben: Es verschiebt ${moved === 1 ? "1 Objekt" : `${moved} Objekte`} und lädt nach ${masters}.`,
-  writtenLight: "Es ist als leicht markiert und nimmt keinen Platz in der Ladereihenfolge.",
-  outdated:
-    "Die Verschiebungen haben sich geändert, seit sie geschrieben wurden. Schreib sie neu, bevor du installierst.",
-  nothingWritten: "Keines der Objekte ließ sich verschieben, darum wurde nichts geschrieben.",
-  refusedTitle: (count) =>
-    count === 1
-      ? "1 Objekt lässt sich nicht verschieben:"
-      : `${count} Objekte lassen sich nicht verschieben:`,
-  reasons: {
-    "not-found": "Es steht nicht mehr, wo es stand. Prüf neu und verschieb es noch einmal.",
-    gone: "Das Spiel zeigt es nicht mehr.",
-    "unknown-field": (field) =>
-      `Es trägt Daten, die Mod Mallet nicht sicher kopieren kann (${field}).`,
-    "name-not-found":
-      "Der Name seines Ortes ließ sich nicht aus den Texttabellen des Spiels lesen.",
-    "unsupported-game":
-      "Mod Mallet schreibt Plugins bisher nur für Skyrim Special Edition und Enderal.",
-  },
   putAllBack: "Alle zurückstellen",
   limits:
-    "Was Verschieben nicht richtet: Die Wege der Figuren, die Fernsicht und lose Dinge, die das Spiel an ihren Platz fallen lässt, bleiben, wie sie waren.",
+    "Was Verschieben nicht richtet: Die Fernsicht und lose Dinge, die das Spiel an ihren Platz fallen lässt, bleiben, wie sie waren. Die Wege der Figuren gehen mit den Objekten mit.",
   picked: (count) => (count === 1 ? "1 Objekt gewählt" : `${count} Objekte gewählt`),
   clearPicked: "Nichts wählen (Esc)",
   pickHint:
@@ -397,8 +334,7 @@ const de: MovesTexts = {
   right: "Rechts",
   cancel: "Abbrechen",
   record: "Fertig",
-  recordHint:
-    "Hält für jedes Objekt eine Verschiebung fest. Sie kommt ins Plugin Mod Mallet - Moves, das auf der Seite Patch geschrieben wird.",
+  recordHint: "Hält für jedes Objekt eine Verschiebung fest, im Patch, den du bearbeitest.",
   groupSummary: (summary) => {
     const objects = summary.count === 1 ? "1 Objekt" : `${summary.count} Objekte`;
     const mods = summary.byMod

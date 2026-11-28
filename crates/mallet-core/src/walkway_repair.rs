@@ -102,39 +102,6 @@ pub struct DoorRelink {
     pub to: crate::ObjectRef,
 }
 
-/// The plugin of paths as written into Mod Mallet's own folder.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct CreatedPaths {
-    /// The archive that holds it, ready for the mod manager; empty if
-    /// nothing was written.
-    pub path: String,
-    /// The meshes it repairs.
-    pub navmeshes: Vec<String>,
-    /// The plugins it names as masters. It loads after them.
-    pub masters: Vec<String>,
-    /// Whether it is flagged as light.
-    pub light: bool,
-    /// The meshes chosen that it does not repair, and why.
-    pub refused: Vec<RefusedPath>,
-    /// The door triangles it re-attaches from hidden doors to the doors
-    /// kept in their place (ADR 0088).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub relinked: Vec<DoorRelink>,
-    /// The re-attachments asked for that it does not make: a repair took
-    /// the triangle out, or the mesh, the triangle or the door was not
-    /// found.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub not_relinked: Vec<DoorRelink>,
-    /// The edits of the paths it carries (ADR 0098), by
-    /// [`crate::path_edits::PathEdit::id`].
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub edited: Vec<String>,
-    /// The edits of the paths asked for that it does not carry, and why.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub not_edited: Vec<crate::path_edits::RefusedEdit>,
-}
-
 /// A mesh that was chosen for repair but is not repaired.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

@@ -393,38 +393,6 @@ fn create_patch(patch: mallet_core::Patch) -> Result<String, String> {
         })
 }
 
-/// Writes the plugin that moves objects (ADR 0060) into Mod Mallet's own
-/// folder and says what it moves and what it could not. Nothing is
-/// installed. Only ever called because the user pressed a button.
-#[tauri::command(async)]
-#[allow(clippy::needless_pass_by_value)]
-fn create_moves(
-    moves: mallet_core::moves::Moves,
-) -> Result<mallet_core::moves::CreatedMoves, String> {
-    mallet_engine::create_moves(&settings()?.scan_options(), &moves, &manager_options()).map_err(
-        |error| {
-            tracing::warn!(%error, "moves not written");
-            error.to_string()
-        },
-    )
-}
-
-/// Writes the plugin of repaired paths (ADR 0058) into Mod Mallet's own
-/// folder and says what it repairs and what it could not. Nothing is
-/// installed. Only ever called because the user pressed a button.
-#[tauri::command(async)]
-#[allow(clippy::needless_pass_by_value)]
-fn create_paths(
-    repairs: mallet_core::walkway_repair::PathRepairs,
-) -> Result<mallet_core::walkway_repair::CreatedPaths, String> {
-    mallet_engine::create_paths(&settings()?.scan_options(), &repairs, &manager_options()).map_err(
-        |error| {
-            tracing::warn!(%error, "repaired paths not written");
-            error.to_string()
-        },
-    )
-}
-
 /// What moving objects does to the paths characters walk on (ADR 0096): the
 /// paths on them carried along, those where they now stand taken out,
 /// new ones laid where they stood, and where characters still go, with
@@ -1178,8 +1146,6 @@ pub fn run() -> tauri::Result<()> {
             setup_changed_since,
             open_page,
             create_patch,
-            create_moves,
-            create_paths,
             save_patch_report,
             open_folder,
             show_data_file,

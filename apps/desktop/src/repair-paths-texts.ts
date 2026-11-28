@@ -27,23 +27,7 @@ export interface RepairTexts {
   chosen: string;
   panelTitle: string;
   panelSummary: (count: number) => string;
-  write: string;
-  writing: string;
-  install: string;
-  installHint: string;
   dropAll: string;
-  nothingWritten: string;
-  written: (count: number, masters: string) => string;
-  outdated: string;
-  refusedTitle: (count: number) => string;
-  reasons: {
-    "nothing-to-repair": string;
-    "unknown-field": (field: string) => string;
-    "not-found": string;
-    "unsupported-game": string;
-    /** A repair between mods (ADR 0093) that the check no longer finds safe. */
-    between: string;
-  };
   limits: string;
 }
 
@@ -78,27 +62,7 @@ const en: RepairTexts = {
   panelTitle: "Repaired paths",
   panelSummary: (count) =>
     count === 1 ? "1 net of paths to repair" : `${count} nets of paths to repair`,
-  write: "Write the plugin",
-  writing: "Writing…",
-  install: "Install in Vortex",
-  installHint:
-    "Vortex installs the plugin like a downloaded mod. Remove it there to bring the old paths back.",
   dropAll: "Repair none",
-  nothingWritten: "None of these paths could be repaired; nothing was written.",
-  written: (count, masters) =>
-    `Written: ${count === 1 ? "1 repaired net" : `${count} repaired nets`}, loading after ${masters}.`,
-  outdated: "The choices changed since; write the plugin again.",
-  refusedTitle: (count) =>
-    count === 1 ? "1 net is not repaired:" : `${count} nets are not repaired:`,
-  reasons: {
-    "nothing-to-repair": "nothing over hidden objects runs on it any more",
-    "unknown-field": (field) =>
-      `its cell has a field Mod Mallet does not know how to copy (${field})`,
-    "not-found": "its cell was not found in the plugins",
-    "unsupported-game": "Mod Mallet writes plugins only for Skyrim Special Edition and Enderal",
-    between:
-      "the mods changed since you chose it, and Mod Mallet no longer finds the repair safe; look at it again on the Paths page",
-  },
   limits:
     "The repair lays new paths on the ground where the hidden objects stood. It writes no cover for fights and leaves the game's map of long ways as it is; a plugin loaded later that changes the same paths undoes it.",
 };
@@ -131,27 +95,7 @@ const de: RepairTexts = {
   panelTitle: "Reparierte Wege",
   panelSummary: (count) =>
     count === 1 ? "1 Wegenetz zu reparieren" : `${count} Wegenetze zu reparieren`,
-  write: "Plugin schreiben",
-  writing: "Wird geschrieben …",
-  install: "In Vortex installieren",
-  installHint:
-    "Vortex installiert das Plugin wie eine heruntergeladene Mod. Entferne es dort, um die alten Wege zurückzuholen.",
   dropAll: "Keine reparieren",
-  nothingWritten: "Keiner dieser Wege ließ sich reparieren; nichts wurde geschrieben.",
-  written: (count, masters) =>
-    `Geschrieben: ${count === 1 ? "1 repariertes Netz" : `${count} reparierte Netze`}, geladen nach ${masters}.`,
-  outdated: "Die Wahl hat sich seitdem geändert; schreibe das Plugin neu.",
-  refusedTitle: (count) =>
-    count === 1 ? "1 Netz wird nicht repariert:" : `${count} Netze werden nicht repariert:`,
-  reasons: {
-    "nothing-to-repair": "darüber läuft kein Weg mehr über versteckten Objekten",
-    "unknown-field": (field) =>
-      `seine Zelle hat ein Feld, das Mod Mallet nicht zu kopieren weiß (${field})`,
-    "not-found": "seine Zelle wurde in den Plugins nicht gefunden",
-    "unsupported-game": "Mod Mallet schreibt Plugins nur für Skyrim Special Edition und Enderal",
-    between:
-      "die Mods haben sich geändert, seit du es gewählt hast, und Mod Mallet hält die Reparatur nicht mehr für sicher; sieh sie dir auf der Seite Wege noch einmal an",
-  },
   limits:
     "Die Reparatur legt neue Wege auf den Boden, wo die versteckten Objekte standen. Deckung für Kämpfe schreibt sie nicht, und die Karte des Spiels für weite Wege bleibt, wie sie ist; ein später geladenes Plugin, das dieselben Wege ändert, macht sie rückgängig.",
 };

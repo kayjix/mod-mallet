@@ -91,7 +91,7 @@ When a patch is installed or its archive written, the window builds it from its 
 - **Installing** is an action on the user's click only: `HideObjects { patch }` (`hide-objects`) writes the archive and asks Vortex through the link to install it (`Link::install_archive`, which accepts archives only from Mod Mallet's own folder). It is refused where the game has no Base Object Swapper and the patch hides something. Vortex names the mod after the archive; Mod Mallet finds a patch's mod again by that name (`patchMod`) and shows whether it is in the game, switched off or not installed yet (`stateOf`).
 - **Switching off and on** are `DisableMod` / `EnableMod` with the patch's mod; switching off also stops the patch from counting here, switching on makes it count again; its decisions stay.
 - **Under Mod Organizer 2** actions are left to the user (`ByHand`): installing writes the archive and says "Mod Mallet wrote the patch to … Install it in Mod Organizer with "Install a new mod from an archive", tick the new mod, then scan again."
-- The older actions `MoveObjects` and `RepairPaths`, which wrote a separate `Mod Mallet - Moves.esp` and `Mod Mallet - Paths.esp`, still exist in the engine; the window no longer offers them. Where those old mods are still on, the patch page offers to switch them off once the patch that took over their moves and repairs is installed.
+- The older separate `Mod Mallet - Moves.esp` and `Mod Mallet - Paths.esp` are no longer written: their actions (`MoveObjects`, `RepairPaths`) and commands (`create_moves`, `create_paths`) are gone, and moves and repairs reach the game only inside a patch. Where those old mods are still on, the patch page offers to switch them off once the patch that took over their moves and repairs is installed.
 
 ### Patches that disagree (`conflictsOf`, `patch-book.ts`)
 
@@ -156,6 +156,7 @@ Two patches that count disagree where they decide the same key differently (a sp
 - **2026-11-25** Preferences learned from the decisions, offered by Mal ([0086](../adr/0086-preferences-learned-from-decisions.md)).
 - **2026-11-28** A move carries its paths into the patch's plugin of paths ([0096](../adr/0096-a-move-carries-its-paths.md)); the views read what is placed without Mod Mallet's plugins of moves and draw moves from the decisions ([0099](../adr/0099-what-a-place-up-close-leaves-out.md)); Mod Mallet's own plugins are no patch between two mods ([0100](../adr/0100-duplicates-by-model-and-own-plugins-are-no-patch.md)); Mal is always there and can be hidden ([0107](../adr/0107-mal-is-always-there-and-speaks-up-for-what-is-open.md)).
 - **2026-11-28** The plugins of moves and paths copy cells only from versions without any of Mod Mallet's own plugins, after reading showed that a patch written anew could make its two plugins each other's masters.
+- **2026-11-28** The old separate actions and commands that wrote `Mod Mallet - Moves.esp` and `Mod Mallet - Paths.esp` are removed; nothing in the window reached them any more.
 
 Where the records and the code differ, the code is described above:
 

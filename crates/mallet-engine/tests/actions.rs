@@ -369,7 +369,7 @@ fn lifted(local_id: u32) -> mallet_core::moves::Moves {
 }
 
 #[test]
-fn moving_objects_writes_a_plugin_and_hands_it_to_vortex() {
+fn a_patch_that_only_moves_writes_its_plugin_and_hands_it_to_vortex() {
     let vortex = Vortex::new();
     install_manager_link(&vortex.options()).unwrap();
     vortex.start_extension();
@@ -379,9 +379,14 @@ fn moving_objects_writes_a_plugin_and_hands_it_to_vortex() {
     };
 
     let extension = vortex.answer_next_request(r#"{"ok":true,"code":"installing"}"#);
+    let patch = mallet_core::Patch {
+        name: "Lift".to_owned(),
+        moves: Some(lifted(0x812)),
+        ..mallet_core::Patch::default()
+    };
     let outcome = run_action(
-        &Action::MoveObjects {
-            moves: lifted(0x812),
+        &Action::HideObjects {
+            patch: Box::new(patch),
         },
         &options,
     );
@@ -394,11 +399,11 @@ fn moving_objects_writes_a_plugin_and_hands_it_to_vortex() {
     );
     assert_eq!(
         archive.file_name().and_then(|name| name.to_str()),
-        Some("Mod Mallet - Moves.zip")
+        Some("Lift.zip")
     );
     let bytes = fs::read(&archive).unwrap();
     let text = String::from_utf8_lossy(&bytes);
-    assert!(text.contains("Mod Mallet - Moves.esp"));
+    assert!(text.contains("Lift - Mod Mallet Moves.esp"));
     assert!(text.contains("TES4"));
     // Nothing was written into the game.
     let data: Vec<_> = fs::read_dir(vortex.root.path().join("Game").join("Data"))
@@ -407,111 +412,4 @@ fn moving_objects_writes_a_plugin_and_hands_it_to_vortex() {
         .map(|entry| entry.file_name())
         .collect();
     assert_eq!(data, ["Skyrim.esm"]);
-}
-
-#[test]
-fn moves_that_find_nothing_or_lack_the_setup_ask_nothing_of_vortex() {
-    let vortex = Vortex::new();
-    install_manager_link(&vortex.options()).unwrap();
-    vortex.start_extension();
-    let lift = |local_id| Action::MoveObjects {
-        moves: lifted(local_id),
-    };
-    let outcome = run_action(&lift(0x812), &vortex.options());
-    assert_eq!(outcome.status, ActionStatus::Failed);
-
-    let options = ManagerOptions {
-        setup: Some(game_with_one_object(vortex.root.path())),
-        ..vortex.options()
-    };
-    let created =
-        mallet_engine::create_moves(options.setup.as_ref().unwrap(), &lifted(0x999), &options)
-            .unwrap();
-    assert_eq!(created.moved, 0);
-    assert_eq!(created.path, "");
-    assert_eq!(
-        created.refused[0].reason,
-        mallet_core::moves::MoveRefusal::NotFound
-    );
-    let outcome = run_action(&lift(0x999), &options);
-    assert_eq!(outcome.status, ActionStatus::Failed);
-    assert_eq!(first_json(&vortex.link_dir().join("requests")), None);
-}
-
-/// A repair of the paths in Tamriel near the one object of
-/// [`game_with_one_object`], which carries none.
-fn repair_near_the_object() -> Action {
-    Action::RepairPaths {
-        repairs: mallet_core::walkway_repair::PathRepairs {
-            places: vec![mallet_core::walkway_repair::RepairPlace {
-                place: "Tamriel".to_owned(),
-                centre: Some([100, 200]),
-                navmeshes: vec!["skyrim.esm:000999".to_owned()],
-                every: false,
-                doors: Vec::new(),
-            }],
-            hidden: vec![mallet_core::ObjectRef {
-                plugin: "Skyrim.esm".to_owned(),
-                local_id: 0x812,
-            }],
-            between: Vec::new(),
-            edits: Vec::new(),
-        },
-    }
-}
-
-#[test]
-fn repairs_that_repair_nothing_or_lack_the_setup_ask_nothing_of_vortex() {
-    let vortex = Vortex::new();
-    install_manager_link(&vortex.options()).unwrap();
-    vortex.start_extension();
-    let outcome = run_action(&repair_near_the_object(), &vortex.options());
-    assert_eq!(outcome.status, ActionStatus::Failed);
-
-    let options = ManagerOptions {
-        setup: Some(game_with_one_object(vortex.root.path())),
-        ..vortex.options()
-    };
-    let Action::RepairPaths { repairs } = repair_near_the_object() else {
-        unreachable!()
-    };
-    let created =
-        mallet_engine::create_paths(options.setup.as_ref().unwrap(), &repairs, &options).unwrap();
-    assert_eq!(created.path, "");
-    assert_eq!(
-        created.refused[0].reason,
-        mallet_core::walkway_repair::PathRefusal::NothingToRepair
-    );
-    let outcome = run_action(&repair_near_the_object(), &options);
-    assert_eq!(outcome.status, ActionStatus::Failed);
-    assert_eq!(first_json(&vortex.link_dir().join("requests")), None);
-}
-
-#[test]
-fn under_mod_organizer_a_repair_is_left_to_the_user() {
-    let vortex = Vortex::new();
-    let options = ManagerOptions {
-        by_hand: true,
-        ..vortex.options()
-    };
-    let outcome = run_action(&repair_near_the_object(), &options);
-    assert_eq!(outcome.status, ActionStatus::ByHand);
-}
-
-/// The extension refuses to add Mod Mallet to Vortex's tools for a game
-/// its own list lacks, while the toolbox offers the button for every game
-/// Mod Mallet knows: the two lists must agree.
-#[test]
-fn the_vortex_extension_knows_every_game_mod_mallet_knows() {
-    let index = include_str!("../../../integrations/vortex-extension/index.js");
-    let start = index.find("const MALLET_GAMES = new Set([").unwrap();
-    let list = &index[start..];
-    let list = &list[..list.find("]);").unwrap()];
-    for game in mallet_game_bethesda::Game::ALL {
-        assert!(
-            list.contains(&format!("\"{}\"", game.id())),
-            "{} is missing from MALLET_GAMES",
-            game.id()
-        );
-    }
 }

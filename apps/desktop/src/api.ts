@@ -13,8 +13,6 @@ import type { AreaPaths } from "./generated/area-paths";
 import type { AreaRoutes } from "./generated/area-routes";
 import type { AssetVersions } from "./generated/asset-versions";
 import type { Catalogue } from "./generated/catalogue";
-import type { CreatedMoves } from "./generated/created-moves";
-import type { CreatedPaths } from "./generated/created-paths";
 import type { DoorReach } from "./generated/door-reach";
 import type { FileComparison } from "./generated/file-comparison";
 import type { FilePreview } from "./generated/file-preview";
@@ -44,11 +42,9 @@ import type { RenderedOutcome } from "./generated/rendered-outcome";
 import type { RenderedPlaces, ScanLocation } from "./generated/rendered-places";
 import type {
   Action,
-  Moves,
   ObjectMove,
   ObjectRef,
   Patch,
-  PathRepairs,
   RecordChange,
   RenderedReport,
 } from "./generated/rendered-report";
@@ -135,10 +131,6 @@ export interface Api {
   openPage(url: string): Promise<void>;
   /** Writes `patch`, with an installer for its parts (ADR 0053); resolves to where it is. */
   createPatch(patch: Patch): Promise<string>;
-  /** Writes the plugin that moves objects a little (ADR 0060); says what it moves and what not. */
-  createMoves(moves: Moves): Promise<CreatedMoves>;
-  /** Writes the plugin of repaired paths (ADR 0058) into Mod Mallet's own folder. */
-  createPaths(repairs: PathRepairs): Promise<CreatedPaths>;
   /** Writes the report of what the patch hides next to it, and returns where it is. */
   savePatchReport(text: string): Promise<string>;
   /** Shows one of Mod Mallet's own folders in the file explorer. */
@@ -388,8 +380,6 @@ const tauriApi: Api = {
   setupChangedSince: (since) => invoke<boolean>("setup_changed_since", { since }),
   openPage: (url) => invoke<void>("open_page", { url }),
   createPatch: (patch) => invoke<string>("create_patch", { patch }),
-  createMoves: (moves) => invoke<CreatedMoves>("create_moves", { moves }),
-  createPaths: (repairs) => invoke<CreatedPaths>("create_paths", { repairs }),
   savePatchReport: (text) => invoke<string>("save_patch_report", { text }),
   openFolder: (which) => invoke<void>("open_folder", { which }),
   showDataFile: (name) => invoke<void>("show_data_file", { name }),

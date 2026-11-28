@@ -31,14 +31,6 @@ export type Action =
       type: "hide-objects";
     }
   | {
-      moves: Moves1;
-      type: "move-objects";
-    }
-  | {
-      repairs: PathRepairs1;
-      type: "repair-paths";
-    }
-  | {
       /**
        * The plugin it is to load after.
        */
@@ -346,14 +338,6 @@ export interface DuelResolution {
     | {
         patch: Patch;
         type: "hide-objects";
-      }
-    | {
-        moves: Moves1;
-        type: "move-objects";
-      }
-    | {
-        repairs: PathRepairs1;
-        type: "repair-paths";
       }
     | {
         /**
@@ -1018,41 +1002,6 @@ export interface ObjectRef7 {
   plugin: string;
 }
 /**
- * The moves to carry into the game, as one plugin.
- */
-export interface Moves1 {
-  /**
-   * The moves, one per object.
-   */
-  moves: ObjectMove[];
-}
-/**
- * The repairs of paths to write into the plugin of paths: where, and the
- * objects the patch hides, whose paths are repaired.
- */
-export interface PathRepairs1 {
-  /**
-   * Meshes whose paths between mods the user chose to repair (ADR
-   * 0093). Each is checked again when the plugin is written.
-   */
-  between?: PathFixChoice[];
-  /**
-   * Edits of the paths the user made by hand (ADR 0098), in the order
-   * they were made. Each is checked again when the plugin is written.
-   */
-  edits?: PathEdit[];
-  /**
-   * Every object the patch hides. The repair of a place takes those
-   * that stand there, so that it is the same whichever choice asked
-   * for it.
-   */
-  hidden: ObjectRef2[];
-  /**
-   * Each place with meshes to repair.
-   */
-  places: RepairPlace[];
-}
-/**
  * The mod to switch off.
  */
 export interface ModRef1 {
@@ -1215,14 +1164,6 @@ export interface RenderedAction {
     | {
         patch: Patch;
         type: "hide-objects";
-      }
-    | {
-        moves: Moves1;
-        type: "move-objects";
-      }
-    | {
-        repairs: PathRepairs1;
-        type: "repair-paths";
       }
     | {
         /**

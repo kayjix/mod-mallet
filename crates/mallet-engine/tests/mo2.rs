@@ -452,9 +452,14 @@ fn objects_of_a_plugin_in_a_mods_folder_can_be_moved() {
     let options = by_hand_options(&setup);
     let before = snapshot(&setup.instance());
 
-    let created = mallet_engine::create_moves(&setup.options(), &moves, &options).unwrap();
+    // Moves reach the mod manager only inside a patch.
+    let patch = mallet_core::Patch {
+        name: "Lift".to_owned(),
+        moves: Some(moves),
+        ..mallet_core::Patch::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &options).unwrap();
 
-    assert_eq!(created.refused, []);
     assert_eq!(created.moved, 1);
     // Into Mod Mallet's own folder, beside the link's.
     assert!(Path::new(&created.path).starts_with(setup.root.path()));

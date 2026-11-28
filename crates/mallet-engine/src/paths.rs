@@ -1,41 +1,25 @@
-//! The plugin that carries the repaired paths (ADR 0058).
-//!
-//! It is written into Mod Mallet's own folder, next to the patches and the
-//! moves, as an archive the mod manager installs like a downloaded mod.
-//! Nothing is written into the game or the mod manager's data; installing
-//! it is an action the user starts.
+//! The plugin that carries the repaired paths (ADR 0058), written into a
+//! patch's archive as its plugin of paths (ADR 0070). Nothing is written
+//! into the game or the mod manager's data.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
 
 use mallet_core::moves::{MovedPaths, ObjectMove};
 use mallet_core::path_edits::{PathEditRefusal, RefusedEdit};
 use mallet_core::paths_between::PathFixRefusal;
-use mallet_core::walkway_repair::{
-    CreatedPaths, DoorRelink, PATHS_NAME, PathRefusal, PathRepairs, RefusedPath,
-};
+use mallet_core::walkway_repair::{DoorRelink, PathRefusal, PathRepairs, RefusedPath};
 use mallet_game_bethesda::catalogue::string_table;
 use mallet_game_bethesda::lod_library::LodLibrary;
 use mallet_game_bethesda::moves::MovedAt;
 use mallet_game_bethesda::navmesh_records::NavmeshRecord;
 use mallet_game_bethesda::paths_plugin::PathsPlugin;
-use mallet_source_vortex::link::Link;
 
 use crate::area::reader;
-use crate::{EngineError, ManagerOptions, ScanOptions};
+use crate::{EngineError, ScanOptions};
 
 /// The language whose string tables names are taken from first.
 const NAMES_LANGUAGE: &str = "english";
-
-/// Where the archive of the paths is written: next to the patches.
-pub fn paths_file(options: &ManagerOptions) -> Option<PathBuf> {
-    Some(
-        Link::new(options.link_dir()?)
-            .patches_dir()
-            .join(format!("{PATHS_NAME}.zip")),
-    )
-}
 
 /// Builds the plugin, named `own`, that carries the repaired paths of
 /// `repairs` into the setup `scan` describes, from the versions of the
@@ -282,87 +266,6 @@ pub(crate) struct BuiltPaths {
     /// What it does to the paths on moved objects, by group of moves
     /// (ADR 0096).
     pub(crate) carried: Vec<MovedPaths>,
-}
-
-/// Writes the plugin that carries the repaired paths of `repairs` into the
-/// setup `scan` describes, in an archive in Mod Mallet's own folder,
-/// replacing the one written before. Each place is repaired with every
-/// object the patch hides there, and the meshes chosen for it are kept.
-/// Meshes that cannot be repaired are listed in the result; if none can,
-/// nothing is written and the result's path is empty. Nothing is
-/// installed: that is [`mallet_core::Action::RepairPaths`].
-///
-/// # Errors
-///
-/// If the setup or Mod Mallet's folder cannot be found, the plugin cannot
-/// be made, or the archive cannot be written.
-pub fn create_paths(
-    scan: &ScanOptions,
-    repairs: &PathRepairs,
-    options: &ManagerOptions,
-) -> Result<CreatedPaths, EngineError> {
-    let started = std::time::Instant::now();
-    let own = mallet_game_bethesda::paths_plugin::file_name();
-    let BuiltPaths {
-        plugin: built,
-        refused,
-        relinked,
-        not_relinked,
-        edited,
-        not_edited,
-        ..
-    } = paths_plugin(scan, repairs, &own, &[])?;
-    let repaired: Vec<String> = built.repaired.iter().map(ToString::to_string).collect();
-    let Some(bytes) = built.bytes else {
-        tracing::info!(
-            refused = refused.len(),
-            "no path could be repaired; nothing written"
-        );
-        return Ok(CreatedPaths {
-            path: String::new(),
-            navmeshes: repaired,
-            masters: built.masters,
-            light: built.light,
-            refused,
-            relinked: Vec::new(),
-            not_relinked: relinked.into_iter().chain(not_relinked).collect(),
-            edited: Vec::new(),
-            not_edited: not_edited
-                .into_iter()
-                .chain(edited.into_iter().map(|id| RefusedEdit {
-                    id,
-                    reason: PathEditRefusal::NotCopied,
-                }))
-                .collect(),
-        });
-    };
-    let archive = paths_file(options).ok_or(EngineError::ManagerNotFound)?;
-    crate::patch::write_zip(&archive, &[(own, bytes)])
-        .map_err(EngineError::not_written(&archive))?;
-    tracing::info!(
-        path = %archive.display(),
-        repaired = repaired.len(),
-        refused = refused.len(),
-        relinked = relinked.len(),
-        not_relinked = not_relinked.len(),
-        edited = edited.len(),
-        not_edited = not_edited.len(),
-        masters = built.masters.len(),
-        light = built.light,
-        elapsed_ms = started.elapsed().as_millis(),
-        "repaired paths written"
-    );
-    Ok(CreatedPaths {
-        path: archive.display().to_string(),
-        navmeshes: repaired,
-        masters: built.masters,
-        light: built.light,
-        refused,
-        relinked,
-        not_relinked,
-        edited,
-        not_edited,
-    })
 }
 
 /// A whole number of game units as a float.

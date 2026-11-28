@@ -405,21 +405,36 @@ fn an_edit_whose_triangles_are_gone_is_refused_when_written() {
         check.refused,
         Some(PathEditRefusal::NotFound { .. })
     ));
-    let created = mallet_engine::create_paths(
-        &options,
-        &PathRepairs {
+    // Written with a good edit, the stale one is left out and the good one
+    // kept.
+    let attach = mallet_engine::path_edit(&options, &attach(), &[])
+        .unwrap()
+        .edit;
+    let patch = mallet_core::Patch {
+        name: "Stale Test".to_owned(),
+        repairs: Some(PathRepairs {
+            edits: vec![stale.clone(), attach],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert_eq!(created.edited, 1);
+    // Alone, it writes nothing.
+    let alone = mallet_core::Patch {
+        repairs: Some(PathRepairs {
             edits: vec![stale],
             ..PathRepairs::default()
-        },
-        &mallet_engine::ManagerOptions {
-            link_dir: Some(root.path().join("link")),
-            setup: Some(options.clone()),
-            ..mallet_engine::ManagerOptions::default()
-        },
-    )
-    .unwrap();
-    assert_eq!(created.path, "");
-    assert_eq!(created.edited, Vec::<String>::new());
-    assert_eq!(created.not_edited.len(), 1);
-    assert_eq!(created.not_edited[0].id, "connect");
+        }),
+        ..patch
+    };
+    assert!(matches!(
+        mallet_engine::create_patch(&alone, &manager),
+        Err(mallet_engine::EngineError::NothingToHide)
+    ));
 }

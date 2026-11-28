@@ -102,23 +102,6 @@ pub struct RefusedMove {
     pub reason: MoveRefusal,
 }
 
-/// The plugin of moves as written into Mod Mallet's own folder.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct CreatedMoves {
-    /// The archive that holds it, ready for the mod manager.
-    pub path: String,
-    /// How many objects it moves.
-    pub moved: u32,
-    /// The plugins it names as masters: those whose versions it copies
-    /// and those they refer to. It loads after them.
-    pub masters: Vec<String>,
-    /// Whether it is flagged as light.
-    pub light: bool,
-    /// The objects it could not move, and why.
-    pub refused: Vec<RefusedMove>,
-}
-
 /// What moving objects does to the paths characters walk on (ADR 0096):
 /// the paths on them are carried along, those where they now stand are
 /// taken out, and new ones are laid where they stood. For the move panel,

@@ -6,8 +6,7 @@
 // the repaired meshes; other writers ignore the prefix.
 
 import { useEffect, useState } from "react";
-import { ActionResult, useAction, useSession } from "./Actions";
-import type { CreatedPaths } from "./generated/created-paths";
+import { useSession } from "./Actions";
 import type { ObjectRef, PathRepairs, RepairPlace } from "./generated/rendered-report";
 import type { ReachChange, WalkwayReach } from "./generated/walkway-reach";
 import type { WalkwayRepair } from "./generated/walkway-repair";
@@ -19,7 +18,6 @@ import { repairTexts } from "./repair-paths-texts";
 import "./repair-paths.css";
 import { Note } from "./spot-notes";
 import { spotNotesTexts } from "./spot-notes-texts";
-import { Note as NoteBox } from "./ui/kit";
 
 /** The prefix of a repair among the patch choices. */
 export const REPAIR = "repair:";
@@ -285,75 +283,25 @@ function RepairedReach({ place, centre, objects }: Omit<RepairPathsProps, "onSho
 }
 
 /**
- * On the patch page: the paths chosen for repair, and the plugin that
- * carries them into the game (ADR 0058). `hidden` is every object the
- * patch hides: each place is repaired with all of those that stand there.
+ * On the patch page (ADR 0070): the paths one patch, given as `inPatch`,
+ * repairs by hand (ADR 0058). The patch's archive brings them in its plugin
+ * of paths.
  */
-/**
- * The repaired paths. On the patch page (ADR 0070) it lists those of one
- * patch, given as `inPatch`, whose archive brings them: it then writes and
- * installs nothing of its own.
- */
-export function PathsPanel({
-  hidden,
-  inPatch,
-}: {
-  hidden: ObjectRef[];
-  inPatch?: { choices: PatchChoices; note: string };
-}) {
+export function PathsPanel({ inPatch }: { inPatch: { choices: PatchChoices; note: string } }) {
   const session = useSession();
-  const { t: app, api, lang, setPatchChoices } = session;
+  const { lang, setPatchChoices } = session;
   const everything = session.patchChoices;
-  const choices = inPatch?.choices ?? everything;
   const t = repairTexts[lang];
-  const action = useAction();
-  const navmeshes = repairedNavmeshes(choices);
-  const repairs = repairsOf(choices, hidden);
-  const signature = JSON.stringify(repairs);
-  const [written, setWritten] = useState<{ result: CreatedPaths; signature: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (navmeshes.length === 0 && written === null) {
+  const navmeshes = repairedNavmeshes(inPatch.choices);
+  if (navmeshes.length === 0) {
     return null;
   }
-  const upToDate = written !== null && written.signature === signature;
-  const create = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setWritten({ result: await api.createPaths(repairs), signature });
-    } catch (failure: unknown) {
-      setError(String(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const reason = (refused: CreatedPaths["refused"][number]) =>
-    refused.reason.type === "unknown-field"
-      ? t.reasons["unknown-field"](refused.reason.field)
-      : t.reasons[refused.reason.type];
   return (
     <section className="moves-panel">
       <h3>{t.panelTitle}</h3>
       <div className="patch-bar">
         <strong>{t.panelSummary(navmeshes.length)}</strong>
         <span className="spacer" />
-        {inPatch === undefined && (
-          <>
-            <button type="button" disabled={repairs.places.length === 0 || busy} onClick={create}>
-              {busy ? t.writing : t.write}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={!upToDate || action.busy || (written?.result.navmeshes.length ?? 0) === 0}
-              title={t.installHint}
-              onClick={() => action.run({ type: "repair-paths", repairs })}
-            >
-              {t.install}
-            </button>
-          </>
-        )}
         <button
           type="button"
           disabled={navmeshes.length === 0}
@@ -369,42 +317,7 @@ export function PathsPanel({
           </li>
         ))}
       </ul>
-      {written !== null && (
-        <div className={upToDate ? "patch-file" : "patch-file stale"}>
-          {written.result.navmeshes.length === 0 ? (
-            <span>{t.nothingWritten}</span>
-          ) : (
-            <span>
-              {upToDate
-                ? t.written(written.result.navmeshes.length, written.result.masters.join(", "))
-                : t.outdated}{" "}
-              {upToDate && <code>{written.result.path}</code>}
-            </span>
-          )}
-          <button type="button" onClick={() => api.openFolder("patches")}>
-            {app.openFolder}
-          </button>
-        </div>
-      )}
-      {written !== null && written.result.refused.length > 0 && (
-        <div className="moves-refused">
-          <p>{t.refusedTitle(written.result.refused.length)}</p>
-          <ul>
-            {written.result.refused.map((refused) => (
-              <li key={refused.navmesh}>
-                <code>{refused.navmesh}</code>: {reason(refused)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {error !== null && (
-        <NoteBox tone="danger" role="alert">
-          <p>{error}</p>
-        </NoteBox>
-      )}
-      <ActionResult state={action} />
-      {inPatch !== undefined && <p className="aside">{inPatch.note}</p>}
+      <p className="aside">{inPatch.note}</p>
       <p className="aside">{t.limits}</p>
     </section>
   );

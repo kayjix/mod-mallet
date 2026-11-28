@@ -7,14 +7,13 @@
 // panel; and the plugin of moves on the patch page.
 
 import { useEffect, useMemo, useState } from "react";
-import { ActionResult, useAction, useDecisions, useSession } from "./Actions";
+import { useDecisions, useSession } from "./Actions";
 import type { Api } from "./api";
 import { type AreaLayer, isNature, overlapDepth, ownerOf, type PartTools } from "./area-layer";
 import { objectMoves } from "./carried-paths";
 import { doorTexts } from "./door-texts";
 import { withDoorMoves } from "./doors";
 import type { AreaObject } from "./generated/area-objects";
-import type { CreatedMoves } from "./generated/created-moves";
 import type { MovedPaths } from "./generated/moved-paths";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { ObjectRef, SpotPart } from "./generated/rendered-report";
@@ -28,7 +27,6 @@ import { spotNotesTexts } from "./spot-notes-texts";
 import { walkedOn } from "./walkways";
 import "./moves.css";
 import { IconValue } from "./ui/icon-badge";
-import { Note as NoteBox } from "./ui/kit";
 import { OverlapIcon } from "./ui/view-icons";
 
 /** The steps a nudge can take, in game units: about 10 cm, 50 cm, 1 m and 5 m. */
@@ -352,75 +350,32 @@ export function SpotMoves({ parts }: { parts: SpotPart[] }) {
   );
 }
 
-/** On the patch page: the moved objects, and the plugin that carries them into the game. */
 /**
- * The moves, and the doors that merged doors lead elsewhere. On the patch
- * page (ADR 0070) it lists those of one patch, given as `inPatch`, whose
- * archive brings them: it then writes and installs nothing of its own.
+ * On the patch page (ADR 0070): the moves of one patch, given as `inPatch`,
+ * and the doors that merged doors lead elsewhere. The patch's archive
+ * brings them in its plugin of moves.
  */
-export function MovesPanel({
-  inPatch,
-}: {
-  inPatch?: { choices: PatchChoices; note: string };
-} = {}) {
+export function MovesPanel({ inPatch }: { inPatch: { choices: PatchChoices; note: string } }) {
   const session = useSession();
-  const { t, api, lang, setPatchChoices, spots } = session;
+  const { lang, setPatchChoices, spots } = session;
   const everything = session.patchChoices;
-  const choices = inPatch?.choices ?? everything;
+  const choices = inPatch.choices;
   const d = doorTexts[lang];
   const hex = (object: ObjectRef) => object.localId.toString(16).padStart(6, "0").toUpperCase();
   const m = useMovesTexts();
-  const action = useAction();
   const moves = movesOf(choices);
   // With the doors that merged doors lead elsewhere (ADR 0067), which the
   // door decisions say.
   const all = withDoorMoves(objectMovesOf(choices), choices, spots);
-  const signature = JSON.stringify(all);
-  const [written, setWritten] = useState<{ result: CreatedMoves; signature: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (all.length === 0 && written === null) {
+  if (all.length === 0) {
     return null;
   }
-  const upToDate = written !== null && written.signature === signature;
-  const create = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await api.createMoves({ moves: all });
-      setWritten({ result, signature });
-    } catch (failure: unknown) {
-      setError(String(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const reason = (refused: CreatedMoves["refused"][number]) =>
-    refused.reason.type === "unknown-field"
-      ? m.reasons["unknown-field"](refused.reason.field)
-      : m.reasons[refused.reason.type];
   return (
     <section className="moves-panel">
       <h3>{m.title}</h3>
       <div className="patch-bar">
         <strong>{m.summary(all.length)}</strong>
         <span className="spacer" />
-        {inPatch === undefined && (
-          <>
-            <button type="button" disabled={all.length === 0 || busy} onClick={create}>
-              {busy ? m.creating : m.create}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={!upToDate || action.busy || (written?.result.moved ?? 0) === 0}
-              title={m.installHint}
-              onClick={() => action.run({ type: "move-objects", moves: { moves: all } })}
-            >
-              {m.install}
-            </button>
-          </>
-        )}
         <button
           type="button"
           disabled={moves.size === 0}
@@ -452,45 +407,7 @@ export function MovesPanel({
           </li>
         ))}
       </ul>
-      {written !== null && (
-        <div className={upToDate ? "patch-file" : "patch-file stale"}>
-          {written.result.moved === 0 ? (
-            <span>{m.nothingWritten}</span>
-          ) : (
-            <span>
-              {upToDate
-                ? m.written(written.result.moved, written.result.masters.join(", "))
-                : m.outdated}{" "}
-              {upToDate && written.result.light && m.writtenLight}{" "}
-              {upToDate && <code>{written.result.path}</code>}
-            </span>
-          )}
-          <button type="button" onClick={() => api.openFolder("patches")}>
-            {t.openFolder}
-          </button>
-        </div>
-      )}
-      {written !== null && written.result.refused.length > 0 && (
-        <div className="moves-refused">
-          <p>{m.refusedTitle(written.result.refused.length)}</p>
-          <ul>
-            {written.result.refused.map((refused) => (
-              <li key={keyOf(refused.object)}>
-                {refused.object.plugin}{" "}
-                <code>{refused.object.localId.toString(16).padStart(6, "0").toUpperCase()}</code>:{" "}
-                {reason(refused)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {error !== null && (
-        <NoteBox tone="danger" role="alert">
-          <p>{error}</p>
-        </NoteBox>
-      )}
-      <ActionResult state={action} />
-      {inPatch !== undefined && <p className="aside">{inPatch.note}</p>}
+      <p className="aside">{inPatch.note}</p>
       <p className="aside">{m.limits}</p>
     </section>
   );

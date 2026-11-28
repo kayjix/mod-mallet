@@ -750,7 +750,7 @@ function PatchDetail({
         }
       />
       <MovesPanel inPatch={{ choices: ticked, note: p.inPatchNote }} />
-      <PathsPanel hidden={hidden} inPatch={{ choices: ticked, note: p.inPatchNote }} />
+      <PathsPanel inPatch={{ choices: ticked, note: p.inPatchNote }} />
     </article>
   );
 }

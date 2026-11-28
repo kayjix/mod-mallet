@@ -79,10 +79,8 @@ pub use lod::{lod_mesh, lod_texture, lod_tiles};
 pub use logging::{LOG_FILE, PREVIOUS_LOG_FILE, default_log_dir, start_logging};
 pub use managers::ModManager;
 pub use mesh::mesh_view;
-pub use moves::{create_moves, moves_file};
 pub use patch_archive::load_patch;
 pub use path_edits::{path_doors, path_edit};
-pub use paths::{create_paths, paths_file};
 pub use paths_between::path_fix;
 pub use preview::file_preview;
 pub use reach::{
@@ -256,15 +254,9 @@ pub enum EngineError {
     /// A patch was asked for that would hide nothing.
     #[error("no objects were chosen to hide")]
     NothingToHide,
-    /// Moves were asked for that would move nothing.
-    #[error("none of the objects chosen could be moved")]
-    NothingToMove,
     /// The plugin that moves objects could not be made.
     #[error("the plugin that moves the objects could not be made: {0}")]
     MovesNotWritten(String),
-    /// Repairs of paths were asked for that would repair nothing.
-    #[error("none of the paths chosen could be repaired")]
-    NothingToRepair,
     /// The plugin of repaired paths could not be made.
     #[error("the plugin of repaired paths could not be made: {0}")]
     PathsNotWritten(String),
