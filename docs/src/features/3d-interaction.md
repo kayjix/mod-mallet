@@ -282,6 +282,10 @@ with longer text behind a small ⓘ that opens below its line.
 5. For a place where characters do something, what it is and *who uses
    it* (open, since it decides), and whether characters get there.
 6. **The collisions it is part of**, each leading to its spot.
+   For a door that leads somewhere, *Merge with another door…*: pick the
+   other door in the view; its card then shows what merging the two means
+   and keeps the one chosen (`door-merge.tsx`, see
+   [Map collisions](map-collisions.md)).
 7. **What is picked**: "N objects picked", how many are hidden and there,
    *Hide these N* / *Show these N again* (the picked object's own way
    first), and what of it the game relies on and stays.
@@ -429,3 +433,5 @@ changed.
   chosen as in the ring; the *Paths* switch has W.
 - 2026-11-28: The passage's version switch previews exactly what deciding
   does, and the card names a part its passage left standing (`held`).
+- 2026-11-28: The object card of a door that leads somewhere offers
+  *Merge with another door…*, picking the second door in the view.

@@ -778,6 +778,50 @@ fn door_reach(
     ))
 }
 
+/// What merging the doors `a` and `b` into one would mean (ADR 0067): the
+/// group they make and a plan for each door, or why they cannot be merged.
+/// `None` until a scan kept its doors.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn door_merge(a: ObjectRef, b: ObjectRef) -> Result<Option<mallet_core::DoorPreview>, String> {
+    let Some(cache) = mallet_engine::default_cache_path() else {
+        return Ok(None);
+    };
+    Ok(mallet_engine::door_merge(
+        &settings()?.scan_options(),
+        &cache,
+        &a,
+        &b,
+    ))
+}
+
+/// The pairs of doors the user merged by hand.
+#[tauri::command(async)]
+fn door_merges() -> Result<Vec<[ObjectRef; 2]>, String> {
+    Ok(settings()?.door_merges)
+}
+
+/// Keeps the pair of doors `a` and `b` as merged by hand, or forgets it,
+/// and returns the pairs afterwards. The next scan groups them. Only ever
+/// called because the user pressed a button.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn set_door_merge(a: ObjectRef, b: ObjectRef, merged: bool) -> Result<Vec<[ObjectRef; 2]>, String> {
+    let matches = |x: &ObjectRef, y: &ObjectRef| {
+        x.plugin.eq_ignore_ascii_case(&y.plugin) && x.local_id == y.local_id
+    };
+    let same = |[first, second]: &[ObjectRef; 2]| {
+        (matches(first, &a) && matches(second, &b)) || (matches(first, &b) && matches(second, &a))
+    };
+    let settings = change_settings(|settings| {
+        settings.door_merges.retain(|pair| !same(pair));
+        if merged {
+            settings.door_merges.push([a.clone(), b.clone()]);
+        }
+    })?;
+    Ok(settings.door_merges)
+}
+
 /// Whether characters can reach places where they do something, where
 /// they stand or would stand after a move (ADR 0069): in a worldspace near
 /// the point `x`, `y`, or, without a point, in an interior cell by its
@@ -1178,6 +1222,9 @@ pub fn run() -> tauri::Result<()> {
             hidden_walkways,
             walkway_reach,
             door_reach,
+            door_merge,
+            door_merges,
+            set_door_merge,
             spots_reach,
             walkway_repair,
             walkway_repair_reach,

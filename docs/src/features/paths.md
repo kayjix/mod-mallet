@@ -174,6 +174,7 @@ Skyrim has no footpaths; a character's routine names where to go, and the charac
 - **2026-11-28** The scan and every repair of paths over hidden objects take a box for a model not read by one rule (solid kinds only); door re-attachments are counted only where the written copy makes them, and none renames an entry the moves carry away.
 - **2026-11-28** The old single plugin `Mod Mallet - Paths.esp` (`create_paths`, `Action::RepairPaths`) is no longer written; paths reach the game only in a patch's plugin of paths.
 - **2026-11-28** The switch *Paths* gets a key of its own, W, as [0106](../adr/0106-ways-characters-walk.md) meant it to keep.
+- **2026-11-28** Door triangles are re-attached also where a pair's choice hides one plugin's doors so that one door is left, and for doors merged by hand: both are merges of stacked doors with a plan ([Map collisions](map-collisions.md)).
 
 Where the records and the code differ, the code is described above:
 

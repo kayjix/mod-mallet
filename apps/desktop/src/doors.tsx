@@ -5,10 +5,10 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import "./doors.css";
-import { useSession } from "./Actions";
-import { mergedBy } from "./decisions";
+import { useDecisions, useSession } from "./Actions";
+import { acrossOf, mergeDoors, mergedBy } from "./decisions";
 import { outcomeLines, placeName, sameObject, short } from "./door-head";
-import { doorTexts } from "./door-texts";
+import { type DoorTexts, doorTexts } from "./door-texts";
 import type { DoorReach as DoorReachFound } from "./generated/door-reach";
 import type {
   DoorGroup,
@@ -141,6 +141,9 @@ export function DoorPanel({
         </span>
       </div>
       {group.apart === true && <p className="door-apart">{d.apart}</p>}
+      {group.byHand === true && <ByHandNote group={group} />}
+      <AcrossNote group={group} merged={merged} onMerge={onMerge} />
+      {merged !== null && <HiddenTargetNote group={group} kept={merged} />}
       {group.doors.every((door) => hidden(door.object)) && (
         <p className="door-apart door-lost">{d.wayLost}</p>
       )}
@@ -192,6 +195,145 @@ export function DoorPanel({
         })}
       </div>
     </div>
+  );
+}
+
+/** The door a spot's doors are merged into by its decision, if any. */
+function keptDoor(spot: MapSpot, decided: string | null | undefined): ObjectRef | null {
+  return spot.doors == null ? null : (mergedBy(spot.doors, decided)?.keep ?? null);
+}
+
+/** The door of the group on the other side that `object` names, by its mod. */
+function doorThere(d: DoorTexts, spot: MapSpot, object: ObjectRef): string {
+  const door = spot.doors?.doors.find((candidate) => sameObject(candidate.object, object));
+  return d.doorOf(short(door?.plugin ?? object.plugin));
+}
+
+/**
+ * Door pairs follow each other, as a suggestion only (ADR 0067): what the
+ * stacked doors on the other side of the way keep, and, where one side is
+ * still open, the matching door to keep there or here. Nothing is taken
+ * along by itself: one mod may change a house outside and another its
+ * inside, or a mod opens a city, and each side may keep another mod's
+ * door; the plans lead the kept doors to each other either way.
+ */
+function AcrossNote({
+  group,
+  merged,
+  onMerge,
+}: {
+  group: DoorGroup;
+  merged: ObjectRef | null;
+  onMerge: (plan: DoorMerge) => void;
+}) {
+  const { lang } = useSession();
+  const d = doorTexts[lang];
+  const { decisions, setChoices } = useDecisions();
+  if (merged !== null) {
+    const plan = group.plans.find((candidate) => sameObject(candidate.keep, merged));
+    const other = plan === undefined ? null : acrossOf(plan, decisions.spots);
+    if (other === null) {
+      return null;
+    }
+    const place = placeName(other.spot.location);
+    const partner = doorThere(d, other.spot, other.plan.keep);
+    const keptThere = keptDoor(other.spot, decisions.decisionOf(other.spot));
+    if (keptThere !== null && sameObject(keptThere, other.plan.keep)) {
+      return (
+        <p className="door-across" data-tone="ok">
+          {d.acrossSame(place, partner)}
+        </p>
+      );
+    }
+    const there = other.spot.doors;
+    const match = () => {
+      if (there !== null && there !== undefined) {
+        setChoices(mergeDoors(decisions.choices, other.key, there, other.plan, decisions.spots));
+      }
+    };
+    // The other side chose for itself: that is the user's to decide, and
+    // the plans lead the kept doors to each other.
+    if (keptThere !== null) {
+      return (
+        <p className="door-across">{d.acrossOther(place, doorThere(d, other.spot, keptThere))}</p>
+      );
+    }
+    if (decisions.decisionOf(other.spot) !== undefined) {
+      return null;
+    }
+    return (
+      <p className="door-across aside">
+        {d.acrossSuggest(place, partner)}{" "}
+        <button type="button" className="small quiet" onClick={match}>
+          {d.acrossMatchThere}
+        </button>
+      </p>
+    );
+  }
+  // Nothing decided here: the other side may keep a door whose partner is here.
+  for (const plan of group.plans) {
+    const other = acrossOf(plan, decisions.spots);
+    const keptThere =
+      other === null ? null : keptDoor(other.spot, decisions.decisionOf(other.spot));
+    if (other !== null && keptThere !== null && sameObject(keptThere, other.plan.keep)) {
+      return (
+        <p className="door-across aside">
+          {d.acrossOpen(placeName(other.spot.location), doorThere(d, other.spot, keptThere))}{" "}
+          <button type="button" className="small quiet" onClick={() => onMerge(plan)}>
+            {d.acrossMatchHere}
+          </button>
+        </p>
+      );
+    }
+  }
+  return null;
+}
+
+/**
+ * Where the kept door leads to a door that the user's decisions hide, and
+ * not through stacked doors merged there (whose plan leads the way on):
+ * the way then ends at a door that is not there.
+ */
+function HiddenTargetNote({ group, kept }: { group: DoorGroup; kept: ObjectRef }) {
+  const { lang } = useSession();
+  const d = doorTexts[lang];
+  const { decisions } = useDecisions();
+  const door = group.doors.find((candidate) => sameObject(candidate.object, kept));
+  const there = door?.leadsTo?.door ?? null;
+  const hiding = there === null ? null : decisions.hiding(there);
+  if (there === null || hiding === null || hiding.by === "door") {
+    return null;
+  }
+  return (
+    <p className="door-apart door-lost">
+      {d.leadsToHidden(`${short(there.plugin)} ${hex(there)}`)}
+    </p>
+  );
+}
+
+/** Stacked doors the user put together by hand, and taking them apart again. */
+function ByHandNote({ group }: { group: DoorGroup }) {
+  const { lang, api, rescan } = useSession();
+  const d = doorTexts[lang];
+  const { decisions, setChoices } = useDecisions();
+  const takeApart = async () => {
+    const doors = group.doors.map((door) => door.object);
+    const inGroup = (object: ObjectRef) => doors.some((door) => sameObject(door, object));
+    const pairs = await api.doorMerges();
+    for (const [a, b] of pairs.filter(([a, b]) => inGroup(a) && inGroup(b))) {
+      await api.setDoorMerge(a, b, false);
+    }
+    // Every door stands again, as before the merge.
+    setChoices(decisions.show(doors));
+    rescan();
+  };
+  return (
+    <p className="door-apart">
+      {d.byHand}{" "}
+      <button type="button" className="small quiet" onClick={() => void takeApart()}>
+        {d.undoByHand}
+      </button>
+    </p>
   );
 }
 

@@ -15,7 +15,7 @@ use super::objects::Place;
 
 /// Every door of a setup, in the version the game uses, and the door
 /// triangles of the navigation meshes the game uses.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DoorFacts {
     /// The placed doors that are shown when the game starts. Deleted doors
     /// and doors switched off at the start are left out.
@@ -25,10 +25,15 @@ pub struct DoorFacts {
     pub links: Vec<DoorLink>,
     /// The internal names of the cells and worldspaces the doors are in.
     pub place_names: Vec<super::objects::PlaceName>,
+    /// Pairs of doors the user put together by hand: not read from the
+    /// setup, but from what the user decided, so that the scan groups them
+    /// as it groups stacked doors.
+    #[serde(default)]
+    pub by_hand: Vec<[RecordId; 2]>,
 }
 
 /// A placed door.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PlacedDoor {
     /// The reference, by the plugin that placed it first.
     pub id: RecordId,
@@ -66,7 +71,7 @@ pub struct PlacedDoor {
 
 /// The placed object a door is switched on and off with, as a quest
 /// switches one door for another.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EnableParent {
     /// The object.
     pub parent: RecordId,
@@ -75,7 +80,7 @@ pub struct EnableParent {
 }
 
 /// Where a door leads.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Teleport {
     /// The door on the other side.
     pub door: RecordId,
@@ -88,7 +93,7 @@ pub struct Teleport {
 }
 
 /// A triangle of a navigation mesh where characters step through a door.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DoorLink {
     /// The navigation mesh, by the plugin that first defined it.
     pub navmesh: RecordId,

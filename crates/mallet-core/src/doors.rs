@@ -29,6 +29,10 @@ pub struct DoorGroup {
     /// places are no longer entered here.
     #[serde(default)]
     pub apart: bool,
+    /// Whether the user put these doors together by hand, picking them in
+    /// a 3D view, rather than the scan finding them stacked.
+    #[serde(default)]
+    pub by_hand: bool,
 }
 
 /// One door of a [`DoorGroup`].
@@ -97,6 +101,11 @@ pub struct DoorMerge {
     /// Places only a hidden door led to: they can no longer be entered
     /// here.
     pub lost: Vec<DoorDestination>,
+    /// The door on the other side that belongs to the kept one, where that
+    /// door stands in a group of stacked doors of its own: keeping it
+    /// there as well keeps both sides of one way through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub across: Option<ObjectRef>,
 }
 
 /// A change to a record that merging doors needs. Mod Mallet writes such
@@ -144,4 +153,40 @@ pub enum RecordChange {
         /// The door it is to name.
         to: ObjectRef,
     },
+}
+
+/// Why two doors the user picked cannot be merged into one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum DoorRefusal {
+    /// One of them is not a door the game shows: switched off, gone since
+    /// the last scan, or no door at all.
+    Missing,
+    /// It is the same door twice.
+    Same,
+    /// One of them has no model, so it is not seen: a mod keeps such a
+    /// door for quests where it took the game's away.
+    Unseen,
+    /// They are not in the same cell or worldspace.
+    OtherPlace,
+    /// They stand too far apart to be one doorway.
+    FarApart,
+    /// They lead to places apart: the game cannot take the player to both.
+    LeadApart,
+    /// One leads to the other: they are the two ends of one way.
+    OneWay,
+}
+
+/// What merging two doors the user picked into one would mean, for the
+/// window to show before anything is decided.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DoorPreview {
+    /// The group the two doors would make, with the doors already stacked
+    /// with them, and a plan for each door; `None` where it is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spot: Option<crate::MapSpot>,
+    /// Why they cannot be merged, if they cannot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<DoorRefusal>,
 }

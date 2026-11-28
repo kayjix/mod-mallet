@@ -569,6 +569,7 @@ impl Collector {
             doors,
             links,
             place_names,
+            by_hand: Vec::new(),
         }
     }
 }

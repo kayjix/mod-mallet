@@ -1,0 +1,608 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DoorPreview",
+  "description": "What merging two doors the user picked into one would mean, for the\nwindow to show before anything is decided.",
+  "type": "object",
+  "properties": {
+    "refused": {
+      "description": "Why they cannot be merged, if they cannot.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DoorRefusal"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "spot": {
+      "description": "The group the two doors would make, with the doors already stacked\nwith them, and a plan for each door; `None` where it is refused.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MapSpot"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "DoorDestination": {
+      "description": "Where a door leads.",
+      "type": "object",
+      "properties": {
+        "door": {
+          "description": "The door on the other side, if it is there.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "location": {
+          "description": "The place on the other side.",
+          "$ref": "#/$defs/SpotLocation"
+        }
+      },
+      "required": [
+        "location"
+      ]
+    },
+    "DoorGroup": {
+      "description": "Doors that stand on almost the same spot.",
+      "type": "object",
+      "properties": {
+        "apart": {
+          "description": "Whether the doors lead to places apart, so that the game cannot\ntake the player to both: keeping one is no merge, and the other\nplaces are no longer entered here.",
+          "type": "boolean",
+          "default": false
+        },
+        "byHand": {
+          "description": "Whether the user put these doors together by hand, picking them in\na 3D view, rather than the scan finding them stacked.",
+          "type": "boolean",
+          "default": false
+        },
+        "doors": {
+          "description": "The doors, the one suggested to keep first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StackedDoor"
+          }
+        },
+        "flicker": {
+          "description": "Whether two of the doors stand in the same plane, so that the game\nshows them flickering through each other.",
+          "type": "boolean"
+        },
+        "plans": {
+          "description": "For each door, in the same order, what keeping it means.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DoorMerge"
+          }
+        }
+      },
+      "required": [
+        "doors",
+        "plans",
+        "flicker"
+      ]
+    },
+    "DoorMerge": {
+      "description": "What keeping one door of a group means.",
+      "type": "object",
+      "properties": {
+        "across": {
+          "description": "The door on the other side that belongs to the kept one, where that\ndoor stands in a group of stacked doors of its own: keeping it\nthere as well keeps both sides of one way through.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changes": {
+          "description": "What has to change in the plugins, so that whatever used a hidden\ndoor uses the kept one. Empty if hiding is all it takes.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecordChange"
+          }
+        },
+        "hide": {
+          "description": "The doors the patch hides.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "keep": {
+          "description": "The door that stays.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "lost": {
+          "description": "Places only a hidden door led to: they can no longer be entered\nhere.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DoorDestination"
+          }
+        }
+      },
+      "required": [
+        "keep",
+        "hide",
+        "changes",
+        "lost"
+      ]
+    },
+    "DoorRefusal": {
+      "description": "Why two doors the user picked cannot be merged into one.",
+      "oneOf": [
+        {
+          "description": "One of them is not a door the game shows: switched off, gone since\nthe last scan, or no door at all.",
+          "type": "string",
+          "const": "missing"
+        },
+        {
+          "description": "It is the same door twice.",
+          "type": "string",
+          "const": "same"
+        },
+        {
+          "description": "One of them has no model, so it is not seen: a mod keeps such a\ndoor for quests where it took the game's away.",
+          "type": "string",
+          "const": "unseen"
+        },
+        {
+          "description": "They are not in the same cell or worldspace.",
+          "type": "string",
+          "const": "other-place"
+        },
+        {
+          "description": "They stand too far apart to be one doorway.",
+          "type": "string",
+          "const": "far-apart"
+        },
+        {
+          "description": "They lead to places apart: the game cannot take the player to both.",
+          "type": "string",
+          "const": "lead-apart"
+        },
+        {
+          "description": "One leads to the other: they are the two ends of one way.",
+          "type": "string",
+          "const": "one-way"
+        }
+      ]
+    },
+    "FindingId": {
+      "description": "The identity of a finding across scans.\n\nIt is derived from the kind and the subject only, so a decision such as\n\"ignore this\" still applies after the load order changed or the mods were\nre-deployed (ADR 0007).",
+      "type": "string"
+    },
+    "MapSpot": {
+      "description": "Where a collision of two mods' objects is.",
+      "type": "object",
+      "properties": {
+        "console": {
+          "description": "The command of the game's console that takes the player there.",
+          "type": "string"
+        },
+        "depth": {
+          "description": "How far the two models reach into each other, in game units, where\ntheir meshes were compared; `None` where only their boxes were.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "doors": {
+          "description": "For a spot of stacked doors: the doors, where each leads, and how\nto merge them (ADR 0067).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DoorGroup"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "finding": {
+          "description": "The finding that reports the collision.",
+          "$ref": "#/$defs/FindingId"
+        },
+        "kind": {
+          "description": "What kind of collision it is.",
+          "$ref": "#/$defs/SpotKind",
+          "default": "overlap"
+        },
+        "location": {
+          "description": "Where it is.",
+          "$ref": "#/$defs/SpotLocation"
+        },
+        "objects": {
+          "description": "The objects involved, by their internal names.",
+          "type": "string"
+        },
+        "parts": {
+          "description": "The objects involved, one by one.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SpotPart"
+          }
+        },
+        "position": {
+          "description": "The point between the objects involved, in game units: east, north\nand height.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "required": [
+        "finding",
+        "location",
+        "objects",
+        "console"
+      ]
+    },
+    "ObjectRef": {
+      "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "description": "The object's number in that plugin.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugin": {
+          "description": "The plugin's file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "localId"
+      ]
+    },
+    "RecordChange": {
+      "description": "A change to a record that merging doors needs. Mod Mallet writes such\nchanges as overrides in a plugin of its own (ADR 0060); the record is\ncopied from the version the game uses and only the named field changes.",
+      "oneOf": [
+        {
+          "description": "A door leads to another door: its teleport (`XTEL`) names `to`\ninstead of `from`.",
+          "type": "object",
+          "properties": {
+            "arrival": {
+              "description": "Where the player is to arrive, in game units, if that moves.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "at": {
+              "description": "Where that door stands, in whole game units, to find it by.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "cell": {
+              "description": "The interior cell it stands in, by its editor ID; `None` outside.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "door": {
+              "description": "The door whose teleport changes.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "facing": {
+              "description": "Which way the player is to face there, in thousandths of a\nradian, if that changes.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "from": {
+              "description": "The door it led to; `None` where it led nowhere before.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "plugin": {
+              "description": "The plugin whose version of it the game uses.",
+              "type": "string"
+            },
+            "to": {
+              "description": "The door it is to lead to.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "type": {
+              "type": "string",
+              "const": "teleport"
+            }
+          },
+          "required": [
+            "type",
+            "door",
+            "at",
+            "plugin",
+            "to"
+          ]
+        },
+        {
+          "description": "A door triangle of a navigation mesh (`NVNM`) names `to` instead of\n`from`.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "description": "The door it named.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "navmesh": {
+              "description": "The navigation mesh.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "plugin": {
+              "description": "The plugin whose version of it the game uses.",
+              "type": "string"
+            },
+            "to": {
+              "description": "The door it is to name.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "triangle": {
+              "description": "The triangle, by its number in the mesh.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "navmesh-door"
+            }
+          },
+          "required": [
+            "type",
+            "navmesh",
+            "plugin",
+            "triangle",
+            "from",
+            "to"
+          ]
+        }
+      ]
+    },
+    "SpotKind": {
+      "description": "What kind of collision a spot is.",
+      "oneOf": [
+        {
+          "description": "The same object placed twice in almost the same spot.",
+          "type": "string",
+          "const": "duplicate"
+        },
+        {
+          "description": "Two objects standing largely inside each other.",
+          "type": "string",
+          "const": "overlap"
+        },
+        {
+          "description": "Two objects whose models touch or cut a little into each other.",
+          "type": "string",
+          "const": "touch"
+        },
+        {
+          "description": "Doors standing on almost the same spot, which lead to the same\nplace or to different ones (ADR 0067).",
+          "type": "string",
+          "const": "door"
+        }
+      ]
+    },
+    "SpotLocation": {
+      "description": "Where a spot is: outside in a worldspace, or in a closed space.",
+      "oneOf": [
+        {
+          "description": "Outside.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "exterior"
+            },
+            "world": {
+              "description": "The worldspace's internal name.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The cell's column.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "description": "The cell's row.",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "required": [
+            "type",
+            "world",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "description": "In a closed space such as a house or a cave.",
+          "type": "object",
+          "properties": {
+            "cell": {
+              "description": "The cell's internal name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "interior"
+            }
+          },
+          "required": [
+            "type",
+            "cell"
+          ]
+        }
+      ]
+    },
+    "SpotPart": {
+      "description": "One object of a collision.",
+      "type": "object",
+      "properties": {
+        "hideable": {
+          "description": "Whether it can be hidden without harm: nothing refers to it from\nelsewhere, and the distant view is not built around it.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The internal name of what it is.",
+          "type": "string"
+        },
+        "object": {
+          "description": "The object.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "suggested": {
+          "description": "Whether hiding this one rather than the other is suggested: of two\ncopies, the one from the plugin that places fewer objects.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "object",
+        "name",
+        "hideable",
+        "suggested"
+      ]
+    },
+    "StackedDoor": {
+      "description": "One door of a [`DoorGroup`].",
+      "type": "object",
+      "properties": {
+        "broken": {
+          "description": "Whether it has a teleport to a door that is not there: it leads\nnowhere, though it looks like a door to somewhere.",
+          "type": "boolean",
+          "default": false
+        },
+        "front": {
+          "description": "Whether the player sees this door in front of the others.",
+          "type": "boolean"
+        },
+        "leadsBack": {
+          "description": "Whether the door on the other side leads back to this one.",
+          "type": "boolean"
+        },
+        "leadsTo": {
+          "description": "Where it leads; `None` for a door that only opens.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DoorDestination"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "description": "The internal name of the door's base object.",
+          "type": "string"
+        },
+        "object": {
+          "description": "The door, by the plugin that placed it first.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "offset": {
+          "description": "How far it stands from the first door, in game units.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "otherSideWalkable": {
+          "description": "Whether characters walk through the door on the other side.",
+          "type": "boolean"
+        },
+        "plugin": {
+          "description": "The plugin whose version of the door the game uses, as the load\norder spells it.",
+          "type": "string"
+        },
+        "position": {
+          "description": "Where it stands, in game units, to turn the view to it.",
+          "type": "array",
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "references": {
+          "description": "How many doors lead to this one and how many paths name it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "suggested": {
+          "description": "Whether keeping this one is suggested.",
+          "type": "boolean"
+        },
+        "walkable": {
+          "description": "Whether characters walk through it: a path of the game names it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "object",
+        "plugin",
+        "name",
+        "leadsBack",
+        "walkable",
+        "otherSideWalkable",
+        "references",
+        "front",
+        "offset",
+        "suggested"
+      ]
+    }
+  }
+}

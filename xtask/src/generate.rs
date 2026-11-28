@@ -129,6 +129,10 @@ const DESKTOP_CONTRACTS: &[(&str, &str)] = &[
         "apps/desktop/src/generated/door-reach.ts",
     ),
     (
+        "schemas/door-preview.schema.json",
+        "apps/desktop/src/generated/door-preview.ts",
+    ),
+    (
         "schemas/walkway-repair.schema.json",
         "apps/desktop/src/generated/walkway-repair.ts",
     ),
@@ -206,6 +210,7 @@ pub(crate) fn run(root: &Path, check: bool) -> Result<()> {
         schema_of::<mallet_core::reach::WalkwayReach>("schemas/walkway-reach.schema.json")?,
         schema_of::<mallet_core::action_places::SpotsReach>("schemas/spots-reach.schema.json")?,
         schema_of::<mallet_core::reach::DoorReach>("schemas/door-reach.schema.json")?,
+        schema_of::<mallet_core::DoorPreview>("schemas/door-preview.schema.json")?,
         schema_of::<WalkwayRepair>("schemas/walkway-repair.schema.json")?,
         schema_of::<mallet_core::moves::MovedPaths>("schemas/moved-paths.schema.json")?,
         schema_of::<mallet_core::paths_between::PathFixCheck>(

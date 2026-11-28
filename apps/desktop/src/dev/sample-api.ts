@@ -1118,7 +1118,7 @@ function sampleMap(): RenderedReport["map"] {
           },
         ],
         plans: [
-          { keep: town, hide: [water], changes: [], lost: [] },
+          { keep: town, hide: [water], changes: [], lost: [], across: inside },
           {
             keep: water,
             hide: [town],
@@ -1152,6 +1152,79 @@ function sampleMap(): RenderedReport["map"] {
               },
             ],
             lost: [],
+          },
+        ],
+      },
+    };
+  };
+  // Inside the inn: Water Mod's door stands in Old Town's, leading out to
+  // its own door, which leads nowhere.
+  const innDoors = (): MapSpot => {
+    const town = { plugin: "Old Town.esp", localId: 0xc10 };
+    const water = { plugin: "Water Mod.esp", localId: 0xc20 };
+    const inside = { plugin: "Old Town.esp", localId: 0xc11 };
+    const waterInside = { plugin: "Water Mod.esp", localId: 0xc21 };
+    const street = { type: "exterior" as const, world: "Tamriel", x: 5, y: 3 };
+    return {
+      finding: "doors.stacked:Old Town+Water Mod",
+      kind: "door",
+      location: { type: "interior", cell: "OldTownInn" },
+      objects: "InnDoor01 / WaterInnDoor",
+      console: "coc OldTownInn",
+      position: [0, 0, 0],
+      parts: [
+        { object: inside, name: "InnDoor01", hideable: true, suggested: false },
+        { object: waterInside, name: "WaterInnDoor", hideable: true, suggested: true },
+      ],
+      doors: {
+        flicker: true,
+        doors: [
+          {
+            object: inside,
+            plugin: "Old Town.esp",
+            name: "InnDoor01",
+            leadsTo: { location: street, door: town },
+            leadsBack: true,
+            walkable: true,
+            otherSideWalkable: true,
+            references: 2,
+            front: false,
+            position: [0, 0, 0],
+            offset: 0,
+            suggested: true,
+          },
+          {
+            object: waterInside,
+            plugin: "Water Mod.esp",
+            name: "WaterInnDoor",
+            leadsTo: { location: street, door: water },
+            leadsBack: false,
+            walkable: false,
+            otherSideWalkable: false,
+            references: 0,
+            front: false,
+            position: [0, 1, 0],
+            offset: 1,
+            suggested: false,
+          },
+        ],
+        plans: [
+          { keep: inside, hide: [waterInside], changes: [], lost: [], across: town },
+          {
+            keep: waterInside,
+            hide: [inside],
+            changes: [
+              {
+                type: "teleport",
+                door: town,
+                at: [5 * 4096 + 2048, 3 * 4096 + 2048, 0],
+                plugin: "Old Town.esp",
+                from: inside,
+                to: waterInside,
+              },
+            ],
+            lost: [],
+            across: water,
           },
         ],
       },
@@ -1194,6 +1267,8 @@ function sampleMap(): RenderedReport["map"] {
       placed([7, 2, 0.5, 0.5], duplicate(7, 2, "Bridge / Lantern post", 0xb12)),
       placed([8, 2, 0.5, 0.5], duplicate(8, 2, "UpperShelf02 / Divider", 0xb20)),
       placed([5, 3, 0.5, 0.5], doors(5, 3)),
+      // The inn's doors inside, the other side of the same way (ADR 0067).
+      innDoors(),
       // On Solstheim, and inside houses and caves.
       placed([2, 2, 0.5, 0.5], {
         ...spot(2, 2, "Bone / Skull"),
@@ -1784,6 +1859,8 @@ let linkInstalled = false;
 const ignoredIds = new Set<string>();
 let decided: Record<string, number> = {};
 let ranked: string[] = [];
+/** The pairs of doors merged by hand (ADR 0067). */
+let doorPairs: [ObjectRef, ObjectRef][] = [];
 // The user's patches, as the settings keep them (ADR 0070); none yet, so
 // the first is made from the choices below.
 let book: PatchBook | null = null;
@@ -2086,6 +2163,70 @@ export const sampleApi: Api = {
           ]
         : [],
     });
+  },
+  // Two doors merged by hand (made up): side by side, leading into the
+  // same room, unless they are the same door.
+  doorMerge: (a, b) => {
+    if (a.plugin === b.plugin && a.localId === b.localId) {
+      return later({ refused: "same" as const });
+    }
+    const door = (object: ObjectRef, index: number) => ({
+      object,
+      plugin: object.plugin,
+      name: index === 0 ? "HouseDoor01" : "HouseDoorNew",
+      leadsTo: { location: { type: "interior" as const, cell: "OldTownHouse" } },
+      leadsBack: index === 0,
+      walkable: index === 0,
+      otherSideWalkable: true,
+      references: index === 0 ? 2 : 0,
+      front: index === 1,
+      position: [index * 30, 0, 0] as [number, number, number],
+      offset: index * 30,
+      suggested: index === 0,
+    });
+    const plan = (keep: ObjectRef, hide: ObjectRef) => ({
+      keep,
+      hide: [hide],
+      changes: [
+        {
+          type: "teleport" as const,
+          door: { plugin: "Old Town.esp", localId: 0xd01 },
+          at: [0, 0, 0] as [number, number, number],
+          cell: "OldTownHouse",
+          plugin: "Old Town.esp",
+          from: hide,
+          to: keep,
+        },
+      ],
+      lost: [],
+    });
+    return later({
+      spot: {
+        finding: "",
+        kind: "door" as const,
+        location: { type: "exterior" as const, world: "Tamriel", x: 4, y: 2 },
+        objects: "HouseDoor01 / HouseDoorNew",
+        console: "cow Tamriel 4 2",
+        parts: [],
+        doors: {
+          doors: [door(a, 0), door(b, 1)],
+          plans: [plan(a, b), plan(b, a)],
+          flicker: false,
+          byHand: true,
+        },
+      },
+    });
+  },
+  doorMerges: () => Promise.resolve(doorPairs),
+  setDoorMerge: (a, b, merged) => {
+    const same = (x: ObjectRef, y: ObjectRef) => x.plugin === y.plugin && x.localId === y.localId;
+    doorPairs = doorPairs.filter(
+      ([x, y]) => !((same(x, a) && same(y, b)) || (same(x, b) && same(y, a))),
+    );
+    if (merged) {
+      doorPairs.push([a, b]);
+    }
+    return Promise.resolve(doorPairs);
   },
   // The kept door of a merge is reached and walked through (made up).
   doorReach: (worldOrCell, _x, _y, _hidden, keep, changes) => {

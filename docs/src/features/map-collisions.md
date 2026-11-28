@@ -108,12 +108,17 @@ game uses. The game's own plugins are read once and kept in the cache
 
 - A door switched off at the start, or one whose base has no model, never
   stacks.
-- Two doors stack when they are at most 96 units (about 1.4 m) apart, and
-  either lead to the same door or room (outside: destinations within 512
-  units, about 7 m), or are turned alike or turned round (within 262
-  thousandths of a radian, about 15°) with their openings over each other:
-  sideways within the narrower door's half width (32 units where a box is
-  unknown), at most 48 units in depth and 32 in height.
+- Two doors stack when they lead to the same door or room (outside:
+  destinations within 512 units, about 7 m), however each is turned, and
+  stand at most 96 units (about 1.4 m) apart, or, for doors wider than
+  that, within the narrower one's half width (at most 256 units): a city
+  gate 7.5 m wide set a little further out and turned to fit a wall is one
+  doorway with the other mod's gate. Or they stand at most 96 units apart,
+  turned alike or turned round (within 262 thousandths of a radian, about
+  15°), with their openings over each other: sideways within the narrower
+  door's half width (32 units where a box is unknown), at most 48 units in
+  depth and 32 in height. A door's width is the longer side of its box seen
+  from above; a gate's model is often wider along y than along x.
 - Two doors of the same plugin stack only as copies (same base, within 8
   units, turned the same about every axis) and not if both lead somewhere
   and back. Doors without a teleport stack only as such copies, whoever
@@ -125,6 +130,21 @@ game uses. The game's own plugins are read once and kept in the cache
   back, whether characters walk through it and its other side, how many
   things refer to it, whether it is in front, and how far it stands from
   the first. Doors within 2 units in depth flicker.
+- **The other side.** Each plan names the door the kept one leads to
+  where that door stands among stacked doors of its own (`DoorMerge.across`):
+  the two groups are the two ends of one way. Where only one side stacks,
+  the plan alone leads every door that led to a hidden door to the kept
+  one, so no way ends at a hidden door.
+- **Doors put together by hand.** The desktop app keeps pairs of doors
+  the user merged by hand with the settings (`door_merges`); the scan reads
+  them (`ScanOptions::door_merges`, `DoorFacts::by_hand`) and joins them
+  into a group like stacked doors (`DoorGroup::by_hand`). A pair is
+  refused, and then not joined, where the doors are the same, one has no
+  model, they stand in different cells or worldspaces or more than 1024
+  units (about 15 m) apart, lead to places apart, or one leads to the
+  other (`DoorRefusal`). The command line keeps no such pairs. Each scan
+  keeps its doors in the cache (`last-doors`) so that the window can show
+  what merging two doors means at once (`door_merge`).
 - **The plan per door** (`DoorMerge`): the others are hidden; doors
   elsewhere that led to a hidden door lead to the kept one
   (`RecordChange::Teleport`, the arrival moved where the doors stand more
@@ -378,6 +398,36 @@ count), "Take every suggestion (N)" and "To the patch (N objects)".
   finding: the plugins that placed the doors, also where a third plugin's
   version of a door wins), and whether characters
   reach the kept door (`doorReach`, with the paths re-attached).
+  - **Door pairs follow each other, as a suggestion only.** Deciding the
+    doors on one side of a way never decides the other side (`mergeDoors`):
+    one mod may change a house outside and another its inside, or a mod
+    opens a city or makes a dungeon part of the world, and each side may
+    keep another mod's door. The panel finds the other side (`acrossOf`)
+    and, while it is open, quietly asks "Also keep the door of A on the
+    other side, in X?" (*Keep it there too*); where only the other side is
+    decided, "Keep its partner here too?" (*Keep it here too*). Where both
+    keep the matching doors it says so; where the other side keeps another
+    mod's door it says that this works, the two kept doors being led to
+    each other. The one hard rule: no kept door leads to a hidden door;
+    every plan leads the doors that led to the doors it hides to the kept
+    one. A choice that hides one plugin's doors so that one door is left
+    (a pair's "wins everywhere", say) counts as keeping that door, with its
+    plan (`mergedBy`). Where the kept door leads to a door the user's
+    decisions hide otherwise than by merging doors, the panel warns.
+  - A group the user put together by hand says so, with *Take apart
+    again* (forgets the pair, shows the doors again, scans again).
+- **Merge with another door…** On the object card of a door that leads
+  somewhere (its ties name a teleport), the user picks the other door in
+  the view (*Now pick the other door in the view*, *Cancel*). The card of
+  the second door then shows the door panel for the two (with the doors
+  already stacked with them): where each leads, what keeping each changes
+  on both sides, the door triangles, whether characters reach it. Keeping
+  one keeps the pair with the settings, hides the others on their own
+  until the scan that starts at once groups them, and that group reads the
+  hidden doors as its decision. Refused with the reason: doors of
+  different places or leading apart, the two ends of one way, a door
+  without a model, doors farther than 15 m apart; a plan that would hide a
+  door a quest names (ADR 0046) is refused with "A quest names it".
 - **A passage** replaces the spot panel with its head: its kind ("Built
   twice", "Inside each other", "Across each other") and place, the parts of
   each side, its spots and twins, *Why as a whole*, its state, *Keep A's
@@ -432,7 +482,13 @@ collision on the map opens here.
   what a mod moved counts.
 - A symmetric model turned by half a turn is not called built twice.
 - Door thresholds are a heuristic: a door moved more than 70 cm or turned
-  across is not found.
+  across is not found unless both lead to the same place; then it is
+  found within 1.4 m, or within the narrower door's half width for wide
+  gates. Two doors farther apart can be merged by hand.
+- Merging by hand is offered only on the object card, not in the ring of
+  tools; it needs a scan made by this version (its doors in the cache).
+- A pair's choice that hides one plugin everywhere leads the ways of door
+  spots on only where one door is left there.
 - The passage thresholds are a first guess. The scan measures with the base
   objects' bounds, the 3D views with the models' boxes; the two can differ
   a little.
@@ -484,6 +540,9 @@ collision on the map opens here.
   preview with sample data.
 - Quests, packages and scripts that name a hidden door are not changed;
   the card only tells them.
+- The merged gates of Mistveil Keep (below) and the suggestion of the
+  other side have not been tried in the game; doors merged by hand have
+  not been tried with the real app.
 - Objects hidden on their own before notes existed (ADR 0102), far from a
   decided spot of their mod and outside the open view, have no place the
   window knows; the list cannot group them until a view holds them.
@@ -564,3 +623,18 @@ collision on the map opens here.
   the card (`held`); take-along by support replaces "more than half of
   what holds it goes": a part goes only when all that holds it goes, and
   hanging parts and the land count.
+- 2026-11-28: Two mods' doors to the same place stack within the narrower
+  door's half width, however each is turned, and a door's width is the
+  longer side of its box. Measured read-only on the user's setup: at
+  Mistveil Keep (Riften, Tamriel 42,-25) Cutting Room Floor's gate
+  `RTMainGate01` (01F65C) and JK's Skyrim's (000DC5, turned 14°, 1.3 m
+  further out) stood 96.2 units apart, past the 96 of the rule, so they were
+  a collision both sides of which the game needs; their other sides in
+  RiftenWorld (31 units apart) were already a door group. Now both are
+  groups (6 → 7 door spots, one touch fewer), each suggesting Cutting Room
+  Floor's gate and naming the other side; no other door pair of that setup
+  is newly grouped. The other side is suggested, never decided by itself
+  (the leaves of a cabinet, two cabinet doors side by side, a gate of two
+  wings and a door behind a door stay no group, with tests); a plugin
+  choice that leaves one door merges, and doors can be merged by hand from
+  the object card.

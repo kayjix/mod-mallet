@@ -294,12 +294,26 @@ export function decidedOf(
   return exception ? { type: "mixed", open: 0 } : decided;
 }
 
-/** The plan a spot's doors are merged by, if its choice keeps one of them. */
+/**
+ * The plan a spot's doors are merged by, if its choice keeps one of them:
+ * by name, or by hiding a plugin's doors so that one door is left (a
+ * pair's "wins everywhere", say), whose ways then lead on as well.
+ */
 export function mergedBy(group: DoorGroup, decided: string | null | undefined): DoorMerge | null {
   const kept = keptBy(decided);
-  return kept === null
-    ? null
-    : (group.plans.find((plan) => matchKey(plan.keep) === matchKey(kept)) ?? null);
+  if (kept !== null) {
+    return group.plans.find((plan) => matchKey(plan.keep) === matchKey(kept)) ?? null;
+  }
+  if (typeof decided !== "string") {
+    return null;
+  }
+  const staying = group.doors.filter(
+    (door) => door.object.plugin.toLowerCase() !== decided.toLowerCase(),
+  );
+  const [only] = staying;
+  return staying.length === 1 && only !== undefined && staying.length < group.doors.length
+    ? (group.plans.find((plan) => matchKey(plan.keep) === matchKey(only.object)) ?? null)
+    : null;
 }
 
 /**
@@ -320,8 +334,55 @@ export function mergeDoors(
     const doors = group.doors.map((door) => door.object);
     return chooseSpot(forgetObjects(revealObjects(choices, spots, doors), doors), key, null);
   }
+  // Only this side: the other side of the way is the user's own choice.
+  // One mod may change a house outside and another its inside, or a mod
+  // opens a city; the window only suggests the matching door there
+  // ({@link acrossOf}). Whatever is kept, every plan leads the doors that
+  // led to a hidden door to the kept one.
+  return mergeInto(choices, key, plan, spots);
+}
+
+/** The choices with one spot's doors merged into the door `plan` keeps, and nothing else. */
+function mergeInto(
+  choices: PatchChoices,
+  key: string,
+  plan: DoorMerge,
+  spots: Map<string, MapSpot[]>,
+): PatchChoices {
   const next = forgetObjects(revealObjects(choices, spots, [plan.keep]), [plan.keep, ...plan.hide]);
   return chooseSpot(next, key, keepChoice(plan.keep));
+}
+
+/** The stacked doors on the other side of a door group, and the plan there that keeps the door belonging to `plan`'s. */
+export interface Across {
+  finding: string;
+  spot: MapSpot;
+  key: string;
+  /** The plan there that keeps the door the kept one leads to. */
+  plan: DoorMerge;
+}
+
+/**
+ * Where the door `plan` keeps leads to a door that stands among stacked
+ * doors of its own (ADR 0067): that spot, and its plan keeping that door.
+ */
+export function acrossOf(plan: DoorMerge, spots: Map<string, MapSpot[]>): Across | null {
+  const across = plan.across;
+  if (across === null || across === undefined) {
+    return null;
+  }
+  for (const [finding, list] of spots) {
+    for (const spot of list) {
+      const key = spotKey(spot);
+      const there = spot.doors?.plans.find(
+        (candidate) => matchKey(candidate.keep) === matchKey(across),
+      );
+      if (key !== null && there !== undefined) {
+        return { finding, spot, key, plan: there };
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -401,7 +462,7 @@ export function decisionsOf(input: DecisionInput): Decisions {
             spot,
             key,
             source,
-            door: spot.doors != null && keptBy(decided) !== null,
+            door: spot.doors != null && mergedBy(spot.doors, decided) !== null,
           });
         }
       }

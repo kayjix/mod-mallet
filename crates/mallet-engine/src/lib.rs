@@ -22,6 +22,7 @@ mod carry;
 mod catalogue;
 mod compare;
 mod dashboard;
+mod door_merges;
 mod game_rewrite;
 mod installers;
 mod knowledge;
@@ -75,6 +76,7 @@ pub use carry::moved_walkways;
 pub use catalogue::catalogue;
 pub use compare::compare_files;
 pub use dashboard::announce_app;
+pub use door_merges::door_merge;
 pub use lod::{lod_mesh, lod_texture, lod_tiles};
 pub use logging::{LOG_FILE, PREVIOUS_LOG_FILE, default_log_dir, start_logging};
 pub use managers::ModManager;
@@ -137,6 +139,10 @@ pub struct ScanOptions {
     /// The mod manager that looks after the game. The places above that
     /// belong to Vortex are not read for Mod Organizer (ADR 0064).
     pub manager: ModManager,
+    /// Pairs of doors the user merged into one by hand, which the scan
+    /// groups as it groups stacked doors (ADR 0067). Not read from the
+    /// setup: the desktop app keeps them with the user's settings.
+    pub door_merges: Vec<[mallet_core::ObjectRef; 2]>,
 }
 
 impl ScanOptions {
@@ -380,6 +386,12 @@ fn scan_with(
         progress,
     )?;
     facts.knowledge = knowledge::read(options, game, &game_dir, &facts.plugins, &mut locations);
+    // The doors the user merged by hand are grouped like stacked ones, and
+    // the doors are kept for merging more by hand without a scan.
+    facts.doors.by_hand = door_merges::pairs(&options.door_merges);
+    if let Some(store) = store {
+        door_merges::keep(store, &facts);
+    }
     progress.step(ScanStep::Mods);
     let (mods, installers, mod_infos) =
         manager.into_parts(options, &game_dir, store, &mut locations)?;

@@ -78,6 +78,24 @@ export interface DoorTexts {
   outcomeOpensOnly: string;
   /** A door named by its mod. */
   doorOf: (mod: string) => string;
+  /** The other side of the way, in `place`, keeps the matching door `door` as well. */
+  acrossSame: (place: string, door: string) => string;
+  /** The other side, in `place`, keeps another door, `there`; the way still works. */
+  acrossOther: (place: string, there: string) => string;
+  /** The other side, in `place`, keeps `door`; nothing is decided here yet: a suggestion. */
+  acrossOpen: (place: string, door: string) => string;
+  /** This side is decided, the other, in `place`, is open: a suggestion to keep `door` there. */
+  acrossSuggest: (place: string, door: string) => string;
+  /** Takes the suggestion on the other side. */
+  acrossMatchThere: string;
+  /** Takes the suggestion here. */
+  acrossMatchHere: string;
+  /** The kept door leads to a door the user's decisions hide otherwise. */
+  leadsToHidden: (door: string) => string;
+  /** The user merged these doors by hand. */
+  byHand: string;
+  /** Takes back a merge made by hand. */
+  undoByHand: string;
 }
 
 export const doorTexts: Record<Lang, DoorTexts> = {
@@ -146,6 +164,20 @@ export const doorTexts: Record<Lang, DoorTexts> = {
     outcomeLeads: (place) => `It leads to ${place}.`,
     outcomeOpensOnly: "It only opens, like all of them.",
     doorOf: (mod) => `the door of ${mod}`,
+    acrossSame: (place, door) =>
+      `The other side of this way, in ${place}, keeps ${door} as well, so you go through and back by the same doors.`,
+    acrossOther: (place, there) =>
+      `The other side, in ${place}, keeps ${there}. That works: the two kept doors are led to each other.`,
+    acrossOpen: (place, door) =>
+      `On the other side, in ${place}, you kept ${door}. Keep its partner here too? Only if you like: each side can keep another mod's door.`,
+    acrossSuggest: (place, door) =>
+      `Also keep ${door} on the other side, in ${place}? Only if you like: each side can keep another mod's door.`,
+    acrossMatchThere: "Keep it there too",
+    acrossMatchHere: "Keep it here too",
+    leadsToHidden: (door) =>
+      `It leads to ${door}, which your decisions hide. Through a hidden door there is no way back: show it again, or keep a door there.`,
+    byHand: "You put these doors together by hand.",
+    undoByHand: "Take apart again",
   },
   de: {
     intro: (count) => `${count} Türen stehen fast an derselben Stelle; du öffnest die vordere.`,
@@ -213,5 +245,19 @@ export const doorTexts: Record<Lang, DoorTexts> = {
     outcomeLeads: (place) => `Sie führt nach ${place}.`,
     outcomeOpensOnly: "Sie geht nur auf, wie alle hier.",
     doorOf: (mod) => `die Tür von ${mod}`,
+    acrossSame: (place, door) =>
+      `Die andere Seite dieses Wegs, in ${place}, behält auch ${door}; du gehst also durch dieselben Türen hin und zurück.`,
+    acrossOther: (place, there) =>
+      `Die andere Seite, in ${place}, behält ${there}. Das geht: Die beiden behaltenen Türen werden zueinander geführt.`,
+    acrossOpen: (place, door) =>
+      `Auf der anderen Seite, in ${place}, hast du ${door} behalten. Hier auch ihr Gegenstück behalten? Nur wenn du magst: Jede Seite kann die Tür einer anderen Mod behalten.`,
+    acrossSuggest: (place, door) =>
+      `Auf der anderen Seite, in ${place}, auch ${door} behalten? Nur wenn du magst: Jede Seite kann die Tür einer anderen Mod behalten.`,
+    acrossMatchThere: "Dort auch behalten",
+    acrossMatchHere: "Hier auch behalten",
+    leadsToHidden: (door) =>
+      `Sie führt zu ${door}, die deine Entscheidungen ausblenden. Durch eine ausgeblendete Tür gibt es keinen Rückweg: Zeig sie wieder, oder behalte dort eine Tür.`,
+    byHand: "Du hast diese Türen von Hand zusammengelegt.",
+    undoByHand: "Wieder trennen",
   },
 };

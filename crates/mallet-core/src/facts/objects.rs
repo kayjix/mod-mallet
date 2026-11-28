@@ -25,7 +25,9 @@ pub struct ObjectFacts {
 }
 
 /// Where an object stands.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum Place {
     /// In a closed space, such as a house or a cave: one cell.
     Interior {
@@ -172,7 +174,7 @@ pub struct Bounds {
 }
 
 /// The internal name of a cell or worldspace.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PlaceName {
     /// The cell or worldspace.
     pub id: RecordId,

@@ -268,6 +268,8 @@ where
                         profile: args.mo2_profile,
                     },
                 },
+                // Doors merged by hand are a decision of the desktop app.
+                door_merges: Vec::new(),
             };
             let report = if args.no_cache {
                 mallet_engine::scan(&options)?

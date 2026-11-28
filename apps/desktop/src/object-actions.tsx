@@ -10,6 +10,7 @@ import { ActionPlaceInfo } from "./action-places";
 import type { Api } from "./api";
 import { objectKey, type PartTools } from "./area-layer";
 import { collisionsTexts } from "./collisions-texts";
+import { DoorMergeOffer } from "./door-merge";
 import type { AreaObject } from "./generated/area-objects";
 import type { Anchor, ObjectAnchors } from "./generated/object-anchors";
 import type { MapSpot, ObjectRef } from "./generated/rendered-report";
@@ -259,7 +260,13 @@ export function FreeObjectActions({
     />
   );
   // The collisions and door spots it is part of, and which hiding it decided.
-  const conflicts = <ObjectConflicts objects={[object.id]} />;
+  const conflicts = (
+    <>
+      <ObjectConflicts objects={[object.id]} />
+      {/* Two doors in one doorway the scan did not find (ADR 0067). */}
+      <DoorMergeOffer object={object} place={place} interior={interior} anchors={anchors} />
+    </>
+  );
   const together =
     tools === undefined ? null : <PartsTogether tools={tools} place={place} interior={interior} />;
   // Or a little to one side instead (ADR 0060).

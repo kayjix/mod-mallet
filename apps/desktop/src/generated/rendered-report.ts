@@ -1961,6 +1961,11 @@ export interface DoorGroup {
    */
   apart?: boolean;
   /**
+   * Whether the user put these doors together by hand, picking them in
+   * a 3D view, rather than the scan finding them stacked.
+   */
+  byHand?: boolean;
+  /**
    * The doors, the one suggested to keep first.
    */
   doors: StackedDoor[];
@@ -2087,6 +2092,12 @@ export interface ObjectRef9 {
  * What keeping one door of a group means.
  */
 export interface DoorMerge {
+  /**
+   * The door on the other side that belongs to the kept one, where that
+   * door stands in a group of stacked doors of its own: keeping it
+   * there as well keeps both sides of one way through.
+   */
+  across?: ObjectRef2 | null;
   /**
    * What has to change in the plugins, so that whatever used a hidden
    * door uses the kept one. Empty if hiding is all it takes.

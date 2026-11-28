@@ -134,6 +134,20 @@
   background: var(--surface);
 }
 
+/* The other side of the way: what its stacked doors keep (door pairs
+   follow each other). */
+.door-across {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--spot-door);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.door-across[data-tone="ok"] {
+  border-left-color: var(--ok);
+}
+
 .door-outcome {
   margin: 0;
   font-weight: 600;
@@ -210,4 +224,23 @@
 
 .door-card .door-plan {
   padding: 6px 8px;
+}
+
+/* Merging two doors by hand, on a door's object card (ADR 0067). */
+.door-merge {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.door-merge-head,
+.door-merge-pick {
+  margin: 0;
+}
+
+.door-merge-start {
+  align-self: flex-start;
 }

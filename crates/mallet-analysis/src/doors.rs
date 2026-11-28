@@ -28,8 +28,8 @@ use mallet_core::facts::doors::PlacedDoor;
 use mallet_core::facts::objects::Place;
 use mallet_core::grid::cell_of_unit;
 use mallet_core::{
-    DoorDestination, DoorGroup, DoorMerge, Finding, MapSpot, ObjectRef, RecordChange, SpotKind,
-    SpotLocation, SpotPart, StackedDoor, kinds,
+    DoorDestination, DoorGroup, DoorMerge, DoorRefusal, Finding, MapSpot, ObjectRef, RecordChange,
+    SpotKind, SpotLocation, SpotPart, StackedDoor, kinds,
 };
 
 use crate::objects::{Owners, console};
@@ -70,8 +70,13 @@ const SAME_DESTINATION: f64 = 512.0;
 /// A kept door this far from a hidden one moves where the player arrives.
 const MOVE_ARRIVAL: f64 = 4.0;
 
-/// Side of the squares doors are sorted into to find neighbours.
+/// Side of the squares doors are sorted into to find neighbours. Doors
+/// farther apart than this are never compared.
 const BUCKET: f64 = 256.0;
+
+/// Doors the user puts together by hand stand at most this far apart
+/// (about 15 m): farther, they are no longer one doorway.
+const BY_HAND_NEAR: f64 = 1024.0;
 
 /// A full turn and half a turn, in thousandths of a radian.
 const FULL_TURN: i64 = 6283;
@@ -180,6 +185,10 @@ impl<'a> Doors<'a> {
     }
 }
 
+/// What is said about one group: its spot, an example for its finding,
+/// and the two plugins of the finding.
+type Said = (MapSpot, String, String, String);
+
 /// A group as a spot, with an example for its finding and its doors.
 type Described = (MapSpot, String, Vec<RecordId>);
 
@@ -190,14 +199,14 @@ pub(crate) fn compute(context: &Context<'_>) -> DoorGroups {
         return DoorGroups::default();
     }
     let doors = Doors::new(facts);
-    let groups = groups_of(&facts.doors.doors, &doors);
+    let groups = groups_of(&facts.doors.doors, &facts.doors.by_hand, &doors);
     let owners = Owners::new(context);
     let mut pairs: BTreeMap<(String, String), Vec<Described>> = BTreeMap::new();
-    for group in groups {
-        let Some((spot, example, first, second)) = describe(&group, &doors, &owners) else {
+    for (group, described) in described(&groups, &doors, &owners) {
+        let Some((spot, example, first, second)) = described else {
             continue;
         };
-        let ids = group.iter().map(|door| door.id.clone()).collect();
+        let ids = group.doors.iter().map(|door| door.id.clone()).collect();
         pairs
             .entry((first, second))
             .or_default()
@@ -230,8 +239,77 @@ pub(crate) fn compute(context: &Context<'_>) -> DoorGroups {
     result
 }
 
-/// The groups of doors that stack, each sorted by identity.
-fn groups_of<'a>(all: &'a [PlacedDoor], doors: &Doors<'a>) -> Vec<Vec<&'a PlacedDoor>> {
+/// What merging the doors `a` and `b` into one by hand would mean: the
+/// group they make with the doors stacked with them and those already put
+/// together by hand, as the next scan will find it, or why they cannot be
+/// merged.
+///
+/// # Errors
+///
+/// The reason, if the two doors may not be merged.
+pub fn by_hand(context: &Context<'_>, a: &RecordId, b: &RecordId) -> Result<MapSpot, DoorRefusal> {
+    let facts = context.facts;
+    let doors = Doors::new(facts);
+    let (Some(first), Some(second)) = (doors.by_id.get(a), doors.by_id.get(b)) else {
+        return Err(DoorRefusal::Missing);
+    };
+    if let Some(refused) = refusal(first, second, &doors) {
+        return Err(refused);
+    }
+    let mut pairs = facts.doors.by_hand.clone();
+    pairs.push([a.clone(), b.clone()]);
+    let groups = groups_of(&facts.doors.doors, &pairs, &doors);
+    let owners = Owners::new(context);
+    described(&groups, &doors, &owners)
+        .into_iter()
+        .find(|(group, _)| group.doors.iter().any(|door| door.id == *a))
+        .and_then(|(_, described)| described)
+        .map(|(spot, ..)| spot)
+        .ok_or(DoorRefusal::Missing)
+}
+
+/// Each group with what is said about it, each plan naming the door on
+/// the other side where that door is in another group.
+fn described<'g, 'a>(
+    groups: &'g [Group<'a>],
+    doors: &Doors<'a>,
+    owners: &Owners<'_>,
+) -> Vec<(&'g Group<'a>, Option<Said>)> {
+    // Which group each door is in, to find the group on a door's other side.
+    let group_of: HashMap<&RecordId, usize> = groups
+        .iter()
+        .enumerate()
+        .flat_map(|(index, group)| group.doors.iter().map(move |door| (&door.id, index)))
+        .collect();
+    groups
+        .iter()
+        .enumerate()
+        .map(|(index, group)| {
+            let across = |door: &PlacedDoor| {
+                let other = doors.other_side(door)?;
+                (group_of.get(&other.id).is_some_and(|there| *there != index))
+                    .then(|| other.id.clone())
+            };
+            (group, describe(group, doors, owners, &across))
+        })
+        .collect()
+}
+
+/// Doors that stack, or that the user put together by hand.
+struct Group<'a> {
+    /// The doors, sorted by identity.
+    doors: Vec<&'a PlacedDoor>,
+    /// Whether a pair the user put together by hand joined it.
+    by_hand: bool,
+}
+
+/// The groups of doors that stack, with the pairs of `by_hand` that may be
+/// merged joined in.
+fn groups_of<'a>(
+    all: &'a [PlacedDoor],
+    by_hand: &[[RecordId; 2]],
+    doors: &Doors<'a>,
+) -> Vec<Group<'a>> {
     let mut buckets: HashMap<(&Place, i64, i64), Vec<usize>> = HashMap::new();
     for (index, door) in all.iter().enumerate() {
         let (x, y) = bucket(door.position);
@@ -258,19 +336,75 @@ fn groups_of<'a>(all: &'a [PlacedDoor], doors: &Doors<'a>) -> Vec<Vec<&'a Placed
             }
         }
     }
-    let mut groups: BTreeMap<usize, Vec<&PlacedDoor>> = BTreeMap::new();
+    // The pairs the user put together, where that is safe.
+    let index_of: HashMap<&RecordId, usize> = all
+        .iter()
+        .enumerate()
+        .map(|(index, door)| (&door.id, index))
+        .collect();
+    let mut joined_by_hand: HashSet<usize> = HashSet::new();
+    for [a, b] in by_hand {
+        let (Some(&first), Some(&second)) = (index_of.get(a), index_of.get(b)) else {
+            continue;
+        };
+        let (Some(a), Some(b)) = (all.get(first), all.get(second)) else {
+            continue;
+        };
+        if refusal(a, b, doors).is_some() {
+            continue;
+        }
+        let (a, b) = (root(&mut parent, first), root(&mut parent, second));
+        if let Some(slot) = parent.get_mut(a.max(b)) {
+            *slot = a.min(b);
+        }
+        joined_by_hand.insert(first);
+    }
+    let mut groups: BTreeMap<usize, Group<'_>> = BTreeMap::new();
     for index in 0..all.len() {
         let group = root(&mut parent, index);
         if let Some(door) = all.get(index) {
-            groups.entry(group).or_default().push(door);
+            let entry = groups.entry(group).or_insert_with(|| Group {
+                doors: Vec::new(),
+                by_hand: false,
+            });
+            entry.doors.push(door);
+            entry.by_hand |= joined_by_hand.contains(&index);
         }
     }
     groups
         .into_values()
-        .filter(|group| group.len() > 1)
-        // The game's own doors alone are the game's business.
-        .filter(|group| group.iter().any(|door| !door.official))
+        .filter(|group| group.doors.len() > 1)
+        // The game's own doors alone are the game's business, unless the
+        // user put them together.
+        .filter(|group| group.by_hand || group.doors.iter().any(|door| !door.official))
         .collect()
+}
+
+/// Why two doors may not be merged into one by hand, if they may not.
+fn refusal(a: &PlacedDoor, b: &PlacedDoor, doors: &Doors<'_>) -> Option<DoorRefusal> {
+    if a.id == b.id {
+        return Some(DoorRefusal::Same);
+    }
+    if !a.visible || !b.visible {
+        return Some(DoorRefusal::Unseen);
+    }
+    if a.place != b.place {
+        return Some(DoorRefusal::OtherPlace);
+    }
+    if distance(a.position, b.position) > BY_HAND_NEAR {
+        return Some(DoorRefusal::FarApart);
+    }
+    let leads = |door: &PlacedDoor| doors.other_side(door).is_some();
+    if leads(a) && leads(b) && !same_destination(a, b, doors) {
+        return Some(DoorRefusal::LeadApart);
+    }
+    // A door that leads to the other, or the doors of one way both ends.
+    if doors.other_side(a).is_some_and(|other| other.id == b.id)
+        || doors.other_side(b).is_some_and(|other| other.id == a.id)
+    {
+        return Some(DoorRefusal::OneWay);
+    }
+    None
 }
 
 fn root(parent: &mut [usize], index: usize) -> usize {
@@ -306,7 +440,7 @@ fn stack(a: &PlacedDoor, b: &PlacedDoor, doors: &Doors<'_>) -> bool {
     let distance = delta.iter().map(|value| value * value).sum::<f64>().sqrt();
     // A door without a model is not seen; mods put such a door where they
     // take the game's door away and keep its record for quests.
-    if distance > NEAR || !a.visible || !b.visible {
+    if distance > NEAR.max(within_width(a, b)) || !a.visible || !b.visible {
         return false;
     }
     // The same door placed twice in the same place, turned the same way: a
@@ -325,8 +459,14 @@ fn stack(a: &PlacedDoor, b: &PlacedDoor, doors: &Doors<'_>) -> bool {
     if a.teleport.is_none() && b.teleport.is_none() {
         return copy;
     }
+    // Two mods' doors to the same place, standing within each other's
+    // width, are one doorway, however each is turned: a gate several
+    // metres wide, set a little further out and turned to fit a wall.
     if same_destination(a, b, doors) {
         return true;
+    }
+    if distance > NEAR {
+        return false;
     }
     let turned_alike = {
         let difference =
@@ -339,20 +479,53 @@ fn stack(a: &PlacedDoor, b: &PlacedDoor, doors: &Doors<'_>) -> bool {
     }
     // In the frame of the first door: sideways along its width, and in
     // depth through its opening.
-    let turn = f64::from(a.rotation[2]) / 1000.0;
-    let (sin, cos) = turn.sin_cos();
-    let sideways = (delta[0] * cos - delta[1] * sin).abs();
-    let depth = (delta[0] * sin + delta[1] * cos).abs();
-    let half_width = |door: &PlacedDoor| {
-        door.bounds
-            .map(|[min, max]| f64::from(max[0] - min[0]) / 2.0)
-            .filter(|half| *half > 0.0)
-    };
+    let (sideways, depth) = across_and_through(a, delta);
     let sideways_limit = match (half_width(a), half_width(b)) {
         (Some(first), Some(second)) => first.min(second),
         _ => SIDEWAYS_UNKNOWN,
     };
     sideways <= sideways_limit && depth <= STACK_DEPTH
+}
+
+/// Half of a door's width: the longer side of its box seen from above. A
+/// gate's model is often wider along its y axis than along its x axis.
+fn half_width(door: &PlacedDoor) -> Option<f64> {
+    door.bounds
+        .map(|[min, max]| f64::from((max[0] - min[0]).max(max[1] - min[1])) / 2.0)
+        .filter(|half| *half > 0.0)
+}
+
+/// Whether a door's model is wider along its y axis than along its x axis.
+fn wide_along_y(door: &PlacedDoor) -> bool {
+    door.bounds
+        .is_some_and(|[min, max]| max[1] - min[1] > max[0] - min[0])
+}
+
+/// How far two doors may stand apart and still be one doorway when they
+/// lead to the same place: within the narrower one's half width, but not
+/// beyond the squares neighbours are looked for in.
+fn within_width(a: &PlacedDoor, b: &PlacedDoor) -> f64 {
+    if a.teleport.is_none() || b.teleport.is_none() {
+        return NEAR;
+    }
+    match (half_width(a), half_width(b)) {
+        (Some(first), Some(second)) => first.min(second).min(BUCKET),
+        _ => NEAR,
+    }
+}
+
+/// `delta`, from `door` to another, in the door's own frame: how far
+/// sideways along its width and how far in depth through its opening.
+fn across_and_through(door: &PlacedDoor, delta: [f64; 3]) -> (f64, f64) {
+    let turn = f64::from(door.rotation[2]) / 1000.0;
+    let (sin, cos) = turn.sin_cos();
+    let along_x = (delta[0] * cos - delta[1] * sin).abs();
+    let along_y = (delta[0] * sin + delta[1] * cos).abs();
+    if wide_along_y(door) {
+        (along_y, along_x)
+    } else {
+        (along_x, along_y)
+    }
 }
 
 /// Whether two doors are turned the same way about every axis.
@@ -404,10 +577,12 @@ fn distance(a: [i32; 3], b: [i32; 3]) -> f64 {
 /// What is said about one group: its spot, an example for its finding,
 /// and the two plugins of the finding. `None` for a group without doors.
 fn describe(
-    group: &[&PlacedDoor],
+    found: &Group<'_>,
     doors: &Doors<'_>,
     owners: &Owners<'_>,
-) -> Option<(MapSpot, String, String, String)> {
+    across: &dyn Fn(&PlacedDoor) -> Option<RecordId>,
+) -> Option<Said> {
+    let group = found.doors.as_slice();
     let first = group.first()?;
     let object = |id: &RecordId| ObjectRef {
         plugin: owners.file_name(&id.plugin),
@@ -452,10 +627,7 @@ fn describe(
                 .skip(index + 1)
                 .any(|b| leads(b) && !same_destination(a, b, doors))
     });
-    let mut plans: Vec<DoorMerge> = group
-        .iter()
-        .map(|keep| plan(keep, group, apart, doors, owners, &object))
-        .collect();
+    let mut plans = plans(group, apart, doors, owners, across, &object);
     suggest(&mut stacked, &mut plans, group, &object);
 
     let location = doors.location(&first.place, first.position);
@@ -501,6 +673,7 @@ fn describe(
             plans,
             flicker,
             apart,
+            by_hand: found.by_hand,
         }),
     };
     Some((
@@ -509,6 +682,26 @@ fn describe(
         first_plugin,
         second_plugin,
     ))
+}
+
+/// For each door of `group`, what keeping it means, with the door on the
+/// other side it belongs to.
+fn plans(
+    group: &[&PlacedDoor],
+    apart: bool,
+    doors: &Doors<'_>,
+    owners: &Owners<'_>,
+    across: &dyn Fn(&PlacedDoor) -> Option<RecordId>,
+    object: &dyn Fn(&RecordId) -> ObjectRef,
+) -> Vec<DoorMerge> {
+    group
+        .iter()
+        .map(|keep| {
+            let mut plan = plan(keep, group, apart, doors, owners, object);
+            plan.across = across(keep).map(|id| object(&id));
+            plan
+        })
+        .collect()
 }
 
 /// Where a door leads, if the door on the other side is there.
@@ -709,6 +902,7 @@ fn plan(
         hide: hidden.iter().map(|door| object(&door.id)).collect(),
         changes,
         lost,
+        across: None,
     }
 }
 
@@ -890,6 +1084,7 @@ mod tests {
                         editor_id: "Tamriel".to_owned(),
                     },
                 ],
+                by_hand: Vec::new(),
             },
             ..Facts::default()
         }
@@ -1181,5 +1376,340 @@ mod tests {
             group.doors.first().unwrap().object,
             object("town.esp", 0x800)
         );
+    }
+
+    /// A city's worldspace, apart from the land outside its walls.
+    fn city() -> Place {
+        Place::Exterior {
+            worldspace: id("skyrim.esm", 0x3D),
+        }
+    }
+
+    /// A gate seven metres wide, wider along its y axis than along x.
+    fn gate(
+        plugin: &str,
+        local_id: u32,
+        place: Place,
+        position: [i32; 3],
+        turn: i32,
+        leads_to: (&str, u32),
+    ) -> PlacedDoor {
+        let mut gate = door(
+            plugin,
+            local_id,
+            place,
+            position,
+            Some((leads_to.0, leads_to.1, [0, 0, 0])),
+        );
+        gate.base_name = Some("CityGate".to_owned());
+        gate.bounds = Some([[-16, -365, -9], [44, 165, 228]]);
+        gate.rotation = [0, 0, turn];
+        gate
+    }
+
+    /// Two mods each put a gate into a city wall, from the land and from
+    /// the city, each pair leading to each other. The second mod's gate
+    /// outside stands 1.3 m further out and is turned by 14 degrees.
+    fn gates() -> Facts {
+        Facts {
+            doors: DoorFacts {
+                doors: vec![
+                    gate(
+                        "first.esp",
+                        0x100,
+                        outside(),
+                        [0, 0, 0],
+                        4712,
+                        ("first.esp", 0x101),
+                    ),
+                    gate(
+                        "second.esp",
+                        0x200,
+                        outside(),
+                        [30, -89, 21],
+                        4462,
+                        ("second.esp", 0x201),
+                    ),
+                    gate(
+                        "first.esp",
+                        0x101,
+                        city(),
+                        [-9, 162, 0],
+                        1574,
+                        ("first.esp", 0x100),
+                    ),
+                    gate(
+                        "second.esp",
+                        0x201,
+                        city(),
+                        [0, 176, 27],
+                        1471,
+                        ("second.esp", 0x200),
+                    ),
+                ],
+                ..DoorFacts::default()
+            },
+            ..Facts::default()
+        }
+    }
+
+    fn group_with<'a>(found: &'a DoorGroups, door: &ObjectRef) -> &'a DoorGroup {
+        found
+            .spots
+            .iter()
+            .filter_map(|spot| spot.doors.as_ref())
+            .find(|group| group.doors.iter().any(|each| each.object == *door))
+            .unwrap()
+    }
+
+    fn teleport_to(door: RecordId) -> Teleport {
+        Teleport {
+            door,
+            position: [0; 3],
+            rotation: [0; 3],
+            flags: 0,
+        }
+    }
+
+    #[test]
+    fn a_wide_gate_turned_and_set_further_out_stacks_with_the_other() {
+        let found = groups(&gates());
+        // One group outside, one in the city.
+        assert_eq!(found.spots.len(), 2);
+        assert_eq!(found.members.len(), 4);
+        let outside = group_with(&found, &object("first.esp", 0x100));
+        assert!(!outside.apart && !outside.by_hand);
+        assert_eq!(outside.doors.len(), 2);
+    }
+
+    #[test]
+    fn narrow_doors_to_the_same_place_still_stack_only_close_by() {
+        // Ordinary doors, a metre and a half apart: not one doorway.
+        let mut facts = gates();
+        for door in &mut facts.doors.doors {
+            door.bounds = Some([[-60, -10, 0], [60, 10, 200]]);
+        }
+        if let Some(second) = facts.doors.doors.get_mut(1) {
+            second.position = [30, -100, 0];
+        }
+        let found = groups(&facts);
+        assert_eq!(found.spots.len(), 1);
+        assert!(!found.members.contains_key(&id("second.esp", 0x200)));
+    }
+
+    #[test]
+    fn each_plan_names_the_kept_doors_other_side() {
+        let found = groups(&gates());
+        let outside = group_with(&found, &object("first.esp", 0x100));
+        for plan in &outside.plans {
+            let across = plan.across.clone().unwrap();
+            assert_eq!(across.plugin, plan.keep.plugin);
+            assert_eq!(across.local_id, plan.keep.local_id + 1);
+        }
+        let inside = group_with(&found, &object("first.esp", 0x101));
+        let keep_first = inside
+            .plans
+            .iter()
+            .find(|plan| plan.keep == object("first.esp", 0x101))
+            .unwrap();
+        assert_eq!(keep_first.across, Some(object("first.esp", 0x100)));
+    }
+
+    #[test]
+    fn where_only_one_side_stacks_no_door_leads_to_a_hidden_one() {
+        // The second mod's gate in the city stands four metres along the
+        // wall, its way still into the same part of the land: only the
+        // gates outside are a group.
+        let mut facts = gates();
+        if let Some(inner) = facts.doors.doors.get_mut(3) {
+            inner.position = [300, 300, 0];
+        }
+        let found = groups(&facts);
+        assert_eq!(found.spots.len(), 1);
+        let outside = group_with(&found, &object("first.esp", 0x100));
+        let same = |a: &ObjectRef, b: &RecordId| a.plugin == b.plugin && a.local_id == b.local_id;
+        for plan in &outside.plans {
+            assert_eq!(plan.across, None);
+            // Every door that led to a door now hidden leads to the kept one.
+            for hidden in &plan.hide {
+                for door in &facts.doors.doors {
+                    let leads_there = door
+                        .teleport
+                        .as_ref()
+                        .is_some_and(|teleport| same(hidden, &teleport.door));
+                    if !leads_there || plan.hide.iter().any(|gone| same(gone, &door.id)) {
+                        continue;
+                    }
+                    assert!(plan.changes.iter().any(|change| matches!(
+                        change,
+                        RecordChange::Teleport { door: changed, to, .. }
+                            if same(changed, &door.id) && *to == plan.keep
+                    )));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn doors_put_together_by_hand_are_a_group() {
+        // The second gate stands 6 m away: no rule finds it.
+        let mut facts = gates();
+        if let Some(second) = facts.doors.doors.get_mut(1) {
+            second.position = [0, -400, 0];
+        }
+        assert_eq!(groups(&facts).spots.len(), 1);
+        let context = Context::new(&facts, &NoModSource);
+        let preview = by_hand(&context, &id("first.esp", 0x100), &id("second.esp", 0x200)).unwrap();
+        let group = preview.doors.unwrap();
+        assert!(group.by_hand);
+        assert_eq!(group.doors.len(), 2);
+        assert_eq!(group.plans.len(), 2);
+        // The scan finds them once the user put them together.
+        facts.doors.by_hand = vec![[id("first.esp", 0x100), id("second.esp", 0x200)]];
+        let found = groups(&facts);
+        assert_eq!(found.spots.len(), 2);
+        assert!(group_with(&found, &object("first.esp", 0x100)).by_hand);
+    }
+
+    #[test]
+    fn doors_that_cannot_be_merged_by_hand_say_why() {
+        let facts = gates();
+        let context = Context::new(&facts, &NoModSource);
+        let refused = |a: RecordId, b: RecordId| by_hand(&context, &a, &b).err();
+        assert_eq!(
+            refused(id("first.esp", 0x100), id("first.esp", 0x100)),
+            Some(DoorRefusal::Same)
+        );
+        assert_eq!(
+            refused(id("first.esp", 0x100), id("second.esp", 0x201)),
+            Some(DoorRefusal::OtherPlace)
+        );
+        assert_eq!(
+            refused(id("first.esp", 0x100), id("other.esp", 0x1)),
+            Some(DoorRefusal::Missing)
+        );
+        // Doors into two different rooms.
+        let mut apart = facts.clone();
+        apart
+            .doors
+            .doors
+            .push(door("first.esp", 0x300, room(0xE01), [0, 0, 0], None));
+        apart
+            .doors
+            .doors
+            .push(door("second.esp", 0x400, room(0xE02), [0, 0, 0], None));
+        if let Some(first) = apart.doors.doors.get_mut(0) {
+            first.teleport = Some(teleport_to(id("first.esp", 0x300)));
+        }
+        if let Some(second) = apart.doors.doors.get_mut(1) {
+            second.teleport = Some(teleport_to(id("second.esp", 0x400)));
+        }
+        let context = Context::new(&apart, &NoModSource);
+        assert_eq!(
+            by_hand(&context, &id("first.esp", 0x100), &id("second.esp", 0x200)).err(),
+            Some(DoorRefusal::LeadApart)
+        );
+    }
+
+    /// One thing of one mod made of several doors.
+    fn one_mods(doors: Vec<PlacedDoor>) -> Facts {
+        Facts {
+            doors: DoorFacts {
+                doors,
+                ..DoorFacts::default()
+            },
+            ..Facts::default()
+        }
+    }
+
+    fn turned(mut door: PlacedDoor, turn: i32) -> PlacedDoor {
+        door.rotation = [0, 0, turn];
+        door
+    }
+
+    #[test]
+    fn two_cabinet_doors_side_by_side_are_no_group() {
+        // A cabinet's left and right door, half a metre apart, turned alike,
+        // only opening: neither one mod's nor two mods' are a stack.
+        let left = door("college.esp", 0x600, room(0xE05), [0, 0, 0], None);
+        let right = door("college.esp", 0x601, room(0xE05), [36, 0, 0], None);
+        assert_eq!(groups(&one_mods(vec![left.clone(), right])).spots.len(), 0);
+        let other = door("other.esp", 0x601, room(0xE05), [36, 0, 0], None);
+        assert_eq!(groups(&one_mods(vec![left, other])).spots.len(), 0);
+    }
+
+    #[test]
+    fn a_gate_of_two_wings_is_no_group() {
+        // Two wide wings of one gate, turned round, both leading into the
+        // same city: one mod's gate, not two doors on top of each other.
+        let wing = |local_id: u32, x: i32, turn: i32| {
+            turned(
+                gate(
+                    "town.esp",
+                    local_id,
+                    outside(),
+                    [x, 0, 0],
+                    0,
+                    ("town.esp", 0x900),
+                ),
+                turn,
+            )
+        };
+        let facts = one_mods(vec![
+            wing(0x800, -130, 4712),
+            wing(0x801, 130, 1571),
+            gate("town.esp", 0x900, city(), [0, 0, 0], 0, ("town.esp", 0x800)),
+        ]);
+        assert_eq!(groups(&facts).spots.len(), 0);
+    }
+
+    #[test]
+    fn a_door_behind_a_door_is_no_group() {
+        // A porch: a door out to the street and, 60 cm behind it, an inner
+        // door that only opens; and a hatch to the cellar right behind a
+        // door into the house, each leading somewhere else.
+        let porch = vec![
+            door(
+                "house.esp",
+                0x700,
+                outside(),
+                [0, 0, 0],
+                Some(("house.esp", 0x710, [0, 0, 0])),
+            ),
+            door("house.esp", 0x701, outside(), [0, 40, 0], None),
+            door("house.esp", 0x710, room(0xE07), [0, 0, 0], None),
+        ];
+        assert_eq!(groups(&one_mods(porch)).spots.len(), 0);
+        let two_ways = vec![
+            door(
+                "house.esp",
+                0x700,
+                room(0xE07),
+                [0, 0, 0],
+                Some(("house.esp", 0x720, [0, 0, 0])),
+            ),
+            door(
+                "house.esp",
+                0x701,
+                room(0xE07),
+                [0, 30, 0],
+                Some(("house.esp", 0x730, [0, 0, 0])),
+            ),
+            door(
+                "house.esp",
+                0x720,
+                outside(),
+                [0, 0, 0],
+                Some(("house.esp", 0x700, [0, 0, 0])),
+            ),
+            door(
+                "house.esp",
+                0x730,
+                room(0xE08),
+                [0, 0, 0],
+                Some(("house.esp", 0x701, [0, 0, 0])),
+            ),
+        ];
+        assert_eq!(groups(&one_mods(two_ways)).spots.len(), 0);
     }
 }

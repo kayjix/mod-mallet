@@ -157,7 +157,9 @@ pub struct PluginFacts {
 /// of masters. Resolving the number to the plugin that first defined the
 /// record gives an identity that is the same in every plugin and every
 /// setup.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub struct RecordId {
     /// File name of the plugin that defines the record, in lower case.
     pub plugin: String,

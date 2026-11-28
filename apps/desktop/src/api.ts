@@ -13,6 +13,7 @@ import type { AreaPaths } from "./generated/area-paths";
 import type { AreaRoutes } from "./generated/area-routes";
 import type { AssetVersions } from "./generated/asset-versions";
 import type { Catalogue } from "./generated/catalogue";
+import type { DoorPreview } from "./generated/door-preview";
 import type { DoorReach } from "./generated/door-reach";
 import type { FileComparison } from "./generated/file-comparison";
 import type { FilePreview } from "./generated/file-preview";
@@ -220,6 +221,16 @@ export interface Api {
     changes: RecordChange[],
   ): Promise<DoorReach | null>;
   /**
+   * What merging the doors `a` and `b` into one would mean (ADR 0067): the
+   * group they make with a plan per door, or why they cannot be merged.
+   * `null` until a scan kept its doors.
+   */
+  doorMerge(a: ObjectRef, b: ObjectRef): Promise<DoorPreview | null>;
+  /** The pairs of doors the user merged by hand; the scan groups them. */
+  doorMerges(): Promise<[ObjectRef, ObjectRef][]>;
+  /** Keeps a pair of doors as merged by hand, or forgets it; the pairs afterwards. */
+  setDoorMerge(a: ObjectRef, b: ObjectRef, merged: boolean): Promise<[ObjectRef, ObjectRef][]>;
+  /**
    * What repairing one navigation mesh between mods would do, or why it is
    * not repaired (ADR 0093). `null` if the setup cannot be read.
    */
@@ -417,6 +428,10 @@ const tauriApi: Api = {
     invoke<WalkwayReach | null>("walkway_reach", { worldOrCell, x, y, objects }),
   doorReach: (worldOrCell, x, y, hidden, keep, changes) =>
     invoke<DoorReach | null>("door_reach", { worldOrCell, x, y, hidden, keep, changes }),
+  doorMerge: (a, b) => invoke<DoorPreview | null>("door_merge", { a, b }),
+  doorMerges: () => invoke<[ObjectRef, ObjectRef][]>("door_merges"),
+  setDoorMerge: (a, b, merged) =>
+    invoke<[ObjectRef, ObjectRef][]>("set_door_merge", { a, b, merged }),
   pathFix: (navmesh, location) => invoke<PathFixCheck | null>("path_fix", { navmesh, location }),
   pathEdit: (edit, earlier) => invoke<PathEditCheck | null>("path_edit", { edit, earlier }),
   pathDoors: (location) => invoke<PathDoors | null>("path_doors", { location }),

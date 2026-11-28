@@ -81,6 +81,11 @@ pub struct Settings {
     /// the game was scanned and looked at.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_health: Option<mallet_core::LastHealth>,
+    /// Pairs of doors the user merged into one by hand, picking them in a
+    /// 3D view: the scan groups them as stacked doors (ADR 0067). Which
+    /// door stays is the decision of the group's spot, as for any other.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub door_merges: Vec<[mallet_core::ObjectRef; 2]>,
 }
 
 impl Settings {
@@ -166,6 +171,7 @@ impl Settings {
             staging_dir: place(LocationRole::ModStaging),
             unpacker: place(LocationRole::Unpacker),
             masterlist: place(LocationRole::Masterlist),
+            door_merges: self.door_merges.clone(),
         }
     }
 }
@@ -748,6 +754,16 @@ mod tests {
                 "skyrim.esm/00013989".to_owned(),
                 "mod:Better Blades".to_owned(),
             )]),
+            door_merges: vec![[
+                mallet_core::ObjectRef {
+                    plugin: "a.esp".to_owned(),
+                    local_id: 0x800,
+                },
+                mallet_core::ObjectRef {
+                    plugin: "b.esp".to_owned(),
+                    local_id: 0x900,
+                },
+            ]],
             patch_book: Some(mallet_core::PatchBook {
                 patches: vec![mallet_core::BookPatch {
                     id: "own".to_owned(),

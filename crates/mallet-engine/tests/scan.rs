@@ -150,6 +150,7 @@ impl Setup {
             unpacker: None,
             masterlist: None,
             manager: mallet_engine::ModManager::Vortex,
+            door_merges: Vec::new(),
         }
     }
 

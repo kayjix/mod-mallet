@@ -519,6 +519,11 @@
           "type": "boolean",
           "default": false
         },
+        "byHand": {
+          "description": "Whether the user put these doors together by hand, picking them in\na 3D view, rather than the scan finding them stacked.",
+          "type": "boolean",
+          "default": false
+        },
         "doors": {
           "description": "The doors, the one suggested to keep first.",
           "type": "array",
@@ -548,6 +553,17 @@
       "description": "What keeping one door of a group means.",
       "type": "object",
       "properties": {
+        "across": {
+          "description": "The door on the other side that belongs to the kept one, where that\ndoor stands in a group of stacked doors of its own: keeping it\nthere as well keeps both sides of one way through.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "changes": {
           "description": "What has to change in the plugins, so that whatever used a hidden\ndoor uses the kept one. Empty if hiding is all it takes.",
           "type": "array",
