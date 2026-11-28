@@ -17,6 +17,7 @@ use mallet_core::walkway_repair::{
 use mallet_game_bethesda::catalogue::string_table;
 use mallet_game_bethesda::lod_library::LodLibrary;
 use mallet_game_bethesda::navmesh_records::NavmeshRecord;
+use mallet_game_bethesda::paths_plugin::PathsPlugin;
 use mallet_source_vortex::link::Link;
 
 use crate::area::reader;
@@ -47,6 +48,8 @@ pub fn paths_file(options: &ManagerOptions) -> Option<PathBuf> {
 /// # Errors
 ///
 /// If the setup cannot be found or the plugin cannot be made.
+// The repairs of every kind in the order they are combined.
+#[allow(clippy::too_many_lines)]
 pub(crate) fn paths_plugin(
     scan: &ScanOptions,
     repairs: &PathRepairs,
@@ -125,56 +128,11 @@ pub(crate) fn paths_plugin(
             .get(&id)
             .cloned()
     };
-    // The edits by hand (ADR 0098) come last: a mesh another repair of the
-    // patch writes is not edited. An edit whose mesh the plugin cannot
-    // carry is left out whole, and the rest made again without it.
-    let taken: BTreeSet<String> = records
-        .keys()
-        .map(|navmesh| {
-            crate::paths_between::navmesh_id(navmesh)
-                .map_or_else(|| navmesh.clone(), |id| id.to_string())
-        })
-        .collect();
-    let mut excluded: BTreeMap<String, PathEditRefusal> = BTreeMap::new();
-    let (built, edited, not_edited) = loop {
-        let edits = if repairs.edits.is_empty() {
-            None
-        } else {
-            Some(crate::path_edits::edit_records(
-                scan,
-                &repairs.edits,
-                &taken,
-                &excluded,
-            ))
-        };
-        let mut all: Vec<NavmeshRecord> = records.values().cloned().collect();
-        if let Some(edits) = &edits {
-            all.extend(edits.records.iter().cloned());
-        }
-        let built = mallet_game_bethesda::paths_plugin::build(game, &plugins, &all, &names, own)
-            .map_err(|error| EngineError::PathsNotWritten(error.to_string()))?;
-        let Some(edits) = edits else {
-            break (built, Vec::new(), Vec::new());
-        };
-        let left_out: BTreeSet<String> = built
-            .refused
-            .iter()
-            .map(|(navmesh, _)| navmesh.to_string())
-            .collect();
-        let broken: Vec<&String> = edits
-            .made
-            .iter()
-            .filter(|(_, meshes)| meshes.iter().any(|navmesh| left_out.contains(navmesh)))
-            .map(|(id, _)| id)
-            .collect();
-        if broken.is_empty() {
-            let edited: Vec<String> = edits.made.iter().map(|(id, _)| id.clone()).collect();
-            break (built, edited, edits.refused);
-        }
-        for id in broken {
-            excluded.insert(id.clone(), PathEditRefusal::NotCopied);
-        }
+    let make_plugin = |all: &[NavmeshRecord]| {
+        mallet_game_bethesda::paths_plugin::build(game, &plugins, all, &names, own)
+            .map_err(|error| EngineError::PathsNotWritten(error.to_string()))
     };
+    let (built, edited, not_edited) = with_edits(scan, repairs, &records, &make_plugin)?;
     for refused in &not_edited {
         tracing::info!(id = refused.id, reason = ?refused.reason, "edit of the paths not made");
     }
@@ -209,6 +167,54 @@ pub(crate) fn paths_plugin(
         edited,
         not_edited,
     })
+}
+
+/// Builds the plugin of `records` with the edits by hand of `repairs` (ADR
+/// 0098), which come last: a mesh another repair of the patch writes is not
+/// edited, and an edit whose meshes the plugin cannot carry is left out
+/// whole and the rest made again without it. Returns the plugin, the edits
+/// it carries and those it does not.
+fn with_edits(
+    scan: &ScanOptions,
+    repairs: &PathRepairs,
+    records: &BTreeMap<String, NavmeshRecord>,
+    make_plugin: &dyn Fn(&[NavmeshRecord]) -> Result<PathsPlugin, EngineError>,
+) -> Result<(PathsPlugin, Vec<String>, Vec<RefusedEdit>), EngineError> {
+    let taken: BTreeSet<String> = records
+        .keys()
+        .map(|navmesh| {
+            crate::paths_between::navmesh_id(navmesh)
+                .map_or_else(|| navmesh.clone(), |id| id.to_string())
+        })
+        .collect();
+    let mut excluded: BTreeMap<String, PathEditRefusal> = BTreeMap::new();
+    loop {
+        let mut all: Vec<NavmeshRecord> = records.values().cloned().collect();
+        if repairs.edits.is_empty() {
+            return Ok((make_plugin(&all)?, Vec::new(), Vec::new()));
+        }
+        let edits = crate::path_edits::edit_records(scan, &repairs.edits, &taken, &excluded);
+        all.extend(edits.records.iter().cloned());
+        let built = make_plugin(&all)?;
+        let left_out: BTreeSet<String> = built
+            .refused
+            .iter()
+            .map(|(navmesh, _)| navmesh.to_string())
+            .collect();
+        let broken: Vec<&String> = edits
+            .made
+            .iter()
+            .filter(|(_, meshes)| meshes.iter().any(|navmesh| left_out.contains(navmesh)))
+            .map(|(id, _)| id)
+            .collect();
+        if broken.is_empty() {
+            let edited = edits.made.iter().map(|(id, _)| id.clone()).collect();
+            return Ok((built, edited, edits.refused));
+        }
+        for id in broken {
+            excluded.insert(id.clone(), PathEditRefusal::NotCopied);
+        }
+    }
 }
 
 /// Adds the records of the repairs between mods of `repairs` (ADR 0093) to

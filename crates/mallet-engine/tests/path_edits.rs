@@ -242,7 +242,7 @@ fn connecting_two_paths_brings_a_door_back_within_reach() {
         plugin: "skyrim.esm".to_owned(),
         local_id: 0x300,
     };
-    assert!(check.lost.is_empty());
+    assert_eq!(check.lost, Vec::new());
     assert!(
         check
             .gained

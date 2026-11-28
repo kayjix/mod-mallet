@@ -455,6 +455,7 @@ fn repair_near_the_object() -> Action {
                 local_id: 0x812,
             }],
             between: Vec::new(),
+            edits: Vec::new(),
         },
     }
 }
