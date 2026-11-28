@@ -88,9 +88,11 @@ uniform mat4 u_matrix;
 uniform float u_exaggeration;
 uniform float u_size;
 out vec2 v_world;
+out float v_height;
 void main() {
   vec3 at = a_position;
   v_world = at.xy;
+  v_height = at.z;
   gl_Position = u_matrix * vec4(at.xy / ${CELL}.0, (at.z + ${LIFT}.0) / ${CELL}.0 * u_exaggeration, 1.0);
   gl_PointSize = u_size;
 }`;
@@ -99,9 +101,14 @@ const FRAGMENT = `#version 300 es
 precision mediump float;
 uniform vec4 u_colour;
 uniform int u_pattern;
+uniform vec2 u_slice;
 in vec2 v_world;
+in float v_height;
 out vec4 colour;
 void main() {
+  if (v_height < u_slice.x || v_height >= u_slice.y) {
+    discard;
+  }
   vec2 p = v_world / ${PERIOD}.0;
   float strength = 1.0;
   if (u_pattern == 1) {
@@ -118,8 +125,13 @@ const MARK_FRAGMENT = `#version 300 es
 precision mediump float;
 uniform vec4 u_colour;
 uniform int u_shape;
+uniform vec2 u_slice;
+in float v_height;
 out vec4 colour;
 void main() {
+  if (v_height < u_slice.x || v_height >= u_slice.y) {
+    discard;
+  }
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float d;
   if (u_shape == 1) {
@@ -169,6 +181,8 @@ export class PathsLayer {
     edgeCount: number;
   }[] = [];
   private repairStart = 0;
+  /** The heights shown, in game units: the floor looked at, or everything. */
+  private slice: [number, number] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
   private marks: { marks: PathMarks; start: number; count: number }[] = [];
 
   constructor(gl: WebGL2RenderingContext) {
@@ -269,6 +283,14 @@ export class PathsLayer {
     gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
   }
 
+  /**
+   * Shows only what lies between two heights, in game units (a floor of an
+   * interior); null shows all of it. The next draw uses it.
+   */
+  setSlice(slice: [number, number] | null) {
+    this.slice = slice ?? [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
+  }
+
   /** Draws with `matrix` (cells, heights as drawn, raised by `exaggeration`). */
   draw(matrix: Mat4, exaggeration: number) {
     if (this.removedCount + this.addedCount === 0 && this.groups.length + this.marks.length === 0) {
@@ -280,6 +302,9 @@ export class PathsLayer {
     gl.uniformMatrix4fv(gl.getUniformLocation(this.shader, "u_matrix"), false, matrix);
     gl.uniform1f(gl.getUniformLocation(this.shader, "u_exaggeration"), exaggeration);
     gl.uniform1f(gl.getUniformLocation(this.shader, "u_size"), 1);
+    // Infinity is no uniform: a height far beyond any cell stands for it.
+    const [low, high] = this.slice.map((height) => Math.max(-1e9, Math.min(1e9, height)));
+    gl.uniform2f(gl.getUniformLocation(this.shader, "u_slice"), low ?? -1e9, high ?? 1e9);
     const colour = gl.getUniformLocation(this.shader, "u_colour");
     const pattern = gl.getUniformLocation(this.shader, "u_pattern");
     gl.enable(gl.BLEND);
@@ -314,6 +339,7 @@ export class PathsLayer {
       const uniform = (name: string) => gl.getUniformLocation(this.markShader, name);
       gl.uniformMatrix4fv(uniform("u_matrix"), false, matrix);
       gl.uniform1f(uniform("u_exaggeration"), exaggeration);
+      gl.uniform2f(uniform("u_slice"), low ?? -1e9, high ?? 1e9);
       const ratio = window.devicePixelRatio || 1;
       gl.bindVertexArray(this.markVao);
       for (const { marks, start, count } of this.marks) {

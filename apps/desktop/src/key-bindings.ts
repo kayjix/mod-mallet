@@ -27,6 +27,8 @@ export type KeyAction =
   | "view.moveMode"
   | "view.editTarget"
   | "view.paths"
+  | "view.floorUp"
+  | "view.floorDown"
   | "spots.previous"
   | "spots.next"
   | "spots.nextOpen"
@@ -81,6 +83,8 @@ export const KEY_GROUPS: readonly { group: KeyGroup; actions: readonly KeyAction
       "view.moveMode",
       "view.editTarget",
       "view.paths",
+      "view.floorUp",
+      "view.floorDown",
     ],
   },
   {
@@ -140,6 +144,9 @@ export const DEFAULT_KEYS: Readonly<Record<KeyAction, readonly string[]>> = {
   "view.moveMode": ["G"],
   "view.editTarget": ["P"],
   "view.paths": ["W"],
+  // Up and down as in the move mode, which never works together with them.
+  "view.floorUp": ["PageUp", "Numpad9"],
+  "view.floorDown": ["PageDown", "Numpad3"],
   "spots.previous": ["ArrowLeft", "ArrowUp"],
   "spots.next": ["ArrowRight", "ArrowDown"],
   "spots.nextOpen": ["N"],

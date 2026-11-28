@@ -2028,7 +2028,8 @@ export const sampleApi: Api = {
   areaObjects: (world, x, y, radius) => later(sampleArea(world, x, y, radius)),
   areaLand: () => later(null),
   worldLand: () => later(null),
-  interiorObjects: () => later(null),
+  // The inn is drawn with made-up objects, so that its three floors of paths can be looked at.
+  interiorObjects: (cell) => later(cell === "OldTownInn" ? sampleArea(cell, 0, 0, 2048) : null),
   areaMesh: (name) => {
     const heavy = SAMPLE_HEAVY ? heavyMesh(name) : null;
     return heavy !== null ? soon(heavy) : later(sampleBox(name));
@@ -3354,7 +3355,24 @@ function sampleAreaPaths(
       { plugin: "Mod Mallet - Paths.esp", kind: "repair" },
       { plugin: "Old Bridges.esp", kind: "mod" },
     ],
-    navmeshes: [navmesh],
+    // An interior has three floors, stacked one above the other, so that the
+    // view's choice of floor has something to choose from.
+    navmeshes:
+      x === null
+        ? [0, 384, 768].map((lift, floor) =>
+            floor === 0
+              ? navmesh
+              : {
+                  ...navmesh,
+                  navmesh: `skyrim.esm:00A1B${floor}`,
+                  vertices: vertices.map((value, at) => (at % 3 === 2 ? value + lift : value)),
+                  takenOut: [],
+                  gone: 0,
+                  doors: [],
+                  links: [],
+                },
+          )
+        : [navmesh],
     overHidden: planks.slice(0, 1).map((object) => ({
       object,
       navmesh: navmesh.navmesh,

@@ -212,3 +212,27 @@
 .markings-tool:focus-within > .view-legend-tip {
   display: flex;
 }
+
+/* The floor of the paths in an interior: one step down, the floor, one step up, all. */
+.floor-tool {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.floor-tool .map-zoom-button {
+  min-width: 0;
+  padding: 2px 8px;
+  box-shadow: none;
+}
+
+.floor-tool-all[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 20%, var(--surface));
+}
+
+.floor-tool-label {
+  min-width: 6.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

@@ -184,6 +184,7 @@ in four groups. The settings' tab *Keys* (`key-settings.tsx`) lists them all.
 | | along the view or by the compass | C |
 | | undo / record / leave | Ctrl+Z / Enter, Num Enter / Esc |
 | Every 3D view | pick nothing / ring of tools / move what is picked / objects or paths / paths on or off | Esc / Space / G / P / W |
+| | paths of the floor above / below (interiors) | PageUp, Num9 / PageDown, Num3 |
 | Map collisions | previous / next spot | ←, ↑ / →, ↓ |
 | | next open / keep both / hide left / hide right | N / 0, Num0 / 1, Num1 / 2, Num2 |
 | | markings / fast forward | V / F |
@@ -435,3 +436,6 @@ changed.
   does, and the card names a part its passage left standing (`held`).
 - 2026-11-28: The object card of a door that leads somewhere offers
   *Merge with another door…*, picking the second door in the view.
+- 2026-11-28: In interiors the paths are shown one floor at a time, with a
+  control (▼, "Floor 2 of 3", ▲, *All floors*) in the bar and the keys
+  `view.floorUp` and `view.floorDown`; see [Paths](paths.md).

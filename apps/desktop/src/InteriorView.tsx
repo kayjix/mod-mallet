@@ -22,6 +22,16 @@ import {
 import { AreaLayer, isFlora, LOOK, type Look, objectKey, type PartTools } from "./area-layer";
 import { withCarried } from "./carried-paths";
 import { EditTargetSwitch, usePathEditing, withPieces } from "./edit-target";
+import { FloorTool } from "./floor-tool";
+import {
+  floorAt,
+  floorCount,
+  floorFocus,
+  floorLevels,
+  floorSlice,
+  neighbour,
+  samplesOfOverlay,
+} from "./floors";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import { colour, lookAt, type Mat4, multiply, perspective, project, type Vec3 } from "./gl";
 import { InfoTip } from "./info-tip";
@@ -160,6 +170,9 @@ export function InteriorView({
     clear: pickNothing,
   } = picking;
   const [seeInside, setSeeInside] = useState(true);
+  // The point by its value, so that a new array with the same point does
+  // not move the camera.
+  const centreKey = centre === null ? "" : centre.join(",");
   const [failed, setFailed] = useState(false);
   const camera = useRef<Camera>({
     target: [0, 0, 0],
@@ -181,6 +194,25 @@ export function InteriorView({
   editingNow.current = editing;
   const shownPaths = useMemo(() => withPieces(paths, editing.drawn), [paths, editing.drawn]);
   pathsNow.current = shownPaths;
+  // The paths are drawn over everything, so those of every floor would show
+  // through a ceiling: one floor's are shown, the one looked at, unless all are wanted.
+  const levels = useMemo(() => floorLevels(samplesOfOverlay(shownPaths)), [shownPaths]);
+  const floorsCount = floorCount(levels);
+  const [floorPick, setFloorPick] = useState<number | "all" | null>(null);
+  // Another place to look at: the floor it is on.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new place resets the choice.
+  useEffect(() => setFloorPick(null), [cell, centreKey]);
+  const autoFloor = floorAt(levels, centre?.[2] ?? Number.NEGATIVE_INFINITY);
+  const floor =
+    floorsCount < 2
+      ? null
+      : floorPick === "all"
+        ? null
+        : Math.min(floorsCount - 1, floorPick ?? autoFloor);
+  const floorNow = useRef({ floor, levels, autoFloor, count: floorsCount });
+  floorNow.current = { floor, levels, autoFloor, count: floorsCount };
+  const sliceNow = useRef<[number, number] | null>(null);
+  sliceNow.current = floor === null ? null : floorSlice(levels, floor);
   const pending = useRef<number | null>(null);
   const told = useRef(onArea);
   told.current = onArea;
@@ -204,9 +236,6 @@ export function InteriorView({
           ? LOOK.focus
           : LOOK.plain;
 
-  // The point by its value, so that a new array with the same point does
-  // not move the camera.
-  const centreKey = centre === null ? "" : centre.join(",");
   /** The camera framed on `centre`, or else on the middle of the cell. */
   const framed = useCallback(
     (shown: AreaObjects | null): Camera => {
@@ -353,6 +382,26 @@ export function InteriorView({
     redraw();
   }, [shownPaths, redraw]);
 
+  // The floor shown, and the camera on it where the user chose it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `floor` and `levels` stand for the slice.
+  useEffect(() => {
+    pathsLayer.current?.setSlice(sliceNow.current);
+    redraw();
+  }, [floor, levels, redraw]);
+  const goToFloor = (next: number) => {
+    const now = floorNow.current;
+    setFloorPick(next);
+    const [x, y] = camera.current.target;
+    camera.current = { ...camera.current, target: [x, y, floorFocus(now.levels, next) / CELL] };
+    redraw();
+  };
+  const stepFloor = (step: 1 | -1) => {
+    const now = floorNow.current;
+    goToFloor(neighbour(now.levels, now.floor ?? now.autoFloor, step));
+  };
+  const stepFloorNow = useRef(stepFloor);
+  stepFloorNow.current = stepFloor;
+
   // The canvas fills the width and the height the window leaves it.
   useEffect(() => {
     const element = frame.current;
@@ -393,6 +442,7 @@ export function InteriorView({
     try {
       pathsLayer.current = new PathsLayer(gl);
       pathsLayer.current.set(pathsNow.current);
+      pathsLayer.current.setSlice(sliceNow.current);
     } catch {
       pathsLayer.current = null;
     }
@@ -705,6 +755,10 @@ export function InteriorView({
     if (now.target === "paths" && action === "view.moveMode") {
       return true;
     }
+    if ((action === "view.floorUp" || action === "view.floorDown") && floorNow.current.count > 1) {
+      stepFloorNow.current(action === "view.floorUp" ? 1 : -1);
+      return true;
+    }
     return controlNow.current.onAction(action, press);
   });
   // On paths nothing is moved: clicks pick no objects there.
@@ -805,6 +859,15 @@ export function InteriorView({
                 </>
               ) : (
                 editing.bar(control)
+              )}
+              {floorsCount > 1 && (
+                <FloorTool
+                  floor={floor ?? autoFloor}
+                  count={floorsCount}
+                  all={floorPick === "all"}
+                  onStep={stepFloor}
+                  onAll={(all) => setFloorPick(all ? "all" : null)}
+                />
               )}
               {tools}
               <TreesTool />
