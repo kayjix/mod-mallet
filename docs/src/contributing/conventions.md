@@ -53,7 +53,9 @@ Types: `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `build`, `ci`,
 - Explain a technical term the first time it appears, or avoid it.
 - Do not blame the user or the mod author.
 
-## Decisions
+## Feature books and decisions
 
-A change that alters the architecture comes with a decision record. See
-[Decisions](../adr/README.md).
+A change to a feature updates its [feature book](../features/README.md) in
+the same commit. A change that alters the architecture also comes with a
+decision record; see the [decision log](../adr/README.md) and ADR 0108 for
+what counts.

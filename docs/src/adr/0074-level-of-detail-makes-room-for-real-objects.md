@@ -2,6 +2,7 @@
 
 - Status: accepted; where the level of detail makes room changed by [ADR 0101](0101-no-level-of-detail-where-a-place-is-drawn-whole.md)
 - Date: 2026-11-22
+- Read now: [Map and the world in 3D](../features/map-and-world-view.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0037 (the map draws the game's own level of detail) and
   ADR 0038 (a place up close)
 

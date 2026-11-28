@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-21
+- Read now: [Asset collisions and the catalogue](../features/assets-and-catalogue.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-28
+- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0090](0090-the-vision-catches-up.md) and the non-goal "Not a
   navmesh generator" in [Vision and non-goals](../product/vision.md) (the
   user may also mend the paths by hand, one small checked edit at a time);

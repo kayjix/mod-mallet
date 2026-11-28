@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-28
+- Read now: [The app around it](../features/app-shell.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0086 (Mal waited in the corner only while a favourite did)
 
 ## Context

@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0097](0097-paths-between-mods-diagnosed-by-what-is-lost.md): the page is a diagnosis, and only places where characters lose something count
 - Date: 2026-11-27
+- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0090](0090-the-vision-catches-up.md) and the non-goal "Not a
   navmesh generator" in [Vision and non-goals](../product/vision.md) (paths
   are also repaired where two mods' paths no longer meet);

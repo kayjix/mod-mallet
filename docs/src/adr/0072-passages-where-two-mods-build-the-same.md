@@ -2,6 +2,7 @@
 
 - Status: accepted, amended 2026-11-22 (Map collisions groups by passage instead of listing them)
 - Date: 2026-11-22
+- Read now: [Map collisions](../features/map-collisions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0040 (what a passage is), ADR 0050 (what the review's places
   are and in which order they come)
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-25
+- Read now: [Map and the world in 3D](../features/map-and-world-view.md), [Asset collisions and the catalogue](../features/assets-and-catalogue.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

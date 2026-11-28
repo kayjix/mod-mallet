@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-22
+- Read now: [Versions, crashes, dependencies and the toolbox](../features/versions-crashes-and-toolbox.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Builds on: ADR 0026 (the toolbox compares the script extender and the
   Address Library with the game version), ADR 0030 (the LOOT masterlist),
   ADR 0006 (the store is a cache)

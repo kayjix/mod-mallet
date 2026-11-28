@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-18
+- Read now: [Map and the world in 3D](../features/map-and-world-view.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0041 (the game's own ground up close), which coloured the
   ground with the level of detail's land texture
 

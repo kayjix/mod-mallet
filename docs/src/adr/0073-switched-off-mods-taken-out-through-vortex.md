@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-22
+- Read now: [Mod managers and actions](../features/mod-managers-and-actions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0061 (switched-off mods), its alternative of offering nothing
 
 ## Context

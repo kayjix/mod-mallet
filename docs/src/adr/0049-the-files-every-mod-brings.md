@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0054](0054-a-catalogue-of-the-games-things.md): what is read in the staging folder; [ADR 0056](0056-missing-textures-found-in-switched-off-mods.md): missing textures are looked for in switched-off mods
 - Date: 2026-11-18
+- Read now: [Scan, findings and knowledge](../features/scan-and-findings.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0043 (suggestions about whole mods)
 
 ## Context

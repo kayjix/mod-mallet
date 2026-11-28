@@ -1,6 +1,6 @@
 # 0001 Record architecture decisions
 
-- Status: accepted
+- Status: accepted; changed by [ADR 0108](0108-feature-books-describe-the-app.md): records only for architecture, feature books for how the app works now
 - Date: 2026-11-15
 
 ## Context

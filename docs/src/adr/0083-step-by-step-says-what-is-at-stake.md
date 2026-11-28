@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-25
+- Read now: [Step by step](../features/step-by-step.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0050 (a guided review through the homes): its name, its steps
   and what each says; ADR 0080 (the collisions step): how the sections of a
   place and their parts are laid out

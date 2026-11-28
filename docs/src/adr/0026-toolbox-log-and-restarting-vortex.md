@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0048](0048-one-job-per-page.md): the toolbox is a page of its own and the sidebar loses its pill
 - Date: 2026-11-15
+- Read now: [Mod managers and actions](../features/mod-managers-and-actions.md), [Versions, crashes, dependencies and the toolbox](../features/versions-crashes-and-toolbox.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

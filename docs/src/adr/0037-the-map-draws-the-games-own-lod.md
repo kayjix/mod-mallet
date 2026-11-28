@@ -2,6 +2,7 @@
 
 - Status: accepted; [ADR 0074](0074-level-of-detail-makes-room-for-real-objects.md): the level of detail makes room for real objects up close
 - Date: 2026-11-17
+- Read now: [Map and the world in 3D](../features/map-and-world-view.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0011 (no renderer of our own) and ADR 0031 (places on the map and a 3D relief), for the land and what stands on it as the game shows it from afar
 
 ## Context

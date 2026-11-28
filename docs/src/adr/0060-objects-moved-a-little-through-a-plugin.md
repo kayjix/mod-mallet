@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0067](0067-stacked-doors-are-merged-into-one.md): the plugin of moves also leads doors elsewhere; [ADR 0069](0069-places-where-characters-do-something.md): moving is offered for invisible markers; [ADR 0070](0070-several-patches-that-say-what-they-decide.md): one plugin of moves; [ADR 0094](0094-picking-several-objects-and-moving-them-together.md): a move mode for everything picked replaces the nudge pad of the card; [ADR 0096](0096-a-move-carries-its-paths.md): a move carries its paths
 - Date: 2026-11-21
+- Read now: [Decisions, patches and the plugins Mod Mallet writes](../features/patches-and-written-plugins.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0025](0025-patches-through-base-object-swapper.md) (a patch
   that changes records is decided here, for the place of placed objects);
   [ADR 0053](0053-shareable-patches-in-parts.md) (step 4, "moving

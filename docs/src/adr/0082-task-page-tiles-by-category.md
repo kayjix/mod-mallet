@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-25
+- Read now: [Overview, health and tasks](../features/overview-and-tasks.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0076 (task rows; the mods' initials and the numbered steps)
 
 ## Context

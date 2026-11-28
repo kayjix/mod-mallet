@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-19
+- Read now: [Scan, findings and knowledge](../features/scan-and-findings.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0049 (the files every mod brings)
 
 ## Context

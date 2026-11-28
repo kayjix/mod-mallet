@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-22
+- Read now: [Games](../features/games.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0036 (the games of the family), ADR 0052 (navigation meshes
   read), ADR 0065 (pages that do not apply)
 

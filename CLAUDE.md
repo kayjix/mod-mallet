@@ -3,7 +3,9 @@
 Mod Mallet diagnoses a modded game setup, explains what is wrong and
 proposes reversible fixes. Rust engine, Tauri + React desktop app. Read
 `docs/src/product/vision.md` (especially the non-goals) and
-`docs/src/architecture/crates.md` before changing structure.
+`docs/src/architecture/crates.md` before changing structure. Before changing
+a feature, read its book in `docs/src/features/`: it says how that part
+works now. The decision records in `docs/src/adr/` are the history.
 
 ## Commands
 
@@ -56,7 +58,14 @@ how to start it so that it does not.
   shape of a line.
 - **Dependencies are added when needed**, in `[workspace.dependencies]`, and
   must pass `cargo deny check`. See `docs/src/contributing/dependencies.md`.
-- **Architectural changes need a decision record** in `docs/src/adr/`.
+- **A feature change updates its feature book** in `docs/src/features/` in
+  the same commit: what it does now, what the user sees, limits, open
+  points, and one line in its history.
+- **Only architectural changes get a decision record** in `docs/src/adr/`
+  (a crate boundary, a contract, a kind of file Mod Mallet writes, a
+  dependency with consequences, a non-goal, a rule for every part; ADR
+  0108). Pages, controls, thresholds and fixes go into the book. When
+  several agents work at once, the coordinator hands out record numbers.
 
 ## Style
 

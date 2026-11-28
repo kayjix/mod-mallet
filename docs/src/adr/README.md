@@ -1,5 +1,7 @@
 # Decisions
 
+> **Read the [feature books](../features/README.md) first.** They describe how each part of the app works now. The records below are the log of why things were decided at the time; since [ADR 0108](0108-feature-books-describe-the-app.md) a record is written only for decisions that shape the architecture, and each older record names the book that now describes its subject.
+
 An architecture decision record (ADR) captures one decision that shapes the
 project: what was decided, why, and what follows from it. Someone who joins
 later can read why the code is the way it is, and someone who wants to change
@@ -10,7 +12,7 @@ it knows which reasons they have to answer.
 Write an ADR when a choice is expensive to reverse or will be questioned
 again: a new dependency with a different license, a change to a crate
 boundary, a new kind of output Mod Mallet writes, a contract other programs
-rely on. A bug fix or a new finding does not need one.
+rely on. A bug fix, a new finding, a page, a control or a threshold does not need one: those go into the feature book of that part, in the same commit (ADR 0108).
 
 ## How
 
@@ -149,3 +151,4 @@ used; no record with these numbers was ever committed.
 | [0105](0105-a-small-object-card.md) | The object card is small: short lines, the rest behind an ⓘ, actions in fixed places | accepted |
 | [0106](0106-ways-characters-walk.md) | The 3D views show the ways characters walk, the triangles only where paths are edited | accepted |
 | [0107](0107-mal-is-always-there-and-speaks-up-for-what-is-open.md) | Mal is always there, and speaks up for what is still open | accepted |
+| [0108](0108-feature-books-describe-the-app.md) | Feature books describe the app; decision records are for architecture | accepted |

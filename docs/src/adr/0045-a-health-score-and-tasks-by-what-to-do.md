@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0076](0076-task-rows-crash-risks-first.md): task rows, crash risks first
 - Date: 2026-11-18
+- Read now: [Overview, health and tasks](../features/overview-and-tasks.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0022 (the report as a task list), ADR 0027 (the home page)
 
 ## Context

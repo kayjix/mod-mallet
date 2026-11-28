@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0047](0047-the-ground-painted-as-the-game-paints-it.md): the ground is painted as the game paints it
 - Date: 2026-11-17
+- Read now: [Map and the world in 3D](../features/map-and-world-view.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0038 (a place up close), whose objects stood on the level of
   detail's land
 

@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0060](0060-objects-moved-a-little-through-a-plugin.md): moving objects through a plugin of overrides; [ADR 0070](0070-several-patches-that-say-what-they-decide.md): several patches, each its own mod
 - Date: 2026-11-19
+- Read now: [Decisions, patches and the plugins Mod Mallet writes](../features/patches-and-written-plugins.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0025](0025-patches-through-base-object-swapper.md) (one patch file)
 
 ## Context

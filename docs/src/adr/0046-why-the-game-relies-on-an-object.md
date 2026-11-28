@@ -2,6 +2,7 @@
 
 - Status: accepted, amended 2026-11-25 (large objects are careful)
 - Date: 2026-11-18
+- Read now: [Map collisions](../features/map-collisions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0025 (patches hide objects through Base Object Swapper) and
   ADR 0040 (collisions as a worklist): which objects can be hidden on their own
 

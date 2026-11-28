@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-28
+- Read now: [Map collisions](../features/map-collisions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0081 (what the shared decisions answer about an object), ADR 0070 (the book keeps a note beside the patches)
 
 ## Context

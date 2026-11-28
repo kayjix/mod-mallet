@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0096](0096-a-move-carries-its-paths.md): the move panel says what the move does to the paths; changed by [ADR 0103](0103-the-wand-decides-what-goes-with-a-part.md): what goes along is found where it stands now, and a pick grows as models arrive
 - Date: 2026-11-27
+- Read now: [Working in the 3D views](../features/3d-interaction.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0055](0055-a-magic-wand-for-what-belongs-together.md) (what
   the wand takes is a selection that Shift and Ctrl change);
   [ADR 0060](0060-objects-moved-a-little-through-a-plugin.md) (moving

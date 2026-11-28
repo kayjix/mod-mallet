@@ -2,6 +2,7 @@
 
 - Status: accepted; the mods' initials and the page's order changed by [0082](0082-task-page-tiles-by-category.md)
 - Date: 2026-11-22
+- Read now: [Overview, health and tasks](../features/overview-and-tasks.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0045 (tasks by what to do), ADR 0061 (the wide-collider advice on the task page)
 
 ## Context

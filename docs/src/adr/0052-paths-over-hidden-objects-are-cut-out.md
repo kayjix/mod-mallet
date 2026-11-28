@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0058](0058-paths-repaired-on-the-ground-below.md): new paths are laid on the ground below; [ADR 0059](0059-where-characters-still-go.md): where characters still go is checked as well; [ADR 0078](0078-other-games-closer-to-skyrim.md): navigation meshes of other games are read
 - Date: 2026-11-19
+- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: the vision's non-goal "not an automatic navmesh generator"
   (repairing is no longer only manual work); ADR 0051 (its repair, "a
   later feature", is decided here); ADR 0025 (a patch that changes records

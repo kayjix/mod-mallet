@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0045](0045-a-health-score-and-tasks-by-what-to-do.md): the home page shows a health score and a verdict; [ADR 0048](0048-one-job-per-page.md): home is the overview of the game in use, and the list of all games is a level above; amended 2026-11-26 (LOD tiles in archives)
 - Date: 2026-11-16
+- Read now: [Overview, health and tasks](../features/overview-and-tasks.md), [The app around it](../features/app-shell.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

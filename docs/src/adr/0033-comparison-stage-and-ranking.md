@@ -2,6 +2,7 @@
 
 - Status: accepted; [ADR 0048](0048-one-job-per-page.md): the comparison stage is a page of its own, Assets
 - Date: 2026-11-16
+- Read now: [Asset collisions and the catalogue](../features/assets-and-catalogue.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0029 (duels and a 3D view of single things)
 
 ## Context

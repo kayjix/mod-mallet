@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0033](0033-comparison-stage-and-ranking.md) (comparison view, stage, ranking); [ADR 0031](0031-places-on-the-map-and-a-3d-relief.md): the land, drawn as a relief; [ADR 0048](0048-one-job-per-page.md): where duels and the ranking are shown
 - Date: 2026-11-16
+- Read now: [Asset collisions and the catalogue](../features/assets-and-catalogue.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0011 (no renderer of our own), for single objects and heads
 
 ## Context

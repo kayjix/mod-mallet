@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-28
+- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0071](0071-the-paths-mode-of-the-3d-views.md) (the switch
   "Paths" draws ways instead of triangles outside the edit target "Paths"
   and the page of paths); [ADR 0095](0095-signs-keys-a-ring-of-tools-and-edit-targets-in-3d.md)

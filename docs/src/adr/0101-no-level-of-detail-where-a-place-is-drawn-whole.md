@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-28
+- Read now: [Map and the world in 3D](../features/map-and-world-view.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0074 (where the level of detail makes room for the real objects)
 
 ## Context

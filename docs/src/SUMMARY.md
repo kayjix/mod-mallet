@@ -32,7 +32,7 @@
 - [Overview](architecture/overview.md)
 - [Crates and their rules](architecture/crates.md)
 - [Adding a finding](architecture/findings.md)
-- [Decisions](adr/README.md)
+- [Decision log](adr/README.md)
   - [0001 Record architecture decisions](adr/0001-record-architecture-decisions.md)
   - [0002 License: GPL-3.0-or-later](adr/0002-license.md)
   - [0003 Scope and non-goals](adr/0003-scope-and-non-goals.md)
@@ -137,6 +137,7 @@
   - [0105 A small object card](adr/0105-a-small-object-card.md)
   - [0106 The ways characters walk](adr/0106-ways-characters-walk.md)
   - [0107 Mal is always there and speaks up for what is open](adr/0107-mal-is-always-there-and-speaks-up-for-what-is-open.md)
+  - [0108 Feature books describe the app; decision records are for architecture](adr/0108-feature-books-describe-the-app.md)
   - [Template](adr/template.md)
 
 # Reference

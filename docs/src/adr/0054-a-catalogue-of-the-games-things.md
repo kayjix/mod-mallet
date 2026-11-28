@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-19
+- Read now: [Asset collisions and the catalogue](../features/assets-and-catalogue.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0048 (one job per page; the sidebar), ADR 0049 (what is
   read in the staging folder)
 

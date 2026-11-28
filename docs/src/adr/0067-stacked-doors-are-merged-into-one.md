@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0088](0088-door-paths-re-attached-to-the-kept-door.md): the paths of merged doors are re-attached to the kept door
 - Date: 2026-11-21
+- Read now: [Map collisions](../features/map-collisions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0060 (the plugin of moves also leads doors elsewhere);
   ADR 0039 and ADR 0040 (doors of one group are a spot of their
   own, not a collision of two objects); ADR 0025 (what hiding a door

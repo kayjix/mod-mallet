@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-28
+- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0093](0093-paths-between-mods-repaired-where-it-is-safe.md)
   (the page of paths is a diagnosis; only broken places count; the
   findings `navmeshes.door-cut-off` and `navmeshes.changes-undone` give way

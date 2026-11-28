@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-22
+- Read now: [Working in the 3D views](../features/3d-interaction.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0059](0059-where-characters-still-go.md) (a place that
   loses what it stood on can be moved onto the ground or hidden too, not
   only reported); [ADR 0060](0060-objects-moved-a-little-through-a-plugin.md)

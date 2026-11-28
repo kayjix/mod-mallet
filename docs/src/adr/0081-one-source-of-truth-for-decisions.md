@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-22
+- Read now: [Decisions, patches and the plugins Mod Mallet writes](../features/patches-and-written-plugins.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

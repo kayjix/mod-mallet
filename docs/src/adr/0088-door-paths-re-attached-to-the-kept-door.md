@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-25
+- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0067](0067-stacked-doors-are-merged-into-one.md) (its rule 9,
   "the door triangles wait for the navigation mesh writer", and the
   window's "(later)"); [ADR 0058](0058-paths-repaired-on-the-ground-below.md)

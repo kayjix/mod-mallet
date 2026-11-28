@@ -2,6 +2,7 @@
 
 - Status: accepted; changed by [ADR 0106](0106-ways-characters-walk.md): outside the edit target "Paths" the switch draws the ways characters walk, the triangles only there and on the page of paths
 - Date: 2026-11-22
+- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0058](0058-paths-repaired-on-the-ground-below.md) (its
   red-and-green layer of the repair also draws the paths mode);
   [ADR 0059](0059-where-characters-still-go.md) (the places characters walk
