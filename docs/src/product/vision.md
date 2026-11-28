@@ -81,9 +81,11 @@ not where it would merely be inconvenient.
   it leaves, re-attached to a kept door) and, one mesh at a time on the
   user's word, where two mods' paths no longer meet and a check shows the
   repair is safe: an earlier mod's paths taken back, or its door
-  re-attached. It does not merge changed versions, lay paths for new land
-  or a new building, or finalize navigation meshes the way the Creation Kit
-  does.
+  re-attached; and, one small checked edit at a time, where the user mends
+  them by hand: a strip to an edge or a door, triangles taken out, an
+  outlined area filled, a door attached. It does not merge changed
+  versions, lay paths for new land, a new building or a whole cell, or
+  finalize navigation meshes the way the Creation Kit does.
 - **Not a universal modding platform.** The design targets the Bethesda
   family of games. Other games are not excluded, but nothing is built for
   them on speculation.

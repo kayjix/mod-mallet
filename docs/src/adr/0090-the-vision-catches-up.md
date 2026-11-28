@@ -1,6 +1,6 @@
 # 0090 The vision draws its lines where Mod Mallet's own work ends
 
-- Status: accepted; changed by [ADR 0093](0093-paths-between-mods-repaired-where-it-is-safe.md): paths between mods are repaired where it is safe
+- Status: accepted; changed by [ADR 0093](0093-paths-between-mods-repaired-where-it-is-safe.md): paths between mods are repaired where it is safe; [ADR 0098](0098-small-path-edits-by-hand.md): small edits of the paths by hand
 - Date: 2026-11-26
 - Changes: [ADR 0003](0003-scope-and-non-goals.md), the non-goals in
   [Vision and non-goals](../product/vision.md); takes up what
