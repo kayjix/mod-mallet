@@ -1,6 +1,6 @@
 # Overview, health and tasks
 
-<!-- Feature book. Being written; see docs/src/features/README.md. -->
+<!-- Feature book. Describes the app as it is; see docs/src/features/README.md. -->
 
 Scope: The home page with its health score and verdict, and the Tasks page: tiles by category over one list, one thing to do per row, crash risks first, suggestions about whole mods and mods worth removing.
 
@@ -8,12 +8,156 @@ Decisions this book replaces as the place to read: [0022](../adr/0022-the-report
 
 ## What it is for
 
+After a scan a modded setup can have hundreds of findings. Someone who has never opened a modding tool needs two answers: *will the game run?* and *what do I do first?* The **overview** answers the first with a score from 0 to 100, a verdict and the few reasons that lower it most. The **Tasks** page answers the second: what can crash the game comes first, what Mod Mallet can hand to the mod manager comes next, then what the user decides, then what they must do by hand. Everything optional or only worth knowing sits behind tiles of its own.
+
+The page also holds the advice about **whole mods**: a mod that collides in very many places, a mod almost nothing of which reaches the game, a mod that duplicates another. These are suggestions, never faults, and the page says what would break before it offers to switch a mod off.
+
+Collisions (placed objects) and duels about files are decided on their own pages. Tasks and the overview show them as a count and a way there (see [Asset collisions and the catalogue](assets-and-catalogue.md) and the books on map collisions).
+
 ## How it works now
+
+### Where the work happens
+
+The engine finds, classifies and words nothing for the score. It gives each finding a kind, severity, confidence and actions (see [Scan, findings and knowledge](scan-and-findings.md)). **The window arranges and weighs**: `apps/desktop/src/health.ts` (score), `arrange.ts` (steps, counts), `task-plan.ts` (categories, order, parts; pure and tested in `apps/desktop/test/task-plan.test.ts`), `Tasks.tsx` (the page), `Overview.tsx` (the overview). The score lives in the window because the things that move it, set-aside findings and decisions about collisions, are kept by the window in the game's settings. The engine knows neither.
+
+### The health score (`healthOf` in `health.ts`)
+
+`healthOf(report, ignored, choices)` is recomputed whenever the report, the set-aside list or the decisions change. `choices` are only the decisions that do not wait for a switched-off mod (see [Mod managers and actions](mod-managers-and-actions.md)).
+
+**Weight of a finding** (`weightOf`). Every kind has an *impact* and points:
+
+| Impact | Kinds (points) |
+| --- | --- |
+| crash | missing master 30 (`severe`); crash logs `crash.*`/`crashes.*` 25 (`severe` unless the finding is info); cleaning that would delete navigation meshes 10 (`severe`); skinned meshes made for another game 12 (`severe`) |
+| broken | script extender plugin not loaded or incompatible 12; missing requirement, incompatibility 8; face mismatch, missing texture 6; paths between mods broken and doors cut off 6; other skinned-less meshes for another game 6; any unknown error 10 |
+| quality | generated plugin out of date 4; retexture bypassed, installer options now recommended, LOOT warning, cleaning without navigation meshes, unknown warning 3; unknown hint 2 |
+| note | identical records 0.5; navigation mesh changes undone 0; every other info finding 0 |
+| scan | `setup.file-unreadable`, `setup.load-order-unknown`: 0 points, only marks the score as possibly too kind |
+| advice | the three `mods.*` suggestions: 0, never count |
+
+Kinds without a case use the fall-through rule at the end of `weightOf`: info is a note, a hint is quality 2, an error is broken 10, a warning is quality 3. A kind is added to the table when its weight is known; until then it counts by severity (ADR 0045).
+
+**From weight to score:**
+
+1. A finding counts weight × confidence factor (`CONFIDENCE`: certain 1, likely 0.8, hint 0.4).
+2. Findings of one kind (and impact) count their mean times √n, so dozens of notes do not weigh like dozens of crashes.
+3. Collision spots count by the kind the worklist gives them (`SPOT_WEIGHT`): duplicate 1, door 0.6, overlap 0.4, deep touch 0.15 (touch deeper than `DEEP` = 140 game units), touch 0.01. A spot with no decision counts fully; a spot decided to hide one side counts half until every object it hides is in the patch installed in the game (then 0); a spot decided to keep both counts 0. Together: `1.5 × √(sum)` raw points. Spots from older scans without a kind count as overlaps.
+4. Each group (the impacts crash, broken, quality, note, plus collisions) is saturated: raw points *r* with cap *c* give `c × (1 − e^(−r/c))` (`saturate`). Caps (`CAP`): crash 60, broken 30, collisions 30, quality 15, note 5.
+5. The groups take their share one after the other: score = `round(100 × ∏ (1 − loss/100))`, clamped to 0–100. With every group at its cap it is about 16, never 0, and fixing one of many findings still raises it.
+6. What is lost in all is shared out to the reasons by their part, so the points shown on the overview add up to 100 minus the unrounded score. Reasons below 0.5 points are dropped.
+
+**Verdict**: *crashes likely* if a finding with a `severe` weight is open and not a guess (hint), or the score is below 40 (`CRASH_BELOW`); *playable, but the quality suffers* if any finding of impact broken is open or the score is below 80 (`GOOD_FROM`); *playable* otherwise.
+
+**Excluded:** findings set aside; the three `mods.*` recommendations; collision findings (`objects.*`, `plugins.contained`, `doors.stacked`), which count through their spots instead.
+
+### Score per game
+
+The window keeps the score of the game in use in that game's settings as `lastHealth` (score, verdict, time of the scan; `LastHealth` in `mallet-core`, written by the Tauri command `set_last_health`). It writes after the numbers have rested for 1.5 s (`KEEP_HEALTH_AFTER` in `App.tsx`) and only once the decisions are loaded, because the score depends on them. *All games* returns it with each game: the game in use shows its score "as it stands now", every other game "scan of ‹date›", an installed game without one "Not scanned yet" (`gameScoreOf` in `game-health.ts`). A game scanned before scores were kept shows one once it has been opened again. The stored number is whatever formula was current when it was written; other games are not recomputed.
+
+### Tasks: categories, steps, order
+
+`stepOf` in `arrange.ts` puts every finding in one *step*, testing in this order: collision (no step; counted by spot), set aside, `mods.*` (advice), info (notes), a missing texture that has an action (one click), hint confidence (advice), any finding with an action (one click), else a fixed table by kind (install, update, choose, scan, check). `categoryOf` in `task-plan.ts` folds the steps into the page's categories: one click → *One click*; install, update, scan, check → *Do it yourself*; choose → *Decisions*; advice, notes, set aside map to themselves. The nine steps of ADR 0045 are no longer shown as parts; they survive only as this mapping.
+
+A finding is a **crash risk** (`isCrashRisk`) if its category is one of the three to-do categories and its weight impact is crash. Guesses (hint) are already recommendations, so they never are.
+
+Findings that belong to a duel about files (`report.duels[].duel.findings`) are taken out of the lists unless set aside; the duels are shown as a line with the way to Assets.
+
+### Whole-mod suggestions (`crates/mallet-analysis/src/recommendations.rs`)
+
+Three kinds, all severity info and confidence hint, subject the mod. Only mods a mod manager knows are candidates; the game's own plugins and files no manager claims can be named as the other side.
+
+- **`mods.collides-widely`.** Looks at collision spots of exactly two parts, between objects of two different owners, not duplicates (those belong to the third kind). Of the two sides, the one that places fewer objects (equal counts: both) is the candidate. A mod is suggested if it is the candidate in at least **20 spots** (`MIN_SPOTS`). A spot is *clear* if the larger object's box is at least **20 times** the smaller (`CLEAR_RATIO`). *Rooms of its own*: interior cells where the mod places at least **10** objects (`MIN_ROOM_OBJECTS`) and at least **4 times** as many as its partners together (`ROOM_SHARE`). The finding quotes up to 3 LOOT messages, the plugins of other mods that build on its plugins (`dependents`, through other plugins too, ADR 0068) and the mods whose base objects show models only this mod brings (`assetUsers`). It always offers a `DisableMod` action.
+- **`mods.mostly-overridden`.** Compares the parts of a mod it can compare: objects its plugins place (not objects of the game it moves), characters its plugins define or change, files in its archives and its loose files. Each counts as reaching the game if its version is the one the game uses; a version from a plugin that names the mod's plugin as master still counts as the mod's. Suggested if at least **20 parts** (`MIN_PARTS`) were compared and at most **10 %** reach the game (`MAX_SHARE_SURVIVING`), and no plugin of another mod builds on it. Offers `DisableMod`. Records other than objects and characters (items, quests, scripts) are not compared.
+- **`mods.duplicates-another`.** Two objects are twins if they show the same model (without a model, the same base object) within **32** units (`TWIN_DISTANCE`). A mod duplicates another if at least **20** of its objects (`MIN_TWINS`) and at least **half** of all it places have a twin there. Where two mods duplicate each other, the one that places fewer objects is named. It names, for each side, the plugins of other mods made for it alone and what LOOT says. No button: which of the two to keep is the user's choice. Spots between such a pair do not count towards *collides widely*.
+
+**Tone** of the *collides widely* advice (`toneOf` in `wide-advice.tsx`): *keep* if the mod has rooms of its own ("keep it and decide only these places"); else *bulk* if at least half of its places are clear ("go through them step by step and take every clear suggestion at once", with a button to the guided review); else *remove* ("think about removing it", with the number of places and mods). Before any of this the text says what relies on the mod.
+
+**Switching off.** The button is offered for every *collides widely* mod. Where plugins of other mods build on it, a click first asks, naming them and saying the game will not start until they are switched off too, and only then sends the request to the mod manager. Objects whose models only this mod brings (`assetUsers`) are named in the text but do not trigger the question. *Mostly overridden* is never suggested for a mod others build on; *duplicates another* has no button.
 
 ## What the user sees
 
+### Overview (`Overview.tsx`; sidebar entry "Overview")
+
+The window opens here, on the game in use. *All games* (`AllGames.tsx`) is a level above and the only place to switch games.
+
+1. **Banner**: the game's picture (read at run time from the mod manager's installation; none is shipped), name, game version, script extender and its version, and a primary button **Step by step** (or **Continue: ‹step›**), which opens the guided review ([Step by step](step-by-step.md)).
+2. Before a scan: a welcome line, **Scan this game to see how it stands and what there is to do.**, and a button **Scan**.
+3. A **version changes** banner if the game, extender or plugins changed since the last look (see [Versions, crashes, dependencies and the toolbox](versions-crashes-and-toolbox.md)).
+4. **Health panel**: a ring with the score ("of 100"), the verdict (**Playable**, **Playable, but the quality suffers**, **Crashes likely**) with an (i) that explains how the score is counted, one sentence on what the verdict means, and **What lowers it most**: up to four reasons (`REASON_LIMIT`), each with a chip for its impact ("can crash", "wrong in the game", "quality", "not read", "collisions"), a title, the points as "−N" and a button **To the tasks**, **To the collisions** or **To the patch**. Without reasons: "Nothing open lowers the score."
+5. **Seven tiles**, each with a title, a large number, up to two lines and a tone: Tasks (open tasks; "N of them can crash the game"), Collisions (spots to decide; decided but not in the patch yet), Assets (pairs of mods to compare; mods in your ranking), Patch (objects the installed patch hides; whether it is up to date), Mods (switched on of all; with a newer version), Map (worldspaces), Toolbox (tools that need attention). Each opens its page.
+6. **What was read**: the scan statistics line and a folded list of the places read (role, path, how it was found).
+7. **Share the report** ([The app around it](app-shell.md)).
+
+### Tasks (`Tasks.tsx`)
+
+The head says **N things to do** or "Nothing to do apart from the collisions". Under it eight **tiles**, which are tabs (`TileTabs` in `ui/tiles.tsx`; arrow keys, Home and End move between them), each with a count and a short line:
+
+| Tile | Holds |
+| --- | --- |
+| Everything open | all things to do, crash risks first (the page opens here) |
+| Collisions | spots still to decide, by kind and pair, with a button to the spot in the worklist |
+| One click | what the mod manager can do |
+| Decisions | which of two mods wins, with the line about duels of files and **To the assets** |
+| Do it yourself | install, update, look into it; **To the toolbox** |
+| Recommendations | optional: the three mod-level kinds and every finding that is only a guess; **To the mods** |
+| Good to know | notes, calm |
+| Set aside | what the user left as it is, calm, not counted |
+
+A tile with crash risks shows how many, with the crash mark. The last two step back visually.
+
+**Everything open** has numbered parts in this order: *First: what can crash the game*, *Done with one click in your mod manager*, *Decide which mod wins*, *Do it yourself*. Empty parts are dropped; if duels of files exist and there is no decision part, an empty one is kept for their line. Nothing to do shows "Nothing Mod Mallet found crashes the game or looks wrong in it." Recommendations, notes and set-aside findings are only under their tiles. Inside a category the groups are ordered by worst impact (crash, broken, quality, not read, note, optional), then groups with an action, then size.
+
+**A row** (`TaskRow`, `ui/rows.tsx`) has the same shape everywhere:
+
+- a **mark** with a shape per impact: stop sign (can crash), triangle (wrong in the game), diamond (quality), square (not read), ring with an i (note), dashed ring with a plus (optional), tick (handed to the mod manager). Its words are tooltip and screen-reader text; colour is never the only sign;
+- the **title** (the finding's headline) and a line with the **mods**: the first two names, "+N more", all of them in the tooltip. No initials and no pictures;
+- **one thing to do**: the first action the engine offers, else the way Mod Mallet suggests (open the pair, open the worklist, show on the map, open the mod's page). A tinted button, orange on hover; a plain button for ways that only lead somewhere. Switching off a mod others rely on, or the plugin of a switched-off mod still loaded, opens the row first;
+- **Details**: the whole row opens on a click, the Details button is what the keyboard reaches. Opened, it shows what the finding is, the advice about the mod where it is a suggestion, other ways and **Leave it as it is**, what to do, what it means, the mods and up to eight spots.
+
+Findings of one kind share one **group row** with the kind's title, count, mods and **Show all N** / **Fold**. A group of up to three findings starts open (`OPEN_GROUP_LIMIT`). The only way shared by a group is **Repair the paths in the Creation Kit** for the navigation-mesh kinds.
+
+**Done and undone.** Once an action is handed on (status started, installing or applied) the row folds, its mark becomes a tick, it says "Handed to your mod manager" and offers **Scan again**. **Leave it as it is** moves a finding to *Set aside* (saved per game by finding id) and a bar at the bottom offers **Undo**; there it reads **Bring back**.
+
+**Keyboard**: arrow keys up and down move between row buttons across the whole panel (Home, End to the ends); right opens a row, left closes it.
+
+**Collisions tile**: a line ("N of M spots still to decide, between P pairs of mods"), **Open the worklist**, and **To the patch** when decided spots are not in the installed patch.
+
+### Where the advice about whole mods shows
+
+Among the recommendations (a row whose details open to the advice); on the Mods page as a tag ("Think about removing it", "Many clear places", "Has rooms of its own") and a banner at the top of the mod; on the Collisions page when the list is narrowed to the mod or a pair with it.
+
 ## Rules and limits
+
+- **A scan and the page only read.** An action goes to the mod manager only on the user's click; for Mod Organizer 2 the button states what to do by hand ([Mod managers and actions](mod-managers-and-actions.md)).
+- **Colour is never the only sign** of impact, and a row has exactly one primary thing to do.
+- **Nothing is hidden by the score.** The weights are a judgement, written in `health.ts`; changing one changes this book. The score says what is left to do, not how many mods a setup has. A finding the user set aside counts not at all, because they have looked at it and decided.
+- **Recommendations never count**, and a mod-level suggestion is never a fault. They are info, hint.
+- **Mod-level suggestions need a mod manager.** Without one there is no mod to name and none is suggested. Loose files the manager does not deploy because another loose file wins are not seen by *mostly overridden*, unless the manager gives the list of the mod's staged files ([ADR 0049](../adr/0049-the-files-every-mod-brings.md)). References of other mods' records to a mod's forms are not read, so "nothing relies on it" can be wrong for mods that use forms without naming the plugin as master. Whether other mods already bring back what a mod restores is not detected.
+- **A mod others build on is never suggested as mostly overridden.** For *collides widely* it can still be switched off, behind the question.
+- The score cannot reach 0 and a single severe finding sets the verdict to *crashes likely* whatever the number.
+- A scan that could not read everything (`setup.*`) says so, but only in the tooltip of the score's (i).
 
 ## Not tried yet, and open
 
+- The health weights were changed for ADR 0097 (doors cut off and broken paths are now "wrong in the game", 6 points, no longer crashes) and have not been compared with a real setup since. The figures in ADR 0045 (about 30 and 38 points) belong to the earlier formula. The score has **no test**.
+- The advice about whole mods was tried on one setup (about 400 plugins, Vortex); no mod there was mostly overridden (the lowest share reaching the game was 84 %) and none duplicated another, so those two checks have never fired on real data.
+- **Known inconsistencies in the code:**
+  - `crashes.recent` (info) weighs 25 and `meshes.made-for-other-game` with skinned meshes (info, hint) weighs 12 × 0.4, so they appear as a "can crash" reason on the overview, yet the Tasks page lists them under *Good to know* because `stepOf` tests info first and `isCrashRisk` needs a to-do category. Hint-confidence warnings are recommendations and still count in the score at 0.4 × weight, while the overview says recommendations do not count (it means only the three `mods.*` kinds).
+  - The headline, the *Everything open* count, the overview tile and the sidebar badge count findings including those that belong to a duel (`openTaskCount`), while the lists leave duel findings out. The *Decisions* tile adds all file duels, decided or not. A count can exceed what the list shows; if every open task is in a duel the list can render empty without the "nothing to do" note.
+  - Calm lists (*Good to know*, *Set aside*) suppress the group's shared repair but a single note row still gets its ways and a strong primary button.
+  - A spot decided in a way that hides nothing stays "waiting" (half weight) forever, because it is `patched` only when it hides at least one object and all of them are in the installed patch. Not checked whether such a decision can exist.
+- Pictures of mods (from Vortex or Nexus) were left out on purpose (ADR 0082). A mod page's own summary of tasks is not on this page.
+- `docs/src/product/journey.md` still describes the earlier Home and Tasks pages.
+
 ## How it came to be
+
+- **2026-11-15**, first desktop app: every finding a card, then a report as a three-level task list: one sentence and five numbers, a line per finding with its button, details behind it ([0022](../adr/0022-the-report-is-a-task-list.md)).
+- **2026-11-16**: findings offer their options side by side with a button each; the window gets a home page, light and dark themes and the first kit pieces ([0027](../adr/0027-findings-offer-decisions.md)).
+- **2026-11-18**: suggestions about whole mods, three kinds, lowest severity ([0043](../adr/0043-suggestions-about-whole-mods.md)). A health score from 0 to 100 with a verdict, computed in the window, and tasks grouped by what to do ([0045](../adr/0045-a-health-score-and-tasks-by-what-to-do.md)); the first formula added hard caps and scored 0 on real setups, and was replaced the same day by saturation and shares one after the other. One job per page: home split into *All games* and an overview ([0048](../adr/0048-one-job-per-page.md)).
+- **2026-11-21**: a plugin of a switched-off mod the game still loads is a warning; advice about whole mods gets a tone and says what relies on the mod; switching off is offered for every such mod behind a question ([0061](../adr/0061-switched-off-mods-and-mods-to-remove.md)).
+- **2026-11-22**: rows get one shape; crash risks first; groups; done steps fold ([0076](../adr/0076-task-rows-crash-risks-first.md)).
+- **2026-11-25**: the task page becomes tiles by category over one list; no initials ([0082](../adr/0082-task-page-tiles-by-category.md)). The summary line of ADR 0076 was dropped in the same change.
+- **2026-11-26**: *All games* shows a score for every game, kept in each game's settings ([0048](../adr/0048-one-job-per-page.md), amendment).
+- **Later**: ADR 0097 lowered doors cut off from crash to wrong-in-the-game and added broken paths; ADRs 0045, 0076 and 0082 still name the earlier weights.
+
+Where a decision record and the code disagree, this book follows the code: ADR 0022's five numbers and sections, ADR 0043 points 5 and 7 (replaced by 0061 for *collides widely*), ADR 0045's weights for doors and undone navigation meshes and its nine visible steps, ADR 0061's "shown first among the recommendations" (nothing orders it so on the Tasks page), and ADR 0076's summary line and its example of 26 doors that can crash the game.
