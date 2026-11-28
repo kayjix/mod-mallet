@@ -48,10 +48,6 @@ export interface PathsBetweenTexts {
   chosenRepair: string;
   chosenLeave: string;
   chipPatch: string;
-  /** The panel's sections. */
-  lostHeading: string;
-  causeHeading: string;
-  doHeading: string;
   /** What the game does now. */
   cause: (winner: string, loser: string) => string;
   /** One lost place: how, and what. */
@@ -162,9 +158,6 @@ const en: PathsBetweenTexts = {
   chosenRepair: "Repair chosen",
   chosenLeave: "Accepted",
   chipPatch: "Needs a patch",
-  lostHeading: "What is lost",
-  causeHeading: "Why",
-  doHeading: "What you can do",
   cause: (winner, loser) =>
     `${loser} changed the paths characters walk on here. ${winner} replaces them with its own version, made without ${loser}, and the game uses only that one.`,
   lostItem: (how, what, count) => {
@@ -197,7 +190,7 @@ const en: PathsBetweenTexts = {
   nothingToDo: "Nothing to do.",
   checking: "Mod Mallet checks whether this can be repaired safely…",
   failed: "This place could not be read.",
-  pick: "Pick a place on the left to see what is lost there.",
+  pick: "Open a place in the list to see it here.",
   takeBack: (loser, winner) =>
     `Repair: bring back ${loser}’s paths. ${winner} only carries the game’s paths here, unchanged, so nothing of ${winner} is lost.`,
   keptOut: (count, winner) =>
@@ -300,9 +293,6 @@ const de: PathsBetweenTexts = {
   chosenRepair: "Reparatur gewählt",
   chosenLeave: "Hingenommen",
   chipPatch: "Braucht einen Patch",
-  lostHeading: "Was verloren ist",
-  causeHeading: "Warum",
-  doHeading: "Was du tun kannst",
   cause: (winner, loser) =>
     `${loser} hat hier die Wege geändert, auf denen Figuren laufen. ${winner} ersetzt sie durch eine eigene Fassung, die ohne ${loser} gemacht wurde, und das Spiel nutzt nur diese.`,
   lostItem: (how, what, count) => {
@@ -335,7 +325,7 @@ const de: PathsBetweenTexts = {
   nothingToDo: "Nichts zu tun.",
   checking: "Mod Mallet prüft, ob sich das sicher reparieren lässt …",
   failed: "Dieser Ort ließ sich nicht lesen.",
-  pick: "Wähle links einen Ort, um zu sehen, was dort verloren ist.",
+  pick: "Öffne einen Ort in der Liste, um ihn hier zu sehen.",
   takeBack: (loser, winner) =>
     `Reparatur: die Wege von ${loser} zurückholen. ${winner} bringt hier nur die Wege des Spiels mit, unverändert, deshalb geht von ${winner} nichts verloren.`,
   keptOut: (count, winner) =>

@@ -6,11 +6,10 @@
 // next step. Changed paths that still work and those Mod Mallet repaired
 // are folded away below.
 
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
 import { useEditTarget } from "./edit-target";
-import { EditingChip } from "./editing-chip";
 import type { AreaObjects } from "./generated/area-objects";
 import type { PathFixCheck } from "./generated/path-fix-check";
 import type { LostPlace, MapSpot, PathConflict, RenderedReport } from "./generated/rendered-report";
@@ -95,6 +94,14 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     }
   }, [start, firstMesh]);
   const shown = conflicts.find((conflict) => conflict.navmesh === chosen) ?? null;
+  // What the repair of the open card would change, drawn in the view beside the list.
+  const [checked, setChecked] = useState<{ mesh: string; check: PathFixCheck } | null>(null);
+  const onCheck = useCallback(
+    (mesh: string, check: PathFixCheck | null) =>
+      setChecked(check === null ? null : { mesh, check }),
+    [],
+  );
+  const check = shown !== null && checked?.mesh === shown.navmesh ? checked.check : null;
   const shownGroup = (list: PathConflict[]) =>
     shown !== null && list.some((conflict) => conflict.navmesh === shown.navmesh);
 
@@ -102,14 +109,15 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     return <EmptyState>{t.empty}</EmptyState>;
   }
   const row = (conflict: PathConflict, quiet: boolean) => (
-    <ConflictRow
+    <ConflictCard
       key={conflict.navmesh}
       report={report}
       conflict={conflict}
       quiet={quiet}
-      current={conflict.navmesh === chosen}
+      open={conflict.navmesh === chosen}
       decision={decisions.pathDecision(conflict.navmesh)}
-      onPick={() => setChosen(conflict.navmesh)}
+      onToggle={() => setChosen(conflict.navmesh === chosen ? null : conflict.navmesh)}
+      onCheck={onCheck}
       t={t}
     />
   );
@@ -126,7 +134,6 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     <section className="paths-page">
       <PageHeader
         status={t.status(groups.broken.length, groups.works.length, groups.repaired.length)}
-        actions={<EditingChip />}
       />
       <div className="paths-columns">
         <nav className="paths-lists" aria-label={t.listLabel}>
@@ -149,43 +156,64 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
         {shown === null ? (
           <p className="aside paths-pick">{t.pick}</p>
         ) : (
-          <ConflictPanel key={shown.navmesh} report={report} conflict={shown} t={t} />
+          <PathsStage
+            key={shown.navmesh}
+            report={report}
+            conflict={shown}
+            lost={lostOf(shown)}
+            check={check}
+            t={t}
+          />
         )}
       </div>
     </section>
   );
 }
 
-/** One mesh in a list: where, what is lost, who causes it, where it stands. */
-function ConflictRow({
+/**
+ * One mesh in the list, as a card: the header stays as the tile (where, what
+ * is lost, who causes it, where it stands) and opens the details below it.
+ */
+function ConflictCard({
   report,
   conflict,
   quiet,
-  current,
+  open,
   decision,
-  onPick,
+  onToggle,
+  onCheck,
   t,
 }: {
   report: RenderedReport;
   conflict: PathConflict;
   quiet: boolean;
-  current: boolean;
+  open: boolean;
   decision: PathDecision | undefined;
-  onPick: () => void;
+  onToggle: () => void;
+  onCheck: (mesh: string, check: PathFixCheck | null) => void;
   t: PathsBetweenTexts;
 }) {
   const place = readablePlace(report, conflict);
   const state = pathState(conflict);
   const loser = state.type === "broken" ? state.loser : (conflict.losers[0] ?? "");
   const lost = t.lostLine(lostCounts(lostOf(conflict)), conflict.doorsCutOff);
+  const bodyId = useId();
+  const card = useRef<HTMLLIElement>(null);
+  // An opened card comes into sight, whatever is above it.
+  useEffect(() => {
+    if (open) {
+      card.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [open]);
   return (
-    <li>
+    <li ref={card} className="paths-card" data-open={open || undefined}>
       <button
         type="button"
         className="paths-row"
         data-quiet={quiet || undefined}
-        aria-current={current ? "true" : undefined}
-        onClick={onPick}
+        aria-expanded={open}
+        aria-controls={open ? bodyId : undefined}
+        onClick={onToggle}
       >
         <span className="paths-row-place">
           {place.near ? t.near(place.name) : place.name}
@@ -215,7 +243,13 @@ function ConflictRow({
             </Chip>
           </span>
         )}
+        <span className="paths-row-chevron" aria-hidden="true" />
       </button>
+      {open && (
+        <div className="paths-card-body" id={bodyId}>
+          <ConflictDetail conflict={conflict} onCheck={onCheck} t={t} />
+        </div>
+      )}
     </li>
   );
 }
@@ -252,22 +286,25 @@ function lostLines(lost: LostPlace[], t: PathsBetweenTexts): LostLine[] {
   }));
 }
 
-/** What is lost at one mesh, why, and what can be done, over the place in 3D. */
-function ConflictPanel({
-  report,
+/** What is lost at one mesh, why, and what can be done: the body of its card. */
+function ConflictDetail({
   conflict,
+  onCheck,
   t,
 }: {
-  report: RenderedReport;
   conflict: PathConflict;
+  onCheck: (mesh: string, check: PathFixCheck | null) => void;
   t: PathsBetweenTexts;
 }) {
   const state = pathState(conflict);
   const broken = isBroken(conflict);
-  const place = readablePlace(report, conflict);
   const lost = lostOf(conflict);
   const loser = state.type === "broken" ? state.loser : (conflict.losers.at(-1) ?? "");
-  const [check, setCheck] = useState<PathFixCheck | null>(null);
+  const mesh = conflict.navmesh;
+  const checked = useCallback(
+    (check: PathFixCheck | null) => onCheck(mesh, check),
+    [onCheck, mesh],
+  );
   const console =
     conflict.location.type === "exterior"
       ? `cow ${conflict.location.world} ${conflict.location.x} ${conflict.location.y}`
@@ -292,7 +329,6 @@ function ConflictPanel({
     const lines = lostLines(lost, t);
     body = (
       <>
-        <h3 className="paths-section">{t.lostHeading}</h3>
         {lines.length > 0 ? (
           <ul className="paths-lost">
             {lines.map((line) => (
@@ -302,29 +338,20 @@ function ConflictPanel({
         ) : (
           <p className="paths-doors-now">{t.nowDoors(conflict.doorsCutOff, loser)}</p>
         )}
-        <h3 className="paths-section">{t.causeHeading}</h3>
         <p>{t.cause(conflict.winner, loser)}</p>
-        <h3 className="paths-section">{t.doHeading}</h3>
-        <WhatToDo conflict={conflict} loser={loser} lost={lost} onCheck={setCheck} t={t} />
+        <WhatToDo conflict={conflict} loser={loser} lost={lost} onCheck={checked} t={t} />
       </>
     );
   }
 
   return (
-    <section className="paths-panel" aria-label={place.name}>
-      <div className="paths-info">
-        <h2 className="paths-place">
-          {place.near ? t.near(place.name) : place.name}
-          {place.aside !== null && <span className="paths-place-aside">{place.aside}</span>}
-        </h2>
-        {body}
-        <div className="console">
-          <span className="aside">{t.inGame}</span> <code className="command">{console}</code>
-          <CopyButton text={console} />
-        </div>
+    <div className="paths-info">
+      {body}
+      <div className="console">
+        <span className="aside">{t.inGame}</span> <code className="command">{console}</code>
+        <CopyButton text={console} />
       </div>
-      <PathsStage report={report} conflict={conflict} lost={lost} check={check} t={t} />
-    </section>
+    </div>
   );
 }
 
