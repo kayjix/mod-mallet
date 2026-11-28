@@ -152,6 +152,22 @@
   font-weight: 400;
 }
 
+/* Every door's line in the same cell, only the shown one visible: the head
+   keeps the size of the longest line whichever card is pointed at. */
+.door-outcomes {
+  display: grid;
+  flex: 1 1 18em;
+}
+
+.door-outcomes > .door-outcome {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+.door-outcomes > .door-outcome[data-shown] {
+  visibility: visible;
+}
+
 .door-head-buttons {
   display: inline-flex;
   flex-wrap: wrap;

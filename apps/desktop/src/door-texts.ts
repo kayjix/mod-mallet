@@ -24,8 +24,8 @@ export interface DoorTexts {
   merged: string;
   keepAll: string;
   keptAll: string;
-  /** The heading of what keeping one door means. */
-  ifKept: (door: string) => string;
+  /** The heading of what keeping one door means, the door named by its mod. */
+  ifKept: (mod: string) => string;
   usersMove: (from: string, to: string) => string;
   /** The door in `place` leads to the door of the mod `to`. */
   otherSide: (place: string, to: string) => string;
@@ -82,9 +82,8 @@ export interface DoorTexts {
 
 export const doorTexts: Record<Lang, DoorTexts> = {
   en: {
-    intro: (count) =>
-      `${count} doors stand here almost on the same spot. The game shows all of them, and you open the one in front.`,
-    flicker: "Two of them stand in exactly the same place and flicker through each other.",
+    intro: (count) => `${count} doors stand on almost the same spot; you open the one in front.`,
+    flicker: "Two of them overlap exactly and flicker.",
     front: "in front",
     away: (centimetres) => `${centimetres} cm from the first`,
     leadsTo: (place) => `Leads to ${place}`,
@@ -102,7 +101,7 @@ export const doorTexts: Record<Lang, DoorTexts> = {
     merged: "Kept; the others are hidden",
     keepAll: "Keep all of them",
     keptAll: "All of them stay",
-    ifKept: (door) => `If you keep ${door}:`,
+    ifKept: (mod) => `Door of ${mod} kept:`,
     usersMove: (from, to) => `Characters who used ${from} now use ${to}.`,
     otherSide: (place, to) => `The door in ${place} leads to the door of ${to} instead.`,
     arrivalMoves: "You come out in front of it.",
@@ -143,15 +142,14 @@ export const doorTexts: Record<Lang, DoorTexts> = {
       "These doors lead to different places; the game can't take you to both. Keep both, or keep one with its own way and give up the other's.",
     keepOnly: "Keep only this one",
     keptOnly: "Kept with its own way; the others are hidden",
-    outcomeLeadsBack: (place) => `It now leads to ${place}; the door there leads back to it.`,
-    outcomeLeads: (place) => `It now leads to ${place}.`,
-    outcomeOpensOnly: "It only opens, as all of them do.",
+    outcomeLeadsBack: (place) => `It leads to ${place} and back.`,
+    outcomeLeads: (place) => `It leads to ${place}.`,
+    outcomeOpensOnly: "It only opens, like all of them.",
     doorOf: (mod) => `the door of ${mod}`,
   },
   de: {
-    intro: (count) =>
-      `${count} Türen stehen hier fast an derselben Stelle. Das Spiel zeigt alle, und du öffnest die, die vorne steht.`,
-    flicker: "Zwei davon stehen genau an derselben Stelle und flackern durcheinander.",
+    intro: (count) => `${count} Türen stehen fast an derselben Stelle; du öffnest die vordere.`,
+    flicker: "Zwei davon decken sich genau und flackern.",
     front: "vorne",
     away: (centimetres) => `${centimetres} cm von der ersten`,
     leadsTo: (place) => `Führt nach ${place}`,
@@ -169,7 +167,7 @@ export const doorTexts: Record<Lang, DoorTexts> = {
     merged: "Behalten; die anderen sind ausgeblendet",
     keepAll: "Alle behalten",
     keptAll: "Alle bleiben",
-    ifKept: (door) => `Wenn du ${door} behältst:`,
+    ifKept: (mod) => `Tür von ${mod} behalten:`,
     usersMove: (from, to) => `Figuren, die ${from} benutzt haben, benutzen jetzt ${to}.`,
     otherSide: (place, to) => `Die Tür in ${place} führt stattdessen zur Tür von ${to}.`,
     arrivalMoves: "Du kommst vor ihr heraus.",
@@ -211,8 +209,8 @@ export const doorTexts: Record<Lang, DoorTexts> = {
       "Diese Türen führen an verschiedene Orte; das Spiel kann dich nicht an beide bringen. Behalte beide, oder behalte eine mit ihrem eigenen Weg und gib den der anderen auf.",
     keepOnly: "Nur diese behalten",
     keptOnly: "Mit ihrem eigenen Weg behalten; die anderen sind ausgeblendet",
-    outcomeLeadsBack: (place) => `Sie führt dann nach ${place}; die Tür dort führt zu ihr zurück.`,
-    outcomeLeads: (place) => `Sie führt dann nach ${place}.`,
+    outcomeLeadsBack: (place) => `Sie führt nach ${place} und zurück.`,
+    outcomeLeads: (place) => `Sie führt nach ${place}.`,
     outcomeOpensOnly: "Sie geht nur auf, wie alle hier.",
     doorOf: (mod) => `die Tür von ${mod}`,
   },

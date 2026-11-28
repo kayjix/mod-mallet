@@ -7,7 +7,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import "./doors.css";
 import { useSession } from "./Actions";
 import { mergedBy } from "./decisions";
-import { type DoorTexts, doorTexts } from "./door-texts";
+import { outcomeLines, placeName, sameObject, short } from "./door-head";
+import { doorTexts } from "./door-texts";
 import type { DoorReach as DoorReachFound } from "./generated/door-reach";
 import type {
   DoorGroup,
@@ -27,18 +28,7 @@ import { spotNotesTexts } from "./spot-notes-texts";
 /** Game units in a centimetre. */
 const UNITS_PER_CENTIMETRE = 0.7;
 
-const sameObject = (a: ObjectRef, b: ObjectRef) =>
-  a.plugin.toLowerCase() === b.plugin.toLowerCase() && a.localId === b.localId;
-
-/** A plugin's name without its ending. */
-const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
-
-/** A place as people can find it: an interior by its name, outside by world and cell. */
-export function placeName(location: MapSpot["location"]): string {
-  return location.type === "interior"
-    ? location.cell
-    : `${location.world} ${location.x}, ${location.y}`;
-}
+export { placeName };
 
 const centimetres = (units: number) => Math.round(units / UNITS_PER_CENTIMETRE);
 
@@ -107,8 +97,7 @@ export function DoorPanel({
     (door) => merged !== null && sameObject(door.object, merged),
   );
   const shown = hovered ?? Math.max(mergedAt, 0);
-  const plan = group.plans[shown];
-  const kept = group.doors[shown];
+  const lines = outcomeLines(d, group);
   const modOf = (object: ObjectRef) =>
     short(
       group.doors.find((candidate) => sameObject(candidate.object, object))?.plugin ??
@@ -122,11 +111,24 @@ export function DoorPanel({
           {d.intro(group.doors.length)}
           {group.flicker && <> {d.flicker}</>}
         </span>
-        {plan !== undefined && kept !== undefined && (
-          <span className="door-outcome">
-            <strong>{d.ifKept(nameOf(kept.object))}</strong> {outcome(d, group, plan, kept)}
-          </span>
-        )}
+        {/* Every door's line lies in one cell and only the one pointed at
+            shows: the cell is as tall as the longest, so pointing at a card
+            never moves the buttons or the cards. */}
+        <span className="door-outcomes">
+          {lines.map(
+            (line, index) =>
+              line !== null && (
+                <span
+                  key={`${group.doors[index]?.object.plugin}:${group.doors[index]?.object.localId}`}
+                  className="door-outcome"
+                  data-shown={index === shown || undefined}
+                  aria-hidden={index === shown ? undefined : true}
+                >
+                  <strong>{line.heading}</strong> {line.text}
+                </span>
+              ),
+          )}
+        </span>
         <span className="door-head-buttons">
           <button type="button" className="small" aria-pressed={keptAll} onClick={onKeepAll}>
             {keptAll ? d.keptAll : d.keepAll}
@@ -302,45 +304,6 @@ function PlanNotes({
       )}
     </>
   );
-}
-
-/**
- * Where the kept door leads once the others are gone, and whether the door
- * there leads back: its own way, or the one it takes over.
- */
-function outcome(d: DoorTexts, group: DoorGroup, plan: DoorMerge, kept: StackedDoor): string {
-  const taken = plan.changes.find(
-    (change) =>
-      change.type === "teleport" &&
-      (change.from === undefined || change.from === null) &&
-      sameObject(change.door, plan.keep),
-  );
-  const destination =
-    kept.leadsTo ??
-    (taken === undefined
-      ? null
-      : (group.doors.find(
-          (door) =>
-            door.leadsTo?.door !== undefined &&
-            door.leadsTo.door !== null &&
-            sameObject(door.leadsTo.door, taken.to),
-        )?.leadsTo ?? null));
-  if (destination === null) {
-    return d.outcomeOpensOnly;
-  }
-  const there = destination.door ?? null;
-  const back =
-    (kept.leadsBack && taken === undefined) ||
-    plan.changes.some(
-      (change) =>
-        change.type === "teleport" &&
-        sameObject(change.to, plan.keep) &&
-        there !== null &&
-        sameObject(change.door, there),
-    );
-  return back
-    ? d.outcomeLeadsBack(placeName(destination.location))
-    : d.outcomeLeads(placeName(destination.location));
 }
 
 /** What hiding the doors does to the ways characters take there (ADR 0059). */

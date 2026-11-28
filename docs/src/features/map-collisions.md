@@ -342,7 +342,12 @@ count), "Take every suggestion (N)" and "To the patch (N objects)".
   whether the door there leads back, whether characters walk through it,
   and *Merge into this one* (or *Keep only this one* where the doors lead
   apart). What keeping it means is said in sentences, starting with where
-  it then leads; pointing at a card previews it. Under the cards *Keep all
+  it then leads. The panel's first line says in short how many doors stand
+  there and where the kept door leads ("Door of A kept: It leads to X and
+  back."); pointing at another card's button shows that door's line
+  instead. Every door's line is laid out in the same place and only one
+  shows, so the line is as tall as the longest and pointing never moves the
+  buttons or the cards. Under the cards *Keep all
   of them* and *Everything A and B collide at* (the pair of the spot's
   finding: the plugins that placed the doors, also where a third plugin's
   version of a door wins), and whether characters
@@ -493,3 +498,6 @@ collision on the map opens here.
 - 2026-11-28: A passage's group in the worklist is a checklist: decided
   spots move below the open ones instead of dropping out under "Hide
   decided spots", so the rows the user picks from stay put.
+- 2026-11-28: A door spot's first line is shorter, and pointing at a card no
+  longer makes it wrap and the panel jump up and down in a loop: every
+  door's line takes the same place, only the one pointed at shows.
