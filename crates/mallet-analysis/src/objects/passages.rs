@@ -16,7 +16,9 @@ use mallet_core::facts::RecordId;
 use mallet_core::facts::objects::Place;
 use mallet_core::{MapPassage, PassageSeverity, SpotPart};
 
-use super::{Clash, MAX_BUCKETS, Owners, Solid, Vector, console, location_of, spot_part, square};
+use super::{
+    Clash, MAX_BUCKETS, Owners, Solid, Vector, console, location_of, same_family, spot_part, square,
+};
 
 /// Parts of the same mod whose boxes come this close belong to one
 /// structure, in game units (about 11 cm).
@@ -606,8 +608,8 @@ fn passage_of(
     })
 }
 
-/// How many parts of `a` have a twin among `b`: the same model, or the
-/// same base object, within [`TWIN`]. Each part of `b` is one twin at most.
+/// How many parts of `a` have a twin among `b`: the same family of models
+/// (ADR 0100), within [`TWIN`]. Each part of `b` is one twin at most.
 fn twins(a: &[&Solid<'_>], b: &[&Solid<'_>]) -> usize {
     let mut taken = vec![false; b.len()];
     let mut count = 0;
@@ -626,11 +628,7 @@ fn twins(a: &[&Solid<'_>], b: &[&Solid<'_>]) -> usize {
 }
 
 fn same_model(a: &Solid<'_>, b: &Solid<'_>) -> bool {
-    a.object.base == b.object.base
-        || a.base
-            .model
-            .as_deref()
-            .is_some_and(|model| b.base.model.as_deref() == Some(model))
+    same_family(a.base, b.base)
 }
 
 /// How much of the room `parts` take lies inside the parts of `other`, in

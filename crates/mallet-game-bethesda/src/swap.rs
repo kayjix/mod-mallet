@@ -13,6 +13,8 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
+use mallet_core::patch::{MOVES_PLUGIN_END, PATHS_PLUGIN_END};
+pub use mallet_core::patch::{is_moves_plugin, is_paths_plugin};
 use mallet_core::{ObjectRef, Patch, PatchPart};
 
 /// The name of the one swap file of patches written before patches had
@@ -201,11 +203,6 @@ pub fn archive_name(name: &str) -> String {
     }
 }
 
-/// The end of the name of every plugin of moves a patch brings (ADR 0070).
-const MOVES_PLUGIN_END: &str = " - Mod Mallet Moves.esp";
-
-use mallet_core::walkway_repair::PATHS_PLUGIN_END;
-
 /// The patch's name as a file name would carry it.
 fn patch_word(name: &str) -> String {
     let word = file_word(name);
@@ -226,20 +223,6 @@ pub fn moves_plugin_name(name: &str) -> String {
 /// patch named `name`.
 pub fn paths_plugin_name(name: &str) -> String {
     format!("{}{PATHS_PLUGIN_END}", patch_word(name))
-}
-
-/// Whether a plugin is one of Mod Mallet's plugins of moves: a patch's, or
-/// the one plugin of moves written before patches were mods of their own.
-pub fn is_moves_plugin(plugin: &str) -> bool {
-    let lower = plugin.to_ascii_lowercase();
-    lower.ends_with(&MOVES_PLUGIN_END.to_ascii_lowercase())
-        || lower == format!("{}.esp", mallet_core::moves::MOVES_NAME).to_ascii_lowercase()
-}
-
-/// Whether a plugin is one of Mod Mallet's plugins of paths: a patch's, or
-/// the one plugin of paths written before patches were mods of their own.
-pub fn is_paths_plugin(plugin: &str) -> bool {
-    mallet_core::walkway_repair::is_paths_plugin(plugin)
 }
 
 /// A plugin's name without its extension.

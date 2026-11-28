@@ -1,6 +1,6 @@
 # 0023 Placed objects are compared by the boxes around their models
 
-- Status: accepted; where the models are known, they decide since [0039](0039-collisions-checked-with-the-models.md); the order in which a placed object is turned corrected by [0040](0040-collisions-as-a-worklist.md)
+- Status: accepted; where the models are known, they decide since [0039](0039-collisions-checked-with-the-models.md); the order in which a placed object is turned corrected by [0040](0040-collisions-as-a-worklist.md); what counts as built twice, and which plugins make a pair known, changed by [0100](0100-duplicates-by-model-and-own-plugins-are-no-patch.md)
 - Date: 2026-11-15
 
 ## Context

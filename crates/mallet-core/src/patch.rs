@@ -15,6 +15,36 @@ use crate::ObjectRef;
 /// The name a patch has until the user gives it another.
 pub const DEFAULT_PATCH_NAME: &str = "Mod Mallet Patch";
 
+/// The end of the name of every plugin of moves a patch brings (ADR 0070).
+pub const MOVES_PLUGIN_END: &str = " - Mod Mallet Moves.esp";
+
+/// The end of the name of every plugin of paths a patch brings (ADR 0070).
+pub const PATHS_PLUGIN_END: &str = " - Mod Mallet Paths.esp";
+
+/// Whether a plugin is one of Mod Mallet's plugins of moves: a patch's, or
+/// the one plugin of moves written before patches were mods of their own.
+pub fn is_moves_plugin(plugin: &str) -> bool {
+    let lower = plugin.to_ascii_lowercase();
+    lower.ends_with(&MOVES_PLUGIN_END.to_ascii_lowercase())
+        || lower == format!("{}.esp", crate::moves::MOVES_NAME).to_ascii_lowercase()
+}
+
+/// Whether a plugin is one of Mod Mallet's plugins of paths: a patch's, or
+/// the one plugin of paths written before patches were mods of their own.
+pub fn is_paths_plugin(plugin: &str) -> bool {
+    let lower = plugin.to_ascii_lowercase();
+    lower.ends_with(&PATHS_PLUGIN_END.to_ascii_lowercase())
+        || lower == format!("{}.esp", crate::walkway_repair::PATHS_NAME).to_ascii_lowercase()
+}
+
+/// Whether a plugin is one Mod Mallet wrote: a plugin of moves or of
+/// paths. Such a plugin names as masters every plugin whose objects or
+/// paths it changes; that says nothing about whether their authors knew
+/// of each other.
+pub fn is_own_plugin(plugin: &str) -> bool {
+    is_moves_plugin(plugin) || is_paths_plugin(plugin)
+}
+
 /// A patch as it is made and passed on: what it hides, in parts, and,
 /// since patches are mods of their own (ADR 0070), what it moves and which
 /// paths it repairs, with the manifest that lets its decisions be read

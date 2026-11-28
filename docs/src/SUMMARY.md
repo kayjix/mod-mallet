@@ -111,6 +111,7 @@
   - [0097 Paths between mods are diagnosed by what characters lose](adr/0097-paths-between-mods-diagnosed-by-what-is-lost.md)
   - [0098 Small edits of the paths by hand](adr/0098-small-path-edits-by-hand.md)
   - [0099 What a place up close leaves out](adr/0099-what-a-place-up-close-leaves-out.md)
+  - [0100 Duplicates are found by their model](adr/0100-duplicates-by-model-and-own-plugins-are-no-patch.md)
   - [0101 No level of detail where a place is drawn whole](adr/0101-no-level-of-detail-where-a-place-is-drawn-whole.md)
   - [Template](adr/template.md)
 

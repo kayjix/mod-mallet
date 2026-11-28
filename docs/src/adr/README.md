@@ -140,4 +140,5 @@ used; no record with these numbers was ever committed.
 | [0097](0097-paths-between-mods-diagnosed-by-what-is-lost.md) | Paths between mods are diagnosed by what characters lose | accepted |
 | [0098](0098-small-path-edits-by-hand.md) | Small edits of the paths by hand, each checked and confirmed by the user | accepted |
 | [0099](0099-what-a-place-up-close-leaves-out.md) | What a place up close leaves out | accepted |
+| [0100](0100-duplicates-by-model-and-own-plugins-are-no-patch.md) | Duplicates are found by their model, and Mod Mallet's own plugins are no patch | accepted |
 | [0101](0101-no-level-of-detail-where-a-place-is-drawn-whole.md) | No level of detail where a place is drawn whole | accepted |

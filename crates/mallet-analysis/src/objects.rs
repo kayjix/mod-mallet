@@ -10,7 +10,9 @@
 //! game uses, by the box around each object's model, turned and scaled as
 //! placed. It reports two things for each pair of plugins:
 //!
-//! * the same base object placed twice at almost the same spot,
+//! * the same model, or a variant of it, placed twice at almost the same
+//!   spot, turned the same way and of the same size, whatever its base
+//!   objects are called (ADR 0100),
 //! * two objects of a similar size that stand largely inside each other.
 //!
 //! A box is only an approximation of a model: an arch has empty space under
@@ -20,7 +22,8 @@
 //! rocks, which are set into each other on purpose. Pairs of plugins where one builds on the
 //! other, or where a third plugin builds on both, are left out as well:
 //! their authors knew of each other, and a patch has had the chance to
-//! sort out what stands where.
+//! sort out what stands where. Mod Mallet's own plugins of moves and paths
+//! do not count as such a patch (ADR 0100).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -28,6 +31,7 @@ use mallet_core::facts::models::{ModelFacts, ModelMesh};
 use mallet_core::facts::objects::{BaseObject, Place, PlacedObject};
 use mallet_core::facts::{PluginFacts, RecordId};
 use mallet_core::grid::cell_of_unit;
+use mallet_core::patch::is_own_plugin;
 use mallet_core::{
     Finding, GamePath, MapPassage, MapSpot, ModRef, ObjectRef, Party, SpotKind, SpotLocation,
     SpotPart, Subject, kinds,
@@ -41,9 +45,18 @@ mod passages;
 /// How many examples a finding names.
 const EXAMPLE_LIMIT: usize = 5;
 
-/// The same base object this close (in game units, about 45 cm) counts as
+/// The same model this close (in game units, about 45 cm) counts as
 /// placed twice.
 const DUPLICATE_DISTANCE: f64 = 32.0;
+
+/// How far two copies of a model may be turned against each other about
+/// any axis, in radians (about 6 degrees), and still count as one thing
+/// placed twice.
+const DUPLICATE_TURN: f64 = 0.1;
+
+/// How much two copies of a model may differ in size, as a share of the
+/// larger one.
+const DUPLICATE_SCALE: f64 = 0.1;
 
 /// Objects whose longest side is shorter than this (about 1.5 m) are left
 /// out of the overlap check: crockery, books, small rocks.
@@ -458,7 +471,7 @@ fn neighbours(solids: &[Solid<'_>]) -> Vec<(usize, usize)> {
 
 /// Whether and how two solids of different plugins collide.
 fn clash(a: &Solid<'_>, b: &Solid<'_>) -> Option<Clash> {
-    if a.object.base == b.object.base && a.distance(b) <= DUPLICATE_DISTANCE {
+    if copies(a, b) {
         return Some(Clash::Duplicate);
     }
     if a.base.natural && b.base.natural {
@@ -483,6 +496,48 @@ fn clash(a: &Solid<'_>, b: &Solid<'_>) -> Option<Clash> {
     }
 }
 
+/// Whether two solids are one thing placed twice: the same model, or a
+/// variant of it such as its snowy one, at almost the same spot, turned
+/// the same way and of the same size. Mods that build the same thing
+/// often bring base objects of their own with names of their own; what
+/// is seen in the game is the model, not the name.
+fn copies(a: &Solid<'_>, b: &Solid<'_>) -> bool {
+    same_family(a.base, b.base)
+        && a.distance(b) <= DUPLICATE_DISTANCE
+        && a.turned_like(b)
+        && (a.scale - b.scale).abs() <= DUPLICATE_SCALE * a.scale.max(b.scale)
+}
+
+/// Whether two base objects show the same model, or variants of one
+/// model (see [`model_family`]).
+pub(crate) fn same_family(a: &BaseObject, b: &BaseObject) -> bool {
+    a.id == b.id
+        || matches!(
+            (a.model.as_deref(), b.model.as_deref()),
+            (Some(first), Some(second)) if model_family(first) == model_family(second)
+        )
+}
+
+/// The ends of model names that mark a snowy variant of a model.
+const SNOW_ENDS: [&str; 6] = [
+    "_heavysn", "heavysn", "_lightsn", "lightsn", "_snow", "snow",
+];
+
+/// A model's path without the marks of its variants: in lower case, with
+/// backslashes, without a leading `meshes\` and the extension, and without
+/// an end that marks a snowy variant (`RockL01Snow`, `RockL01_HeavySN`).
+fn model_family(model: &str) -> String {
+    let lower = model.to_ascii_lowercase().replace('/', "\\");
+    let path = lower.strip_prefix("meshes\\").unwrap_or(&lower);
+    let stem = path.strip_suffix(".nif").unwrap_or(path);
+    SNOW_ENDS
+        .iter()
+        .find_map(|end| stem.strip_suffix(end))
+        .filter(|rest| !rest.is_empty() && !rest.ends_with('\\'))
+        .unwrap_or(stem)
+        .to_owned()
+}
+
 /// What is said about one collision: the objects and where they are.
 fn found(a: &Solid<'_>, b: &Solid<'_>, clash: Clash, names: &HashMap<&RecordId, &str>) -> Found {
     let location = location_of(&a.object.place, a.object.position, names);
@@ -491,8 +546,8 @@ fn found(a: &Solid<'_>, b: &Solid<'_>, clash: Clash, names: &HashMap<&RecordId, 
         SpotLocation::Exterior { world, x, y } => format!("{world} {x}, {y}"),
     };
     let objects = match clash {
-        Clash::Duplicate => a.name(),
-        Clash::Overlap | Clash::Touch => {
+        Clash::Duplicate if a.name() == b.name() => a.name(),
+        Clash::Duplicate | Clash::Overlap | Clash::Touch => {
             let mut pair = [a.name(), b.name()];
             pair.sort_unstable();
             let [first, second] = pair;
@@ -708,13 +763,16 @@ impl<'a> Owners<'a> {
             }
             _ => false,
         };
+        // Mod Mallet's own plugins of moves and paths name every plugin
+        // they change as a master: they are not a patch by someone who
+        // sorted the two out, and the user's own decisions must stay
+        // visible as decisions instead of making the collisions vanish.
         let related = same_mod
             || builds_on(a, b)
             || builds_on(b, a)
-            || self
-                .masters
-                .values()
-                .any(|masters| masters.contains(a) && masters.contains(b));
+            || self.masters.iter().any(|(plugin, masters)| {
+                !is_own_plugin(plugin) && masters.contains(a) && masters.contains(b)
+            });
         self.known.insert(key, related);
         related
     }
@@ -860,6 +918,18 @@ impl<'a> Solid<'a> {
     fn distance(&self, other: &Self) -> f64 {
         let apart = self.position.minus(other.position);
         apart.dot(apart).sqrt()
+    }
+
+    /// Whether the two objects are turned the same way, give or take
+    /// [`DUPLICATE_TURN`]: each axis of one points along the same axis of
+    /// the other.
+    fn turned_like(&self, other: &Self) -> bool {
+        let least = DUPLICATE_TURN.cos();
+        self.rotation
+            .columns()
+            .into_iter()
+            .zip(other.rotation.columns())
+            .all(|(mine, theirs)| mine.dot(theirs) >= least)
     }
 
     /// Whether the boxes around the two turned objects meet.
@@ -1419,6 +1489,141 @@ mod tests {
             &["Village.esp", "Hamlet.esp"],
         ));
         assert_eq!(findings(&facts(patched, objects)), Vec::new());
+    }
+
+    #[test]
+    fn mod_mallets_own_plugins_do_not_count_as_a_patch_of_both() {
+        let objects = vec![
+            placed("Village.esp", 1, HOUSE, [0, 0, 0], 0),
+            placed("Hamlet.esp", 1, HOUSE, [0, 0, 0], 0),
+        ];
+        for own in [
+            "My Patch - Mod Mallet Paths.esp",
+            "My Patch - Mod Mallet Moves.esp",
+            "Mod Mallet - Paths.esp",
+        ] {
+            let mut plugins = two_mods();
+            plugins.push(plugin(own, &["Skyrim.esm", "Village.esp", "Hamlet.esp"]));
+            let findings = findings(&facts(plugins, objects.clone()));
+            let kinds: Vec<&str> = findings
+                .iter()
+                .map(|finding| finding.kind.as_str())
+                .collect();
+            assert_eq!(kinds, ["objects.duplicated"], "{own}");
+        }
+    }
+
+    /// Base objects of their own, as two mods that build the same temple
+    /// bring them: different records with different names, and models.
+    fn temple_bases() -> Vec<BaseObject> {
+        let own = |plugin: &str, local_id: u32, name: &str, model: &str| BaseObject {
+            id: id(plugin, local_id),
+            model: Some(model.to_owned()),
+            ..base(local_id, name, [-300, -100, 0], [300, 100, 400])
+        };
+        vec![
+            own(
+                "Village.esp",
+                0x801,
+                "VillageStairs",
+                "Temple\\Stairs01.nif",
+            ),
+            own(
+                "Hamlet.esp",
+                0x901,
+                "HamletTempleStairs",
+                "meshes\\temple\\stairs01.nif",
+            ),
+            own(
+                "Hamlet.esp",
+                0x902,
+                "HamletStairsSnow",
+                "Temple\\Stairs01Snow.nif",
+            ),
+            own(
+                "Hamlet.esp",
+                0x903,
+                "HamletPlatform",
+                "Temple\\Platform01.nif",
+            ),
+        ]
+    }
+
+    fn temple_piece(plugin: &str, base: RecordId, position: [i32; 3], turn: i32) -> PlacedObject {
+        PlacedObject {
+            base,
+            ..placed(plugin, 1, HOUSE, position, turn)
+        }
+    }
+
+    fn temple_kinds(hamlet_base: u32, position: [i32; 3], turn: i32) -> Vec<SpotKind> {
+        let mut facts = facts(
+            two_mods(),
+            vec![
+                temple_piece("Village.esp", id("Village.esp", 0x801), [0, 0, 0], 0),
+                temple_piece("Hamlet.esp", id("Hamlet.esp", hamlet_base), position, turn),
+            ],
+        );
+        facts.objects.bases = temple_bases();
+        let context = Context::new(&facts, &NoModSource);
+        context
+            .collisions()
+            .spots
+            .iter()
+            .map(|spot| spot.kind)
+            .collect()
+    }
+
+    #[test]
+    fn the_same_model_in_the_same_place_is_built_twice_whatever_its_name() {
+        assert_eq!(temple_kinds(0x901, [4, -3, 2], 0), [SpotKind::Duplicate]);
+    }
+
+    #[test]
+    fn a_snowy_variant_of_the_model_in_the_same_place_is_built_twice() {
+        assert_eq!(temple_kinds(0x902, [0, 0, 0], 0), [SpotKind::Duplicate]);
+    }
+
+    #[test]
+    fn the_same_model_elsewhere_or_turned_is_no_copy() {
+        // Half its width to the side: the two stand in each other.
+        assert_eq!(temple_kinds(0x901, [0, 60, 0], 0), [SpotKind::Overlap]);
+        // A quarter turn about the upright axis.
+        assert!(!temple_kinds(0x901, [0, 0, 0], 1571).contains(&SpotKind::Duplicate));
+    }
+
+    #[test]
+    fn different_models_in_the_same_place_stand_inside_each_other() {
+        assert_eq!(temple_kinds(0x903, [0, 0, 0], 0), [SpotKind::Overlap]);
+    }
+
+    #[test]
+    fn the_same_name_in_another_place_is_no_copy() {
+        let facts = facts(
+            two_mods(),
+            vec![
+                placed("Village.esp", 1, HOUSE, [0, 0, 0], 0),
+                placed("Hamlet.esp", 1, HOUSE, [3000, 0, 0], 0),
+            ],
+        );
+        assert_eq!(findings(&facts), Vec::new());
+    }
+
+    #[test]
+    fn variants_of_a_model_are_one_family() {
+        assert_eq!(model_family("Rocks\\RockL01.nif"), "rocks\\rockl01");
+        assert_eq!(
+            model_family("meshes/Rocks/RockL01Snow.nif"),
+            "rocks\\rockl01"
+        );
+        assert_eq!(model_family("Rocks\\RockL01_HeavySN.nif"), "rocks\\rockl01");
+        assert_eq!(model_family("Rocks\\RockL01_LightSN.NIF"), "rocks\\rockl01");
+        // A model named only for snow is no variant of anything.
+        assert_eq!(model_family("Effects\\Snow.nif"), "effects\\snow");
+        assert_ne!(
+            model_family("Rocks\\RockL02.nif"),
+            model_family("Rocks\\RockL01.nif")
+        );
     }
 
     #[test]
