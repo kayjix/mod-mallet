@@ -95,6 +95,23 @@ What was found out for it, on the user's setup (Skyrim SE, 397 plugins):
    are the patch's edits before it; the TS module `path-edits.ts` builds
    the tools, numbers new edits after the patch's others, asks the engine
    and keeps the result.
+   In the 3D views the four tools take the places ADR 0095 kept for them
+   (`paths.connect`, `paths.block`, `paths.fill`, `paths.door`), in the bar
+   and the ring while clicks pick paths. Connect takes two picked open
+   edges, or one and a chosen door; Block the picked triangles; Fill the
+   area around the picked edges (their corners seen from above); Attach a
+   door the chosen door and, if one triangle is picked, that triangle. A
+   tool that cannot work says why in its tooltip. A panel in the view shows
+   the engine's check before anything is kept: what it lays (green), takes
+   out (red) and makes a door triangle (blue) drawn over the paths; badges
+   for the triangles, each door (walked through or not) and the places
+   lost or reached again, a click on those listing them; or why it is
+   refused. "Keep" makes it a decision, "Discard" drops it. The doors to
+   choose are those near what is picked that no path leads through
+   (`path_doors`, nearest first). The edits kept in the place shown are
+   listed with Undo. Where the page of paths (ADR 0097) has no safe repair
+   for a broken place, "Fix with the path tools" switches its view to
+   paths and offers the doors lost there.
 5. **Edits are written into the plugin of paths with the other repairs.**
    Each mesh an edit changes, its neighbours whose links lead onto changed
    triangles included, is one copy of the version the game uses (ADR 0058).
