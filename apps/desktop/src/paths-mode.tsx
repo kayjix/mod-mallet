@@ -17,7 +17,8 @@ import type { MarkShape, PathGroup, PathMarks, PathPattern, PathsOverlay } from 
 import { pathsModeTexts } from "./paths-mode-texts";
 import { repairKey } from "./repair-paths";
 import "./paths-mode.css";
-import { ToggleChip } from "./ui/kit";
+import { IconToggle } from "./ui/icon-badge";
+import { SitIcon } from "./ui/view-icons";
 
 type Colour = [number, number, number, number];
 
@@ -474,14 +475,13 @@ export function usePathsMode(input: {
 
   const tool = (
     <span className="view-tool">
-      <ToggleChip
+      <IconToggle
         on={on}
         onChange={setOn}
         icon={<PathsIcon />}
-        label={p.toggle}
-        hint={p.toggleHint}
+        label={`${p.toggle}: ${p.toggleHint}`}
       />
-      {on && <ToggleChip on={actions} onChange={setActions} label={p.actions} />}
+      {on && <IconToggle on={actions} onChange={setActions} icon={<SitIcon />} label={p.actions} />}
     </span>
   );
 

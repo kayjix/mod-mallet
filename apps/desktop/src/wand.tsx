@@ -156,10 +156,11 @@ export function WandTool({
       <LevelToggle
         icon={<WandIcon />}
         label={w.wand}
+        iconOnly
         level={level}
         levels={w.levels}
         onLevel={onLevel}
-        hint={w.hint}
+        hint={`${w.wand}: ${w.hint}`}
         onPreview={onPreview}
       />
       {note !== null && (

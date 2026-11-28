@@ -124,21 +124,43 @@
 }
 
 /* The move mode's panel, in place of the object's card (ADR 0094). */
+/*
+ * It keeps its width, and its controls come before what a move changes,
+ * so that nothing jumps while moving (ADR 0095).
+ */
 .move-panel {
+  width: 336px;
+  max-width: calc(100% - 20px);
   border-color: color-mix(in srgb, #2ec4b6 60%, var(--border));
 }
 
-.move-summary {
-  margin: 6px 0 2px;
-  font-weight: 600;
+.move-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
-/* The offset in numbers keeps its width while it changes. */
+.move-panel .move-pad {
+  margin: 4px 0 6px;
+}
+
+.move-panel .move-steps {
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.move-steps label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* How far a move went, in signs and numbers that keep their width. */
 .move-readout {
-  margin: 0 0 6px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
   color: var(--muted);
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .move-recorded {

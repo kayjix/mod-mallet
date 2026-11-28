@@ -6,8 +6,17 @@
 // one move per object through the decisions (ADR 0081), into the plugin of
 // moves like a single move (ADR 0060). The rules are in `selection.ts`.
 
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useDecisions } from "./Actions";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useDecisions, useSession } from "./Actions";
+import { actionPlaceOf } from "./action-places";
 import { type AreaLayer, isGamePlugin, objectKey } from "./area-layer";
 import type { AreaObject } from "./generated/area-objects";
 import type { ObjectAnchors } from "./generated/object-anchors";
@@ -15,15 +24,17 @@ import type { ObjectRef } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import {
   AnchorList,
-  CollisionLine,
+  CollisionBadge,
   STEPS,
   stepLabel,
   TURNS,
   useAnchorsOf,
+  useCollisionAfter,
   useWalked,
 } from "./move-controls";
 import { groupMoves, type Move, moveKeysOf, withMoves } from "./moves";
-import { useMovesTexts } from "./moves-texts";
+import { length, useMovesTexts } from "./moves-texts";
+import { countKinds, kindOf, type ObjectKind } from "./object-kinds";
 import { matchKey, type PatchChoices } from "./patch";
 import {
   cardObjectOf,
@@ -39,7 +50,30 @@ import {
   selectionOf,
   summaryOf,
 } from "./selection";
-import { ToggleChip, UndoButton } from "./ui/kit";
+import { BadgeRow, IconBadge, IconToggle, IconValue } from "./ui/icon-badge";
+import { UndoButton } from "./ui/kit";
+import {
+  AnchorIcon,
+  DoorIcon,
+  EffectIcon,
+  HeadingIcon,
+  HouseIcon,
+  LeanIcon,
+  LightIcon,
+  LockIcon,
+  MarkerIcon,
+  MoveIcon,
+  PickedIcon,
+  PlantIcon,
+  RulerIcon,
+  SitIcon,
+  SleepIcon,
+  TurnIcon,
+  UpDownIcon,
+  WorkIcon,
+} from "./ui/view-icons";
+import { useViewControlTexts } from "./view-control-texts";
+import { PathIcon } from "./walkways";
 import { useWandLevel, type WandPreview } from "./wand";
 
 /** An object's key in the views. */
@@ -144,7 +178,13 @@ export interface MoveMode {
 export interface MovePanelState {
   selection: AreaObject[];
   draft: GroupDraft;
-  companions: number;
+  /** What goes along without being picked: effects and markers inside what is picked. */
+  companions: AreaObject[];
+  /**
+   * More badges of what the move changes, after those of what moves: such
+   * as the paths it carries along. Set by the view, empty where none.
+   */
+  badges?: ReactNode;
   /** How many picked objects the game relies on staying where they are; undefined while asking. */
   locked: number;
   /** What ties the objects the game may miss where they stand. */
@@ -434,7 +474,7 @@ export function useMoveMode({
     panel: {
       selection,
       draft,
-      companions: companions.length,
+      companions,
       locked,
       careful,
       walked,
@@ -503,19 +543,33 @@ export function useViewKeys(
   }, [frame]);
 }
 
-/** Four arrows outward: the sign of moving. */
-function MoveIcon() {
-  return (
-    <svg className="move-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 3v18M3 12h18" />
-      <path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
-    </svg>
-  );
-}
+/** What a picked object is, for its badge. */
+const kindOfPicked = (object: AreaObject) =>
+  kindOf(object.model, actionPlaceOf(object.id)?.kind ?? null);
+
+/** What goes along without being picked: a marker without a model, else an effect. */
+const kindOfCompanion = (object: AreaObject) =>
+  kindOf(object.model, actionPlaceOf(object.id)?.kind ?? null, false);
+
+/** The signs of the kinds of objects (ADR 0095). */
+export const KIND_ICON: Record<ObjectKind, () => ReactNode> = {
+  object: () => <HouseIcon />,
+  door: () => <DoorIcon />,
+  light: () => <LightIcon />,
+  effect: () => <EffectIcon />,
+  marker: () => <MarkerIcon />,
+  sit: () => <SitIcon />,
+  lean: () => <LeanIcon />,
+  sleep: () => <SleepIcon />,
+  work: () => <WorkIcon />,
+  plant: () => <PlantIcon />,
+};
 
 /**
- * The tools of picking and moving in the bar over a view: how many objects
- * are picked, with a way to pick none, and the switch of the move mode.
+ * The tools of picking and moving in the bar over a view (ADR 0095): the
+ * switch of the move mode, and a badge with how many objects are picked
+ * with a way to pick none. The badge keeps its place while nothing is
+ * picked, so that the tools after it never move.
  */
 export function SelectionTools({
   selection,
@@ -527,75 +581,93 @@ export function SelectionTools({
   move: MoveMode;
 }) {
   const m = useMovesTexts();
+  const c = useViewControlTexts();
   const count = selection.length;
+  const kinds = countKinds(selection, kindOfPicked).map(({ kind, count: some }) =>
+    c.kinds[kind](some),
+  );
   return (
     <>
       <span className="view-tool move-tool">
-        <ToggleChip
+        <IconToggle
           on={move.on}
           onChange={(on) => (on ? move.start() : move.leave())}
           icon={<MoveIcon />}
-          label={m.moveMode}
-          hint={count === 0 && !move.on ? m.moveModeEmpty : m.moveModeHint}
+          label={`${m.moveMode}: ${count === 0 && !move.on ? m.moveModeEmpty : m.moveModeHint}`}
           disabled={count === 0 && !move.on}
         />
       </span>
-      {count > 0 && (
-        <span className="view-tool picked-tool" role="status">
-          <span className="picked-count">{m.picked(count)}</span>
-          <button
-            type="button"
-            className="small quiet"
-            title={m.clearPicked}
-            aria-label={m.clearPicked}
-            onClick={onClear}
-          >
-            ✕
-          </button>
-          <InfoTip text={m.pickHint} />
-        </span>
-      )}
+      <span className="view-tool picked-tool" data-empty={count === 0 || undefined}>
+        <IconBadge
+          icon={<PickedIcon />}
+          count={count}
+          label={`${c.pickedAll(count, kinds)}. ${m.pickHint}`}
+        />
+        <button
+          type="button"
+          className="small quiet picked-clear"
+          title={m.clearPicked}
+          aria-label={m.clearPicked}
+          disabled={count === 0}
+          onClick={onClear}
+        >
+          ✕
+        </button>
+      </span>
     </>
   );
 }
 
+/** Which badge of the move panel has its words open below the panel. */
+type Opened = "locked" | "careful" | "walked" | null;
+
 /**
  * What a move being made does, and its controls, in place of the object's
- * card while the move mode is on: one line saying what moves how far, the
- * offset in numbers, warnings where characters walk or the game relies on
- * an object, what it touches afterwards, and Undo, Cancel and Done.
+ * card while the move mode is on (ADR 0095): badges of what moves, the
+ * controls, and below them badges of how far it went and what to mind.
+ * The controls come first and the panel keeps its width, so that nothing
+ * a move changes makes them jump; the words are in the badges' tooltips.
  */
 export function MovePanel({ state }: { state: MovePanelState }) {
   const m = useMovesTexts();
+  const c = useViewControlTexts();
+  const { lang } = useSession();
   const { selection, draft, locked, careful, walked } = state;
-  const summary = summaryOf(selection, draft, modOf, state.companions);
+  const [opened, setOpened] = useState<Opened>(null);
+  const summary = summaryOf(selection, draft, modOf, state.companions.length);
   const still = isStillDraft(draft);
+  const collision = useCollisionAfter(state.layer, state.moving, state.whatIf, state.against);
+  const open = (which: Exclude<Opened, null>) => setOpened(opened === which ? null : which);
+  const said = m.groupSummary(summary);
+  const turn = summary.turn;
   return (
     <section className="relief-object move-panel" aria-label={m.moveMode}>
       <div className="relief-object-head">
-        <strong>{m.moveMode}</strong>
-        <InfoTip text={m.moveModeHint} />
+        <strong className="move-panel-title">
+          <MoveIcon />
+          {m.moveMode}
+        </strong>
+        <InfoTip text={`${m.moveModeHint} ${m.dragHint}`} />
       </div>
-      <p className="move-summary" role="status">
-        {m.groupSummary(summary)}
-      </p>
-      <p className="move-readout">
-        {m.readout(draft.offset[0], draft.offset[1], draft.offset[2], draft.degrees)}
-      </p>
-      {locked > 0 && <p className="aside relief-object-warning">{m.lockedTakeOut(locked)}</p>}
-      {careful.length > 0 && <AnchorList careful={careful} />}
-      {walked !== null && walked > 0 && (
-        <p className="aside relief-object-warning move-walked">{m.walked(walked)}</p>
-      )}
-      {!still && (
-        <CollisionLine
-          layer={state.layer}
-          moved={state.moving}
-          choices={state.whatIf}
-          against={state.against}
-        />
-      )}
-      <p className="aside">{m.dragHint}</p>
+      <BadgeRow label={said}>
+        {countKinds(selection, kindOfPicked).map(({ kind, count }) => (
+          <IconBadge
+            key={kind}
+            icon={KIND_ICON[kind]()}
+            count={count}
+            label={c.pickedKind(c.kinds[kind](count))}
+          />
+        ))}
+        {countKinds(state.companions, kindOfCompanion).map(({ kind, count }) => (
+          <IconBadge
+            key={`along-${kind}`}
+            icon={KIND_ICON[kind]()}
+            count={`+${count}`}
+            label={c.alongKind(c.kinds[kind](count))}
+          />
+        ))}
+        {state.badges}
+      </BadgeRow>
       <div className="move-pad">
         <fieldset className="move-arrows">
           {(
@@ -659,34 +731,36 @@ export function MovePanel({ state }: { state: MovePanelState }) {
             ⟳
           </button>
         </fieldset>
-      </div>
-      <div className="move-steps">
-        <label>
-          {m.step}{" "}
-          <select
-            value={state.step}
-            onChange={(event) => state.setStep(Number(event.target.value))}
-          >
-            {STEPS.map((units) => (
-              <option key={units} value={units}>
-                {stepLabel(units)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {m.turnStep}{" "}
-          <select
-            value={state.turn}
-            onChange={(event) => state.setTurn(Number(event.target.value))}
-          >
-            {TURNS.map((degrees) => (
-              <option key={degrees} value={degrees}>
-                {degrees}°
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="move-steps">
+          <label title={m.step}>
+            <RulerIcon />
+            <span className="visually-hidden">{m.step}</span>
+            <select
+              value={state.step}
+              onChange={(event) => state.setStep(Number(event.target.value))}
+            >
+              {STEPS.map((units) => (
+                <option key={units} value={units}>
+                  {stepLabel(units)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label title={m.turnStep}>
+            <TurnIcon />
+            <span className="visually-hidden">{m.turnStep}</span>
+            <select
+              value={state.turn}
+              onChange={(event) => state.setTurn(Number(event.target.value))}
+            >
+              {TURNS.map((degrees) => (
+                <option key={degrees} value={degrees}>
+                  {degrees}°
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
       <span className="relief-object-buttons">
         <UndoButton disabled={!state.canUndo} onClick={state.undo} />
@@ -696,15 +770,79 @@ export function MovePanel({ state }: { state: MovePanelState }) {
         <button
           type="button"
           className="small primary"
-          title={m.recordHint}
+          title={locked > 0 ? m.lockedTakeOut(locked) : m.recordHint}
           disabled={locked > 0}
           onClick={state.record}
         >
           {m.record}
         </button>
       </span>
+      <BadgeRow label={said}>
+        <span className="move-readout" title={said} role="status" aria-label={said}>
+          <IconValue
+            icon={<HeadingIcon degrees={summary.heading === null ? null : bearingOf(draft)} />}
+            value={length(summary.along, lang)}
+            label={`${c.heading}: ${said}`}
+          />
+          <IconValue
+            icon={<UpDownIcon />}
+            value={`${summary.up < 0 ? "−" : summary.up > 0 ? "+" : ""}${length(summary.up, lang)}`}
+            label={c.height}
+            width={7}
+          />
+          <IconValue
+            icon={<TurnIcon back={turn < 0} />}
+            value={`${Math.abs(turn)}°`}
+            label={c.turned}
+            width={4}
+          />
+        </span>
+        {locked > 0 && (
+          <IconBadge
+            icon={<LockIcon />}
+            count={locked}
+            tone="warning"
+            label={m.lockedTakeOut(locked)}
+            open={opened === "locked"}
+            onClick={() => open("locked")}
+          />
+        )}
+        {careful.length > 0 && (
+          <IconBadge
+            icon={<AnchorIcon />}
+            count={careful.length}
+            tone="warning"
+            label={m.careful}
+            open={opened === "careful"}
+            onClick={() => open("careful")}
+          />
+        )}
+        {walked !== null && walked > 0 && (
+          <IconBadge
+            icon={<PathIcon />}
+            count={walked}
+            tone="warning"
+            label={m.walked(walked)}
+            open={opened === "walked"}
+            onClick={() => open("walked")}
+          />
+        )}
+        {!still && <CollisionBadge collision={collision} />}
+      </BadgeRow>
+      {opened === "locked" && locked > 0 && (
+        <p className="aside relief-object-warning">{m.lockedTakeOut(locked)}</p>
+      )}
+      {opened === "careful" && careful.length > 0 && <AnchorList careful={careful} />}
+      {opened === "walked" && walked !== null && walked > 0 && (
+        <p className="aside relief-object-warning move-walked">{m.walked(walked)}</p>
+      )}
     </section>
   );
+}
+
+/** Which way a draft goes, in degrees clockwise from north. */
+function bearingOf(draft: GroupDraft): number {
+  return ((Math.atan2(draft.offset[0], draft.offset[1]) * 180) / Math.PI + 360) % 360;
 }
 
 /** After a move was recorded: how many objects moved, and undoing it once. */

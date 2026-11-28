@@ -113,7 +113,8 @@ export interface MovesTexts {
 
 const centimetres = (units: number) => Math.round(Math.abs(units) * 1.428);
 
-const length = (units: number, lang: Lang) => {
+/** A length in game units for people: centimetres, or metres from one metre on. */
+export const length = (units: number, lang: Lang) => {
   const cm = centimetres(units);
   if (cm >= 100) {
     const metres = (cm / 100).toFixed(cm >= 1000 ? 0 : 1);

@@ -94,6 +94,7 @@ import {
   ToggleChip,
   Toolbar,
 } from "./ui/kit";
+import { RadiusIcon } from "./ui/view-icons";
 import { Eye, useMarkings } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
 import { WideAdvice, wideFindings } from "./wide-advice";
@@ -1863,8 +1864,9 @@ function Spot(props: SpotProps & SpotFrameProps) {
   const viewTools = (
     <>
       {passageView === null && spot.location.type === "exterior" && (
-        <label className="view-tool" title={own.aroundHint}>
-          <span className="view-tool-name">{own.aroundTool}</span>
+        <label className="view-tool" title={`${own.aroundTool}: ${own.aroundHint}`}>
+          <RadiusIcon />
+          <span className="visually-hidden">{own.aroundTool}</span>
           <input
             type="range"
             min={3}

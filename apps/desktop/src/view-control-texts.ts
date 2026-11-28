@@ -1,0 +1,95 @@
+// Texts of the controls of the 3D views (ADR 0095): the badges that stand
+// in for lines of words, kept apart from `i18n.ts` like the texts of every
+// newer part of the window.
+
+import { useSession } from "./Actions";
+import type { Lang } from "./i18n";
+import type { ObjectKind } from "./object-kinds";
+
+export interface ViewControlTexts {
+  /** How many of a kind, in words: "3 objects", "1 door". */
+  kinds: Record<ObjectKind, (count: number) => string>;
+  /** Badges of what is picked: `what` as {@link kinds} says it. */
+  pickedKind: (what: string) => string;
+  /** Badges of what goes along without being picked. */
+  alongKind: (what: string) => string;
+  /** The badge of everything picked in the bar: how many, and of which kinds. */
+  pickedAll: (count: number, kinds: string[]) => string;
+  /** The words of the badges for a move under way. */
+  heading: string;
+  height: string;
+  turned: string;
+  collisionClear: string;
+  /** Overlaps and the like said in the badge's corner. */
+  details: string;
+  hideDetails: string;
+  /** The tools of the bar, as their tooltips say them. */
+  fromAbove: string;
+  showAll: string;
+  around: (metres: string) => string;
+}
+
+const en: ViewControlTexts = {
+  kinds: {
+    object: (count) => (count === 1 ? "1 object" : `${count} objects`),
+    door: (count) => (count === 1 ? "1 door" : `${count} doors`),
+    light: (count) => (count === 1 ? "1 light" : `${count} lights, braziers or candles`),
+    sit: (count) => (count === 1 ? "1 place to sit" : `${count} places to sit`),
+    lean: (count) => (count === 1 ? "1 place to lean" : `${count} places to lean`),
+    sleep: (count) => (count === 1 ? "1 bed" : `${count} beds`),
+    work: (count) => (count === 1 ? "1 place to work" : `${count} places to work`),
+    plant: (count) => (count === 1 ? "1 plant" : `${count} plants`),
+    effect: (count) =>
+      count === 1 ? "1 effect such as fire or smoke" : `${count} effects such as fire or smoke`,
+    marker: (count) => (count === 1 ? "1 marker" : `${count} markers`),
+  },
+  pickedKind: (what) => `${what} picked`,
+  alongKind: (what) => `Going along: ${what}. Nothing to pick, but inside what is picked.`,
+  pickedAll: (count, kinds) =>
+    `${count === 1 ? "1 object picked" : `${count} objects picked`}: ${kinds.join(", ")}`,
+  heading: "How far and which way",
+  height: "Up or down",
+  turned: "Turned",
+  collisionClear: "Touches nothing of the other mod any more",
+  details: "Show why",
+  hideDetails: "Hide why",
+  fromAbove: "Look from above",
+  showAll: "Show all",
+  around: (metres) => `How far around the spot objects are shown: ${metres}`,
+};
+
+const de: ViewControlTexts = {
+  kinds: {
+    object: (count) => (count === 1 ? "1 Objekt" : `${count} Objekte`),
+    door: (count) => (count === 1 ? "1 Tür" : `${count} Türen`),
+    light: (count) => (count === 1 ? "1 Licht" : `${count} Lichter, Feuerschalen oder Kerzen`),
+    sit: (count) => (count === 1 ? "1 Sitzplatz" : `${count} Sitzplätze`),
+    lean: (count) => (count === 1 ? "1 Platz zum Anlehnen" : `${count} Plätze zum Anlehnen`),
+    sleep: (count) => (count === 1 ? "1 Bett" : `${count} Betten`),
+    work: (count) => (count === 1 ? "1 Arbeitsplatz" : `${count} Arbeitsplätze`),
+    plant: (count) => (count === 1 ? "1 Pflanze" : `${count} Pflanzen`),
+    effect: (count) =>
+      count === 1 ? "1 Effekt wie Feuer oder Rauch" : `${count} Effekte wie Feuer oder Rauch`,
+    marker: (count) => (count === 1 ? "1 Markierung" : `${count} Markierungen`),
+  },
+  pickedKind: (what) => `${what} gewählt`,
+  alongKind: (what) => `Geht mit: ${what}. Nicht wählbar, aber im Gewählten.`,
+  pickedAll: (count, kinds) =>
+    `${count === 1 ? "1 Objekt gewählt" : `${count} Objekte gewählt`}: ${kinds.join(", ")}`,
+  heading: "Wie weit und wohin",
+  height: "Hoch oder runter",
+  turned: "Gedreht",
+  collisionClear: "Berührt nichts mehr von der anderen Mod",
+  details: "Warum zeigen",
+  hideDetails: "Warum ausblenden",
+  fromAbove: "Von oben ansehen",
+  showAll: "Alles zeigen",
+  around: (metres) => `Wie weit um die Stelle Objekte gezeigt werden: ${metres}`,
+};
+
+export const viewControlTexts: Record<Lang, ViewControlTexts> = { en, de };
+
+/** The texts of the views' controls in the window's language. */
+export function useViewControlTexts(): ViewControlTexts {
+  return viewControlTexts[useSession().lang];
+}

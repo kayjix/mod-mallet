@@ -8,7 +8,8 @@ import { type ReactNode, useSyncExternalStore } from "react";
 import { useSession } from "./Actions";
 import { ActionIconsToggle } from "./action-places";
 import type { Lang } from "./i18n";
-import { ToggleChip } from "./ui/kit";
+import { IconToggle } from "./ui/icon-badge";
+import { FitIcon, FromAboveIcon, TreeIcon } from "./ui/view-icons";
 import { viewToolTexts } from "./view-tool-texts";
 
 /** A switch remembered across the window's views and its next start. */
@@ -78,24 +79,24 @@ export function Eye({ open }: { open: boolean }) {
 }
 
 /**
- * The switch of the markings, with what they mean while on: `legend`
- * where the page says it better, else the general one.
+ * The switch of the markings, one sign (ADR 0095), with what they mean
+ * shown below it while it is pointed at or focused: `legend` where the
+ * page says it better, else the general one.
  */
 export function MarkingsTool({ legend }: { legend?: ReactNode }) {
   const { lang } = useSession();
   const v = viewToolTexts[lang];
   const [on, setOn] = useMarkings();
   return (
-    <span className="view-tool">
-      <ToggleChip
+    <span className="view-tool markings-tool">
+      <IconToggle
         on={on}
         onChange={setOn}
         icon={<Eye open={on} />}
-        label={v.markings}
-        hint={v.markingsHint}
+        label={`${v.markings}: ${v.markingsHint}`}
       />
       {on && legend !== null && (
-        <span className="view-legend" aria-hidden="true">
+        <span className="view-legend view-legend-tip" aria-hidden="true">
           {legend === undefined ? <DefaultLegend lang={lang} /> : legend}
         </span>
       )}
@@ -120,14 +121,19 @@ export function TreesTool() {
   const [on, setOn] = useTreesShown();
   return (
     <span className="view-tool">
-      <ToggleChip on={on} onChange={setOn} label={v.trees} hint={v.treesHint} />
+      <IconToggle
+        on={on}
+        onChange={setOn}
+        icon={<TreeIcon />}
+        label={`${v.trees}: ${v.treesHint}`}
+      />
     </span>
   );
 }
 
 /** The switch of the icons of places where characters do something, in the bar. */
 export function ActionsTool() {
-  return <ActionIconsToggle className="view-tool" />;
+  return <ActionIconsToggle className="view-tool" compact />;
 }
 
 /** The camera's buttons: closer, farther, from above, and everything in view. */
@@ -170,11 +176,23 @@ export function CameraTools({
           </button>
         </>
       )}
-      <button type="button" className="map-zoom-button" onClick={onTop}>
-        {v.fromAbove}
+      <button
+        type="button"
+        className="map-zoom-button"
+        onClick={onTop}
+        aria-label={v.fromAbove}
+        title={v.fromAbove}
+      >
+        <FromAboveIcon />
       </button>
-      <button type="button" className="map-zoom-button" onClick={onFit}>
-        {fitLabel ?? v.showAll}
+      <button
+        type="button"
+        className="map-zoom-button"
+        onClick={onFit}
+        aria-label={fitLabel ?? v.showAll}
+        title={fitLabel ?? v.showAll}
+      >
+        <FitIcon />
       </button>
     </>
   );

@@ -24,7 +24,9 @@ import { Note } from "./spot-notes";
 import { spotNotesTexts } from "./spot-notes-texts";
 import { walkedOn } from "./walkways";
 import "./moves.css";
+import { IconValue } from "./ui/icon-badge";
 import { Note as NoteBox } from "./ui/kit";
+import { OverlapIcon } from "./ui/view-icons";
 
 /** The steps a nudge can take, in game units: about 10 cm, 50 cm, 1 m and 5 m. */
 export const STEPS = [7, 35, 70, 350];
@@ -177,40 +179,56 @@ function collisionAfter(
   return worst ?? "nothing";
 }
 
-/** What a move of `moved` (where `choices` put them) does to what they touched, in one line. */
-export function CollisionLine({
-  layer,
-  moved,
-  choices,
-  against,
-}: {
-  layer: AreaLayer | null;
-  moved: AreaObject[];
-  choices: PatchChoices;
-  against: ObjectRef[] | undefined;
-}) {
-  const m = useMovesTexts();
-  const collision = useMemo(
+/** What a move of `moved` (where `choices` put them) does to what they touched: null where it cannot be told. */
+export function useCollisionAfter(
+  layer: AreaLayer | null,
+  moved: AreaObject[],
+  choices: PatchChoices,
+  against: ObjectRef[] | undefined,
+) {
+  return useMemo(
     () => collisionAfter(layer, moved, choices, against),
     [layer, moved, choices, against],
   );
+}
+
+/** What a move does to what the objects touched, in words, with how the boxes were compared. */
+export function collisionText(
+  m: ReturnType<typeof useMovesTexts>,
+  collision: Exclude<ReturnType<typeof collisionAfter>, null>,
+): string {
+  const said =
+    collision === "nothing"
+      ? m.touchesNothing
+      : collision.now <= 0
+        ? m.noLongerTouches(collision.name)
+        : collision.before > 0
+          ? m.stillOverlaps(collision.name, Math.round(collision.now * CM_PER_UNIT))
+          : m.nowOverlaps(collision.name, Math.round(collision.now * CM_PER_UNIT));
+  return `${said} ${m.boxesNote}`;
+}
+
+/**
+ * What a move does to what the objects touched, as a badge (ADR 0095):
+ * two boxes apart where nothing overlaps any more, into each other with
+ * how deep where something still does; the words in its tooltip.
+ */
+export function CollisionBadge({ collision }: { collision: ReturnType<typeof collisionAfter> }) {
+  const m = useMovesTexts();
   if (collision === null) {
     return null;
   }
+  const clear = collision === "nothing" || collision.now <= 0;
+  const label = collisionText(m, collision);
   return (
-    <p
-      className="move-collision"
-      data-clear={collision === "nothing" || collision.now <= 0 || undefined}
-    >
-      {collision === "nothing"
-        ? m.touchesNothing
-        : collision.now <= 0
-          ? m.noLongerTouches(collision.name)
-          : collision.before > 0
-            ? m.stillOverlaps(collision.name, Math.round(collision.now * CM_PER_UNIT))
-            : m.nowOverlaps(collision.name, Math.round(collision.now * CM_PER_UNIT))}{" "}
-      <span className="aside">{m.boxesNote}</span>
-    </p>
+    <IconValue
+      icon={<OverlapIcon apart={clear} />}
+      value={
+        collision === "nothing" || clear ? "" : `${Math.round(collision.now * CM_PER_UNIT)} cm`
+      }
+      label={label}
+      tone={clear ? "ok" : "warning"}
+    />
   );
 }
 

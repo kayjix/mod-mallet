@@ -20,7 +20,9 @@ import { useMovesTexts } from "./moves-texts";
 import { useAnchors } from "./object-actions";
 import { chooseObject, matchKey, revealObjects } from "./patch";
 import "./action-places.css";
+import { IconToggle } from "./ui/icon-badge";
 import { ToggleChip } from "./ui/kit";
+import { SitIcon } from "./ui/view-icons";
 
 /** What characters do at a place. */
 export type ActionKind = ActionPlace["kind"];
@@ -97,10 +99,28 @@ export function useActionIconsShown(): boolean {
   );
 }
 
-/** The switch of the icons, for a view's controls. */
-export function ActionIconsToggle({ className = "relief-control" }: { className?: string }) {
+/** The switch of the icons, for a view's controls; `compact` as one sign in the bar over a view. */
+export function ActionIconsToggle({
+  className = "relief-control",
+  compact = false,
+}: {
+  className?: string;
+  compact?: boolean;
+}) {
   const a = actionPlaceTexts[useSession().lang];
   const shown = useActionIconsShown();
+  if (compact) {
+    return (
+      <span className={className}>
+        <IconToggle
+          on={shown}
+          onChange={setShown}
+          icon={<SitIcon />}
+          label={`${a.toggle}: ${a.toggleHint}`}
+        />
+      </span>
+    );
+  }
   return (
     <span className={className}>
       <ToggleChip

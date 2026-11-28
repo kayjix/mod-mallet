@@ -119,7 +119,7 @@
 }
 
 /* The markings with their legend may wrap, so that the bar stays low. */
-.view-tool:has(> .view-legend) {
+.view-tool:has(> .view-legend:not(.view-legend-tip)) {
   flex: 0 1 auto;
   flex-wrap: wrap;
   min-width: 0;
@@ -146,19 +146,69 @@
   opacity: 0.55;
 }
 
+/* How many objects are picked: keeps its place while none are (ADR 0095). */
 .picked-tool {
-  padding: 1px 2px 1px 8px;
-  border: 1px solid color-mix(in srgb, #2ec4b6 60%, var(--border));
-  border-radius: 999px;
+  gap: 2px;
+  padding: 0 0 0 2px;
+  border-radius: var(--radius-small);
   background: color-mix(in srgb, #2ec4b6 16%, transparent);
 }
 
-.picked-count {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.picked-tool[data-empty] {
+  visibility: hidden;
+}
+
+.picked-tool .icon-badge {
+  color: color-mix(in srgb, #2ec4b6 70%, var(--text));
+}
+
+.picked-clear {
+  padding: 0 6px;
 }
 
 /* The view takes the keys once clicked; the outline of the focus is not needed there. */
 .relief-frame:focus {
   outline: none;
+}
+
+/* The tools as signs (ADR 0095): their words are in the tooltips. */
+.view-toolbar-camera .map-zoom-button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+}
+
+.view-toolbar .view-sign,
+.view-toolbar .eye {
+  width: 18px;
+  height: 18px;
+}
+
+/* What the markings mean, below their sign while it is pointed at or focused. */
+.markings-tool {
+  position: relative;
+}
+
+.markings-tool > .view-legend-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  display: none;
+  width: max-content;
+  max-width: min(360px, 80vw);
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8rem;
+  white-space: normal;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+}
+
+.markings-tool:hover > .view-legend-tip,
+.markings-tool:focus-within > .view-legend-tip {
+  display: flex;
 }

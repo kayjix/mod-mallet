@@ -436,9 +436,12 @@ export function LevelToggle({
   onLevel,
   hint,
   onPreview,
+  iconOnly = false,
 }: {
   icon?: ReactNode;
   label: string;
+  /** Shows only the sign, the label going to screen readers (ADR 0095). */
+  iconOnly?: boolean;
   level: number;
   /** What each level does, from off (0) to the highest. */
   levels: string[];
@@ -465,10 +468,11 @@ export function LevelToggle({
         className="level-toggle-main"
         aria-pressed={level > 0}
         title={hint}
+        aria-label={iconOnly ? label : undefined}
         onClick={() => set(level > 0 ? 0 : lastOn)}
       >
         {icon}
-        {label}
+        {!iconOnly && label}
       </button>
       <span className="level-toggle-pips" onPointerLeave={() => onPreview?.(null)}>
         {Array.from({ length: top }, (_, index) => index + 1).map((step) => (
