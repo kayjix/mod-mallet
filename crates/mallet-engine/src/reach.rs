@@ -24,7 +24,7 @@ use mallet_game_bethesda::walkways::Around;
 
 use crate::ScanOptions;
 use crate::area::{library, reader};
-use crate::walkways::{SEARCH_RADIUS, placed_object, record_id};
+use crate::walkways::{ObjectShape, SEARCH_RADIUS, placed_object, record_id};
 
 /// Game units per metre, about.
 const UNITS_PER_METRE: f64 = 70.0;
@@ -97,11 +97,7 @@ pub fn walkway_reach_after(
     let meshes = meshes_of(options, &placed)?;
     let hidden: Vec<Hidden<'_>> = placed
         .iter()
-        .map(|(object, model)| Hidden {
-            object,
-            mesh: model.as_ref().and_then(|model| meshes.get(model)),
-            bounds: None,
-        })
+        .map(|(object, shape)| shape.hidden(object, &meshes))
         .collect();
 
     // What quests and routines send characters to, among the objects
@@ -183,11 +179,7 @@ pub fn door_reach(
     let hidden_objects: Vec<Hidden<'_>> = placed
         .iter()
         .filter(|(object, _)| object.id != kept)
-        .map(|(object, model)| Hidden {
-            object,
-            mesh: model.as_ref().and_then(|model| meshes.get(model)),
-            bounds: None,
-        })
+        .map(|(object, shape)| shape.hidden(object, &meshes))
         .collect();
     let carried = walkways::carried(&hidden_objects, &near);
     let mut shapes: Vec<NavmeshShape> = if carried.is_empty() {
@@ -258,20 +250,13 @@ pub fn door_reach(
 /// The models of `placed`, from the files the game uses.
 pub(crate) fn meshes_of(
     options: &ScanOptions,
-    placed: &[(PlacedObject, Option<String>)],
+    placed: &[(PlacedObject, ObjectShape)],
 ) -> Option<BTreeMap<String, ModelMesh>> {
     let library = library(options)?;
-    let mut meshes: BTreeMap<String, ModelMesh> = BTreeMap::new();
-    for model in placed.iter().filter_map(|(_, model)| model.as_ref()) {
-        if !meshes.contains_key(model)
-            && let Some(mesh) = library
-                .read(model)
-                .and_then(|bytes| mallet_game_bethesda::models::model_mesh(&bytes))
-        {
-            meshes.insert(model.clone(), mesh);
-        }
-    }
-    Some(meshes)
+    Some(crate::walkways::meshes_of_models(
+        &library,
+        placed.iter().map(|(_, shape)| shape),
+    ))
 }
 
 /// Whether characters can reach `spots`, places where they do something
@@ -302,11 +287,7 @@ pub fn spots_reach(
     let meshes = meshes_of(options, &placed)?;
     let hidden_objects: Vec<Hidden<'_>> = placed
         .iter()
-        .map(|(object, model)| Hidden {
-            object,
-            mesh: model.as_ref().and_then(|model| meshes.get(model)),
-            bounds: None,
-        })
+        .map(|(object, shape)| shape.hidden(object, &meshes))
         .collect();
     let carried = walkways::carried(&hidden_objects, &near);
     let cut;
@@ -414,7 +395,7 @@ struct Looked {
     /// Inside, the cell.
     cell: Option<RecordId>,
     /// The objects asked about that were found, with their models.
-    placed: Vec<(PlacedObject, Option<String>)>,
+    placed: Vec<(PlacedObject, ObjectShape)>,
     /// The navigation meshes of their cells and those around.
     near: NearHidden,
     /// The places characters walk to there.
@@ -445,9 +426,9 @@ fn look(
         .iter()
         .filter(|object| wanted.contains(&object.id))
     {
-        let model = reader.base(&object.base).map(|base| base.model.clone());
+        let shape = ObjectShape::of(&mut reader, object);
         if let Some(found) = placed_object(object, cell.as_ref()) {
-            placed.push((found, model));
+            placed.push((found, shape));
         }
     }
     let mut around = Around::default();
@@ -455,11 +436,11 @@ fn look(
         around.interiors.insert(cell.clone());
     } else {
         let cells = around.worlds.entry(place.to_owned()).or_default();
-        for (object, _) in &placed {
+        for (object, shape) in &placed {
             let hidden = Hidden {
                 object,
                 mesh: None,
-                bounds: None,
+                bounds: shape.bounds.as_ref(),
             };
             for (x, y) in walkways::cells_reached(&hidden) {
                 for dx in -MARGIN..=MARGIN {

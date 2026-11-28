@@ -275,7 +275,7 @@ fn moves(original: &PlacedObject, changed: &PlacedObject) -> bool {
         || original.place != changed.place
 }
 
-fn base_kind(signature: Signature) -> Option<BaseKind> {
+pub(crate) fn base_kind(signature: Signature) -> Option<BaseKind> {
     BASE_TYPES
         .iter()
         .find(|(base, _)| *base == signature)

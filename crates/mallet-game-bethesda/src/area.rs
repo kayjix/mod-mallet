@@ -43,7 +43,7 @@ pub struct BaseModel {
     /// The name players see, or else the internal one.
     pub name: Option<String>,
     /// The box around its model, as the record gives it (`OBND`), for the
-    /// kinds of objects whose box is solid (see [`SOLID_BOXES`]): its shape
+    /// kinds of objects whose box is solid (see [`box_is_solid`]): its shape
     /// where the model cannot be read (ADR 0096).
     pub bounds: Option<mallet_core::facts::objects::Bounds>,
 }
@@ -635,11 +635,14 @@ fn area_object(
 
 /// The models of the base objects of every plugin, in the versions the
 /// game uses. Markers, which the game does not show, are left out.
-/// The kinds of base objects whose box stands for their shape where the
-/// model cannot be read: statics, doors, furniture, containers and
-/// activators. Effects, lights and trees fill their box with nothing
-/// solid.
-pub const SOLID_BOXES: [Signature; 5] = [*b"STAT", *b"DOOR", *b"FURN", *b"CONT", *b"ACTI"];
+/// Whether the box of a base object of the record type `signature` stands
+/// for its shape where the model cannot be read
+/// ([`mallet_core::facts::objects::BaseKind::box_is_solid`]). Effects,
+/// lights, items and trees fill their box with nothing solid.
+pub fn box_is_solid(signature: Signature) -> bool {
+    crate::objects::base_kind(signature)
+        .is_some_and(mallet_core::facts::objects::BaseKind::box_is_solid)
+}
 
 fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
     let mut models = HashMap::new();
@@ -666,8 +669,7 @@ fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
                         BaseModel {
                             model,
                             name: shown.or_else(|| editor_id(record)),
-                            bounds: SOLID_BOXES
-                                .contains(&record.signature)
+                            bounds: box_is_solid(record.signature)
                                 .then(|| record.first(b"OBND").and_then(crate::objects::bounds))
                                 .flatten(),
                         },

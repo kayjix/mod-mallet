@@ -116,9 +116,7 @@ impl NavmeshRecord {
                     .enumerate()
                     .filter_map(|(index, door)| {
                         let named = record_id(door.door, &self.masters, &self.plugin);
-                        self.relinked
-                            .iter()
-                            .find(|relink| relink.triangle == door.triangle && relink.from == named)
+                        self.relink_of(door.triangle, &named)
                             .map(|relink| (index, &relink.to))
                     })
                     .collect();
@@ -212,6 +210,40 @@ impl NavmeshRecord {
             .into_iter()
             .max_by_key(|(kind, count)| (*count, *kind))
             .map_or(DOOR_KIND, |(kind, _)| kind)
+    }
+
+    /// The re-attachment of [`Self::relinked`] made on the door entry of
+    /// `triangle` that names `door` in the version copied: none where the
+    /// copy leaves that entry out ([`Self::doors_out`], a door that moved
+    /// on with its object), so that what was moved away is not renamed.
+    fn relink_of(&self, triangle: u16, door: &RecordId) -> Option<&Relink> {
+        if self
+            .doors_out
+            .iter()
+            .any(|(out, out_door)| *out == triangle && out_door == door)
+        {
+            return None;
+        }
+        self.relinked
+            .iter()
+            .find(|relink| relink.triangle == triangle && &relink.from == door)
+    }
+
+    /// The re-attachments of [`Self::relinked`] that the copy makes: those
+    /// whose door entry is in the version copied and stays in the copy. A
+    /// re-attachment whose triangle a repair took out, or whose entry the
+    /// moves carried elsewhere, is not made, and [`Self::fields_for`]
+    /// leaves it alone.
+    pub fn relinks_made(&self) -> Vec<&Relink> {
+        let mut made: Vec<&Relink> = Vec::new();
+        for (triangle, _, door) in self.door_entries() {
+            if let Some(relink) = self.relink_of(triangle, &door)
+                && !made.contains(&relink)
+            {
+                made.push(relink);
+            }
+        }
+        made
     }
 
     /// The door entries of the copy as the plugin it was copied from

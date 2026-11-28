@@ -12,13 +12,13 @@ use mallet_analysis::walkways::{self, Carried, Hidden};
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
-use mallet_core::facts::objects::{Place, PlacedObject};
+use mallet_core::facts::objects::{Bounds, Place, PlacedObject};
 use mallet_core::grid::whole;
 use mallet_core::mesh::{CutOffPath, HiddenWalkways, PathRepair, Walkway};
 use mallet_core::walkway_repair::{DoorRelink, RepairedPaths, WalkwayRepair};
 use mallet_core::{Facts, InstalledPatch, ObjectRef};
 use mallet_game_bethesda::Game;
-use mallet_game_bethesda::area::AreaObject;
+use mallet_game_bethesda::area::{AreaObject, AreaReader};
 pub use mallet_game_bethesda::navmesh_records::NavmeshRecord;
 use mallet_game_bethesda::navmesh_records::Repaired;
 use mallet_game_bethesda::walkways::Around;
@@ -147,7 +147,7 @@ pub fn hidden_walkways(
 /// the navigation meshes and ground of their cells.
 struct Gathered {
     placed: Vec<PlacedObject>,
-    models: Vec<Option<String>>,
+    shapes: Vec<ObjectShape>,
     meshes: BTreeMap<String, ModelMesh>,
     near: NearHidden,
     around: Around,
@@ -157,12 +157,8 @@ impl Gathered {
     fn hidden(&self) -> Vec<Hidden<'_>> {
         self.placed
             .iter()
-            .zip(&self.models)
-            .map(|(object, model)| Hidden {
-                object,
-                mesh: model.as_ref().and_then(|model| self.meshes.get(model)),
-                bounds: None,
-            })
+            .zip(&self.shapes)
+            .map(|(object, shape)| shape.hidden(object, &self.meshes))
             .collect()
     }
 }
@@ -195,7 +191,7 @@ fn gather(
 
     // Their models, from the files the game uses.
     let library = library(options)?;
-    let (models, meshes) = models_of(&mut reader, &library, &found);
+    let (shapes, meshes) = models_of(&mut reader, &library, &found);
 
     let placed: Vec<PlacedObject> = found
         .iter()
@@ -203,7 +199,7 @@ fn gather(
         .collect();
     let mut gathered = Gathered {
         placed,
-        models,
+        shapes,
         meshes,
         near: NearHidden::default(),
         around: Around::default(),
@@ -239,28 +235,80 @@ fn gather(
     Some(gathered)
 }
 
+/// What is known of a placed object's shape before its model is read: the
+/// model, and the box that stands for it where the model cannot be read
+/// (only for the kinds whose box is solid,
+/// [`mallet_core::facts::objects::BaseKind::box_is_solid`]). Every command
+/// about paths over hidden objects takes its objects' shapes from here, so
+/// that they follow the same rule as the scan's check.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct ObjectShape {
+    /// The model, below the data directory.
+    pub(crate) model: Option<String>,
+    /// The box its record gives, for the kinds whose box is solid.
+    pub(crate) bounds: Option<Bounds>,
+}
+
+impl ObjectShape {
+    /// The shape of what `object` places, as the setup `reader` reads knows
+    /// it.
+    pub(crate) fn of(reader: &mut AreaReader, object: &AreaObject) -> Self {
+        reader
+            .base(&object.base)
+            .map(|base| Self {
+                model: (!base.model.is_empty()).then(|| base.model.clone()),
+                bounds: base.bounds,
+            })
+            .unwrap_or_default()
+    }
+
+    /// `object` with this shape, its model taken from `meshes` where it was
+    /// read.
+    pub(crate) fn hidden<'a>(
+        &'a self,
+        object: &'a PlacedObject,
+        meshes: &'a BTreeMap<String, ModelMesh>,
+    ) -> Hidden<'a> {
+        Hidden {
+            object,
+            mesh: self.model.as_ref().and_then(|model| meshes.get(model)),
+            bounds: self.bounds.as_ref(),
+        }
+    }
+}
+
 /// The models of `objects`, from the files the game uses: each object's
-/// model, and the shape of every model that could be read.
+/// shape, and the surface of every model that could be read.
 pub(crate) fn models_of(
-    reader: &mut mallet_game_bethesda::area::AreaReader,
+    reader: &mut AreaReader,
     library: &mallet_game_bethesda::lod_library::LodLibrary,
     objects: &[AreaObject],
-) -> (Vec<Option<String>>, BTreeMap<String, ModelMesh>) {
+) -> (Vec<ObjectShape>, BTreeMap<String, ModelMesh>) {
+    let shapes: Vec<ObjectShape> = objects
+        .iter()
+        .map(|object| ObjectShape::of(reader, object))
+        .collect();
+    let meshes = meshes_of_models(library, &shapes);
+    (shapes, meshes)
+}
+
+/// The surfaces of the models of `shapes` that could be read from the files
+/// the game uses, by model.
+pub(crate) fn meshes_of_models<'a>(
+    library: &mallet_game_bethesda::lod_library::LodLibrary,
+    shapes: impl IntoIterator<Item = &'a ObjectShape>,
+) -> BTreeMap<String, ModelMesh> {
     let mut meshes: BTreeMap<String, ModelMesh> = BTreeMap::new();
-    let mut models: Vec<Option<String>> = Vec::new();
-    for object in objects {
-        let model = reader.base(&object.base).map(|base| base.model.clone());
-        if let Some(model) = &model
-            && !meshes.contains_key(model)
+    for model in shapes.into_iter().filter_map(|shape| shape.model.as_ref()) {
+        if !meshes.contains_key(model)
             && let Some(mesh) = library
                 .read(model)
                 .and_then(|bytes| mallet_game_bethesda::models::model_mesh(&bytes))
         {
             meshes.insert(model.clone(), mesh);
         }
-        models.push(model);
     }
-    (models, meshes)
+    meshes
 }
 
 /// What repairing the paths over `objects` does (ADR 0058), for the
@@ -441,21 +489,22 @@ fn repaired(
     };
     // A re-attachment whose mesh could not be copied is not made.
     for relink in made {
-        let navmesh = record_id(&relink.navmesh);
-        let written = records.iter().any(|record| {
-            record.navmesh == navmesh
-                && record.relinked.iter().any(|done| {
-                    u32::from(done.triangle) == relink.triangle
-                        && done.from == record_id(&relink.from)
-                })
-        });
-        if !written {
+        if !records.iter().any(|record| makes(record, relink)) {
             missed.push(relink.clone());
         }
     }
     drop(repaired);
     drop(hidden);
     Some((gathered, repair, records, missed))
+}
+
+/// Whether the copy `record` makes the re-attachment `relink` (ADR 0088):
+/// it is a copy of its mesh, and the door entry it renames is there.
+pub(crate) fn makes(record: &NavmeshRecord, relink: &DoorRelink) -> bool {
+    record.navmesh == record_id(&relink.navmesh)
+        && record.relinks_made().iter().any(|done| {
+            u32::from(done.triangle) == relink.triangle && done.from == record_id(&relink.from)
+        })
 }
 
 /// A mesh as it changes: after the repair, with the triangles taken out

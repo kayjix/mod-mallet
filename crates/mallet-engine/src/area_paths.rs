@@ -24,7 +24,7 @@ use mallet_game_bethesda::walkways::Around;
 
 use crate::ScanOptions;
 use crate::area::{library, reader, setup_key};
-use crate::walkways::{models_of, placed_object, record_id};
+use crate::walkways::{ObjectShape, models_of, placed_object, record_id};
 
 /// The farthest around the point that is read, in game units: two and a
 /// half cells of 4096 units, so at most six cells across.
@@ -177,7 +177,7 @@ struct Asked<'a> {
 /// Hidden objects found: each as the analyses know placed objects, with its
 /// model, and the shapes of the models that could be read.
 pub(crate) type HiddenFound = (
-    Vec<(PlacedObject, Option<String>)>,
+    Vec<(PlacedObject, ObjectShape)>,
     BTreeMap<String, ModelMesh>,
 );
 
@@ -200,11 +200,11 @@ pub(crate) fn hidden_among(
     let Some(library) = library(options).filter(|_| !found.is_empty()) else {
         return (Vec::new(), BTreeMap::new());
     };
-    let (models, meshes) = models_of(reader, &library, &found);
+    let (shapes, meshes) = models_of(reader, &library, &found);
     let placed = found
         .iter()
-        .zip(models)
-        .filter_map(|(object, model)| Some((placed_object(object, interior)?, model)))
+        .zip(shapes)
+        .filter_map(|(object, shape)| Some((placed_object(object, interior)?, shape)))
         .collect();
     (placed, meshes)
 }
@@ -226,11 +226,7 @@ fn paths_over_hidden(
     let (placed, meshes) = hidden_among(options, reader, &objects, asked.interior, hidden);
     let shown: Vec<Hidden<'_>> = placed
         .iter()
-        .map(|(object, model)| Hidden {
-            object,
-            mesh: model.as_ref().and_then(|model| meshes.get(model)),
-            bounds: None,
-        })
+        .map(|(object, shape)| shape.hidden(object, &meshes))
         .collect();
     let mut over_hidden = Vec::new();
     for carried in walkways::carried(&shown, near) {

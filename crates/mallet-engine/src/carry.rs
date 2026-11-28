@@ -27,7 +27,7 @@ use mallet_game_bethesda::walkways::Around;
 
 use crate::ScanOptions;
 use crate::area::reader;
-use crate::walkways::{SEARCH_RADIUS, placed_object, record_id};
+use crate::walkways::{ObjectShape, SEARCH_RADIUS, placed_object, record_id};
 
 /// How far around where a moved object stood and now stands the objects
 /// that stay are read as what new paths must not run into, in game units
@@ -208,12 +208,20 @@ fn read_area(
     };
     drop(reader);
 
-    let all: Vec<(PlacedObject, Option<String>)> = found_moves
+    let all: Vec<(PlacedObject, ObjectShape)> = found_moves
         .iter()
         .map(|(shaped, _)| shaped)
         .chain(&hidden_found)
         .chain(&standing)
-        .map(|shaped| (shaped.object.clone(), shaped.model.clone()))
+        .map(|shaped| {
+            (
+                shaped.object.clone(),
+                ObjectShape {
+                    model: shaped.model.clone(),
+                    bounds: shaped.bounds,
+                },
+            )
+        })
         .collect();
     let meshes = crate::reach::meshes_of(options, &all)?;
     Some(Area {

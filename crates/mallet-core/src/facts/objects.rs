@@ -122,6 +122,21 @@ pub enum BaseKind {
     Activator,
 }
 
+impl BaseKind {
+    /// Whether the box around the model of an object of this kind stands
+    /// for its shape where the model cannot be read: statics, doors,
+    /// furniture, containers and activators are solid within their box. A
+    /// static collection's box encloses the gaps between its parts, and a
+    /// tree's its open crown, so theirs say nothing. The check of paths
+    /// over hidden objects and every repair of them follow this one rule.
+    pub fn box_is_solid(self) -> bool {
+        matches!(
+            self,
+            Self::Static | Self::Furniture | Self::Container | Self::Door | Self::Activator
+        )
+    }
+}
+
 /// A base object: what can be placed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BaseObject {

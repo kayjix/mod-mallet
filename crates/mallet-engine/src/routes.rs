@@ -433,11 +433,7 @@ fn after_choices(
 ) -> Option<Vec<NavmeshShape>> {
     let hidden: Vec<Hidden<'_>> = placed
         .iter()
-        .map(|(object, model)| Hidden {
-            object,
-            mesh: model.as_ref().and_then(|model| meshes.get(model)),
-            bounds: None,
-        })
+        .map(|(object, shape)| shape.hidden(object, meshes))
         .collect();
     let hidden = hidden.as_slice();
     let carried = walkways::carried(hidden, near);

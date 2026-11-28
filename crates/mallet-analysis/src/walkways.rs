@@ -142,6 +142,15 @@ pub fn carried(hidden: &[Hidden<'_>], near: &NearHidden) -> Vec<Carried> {
     found
 }
 
+/// The box of `base` where it stands for the shape of a model that cannot
+/// be read ([`mallet_core::facts::objects::BaseKind::box_is_solid`]): the
+/// one rule the scan's check and every repair of paths over hidden objects
+/// follow.
+pub fn solid_box(base: Option<&BaseObject>) -> Option<&Bounds> {
+    base.filter(|base| base.kind.box_is_solid())
+        .map(|base| &base.bounds)
+}
+
 /// What the engine must read for [`HiddenWalkways`]: the models of the
 /// hidden objects, and the cells they reach into.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -171,7 +180,7 @@ pub fn hidden_needs(facts: &Facts) -> HiddenNeeds {
                 cells.extend(cells_reached(&Hidden {
                     object,
                     mesh: None,
-                    bounds: base.map(|base| &base.bounds),
+                    bounds: solid_box(base),
                 }));
             }
         }
@@ -198,7 +207,7 @@ impl Analysis for HiddenWalkways {
                 mesh: base
                     .and_then(|base| base.model.as_ref())
                     .and_then(|model| facts.models.meshes.get(model)),
-                bounds: base.map(|base| &base.bounds),
+                bounds: solid_box(*base),
             })
             .collect();
         let near = &facts.navmeshes.near_hidden;
@@ -935,6 +944,23 @@ mod tests {
             ground: vec![flat_ground(-200)],
         };
         assert_eq!(count(&object, &base.bounds, &near), vec![(0, 2)]);
+    }
+
+    #[test]
+    fn only_a_solid_kind_s_box_stands_for_a_model_not_read() {
+        // The rule the engine's repair follows too: a static's box, not a
+        // tree's or a static collection's.
+        let (_, mut base) = pier(0x900, [1000, 1000, 0]);
+        assert_eq!(solid_box(Some(&base)), Some(&base.bounds));
+        for kind in [
+            BaseKind::Tree,
+            BaseKind::StaticCollection,
+            BaseKind::MovableStatic,
+        ] {
+            base.kind = kind;
+            assert_eq!(solid_box(Some(&base)), None, "{kind:?}");
+        }
+        assert_eq!(solid_box(None), None);
     }
 
     #[test]

@@ -312,3 +312,139 @@ fn a_patch_that_moves_writes_the_carried_paths_and_they_read_back() {
         .collect();
     assert_eq!(data, ["Skyrim.esm"]);
 }
+
+/// The pier, 0x800 of `Skyrim.esm`.
+fn pier() -> ObjectRef {
+    ObjectRef {
+        plugin: "Skyrim.esm".to_owned(),
+        local_id: 0x800,
+    }
+}
+
+/// The navigation mesh of `bytes`, the plugin of paths of a patch's
+/// archive, as it was written.
+fn written_mesh(archive: &Path, plugin_name: &str) -> NavmeshData {
+    let files = unzip(&fs::read(archive).unwrap());
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with(plugin_name))
+        .unwrap();
+    let read = plugin::read_request(
+        &mut std::io::Cursor::new(bytes),
+        &plugin::Request {
+            flat: &[],
+            nested: &[*b"WRLD"],
+            nested_records: &[*b"WRLD", *b"CELL", *b"NAVM"],
+            nested_overrides: &[],
+        },
+    )
+    .unwrap();
+    let navmesh = read
+        .records
+        .iter()
+        .find(|record| &record.signature == b"NAVM")
+        .unwrap();
+    NavmeshData::read(navmesh.first(b"NVNM").unwrap()).unwrap()
+}
+
+#[test]
+fn the_window_finds_the_paths_over_a_hidden_object_by_its_box() {
+    // The pier's model is not there: as in the scan's check, the box of a
+    // static stands for it, and the deck's two triangles lie on it.
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+    let found = mallet_engine::hidden_walkways(
+        &options,
+        "Tamriel",
+        Some([WEST + 1000.0, SOUTH + 700.0]),
+        &[pier()],
+    )
+    .unwrap();
+    assert_eq!(found.walkways.len(), 1);
+    assert_eq!(found.walkways[0].triangles, 2);
+}
+
+#[test]
+fn a_patch_repairs_the_paths_over_a_hidden_object_known_by_its_box() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+    let patch = mallet_core::Patch {
+        name: "Box Test".to_owned(),
+        repairs: Some(mallet_core::walkway_repair::PathRepairs {
+            places: vec![mallet_core::walkway_repair::RepairPlace {
+                place: "Tamriel".to_owned(),
+                centre: Some([20_480 + 1000, 12_288 + 700]),
+                navmeshes: Vec::new(),
+                every: true,
+                doors: Vec::new(),
+            }],
+            hidden: vec![pier()],
+            ..mallet_core::walkway_repair::PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert_eq!(created.repaired, 1);
+    let written = written_mesh(&created.path, "Box Test - Mod Mallet Paths.esp");
+    // The deck over the pier is taken out: it leads nowhere, and the bank
+    // no longer leads onto it.
+    assert_eq!(written.triangles[6].edges, [NONE; 3]);
+    assert_eq!(written.triangles[7].edges, [NONE; 3]);
+    assert_eq!(written.triangles[3].edges, [2, NONE, 0]);
+}
+
+#[test]
+fn a_door_path_the_moves_took_away_is_not_counted_as_re_attached() {
+    // The door 0x801 is merged into a kept door 0x802, so its triangle 0
+    // is to name 0x802; but the patch also moves the door, and its entry
+    // follows it to triangle 4 in the copy the moves make. The
+    // re-attachment cannot be made there and is not counted.
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+    let door = |local_id| ObjectRef {
+        plugin: "Skyrim.esm".to_owned(),
+        local_id,
+    };
+    let patch = mallet_core::Patch {
+        name: "Relink Test".to_owned(),
+        moves: Some(Moves { moves: moves() }),
+        repairs: Some(mallet_core::walkway_repair::PathRepairs {
+            places: vec![mallet_core::walkway_repair::RepairPlace {
+                place: "Tamriel".to_owned(),
+                centre: Some([20_480 + 600, 12_288 - 48]),
+                navmeshes: Vec::new(),
+                every: false,
+                doors: vec![mallet_core::walkway_repair::DoorRelink {
+                    navmesh: door(0x210),
+                    triangle: 0,
+                    from: door(0x801),
+                    to: door(0x802),
+                }],
+            }],
+            ..mallet_core::walkway_repair::PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert_eq!(created.moved, 2);
+    let written = written_mesh(&created.path, "Relink Test - Mod Mallet Paths.esp");
+    assert_eq!(
+        written.doors,
+        vec![DoorTriangle {
+            triangle: 4,
+            kind: 0x1234_5678,
+            door: 0x0000_0801,
+        }]
+    );
+    assert_eq!(created.relinked, 0);
+}

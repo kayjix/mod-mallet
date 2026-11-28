@@ -158,7 +158,12 @@ pub(crate) fn paths_plugin(
         if not_relinked.contains(relink) || relinked.contains(relink) {
             continue;
         }
-        if refused_meshes.contains(&navmesh) {
+        // Counted only where the copy written makes it: a mesh the moves
+        // took may have lost or carried away the entry (ADR 0096).
+        let written = records
+            .get(&navmesh)
+            .is_some_and(|record| crate::walkways::makes(record, relink));
+        if refused_meshes.contains(&navmesh) || !written {
             not_relinked.push(relink.clone());
         } else {
             relinked.push(relink.clone());
