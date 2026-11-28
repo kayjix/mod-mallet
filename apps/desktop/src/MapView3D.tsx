@@ -812,9 +812,8 @@ export function MapView3D({
     } = state.current;
     wantArea.current(view.target, view.distance);
     const shownArea = near && view.distance <= NEAR * 1.5 ? (area.current?.area ?? null) : null;
-    // The reduced objects make room where real ones are drawn, and only
-    // there: towns such as Whiterun are in the level of detail alone
-    // (ADR 0074).
+    // The reduced objects make room where the place up close is drawn
+    // (ADR 0074, ADR 0101); outside it they stay.
     const realObjects =
       shownArea !== null && area.current !== null && withLod
         ? (tops.current?.update(area.current) ?? null)

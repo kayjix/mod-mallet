@@ -1,7 +1,9 @@
-// Where the real objects stand up close, and how high, seen from above
-// (ADR 0074): the level of detail leaves its reduced objects out there,
-// and only there, so that it neither shows through the real ones nor
-// leaves a hole where nothing real is drawn.
+// Where the real objects stand up close (ADR 0074, ADR 0101): the level of
+// detail leaves its reduced objects out there. Once every model of the
+// place is there, it leaves out all of them in the square whose objects
+// were read, as the game does in the cells it has loaded; until then only
+// where a real object already stands, so that nothing goes bare while the
+// models arrive. Outside that square it stays.
 
 import type { AreaLayer } from "./area-layer";
 
@@ -22,6 +24,25 @@ export interface RealTopsView {
   rect: [number, number, number, number];
   /** The lowest and highest height the depth spans, in game units. */
   range: [number, number];
+  /**
+   * The square whose objects were read (west, south, east, north, in game
+   * units), once all their models are there: no reduced object is drawn
+   * in it. Null while models are still on their way.
+   */
+  cleared: [number, number, number, number] | null;
+}
+
+/** The square of `area` whose objects were read, once `progress` is complete. */
+export function clearedSquare(
+  area: { centre: [number, number]; radius: number },
+  progress: { done: number; total: number },
+): [number, number, number, number] | null {
+  if (progress.done < progress.total) {
+    return null;
+  }
+  const [x, y] = area.centre;
+  const { radius } = area;
+  return [x - radius, y - radius, x + radius, y + radius];
 }
 
 /** Keeps the texture of {@link RealTopsView} up to date with an {@link AreaLayer}. */
@@ -30,8 +51,12 @@ export class RealTops {
   private readonly frame: WebGLFramebuffer;
   private side = [0, 0];
   private key = "";
+  private cleared: [number, number, number, number] | null = null;
 
-  constructor(private readonly gl: WebGL2RenderingContext) {
+  private readonly gl: WebGL2RenderingContext;
+
+  constructor(gl: WebGL2RenderingContext) {
+    this.gl = gl;
     this.frame = gl.createFramebuffer();
   }
 
@@ -50,8 +75,12 @@ export class RealTops {
         return null;
       }
       this.key = key;
+      // A model arriving changes the layer's version.
+      this.cleared = clearedSquare(area, layer.progress);
     }
-    return this.texture === null ? null : { texture: this.texture, rect, range: RANGE };
+    return this.texture === null
+      ? null
+      : { texture: this.texture, rect, range: RANGE, cleared: this.cleared };
   }
 
   private render(layer: AreaLayer, rect: [number, number, number, number]): boolean {

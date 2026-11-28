@@ -1,7 +1,8 @@
 // A made-up level of detail for the sample (ADR 0037, 0074), shown with
 // `?lod` in the address: a few blocks of land around the docks with
-// reduced houses on them. Two houses are also placed up close, one is
-// only in the level of detail, as a town that stands in another world.
+// reduced houses on them. Two houses are also placed up close; one is
+// only in the level of detail, as a house a mod removed without making the
+// level of detail anew (ADR 0096).
 
 import type { AreaObject } from "../generated/area-objects";
 import type { LodMesh } from "../generated/lod-mesh";
@@ -17,7 +18,7 @@ export const SAMPLE_LOD =
 const HOUSES: { at: [number, number]; half: [number, number, number]; real: boolean }[] = [
   { at: [27324, 6744], half: [150, 110, 120], real: true },
   { at: [26924, 5244], half: [120, 160, 150], real: true },
-  // In the level of detail only: it stays, however close the camera.
+  // In the level of detail only: gone once the place around it is drawn up close.
   { at: [25824, 7044], half: [140, 140, 130], real: false },
 ];
 /** The model of a placed house; its size is in {@link houseBox}. */

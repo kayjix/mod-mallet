@@ -69,10 +69,18 @@ uniform bool u_hasTops;
 uniform sampler2D u_tops;
 uniform vec4 u_topsRect;
 uniform vec2 u_topsRange;
+uniform bool u_hasCleared;
+uniform vec4 u_cleared;
 out vec4 colour;
 void main() {
-  // Where the real objects are drawn up close, the reduced ones are left
-  // out at their place and up to a little above them (ADR 0074).
+  // Where the place up close is read and drawn whole, no reduced object
+  // is (ADR 0101), as the game draws none in the cells it has loaded.
+  if (!u_land && u_hasCleared && v_game.x > u_cleared.x && v_game.y > u_cleared.y &&
+      v_game.x < u_cleared.z && v_game.y < u_cleared.w) {
+    discard;
+  }
+  // Until then, the reduced ones are left out where real ones are drawn
+  // already, up to a little above them (ADR 0074).
   if (!u_land && u_hasTops) {
     vec2 at = (v_game.xy - u_topsRect.xy) / (u_topsRect.zw - u_topsRect.xy);
     if (at.x > 0.0 && at.y > 0.0 && at.x < 1.0 && at.y < 1.0) {
@@ -186,8 +194,8 @@ export interface LodView {
   cells: WebGLTexture;
   /** West, south, columns, rows of the cells texture. */
   cellsRect: [number, number, number, number];
-  /** Where and how high the real objects are drawn up close, so that the
-   * reduced ones are left out there. */
+  /** Where and how high the real objects are drawn up close, and the
+   * square read whole, so that the reduced ones are left out there. */
   realObjects: RealTopsView | null;
   /** Cells (west, south, east, north edges) where the game's own ground
    * is drawn, so that the land of the blocks is left out there. */
@@ -320,6 +328,9 @@ export class LodLayer {
     gl.uniform4f(at("u_fine"), ...(view.fineLand ?? [0, 0, 0, 0]));
     const real = view.realObjects;
     gl.uniform1i(at("u_hasTops"), real === null ? 0 : 1);
+    const cleared = real?.cleared ?? null;
+    gl.uniform1i(at("u_hasCleared"), cleared === null ? 0 : 1);
+    gl.uniform4f(at("u_cleared"), ...(cleared ?? [0, 0, 0, 0]));
     gl.uniform1i(at("u_tops"), 3);
     if (real !== null) {
       gl.activeTexture(gl.TEXTURE3);

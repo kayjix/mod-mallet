@@ -1,6 +1,6 @@
 # 0074 The level of detail makes room for the real objects
 
-- Status: accepted
+- Status: accepted; where the level of detail makes room changed by [ADR 0101](0101-no-level-of-detail-where-a-place-is-drawn-whole.md)
 - Date: 2026-11-22
 - Changes: ADR 0037 (the map draws the game's own level of detail) and
   ADR 0038 (a place up close)
