@@ -10,6 +10,23 @@
 - [The journey through the app](product/journey.md)
 - [Glossary](product/glossary.md)
 
+# Feature books
+
+- [About the feature books](features/README.md)
+  - [Scan, findings and knowledge](features/scan-and-findings.md)
+  - [Overview, health and tasks](features/overview-and-tasks.md)
+  - [Step by step](features/step-by-step.md)
+  - [Map and the world in 3D](features/map-and-world-view.md)
+  - [Map collisions](features/map-collisions.md)
+  - [Working in the 3D views](features/3d-interaction.md)
+  - [Decisions, patches and the plugins Mod Mallet writes](features/patches-and-written-plugins.md)
+  - [Paths characters walk](features/paths.md)
+  - [Asset collisions and the catalogue](features/assets-and-catalogue.md)
+  - [Mod managers and actions](features/mod-managers-and-actions.md)
+  - [Games](features/games.md)
+  - [Versions, crashes, dependencies and the toolbox](features/versions-crashes-and-toolbox.md)
+  - [The app around it](features/app-shell.md)
+
 # Architecture
 
 - [Overview](architecture/overview.md)
