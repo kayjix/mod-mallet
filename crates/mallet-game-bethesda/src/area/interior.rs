@@ -12,7 +12,7 @@ use std::io::BufReader;
 use mallet_core::facts::RecordId;
 use mallet_formats_bethesda::plugin::{self, GroupLabel, Record};
 
-use super::{AreaObject, AreaReader, area_object};
+use super::{AreaObject, AreaReader, Switches, area_object};
 use crate::cells::CHILDREN;
 use crate::records::{editor_id, record_id};
 
@@ -67,10 +67,15 @@ impl AreaReader {
             nested_overrides: &[],
         };
         let mut found: HashMap<RecordId, Option<AreaObject>> = HashMap::new();
+        let mut switches = Switches::default();
         for (index, form_id) in interior.versions {
             let Some((name, path)) = self.plugins.get(index) else {
                 continue;
             };
+            // Moves are drawn from the decisions, as outside.
+            if crate::swap::is_moves_plugin(name) {
+                continue;
+            }
             let descend =
                 |group: GroupLabel| !CHILDREN.contains(&group.group_type) || group.label == form_id;
             let Ok(file) = File::open(path) else {
@@ -88,9 +93,13 @@ impl AreaReader {
                 .filter(|record| in_cell(record, form_id))
             {
                 let id = record_id(record.form_id, masters, name);
+                switches.note(record, masters, name, &id);
                 found.insert(id.clone(), area_object(record, masters, name, id));
             }
         }
+        // Enable parents in other cells are not read; their children count
+        // as switched on.
+        switches.leave_out_off(&mut found);
         let mut objects: Vec<AreaObject> = found.into_values().flatten().collect();
         objects.sort_by(|a, b| a.id.cmp(&b.id));
         objects

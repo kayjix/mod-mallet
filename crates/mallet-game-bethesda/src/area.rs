@@ -340,8 +340,20 @@ impl AreaReader {
         taken
     }
 
+    /// The active plugins whose placed objects are read: all but Mod
+    /// Mallet's own plugins of moves. The views draw each move from the
+    /// decisions where the object stands without it (ADR 0060); read from
+    /// the plugin as well, a move would be drawn twice.
+    fn placing_plugins(&self) -> impl Iterator<Item = (usize, &(String, PathBuf))> {
+        self.plugins
+            .iter()
+            .enumerate()
+            .filter(|(_, (name, _))| !crate::swap::is_moves_plugin(name))
+    }
+
     /// Reads the objects and the land of `cells` of `world` from every
-    /// plugin, later plugins replacing earlier ones.
+    /// plugin, later plugins replacing earlier ones. Objects the game
+    /// starts with switched off are left out.
     fn pass(&self, world: &str, cells: Cells) -> Pass {
         let descend = |group: GroupLabel| holds_within(group, cells);
         let request = plugin::Request {
@@ -356,8 +368,9 @@ impl AreaReader {
         // The worldspaces that use this one's land, such as its cities.
         let mut children: HashSet<RecordId> = HashSet::new();
         let mut found: HashMap<RecordId, Option<AreaObject>> = HashMap::new();
+        let mut switches = Switches::default();
         let mut land: HashMap<(i32, i32), CellLand> = HashMap::new();
-        for (name, path) in &self.plugins {
+        for (_, (name, path)) in self.placing_plugins() {
             let Ok(file) = File::open(path) else {
                 continue;
             };
@@ -385,13 +398,16 @@ impl AreaReader {
                         }
                     }
                     b"REFR" => {
+                        let id = record_id(record.form_id, masters, name);
+                        // Any object read may switch one of the place's
+                        // objects on or off, wherever it stands.
+                        switches.note(record, masters, name, &id);
                         let Some(in_world) = world_of(record, masters, name) else {
                             continue;
                         };
                         if world_id.as_ref() != Some(&in_world) && !children.contains(&in_world) {
                             continue;
                         }
-                        let id = record_id(record.form_id, masters, name);
                         let object = area_object(record, masters, name, id.clone()).map(|object| {
                             AreaObject {
                                 world: Some(in_world),
@@ -438,11 +454,109 @@ impl AreaReader {
                 }
             }
         }
+        switches.leave_out_off(&mut found);
         Pass {
             world: world.to_owned(),
             cells,
             objects: Some(found),
             land: Some(land.into_values().collect()),
+        }
+    }
+}
+
+/// How far a chain of enable parents is followed before it counts as a
+/// circle.
+const MAX_PARENTS: usize = 32;
+
+/// Reference flag of an enable parent (`XESP`): the object is switched on
+/// while its parent is off, and off while it is on.
+const XESP_OPPOSITE: u8 = 0x01;
+
+/// How a placed object is switched on or off when the game starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Switch {
+    /// Switched off by its own flag.
+    off: bool,
+    /// The object it is switched on and off with (its enable parent), and
+    /// whether the opposite way.
+    parent: Option<(RecordId, bool)>,
+}
+
+/// The switches of every placed object read, in the version the game uses.
+///
+/// Many objects are switched on and off by another one, their enable
+/// parent: the stages of a house that is built step by step, a farm that
+/// a quest restores, the decorations of a feast. Where the parent starts
+/// switched off, so do they, although their own flag says nothing.
+#[derive(Debug, Default)]
+pub(super) struct Switches(HashMap<RecordId, Switch>);
+
+impl Switches {
+    /// Notes the switch of the placed object `id` as `record` has it; a
+    /// later version replaces an earlier one, a deleted one is forgotten.
+    pub(super) fn note(
+        &mut self,
+        record: &Record,
+        masters: &[String],
+        plugin: &str,
+        id: &RecordId,
+    ) {
+        if record.flags & FLAG_DELETED != 0 {
+            self.0.remove(id);
+            return;
+        }
+        let parent = record.first(b"XESP").and_then(|field| {
+            let form_id = u32::from_le_bytes(field.get(..4)?.try_into().ok()?);
+            let flags = field.get(4).copied().unwrap_or(0);
+            (form_id != 0).then(|| {
+                (
+                    record_id(form_id, masters, plugin),
+                    flags & XESP_OPPOSITE != 0,
+                )
+            })
+        });
+        self.0.insert(
+            id.clone(),
+            Switch {
+                off: record.flags & FLAG_INITIALLY_DISABLED != 0,
+                parent,
+            },
+        );
+    }
+
+    /// Whether the game starts with the object `id` switched on. An
+    /// object, or an enable parent, that was not read counts as switched
+    /// on, as does a chain of parents that comes back to itself.
+    fn starts_on(&self, id: &RecordId) -> bool {
+        let mut current = id;
+        // Whether an odd number of opposite links lies between `id` and
+        // `current`.
+        let mut flipped = false;
+        for _ in 0..MAX_PARENTS {
+            let Some(switch) = self.0.get(current) else {
+                return true;
+            };
+            if switch.off {
+                return flipped;
+            }
+            match &switch.parent {
+                None => return !flipped,
+                Some((parent, opposite)) => {
+                    flipped ^= *opposite;
+                    current = parent;
+                }
+            }
+        }
+        true
+    }
+
+    /// Forgets the objects among `found` that the game starts with
+    /// switched off.
+    pub(super) fn leave_out_off(&self, found: &mut HashMap<RecordId, Option<AreaObject>>) {
+        for (id, object) in found.iter_mut() {
+            if object.is_some() && !self.starts_on(id) {
+                *object = None;
+            }
         }
     }
 }
@@ -670,6 +784,150 @@ mod tests {
                 .is_some()
         );
         assert!(reader.last.is_none());
+    }
+
+    mod placed {
+        use mallet_formats_bethesda::fixture::{self, RecordSpec};
+
+        use super::*;
+
+        fn world() -> RecordSpec {
+            RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"))
+        }
+
+        fn cell() -> RecordSpec {
+            RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(1, 1))
+        }
+
+        /// An object in cell (1, 1), `step` units east of the cell's corner.
+        fn placed(form_id: u32, step: f32) -> RecordSpec {
+            fixture::reference(
+                form_id,
+                0x900,
+                [4096.0 + step, 4200.0, 10.0],
+                [0.0; 3],
+                None,
+            )
+        }
+
+        /// The object switched on and off with `parent`, the opposite way
+        /// if `opposite`.
+        fn child(form_id: u32, step: f32, parent: u32, opposite: bool) -> RecordSpec {
+            let mut field = parent.to_le_bytes().to_vec();
+            field.extend([u8::from(opposite), 0, 0, 0]);
+            placed(form_id, step).with(*b"XESP", field)
+        }
+
+        fn plugin(masters: &[&str], placed: Vec<RecordSpec>) -> Vec<u8> {
+            fixture::plugin_with_raw_groups(
+                masters,
+                0,
+                &[fixture::worldspace(&world(), &[(cell(), placed)])],
+            )
+        }
+
+        /// A farm the game starts without: a marker switched off by its own
+        /// flag, a roof and a chimney on it switched on with it, and the
+        /// ruin shown until the farm is built, switched the opposite way.
+        fn game() -> Vec<u8> {
+            let mut marker = placed(0x210, 0.0);
+            marker.flags = FLAG_INITIALLY_DISABLED;
+            plugin(
+                &[],
+                vec![
+                    marker,
+                    child(0x211, 10.0, 0x210, false),
+                    child(0x212, 20.0, 0x210, true),
+                    child(0x213, 30.0, 0x211, false),
+                    // Its parent stands somewhere not read.
+                    child(0x214, 40.0, 0x999, false),
+                    placed(0x215, 50.0),
+                ],
+            )
+        }
+
+        fn reader(plugins: &[(&str, Vec<u8>)]) -> (tempfile::TempDir, AreaReader) {
+            let (folder, plugins) = crate::test_support::plugin_files(plugins);
+            let reader = AreaReader {
+                plugins,
+                ..AreaReader::default()
+            };
+            (folder, reader)
+        }
+
+        /// The objects around the farm: their numbers and how far east.
+        fn read(reader: &mut AreaReader) -> Vec<(u32, f32)> {
+            reader
+                .objects("Tamriel", [4200.0, 4200.0], 2048.0)
+                .iter()
+                .map(|object| (object.id.local_id, object.position[0] - 4096.0))
+                .collect()
+        }
+
+        #[test]
+        fn what_an_enable_parent_keeps_switched_off_is_left_out() {
+            let (_folder, mut reader) = reader(&[("Skyrim.esm", game())]);
+            assert_eq!(
+                read(&mut reader),
+                [(0x212, 20.0), (0x214, 40.0), (0x215, 50.0)]
+            );
+        }
+
+        #[test]
+        fn a_later_plugin_that_switches_the_parent_on_brings_its_children() {
+            let restored = plugin(&["Skyrim.esm"], vec![placed(0x210, 0.0)]);
+            let (_folder, mut reader) =
+                reader(&[("Skyrim.esm", game()), ("Farm Restored.esp", restored)]);
+            assert_eq!(
+                read(&mut reader),
+                [
+                    (0x210, 0.0),
+                    (0x211, 10.0),
+                    (0x213, 30.0),
+                    (0x214, 40.0),
+                    (0x215, 50.0)
+                ]
+            );
+        }
+
+        #[test]
+        fn mod_mallets_own_moves_are_not_read_as_where_objects_stand() {
+            let moved = plugin(&["Skyrim.esm"], vec![placed(0x215, 1500.0)]);
+            let other = plugin(&["Skyrim.esm"], vec![placed(0x214, 45.0)]);
+            let (_folder, mut reader) = reader(&[
+                ("Skyrim.esm", game()),
+                ("Town.esp", other),
+                ("Mod Mallet Patch 2 - Mod Mallet Moves.esp", moved),
+            ]);
+            assert_eq!(
+                read(&mut reader),
+                [(0x212, 20.0), (0x214, 45.0), (0x215, 50.0)]
+            );
+        }
+
+        #[test]
+        fn a_circle_of_parents_counts_as_switched_on() {
+            let mut switches = Switches::default();
+            let parent = |id: u32| {
+                let mut field = id.to_le_bytes().to_vec();
+                field.extend([0; 4]);
+                Record {
+                    signature: *b"REFR",
+                    form_id: 0,
+                    flags: 0,
+                    subrecords: vec![plugin::Subrecord {
+                        signature: *b"XESP",
+                        data: field,
+                    }],
+                    groups: Vec::new(),
+                }
+            };
+            let a = RecordId::new("a.esp", 1);
+            let b = RecordId::new("a.esp", 2);
+            switches.note(&parent(2), &[], "a.esp", &a);
+            switches.note(&parent(1), &[], "a.esp", &b);
+            assert!(switches.starts_on(&a));
+        }
     }
 
     proptest::proptest! {

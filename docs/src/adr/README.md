@@ -137,3 +137,4 @@ used; no record with these numbers was ever committed.
 | [0093](0093-paths-between-mods-repaired-where-it-is-safe.md) | Paths between mods are repaired where it is safe, on the user's word | accepted |
 | [0094](0094-picking-several-objects-and-moving-them-together.md) | Picking several objects in 3D and moving them together | accepted |
 | [0095](0095-signs-keys-a-ring-of-tools-and-edit-targets-in-3d.md) | Signs, keys, a ring of tools and edit targets in 3D | accepted |
+| [0099](0099-what-a-place-up-close-leaves-out.md) | What a place up close leaves out | accepted |
