@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use mallet_core::patch::{MOVES_PLUGIN_END, PATHS_PLUGIN_END};
-pub use mallet_core::patch::{is_moves_plugin, is_paths_plugin};
+pub use mallet_core::patch::{is_moves_plugin, is_own_plugin, is_paths_plugin};
 use mallet_core::{ObjectRef, Patch, PatchPart};
 
 /// The name of the one swap file of patches written before patches had

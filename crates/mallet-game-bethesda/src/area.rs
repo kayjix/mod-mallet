@@ -253,18 +253,18 @@ impl AreaReader {
     }
 
     /// The records of the navigation meshes in `repaired`, repaired, from
-    /// the cells `around` (ADR 0058), as the plugins other than the plugin
-    /// of paths have them.
+    /// the cells `around` (ADR 0058), as the plugins other than Mod Mallet's own
+    /// have them.
     pub fn navmesh_records(
         &self,
         around: &crate::walkways::Around,
         repaired: &[crate::navmesh_records::Repaired<'_>],
     ) -> Vec<crate::navmesh_records::NavmeshRecord> {
-        crate::navmesh_records::repaired_records(&self.without_paths(), around, repaired)
+        crate::navmesh_records::repaired_records(&self.without_own(), around, repaired)
     }
 
     /// The navigation meshes and the ground of the cells `around`, every
-    /// version but those of Mod Mallet's plugins of paths, and the places
+    /// version but those of Mod Mallet's own plugins, and the places
     /// characters walk to there: what a repair between mods starts from
     /// (ADR 0093).
     pub fn navmeshes_to_repair_with_destinations(
@@ -274,24 +274,28 @@ impl AreaReader {
         mallet_core::facts::navmeshes::NearHidden,
         Vec<mallet_core::facts::navmeshes::PlacedDestination>,
     ) {
-        crate::walkways::read_plugins_with_destinations(&self.without_paths(), around)
+        crate::walkways::read_plugins_with_destinations(&self.without_own(), around)
     }
 
     /// The navigation meshes and the ground of the cells `around`, every
-    /// version but that of the plugin of paths (ADR 0058): what a repair
+    /// version but those of Mod Mallet's own plugins (ADR 0058): what a repair
     /// starts from, so that it never repairs its own copy.
     pub fn navmeshes_to_repair(
         &self,
         around: &crate::walkways::Around,
     ) -> mallet_core::facts::navmeshes::NearHidden {
-        crate::walkways::read_plugins(&self.without_paths(), around)
+        crate::walkways::read_plugins(&self.without_own(), around)
     }
 
-    /// The active plugins without Mod Mallet's plugins of paths (ADR 0070).
-    pub fn without_paths(&self) -> Vec<(String, PathBuf)> {
+    /// The active plugins without any of Mod Mallet's own plugins of moves
+    /// and paths (ADR 0070, 0099): what a repair of paths starts from, so
+    /// that it never repairs its own copy, and what the plugin of paths
+    /// copies its cells and worldspaces from, so that it never names a plugin
+    /// of moves as a master while that plugin may copy from it in turn.
+    pub fn without_own(&self) -> Vec<(String, PathBuf)> {
         self.plugins
             .iter()
-            .filter(|(name, _)| !crate::swap::is_paths_plugin(name))
+            .filter(|(name, _)| !crate::swap::is_own_plugin(name))
             .cloned()
             .collect()
     }

@@ -117,7 +117,7 @@ pub(crate) fn paths_plugin(
     }
 
     let plugins = reader(scan)
-        .and_then(|reader| Some(reader.lock().ok()?.without_paths()))
+        .and_then(|reader| Some(reader.lock().ok()?.without_own()))
         .ok_or(EngineError::GameNotFound)?;
     let tables = LodLibrary::with_prefixes(
         game,

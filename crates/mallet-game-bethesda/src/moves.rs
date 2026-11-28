@@ -44,9 +44,11 @@ pub fn plugin_format(game: Game) -> Option<Format> {
 }
 
 /// The active plugins of `game` in `game_dir`, name and file in load
-/// order, without Mod Mallet's own plugins of moves, which a new one
-/// replaces and must not copy from (ADR 0070); `local_dir` holds
-/// `plugins.txt`, as for [`crate::ingest::read_setup`].
+/// order, without any of Mod Mallet's own plugins: a new plugin of moves
+/// replaces the old ones and must not copy from them (ADR 0070), nor from a
+/// plugin of paths, which may copy from it in turn and would make the two
+/// each other's masters. `local_dir` holds `plugins.txt`, as for
+/// [`crate::ingest::read_setup`].
 pub fn active_plugins(
     game: Game,
     game_dir: &Path,
@@ -72,7 +74,7 @@ pub fn active_plugins_in(
 ) -> Vec<(String, PathBuf)> {
     let mut plugins =
         crate::ingest::active_plugin_files_in(game, game_dir, local_dir, virtual_data);
-    plugins.retain(|(name, _)| !crate::swap::is_moves_plugin(name));
+    plugins.retain(|(name, _)| !crate::swap::is_own_plugin(name));
     plugins
 }
 

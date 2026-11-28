@@ -448,3 +448,79 @@ fn a_door_path_the_moves_took_away_is_not_counted_as_re_attached() {
     );
     assert_eq!(created.relinked, 0);
 }
+
+/// The masters of the plugin `plugin_name` in the patch's archive.
+fn masters_of(archive: &Path, plugin_name: &str) -> Vec<String> {
+    let files = unzip(&fs::read(archive).unwrap());
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with(plugin_name))
+        .unwrap();
+    plugin::read(&mut std::io::Cursor::new(bytes), &[])
+        .unwrap()
+        .header
+        .masters
+}
+
+#[test]
+fn a_patch_written_anew_copies_no_cell_from_its_own_installed_plugins() {
+    // An earlier version of the patch is installed: its plugins of moves
+    // and of paths both hold the winning copy of the cell. Written anew,
+    // neither plugin copies the cell from the other, so that they never
+    // become each other's masters.
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+    let data = options.game_dir.as_ref().unwrap().join("Data");
+    let world = RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let pier_moved = fixture::reference(
+        0x800,
+        0x900,
+        [WEST + 1000.0, SOUTH + 760.0, 0.0],
+        [0.0; 3],
+        None,
+    );
+    fs::write(
+        data.join("Carry Test - Mod Mallet Moves.esp"),
+        fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[fixture::worldspace(&world, &[(cell(), vec![pier_moved])])],
+        ),
+    )
+    .unwrap();
+    fs::write(
+        data.join("Carry Test - Mod Mallet Paths.esp"),
+        fixture::plugin_with_raw_groups(
+            &["Skyrim.esm", "Carry Test - Mod Mallet Moves.esp"],
+            0,
+            &[fixture::worldspace(&world, &[(cell(), Vec::new())])],
+        ),
+    )
+    .unwrap();
+    fs::write(
+        options.local_dir.as_ref().unwrap().join("plugins.txt"),
+        "*Carry Test - Mod Mallet Moves.esp\n*Carry Test - Mod Mallet Paths.esp\n",
+    )
+    .unwrap();
+    let patch = mallet_core::Patch {
+        name: "Carry Test".to_owned(),
+        moves: Some(Moves { moves: moves() }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert_eq!(created.moved, 2);
+    assert_eq!(
+        masters_of(&created.path, "Carry Test - Mod Mallet Moves.esp"),
+        ["Skyrim.esm"]
+    );
+    assert_eq!(
+        masters_of(&created.path, "Carry Test - Mod Mallet Paths.esp"),
+        ["Skyrim.esm"]
+    );
+}

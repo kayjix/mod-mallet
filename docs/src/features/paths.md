@@ -67,7 +67,7 @@ A move decision carries its paths by itself; there is no separate choice. When a
 6. **Door entries follow their door** to the triangle in front of where it now stands (within 96 units); an entry on a carried triangle goes with it.
 7. A triangle on both a hidden and a moved object is cut out. In a mesh the moves change, the paths over every hidden object near them are repaired in the same copy, even where the place's repair is turned off.
 
-Moves within 2,048 units of each other are worked out together. The plugin starts from where the game has the objects without Mod Mallet's own plugins of moves (ADR 0099), and from meshes without its plugins of paths. Carried triangles are listed again in the search grid where they now lie.
+Moves within 2,048 units of each other are worked out together. The plugin starts from where the game has the objects without Mod Mallet's own plugins of moves (ADR 0099), and from meshes and cells without any of its own plugins. Carried triangles are listed again in the search grid where they now lie.
 
 ### Paths between mods (`paths_between.rs`, `paths_lost.rs`, ADR 0093, 0097)
 
@@ -106,7 +106,7 @@ Edits build on the paths every repair starts from and on each other, in the orde
 
 ### The plugin of paths
 
-Each patch that repairs, carries, re-attaches or edits paths writes one plugin, `<patch> - Mod Mallet Paths.esp` (`swap::paths_plugin_name`), into its archive beside its plugin of moves, installed always with the patch (see [the patches book](patches-and-written-plugins.md)). It holds a copy of each changed mesh in the temporary children of copies of the winning cell and worldspace; it is light, and its masters are the plugins whose versions it copies, those they refer to, the plugins of re-attached or added doors, and the form IDs inside the meshes, in load order. It can therefore name the patch's own plugin of moves, or another patch's, as a master when that holds the winning cell.
+Each patch that repairs, carries, re-attaches or edits paths writes one plugin, `<patch> - Mod Mallet Paths.esp` (`swap::paths_plugin_name`), into its archive beside its plugin of moves, installed always with the patch (see [the patches book](patches-and-written-plugins.md)). It holds a copy of each changed mesh in the temporary children of copies of the winning cell and worldspace; it is light, and its masters are the plugins whose versions it copies, those they refer to, the plugins of re-attached or added doors, and the form IDs inside the meshes, in load order. Cells and worldspaces are copied, as the meshes, from the versions without any of Mod Mallet's own plugins, so it never names a plugin of moves as a master.
 
 Meshes are claimed in this order (`paths_plugin`, `crates/mallet-engine/src/paths.rs`): moves first (with every hidden object near them); then the places' repairs with their door re-attachments (a mesh the moves already took gets only the re-attachments); then the repairs between mods (a mesh already taken refuses them); then the edits by hand (a mesh already taken refuses them; an edit whose meshes cannot all be copied is left out whole and the plugin made again without it). What is left out and why is in the result (`CreatedPaths`: `refused`, `not_relinked`, `not_edited`) and the log.
 
