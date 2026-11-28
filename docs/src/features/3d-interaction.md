@@ -44,7 +44,9 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
    and one button per path tool instead.
 4. The page's own tools, such as *Paths* (the overlay, with *Sit, lean,
    sleep, work* while it is on) and, on Map collisions, the passage's
-   *Now / A's version / B's version*.
+   *Now / A's version / B's version*, which shows the place exactly as
+   keeping that version would leave it (the decision's own rule,
+   `keptVersion`), what the game relies on of the other side included.
 5. **Trees** (off at first: models in tree, plant, flora and grass folders
    are left out), **places to sit, lean, work** (on at first) and
    **Markings** (on at first; off shows the place as the game would,
@@ -264,7 +266,10 @@ with longer text behind a small ⓘ that opens below its line.
    placed it and the model behind its ⓘ.
 2. **Why it is as it is** (provenance, see
    [Map collisions](map-collisions.md)): a sign, the reason in a few words,
-   the patch where it is not the one edited, and *Go to conflict*.
+   the patch where it is not the one edited, and *Go to conflict*. A part
+   its passage's decision left standing says "Stays with the passage …:
+   the game relies on it" and goes to the passage; *Hide anyway* and
+   *Move…* below decide it on its own.
 3. **Actions in fixed places**: *Show it again* or *Show only this one*
    for something hidden; otherwise *Hide this object* (or *Hide anyway* for
    something careful), *Move…*, *Back to where it was*, and the ⓘ of what
@@ -422,3 +427,5 @@ changed.
   motion; the old "Around" sign and texts nothing showed are gone.
 - 2026-11-28: A tool of the ring can have a key of its own (`ViewToolSpec.key`),
   chosen as in the ring; the *Paths* switch has W.
+- 2026-11-28: The passage's version switch previews exactly what deciding
+  does, and the card names a part its passage left standing (`held`).

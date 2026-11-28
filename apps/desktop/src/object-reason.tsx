@@ -95,6 +95,7 @@ function ReasonSign({ why }: { why: Provenance }) {
     case "moved":
       return <MoveIcon />;
     case "kept":
+    case "held":
       return <TickIcon />;
     case "none":
       return <Eye open />;
@@ -169,6 +170,10 @@ export function ObjectReason({
         return r.moved;
       case "kept":
         return why.spot === null ? r.shownAgain : r.keptAt(spot);
+      case "held":
+        return why.passage === null
+          ? r.keptAt(spot)
+          : r.held(passageTitle(why.passage, page.worlds));
       default:
         return r.untouched;
     }
@@ -183,7 +188,8 @@ export function ObjectReason({
       ? null
       : {
           spot: why.spot,
-          passage: why.reason === "passage" || why.spot === null ? passage : null,
+          passage:
+            why.reason === "passage" || why.reason === "held" || why.spot === null ? passage : null,
         };
   const goTo = (to: ConflictTarget) => {
     if (page.goTo !== undefined) {

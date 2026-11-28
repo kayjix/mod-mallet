@@ -10,10 +10,11 @@
 //! where either mod's town ends.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::objects::Place;
+use mallet_core::facts::terrain::{SAMPLES_PER_CELL, TerrainFacts};
 use mallet_core::{MapPassage, PassageSeverity, SpotPart};
 
 use super::{
@@ -97,6 +98,18 @@ const GROUND_LEVEL: f64 = 105.0;
 /// in game units (about 6 m).
 const ATTACH_MARGIN: f64 = 420.0;
 
+/// A part hangs from another (a shield on a railing, a lantern under a
+/// beam) when it is at most this share of the other's length ...
+const HANG: f64 = 0.5;
+
+/// ... and a part whose lowest point lies this close above the land under
+/// it, or below it, stands on the ground, in game units (about 1.4 m). The
+/// land is known every 512 units, so it is not exact.
+const ON_LAND: f64 = 96.0;
+
+/// Side of a cell, in game units.
+const CELL: f64 = 4096.0;
+
 /// Points sampled along each side of a box to tell how close it comes to
 /// another.
 const NEAR_SAMPLES: u32 = 5;
@@ -115,6 +128,7 @@ pub(super) fn find(
     collisions: &[(usize, usize, Clash)],
     owners: &Owners<'_>,
     names: &HashMap<&RecordId, &str>,
+    terrain: &TerrainFacts,
 ) -> Vec<MapPassage> {
     let groups = groups_of(solids, collisions);
     if groups.is_empty() {
@@ -125,14 +139,38 @@ pub(super) fn find(
         .flat_map(|(first, second, _)| [*first, *second])
         .collect();
     let grid = Grid::new(solids, &involved);
-    let mut passages: Vec<MapPassage> = Vec::new();
+    let mut found = Vec::new();
     for ((first, second, place), seeds) in &groups {
         let members = grow(solids, &grid, [first, second], place, seeds);
         for component in components(solids, &members, seeds) {
-            let component = attach(solids, &grid, [first, second], place, component);
-            if let Some(passage) = passage_of(solids, &component, seeds, owners, names) {
-                passages.push(passage);
+            found.push(([*first, *second], *place, seeds, component));
+        }
+    }
+    // What holds a part up may be any plugin's: everything around the
+    // passages, the game's moved objects and rocks included.
+    let mut wanted: HashSet<(&Place, i64, i64)> = HashSet::new();
+    for (_, place, _, component) in &found {
+        let (low, high) = bounds(solids, component);
+        let reach = ATTACH_MARGIN + LARGE * 2.0;
+        for x in square(low.x - reach)..=square(high.x + reach) {
+            for y in square(low.y - reach)..=square(high.y + reach) {
+                wanted.insert((*place, x, y));
             }
+        }
+    }
+    let around = Grid::covering(solids, &wanted);
+    let land = Land::new(terrain);
+    let mut passages: Vec<MapPassage> = Vec::new();
+    for (owners_of, place, seeds, component) in found {
+        let support = Support {
+            solids,
+            grid: &grid,
+            around: &around,
+            land: &land,
+        };
+        let component = attach(&support, owners_of, place, component);
+        if let Some(passage) = passage_of(solids, &component, seeds, owners, names) {
+            passages.push(passage);
         }
     }
     passages.sort_by(|a, b| {
@@ -210,9 +248,47 @@ impl<'s> Grid<'s> {
         Self { squares }
     }
 
+    /// Every solid, of any plugin and natural ones too, that reaches into
+    /// one of the squares `wanted`.
+    fn covering(solids: &'s [Solid<'s>], wanted: &HashSet<(&'s Place, i64, i64)>) -> Self {
+        let mut squares: HashMap<(&'s Place, i64, i64), Vec<usize>> = HashMap::new();
+        if wanted.is_empty() {
+            return Self { squares };
+        }
+        for (index, solid) in solids.iter().enumerate() {
+            let (x0, y0, x1, y1) = solid.squares();
+            if (x1 - x0 + 1) * (y1 - y0 + 1) > MAX_BUCKETS {
+                continue;
+            }
+            for x in x0..=x1 {
+                for y in y0..=y1 {
+                    let key = (&solid.object.place, x, y);
+                    if wanted.contains(&key) {
+                        squares.entry(key).or_default().push(index);
+                    }
+                }
+            }
+        }
+        Self { squares }
+    }
+
     /// The solids of `owner` in `place` whose squares are near those of
     /// `solid`, each once.
     fn around(&self, solid: &Solid<'_>, owner: &str, solids: &[Solid<'_>]) -> BTreeSet<usize> {
+        self.around_where(solid, |index| {
+            solids
+                .get(index)
+                .is_some_and(|other| other.owner() == owner)
+        })
+    }
+
+    /// Every solid in the grid whose squares are near those of `solid`,
+    /// each once.
+    fn all_around(&self, solid: &Solid<'_>) -> BTreeSet<usize> {
+        self.around_where(solid, |_| true)
+    }
+
+    fn around_where(&self, solid: &Solid<'_>, keep: impl Fn(usize) -> bool) -> BTreeSet<usize> {
         let place = &solid.object.place;
         let mut found = BTreeSet::new();
         let (x0, y0) = (
@@ -231,15 +307,117 @@ impl<'s> Grid<'s> {
                 let Some(members) = self.squares.get(&(place, x, y)) else {
                     continue;
                 };
-                found.extend(members.iter().copied().filter(|&index| {
-                    solids
-                        .get(index)
-                        .is_some_and(|other| other.owner() == owner)
-                }));
+                found.extend(members.iter().copied().filter(|&index| keep(index)));
             }
         }
         found
     }
+}
+
+/// The land of the worldspaces, to tell what stands on the ground: the
+/// heights the terrain facts keep, [`SAMPLES_PER_CELL`] per side of a cell,
+/// each in the middle of its stretch.
+struct Land<'t> {
+    cells: HashMap<(&'t RecordId, i32, i32), &'t [i32]>,
+}
+
+impl<'t> Land<'t> {
+    fn new(terrain: &'t TerrainFacts) -> Self {
+        let mut cells = HashMap::new();
+        for world in &terrain.worlds {
+            for cell in &world.cells {
+                cells.insert((&world.worldspace, cell.x, cell.y), cell.heights.as_slice());
+            }
+        }
+        Self { cells }
+    }
+
+    /// The height of one sample, counted over the whole worldspace.
+    fn sample(&self, world: &RecordId, column: i64, row: i64) -> Option<f64> {
+        let per = i64::try_from(SAMPLES_PER_CELL).ok()?;
+        let cell_x = i32::try_from(column.div_euclid(per)).ok()?;
+        let cell_y = i32::try_from(row.div_euclid(per)).ok()?;
+        let at = usize::try_from(row.rem_euclid(per) * per + column.rem_euclid(per)).ok()?;
+        let heights = self.cells.get(&(world, cell_x, cell_y))?;
+        heights.get(at).map(|&height| f64::from(height))
+    }
+
+    /// The height of the land at a point, between the four samples around
+    /// it; `None` where the land there is not known.
+    fn height(&self, world: &RecordId, x: f64, y: f64) -> Option<f64> {
+        let step = CELL / f64::from(u32::try_from(SAMPLES_PER_CELL).ok()?);
+        let column = (x - step / 2.0) / step;
+        let row = (y - step / 2.0) / step;
+        let (left, bottom) = (column.floor(), row.floor());
+        let (along, up) = (column - left, row - bottom);
+        let (left, bottom) = (whole_sample(left), whole_sample(bottom));
+        let corner = |dx: i64, dy: i64| self.sample(world, left + dx, bottom + dy);
+        let south = corner(0, 0)? * (1.0 - along) + corner(1, 0)? * along;
+        let north = corner(0, 1)? * (1.0 - along) + corner(1, 1)? * along;
+        Some(south * (1.0 - up) + north * up)
+    }
+
+    /// The highest land under a part: at the corners and the middle of its
+    /// box seen from above. `None` inside, or where the land is not known.
+    fn under(&self, part: &Solid<'_>) -> Option<f64> {
+        let Place::Exterior { worldspace } = &part.object.place else {
+            return None;
+        };
+        let (low, high) = (part.world_min, part.world_max);
+        let middle = low.plus(high).scaled(0.5);
+        [
+            (low.x, low.y),
+            (high.x, low.y),
+            (low.x, high.y),
+            (high.x, high.y),
+            (middle.x, middle.y),
+        ]
+        .into_iter()
+        .map(|(x, y)| self.height(worldspace, x, y))
+        .try_fold(f64::MIN, |highest, height| height.map(|h| highest.max(h)))
+    }
+}
+
+/// A sample's index, from a coordinate already rounded down.
+#[allow(clippy::cast_possible_truncation)]
+fn whole_sample(value: f64) -> i64 {
+    // Bounded by the size of the world, far inside i64.
+    value.clamp(-1.0e12, 1.0e12) as i64
+}
+
+/// What tells whether a part is held up by what a passage takes: the
+/// solids, the grid of the plugins involved, the grid of everything around
+/// the passages, and the land.
+struct Support<'a, 's> {
+    solids: &'a [Solid<'s>],
+    grid: &'a Grid<'s>,
+    around: &'a Grid<'s>,
+    land: &'a Land<'a>,
+}
+
+/// How one part holds up another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    /// It is the ground the other stands on: a rock, a floor or a slab at
+    /// the bottom, or something far larger. What it holds stays.
+    Ground,
+    /// The other is set into it, a quarter or more inside.
+    Embedded,
+    /// The other rests on it from above.
+    Rests,
+    /// The other, much smaller, hangs from it: on its side or under it.
+    Hangs,
+}
+
+/// The box around the parts of a component, in the world.
+fn bounds(solids: &[Solid<'_>], component: &[Vec<usize>; 2]) -> (Vector, Vector) {
+    let mut low = Vector::new(f64::MAX, f64::MAX, f64::MAX);
+    let mut high = Vector::new(f64::MIN, f64::MIN, f64::MIN);
+    for solid in component.iter().flatten().filter_map(|&at| solids.get(at)) {
+        low = low.min(solid.world_min);
+        high = high.max(solid.world_max);
+    }
+    (low, high)
 }
 
 /// The parts of the two plugins in a passage, grown from the collisions
@@ -416,25 +594,24 @@ fn components(
     joined.into_values().collect()
 }
 
-/// A component with what is structurally part of each side's version: the
-/// same mod's parts that rest on or are embedded in what the side already
-/// takes, link by link (a roof on the walls, a trim in the roof). The
-/// other side need not come near them: when a version goes, nothing of it
-/// is to hang in the air. Parts beside (the next building's wall), below (a
-/// floor, the ground) or far from the passage are not taken.
+/// A component with what is structurally part of each side's version
+/// (ADR 0072, take-along by support): the same mod's parts that are held
+/// up only by what the side already takes, link by link. A part goes along
+/// when everything it rests on, is set into or hangs from goes too (a roof
+/// on the posts, a shield on the railing, a trim in the roof): hidden, it
+/// would float. A part that stands on the ground, or that anything else
+/// holds up (the other side's version, which stays; another mod; a rock; a
+/// part of its own mod outside the passage), stays. Being connected or
+/// alike is not enough: the next wall segment of a long wall stands on its
+/// own and stays.
 fn attach(
-    solids: &[Solid<'_>],
-    grid: &Grid<'_>,
+    support: &Support<'_, '_>,
     owners: [&str; 2],
     place: &Place,
     component: [Vec<usize>; 2],
 ) -> [Vec<usize>; 2] {
-    let mut low = Vector::new(f64::MAX, f64::MAX, f64::MAX);
-    let mut high = Vector::new(f64::MIN, f64::MIN, f64::MIN);
-    for solid in component.iter().flatten().filter_map(|&at| solids.get(at)) {
-        low = low.min(solid.world_min);
-        high = high.max(solid.world_max);
-    }
+    let solids = support.solids;
+    let (low, high) = bounds(solids, &component);
     let near_passage = |solid: &Solid<'_>| {
         let centre = solid.centre();
         centre.x >= low.x - ATTACH_MARGIN
@@ -442,18 +619,16 @@ fn attach(
             && centre.y >= low.y - ATTACH_MARGIN
             && centre.y <= high.y + ATTACH_MARGIN
     };
+    let ground = low.z + GROUND_LEVEL;
     let mut taken: BTreeSet<usize> = component.iter().flatten().copied().collect();
     let mut sides = component;
     for (side, owner) in sides.iter_mut().zip(owners) {
-        // Until nothing more comes along: a part goes with the side when
-        // more than half of what holds it goes too, so that a roof shared
-        // with the next building stays on that building; when exactly half
-        // goes, only if one of those holds its middle, so that a bridge set
-        // into a quay at one end and resting on a pier at the other stays.
+        let mut mine: BTreeSet<usize> = side.iter().copied().collect();
+        // Until nothing more comes along.
         loop {
             let mut candidates: BTreeSet<usize> = BTreeSet::new();
             for holder in side.iter().filter_map(|&at| solids.get(at)) {
-                candidates.extend(grid.around(holder, owner, solids));
+                candidates.extend(support.grid.around(holder, owner, solids));
             }
             let mut grew = false;
             for candidate in candidates {
@@ -463,50 +638,16 @@ fn attach(
                 let Some(part) = solids.get(candidate) else {
                     continue;
                 };
-                if &part.object.place != place || !near_passage(part) {
+                if &part.object.place != place
+                    || !near_passage(part)
+                    || !support.goes_with(candidate, part, &mine, ground)
+                {
                     continue;
                 }
-                let holders: Vec<usize> = grid
-                    .around(part, owner, solids)
-                    .into_iter()
-                    .filter(|&other| {
-                        other != candidate
-                            && solids.get(other).is_some_and(|holder| {
-                                &holder.object.place == place
-                                    && part.part_of(holder, low.z + GROUND_LEVEL)
-                            })
-                    })
-                    .collect();
-                let held: Vec<&Solid<'_>> = holders
-                    .iter()
-                    .filter(|at| taken.contains(at))
-                    .filter_map(|&at| solids.get(at))
-                    .collect();
-                let longest = held
-                    .iter()
-                    .map(|holder| holder.longest_side())
-                    .fold(0.0, f64::max);
-                if !held.is_empty()
-                    && (held.len() * 2 > holders.len()
-                        || (held.len() * 2 == holders.len()
-                            && held.iter().any(|holder| holder.under_middle_of(part))))
-                    && part.longest_side() <= LARGE.max(LARGER * longest)
-                    && (held.len() >= 2
-                        || part.longest_side()
-                            <= longest
-                                * if held
-                                    .iter()
-                                    .any(|holder| part.share_in(holder, TOUCHING) >= EMBEDDED)
-                                {
-                                    ALONE
-                                } else {
-                                    ALONE_ON
-                                })
-                {
-                    taken.insert(candidate);
-                    side.push(candidate);
-                    grew = true;
-                }
+                taken.insert(candidate);
+                mine.insert(candidate);
+                side.push(candidate);
+                grew = true;
             }
             if !grew {
                 break;
@@ -515,6 +656,62 @@ fn attach(
         side.sort_unstable();
     }
     sides
+}
+
+impl Support<'_, '_> {
+    /// Whether `part` (at `index`) goes with the parts `going`: it does not
+    /// stand on the ground, something holds it up, and all that does goes.
+    /// `ground` is the height up to which a wide flat part at the bottom is
+    /// a floor or the ground, where the land is not known (inside).
+    fn goes_with(
+        &self,
+        index: usize,
+        part: &Solid<'_>,
+        going: &BTreeSet<usize>,
+        ground: f64,
+    ) -> bool {
+        let on_land = match self.land.under(part) {
+            Some(land) => part.world_min.z <= land + ON_LAND,
+            None => part.world_min.z <= ground,
+        };
+        if on_land {
+            return false;
+        }
+        let mut holders: Vec<(&Solid<'_>, Hold)> = Vec::new();
+        for other in self.around.all_around(part) {
+            if other == index {
+                continue;
+            }
+            let Some(holder) = self.solids.get(other) else {
+                continue;
+            };
+            if holder.object.place != part.object.place {
+                continue;
+            }
+            match part.held_by(holder, ground) {
+                None => {}
+                Some(Hold::Ground) => return false,
+                Some(hold) if going.contains(&other) => holders.push((holder, hold)),
+                // Held up by something that stays.
+                Some(_) => return false,
+            }
+        }
+        let longest = holders
+            .iter()
+            .map(|(holder, _)| holder.longest_side())
+            .fold(0.0, f64::max);
+        let [(_, alone)] = holders.as_slice() else {
+            return !holders.is_empty() && part.longest_side() <= LARGE.max(LARGER * longest);
+        };
+        // Held by a single part: a barrel on a walkway, not a house; a
+        // trim in a roof, not a roof on a trim.
+        let most = match alone {
+            Hold::Embedded => ALONE,
+            Hold::Rests => ALONE_ON,
+            Hold::Hangs | Hold::Ground => HANG,
+        };
+        part.longest_side() <= longest * most
+    }
 }
 
 /// The passage of one component, if it is more than a single spot.
@@ -711,15 +908,6 @@ impl Solid<'_> {
         self.wide_and_flat() && self.world_max.z <= part.world_min.z + REST
     }
 
-    /// Whether this part lies under (or around) the middle of `part`: the
-    /// point straight below or above that middle, at this part's own height,
-    /// is in its box or within [`REST`] of it.
-    fn under_middle_of(&self, part: &Self) -> bool {
-        let middle = part.centre();
-        let level = self.centre();
-        self.contains_within(Vector::new(middle.x, middle.y, level.z), REST)
-    }
-
     /// Whether this part is so much larger than `part` that it is the
     /// ground `part` stands on rather than what it belongs to.
     fn dwarfs(&self, part: &Self) -> bool {
@@ -735,15 +923,47 @@ impl Solid<'_> {
         wide >= GROUND_WIDE && size.z <= wide * GROUND_FLAT
     }
 
-    /// Whether this part is structurally part of `holder`: it is embedded
-    /// in it, or it rests on it from above. A part beside it at the same
-    /// height is neither, and nothing rests on a floor or the ground (flat
-    /// parts no higher than `ground`).
-    fn part_of(&self, holder: &Self, ground: f64) -> bool {
-        if !self.boxes_meet_within(holder, TOUCHING) || holder.dwarfs(self) {
+    /// How `holder` holds this part up, if it does: the part is set into it
+    /// or rests on it from above, or, much smaller, hangs from it. A rock is
+    /// the ground, which stays; so is a wide flat part lying no higher than
+    /// `ground` (a floor, a slab of ground, a road) the part rests on or is
+    /// set into, and a part far larger that it rests on. A part beside it at the same
+    /// height, standing as it does, is not held.
+    fn held_by(&self, holder: &Self, ground: f64) -> Option<Hold> {
+        if !self.boxes_meet_within(holder, TOUCHING) {
+            return None;
+        }
+        let hold = if self.share_in(holder, TOUCHING) >= EMBEDDED {
+            Hold::Embedded
+        } else if self.rests_on(holder) {
+            Hold::Rests
+        } else if self.hangs_from(holder) {
+            Hold::Hangs
+        } else {
+            return None;
+        };
+        // A floor at the bottom carries what rests on it or is set into it,
+        // and something far larger what rests on it: they are the ground. A
+        // banner hung on or set into a long wall still goes with the wall.
+        let floor = holder.base.natural
+            || (hold != Hold::Hangs && holder.wide_and_flat() && holder.world_min.z <= ground)
+            || (hold == Hold::Rests && holder.dwarfs(self));
+        Some(if floor { Hold::Ground } else { hold })
+    }
+
+    /// Whether this part, at most [`HANG`] of `holder`'s length, hangs from
+    /// it: beside its upper part, reaching neither above it nor down to its
+    /// foot (a shield on a railing), or right under it (a lantern under a
+    /// beam). A small part standing beside it on the same footing does not.
+    fn hangs_from(&self, holder: &Self) -> bool {
+        if self.longest_side() > HANG * holder.longest_side() || !self.near(holder, TOUCHING) {
             return false;
         }
-        self.share_in(holder, TOUCHING) >= EMBEDDED || self.rests_on(holder, ground)
+        let (bottom, top) = (self.world_min.z, self.world_max.z);
+        let (foot, head) = (holder.world_min.z, holder.world_max.z);
+        let beside = top <= head + REST && bottom >= foot + REST;
+        let under = top <= foot + REST && top >= foot - REST;
+        beside || under
     }
 
     /// How much of this part lies inside `other` grown by `margin`, from 0
@@ -770,14 +990,9 @@ impl Solid<'_> {
     }
 
     /// Whether this part rests on `holder`: a point of its underside lies on
-    /// or in it, and its middle stands clearly higher. A wide flat holder
-    /// lying no higher than `ground` (a floor, a slab of ground, a road)
-    /// carries nothing.
-    fn rests_on(&self, holder: &Self, ground: f64) -> bool {
+    /// or in it, and its middle stands clearly higher.
+    fn rests_on(&self, holder: &Self) -> bool {
         let holder_size = holder.world_max.minus(holder.world_min);
-        if holder.wide_and_flat() && holder.world_min.z <= ground {
-            return false;
-        }
         if self.centre().z < holder.centre().z + ABOVE * holder_size.z {
             return false;
         }
@@ -848,6 +1063,7 @@ mod tests {
     use mallet_core::facts::objects::{
         BaseKind, BaseObject, Bounds, ObjectFacts, PlaceName, PlacedObject,
     };
+    use mallet_core::facts::terrain::{TerrainCell, TerrainWorld};
     use mallet_core::{Facts, GamePath, NoModSource, SpotLocation};
 
     use super::*;
@@ -880,6 +1096,22 @@ mod tests {
     const LEAN_SIDE: u32 = 0x27;
     /// A footbridge, 6 m long.
     const BRIDGE: u32 = 0x28;
+    /// A post 420 units tall, 20 thick.
+    const POST: u32 = 0x30;
+    /// A porch roof, 520 by 180, on posts.
+    const PORCH: u32 = 0x31;
+    /// A beam 120 long across two posts.
+    const BEAM: u32 = 0x32;
+    /// A shield, 50 across and 4 thick, facing along y.
+    const SHIELD: u32 = 0x33;
+    /// A piece that fills a gap in a wall, 200 long.
+    const GAP: u32 = 0x34;
+    /// A bookcase, 300 wide and 250 tall.
+    const CASE: u32 = 0x35;
+    /// A cabinet, 200 wide and 150 tall.
+    const CABINET: u32 = 0x36;
+    /// A bowl, 30 across.
+    const BOWL: u32 = 0x37;
 
     fn id(plugin: &str, local_id: u32) -> RecordId {
         RecordId {
@@ -946,7 +1178,16 @@ mod tests {
     }
 
     fn passages(placed: Vec<PlacedObject>) -> Vec<MapPassage> {
+        passages_on(placed, TerrainFacts::default())
+    }
+
+    /// The passages among `placed`, with `terrain` as the land.
+    fn passages_on(placed: Vec<PlacedObject>, terrain: TerrainFacts) -> Vec<MapPassage> {
+        let more = |id: u32, name: &str, min: [i32; 3], max: [i32; 3]| {
+            sized(id, &format!("meshes/{name}.nif"), false, min, max)
+        };
         let facts = Facts {
+            terrain,
             plugins: vec![
                 plugin("Skyrim.esm"),
                 plugin("Forge.esp"),
@@ -1022,6 +1263,14 @@ mod tests {
                         [-10, -200, 0],
                         [10, 200, 150],
                     ),
+                    more(POST, "post", [-10, -10, 0], [10, 10, 420]),
+                    more(PORCH, "porch", [-260, -90, 0], [260, 90, 30]),
+                    more(BEAM, "beam", [-8, -60, -8], [8, 60, 8]),
+                    more(SHIELD, "shield", [-25, -2, -25], [25, 2, 25]),
+                    more(GAP, "gap", [-100, -8, 10], [100, 8, 290]),
+                    more(CASE, "case", [-150, -25, 0], [150, 25, 250]),
+                    more(CABINET, "cabinet", [-100, -25, 0], [100, 25, 150]),
+                    more(BOWL, "bowl", [-15, -15, 0], [15, 15, 10]),
                 ],
                 place_names: vec![PlaceName {
                     id: world(),
@@ -1281,5 +1530,145 @@ mod tests {
             "{:x?}",
             ids(&passage.parts[0])
         );
+    }
+
+    /// A bridge over a river (the ground at 0) that both mods build. The
+    /// first lays two planks; the second a deck through them, on four posts
+    /// that stand in the river, with a porch roof on the posts, a beam set
+    /// into two of them, a shield hung on one, and at the end a lantern
+    /// post of its own on the bank with a sign hung on it.
+    fn bridge() -> Vec<PlacedObject> {
+        let (first, second) = ("Forge.esp", "Temple.esp");
+        vec![
+            placed(first, 0x800, PLANK, [0, 0, 200]),
+            placed(first, 0x801, PLANK, [200, 0, 200]),
+            placed(second, 0x900, BRIDGE, [100, 0, 200]),
+            placed(second, 0x901, POST, [-30, 45, 0]),
+            placed(second, 0x902, POST, [-30, -45, 0]),
+            placed(second, 0x903, POST, [230, 45, 0]),
+            placed(second, 0x904, POST, [230, -45, 0]),
+            placed(second, 0x905, PORCH, [100, 0, 420]),
+            placed(second, 0x906, BEAM, [-30, 0, 400]),
+            placed(second, 0x907, SHIELD, [230, 57, 330]),
+            // On the bank, beyond the first mod's planks.
+            placed(second, 0x910, POST, [-180, 0, 0]),
+            placed(second, 0x911, SHIELD, [-180, 12, 300]),
+        ]
+    }
+
+    #[test]
+    fn keeping_one_bridge_takes_the_others_roof_beam_and_shield_along() {
+        let found = passages(bridge());
+
+        let [passage] = found.as_slice() else {
+            panic!("expected one passage, got {found:?}");
+        };
+        assert_eq!(ids(&passage.parts[0]), vec![0x800, 0x801]);
+        // The deck and its posts collide or come near the planks; the roof
+        // on the posts, the beam set into them and the shield hung on one
+        // would float without them. The lantern post stands on the bank,
+        // and the sign hangs from it: both stay.
+        assert_eq!(
+            ids(&passage.parts[1]),
+            vec![0x900, 0x901, 0x902, 0x903, 0x904, 0x905, 0x906, 0x907]
+        );
+    }
+
+    #[test]
+    fn a_roof_that_also_rests_on_a_post_that_stays_stays() {
+        // A fifth post of the second mod under the roof's far corner,
+        // standing apart from the planks and the deck: the roof rests on it
+        // too, so it does not float when the rest goes.
+        let mut objects = bridge();
+        objects.push(placed("Temple.esp", 0x908, POST, [355, 85, 0]));
+        let found = passages(objects);
+
+        let [passage] = found.as_slice() else {
+            panic!("expected one passage, got {found:?}");
+        };
+        let second = ids(&passage.parts[1]);
+        assert!(!second.contains(&0x905), "{second:x?}");
+        assert!(!second.contains(&0x908), "{second:x?}");
+    }
+
+    /// Flat land at height 0 under the cells around the origin.
+    fn flat_land() -> TerrainFacts {
+        let cells = [-1, 0]
+            .into_iter()
+            .flat_map(|x| [-1, 0].map(|y| (x, y)))
+            .map(|(x, y)| TerrainCell {
+                x,
+                y,
+                heights: vec![0; SAMPLES_PER_CELL * SAMPLES_PER_CELL],
+                water: None,
+            })
+            .collect();
+        TerrainFacts {
+            worlds: vec![TerrainWorld {
+                worldspace: world(),
+                cells,
+            }],
+            ..TerrainFacts::default()
+        }
+    }
+
+    #[test]
+    fn filling_a_gap_in_a_long_wall_does_not_take_the_whole_wall() {
+        // The second mod extends a wall: five segments in a row on the
+        // land, a banner hung on two of them. The first mod sets a piece
+        // of two halves where two segments meet. Keeping the first
+        // mod's version hides the two segments it crosses and the banner
+        // on one of them; the other segments stand on the land and stay,
+        // however alike and connected they are, and so does their banner.
+        let (first, second) = ("Forge.esp", "Temple.esp");
+        let mut objects: Vec<PlacedObject> = (0..5)
+            .map(|at| {
+                placed(
+                    second,
+                    0x900 + at,
+                    WALL,
+                    [600 * i32::try_from(at).unwrap_or(0), 0, 0],
+                )
+            })
+            .collect();
+        objects.extend([
+            placed(second, 0x910, SHIELD, [600, 12, 200]),
+            placed(second, 0x911, SHIELD, [0, 12, 200]),
+            placed(first, 0x800, GAP, [850, 0, 0]),
+            placed(first, 0x801, GAP, [950, 0, 0]),
+        ]);
+        let found = passages_on(objects, flat_land());
+
+        let [passage] = found.as_slice() else {
+            panic!("expected one passage, got {found:?}");
+        };
+        assert_eq!(ids(&passage.parts[0]), vec![0x800, 0x801]);
+        assert_eq!(ids(&passage.parts[1]), vec![0x901, 0x902, 0x910]);
+    }
+
+    #[test]
+    fn decor_on_a_bookcase_goes_with_it_but_not_what_stands_on_the_floor() {
+        // The first mod puts two cabinets where the second has two
+        // bookcases. The bowls on the bookcases go with them; a vase on the
+        // floor beside them and a bowl on a bookcase far off stay.
+        let (first, second) = ("Forge.esp", "Temple.esp");
+        let objects = vec![
+            placed(first, 0x800, CABINET, [0, 0, 0]),
+            placed(first, 0x801, CABINET, [300, 0, 0]),
+            placed(second, 0x900, CASE, [0, 0, 0]),
+            placed(second, 0x901, CASE, [300, 0, 0]),
+            placed(second, 0x902, BOWL, [-100, 0, 250]),
+            placed(second, 0x903, BOWL, [350, 0, 250]),
+            placed(second, 0x904, BOWL, [-180, 0, 0]),
+            placed(second, 0x905, CASE, [1500, 0, 0]),
+            placed(second, 0x906, BOWL, [1500, 0, 250]),
+        ];
+        let found = passages(objects);
+
+        let [passage] = found.as_slice() else {
+            panic!("expected one passage, got {found:?}");
+        };
+        assert_eq!(ids(&passage.parts[0]), vec![0x800, 0x801]);
+        assert_eq!(ids(&passage.parts[1]), vec![0x900, 0x901, 0x902, 0x903]);
     }
 }

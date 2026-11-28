@@ -4,11 +4,13 @@
 
 import { isTheGamesOwn } from "./game-plugins.ts";
 import type { AreaObjects } from "./generated/area-objects";
+import type { Anchor, ObjectAnchors } from "./generated/object-anchors";
 import type { MapPassage, MapSpot, ObjectRef } from "./generated/rendered-report";
 import {
   chooseObject,
   chooseSpot,
   freeObjects,
+  hiddenKeysOf,
   matchKey,
   type PatchChoices,
   revealObjects,
@@ -119,4 +121,145 @@ export function hiddenByHand(
   return freeObjects(choices).filter(
     (object) => object.plugin.toLowerCase() === plugin && inside.has(matchKey(object)),
   );
+}
+
+/**
+ * What becomes of a part of the side given up (ADR 0046, 0072): it goes;
+ * the game ties it in and it goes only when the user says so (careful);
+ * characters walk on it (walked); the game needs it (locked); or it is the
+ * game's own.
+ */
+export type PartFate = "go" | "careful" | "walked" | "locked" | "game";
+
+/** What is known about the parts when a place is decided. */
+export interface PartFacts {
+  /** The game's verdict on a part (ADR 0046); undefined while not asked or not found. */
+  tie: (object: ObjectRef) => ObjectAnchors | undefined;
+  /** Whether the scan says it may be hidden; undefined where it does not say. */
+  hideable: (object: ObjectRef) => boolean | undefined;
+  /** Whether characters walk on it (ADR 0051), where that was asked. */
+  walked?: (object: ObjectRef) => boolean;
+}
+
+/** The fate of one part of the side given up. */
+export function fateOf(object: ObjectRef, facts: PartFacts): PartFate {
+  if (isTheGamesOwn(object)) {
+    return "game";
+  }
+  const tie = facts.tie(object);
+  if (tie?.verdict === "locked" || (tie === undefined && facts.hideable(object) === false)) {
+    return "locked";
+  }
+  if (facts.walked?.(object) === true) {
+    return "walked";
+  }
+  return tie?.verdict === "careful" ? "careful" : "go";
+}
+
+/** The facts of a passage's parts: the scan's word on each, and the ties found. */
+export function passageFacts(
+  passage: MapPassage,
+  ties: ReadonlyMap<string, ObjectAnchors> | null,
+): PartFacts {
+  const hideable = new Map(
+    passage.parts.flat().map((part) => [matchKey(part.object), part.hideable] as const),
+  );
+  return {
+    tie: (object) => ties?.get(matchKey(object)),
+    hideable: (object) => hideable.get(matchKey(object)),
+  };
+}
+
+/** A part of the side given up that the decision leaves standing. */
+export interface StayingPart {
+  object: ObjectRef;
+  /** Why: the game ties it in, needs it, or it is the game's own. */
+  fate: Exclude<PartFate, "go">;
+  /** What ties it in, where the game was asked. */
+  reasons: Anchor["kind"][];
+}
+
+/** One version of a passage kept, as the view previews it and the decision makes it. */
+export interface KeptVersion {
+  /** The choices with that version kept. */
+  choices: PatchChoices;
+  /** What the patch hides then, by {@link matchKey}: the preview leaves out exactly these. */
+  hidden: Set<string>;
+  /** The parts of the side given up that go. */
+  gone: ObjectRef[];
+  /** The parts of the side given up that stay, and why. */
+  stays: StayingPart[];
+  /** The kept side's parts hidden by hand that are shown again with it. */
+  byHand: ObjectRef[];
+}
+
+/**
+ * Keeping one side's version of a passage (`side`), or both (`null`): the
+ * one rule that the view's preview of a version and the decision both
+ * follow, so that deciding hides exactly what the preview left out. Of
+ * the other side, what the game ties in, needs or owns stays (`facts`);
+ * the kept side's parts hidden by hand around the passage are shown again.
+ * `hiddenOf` tells what a set of choices hides (the shared decisions, ADR
+ * 0081).
+ */
+export function keptVersion(input: {
+  choices: PatchChoices;
+  spots: Map<string, MapSpot[]>;
+  cluster: PassageToDecide;
+  segments: StageSegment[] | null;
+  area: AreaObjects | null;
+  side: 0 | 1 | null;
+  facts: PartFacts;
+  hiddenOf?: (choices: PatchChoices) => Set<string>;
+}): KeptVersion {
+  const { choices, spots, cluster, segments, area, side, facts } = input;
+  const hiddenOf = input.hiddenOf ?? ((next: PatchChoices) => hiddenKeysOf(spots, next));
+  const passage = cluster.passage?.passage;
+  if (passage === undefined) {
+    return { choices, hidden: hiddenOf(choices), gone: [], stays: [], byHand: [] };
+  }
+  if (side === null) {
+    const next = keepPassage(choices, spots, cluster, segments, null);
+    return { choices: next, hidden: hiddenOf(next), gone: [], stays: [], byHand: [] };
+  }
+  const losing = sideParts(passage, segments, side === 0 ? 1 : 0);
+  const held = new Set(
+    losing.filter((object) => fateOf(object, facts) !== "go").map((object) => matchKey(object)),
+  );
+  const byHand = hiddenByHand(choices, passage, segments, area, side);
+  const next = revealObjects(
+    keepPassage(choices, spots, cluster, segments, side, held),
+    spots,
+    byHand,
+  );
+  const hidden = hiddenOf(next);
+  return {
+    choices: next,
+    hidden,
+    gone: losing.filter((object) => hidden.has(matchKey(object))),
+    stays: staying(losing, hidden, facts),
+    byHand,
+  };
+}
+
+/**
+ * Of the parts `losing` of a side given up, those not in `hidden`, with
+ * why they stay. A part that the rules would let go but that stays all
+ * the same (a spot of it kept by hand) counts as careful.
+ */
+export function staying(
+  losing: ObjectRef[],
+  hidden: ReadonlySet<string>,
+  facts: PartFacts,
+): StayingPart[] {
+  return losing
+    .filter((object) => !hidden.has(matchKey(object)))
+    .map((object) => {
+      const fate = fateOf(object, facts);
+      return {
+        object,
+        fate: fate === "go" ? "careful" : fate,
+        reasons: (facts.tie(object)?.reasons ?? []).map((reason) => reason.kind),
+      };
+    });
 }

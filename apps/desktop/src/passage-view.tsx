@@ -6,11 +6,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
-import { type AreaLayer, isGamePlugin, objectKey } from "./area-layer";
+import { type AreaLayer, isGamePlugin } from "./area-layer";
 import type { AreaObjects } from "./generated/area-objects";
-import type { ObjectRef, RenderedReport } from "./generated/rendered-report";
+import type { ObjectAnchors } from "./generated/object-anchors";
+import type { MapPassage, ObjectRef, RenderedReport } from "./generated/rendered-report";
 import { LocateButton } from "./locate";
-import { usePassageTexts } from "./passage-texts";
+import type { StayingPart } from "./passage-choices";
+import { type StayWhy, usePassageTexts } from "./passage-texts";
 import { usePassageTitle } from "./passages";
 import { matchKey } from "./patch";
 import { groupsOf } from "./Review";
@@ -81,19 +83,21 @@ export function usePassageSegments(
 }
 
 /**
- * Of `objects` in the world or cell `place`, those the game ties in (ADR
- * 0046) and that stay when a whole passage is decided, by
- * {@link objectKey}. None where the ties cannot be read.
+ * What the game ties in among `objects` in the world or cell `place` (ADR
+ * 0046), by {@link matchKey}: the parts that are not free stay when a whole
+ * passage is decided. Empty where the ties cannot be read.
  */
-export async function tiedIn(api: Api, place: string, objects: ObjectRef[]): Promise<Set<string>> {
+export async function tiedIn(
+  api: Api,
+  place: string,
+  objects: ObjectRef[],
+): Promise<Map<string, ObjectAnchors>> {
   const asked = objects.filter((object) => !isGamePlugin(object.plugin));
   if (asked.length === 0) {
-    return new Set();
+    return new Map();
   }
   const found = await api.objectAnchors(place, asked).catch(() => null);
-  return new Set(
-    (found ?? []).filter((one) => one.verdict !== "free").map((one) => matchKey(one.object)),
-  );
+  return new Map((found ?? []).map((one) => [matchKey(one.object), one] as const));
 }
 
 /** What the last decision of a whole passage did, said right under its head. */
@@ -104,8 +108,8 @@ export interface PassageOutcome {
   side: 0 | 1 | null;
   /** How many parts of the other side it hid. */
   hidden: number;
-  /** How many of them stay, as the game ties them in. */
-  held: number;
+  /** The parts of the other side that stay, as the game ties them in. */
+  stays: StayingPart[];
   /** The kept side's parts hidden by hand that it showed again. */
   byHand: ObjectRef[];
 }
@@ -159,6 +163,9 @@ export function PassageHead({
   segments,
   outcome,
   pending,
+  stays,
+  previewed,
+  onHideAnyway,
   onKeep,
   onUndo,
   onHideAgain,
@@ -171,6 +178,12 @@ export function PassageHead({
   outcome: PassageOutcome | null;
   /** Whether a decision waits for what the game ties in. */
   pending: boolean;
+  /** What of the side given up stays, as the passage is decided now. */
+  stays: StayingPart[];
+  /** While one side's version is previewed: what keeping it would leave of the other. */
+  previewed: { side: 0 | 1; stays: StayingPart[] } | null;
+  /** Hides parts that stayed, as the user asks. */
+  onHideAnyway: (objects: ObjectRef[]) => void;
   /** Keeps one side's version (0 or 1), or both (null). */
   onKeep: (side: 0 | 1 | null) => void;
   /** Takes the last decision back. */
@@ -223,15 +236,15 @@ export function PassageHead({
               </p>
             </NoteBox>
           </Note>
-          {outcome !== null && outcome.held > 0 && (
+          {stays.length > 0 && (
             <Note
               tone="warn"
-              summary={p.held(outcome.held)}
-              hint={`${p.held(outcome.held)}. ${p.heldHint}`}
+              summary={p.held(stays.length)}
+              hint={`${p.held(stays.length)}. ${p.heldHint}`}
             >
               <NoteBox tone="warning">
                 <p>
-                  {p.held(outcome.held)}. {p.heldHint}
+                  {p.held(stays.length)}. {p.heldHint}
                 </p>
               </NoteBox>
             </Note>
@@ -272,6 +285,43 @@ export function PassageHead({
           <p>{p.deciding}</p>
         </NoteBox>
       )}
+      {!pending && previewed !== null && previewed.stays.length > 0 && (
+        <NoteBox tone="neutral" role="status" compact>
+          <p>{p.wouldStay(previewed.stays.length, names[previewed.side === 0 ? 1 : 0])}</p>
+          <StayList stays={previewed.stays} passage={passage} segments={segments} />
+        </NoteBox>
+      )}
+      {!pending &&
+        previewed === null &&
+        stays.length > 0 &&
+        kept !== undefined &&
+        kept !== null && (
+          <NoteBox
+            tone="warning"
+            compact
+            actions={
+              stays.some((part) => part.fate === "careful" || part.fate === "walked") && (
+                <button
+                  type="button"
+                  className="small"
+                  title={p.hideAnywayHint}
+                  onClick={() =>
+                    onHideAnyway(
+                      stays
+                        .filter((part) => part.fate === "careful" || part.fate === "walked")
+                        .map((part) => part.object),
+                    )
+                  }
+                >
+                  {p.hideAnyway}
+                </button>
+              )
+            }
+          >
+            <p>{p.stays(stays.length, names[kept === 0 ? 1 : 0])}</p>
+            <StayList stays={stays} passage={passage} segments={segments} />
+          </NoteBox>
+        )}
       {!pending && outcome !== null && (
         <NoteBox
           tone="ok"
@@ -322,5 +372,97 @@ export function PassageHead({
         )}
       </details>
     </div>
+  );
+}
+
+/** Why a part of the side given up stays, as its line says it. */
+export function stayWhyOf(part: StayingPart): StayWhy {
+  switch (part.fate) {
+    case "game":
+      return "game";
+    case "walked":
+      return "walked";
+    case "locked":
+      return part.reasons.includes("teleport-door")
+        ? "door"
+        : part.reasons.includes("quest-alias")
+          ? "quest"
+          : "needed";
+    default:
+      break;
+  }
+  const [first] = part.reasons;
+  switch (first) {
+    case "large-reference":
+    case "visible-when-distant":
+      return "afar";
+    case "teleport-door":
+      return "door";
+    case "quest-alias":
+      return "quest";
+    case "linked-ref":
+    case "activate-parent":
+    case "enable-parent":
+    case "location-role":
+      return "linked";
+    case "script":
+      return "script";
+    case "package":
+      return "routine";
+    case "persistent":
+      return "loaded";
+    default:
+      return "tied";
+  }
+}
+
+/**
+ * The parts of a passage that stay although their side was given up,
+ * grouped by name and reason, each group with a locate mark: pick one in
+ * the view to see why, to move it, or to hide it anyway.
+ */
+function StayList({
+  stays,
+  passage,
+  segments,
+}: {
+  stays: StayingPart[];
+  passage: MapPassage;
+  segments: StageSegment[] | null;
+}) {
+  const p = usePassageTexts();
+  const names = new Map<string, string>();
+  for (const segment of segments ?? []) {
+    for (const part of [...segment.parts[0], ...segment.parts[1]]) {
+      names.set(matchKey(part.id), part.name ?? part.model.split(/[/]/).pop() ?? "");
+    }
+  }
+  for (const part of passage.parts.flat()) {
+    names.set(matchKey(part.object), part.name);
+  }
+  const groups = new Map<string, { name: string; why: StayWhy; objects: ObjectRef[] }>();
+  for (const part of stays) {
+    const name =
+      names.get(matchKey(part.object)) ||
+      `${part.object.plugin} ${part.object.localId.toString(16).padStart(6, "0").toUpperCase()}`;
+    const why = stayWhyOf(part);
+    const key = `${name}|${why}`;
+    const group = groups.get(key) ?? { name, why, objects: [] };
+    group.objects.push(part.object);
+    groups.set(key, group);
+  }
+  return (
+    <ul className="passage-stays">
+      {[...groups.entries()].map(([key, group]) => (
+        <li key={key}>
+          <span>
+            {group.name}
+            {group.objects.length > 1 && ` ×${group.objects.length}`}
+            <span className="aside"> · {p.stayWhy[group.why]}</span>
+          </span>
+          <LocateButton objects={group.objects} />
+        </li>
+      ))}
+    </ul>
   );
 }

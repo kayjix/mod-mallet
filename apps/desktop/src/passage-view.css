@@ -48,3 +48,20 @@
 }
 
 /* What the last decision of the whole passage did, with its undo. */
+
+/* What of the side given up stays, as the game relies on it: named. */
+.passage-stays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.passage-stays li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -207,6 +207,24 @@ test("a passage decided as a whole names the passage, also for a part no spot na
   }
 });
 
+test("a part a passage decision left standing says it stays with the passage", () => {
+  const w = new Window();
+  // Decided against the town mod; its crate, which the game relies on, stays.
+  w.change((d) => {
+    let next = d.choices;
+    for (const spot of [walls, top]) {
+      next = chooseSpot(next, spotKey(spot as never) ?? "", TOWN);
+    }
+    return next;
+  });
+  const why = w.why(crate.object);
+  assert.equal(why.state, "kept");
+  assert.equal(why.reason, "held");
+  assert.equal(why.passage, passage);
+  // The kept side's parts are kept at their spots, as before.
+  assert.equal(w.why(wall.object).reason, "kept");
+});
+
 test("stacked doors merged into one say so", () => {
   const w = new Window();
   const key = spotKey(doorway as never) ?? "";

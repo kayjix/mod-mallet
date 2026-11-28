@@ -239,7 +239,7 @@ pub(crate) fn compute(context: &Context<'_>) -> Collisions {
             }));
         collisions.findings.push(finding);
     }
-    collisions.passages = passages::find(&solids, &kept, &owners, &names);
+    collisions.passages = passages::find(&solids, &kept, &owners, &names, &context.facts.terrain);
     collisions
 }
 

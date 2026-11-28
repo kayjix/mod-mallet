@@ -124,7 +124,8 @@ The page is `Review.tsx`; the steps other than collisions are in
 
 ### Collisions: deciding
 
-- **What a part's fate would be** (`fateOf`): *the game's own* (an object
+- **What a part's fate would be** (`fateOf` in `passage-choices.ts`, the
+  one rule of Map collisions' passages too): *the game's own* (an object
   the game places, also where a mod moved it: `isTheGamesOwn`, the same
   rule as for keeping a passage's version in Map collisions; it is the
   same before the sections are read, once they are, for *Take
@@ -307,3 +308,7 @@ from the first step*.
   are kept while the window is open; objects of the game a mod moved are
   the game's own everywhere in the step; the note on mods not needed any
   more names Mod Organizer 2 where the mods come from it.
+- 2026-11-28: The step's fate of a part and *Take suggestions* use the
+  same function as a passage decided in Map collisions; *Take suggestions*
+  also honours what the scan marks as not hideable among a passage's parts
+  that no spot names.

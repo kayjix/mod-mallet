@@ -29,6 +29,8 @@ export interface ObjectReasonTexts {
   moved: string;
   /** Kept, at a spot decided otherwise or by hand. */
   keptAt: (spot: string) => string;
+  /** Left standing by its passage's decision, as the game relies on it. */
+  held: (title: string) => string;
   shownAgain: string;
   untouched: string;
   /** The patch a decision is in, where it is not the one edited. */
@@ -70,6 +72,7 @@ const en: ObjectReasonTexts = {
     "No collision involves it any more, for example because the other mod was removed. The patch still hides it.",
   moved: "Moved a little by the patch",
   keptAt: (spot) => `Kept at ${spot}`,
+  held: (title) => `Stays with the passage “${title}”: the game relies on it`,
   shownAgain: "Shown again on purpose",
   untouched: "Not changed by the patch",
   inPatch: (patch) => `in “${patch}”`,
@@ -106,6 +109,7 @@ const de: ObjectReasonTexts = {
     "Keine Kollision betrifft es mehr, zum Beispiel weil die andere Mod entfernt wurde. Der Patch blendet es trotzdem aus.",
   moved: "Vom Patch ein wenig verschoben",
   keptAt: (spot) => `Behalten bei ${spot}`,
+  held: (title) => `Bleibt bei der Passage „${title}“: Das Spiel stützt sich darauf`,
   shownAgain: "Absichtlich wieder gezeigt",
   untouched: "Vom Patch nicht verändert",
   inPatch: (patch) => `in „${patch}“`,

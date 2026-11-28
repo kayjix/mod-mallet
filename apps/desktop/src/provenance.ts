@@ -45,6 +45,11 @@ export type Reason =
   | "moved"
   /** Kept: its spot keeps both, the other side goes, or it was shown again on purpose. */
   | "kept"
+  /**
+   * Left standing by its passage's decision, which gave up its side: the
+   * game relies on it (ADR 0046, 0072).
+   */
+  | "held"
   /** Nothing decided about it. */
   | "none";
 
@@ -326,6 +331,14 @@ export function provenanceOf(
   if (decisions.shownAgain(object)) {
     const key = `object:${object.plugin}|${object.localId}`;
     return { ...base, state: "kept", reason: "kept", key, patches: decisions.patchesOf(key) };
+  }
+  // Of a passage decided against its mod, and still there: the decision
+  // left it, as the game relies on it.
+  if (passage !== null) {
+    const decided = decisions.decisionOfPassage(passage);
+    if (decided.type === "hidden" && decided.plugin.toLowerCase() === object.plugin.toLowerCase()) {
+      return { ...base, state: "kept", reason: "held" };
+    }
   }
   // Part of a spot that is decided: kept there.
   for (const spot of named) {

@@ -157,19 +157,33 @@ pair of plugins and worldspace or cell:
   a collision of the two. A side grows to 3,000 parts at most.
 - What hangs together is one passage. Fewer than 2 spots, fewer than 2 parts
   on a side or fewer than 5 parts in all is no passage.
-- **What is structurally part of a version comes along** (`attach`): each
-  side takes, link by link, its mod's parts that are embedded in what it
-  takes (a quarter or more inside) or rest on it (a point of the underside
-  within 16 units of it and its middle at least a quarter of the holder's
-  height higher). A part goes only when more than half of what holds it
-  goes; at exactly half only if one of those lies under its middle. Nothing
-  rests on a wide flat part at the bottom of the passage (within 105 units
-  of its lowest point); a part 490 units long or more and 8 times as long
-  as another carries none of it; a part held by a single other part is at
-  most twice as long when set into it and at most half as long when resting
-  on it; a part is at most 4 times as long as what holds it unless shorter
-  than 490 units; nothing farther than 420 units (about 6 m) from the
-  passage's box.
+- **What would float comes along: take-along by support** (`attach`,
+  `Support::goes_with`). Each side takes, link by link, its mod's parts
+  that are held up **only** by what it takes, so that nothing of a version
+  given up hangs in the air: a roof on its posts, a beam set into them, a
+  shield on a railing, the bowls on a bookcase. A part is held up by what
+  it is set into (a quarter or more inside), what it rests on (a point of
+  its underside within 16 units and its middle at least a quarter of the
+  holder's height higher) or what it hangs from (at most half the holder's
+  length, beside its upper part without reaching above it or down to its
+  foot, or right under it). Every holder counts, of any plugin, the game's
+  moved objects and rocks included (`Grid::covering`), and the part goes
+  only when all of them go: a part that also rests on the other side's
+  version, on another mod or on a part of its own mod outside the passage
+  stays. Being connected or alike is not enough: the next segment of a
+  long wall stands on its own and stays.
+  - **The ground keeps a part**: its lowest point within 96 units (about
+    1.4 m) above the land under its box, or below it (the land is known
+    every 512 units, `Land`); inside, or where no land is known, within
+    105 units of the passage's lowest point. A rock, a wide flat part at
+    the bottom (a floor, a slab, a road) the part rests on or is set into,
+    and a part 490 units long or more and 8 times as long that it rests on
+    are ground too. A banner on a long wall still hangs from it.
+  - A part is at most 4 times as long as its longest holder unless shorter
+    than 490 units; held by a single part it is at most twice as long when
+    set into it, half as long when resting on it, half as long when
+    hanging. Nothing farther than 420 units (about 6 m) from the passage's
+    box comes along.
 - **Summary** (`MapPassage`): both plugins, each side's parts, the spots,
   the twins (parts of the same family of models within 12 units), how much
   of each side's room lies in the other's parts (thousandths), the room of
@@ -254,17 +268,29 @@ and installed on the patch page.
   (`objectsWithWand`, `wand-parts.ts` `takenWith`), not with a radius.
   Free objects go; tied objects go unless locked, and are counted "with
   care". The objects are hidden on their own with a note `around` the spot.
-- **Keeping a passage's version** (`keepPassage`, `passage-choices.ts`):
-  the kept side's parts are shown again; the other side's parts are hidden
-  on their own, except objects of the game's plugins, parts the scan marks
-  as not hideable and parts the game ties in (any verdict but free); every
-  spot of the passage gets the losing plugin as its choice. Objects of the
-  kept side that the user had hidden by hand within the passage's box plus
-  210 units (3 m) are shown again, with an offer to hide them again.
+- **Keeping a passage's version** (`keptVersion`, `passage-choices.ts`):
+  one function makes both the view's preview of a version and the
+  decision, so deciding hides exactly what the preview left out. The kept
+  side's parts are shown again; the other side's parts are hidden on their
+  own where their fate (`fateOf`, the same as in Step by step) is *go*:
+  not the game's own, not needed (`locked`, or not hideable in the scan
+  with no tie known) and not tied in (`careful`); every spot of the
+  passage gets the losing plugin as its choice. Objects of the kept side
+  that the user had hidden by hand within the passage's box plus 210 units
+  (3 m) are shown again, with an offer to hide them again. What of the
+  other side stays is listed with its fate and ties (`staying`), from the
+  result, so the list is what the patch really leaves.
+- **What stays is named** (`passageStays` in `Collisions.tsx`): while a
+  passage is decided against one side, the parts of that side the patch
+  does not hide are listed under its head, grouped by name and reason,
+  with *Hide them anyway* for the careful and walked-on ones. Picked in
+  the view, such a part says it stays with the passage (provenance
+  `held`), with *Hide anyway* and *Move…* on its card.
 - **Provenance** (`provenance.ts`, `provenanceOf`): for any object, whether
   the patch hides, moves or keeps it, and why: `spot`, `pair`, `door`,
   `passage`, `around`, `together`, `decision`, `hand`, `own`, `orphan`,
-  `moved`, `kept`, `none`. Where the window hides objects on their own for a
+  `moved`, `kept`, `held` (left standing by its passage's decision, as the
+  game relies on it), `none`. Where the window hides objects on their own for a
   reason it keeps a note per object in the book (`PatchBook.hiddenWith`:
   `hand`, `around`, `together`, `decision`, with the spot or object it went
   with and where it stands). An object hidden on its own without a note
@@ -357,7 +383,14 @@ count), "Take every suggestion (N)" and "To the patch (N objects)".
   each side, its spots and twins, *Why as a whole*, its state, *Keep A's
   version here*, *Keep B's version here*, *Keep both*, and its sections
   once measured. A switch in the view's bar shows *Now*, *A's version* or
-  *B's version*; looking decides nothing. A spot that lies in a passage
+  *B's version*: the place exactly as keeping that version would leave it,
+  with what would stay of the other side named above the view ("Keeping
+  this version leaves 6 parts of Lux Via standing, as the game relies on
+  them: LuxVia_WRJorvaskr01BackPorch01 ×2 · drawn from afar, …", each with
+  a locate mark); looking decides nothing. After deciding, the line "Kept
+  A's version here: N parts of B hidden" and, as long as the decision
+  holds, the list of what stays with *Hide them anyway* (careful and
+  walked-on parts only; what the game needs and its own stay). A spot that lies in a passage
   says so in the other groupings, with *Decide the whole passage*.
 - **The 3D view** under it (map relief outside, interior inside) flies to
   the spot with its objects lit and what the patch would hide drawn red and
@@ -403,13 +436,21 @@ collision on the map opens here.
 - The passage thresholds are a first guess. The scan measures with the base
   objects' bounds, the 3D views with the models' boxes; the two can differ
   a little.
+- Take-along by support sees only placed objects of mods (and the game's
+  objects a mod moved) and the land at 512 units: a part that rests on an
+  object of the game as shipped, or on land between two samples that rises
+  more than about 1.4 m, may be taken as floating. It sees no models, only
+  boxes: a thin part lying flat against another counts as set into it.
 - Objects the game relies on: locked ones are never offered; careful ones
   are offered with their reasons; objects of the game itself are offered
   one by one with the warning "Part of the game itself". Keeping a
   passage's version, or a side in Step by step, never hides an object of
   the game, whether or not a mod moved it (`isTheGamesOwn`). Keeping a
-  passage's version leaves careful parts standing, while hiding with the wand lets careful
-  parts go (counted "with care").
+  passage's version leaves careful parts standing and names them, with
+  *Hide them anyway*; hiding with the wand lets careful parts go (counted
+  "with care"). A part of the spot that is careful but hideable in the
+  scan still goes with its spot's choice; only parts the scan marks as not
+  hideable, and tied parts no spot names, stay.
 - Hiding never removes an object: Base Object Swapper swaps its look for an
   invisible marker while the game runs; its links, quest roles and scripts
   stay. What goes is its look, its collision and what its base does.
@@ -422,6 +463,19 @@ collision on the map opens here.
 
 ## Not tried yet, and open
 
+- Take-along by support and naming what stays (2026-11-28) were measured
+  read-only on the user's setup, not tried in the game. At Honningbrew
+  Meadery (JK's Whiterun's Outskirts ⟷ Lux Via, `cow Tamriel 8 -4`) Lux
+  Via's side went from 99 to 95 parts (four rail end posts on the land
+  stay); keeping JK's version leaves its two porch roofs (a large
+  reference the scan marks not hideable) and four `WRWallCap01` (drawn from
+  afar) standing, now named. Lux Via's gate frames at both ends of the
+  bridge (lantern posts on the land, a cross beam and a shield on them) are
+  no parts of the passage and stay. At the Whiterun stables gate
+  (`cow Tamriel 4 -4`) the sides stay 10 and 31. Elsewhere the rule takes
+  less than the old majority rule: at `cow Tamriel 2 -4` JK's side went
+  from 81 to 49 parts, at `cow Tamriel -41 0` from 34 to 20, as floors,
+  barrels and columns stand on the land.
 - The merged doors' teleports in `Mod Mallet - Moves.esp` and their door
   triangles in the plugin of paths have not been tried in the game.
 - Nothing since ADR 0100 (duplicates by model, own plugins no patch) and
@@ -442,9 +496,12 @@ collision on the map opens here.
   the other mod is kept; putting it back where the game had it would be a
   move, which no decision offers yet.
 - What still looks like bugs (2026-11-28):
-  - Keeping a passage's version leaves careful parts standing, while the
-    column's wand hiding lets them go; *Hide it in this passage* sets only
-    the spots' choices and leaves the passage's parts that no spot names.
+  - *Hide it in this passage* sets only the spots' choices and leaves the
+    passage's parts that no spot names.
+  - Switching a passage's decision from one version to the other can
+    leave it "decided, with exceptions" where the first decision hid parts
+    of the side now kept that its sections no longer list (seen at
+    Honningbrew Meadery, 2026-11-28; not yet looked into).
   - The note for an exterior without land says "inside a building or
     cave".
 
@@ -501,3 +558,9 @@ collision on the map opens here.
 - 2026-11-28: A door spot's first line is shorter, and pointing at a card no
   longer makes it wrap and the panel jump up and down in a loop: every
   door's line takes the same place, only the one pointed at shows.
+- 2026-11-28: A passage's preview and its decision follow one function
+  (`keptVersion`), so deciding hides exactly what the preview left out;
+  what stays of the side given up is named with *Hide them anyway* and on
+  the card (`held`); take-along by support replaces "more than half of
+  what holds it goes": a part goes only when all that holds it goes, and
+  hanging parts and the land count.

@@ -34,6 +34,7 @@ import { AnchorReasons } from "./object-actions";
 import { counted, rememberObjects } from "./pair-report";
 import { partKind } from "./part-groups";
 import { type ListedPart, PartList, type PartNote } from "./part-list";
+import { type PartFate, fateOf as partFate } from "./passage-choices";
 import { usePassageTexts } from "./passage-texts";
 import { PassageSummary } from "./passages";
 import { matchKey, type PatchChoices } from "./patch";
@@ -635,14 +636,12 @@ export function CollisionsStep({
       return "game";
     }
     const key = objectKey(part.id.plugin, part.id.localId);
-    const tie = anchors?.byPart.get(key);
-    if (tie?.verdict === "locked" || (tie === undefined && part.hideable === false)) {
-      return "locked";
-    }
-    if ((walked?.get(key) ?? 0) > 0) {
-      return "walked";
-    }
-    return tie?.verdict === "careful" ? "careful" : "go";
+    // The same rule as deciding a passage in Map collisions (ADR 0072).
+    return partFate(part.id, {
+      tie: () => anchors?.byPart.get(key),
+      hideable: () => part.hideable,
+      walked: () => (walked?.get(key) ?? 0) > 0,
+    });
   };
   /** What keeping `side` in `chosen` does to the other side's parts. */
   const effectOf = (side: 0 | 1, chosen: StageSegment[]) => {
@@ -882,12 +881,14 @@ export function CollisionsStep({
         .flatMap((segment) => segment.parts[losingSide])
         .filter((object) => !isTheGamesOwn(object.id));
       const keeping = found.flatMap((segment) => segment.parts[suggestion.side]);
+      // What the scan says may not go: the spots' parts, and a passage's.
       const notHideable = new Set(
-        candidate.spots.flatMap(({ item }) =>
-          (item.spot.parts ?? [])
-            .filter((part) => !part.hideable)
-            .map((part) => objectKey(part.object.plugin, part.object.localId)),
-        ),
+        [
+          ...candidate.spots.flatMap(({ item }) => item.spot.parts ?? []),
+          ...(candidate.passage?.passage.parts.flat() ?? []),
+        ]
+          .filter((part) => !part.hideable)
+          .map((part) => objectKey(part.object.plugin, part.object.localId)),
       );
       const place = spot.location.type === "interior" ? spot.location.cell : spot.location.world;
       const ties =
@@ -905,10 +906,16 @@ export function CollisionsStep({
       const byKey = new Map(
         ties.map((tie) => [objectKey(tie.object.plugin, tie.object.localId), tie]),
       );
+      // The same rule as the keep buttons and a passage decided in Map
+      // collisions: only what may go goes.
       const go = losing.filter((object) => {
         const key = objectKey(object.id.plugin, object.id.localId);
-        const tie = byKey.get(key);
-        return tie === undefined ? !notHideable.has(key) : tie.verdict === "free";
+        return (
+          partFate(object.id, {
+            tie: () => byKey.get(key),
+            hideable: () => (notHideable.has(key) ? false : undefined),
+          }) === "go"
+        );
       });
       // Where characters walk on what would go, the place is the user's
       // to decide (ADR 0051).
@@ -1657,7 +1664,7 @@ interface Part {
  * What becomes of a part the patch would hide; `walked`: characters walk on
  * it, and it goes only when the user says so (ADR 0051).
  */
-type Fate = "go" | "careful" | "walked" | "locked" | "game";
+type Fate = PartFate;
 
 /**
  * The parts of a place that a decision might hide, not the game's own, to

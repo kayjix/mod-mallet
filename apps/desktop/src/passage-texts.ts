@@ -8,6 +8,20 @@ import type { Lang } from "./i18n";
 
 type Severity = MapPassage["severity"];
 
+/** Why a part of the side given up stays, as its line says. */
+export type StayWhy =
+  | "afar"
+  | "door"
+  | "quest"
+  | "linked"
+  | "script"
+  | "routine"
+  | "loaded"
+  | "needed"
+  | "game"
+  | "walked"
+  | "tied";
+
 export interface PassageTexts {
   /** What a passage is, by how serious it is, short. */
   kind: Record<Severity, string>;
@@ -53,6 +67,15 @@ export interface PassageTexts {
   /** Parts a decision of the whole passage left, as the game ties them in. */
   held: (count: number) => string;
   heldHint: string;
+  /** Of the side given up, what stays (named in a list below), and of which mod. */
+  stays: (count: number, name: string) => string;
+  /** While one version is previewed: what keeping it would leave of the other. */
+  wouldStay: (count: number, name: string) => string;
+  /** Why such a part stays, in a few words. */
+  stayWhy: Record<StayWhy, string>;
+  /** Hides the parts that stayed although the game ties them in. */
+  hideAnyway: string;
+  hideAnywayHint: string;
   /** While a decision of the whole passage asks what the game ties in. */
   deciding: string;
   /** What a decision of the whole passage did. */
@@ -114,6 +137,30 @@ const en: PassageTexts = {
       ? "1 part stays: the game relies on it"
       : `${count} parts stay: the game relies on them`,
   heldHint: "Pick such a part in the view to see why, and decide it on its own.",
+  stays: (count, name) =>
+    count === 1
+      ? `1 part of ${name} stays, as the game relies on it:`
+      : `${count} parts of ${name} stay, as the game relies on them:`,
+  wouldStay: (count, name) =>
+    count === 1
+      ? `Keeping this version leaves 1 part of ${name} standing, as the game relies on it:`
+      : `Keeping this version leaves ${count} parts of ${name} standing, as the game relies on them:`,
+  stayWhy: {
+    afar: "drawn from afar",
+    door: "a door that leads somewhere",
+    quest: "a quest uses it",
+    linked: "other things are linked to it",
+    script: "a script names it",
+    routine: "a character's routine uses it",
+    loaded: "the game keeps it loaded",
+    needed: "the game needs it",
+    game: "part of the game itself",
+    walked: "characters walk on it",
+    tied: "the game may miss it",
+  },
+  hideAnyway: "Hide them anyway",
+  hideAnywayHint:
+    "Hides these parts too. They may still show from afar until the distant view is generated again, or something may miss them; pick one in the view to see why, or to move it instead. Parts the game needs and the game's own stay.",
   deciding: "Checking what the game relies on…",
   keptDone: (kept, hidden, other) =>
     `Kept ${kept}'s version here: ${hidden} ${hidden === 1 ? "part" : "parts"} of ${other} hidden.`,
@@ -175,6 +222,30 @@ const de: PassageTexts = {
       ? "1 Teil bleibt: Das Spiel stützt sich darauf"
       : `${count} Teile bleiben: Das Spiel stützt sich darauf`,
   heldHint: "Wähl so ein Teil in der Ansicht, um zu sehen, warum, und entscheide es einzeln.",
+  stays: (count, name) =>
+    count === 1
+      ? `1 Teil von ${name} bleibt, weil sich das Spiel darauf stützt:`
+      : `${count} Teile von ${name} bleiben, weil sich das Spiel darauf stützt:`,
+  wouldStay: (count, name) =>
+    count === 1
+      ? `Diese Fassung zu behalten lässt 1 Teil von ${name} stehen, weil sich das Spiel darauf stützt:`
+      : `Diese Fassung zu behalten lässt ${count} Teile von ${name} stehen, weil sich das Spiel darauf stützt:`,
+  stayWhy: {
+    afar: "von Weitem zu sehen",
+    door: "eine Tür, die woandershin führt",
+    quest: "eine Quest nutzt es",
+    linked: "anderes ist damit verknüpft",
+    script: "ein Skript nennt es",
+    routine: "der Tagesablauf einer Figur nutzt es",
+    loaded: "das Spiel hält es geladen",
+    needed: "das Spiel braucht es",
+    game: "Teil des Spiels selbst",
+    walked: "Figuren laufen darauf",
+    tied: "das Spiel könnte es vermissen",
+  },
+  hideAnyway: "Trotzdem ausblenden",
+  hideAnywayHint:
+    "Blendet auch diese Teile aus. Sie können von Weitem noch zu sehen sein, bis die Fernsicht neu erzeugt ist, oder etwas könnte sie vermissen; wähl eins in der Ansicht, um zu sehen, warum, oder um es stattdessen zu verschieben. Was das Spiel braucht und was zum Spiel selbst gehört, bleibt.",
   deciding: "Prüfe, worauf sich das Spiel stützt…",
   keptDone: (kept, hidden, other) =>
     `Hier die Fassung von ${kept} behalten: ${hidden} ${hidden === 1 ? "Teil" : "Teile"} von ${other} ausgeblendet.`,

@@ -25,6 +25,7 @@ import { type HiddenWithNotes, mergeDoors as mergeDoorChoices } from "./decision
 import { doorTexts } from "./door-texts";
 import { DoorPanel, keptLabel } from "./doors";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
+import type { ObjectAnchors } from "./generated/object-anchors";
 import type {
   DoorGroup,
   DoorMerge,
@@ -63,7 +64,7 @@ import {
   whereaboutsOf,
 } from "./object-reason";
 import { useObjectReasonTexts } from "./object-reason-texts";
-import { hiddenByHand, keepPassage, sideParts } from "./passage-choices";
+import { type KeptVersion, keptVersion, passageFacts, sideParts, staying } from "./passage-choices";
 import { usePassageTexts } from "./passage-texts";
 import {
   PassageHead,
@@ -84,7 +85,6 @@ import {
   type PatchChoices,
   pairsOf,
   pinsOf,
-  revealObjects,
   spotKey,
   undecideSpot,
 } from "./patch";
@@ -918,12 +918,15 @@ export function Collisions({
   // passage is open, so that deciding it answers at once.
   const tiesKey =
     openedPassage === null ? null : `${openedPassage.key}|${passageSegments?.length ?? "scan"}`;
-  const [ties, setTies] = useState<{ key: string; tied: Set<string> } | null>(null);
+  const [ties, setTies] = useState<{
+    key: string;
+    tied: Map<string, ObjectAnchors>;
+  } | null>(null);
   const tiesAsked = useRef<string | null>(null);
-  const tiedFor = (cluster: Cluster, item: Item): Promise<Set<string>> => {
+  const tiedFor = (cluster: Cluster, item: Item): Promise<Map<string, ObjectAnchors>> => {
     const passage = cluster.passage?.passage;
     if (passage === undefined) {
-      return Promise.resolve(new Set());
+      return Promise.resolve(new Map());
     }
     const { location } = item.spot;
     const place = location.type === "interior" ? location.cell : location.world;
@@ -946,11 +949,43 @@ export function Collisions({
       setTies({ key: tiesKey, tied });
     });
   }, [tiesKey, openedPassage, passageItem]);
+  const tiesNow = ties !== null && ties.key === tiesKey ? ties.tied : null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: another passage starts without a note.
   useEffect(() => {
     setOutcome(null);
     setDeciding(false);
   }, [passageAt]);
+  /** One side's version of a passage kept, or both: the preview's and the decision's one rule. */
+  const versionOf = (
+    cluster: Cluster,
+    side: 0 | 1 | null,
+    tied: ReadonlyMap<string, ObjectAnchors> | null,
+    before: PatchChoices,
+  ): KeptVersion | null => {
+    const passage = cluster.passage?.passage;
+    return passage === undefined
+      ? null
+      : keptVersion({
+          choices: before,
+          spots: spotsByFinding,
+          cluster,
+          segments: passageSegments,
+          area: passageArea,
+          side,
+          facts: passageFacts(passage, tied),
+          hiddenOf: (next) => shared.whatIf(next).hiddenKeys,
+        });
+  };
+  // What the view shows of one side's version: the place as keeping it
+  // would leave it, what stays of the other side included.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: versionOf reads what is listed.
+  const previewed = useMemo(
+    () =>
+      openedPassage === null || version === "now"
+        ? null
+        : versionOf(openedPassage, version, tiesNow, choices),
+    [openedPassage, version, tiesNow, choices, passageSegments, passageArea, shared],
+  );
   /**
    * Keeps one side's version of a whole passage, or both: what the game
    * ties in stays, and the kept side's parts hidden by hand are shown
@@ -958,19 +993,13 @@ export function Collisions({
    * what was done.
    */
   const keepWhole = (cluster: Cluster, side: 0 | 1 | null) => {
-    const passage = cluster.passage?.passage;
-    if (passage === undefined) {
-      return;
-    }
-    const apply = (tied: Set<string>) => {
+    const apply = (tied: ReadonlyMap<string, ObjectAnchors>) => {
       const before = choicesNow.current;
-      let next = keepPassage(before, spotsByFinding, cluster, passageSegments, side, tied);
-      const byHand =
-        side === null ? [] : hiddenByHand(before, passage, passageSegments, passageArea, side);
-      next = revealObjects(next, spotsByFinding, byHand);
-      const losing = side === null ? [] : sideParts(passage, passageSegments, side === 0 ? 1 : 0);
-      const hiddenNow = shared.whatIf(next).hiddenKeys;
-      setPatchChoices(next);
+      const kept = versionOf(cluster, side, tied, before);
+      if (kept === null) {
+        return;
+      }
+      setPatchChoices(kept.choices);
       setVersion("now");
       setPreview(new Set());
       setOutcome({
@@ -978,16 +1007,16 @@ export function Collisions({
         done: {
           key: cluster.key,
           side,
-          hidden: losing.filter((object) => hiddenNow.has(matchKey(object))).length,
-          held: losing.filter((object) => tied.has(matchKey(object))).length,
-          byHand,
+          hidden: kept.gone.length,
+          stays: kept.stays,
+          byHand: kept.byHand,
         },
       });
     };
     if (side === null) {
-      apply(new Set());
-    } else if (ties !== null && ties.key === tiesKey) {
-      apply(ties.tied);
+      apply(new Map());
+    } else if (tiesNow !== null) {
+      apply(tiesNow);
     } else if (passageItem !== undefined) {
       setDeciding(true);
       void tiedFor(cluster, passageItem).then((tied) => {
@@ -996,6 +1025,37 @@ export function Collisions({
       });
     }
   };
+  /** Hides the parts of a passage's side given up that stayed, as the user asks. */
+  const hideAnyway = (objects: ObjectRef[]) => {
+    let next = choices;
+    for (const object of objects) {
+      next = chooseObject(next, object, true);
+    }
+    setPatchChoices(next);
+  };
+  // What of the side given up stays in the passage opened, as it is
+  // decided now: named in its head, not left behind in silence.
+  const passageStays = useMemo(() => {
+    const passage = openedPassage?.passage?.passage;
+    if (passage === undefined) {
+      return [];
+    }
+    const decided = shared.decisionOfPassage(passage);
+    if (decided.type !== "hidden") {
+      return [];
+    }
+    const losing = passage.plugins.findIndex(
+      (plugin) => plugin.toLowerCase() === decided.plugin.toLowerCase(),
+    );
+    if (losing !== 0 && losing !== 1) {
+      return [];
+    }
+    return staying(
+      sideParts(passage, passageSegments, losing),
+      shared.hiddenKeys,
+      passageFacts(passage, tiesNow),
+    );
+  }, [openedPassage, shared, passageSegments, tiesNow]);
   const hiddenObjects = shared.hiddenObjects;
   // The suggestion about a mod that collides widely, when the list is
   // narrowed to that mod or to a pair with it (ADR 0043, 0061).
@@ -1368,6 +1428,13 @@ export function Collisions({
                               : null
                           }
                           pending={deciding}
+                          stays={passageStays}
+                          previewed={
+                            previewed === null || version === "now"
+                              ? null
+                              : { side: version, stays: previewed.stays }
+                          }
+                          onHideAnyway={hideAnyway}
                           onKeep={(side) => keepWhole(openedPassage, side)}
                           onUndo={() => {
                             if (outcome !== null) {
@@ -1390,14 +1457,11 @@ export function Collisions({
                       ),
                       focus: openedPassage.passage?.keys ?? new Set(),
                       plain: version !== "now" || !marks,
-                      previewObjects:
-                        version === "now" || openedPassage.passage === undefined
-                          ? []
-                          : sideParts(
-                              openedPassage.passage.passage,
-                              passageSegments,
-                              version === 0 ? 1 : 0,
-                            ),
+                      previewObjects: [],
+                      // The place as keeping that version leaves it: the
+                      // decision's own rule, so that deciding hides exactly this.
+                      hiddenObjects:
+                        previewed === null ? null : shared.whatIf(previewed.choices).hiddenObjects,
                       tool: (
                         <VersionSwitch
                           plugins={openedPassage.plugins}
@@ -1780,6 +1844,8 @@ interface SpotFrameProps {
     focus: Set<string>;
     plain: boolean;
     previewObjects: ObjectRef[];
+    /** What the view shows hidden while one version is previewed, instead of what the patch hides now. */
+    hiddenObjects: ObjectRef[] | null;
     /** The switch between the place now and one mod's version. */
     tool: ReactNode;
   } | null;
@@ -2348,6 +2414,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
           }}
           onLayer={onLayer}
           previewObjects={passageView?.previewObjects ?? previewObjects}
+          hiddenObjects={passageView?.hiddenObjects ?? props.hiddenObjects}
           tools={
             <>
               {pathsMode.tool}

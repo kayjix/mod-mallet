@@ -4,7 +4,13 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hiddenByHand, keepPassage } from "../src/passage-choices.ts";
+import {
+  fateOf,
+  hiddenByHand,
+  keepPassage,
+  keptVersion,
+  passageFacts,
+} from "../src/passage-choices.ts";
 import {
   chooseObject,
   decisionAt,
@@ -103,4 +109,70 @@ test("keeping both shows every part of the passage", () => {
   const decided = keepPassage({}, spots, cluster, null, 0);
   const both = keepPassage(decided, spots, cluster, null, null);
   assert.equal(hidden(both).size, 0);
+});
+
+// A porch roof of the town mod that the game draws from afar, and a
+// lantern the scan says may not go: both parts of no spot.
+const porch = part(TOWN, 14, "Porch roof");
+const lantern = part(TOWN, 15, "Lantern", false);
+const tied = {
+  ...passage,
+  parts: [passage.parts[0] ?? [], [...(passage.parts[1] ?? []), porch, lantern]],
+};
+const tiedCluster = { ...cluster, passage: { passage: tied as never } };
+const ties = new Map([
+  [
+    matchKey(porch.object),
+    {
+      object: porch.object,
+      verdict: "careful" as const,
+      reasons: [{ kind: "large-reference" as const }],
+    },
+  ],
+]);
+
+test("the preview of a version hides exactly what keeping it hides, and names what stays", () => {
+  // The house mod's wall hidden by hand before: keeping its version shows it again.
+  const before = chooseObject({}, wall.object, true);
+  const facts = passageFacts(tied as never, ties);
+  const input = {
+    choices: before,
+    spots,
+    cluster: tiedCluster,
+    segments: null,
+    area: null,
+    side: 0 as const,
+    facts,
+  };
+  // What the 3D view leaves out while previewing the house mod's version …
+  const preview = keptVersion(input).hidden;
+  // … and what the patch hides once that version is kept.
+  const decided = hidden(keptVersion(input).choices);
+  assert.deepEqual([...preview].sort(), [...decided].sort());
+  for (const gone of [townWall, ladder, crate]) {
+    assert.ok(preview.has(matchKey(gone.object)), gone.name);
+  }
+  // What the game relies on stays in the preview as in the decision.
+  for (const stays of [porch, lantern, wall]) {
+    assert.ok(!preview.has(matchKey(stays.object)), stays.name);
+  }
+  const { stays, gone, byHand } = keptVersion(input);
+  assert.deepEqual(
+    stays.map((one) => [matchKey(one.object), one.fate, one.reasons]),
+    [
+      [matchKey(porch.object), "careful", ["large-reference"]],
+      [matchKey(lantern.object), "locked", []],
+    ],
+  );
+  assert.equal(gone.length, 3);
+  assert.deepEqual(byHand.map(matchKey), [matchKey(wall.object)]);
+});
+
+test("a part's fate: the game's own, needed, tied in, walked on, or free to go", () => {
+  const facts = passageFacts(tied as never, ties);
+  assert.equal(fateOf(crate.object, facts), "go");
+  assert.equal(fateOf(porch.object, facts), "careful");
+  assert.equal(fateOf(lantern.object, facts), "locked");
+  assert.equal(fateOf({ plugin: "Skyrim.esm", localId: 1 }, facts), "game");
+  assert.equal(fateOf(crate.object, { ...facts, walked: () => true }), "walked");
 });
