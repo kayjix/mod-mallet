@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PathDoors",
+  "description": "The doors of a place, for the tools that attach a door or lead a strip\nto one.",
+  "type": "object",
+  "properties": {
+    "doors": {
+      "description": "The doors placed in the cells read, in the version the game uses.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PathDoor"
+      }
+    }
+  },
+  "required": [
+    "doors"
+  ],
+  "$defs": {
+    "ObjectRef": {
+      "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "description": "The object's number in that plugin.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugin": {
+          "description": "The plugin's file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "localId"
+      ]
+    },
+    "PathDoor": {
+      "description": "A placed door and whether the paths lead through it.",
+      "type": "object",
+      "properties": {
+        "connected": {
+          "description": "Whether a triangle of the paths the game uses names it: characters\nstep through it there.",
+          "type": "boolean"
+        },
+        "door": {
+          "description": "The placed door.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "name": {
+          "description": "Its name, where known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position": {
+          "description": "Where it stands, in whole game units.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "required": [
+        "door",
+        "position",
+        "connected"
+      ]
+    }
+  }
+}

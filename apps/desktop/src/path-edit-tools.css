@@ -1,0 +1,83 @@
+/* The panel of the tools of paths in the 3D views (ADR 0098). */
+
+.path-edit-panel {
+  width: 320px;
+  max-width: calc(100% - 20px);
+  border-color: color-mix(in srgb, #009e73 60%, var(--border));
+}
+
+.path-edit-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.path-edit-refused {
+  margin: 0;
+  color: var(--text);
+}
+
+.path-edit-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.path-edit-reach {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.path-edit-doors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+}
+
+.path-edit-doors legend {
+  padding: 0;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+
+.path-edit-door {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.path-edit-door[aria-pressed="true"] {
+  border-color: #0072b2;
+  background: color-mix(in srgb, #0072b2 18%, transparent);
+  text-decoration: underline;
+}
+
+.path-edit-door .view-sign {
+  width: 16px;
+  height: 16px;
+}
+
+.path-edit-kept ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.path-edit-kept li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.path-edit-kept li .view-sign {
+  width: 16px;
+  height: 16px;
+}
+
+.path-edit-kept li span {
+  flex: 1;
+}

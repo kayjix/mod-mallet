@@ -26,7 +26,7 @@ import {
 /** How near an edge a click picks it: a share of the triangle, or one worked out per triangle. */
 type EdgeShare = Parameters<typeof pickPiece>[4];
 
-import { registerPathToolPlaces } from "./path-tools";
+import { registerPathEditTools, usePathEditTools } from "./path-edit-tools";
 import type { PathGroup, PathMarks, PathsOverlay } from "./paths-layer";
 import type { PickHow } from "./selection";
 import { type PathToolContext, type RegisteredTool, useRegisteredTools } from "./tool-registry";
@@ -35,8 +35,8 @@ import { EdgeIcon, HouseIcon, RoadIcon, TriangleIcon } from "./ui/view-icons";
 import { useViewControlTexts } from "./view-control-texts";
 import type { EditTarget, ToolControl, ViewPathsSource, ViewToolSpec } from "./view-tool-control";
 
-// The places of the tools of paths, until they are built.
-registerPathToolPlaces();
+// The tools of paths (ADR 0098).
+registerPathEditTools();
 
 /** The edit target, the same in every view while the window is open; objects at first. */
 let targetNow: EditTarget = "objects";
@@ -169,6 +169,8 @@ export interface PathEditing {
   tools: ViewToolSpec[];
   /** The tools of paths, for the bar. */
   bar: (control: ToolControl) => ReactNode;
+  /** The panel of the tools of paths: what an edit does, doors to choose, edits kept (ADR 0098). */
+  panel: ReactNode;
 }
 
 /**
@@ -214,10 +216,15 @@ export function usePathEditing({
     });
   }, [paths]);
 
-  const drawn = useMemo(
-    () => (target === "paths" ? piecesOverlay(paths, pieces, pointed) : { groups: [], marks: [] }),
-    [target, paths, pieces, pointed],
-  );
+  const edits = usePathEditTools({ on: target === "paths", paths, pieces, place, interior });
+  const editGroups = edits.groups;
+  const drawn = useMemo(() => {
+    if (target !== "paths") {
+      return { groups: [], marks: [] };
+    }
+    const picked = piecesOverlay(paths, pieces, pointed);
+    return { groups: [...editGroups, ...picked.groups], marks: picked.marks };
+  }, [target, paths, pieces, pointed, editGroups]);
 
   const context: PathToolContext | null =
     paths === null ? null : { pieces, paths, place, interior, clear: () => setPieces([]) };
@@ -229,7 +236,7 @@ export function usePathEditing({
     if (ready !== true) {
       return ready;
     }
-    return pieces.length === 0 ? c.pickPiecesHint : true;
+    return pieces.length === 0 && tool.free !== true ? c.pickPiecesHint : true;
   };
   const tools: ViewToolSpec[] = registered.map((tool) => {
     const ready = readiness(tool);
@@ -271,6 +278,7 @@ export function usePathEditing({
     clear: () => setPieces([]),
     drawn,
     tools,
+    panel: edits.panel,
     bar: (control) => (
       <PathPickTools
         pieces={pieces}

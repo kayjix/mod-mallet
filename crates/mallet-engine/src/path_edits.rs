@@ -11,7 +11,8 @@ use mallet_core::ObjectRef;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
 use mallet_core::path_edits::{
-    EditedDoor, PathEdit, PathEditCheck, PathEditRefusal, RefusedEdit, sort_edits,
+    EditedDoor, PathDoor, PathDoors, PathEdit, PathEditCheck, PathEditRefusal, RefusedEdit,
+    sort_edits,
 };
 use mallet_core::paths_between::PathLocation;
 use mallet_core::reach::ReachChange;
@@ -427,6 +428,32 @@ fn records_of(
         }
     }
     complete
+}
+
+/// The doors placed at `location` and around it, and whether the paths the
+/// game uses lead through each (ADR 0098), for the tools that attach a door
+/// or lead a strip to one. `None` if the setup cannot be read.
+pub fn path_doors(options: &ScanOptions, location: &PathLocation) -> Option<PathDoors> {
+    let read = read(options, &[location])?;
+    let named: BTreeSet<&RecordId> = read
+        .near
+        .navmeshes
+        .iter()
+        .filter(|shape| shape.used)
+        .flat_map(|shape| shape.doors.iter().map(|(_, door)| door))
+        .collect();
+    let doors = read
+        .destinations
+        .iter()
+        .filter(|destination| destination.kind == mallet_core::reach::DestinationKind::Door)
+        .map(|destination| PathDoor {
+            door: object(&destination.id),
+            name: destination.name.clone(),
+            position: destination.position,
+            connected: named.contains(&destination.id),
+        })
+        .collect();
+    Some(PathDoors { doors })
 }
 
 /// A record as the window names objects.

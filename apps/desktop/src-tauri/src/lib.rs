@@ -450,6 +450,19 @@ fn path_fix(
     ))
 }
 
+/// The doors of a place and whether the paths lead through each, for the
+/// path tools (ADR 0098). Only reads.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn path_doors(
+    location: mallet_core::paths_between::PathLocation,
+) -> Result<Option<mallet_core::path_edits::PathDoors>, String> {
+    Ok(mallet_engine::path_doors(
+        &settings()?.scan_options(),
+        &location,
+    ))
+}
+
 /// What an edit of the paths by hand would do, after the `earlier` edits
 /// of the patch being edited, or why it is refused (ADR 0098). Only reads.
 #[tauri::command(async)]
@@ -1143,6 +1156,7 @@ pub fn run() -> tauri::Result<()> {
             walkway_repair_reach,
             path_fix,
             path_edit,
+            path_doors,
             area_paths,
             area_mesh,
             area_texture,

@@ -135,6 +135,30 @@ pub struct PathEdge {
     pub corners: Option<[[i32; 3]; 2]>,
 }
 
+/// The doors of a place, for the tools that attach a door or lead a strip
+/// to one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathDoors {
+    /// The doors placed in the cells read, in the version the game uses.
+    pub doors: Vec<PathDoor>,
+}
+
+/// A placed door and whether the paths lead through it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathDoor {
+    /// The placed door.
+    pub door: ObjectRef,
+    /// Its name, where known.
+    pub name: Option<String>,
+    /// Where it stands, in whole game units.
+    pub position: [i32; 3],
+    /// Whether a triangle of the paths the game uses names it: characters
+    /// step through it there.
+    pub connected: bool,
+}
+
 /// What an edit of the paths would do, or why it is refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

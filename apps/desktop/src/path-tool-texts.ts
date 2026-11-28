@@ -6,7 +6,6 @@ import type { PathToolId } from "./path-tools";
 
 export interface PathToolTexts {
   names: Record<PathToolId, string>;
-  notYet: string;
 }
 
 export const pathToolTexts: Record<Lang, PathToolTexts> = {
@@ -17,7 +16,6 @@ export const pathToolTexts: Record<Lang, PathToolTexts> = {
       "paths.fill": "Fill a gap in the paths",
       "paths.door": "Attach paths to a door",
     },
-    notYet: "Not built yet: it comes with a later version.",
   },
   de: {
     names: {
@@ -26,6 +24,5 @@ export const pathToolTexts: Record<Lang, PathToolTexts> = {
       "paths.fill": "Eine Lücke in den Wegen füllen",
       "paths.door": "Wege an eine Tür anschließen",
     },
-    notYet: "Noch nicht gebaut: Es kommt mit einer späteren Version.",
   },
 };

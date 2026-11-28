@@ -226,6 +226,11 @@ fn connecting_two_paths_brings_a_door_back_within_reach() {
     let root = tempfile::tempdir().unwrap();
     let options = setup(root.path());
 
+    // Neither door is on the paths yet.
+    let doors = mallet_engine::path_doors(&options, &location()).unwrap();
+    assert_eq!(doors.doors.len(), 2);
+    assert!(doors.doors.iter().all(|door| !door.connected));
+
     let check = mallet_engine::path_edit(&options, &connect(), &[]).unwrap();
     assert_eq!(check.refused, None);
     // Two pieces of two triangles across the 400 units between them.

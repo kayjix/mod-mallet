@@ -78,7 +78,7 @@ pub use managers::ModManager;
 pub use mesh::mesh_view;
 pub use moves::{create_moves, moves_file};
 pub use patch_archive::load_patch;
-pub use path_edits::path_edit;
+pub use path_edits::{path_doors, path_edit};
 pub use paths::{create_paths, paths_file};
 pub use paths_between::path_fix;
 pub use preview::file_preview;

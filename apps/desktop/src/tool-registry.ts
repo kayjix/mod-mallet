@@ -32,6 +32,8 @@ export interface RegisteredTool {
   icon: () => ReactNode;
   /** Where it stands in the bar and the ring: lower first. */
   order?: number;
+  /** Whether it can work with nothing picked, as attaching a chosen door to the nearest path. */
+  free?: boolean;
   /**
    * Whether it can work on what is picked now: true, or why not in a few
    * words (shown in its tooltip while it is greyed out).

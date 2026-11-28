@@ -15,6 +15,8 @@ import type { MeshThumbnail } from "../generated/mesh-thumbnail";
 import type { MeshView } from "../generated/mesh-view";
 import type { AnchorOther, ObjectAnchors } from "../generated/object-anchors";
 import type { PatchBook } from "../generated/patch-book";
+import type { PathDoors } from "../generated/path-doors";
+import type { PathEdit, PathEditCheck } from "../generated/path-edit-check";
 import type { PatchPreferences } from "../generated/preferences";
 import type { RenderedPlaces } from "../generated/rendered-places";
 import type {
@@ -1824,8 +1826,10 @@ export const sampleApi: Api = {
   objectAnchors: (_world, objects) => later(objects.map(sampleAnchors)),
   // The paths around the point (made up): the game's, a band Water Mod
   // changed, a few pieces Mod Mallet repaired, and the planks of the dock.
-  areaPaths: (worldOrCell, x, y, _radius, hidden) =>
-    later(sampleAreaPaths(worldOrCell, x, y, hidden)),
+  areaPaths: (worldOrCell, x, y, _radius, hidden) => {
+    lastSamplePaths = sampleAreaPaths(worldOrCell, x, y, hidden);
+    return later(lastSamplePaths);
+  },
   // In the sample, a path of the game runs over the first object to hide.
   // Characters walk on the planks of Water Mod's dock at the docks (made
   // up): hiding them would leave them on thin air.
@@ -2013,32 +2017,10 @@ export const sampleApi: Api = {
       reach: [],
     });
   },
-  // Edits of the paths by hand (made up, ADR 0098): every edit can be
-  // made; a fill lays a fan over its outline, the others change nothing
-  // that is drawn.
-  pathEdit: (edit) => {
-    type Corner = [number, number, number];
-    const outline: Corner[] = edit.tool.type === "fill" ? edit.tool.outline : [];
-    const first = outline[0];
-    const added: [Corner, Corner, Corner][] =
-      first === undefined
-        ? []
-        : outline
-            .slice(1, -1)
-            .map((corner, index) => [first, corner, outline[index + 2] ?? corner]);
-    return Promise.resolve({
-      edit,
-      refused: null,
-      navmeshes: [],
-      removed: [],
-      added,
-      doorTriangles: [],
-      doors: [],
-      lost: [],
-      gained: [],
-      earlierRefused: [],
-    });
-  },
+  // Edits of the paths by hand (made up, ADR 0098), on the paths last read.
+  pathEdit: (edit) => later(sampleEdit(edit)),
+  // Two doors near the paths last read (made up): one no path leads through.
+  pathDoors: () => later(sampleDoors()),
   // The repair of the dock's paths (made up): two pieces on the planks
   // taken out, four laid on the bed of the water below.
   walkwayRepair: (worldOrCell, x, y, objects) => {
@@ -3047,5 +3029,145 @@ function sampleAreaPaths(
       navmesh: navmesh.navmesh,
       triangles: [2 * (8 * side + 8), 2 * (8 * side + 8) + 1, 2 * (8 * side + 9)],
     })),
+  };
+}
+
+/** The paths the sample read last, which the made-up edits work on. */
+let lastSamplePaths: AreaPaths | null = null;
+
+type SampleCorner = [number, number, number];
+type SampleTriangle = [SampleCorner, SampleCorner, SampleCorner];
+
+/** A corner of the sample's paths by mesh and number. */
+function sampleVertex(navmesh: string, vertex: number): SampleCorner | null {
+  const mesh = lastSamplePaths?.navmeshes.find((one) => one.navmesh === navmesh);
+  const x = mesh?.vertices[vertex * 3];
+  const y = mesh?.vertices[vertex * 3 + 1];
+  const z = mesh?.vertices[vertex * 3 + 2];
+  return x === undefined || y === undefined || z === undefined ? null : [x, y, z];
+}
+
+function sampleTriangle(navmesh: string, triangle: number): SampleTriangle | null {
+  const mesh = lastSamplePaths?.navmeshes.find((one) => one.navmesh === navmesh);
+  const corners = [0, 1, 2].map((at) =>
+    sampleVertex(navmesh, mesh?.triangles[triangle * 3 + at] ?? -1),
+  );
+  const [a, b, c] = corners;
+  return a == null || b == null || c == null ? null : [a, b, c];
+}
+
+function sampleEdge(edge: {
+  navmesh: string;
+  triangle: number;
+  edge: number;
+}): [SampleCorner, SampleCorner] | null {
+  const corners = sampleTriangle(edge.navmesh, edge.triangle);
+  const from = corners?.[edge.edge];
+  const to = corners?.[(edge.edge + 1) % 3];
+  return from === undefined || to === undefined ? null : [from, to];
+}
+
+/** What a made-up edit does: taken out what is picked, a strip between two edges, a door on its triangle. */
+function sampleEdit(edit: PathEdit): PathEditCheck {
+  const check: PathEditCheck = {
+    edit,
+    refused: null,
+    navmeshes: ["skyrim.esm:00A1B2"],
+    removed: [],
+    added: [],
+    doorTriangles: [],
+    doors: [],
+    lost: [],
+    gained: [],
+    earlierRefused: [],
+  };
+  const sampleDoor = (lost: boolean) => ({
+    outcome: "cut-off" as const,
+    destination: {
+      object: { plugin: "Old Bridges.esp", localId: 0x812 },
+      kind: "door" as const,
+      name: "Bridge keeper's door",
+      position: [0, 0, 0] as SampleCorner,
+      cell: null,
+    },
+    before: lost ? { metres: 12, points: [] } : null,
+    after: lost ? null : { metres: 12, points: [] },
+  });
+  const tool = edit.tool;
+  if (tool.type === "block") {
+    if (tool.triangles.length > 12) {
+      return { ...check, refused: { type: "too-large", size: tool.triangles.length, most: 12 } };
+    }
+    check.removed = tool.triangles.flatMap((one) => {
+      const corners = sampleTriangle(one.navmesh, one.triangle);
+      return corners === null ? [] : [corners];
+    });
+    check.lost = [{ ...sampleDoor(true), outcome: "longer" }];
+  } else if (tool.type === "connect") {
+    const from = sampleEdge(tool.from);
+    if (from === null) {
+      return { ...check, refused: { type: "edge-not-open" } };
+    }
+    if (tool.to.type === "edge") {
+      const to = sampleEdge(tool.to.edge);
+      if (to === null) {
+        return { ...check, refused: { type: "edge-not-open" } };
+      }
+      check.added = [
+        [from[1], from[0], to[1]],
+        [from[1], to[1], to[0]],
+      ];
+    } else {
+      const strip: SampleTriangle = [
+        from[1],
+        from[0],
+        [from[0][0] + 150, from[0][1] + 150, from[0][2]],
+      ];
+      check.added = [strip];
+      check.doorTriangles = [strip];
+      check.doors = [
+        { door: tool.to.door, name: "Bridge keeper's door", before: false, after: true },
+      ];
+    }
+    check.gained = [sampleDoor(false)];
+  } else if (tool.type === "fill") {
+    const [first, ...rest] = tool.outline;
+    check.added =
+      first === undefined
+        ? []
+        : rest.slice(0, -1).map((corner, index) => [first, corner, rest[index + 1] ?? corner]);
+  } else {
+    const picked = tool.triangle ?? { navmesh: "skyrim.esm:00A1B2", triangle: 0 };
+    const corners = sampleTriangle(picked.navmesh, picked.triangle);
+    check.doorTriangles = corners === null ? [] : [corners];
+    check.doors = [{ door: tool.door, name: "Bridge keeper's door", before: false, after: true }];
+    check.gained = [sampleDoor(false)];
+  }
+  return check;
+}
+
+/** Two doors near the paths last read: one characters walk through, one no path leads to. */
+function sampleDoors(): PathDoors {
+  const mesh = lastSamplePaths?.navmeshes[0];
+  const at = (index: number): SampleCorner => [
+    mesh?.vertices[index * 3] ?? 0,
+    mesh?.vertices[index * 3 + 1] ?? 0,
+    mesh?.vertices[index * 3 + 2] ?? 0,
+  ];
+  return {
+    doors: [
+      {
+        door: { plugin: "Old Bridges.esp", localId: 0x812 },
+        name: "Bridge keeper's door",
+        position: at(40),
+        connected: false,
+      },
+      {
+        door: { plugin: "Skyrim.esm", localId: 0x1f00 },
+        name: "Farmhouse door",
+        position: at(20),
+        connected: true,
+      },
+    ],
   };
 }

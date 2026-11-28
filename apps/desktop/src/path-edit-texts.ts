@@ -22,6 +22,36 @@ export interface PathEditTexts {
   doorNoLongerUsed: (name: string) => string;
   /** Why an edit is refused. */
   refused: (refusal: PathEditRefusal) => string;
+  /** A door the edit does not get characters through. */
+  doorStill: (name: string) => string;
+  /** A door without a name. */
+  aDoor: string;
+  /** The panel of the tools in a 3D view. */
+  panel: string;
+  panelHint: string;
+  checking: string;
+  failed: string;
+  keep: string;
+  discard: string;
+  /** Places characters walk to that the edit loses or brings back, as badges and lines. */
+  lost: (count: number) => string;
+  gained: (count: number) => string;
+  lostLine: (name: string, outcome: "gone" | "cut-off" | "longer") => string;
+  gainedLine: (name: string, outcome: "gone" | "cut-off" | "longer") => string;
+  /** Earlier edits of the patch here that no longer work. */
+  earlierRefused: (count: number) => string;
+  /** The doors offered, and one of them. */
+  doors: string;
+  doorAway: (name: string, metres: number) => string;
+  /** The edits kept in the place shown. */
+  kept: string;
+  /** Why a tool cannot work on what is picked. */
+  notReady: Record<
+    "pickEdges" | "pickEdgeOrDoor" | "pickTriangles" | "pickAround" | "chooseDoor",
+    string
+  >;
+  /** The line over the view while an edit is checked. */
+  asking: string;
   /** Undo, as on the button. */
   undo: string;
 }
@@ -34,11 +64,12 @@ const en: PathEditTexts = {
     "attach-door": "Attach door",
   },
   hints: {
-    connect: "Join the edge of a path to another edge, or to a door, with a short strip.",
+    connect: "Pick two open edges, or one and a door below: a short strip of path joins them.",
     block:
       "Take the picked triangles out of the paths, for example where a path runs through a wall.",
-    fill: "Draw around an area: it is covered with paths on the ground and joined to the paths around it.",
-    "attach-door": "Let characters walk through a door from the nearest path.",
+    fill: "Pick the edges of the paths around a gap: the area between them is covered with paths and joined to them.",
+    "attach-door":
+      "Choose a door below: characters walk through it from the nearest path, or from the triangle picked.",
   },
   laid: (count) => (count === 1 ? "Lays 1 new triangle." : `Lays ${count} new triangles.`),
   removed: (count) =>
@@ -93,6 +124,50 @@ const en: PathEditTexts = {
     }
   },
   undo: "Undo",
+  doorStill: (name) => `Characters still do not use the door ${name}.`,
+  aDoor: "a door without a name",
+  panel: "Paths by hand",
+  panelHint:
+    "Pick pieces of path in the view, then a tool. Mod Mallet checks the edit and shows it here before you keep it; kept edits go into this patch's plugin of paths.",
+  checking: "Mod Mallet checks the edit…",
+  failed: "The paths here could not be read.",
+  keep: "Keep",
+  discard: "Discard",
+  lost: (count) =>
+    count === 1
+      ? "1 place characters would no longer reach, or only by a long way"
+      : `${count} places characters would no longer reach, or only by a long way`,
+  gained: (count) =>
+    count === 1
+      ? "1 place characters reach again, or by a much shorter way"
+      : `${count} places characters reach again, or by a much shorter way`,
+  lostLine: (name, outcome) =>
+    outcome === "longer"
+      ? `${name}: a much longer way`
+      : outcome === "gone"
+        ? `${name}: nothing left to stand on`
+        : `${name}: no longer reached`,
+  gainedLine: (name, outcome) =>
+    outcome === "longer"
+      ? `${name}: a much shorter way`
+      : outcome === "gone"
+        ? `${name}: something to stand on again`
+        : `${name}: reached again`,
+  earlierRefused: (count) =>
+    count === 1
+      ? "1 earlier edit here no longer works on the paths as they are."
+      : `${count} earlier edits here no longer work on the paths as they are.`,
+  doors: "Doors without a path",
+  doorAway: (name, metres) => `${name}, ${metres} m away`,
+  kept: "Edits kept here",
+  notReady: {
+    pickEdges: "Pick two open edges of the paths, or one and choose a door.",
+    pickEdgeOrDoor: "Pick one open edge to lead to the door, or two edges.",
+    pickTriangles: "Pick the triangles to take out.",
+    pickAround: "Pick the open edges around the gap, at least two.",
+    chooseDoor: "Choose a door in the panel first.",
+  },
+  asking: "Checking…",
 };
 
 const de: PathEditTexts = {
@@ -104,10 +179,11 @@ const de: PathEditTexts = {
   },
   hints: {
     connect:
-      "Verbindet den Rand eines Wegs mit einem anderen Rand oder mit einer Tür, durch einen kurzen Streifen.",
+      "Wähle zwei offene Ränder oder einen und eine Tür unten: Ein kurzer Wegstreifen verbindet sie.",
     block: "Nimmt die gewählten Dreiecke aus den Wegen, etwa wo ein Weg durch eine Wand führt.",
-    fill: "Umrande eine Fläche: Sie wird mit Wegen auf dem Boden belegt und an die Wege ringsum angeschlossen.",
-    "attach-door": "Lässt Figuren vom nächsten Weg aus durch eine Tür gehen.",
+    fill: "Wähle die Ränder der Wege rings um eine Lücke: Die Fläche dazwischen wird mit Wegen belegt und angeschlossen.",
+    "attach-door":
+      "Wähle unten eine Tür: Figuren gehen vom nächsten Weg oder vom gewählten Dreieck aus hindurch.",
   },
   laid: (count) => (count === 1 ? "Legt 1 neues Dreieck." : `Legt ${count} neue Dreiecke.`),
   removed: (count) =>
@@ -160,6 +236,50 @@ const de: PathEditTexts = {
     }
   },
   undo: "Rückgängig",
+  doorStill: (name) => `Figuren benutzen die Tür ${name} weiterhin nicht.`,
+  aDoor: "eine Tür ohne Namen",
+  panel: "Wege von Hand",
+  panelHint:
+    "Wähle Wegstücke in der Ansicht, dann ein Werkzeug. Mod Mallet prüft die Änderung und zeigt sie hier, bevor du sie behältst; behaltene Änderungen kommen in das Wege-Plugin dieses Patches.",
+  checking: "Mod Mallet prüft die Änderung…",
+  failed: "Die Wege hier konnten nicht gelesen werden.",
+  keep: "Behalten",
+  discard: "Verwerfen",
+  lost: (count) =>
+    count === 1
+      ? "1 Ort, den Figuren nicht mehr oder nur auf großem Umweg erreichen"
+      : `${count} Orte, die Figuren nicht mehr oder nur auf großem Umweg erreichen`,
+  gained: (count) =>
+    count === 1
+      ? "1 Ort, den Figuren wieder oder auf viel kürzerem Weg erreichen"
+      : `${count} Orte, die Figuren wieder oder auf viel kürzerem Weg erreichen`,
+  lostLine: (name, outcome) =>
+    outcome === "longer"
+      ? `${name}: ein viel längerer Weg`
+      : outcome === "gone"
+        ? `${name}: nichts mehr zum Daraufstehen`
+        : `${name}: nicht mehr erreicht`,
+  gainedLine: (name, outcome) =>
+    outcome === "longer"
+      ? `${name}: ein viel kürzerer Weg`
+      : outcome === "gone"
+        ? `${name}: wieder etwas zum Daraufstehen`
+        : `${name}: wieder erreicht`,
+  earlierRefused: (count) =>
+    count === 1
+      ? "1 frühere Änderung hier passt nicht mehr zu den Wegen, wie sie jetzt sind."
+      : `${count} frühere Änderungen hier passen nicht mehr zu den Wegen, wie sie jetzt sind.`,
+  doors: "Türen ohne Weg",
+  doorAway: (name, metres) => `${name}, ${metres} m entfernt`,
+  kept: "Hier behaltene Änderungen",
+  notReady: {
+    pickEdges: "Wähle zwei offene Ränder der Wege, oder einen und eine Tür.",
+    pickEdgeOrDoor: "Wähle einen offenen Rand, der zur Tür führen soll, oder zwei Ränder.",
+    pickTriangles: "Wähle die Dreiecke, die herausgenommen werden sollen.",
+    pickAround: "Wähle die offenen Ränder rings um die Lücke, mindestens zwei.",
+    chooseDoor: "Wähle zuerst eine Tür im Bereich unten.",
+  },
+  asking: "Wird geprüft…",
 };
 
 export const pathEditTexts: Record<Lang, PathEditTexts> = { en, de };

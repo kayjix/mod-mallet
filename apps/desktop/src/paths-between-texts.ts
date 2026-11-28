@@ -96,6 +96,8 @@ export interface PathsBetweenTexts {
   /** What to do instead, where Mod Mallet does not repair it. */
   nextPatch: (winner: string, loser: string) => string;
   nextLater: string;
+  /** Opens the view below on the paths, with the doors lost offered to the path tools (ADR 0098). */
+  fixByHand: string;
   /** Several mods changed it independently. */
   independent: (losers: string[]) => string;
   /** Links that would break. */
@@ -233,7 +235,9 @@ const en: PathsBetweenTexts = {
   },
   nextPatch: (winner, loser) =>
     `Look on the pages of ${loser} and ${winner} for a patch that makes them work together, and install it. The next scan shows whether it helped.`,
-  nextLater: "Later you will be able to join the paths here yourself with Mod Mallet’s path tools.",
+  nextLater:
+    "Or mend the paths here yourself: pick pieces of path in the view and connect them, block them, fill a gap or attach a door.",
+  fixByHand: "Fix with the path tools",
   independent: (losers) => `They are: ${list(losers)}.`,
   links: (count) =>
     count === 1
@@ -370,7 +374,8 @@ const de: PathsBetweenTexts = {
   nextPatch: (winner, loser) =>
     `Such auf den Seiten von ${loser} und ${winner} nach einem Patch, der beide zusammen arbeiten lässt, und installiere ihn. Der nächste Scan zeigt, ob es geholfen hat.`,
   nextLater:
-    "Später kannst du die Wege hier mit den Wege-Werkzeugen von Mod Mallet selbst verbinden.",
+    "Oder flicke die Wege hier selbst: Wähle Wegstücke in der Ansicht und verbinde sie, sperre sie, fülle eine Lücke oder schließe eine Tür an.",
+  fixByHand: "Mit den Wege-Werkzeugen beheben",
   independent: (losers) => `Es sind: ${list(losers, "und")}.`,
   links: (count) =>
     count === 1

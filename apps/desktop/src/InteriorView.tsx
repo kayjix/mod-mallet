@@ -820,6 +820,7 @@ export function InteriorView({
           }
         />
         {move.on && <MovePanel state={move.panel} />}
+        {!move.on && editing.target === "paths" && editing.panel}
         {!move.on && editing.target === "objects" && picked !== null && (
           <div className="relief-object" role="status">
             <div className="relief-object-head">

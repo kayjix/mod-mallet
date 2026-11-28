@@ -1998,6 +1998,7 @@ export function MapView3D({
           }
         />
         {move.on && <MovePanel state={move.panel} />}
+        {!move.on && editing.target === "paths" && editing.panel}
         {!move.on && editing.target === "objects" && pickedObject !== null && (
           <div className="relief-object" role="status">
             <div className="relief-object-head">

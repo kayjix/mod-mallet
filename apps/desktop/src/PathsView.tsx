@@ -9,6 +9,7 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
+import { useEditTarget } from "./edit-target";
 import { EditingChip } from "./editing-chip";
 import type { AreaObjects } from "./generated/area-objects";
 import type { PathFixCheck } from "./generated/path-fix-check";
@@ -17,6 +18,7 @@ import { InteriorView } from "./InteriorView";
 import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import type { Picked } from "./map-places";
+import { offerDoors, offeredDoor } from "./path-edit-tools";
 import {
   isBroken,
   isSpokenName,
@@ -303,7 +305,7 @@ function ConflictPanel({
         <h3 className="paths-section">{t.causeHeading}</h3>
         <p>{t.cause(conflict.winner, loser)}</p>
         <h3 className="paths-section">{t.doHeading}</h3>
-        <WhatToDo conflict={conflict} loser={loser} onCheck={setCheck} t={t} />
+        <WhatToDo conflict={conflict} loser={loser} lost={lost} onCheck={setCheck} t={t} />
       </>
     );
   }
@@ -333,14 +335,17 @@ function ConflictPanel({
 function WhatToDo({
   conflict,
   loser,
+  lost,
   onCheck,
   t,
 }: {
   conflict: PathConflict;
   loser: string;
+  lost: LostPlace[];
   onCheck: (check: PathFixCheck | null) => void;
   t: PathsBetweenTexts;
 }) {
+  const [, setEditTarget] = useEditTarget();
   const { api } = useSession();
   const { decisions, setChoices } = useDecisions();
   const [check, setCheck] = useState<PathFixCheck | null | "working" | "none">(
@@ -426,6 +431,18 @@ function WhatToDo({
       </>
     );
   }
+  // Mended by hand (ADR 0098): the view below picks pieces of path, and the
+  // doors lost are offered to the tools that attach a door or lead to one.
+  const fixByHand = () => {
+    offerDoors(
+      conflict.location,
+      lost
+        .filter((place) => place.destination.kind === "door")
+        .map((place) => offeredDoor(place.destination)),
+    );
+    setEditTarget("paths");
+    document.querySelector(".paths-stage")?.scrollIntoView({ block: "nearest" });
+  };
   // Nothing Mod Mallet repairs safely: the next step, and no "Repair".
   const reason = fix !== null && fix.type === "refused" ? fix.reason : null;
   return (
@@ -443,6 +460,9 @@ function WhatToDo({
         <li className="aside">{t.nextLater}</li>
       </ul>
       <div className="paths-decide">
+        <button type="button" className="small primary" onClick={fixByHand}>
+          {t.fixByHand}
+        </button>
         <button type="button" className="small quiet" onClick={() => decide({ type: "leave" })}>
           {t.leave}
         </button>

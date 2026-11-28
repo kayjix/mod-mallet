@@ -1,10 +1,6 @@
-// The places of the tools of paths in the 3D views (ADR 0095): connecting
-// pieces, blocking them, filling a gap and attaching a door. Their work is
-// done by the engine and built apart; until a tool is registered with its
-// id (`tool-registry.ts`), its place shows it greyed out with why.
-
-import { pathToolTexts } from "./path-tool-texts";
-import { registerViewTool } from "./tool-registry";
+// The tools of paths in the 3D views (ADR 0095, 0098): connecting pieces,
+// blocking them, filling a gap and attaching a door: their ids and signs.
+// They are registered by `path-edit-tools.tsx`.
 
 /** The tools of paths that have a place in the bar and the ring, in order. */
 export const PATH_TOOL_IDS = ["paths.connect", "paths.block", "paths.fill", "paths.door"] as const;
@@ -89,30 +85,10 @@ function DoorPathIcon() {
   );
 }
 
-const ICONS = {
+/** The sign of each tool of paths. */
+export const PATH_TOOL_ICONS = {
   "paths.connect": ConnectIcon,
   "paths.block": BlockIcon,
   "paths.fill": FillIcon,
   "paths.door": DoorPathIcon,
 } as const;
-
-/**
- * Keeps the places of the tools of paths: each greyed out, saying it is
- * not built yet, until the tool registers itself with the same id.
- */
-export function registerPathToolPlaces() {
-  PATH_TOOL_IDS.forEach((id, index) => {
-    registerViewTool({
-      id,
-      target: "paths",
-      order: 10 + index * 10,
-      label: (lang) => pathToolTexts[lang].names[id],
-      icon: () => {
-        const Icon = ICONS[id];
-        return <Icon />;
-      },
-      ready: (_, lang) => pathToolTexts[lang].notYet,
-      run: () => undefined,
-    });
-  });
-}
