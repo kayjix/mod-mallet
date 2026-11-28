@@ -48,6 +48,7 @@ pub mod paths_origin;
 mod places;
 pub mod reachability;
 pub mod recommendations;
+pub mod removal;
 pub mod routes;
 pub mod setup;
 pub mod switched_off;
@@ -76,6 +77,9 @@ pub struct Context<'a> {
     /// The meshes between mods and what they do, made when first asked
     /// for.
     between: OnceCell<navmeshes::Between>,
+    /// What removing or switching off mods left behind, made when first
+    /// asked for.
+    removal: OnceCell<removal::Removal>,
 }
 
 impl<'a> Context<'a> {
@@ -88,7 +92,16 @@ impl<'a> Context<'a> {
             collisions: OnceCell::new(),
             doors: OnceCell::new(),
             between: OnceCell::new(),
+            removal: OnceCell::new(),
         }
+    }
+
+    /// What removing or switching off mods left behind: missing masters,
+    /// which installer option put each plugin in, and the installers whose
+    /// chosen options no longer fit. Shared by the analyses of missing
+    /// masters and of installers, and the report.
+    pub fn removal(&self) -> &removal::Removal {
+        self.removal.get_or_init(|| removal::Removal::compute(self))
     }
 
     /// The meshes that mods replace for each other and what each does to
@@ -133,6 +146,7 @@ pub fn all() -> Vec<Box<dyn Analysis>> {
         Box::new(knowledge::KnownRules),
         Box::new(faces::NpcFaces),
         Box::new(installer::InstallerOptions),
+        Box::new(removal::OptionsNoLongerFit),
         Box::new(foreign_meshes::ForeignMeshes),
         Box::new(meshes::BypassedRetextures),
         Box::new(missing_textures::MissingTextures),

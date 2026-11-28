@@ -25,7 +25,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const PROTOCOL = 1;
-const VERSION = "0.9.1";
+const VERSION = "0.10.0";
 
 /** How often status.json is refreshed. */
 const HEARTBEAT_MS = 5000;
@@ -154,11 +154,13 @@ function plan(state, request, now, env = process.env) {
   // Exactly what Vortex's own "Reinstall" does: install the mod's archive
   // again, with the choices made last time as the starting point of the
   // installer dialog, and without changing whether the mod is enabled.
-  // The options Mod Mallet names are added to those choices. Vortex starts
+  // The options Mod Mallet names are added to those choices, and those it
+  // names to leave out (a patch for a mod that is gone) are taken out of
+  // them. Vortex starts
   // the dialog of a reinstall from the choices saved with the mod, so they
   // are saved there just before (see `handle`).
   const previous = mod.attributes?.installerChoices;
-  const choices = withTicked(previous, request.tick);
+  const choices = withTicked(previous, request.tick, request.untick);
   const preset = choices === previous ? undefined : choices;
   const options =
     choices === undefined ? { allowAutoEnable: false } : { choices, allowAutoEnable: false };
@@ -178,15 +180,9 @@ function isTitle(value) {
   return typeof value === "string" && value.length > 0 && value.length <= 500;
 }
 
-/**
- * The choices a FOMOD installer saved last time, with the options in
- * `tick` added, each with its title and its position in its group. Without
- * saved FOMOD choices nothing is added: the installer then starts from its
- * own defaults, which a list of a few options must not replace. Returns
- * `choices` itself if nothing was added.
- */
-function withTicked(choices, tick) {
-  const wanted = (Array.isArray(tick) ? tick : []).filter(
+/** The well-formed options of a list Mod Mallet sent. */
+function optionsIn(list) {
+  return (Array.isArray(list) ? list : []).filter(
     (item) =>
       isTitle(item?.step) &&
       isTitle(item?.group) &&
@@ -195,11 +191,42 @@ function withTicked(choices, tick) {
       item.index >= 0 &&
       item.index < 10000,
   );
-  if (wanted.length === 0 || choices?.type !== "fomod" || !Array.isArray(choices.options)) {
+}
+
+/**
+ * The choices a FOMOD installer saved last time, with the options in
+ * `tick` added, each with its title and its position in its group, and
+ * those in `untick` taken out. Without saved FOMOD choices nothing is
+ * changed: the installer then starts from its own defaults, which a list
+ * of a few options must not replace. Returns `choices` itself if nothing
+ * was changed.
+ */
+function withTicked(choices, tick, untick) {
+  const wanted = optionsIn(tick);
+  const unwanted = optionsIn(untick);
+  if (
+    (wanted.length === 0 && unwanted.length === 0) ||
+    choices?.type !== "fomod" ||
+    !Array.isArray(choices.options)
+  ) {
     return choices;
   }
   const options = structuredClone(choices.options);
   let added = 0;
+  for (const { step, group, option } of unwanted) {
+    const stepChoice = options.find((entry) => entry?.name === step);
+    const groupChoice = Array.isArray(stepChoice?.groups)
+      ? stepChoice.groups.find((entry) => entry?.name === group)
+      : undefined;
+    if (!Array.isArray(groupChoice?.choices)) {
+      continue;
+    }
+    const kept = groupChoice.choices.filter((entry) => entry?.name !== option);
+    if (kept.length !== groupChoice.choices.length) {
+      groupChoice.choices = kept;
+      added += 1;
+    }
+  }
   for (const { step, group, option, index } of wanted) {
     let stepChoice = options.find((entry) => entry?.name === step);
     if (stepChoice === undefined) {
@@ -510,7 +537,11 @@ function handle(
       });
     if (preset !== undefined) {
       saveChoices(preset);
-      log("info", "options ticked in advance", { modId, ticked: request.tick?.length });
+      log("info", "options ticked in advance", {
+        modId,
+        ticked: request.tick?.length,
+        leftOut: request.untick?.length,
+      });
     }
     api.events.emit(
       "start-install-download",

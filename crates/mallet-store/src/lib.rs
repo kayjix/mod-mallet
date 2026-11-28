@@ -256,6 +256,7 @@ mod tests {
             versions: mallet_core::VersionSnapshot::default(),
             version_changes: None,
             path_conflicts: Vec::new(),
+            missing_masters: Vec::new(),
             findings: file_names
                 .iter()
                 .map(|file_name| {

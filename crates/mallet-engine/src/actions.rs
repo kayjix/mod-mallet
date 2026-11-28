@@ -130,9 +130,11 @@ pub fn run_action(action: &Action, options: &ManagerOptions) -> ActionOutcome {
         return by_hand(action, options);
     }
     match action {
-        Action::ReinstallMod { mod_ref, tick } if mod_ref.source == SOURCE_ID => {
-            reinstall_in_vortex(&mod_ref.id, tick, options)
-        }
+        Action::ReinstallMod {
+            mod_ref,
+            tick,
+            untick,
+        } if mod_ref.source == SOURCE_ID => reinstall_in_vortex(&mod_ref.id, tick, untick, options),
         Action::HideObjects { patch } => hide_objects(patch, options),
         Action::LoadAfter { plugin, after } => in_vortex(options, |link, timeout| {
             tracing::info!(plugin, after, "asking Vortex for a plugin rule");
@@ -492,6 +494,7 @@ fn hide_objects(patch: &Patch, options: &ManagerOptions) -> ActionOutcome {
 fn reinstall_in_vortex(
     mod_id: &str,
     tick: &[OptionToTick],
+    untick: &[OptionToTick],
     options: &ManagerOptions,
 ) -> ActionOutcome {
     let state = manager_link(options);
@@ -505,9 +508,16 @@ fn reinstall_in_vortex(
     tracing::info!(
         mod_id,
         options = tick.len(),
+        left_out = untick.len(),
         "asking Vortex to reinstall a mod"
     );
-    outcome_of(Link::new(link_dir).reinstall_mod(options.vortex_game(), mod_id, tick, timeout))
+    outcome_of(Link::new(link_dir).reinstall_mod(
+        options.vortex_game(),
+        mod_id,
+        tick,
+        untick,
+        timeout,
+    ))
 }
 
 /// What a reply of the extension means.

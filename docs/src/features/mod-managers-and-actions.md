@@ -4,7 +4,7 @@
 
 Scope: Vortex first: the link, the state it hands over, actions requested from the mod manager, file overrides, Vortex's tools and Mod Mallet among them, switched-off mods taken out; Mod Organizer 2 as the second manager.
 
-Decisions this book replaces as the place to read: [0009](../adr/0009-mod-managers.md), [0020](../adr/0020-actions-through-the-mod-manager.md), [0021](../adr/0021-state-from-the-link.md), [0026](../adr/0026-toolbox-log-and-restarting-vortex.md), [0061](../adr/0061-switched-off-mods-and-mods-to-remove.md), [0063](../adr/0063-the-tools-vortex-knows.md), [0064](../adr/0064-mod-organizer-2-as-the-second-manager.md), [0073](../adr/0073-switched-off-mods-taken-out-through-vortex.md).
+Decisions this book replaces as the place to read: [0009](../adr/0009-mod-managers.md), [0020](../adr/0020-actions-through-the-mod-manager.md), [0021](../adr/0021-state-from-the-link.md), [0026](../adr/0026-toolbox-log-and-restarting-vortex.md), [0061](../adr/0061-switched-off-mods-and-mods-to-remove.md), [0063](../adr/0063-the-tools-vortex-knows.md), [0064](../adr/0064-mod-organizer-2-as-the-second-manager.md), [0073](../adr/0073-switched-off-mods-taken-out-through-vortex.md), [0113](../adr/0113-what-a-removed-mod-leaves-behind.md).
 
 Two reference pages describe the same link in more detail and still match the code: [The link to Vortex](../reference/vortex-link.md) (file formats) and [Logs](../reference/logs.md).
 
@@ -36,7 +36,7 @@ Analyses see a mod manager only through the `ModSource` trait. It has four quest
 - The **staging folder** (from the manifest or the places): only folder listings are read, cached per mod under the folder's modification time (`staged-files-1`). Switched-off mods' folders are listed too.
 - Which state file: `<link folder>\state\<game>.json` if it exists and is **strictly newer** than Vortex's hourly backup `%APPDATA%\Vortex\temp\state_backups_full\hourly.json`; on equal times the backup wins; if the link's file cannot be parsed, the backup is read (`crates/mallet-engine/src/installers.rs`). A state file named on the command line (`--manager-state`) is read as it is. The report names the file it read. A scan never asks the link for anything.
 
-**Writing** goes through the extension `mod-mallet-link` (`integrations/vortex-extension`: `index.js`, `info.json`, `package.json`, tests under `test/`). It is plain JavaScript without a build step, version **0.9.1**, and uses Vortex's own actions and events, so Vortex stays the one that changes the setup.
+**Writing** goes through the extension `mod-mallet-link` (`integrations/vortex-extension`: `index.js`, `info.json`, `package.json`, tests under `test/`). It is plain JavaScript without a build step, version **0.10.0**, and uses Vortex's own actions and events, so Vortex stays the one that changes the setup.
 
 ### The link (`crates/mallet-source-vortex/src/link.rs`, `index.js`)
 
@@ -62,7 +62,7 @@ Timing: the extension polls `requests` every 1 s (`POLL_MS`) and discards a requ
 
 | Request | What the extension does in Vortex | Needs | Codes |
 | --- | --- | --- | --- |
-| `reinstall-mod` (`modId`, optional `tick`) | adds the ticked installer options to the saved choices (only FOMOD choices), then the event `start-install-download`; afterwards, if the mod was on, `mods-enabled`. On a failed install it puts the old choices back | first version; `tick` 0.6.0 | `started`, `unknown-mod`, `archive-missing` |
+| `reinstall-mod` (`modId`, optional `tick`, `untick`) | takes the `untick` options out of the saved choices and adds the `tick` options (only FOMOD choices), then the event `start-install-download`; afterwards, if the mod was on, `mods-enabled`. On a failed install it puts the old choices back | first version; `tick` 0.6.0; `untick` 0.10.0 | `started`, `unknown-mod`, `archive-missing` |
 | `install-archive` (`path`) | event `start-install`; only a `.zip` from the `patches` folder, by its file name | first version | `installing`, `not-allowed` |
 | `load-after` (`plugin`, `after`) | `ADD_USERLIST_RULE` (type `after`, lower-cased names, unless an equal rule exists), then `autosort-plugins` | 0.5.0 | `applied`, `failed` |
 | `set-mod-enabled` (`modId`, `enabled`) | `SET_MOD_ENABLED` and `mods-enabled` | 0.5.0 | `applied`, `unknown-mod`, `failed` |
@@ -80,17 +80,17 @@ A finding names the *actions* that would address it; an action says what to do t
 
 | Action | Offered by | In Vortex |
 | --- | --- | --- |
-| `ReinstallMod {mod, tick}` | `installer.options-now-recommended` | `reinstall-mod` |
+| `ReinstallMod {mod, tick, untick}` | `installer.options-now-recommended` (tick), `installer.options-no-longer-fit` and missing masters from an installer option (untick, and tick where a group needs another option) | `reinstall-mod` |
 | `HideObjects {patch}` | the patch page | writes the patch archive into `patches\`, then `install-archive` (needs the game's Base Object Swapper) |
 | `LoadAfter {plugin, after}` | face mismatches only (`faces.rs`; the face plugin must be an `.esp` of a managed mod that the winner does not name as master); a duel about faces carries it, duels about textures, meshes and other files carry none | `load-after` |
-| `DisableMod {mod}` | missing masters, incompatibilities, extender, mostly overridden, collides widely, versions | `set-mod-enabled` false |
-| `EnableMod {mod}` | a texture only a switched-off mod brings, mods whose masters are off after the game rewrote the load order | `set-mod-enabled` true |
-| `DisablePlugins {plugins}` | switched-off mod still loaded, same rewrite | `set-plugins-enabled` false |
+| `DisableMod {mod}` | missing masters (first for a mod that is only patches for what went, else last), incompatibilities, extender, mostly overridden, collides widely, versions | `set-mod-enabled` false |
+| `EnableMod {mod}` | a texture only a switched-off mod brings, mods whose masters are off after the game rewrote the load order, a missing master a switched-off mod has | `set-mod-enabled` true |
+| `DisablePlugins {plugins}` | switched-off mod still loaded, same rewrite, a missing master's plugin and what builds on it | `set-plugins-enabled` false |
 | `FileOverrides {files, leave_out, provide}` | the catalogue's version choice and its reset | `file-overrides` |
 
 The statuses (`ActionStatus`): `started`, `installing`, `applied`, `link-missing`, `manager-not-running`, `no-answer`, `wrong-game`, `unknown-mod`, `archive-missing`, `unsupported`, `failed`, `by-hand`. `outcome_of` maps the extension's codes one to one for the first and the error cases it knows; `expired` becomes `no-answer`; everything else, including `not-allowed`, becomes `failed` with the detail. If the installed link is not current the answer is `link-missing` before anything is sent.
 
-**An action runs only because the user pressed its button** (or typed its command). A scan never runs one; every call of `run_action`, `install_manager_link`, `restart_manager` and `set_mallet_tool` sits behind a Tauri command or a CLI branch that a button or a typed command reaches. The command line can only reinstall a mod (`mallet vortex reinstall <mod-id>`). One bulk path exists: picking a side of a duel (and the ranking's "decide all", see [Asset collisions and the catalogue](assets-and-catalogue.md)) runs the side's `LoadAfter` actions in a row and stops after the first answer that says the manager cannot be reached (`link-missing`, `manager-not-running`, `no-answer`, `wrong-game`).
+**An action runs only because the user pressed its button** (or typed its command). A scan never runs one; every call of `run_action`, `install_manager_link`, `restart_manager` and `set_mallet_tool` sits behind a Tauri command or a CLI branch that a button or a typed command reaches. The command line can only reinstall a mod (`mallet vortex reinstall <mod-id>`). Two bulk paths exist. "Take all steps" of a group *After removing ‹mod›* on the task page runs its steps in a row after one question, the plugins to switch off merged into requests of at most 50, and stops at the first answer that says the manager cannot be reached ([Overview, health and tasks](overview-and-tasks.md)). And picking a side of a duel (and the ranking's "decide all", see [Asset collisions and the catalogue](assets-and-catalogue.md)) runs the side's `LoadAfter` actions in a row and stops after the first answer that says the manager cannot be reached (`link-missing`, `manager-not-running`, `no-answer`, `wrong-game`).
 
 **An action is started, not completed.** `started` means Vortex has opened an installer, which the user finishes or cancels there. `applied` means Vortex has made the change; Vortex may still ask to deploy. The window offers **Scan again** after `started`; after `applied` and `installing` the live scan notices the change within 5 s if it is on. **Undo is always done in Vortex**: untick the rule, tick the mod or plugin, remove the overrides (the catalogue's "take the choice back" resets them), remove the patch mod.
 
@@ -152,6 +152,7 @@ Mod Organizer never puts mod files into the game. Each mod stays in its folder a
 ## Not tried yet, and open
 
 - **Mod Organizer 2 has never run on a real installation.** The maintainers have none. It was tried only with synthetic instances and with a made-up instance built from Vortex's staging folder on the reference setup (162 mods): 444 findings, the same ones as under Vortex, 231 s against 186 s for the scan (not measured on a real instance). Wabbajack lists were never tried.
+- **Unticking installer options in advance** (`untick`, extension 0.10.0, [0113](../adr/0113-what-a-removed-mod-leaves-behind.md)) is tested on the extension's side only. Several reinstalls in a row from "take all steps" rely on Vortex queueing its installers; not tried.
 - **Vortex**: the reinstall was tried on a real setup (and found to need the "enable" step Vortex's own entry does). Not found in the repository as tried in a real Vortex: ticking installer options in advance ([0034](../adr/0034-installer-options-ticked-in-advance.md): how Vortex matches a preset, by title or position, is undocumented), file overrides (0.7.0), adding and removing Mod Mallet among the tools (0.8.0), switching plugins off (0.9.0). `ADD_DISCOVERED_TOOL`, `SET_TOOL_VISIBLE`, `SET_FILE_OVERRIDE`, `SET_PLUGIN_ENABLED`, `ADD_USERLIST_RULE` and the events are not a documented extension API; a future Vortex may change them. The extension logs and goes on when a dispatch fails; the tests pin the shapes.
 - A Mod Organizer plugin as the link (to take requests and switch mods) is left open: it needs installing code into the user's Mod Organizer and nobody here can try it.
 - **Suspected bugs** (from reading, not run):
@@ -168,6 +169,7 @@ Mod Organizer never puts mod files into the game. Each mod stays in its folder a
 - **2026-11-21**: switched-off mods and mods to remove: the engine names plugins the game still loads from a switched-off mod, the fourth `ModSource` question ([0061](../adr/0061-switched-off-mods-and-mods-to-remove.md)); the tools Vortex lists, and Mod Mallet among them (0.8.0) ([0063](../adr/0063-the-tools-vortex-knows.md)); Mod Organizer 2 as the second manager, read through its virtual folders, actions as instructions ([0064](../adr/0064-mod-organizer-2-as-the-second-manager.md)).
 - **2026-11-22**: `DisablePlugins` and the request `set-plugins-enabled` (0.9.0) take a switched-off mod's plugin out through Vortex's plugin list; the files left behind are shown, never moved ([0073](../adr/0073-switched-off-mods-taken-out-through-vortex.md)).
 - **2026-11-28**: Mod Organizer 2 read through its folders outside the scan too (the patch in the game, moves, the toolbox's libraries, versions of a file, other files compared) and its switched-off mods named; a `by-hand` answer no longer counts as failed; the cleaning hint speaks of Mod Organizer there; extension 0.9.1 knows Enderal Special Edition and Oblivion Remastered.
+- **2026-11-28**: a reinstall can untick installer options that no longer fit (extension 0.10.0); missing masters offer the reinstall, switching off a patch mod or only the plugin, and switching the missing mod back on ([0113](../adr/0113-what-a-removed-mod-leaves-behind.md)).
 - **2026-11-28**: the actions `MoveObjects` and `RepairPaths` are removed; moves and repairs reach the mod manager only inside a patch (`HideObjects`).
 
 Where the decision records and the code differ, this book follows the code: ADR 0020's "one kind of request" and "the first action" (now eight requests and seven actions) and its "ticking in advance is left for later" (done, [0034](../adr/0034-installer-options-ticked-in-advance.md)); ADR 0026's crate name (the tools live in `mallet-game-bethesda`) and its game-version source (the game's own program version comes first since [0079](../adr/0079-version-changes.md)); ADR 0054's "the window offers to update the link" (it is `link-missing` plus an install button, decided by byte equality); ADR 0063's "the first entry of a kind wins" (in the order of tool ids); ADR 0064's three `ModSource` questions; ADR 0073's condition for the button.

@@ -200,6 +200,7 @@ const STEP_OF_KIND: Record<string, Step> = {
   "plugins.generated-outdated": "update",
   "plugins.needs-cleaning": "update",
   "installer.options-now-recommended": "update",
+  "installer.options-no-longer-fit": "update",
   // A script extender or plugin that does not fit the game's version: wait
   // for the author's new version, or get it (ADR 0079).
   "versions.plugin-wrong-game": "update",

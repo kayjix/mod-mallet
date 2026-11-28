@@ -5,6 +5,7 @@ import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { DependencyArcs } from "./DependencyArcs";
 import { type DependencyGraph, type Group, neighbours, pluginsOfMod, stem } from "./dependencies";
 import { useDependencyTexts } from "./dependency-texts";
+import type { MissingMaster } from "./generated/rendered-report";
 import { PageHeader, Tabs } from "./ui/kit";
 
 /** What the dependency views need from the Mods page around them. */
@@ -15,6 +16,8 @@ export interface DependencyPage {
   openMod: (modId: string) => void;
   /** A plugin the diagram is to pick, asked for from another page. */
   pickAt?: { plugin: string } | null;
+  /** The plugins active plugins need that are not loaded, with the mod that has each. */
+  missing?: MissingMaster[];
 }
 
 /** The Mods page's load order and the way to open a mod from a dependency. */

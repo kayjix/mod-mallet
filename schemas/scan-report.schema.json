@@ -95,6 +95,13 @@
       "default": 0,
       "minimum": 0
     },
+    "missingMasters": {
+      "description": "The plugins that active plugins need but that are not loaded, each\nwith the mod that has it and the plugins that need it: what is left\nbehind when a mod is removed or switched off.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MissingMaster"
+      }
+    },
     "mods": {
       "description": "What the mod manager knows about the installed mods.",
       "type": "array",
@@ -197,6 +204,13 @@
             "type": {
               "type": "string",
               "const": "reinstall-mod"
+            },
+            "untick": {
+              "description": "The options chosen last time that are to be left out this time,\nsuch as a patch for a mod that is gone. Empty if every earlier\nchoice still fits.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OptionToTick"
+              }
             }
           },
           "required": [
@@ -1001,6 +1015,13 @@
           "description": "The plugin's file name in the spelling of the load order.",
           "type": "string"
         },
+        "option": {
+          "description": "The option of its mod's installer that put it into the game, as\n`step › group › option`, where the installer is known. A patch\ninstalled this way is left out by running the installer again\nwithout the option.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "origin": {
           "description": "Whether it comes with the game, with the Creation Club content the\ngame loads on its own, or with a mod.",
           "$ref": "#/$defs/WorldOrigin"
@@ -1648,6 +1669,50 @@
       "required": [
         "name",
         "cells"
+      ]
+    },
+    "MissingMaster": {
+      "description": "A plugin that active plugins need and the game does not load.",
+      "type": "object",
+      "properties": {
+        "dependents": {
+          "description": "The active plugins that need it, in load order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fileThere": {
+          "description": "Whether its file is in the data directory all the same, only not\nactive.",
+          "type": "boolean"
+        },
+        "page": {
+          "description": "Where to get the mod: its page as the mod manager knows it, else the\npage LOOT names for the plugin.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plugin": {
+          "description": "The plugin, as the first plugin that needs it names it.",
+          "type": "string"
+        },
+        "source": {
+          "description": "The mod the mod manager keeps switched off that has it, if any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "plugin",
+        "fileThere",
+        "dependents"
       ]
     },
     "ModDuel": {

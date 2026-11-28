@@ -269,12 +269,14 @@ fn report_of_alice() -> mallet_core::ScanReport {
             origin: WorldOrigin::Game,
             masters: Vec::new(),
             provider: None,
+            option: None,
         },
         LoadedPlugin {
             name: "OldMod.esp".to_owned(),
             origin: WorldOrigin::Mod,
             masters: vec!["Skyrim.esm".to_owned()],
             provider: Some(old_mod),
+            option: None,
         },
     ];
     report

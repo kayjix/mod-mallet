@@ -25,6 +25,11 @@ pub enum Action {
         /// options.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tick: Vec<OptionToTick>,
+        /// The options chosen last time that are to be left out this time,
+        /// such as a patch for a mod that is gone. Empty if every earlier
+        /// choice still fits.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        untick: Vec<OptionToTick>,
     },
     /// Hide placed objects in the game, through a patch that the mod
     /// manager installs: each object is swapped for an invisible marker
@@ -195,6 +200,7 @@ mod tests {
                 name: "Patch Hub".to_owned(),
             },
             tick: Vec::new(),
+            untick: Vec::new(),
         };
         let json = serde_json::to_value(&action).unwrap();
         assert_eq!(json["type"], "reinstall-mod");

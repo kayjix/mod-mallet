@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use libloot::metadata::{File, Message, MessageType, PluginCleaningData, select_message_content};
 use libloot::{EvalMode, Game, GameType, MergeMode};
 use mallet_core::facts::knowledge::{
-    Cleaning, GeneralMessage, KnownFile, KnownMessage, MessageLevel, PluginKnowledge,
+    AbsentPlugin, Cleaning, GeneralMessage, KnownFile, KnownMessage, MessageLevel, PluginKnowledge,
 };
 use mallet_core::facts::{KnowledgeFacts, PluginFacts};
 
@@ -198,6 +198,7 @@ pub fn read(
             knowledge.plugins.push(entry);
         }
     }
+    knowledge.absent = absent_pages(&database, plugins);
     match database.general_messages(MergeMode::WithoutUserMetadata, EvalMode::Evaluate) {
         Ok(general) => {
             knowledge.general = general
@@ -221,6 +222,48 @@ pub fn read(
         Err(error) => tracing::warn!(%error, "LOOT's general messages could not be evaluated"),
     }
     Ok(knowledge)
+}
+
+/// Where LOOT says each plugin comes from that active `plugins` need but
+/// that is not active: a Nexus Mods page where it lists one, else the first
+/// it lists.
+fn absent_pages(database: &libloot::Database, plugins: &[PluginFacts]) -> Vec<AbsentPlugin> {
+    absent_masters(plugins)
+        .into_iter()
+        .filter_map(|master| {
+            let metadata = database
+                .plugin_metadata(&master, MergeMode::WithoutUserMetadata, EvalMode::Evaluate)
+                .ok()
+                .flatten()?;
+            let locations = metadata.locations();
+            let chosen = locations
+                .iter()
+                .find(|location| location.url().starts_with("https://www.nexusmods.com/"))
+                .or_else(|| locations.first())?;
+            Some(AbsentPlugin {
+                plugin: master,
+                name: chosen.name().map(str::to_owned),
+                page: Some(chosen.url().to_owned()),
+            })
+        })
+        .collect()
+}
+
+/// The plugins that active `plugins` name as masters but that are not
+/// among them, each once, in the order they are first named.
+fn absent_masters(plugins: &[PluginFacts]) -> Vec<String> {
+    let active: std::collections::HashSet<String> = plugins
+        .iter()
+        .map(|plugin| plugin.name.to_lowercase())
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    plugins
+        .iter()
+        .flat_map(|plugin| &plugin.masters)
+        .filter(|master| !active.contains(&master.to_lowercase()))
+        .filter(|master| seen.insert(master.to_lowercase()))
+        .cloned()
+        .collect()
 }
 
 /// The active `plugins` a LOOT condition names in its `active("…")` calls,

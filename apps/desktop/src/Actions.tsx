@@ -4,7 +4,7 @@ import { type Decisions, type HiddenWithNotes, withLeftOnPurpose } from "./decis
 import type { DependencyTarget } from "./dependencies";
 import type { PatchBook } from "./generated/patch-book";
 import type { RenderedOutcome } from "./generated/rendered-outcome";
-import type { Action, GameLack, MapSpot, ModInfo } from "./generated/rendered-report";
+import type { Action, GameLack, LoadedPlugin, MapSpot, ModInfo } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
 import type { Lang, Texts } from "./i18n";
 import type { PatchChoices } from "./patch";
@@ -39,6 +39,11 @@ export interface Session {
   setIgnored: (id: string, ignored: boolean) => void;
   /** The mods of the report, by the name findings use for them. */
   mods: Map<string, ModInfo>;
+  /**
+   * The active plugins of the report in load order, for what switching a
+   * mod off would leave behind. Absent where the window has no report.
+   */
+  loadOrder?: LoadedPlugin[];
   /** The spots of each finding about placed objects, by finding. */
   spots: Map<string, MapSpot[]>;
   /**

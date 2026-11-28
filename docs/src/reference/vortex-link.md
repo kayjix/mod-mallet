@@ -136,6 +136,7 @@ tool's program if `app.json` names another one (Mod Mallet moved).
 | `enabled` | For `set-mod-enabled` and `set-plugins-enabled`: `true` or `false`. |
 | `plugins` | For `set-plugins-enabled`: one to 50 plugin file names (`.esp`, `.esm`, `.esl`), the one the request is about first. Since extension 0.9.0. |
 | `tick` | For `reinstall-mod`, optional: installer options to tick in advance, each `{ "step", "group", "option", "index" }`, with `index` the option's position in its group, counting from 0, in the order the installer shows them. Since extension 0.6.0. |
+| `untick` | For `reinstall-mod`, optional: installer options chosen last time to leave out, in the same shape as `tick`. Since extension 0.10.0; an older one ignores it. |
 | `files`, `leaveOut`, `provide` | For `file-overrides`: files below the data directory (at most 200, relative, without `..`), and the mods (folder or Vortex's id) that are to leave them out and to deploy them again. Since extension 0.7.0. |
 | `path` | For `install-archive`: a zip archive in `%LOCALAPPDATA%\mod-mallet\patches`. Archives anywhere else are refused (`not-allowed`). |
 | `createdAt` | When the request was written. A request older than a minute is refused. |
@@ -167,6 +168,12 @@ or fails, the previous choices are saved back, provided the mod still
 exists. A mod without saved FOMOD choices is reinstalled without anything
 ticked in advance: the installer then starts from its own defaults. See
 [ADR 0034](../adr/0034-installer-options-ticked-in-advance.md).
+
+With `untick`, the options are taken out of the saved choices the same way,
+before `tick` is added, so that a patch for a mod that is gone is no longer
+ticked while every other choice stays. An option that was not chosen
+changes nothing. See
+[ADR 0113](../adr/0113-what-a-removed-mod-leaves-behind.md).
 
 ### install-archive
 

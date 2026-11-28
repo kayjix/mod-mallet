@@ -97,6 +97,8 @@ struct Request<'a> {
     enabled: Option<bool>,
     #[serde(skip_serializing_if = "<[TickRequest<'a>]>::is_empty")]
     tick: Vec<TickRequest<'a>>,
+    #[serde(skip_serializing_if = "<[TickRequest<'a>]>::is_empty")]
+    untick: Vec<TickRequest<'a>>,
     #[serde(skip_serializing_if = "<[&str]>::is_empty")]
     files: &'a [&'a str],
     #[serde(skip_serializing_if = "<[&str]>::is_empty")]
@@ -118,6 +120,17 @@ struct TickRequest<'a> {
     index: u32,
 }
 
+impl<'a> TickRequest<'a> {
+    fn of(option: &'a OptionToTick) -> Self {
+        Self {
+            step: &option.step,
+            group: &option.group,
+            option: &option.option,
+            index: option.index,
+        }
+    }
+}
+
 /// What a request names besides its action and game.
 #[derive(Default)]
 struct Subject<'a> {
@@ -127,6 +140,7 @@ struct Subject<'a> {
     after: Option<&'a str>,
     enabled: Option<bool>,
     tick: &'a [OptionToTick],
+    untick: &'a [OptionToTick],
     files: &'a [&'a str],
     leave_out: &'a [&'a str],
     provide: &'a [&'a str],
@@ -168,18 +182,21 @@ impl Link {
     ///
     /// `mod_id` is the mod's folder in Vortex's staging directory. The
     /// installer options in `tick` are ticked in advance, on top of the
-    /// choices made last time. A reply of `started` means Vortex has opened
+    /// choices made last time, and those in `untick` are left out of them
+    /// (extension 0.10.0; an older one ignores them). A reply of `started` means Vortex has opened
     /// the mod's installer; what the user does there is not waited for.
     pub fn reinstall_mod(
         &self,
         game: &str,
         mod_id: &str,
         tick: &[OptionToTick],
+        untick: &[OptionToTick],
         timeout: Duration,
     ) -> Result<Reply, LinkError> {
         let subject = Subject {
             mod_id: Some(mod_id),
             tick,
+            untick,
             ..Subject::default()
         };
         self.ask("reinstall-mod", game, &subject, timeout)
@@ -326,16 +343,8 @@ impl Link {
             plugin: subject.plugin,
             after: subject.after,
             enabled: subject.enabled,
-            tick: subject
-                .tick
-                .iter()
-                .map(|option| TickRequest {
-                    step: &option.step,
-                    group: &option.group,
-                    option: &option.option,
-                    index: option.index,
-                })
-                .collect(),
+            tick: subject.tick.iter().map(TickRequest::of).collect(),
+            untick: subject.untick.iter().map(TickRequest::of).collect(),
             files: subject.files,
             leave_out: subject.leave_out,
             provide: subject.provide,
@@ -507,8 +516,23 @@ mod tests {
             index: 4,
             description: "Words of the author".to_owned(),
         }];
+        let untick = [OptionToTick {
+            page: 2,
+            pages: 3,
+            step: "Patches".to_owned(),
+            group: "Cities".to_owned(),
+            option: "Old Town".to_owned(),
+            index: 1,
+            description: String::new(),
+        }];
         let reply = link
-            .reinstall_mod("skyrimse", "Patch Hub 1.0", &tick, Duration::from_secs(5))
+            .reinstall_mod(
+                "skyrimse",
+                "Patch Hub 1.0",
+                &tick,
+                &untick,
+                Duration::from_secs(5),
+            )
             .unwrap();
         assert_eq!(
             reply,
@@ -527,6 +551,10 @@ mod tests {
         assert_eq!(
             request["tick"],
             serde_json::json!([{"step": "Patches", "group": "Cities", "option": "Vigil", "index": 4}])
+        );
+        assert_eq!(
+            request["untick"],
+            serde_json::json!([{"step": "Patches", "group": "Cities", "option": "Old Town", "index": 1}])
         );
         assert!(request["createdAt"].as_u64().unwrap() > 0);
         let id = request["id"].as_str().unwrap();
@@ -576,7 +604,7 @@ mod tests {
             r#"{"id":"x","ok":false,"code":"unknown-mod"}"#,
         );
         let reply = link
-            .reinstall_mod("skyrimse", "Gone", &[], Duration::from_secs(5))
+            .reinstall_mod("skyrimse", "Gone", &[], &[], Duration::from_secs(5))
             .unwrap();
         extension.join().unwrap();
         assert!(!reply.ok);
@@ -586,7 +614,13 @@ mod tests {
     #[test]
     fn nothing_is_asked_of_a_vortex_that_is_not_running() {
         let (dir, link) = shared_folder();
-        let result = link.reinstall_mod("skyrimse", "Patch Hub 1.0", &[], Duration::from_secs(5));
+        let result = link.reinstall_mod(
+            "skyrimse",
+            "Patch Hub 1.0",
+            &[],
+            &[],
+            Duration::from_secs(5),
+        );
         assert!(matches!(result, Err(LinkError::NotRunning)));
         assert_eq!(
             fs::read_dir(dir.path().join("requests")).unwrap().count(),
@@ -598,8 +632,13 @@ mod tests {
     fn a_request_nobody_answers_is_withdrawn() {
         let (dir, link) = shared_folder();
         write_status(dir.path(), now_ms());
-        let result =
-            link.reinstall_mod("skyrimse", "Patch Hub 1.0", &[], Duration::from_millis(300));
+        let result = link.reinstall_mod(
+            "skyrimse",
+            "Patch Hub 1.0",
+            &[],
+            &[],
+            Duration::from_millis(300),
+        );
         assert!(matches!(result, Err(LinkError::NoAnswer)));
         assert_eq!(
             fs::read_dir(dir.path().join("requests")).unwrap().count(),

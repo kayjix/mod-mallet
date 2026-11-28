@@ -8,6 +8,17 @@ in [Releases](docs/src/contributing/releases.md).
 
 ### Added
 
+- After removing or switching off a mod, the patches made for it are
+  gathered in one place at the top of Tasks: "After removing ‹mod›", with
+  one recommended step for each mod that is left behind (reinstall it
+  without the patch, switch off a mod that is only a patch for it, or
+  switch off only the plugin) and one button for all of them. A new check
+  finds installer options you chose that no longer fit, and a reinstall
+  from Mod Mallet unticks them for you (Vortex extension 0.10.0). Before you
+  switch a mod off from inside the app, it says what that would leave
+  behind. The dependencies on the Mods page open one mod at a time, two
+  steps each way, with removed mods marked; the whole load order is one
+  click away.
 - Share the report: a button at the bottom of the overview puts the last
   scan on the clipboard as text, or saves it as a text or data file, for a
   forum post or for someone who helps you. Your user name and the folders

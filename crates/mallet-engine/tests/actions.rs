@@ -112,6 +112,7 @@ fn reinstall(source: &str) -> Action {
             name: "Patch Hub".to_owned(),
         },
         tick: Vec::new(),
+        untick: Vec::new(),
     }
 }
 

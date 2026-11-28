@@ -1,0 +1,192 @@
+/* ---- what removing a mod left behind: the group on the task page ------- */
+
+.removal-groups {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+}
+
+.removal-panel {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--error);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+
+.removal-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.removal-intro,
+.removal-panel p {
+  margin: 0;
+}
+
+.removal-steps {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.removal-step {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.removal-step:last-child {
+  border-bottom: none;
+}
+
+.removal-step-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.removal-step-label {
+  font-weight: 600;
+}
+
+.removal-outcome {
+  font-size: 0.9rem;
+}
+
+.removal-outcome[data-status="started"],
+.removal-outcome[data-status="applied"],
+.removal-outcome[data-status="installing"] {
+  color: var(--ok);
+}
+
+.removal-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.removal-confirm {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-small);
+}
+
+.removal-confirm ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+/* ---- the chain shown before a mod is switched off ------------------------ */
+
+.removal-chain {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.removal-chain p {
+  margin: 0;
+}
+
+.removal-chain ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.removal-chain li {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- the focused view of one mod's dependencies --------------------------- */
+
+.dep-focus {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.dep-focus-pick {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.dep-focus-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 9.5rem;
+  overflow-y: auto;
+}
+
+.dep-focus-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--space-3);
+}
+
+.dep-focus-side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+
+.dep-focus-side h4 {
+  margin: 0;
+}
+
+.dep-focus-tree,
+.dep-focus-tree ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: var(--space-3);
+  list-style: none;
+}
+
+.dep-focus-tree > li {
+  padding: 2px 0;
+}
+
+.dep-focus-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.dep-focus-next {
+  border-left: 2px solid var(--border);
+  margin-left: var(--space-1);
+}
+
+.dep-removed {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--error);
+  border-radius: var(--radius-small);
+  color: var(--error);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}

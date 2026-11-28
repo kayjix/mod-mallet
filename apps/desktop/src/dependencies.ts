@@ -21,6 +21,8 @@ export interface PluginNode {
   modName: string | null;
   /** Whether the mod is in the report's list of mods, so it has a page. */
   hasPage: boolean;
+  /** The option of its mod's installer that put it in, as `step › group › option`. */
+  option: string | null;
   /** The plugins it needs that are loaded, by place. */
   masters: number[];
   /** The plugins it needs that are not loaded, as it names them. */
@@ -65,6 +67,7 @@ export function buildGraph(loadOrder: LoadedPlugin[], mods: ModInfo[]): Dependen
       modId: plugin.provider?.id ?? null,
       modName: known?.mod.name ?? plugin.provider?.name ?? null,
       hasPage: known !== undefined,
+      option: plugin.option ?? null,
       masters: [],
       missing: [],
       dependents: [],
@@ -225,4 +228,183 @@ export function search(graph: DependencyGraph, needle: string): PluginNode[] {
 export interface DependencyTarget {
   mod?: string;
   plugin?: string;
+}
+
+/**
+ * The plugins that would lose a master if those at `gone` were no longer
+ * loaded: those that need one of them, those that need one of those, and
+ * so on. In load order, without `gone` itself.
+ */
+export function strandedBy(graph: DependencyGraph, gone: number[]): number[] {
+  const lost = new Set(gone);
+  const pending = [...gone];
+  const stranded: number[] = [];
+  for (let next = pending.shift(); next !== undefined; next = pending.shift()) {
+    for (const dependent of graph.nodes[next]?.dependents ?? []) {
+      if (!lost.has(dependent)) {
+        lost.add(dependent);
+        stranded.push(dependent);
+        pending.push(dependent);
+      }
+    }
+  }
+  return stranded.sort((a, b) => a - b);
+}
+
+/**
+ * How a plugin that lost its master is best taken out, the way the engine
+ * recommends it for a missing master: its mod's installer leaves it out
+ * when run again; its mod is only patches for what goes, so the mod goes;
+ * or only the plugin is switched off.
+ */
+export type WayOut = "reinstall" | "patch-mod" | "plugin";
+
+/** What would be left behind with one mod, and the way out for it. */
+export interface ChainEntry {
+  /** The mod the plugins come from, by identity, if it has a page. */
+  modId: string | null;
+  /** What to call the mod, or the plugin where it comes from none. */
+  label: string;
+  /** The plugins that would lose a master, by place. */
+  plugins: number[];
+  /** The way out recommended for them. */
+  way: WayOut;
+  /** The installer options that put them in, where the way is a reinstall. */
+  options: string[];
+}
+
+/**
+ * What switching off the plugins at `gone` would leave behind, by mod,
+ * each with its way out: the chain to preview before a mod goes.
+ */
+export function chainOf(graph: DependencyGraph, gone: number[]): ChainEntry[] {
+  const stranded = strandedBy(graph, gone);
+  const lost = new Set([...gone, ...stranded]);
+  const order: Record<WayOut, number> = { reinstall: 0, "patch-mod": 1, plugin: 2 };
+  return groupsOf(graph, stranded)
+    .map((group): ChainEntry => {
+      const nodes = group.plugins.flatMap((place) => graph.nodes[place] ?? []);
+      const options = nodes.flatMap((node) => (node.option === null ? [] : [node.option]));
+      const own =
+        group.solo || group.key.startsWith("plugin:")
+          ? group.plugins
+          : graph.nodes
+              .filter((node) => `mod:${node.modId}` === group.key)
+              .map((node) => node.index);
+      const way: WayOut =
+        options.length === nodes.length && !group.solo
+          ? "reinstall"
+          : !group.solo && own.every((place) => lost.has(place))
+            ? "patch-mod"
+            : "plugin";
+      return {
+        modId: group.modId,
+        label: group.label,
+        plugins: group.plugins,
+        way,
+        options: [...new Set(options)],
+      };
+    })
+    .sort((a, b) => order[a.way] - order[b.way]);
+}
+
+/** One level of a focused view: plugins by mod, each with what they lead to. */
+export interface FocusLevel {
+  /** The plugins of this level, by mod. */
+  groups: Group[];
+  /** The next level from each group, by the group's key. */
+  next: Map<string, Group[]>;
+}
+
+/**
+ * What the plugins at `focus` need and are needed by, two levels deep: the
+ * plugins they name as masters and the masters of those, and the plugins
+ * that name them and those that name these. Plugins in `focus` are left
+ * out; a plugin is listed once, at the nearer level. The second level
+ * lists mods' plugins only: the game's own are needed by nearly all.
+ */
+export function focusOf(
+  graph: DependencyGraph,
+  focus: number[],
+): { needs: FocusLevel; neededBy: FocusLevel } {
+  const level = (step: (node: PluginNode) => number[]): FocusLevel => {
+    const seen = new Set(focus);
+    const first = new Set<number>();
+    for (const place of focus) {
+      for (const other of step(graph.nodes[place] ?? emptyNode)) {
+        if (!seen.has(other)) {
+          first.add(other);
+        }
+      }
+    }
+    for (const place of first) {
+      seen.add(place);
+    }
+    const groups = groupsOf(graph, [...first]);
+    const next = new Map<string, Group[]>();
+    for (const group of groups) {
+      const further = new Set<number>();
+      for (const place of group.plugins) {
+        for (const other of step(graph.nodes[place] ?? emptyNode)) {
+          if (!seen.has(other) && graph.nodes[other]?.origin === "mod") {
+            further.add(other);
+          }
+        }
+      }
+      if (further.size > 0) {
+        next.set(group.key, groupsOf(graph, [...further]));
+      }
+    }
+    return { groups, next };
+  };
+  return {
+    needs: level((node) => node.masters),
+    neededBy: level((node) => node.dependents),
+  };
+}
+
+const emptyNode: PluginNode = {
+  index: -1,
+  name: "",
+  origin: "mod",
+  modId: null,
+  modName: null,
+  hasPage: false,
+  option: null,
+  masters: [],
+  missing: [],
+  dependents: [],
+};
+
+/** The mods whose plugins are in the load order, by name, each with its plugins. */
+export function modsInGraph(graph: DependencyGraph): Group[] {
+  return groupsOf(
+    graph,
+    graph.nodes.filter((node) => node.origin === "mod").map((node) => node.index),
+  ).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * The plugins at `places` as one level, by mod, each with the plugins
+ * that need it as the next: what a plugin that is not loaded leaves
+ * behind, from the plugins that name it.
+ */
+export function dependentsLevel(graph: DependencyGraph, places: number[]): FocusLevel {
+  const seen = new Set(places);
+  const groups = groupsOf(graph, places);
+  const next = new Map<string, Group[]>();
+  for (const group of groups) {
+    const further = new Set<number>();
+    for (const place of group.plugins) {
+      for (const other of graph.nodes[place]?.dependents ?? []) {
+        if (!seen.has(other)) {
+          further.add(other);
+        }
+      }
+    }
+    if (further.size > 0) {
+      next.set(group.key, groupsOf(graph, [...further]));
+    }
+  }
+  return { groups, next };
 }

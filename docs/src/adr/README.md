@@ -152,3 +152,4 @@ used; no record with these numbers was ever committed.
 | [0106](0106-ways-characters-walk.md) | The 3D views show the ways characters walk, the triangles only where paths are edited | accepted |
 | [0107](0107-mal-is-always-there-and-speaks-up-for-what-is-open.md) | Mal is always there, and speaks up for what is still open | accepted |
 | [0108](0108-feature-books-describe-the-app.md) | Feature books describe the app; decision records are for architecture | accepted |
+| [0113](0113-what-a-removed-mod-leaves-behind.md) | A reinstall can untick options that no longer fit, and the report carries what a removed mod left behind | accepted |

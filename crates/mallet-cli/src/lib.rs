@@ -340,6 +340,7 @@ fn vortex(
                     id: mod_id,
                 },
                 tick: Vec::new(),
+                untick: Vec::new(),
             };
             let outcome = mallet_engine::run_action(&action, &options);
             let message = messages.render_outcome(&outcome).message;

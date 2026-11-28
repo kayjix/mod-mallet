@@ -670,6 +670,7 @@ export default function App({ api, startLang }: AppProps) {
       ignored,
       setIgnored,
       mods: modsByName(report?.mods ?? []),
+      loadOrder: report?.loadOrder ?? [],
       spots: worldNow.spots,
       decided: snapshot.decisions,
       showOnMap,
@@ -949,6 +950,7 @@ export default function App({ api, startLang }: AppProps) {
                 mods={report.mods}
                 findings={report.findings}
                 loadOrder={report.loadOrder}
+                missingMasters={report.missingMasters}
                 at={modsAt}
               />
             </>

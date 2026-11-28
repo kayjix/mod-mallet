@@ -4,10 +4,12 @@
 
 import { use, useEffect, useMemo, useState } from "react";
 import { DependencyArcs } from "./DependencyArcs";
+import { DependencyFocus } from "./DependencyFocus";
 import { mostNeeded, neighbours, search } from "./dependencies";
 import { useDependencyTexts } from "./dependency-texts";
 import { InfoTip } from "./info-tip";
 import { ArcKey, DependencyContext, GroupList, summaryOf } from "./ModDependencies";
+import { useRemovalTexts } from "./removal-texts";
 import { EmptyState, SearchField, Toolbar } from "./ui/kit";
 
 /** How many plugins a search lists to pick from. */
@@ -16,9 +18,24 @@ const RESULTS = 12;
 /** The plugins most needed, offered when nothing is picked. */
 const MOST_NEEDED = 8;
 
-/** The diagram of every active plugin and the plugins it needs. */
+/**
+ * The "Dependencies" tab: one mod at a time by default, and the whole load
+ * order as arcs on request. With hundreds of plugins the arcs are for
+ * finding a place, the focused list for reading it.
+ */
 export function DependencyView() {
+  const [whole, setWhole] = useState(false);
+  return whole ? (
+    <WholeOrder onFocused={() => setWhole(false)} />
+  ) : (
+    <DependencyFocus onWhole={() => setWhole(true)} />
+  );
+}
+
+/** The diagram of every active plugin and the plugins it needs. */
+function WholeOrder({ onFocused }: { onFocused: () => void }) {
   const { graph, openMod, pickAt } = use(DependencyContext);
+  const r = useRemovalTexts();
   const d = useDependencyTexts();
   const [picked, setPicked] = useState<number | null>(null);
   // A plugin another page asked for.
@@ -70,6 +87,9 @@ export function DependencyView() {
           </span>
           <InfoTip text={d.explain} />
         </span>
+        <button type="button" className="small" onClick={onFocused}>
+          {r.focused}
+        </button>
       </Toolbar>
       {found.length > 0 && (
         <ul className="dep-results">

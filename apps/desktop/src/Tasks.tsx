@@ -13,6 +13,7 @@ import {
   type Section,
   sectionsFor,
 } from "./arrange";
+import type { ChainEntry } from "./dependencies";
 import type {
   MapSpot,
   ModInfo,
@@ -25,6 +26,8 @@ import { type Impact, reportSpots, type SpotState, weightOf } from "./health";
 import type { Texts } from "./i18n";
 import { useOverviewTexts } from "./overview-texts";
 import { Previews } from "./Preview";
+import { ChainPreview, RemovalGroups, useChain } from "./removal-panel";
+import { removalTexts, useRemovalTexts } from "./removal-texts";
 import { LEFT_BEHIND, STILL_LOADED, StillLoadedHelp } from "./still-loaded";
 import {
   countCategories,
@@ -45,6 +48,9 @@ import { COLLIDES_WIDELY, toneOf, WideAdvice } from "./wide-advice";
 import "./overview.css";
 import "./tasks.css";
 import { pathsBetweenTexts } from "./paths-between-texts";
+
+/** Whether a finding is about a switched-off mod that is still loaded or left files behind. */
+const isStillLoaded = (kind: string) => kind === STILL_LOADED || kind === LEFT_BEHIND;
 
 /** A group with more findings than this starts folded. */
 const OPEN_GROUP_LIMIT = 3;
@@ -235,6 +241,18 @@ export function FindingRow({
   const r = useTaskRowTexts();
   const [open, setOpen] = useState(false);
   const action = useAction();
+  // Switching a mod off that others rely on first shows what would be
+  // left behind, and how each would then be taken out.
+  const switchOff = rendered.actions.find((available) => available.action.type === "disable-mod");
+  const chain = useChain(switchOff?.action.type === "disable-mod" ? switchOff.action.mod.id : null);
+  const [asking, setAsking] = useState<RenderedAction | null>(null);
+  const ask =
+    chain.length > 0
+      ? (available: RenderedAction) => {
+          setAsking(available);
+          setOpen(true);
+        }
+      : null;
   const known = modsOf(rendered).flatMap((name) => {
     const info = mods.get(name);
     return info === undefined ? [] : [info];
@@ -248,6 +266,7 @@ export function FindingRow({
     groupShares ? ways.filter((way) => !way.shared) : ways,
     action,
     () => setOpen(true),
+    ask,
   );
   // What an action answers is shown at once; once handed on, only on the line.
   const showBody = open || (action.touched && !handed);
@@ -296,6 +315,10 @@ export function FindingRow({
         ways={ways}
         primary={primary}
         known={known}
+        asking={asking}
+        onAsked={() => setAsking(null)}
+        ask={ask}
+        chain={chain}
       />
     </TaskRow>
   );
@@ -312,17 +335,19 @@ function primaryOf(
   ways: Way[],
   action: ActionState,
   openRow: () => void,
+  ask: ((available: RenderedAction) => void) | null,
 ): Primary | null {
   const { kind } = rendered.finding;
   const first = rendered.actions[0];
   const wide = kind === COLLIDES_WIDELY;
   if (first !== undefined && (!wide || toneOf(rendered) === "remove")) {
-    const asks = wide || first.action.type === "disable-plugins";
+    const asks = wide || (isStillLoaded(kind) && first.action.type === "disable-plugins");
+    const chained = ask !== null && first.action.type === "disable-mod";
     return {
       key: asks ? "asks" : "action:0",
       label: first.label,
       title: first.description,
-      run: asks ? openRow : () => void action.run(first.action),
+      run: asks ? openRow : chained ? () => ask(first) : () => void action.run(first.action),
       strong: true,
     };
   }
@@ -344,20 +369,52 @@ function FindingBody({
   ways,
   primary,
   known,
+  asking,
+  onAsked,
+  ask,
+  chain,
 }: {
   rendered: RenderedFinding;
   action: ActionState;
   ways: Way[];
   primary: Primary | null;
   known: ModInfo[];
+  /** The switch-off that waits for the user's yes, after the chain it would leave. */
+  asking: RenderedAction | null;
+  onAsked: () => void;
+  ask: ((available: RenderedAction) => void) | null;
+  chain: ChainEntry[];
 }) {
   const { t, spots } = useSession();
   const r = useTaskRowTexts();
+  const rt = useRemovalTexts();
   const { finding } = rendered;
   const where = spots.get(finding.id) ?? [];
   const wide = finding.kind === COLLIDES_WIDELY;
+  const asked = asking?.action.type === "disable-mod" ? asking.action.mod.name : "";
   return (
     <>
+      {asking !== null && (
+        <div className="removal-confirm" role="alertdialog">
+          <ChainPreview mod={asked} chain={chain} />
+          <span className="removal-buttons">
+            <button
+              type="button"
+              className="primary"
+              disabled={action.busy}
+              onClick={() => {
+                onAsked();
+                void action.run(asking.action);
+              }}
+            >
+              {rt.switchOffAnyway(asked)}
+            </button>
+            <button type="button" onClick={onAsked}>
+              {rt.cancel}
+            </button>
+          </span>
+        </div>
+      )}
       <ActionResult state={action} />
       {wide ? (
         <WideAdvice rendered={rendered} />
@@ -367,7 +424,7 @@ function FindingBody({
       {(finding.kind === STILL_LOADED || finding.kind === LEFT_BEHIND) && (
         <StillLoadedHelp rendered={rendered} />
       )}
-      <Ways rendered={rendered} action={action} ways={ways} skip={primary?.key} />
+      <Ways rendered={rendered} action={action} ways={ways} skip={primary?.key} ask={ask} />
       <ToolHint kind={finding.kind} />
       {(finding.previews?.length ?? 0) > 0 && <Previews paths={finding.previews ?? []} />}
       {rendered.actions.map((available) => (
@@ -487,6 +544,7 @@ function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
     t,
     api,
     lang,
+    mods,
     spots,
     decideSpot,
     openPair,
@@ -592,6 +650,21 @@ function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
       });
     }
   }
+  if (finding.kind === "plugins.master-missing") {
+    // The mod that has the missing master: its page, else the one LOOT names.
+    const { masterMods, masterPage, gone } = finding.args;
+    const owner = typeof masterMods === "string" ? (masterMods.split(", ")[0] ?? "") : "";
+    const page = mods.get(owner)?.page ?? (typeof masterPage === "string" ? masterPage : "");
+    const name = owner !== "" ? owner : typeof gone === "string" ? gone : "";
+    if (page.startsWith("https://") && name !== "") {
+      ways.push({
+        key: "master-page",
+        label: removalTexts[lang].getAgain(name),
+        run: () => api.openPage(page),
+        primary: false,
+      });
+    }
+  }
   const onMap = collision ? undefined : where.find((spot) => spot.location.type === "exterior");
   if (onMap !== undefined) {
     ways.push({
@@ -619,11 +692,13 @@ function Ways({
   action,
   ways,
   skip,
+  ask,
 }: {
   rendered: RenderedFinding;
   action: ActionState;
   ways: Way[];
   skip: string | undefined;
+  ask: ((available: RenderedAction) => void) | null;
 }) {
   const { t, ignored, setIgnored } = useSession();
   const notice = useContext(AsideNotice);
@@ -636,7 +711,8 @@ function Ways({
     finding.kind === COLLIDES_WIDELY
       ? []
       : rendered.actions.flatMap((available, index) =>
-          available.action.type === "disable-plugins" || `action:${index}` === skip
+          (isStillLoaded(finding.kind) && available.action.type === "disable-plugins") ||
+          `action:${index}` === skip
             ? []
             : [{ available, index }],
         );
@@ -650,7 +726,11 @@ function Ways({
           key={`action:${index}`}
           title={available.description}
           disabled={action.busy}
-          onClick={() => void action.run(available.action)}
+          onClick={() =>
+            ask !== null && available.action.type === "disable-mod"
+              ? ask(available)
+              : void action.run(available.action)
+          }
         >
           {available.label}
         </button>
@@ -678,34 +758,43 @@ function Ways({
   );
 }
 
-/** The options to tick in a mod's installer, page by page. */
+/** The options to tick, and to leave out, in a mod's installer, page by page. */
 function Guide({ action }: { action: RenderedAction }) {
   const { t } = useSession();
-  if (action.guide.length === 0) {
+  const rt = useRemovalTexts();
+  const leaveOut = action.leaveOut ?? [];
+  if (action.guide.length === 0 && leaveOut.length === 0) {
     return null;
   }
-  return (
-    <div className="guide">
-      <h3>{t.guideTitle}</h3>
-      <ol className="guide-list">
-        {action.guide.map(({ tick, pageLabel }) => (
-          <li className="guide-item" key={`${tick.step}/${tick.group}/${tick.option}`}>
-            <span className="guide-page">{pageLabel}</span>
-            <span className="guide-where">
-              {tick.step}
-              {tick.group !== "" && tick.group !== tick.step && ` › ${tick.group}`}
-            </span>
-            <span className="guide-tick">
-              <span className="guide-box" aria-hidden="true">
-                ✓
+  const list = (ticks: RenderedAction["guide"], mark: string, title: string) =>
+    ticks.length === 0 ? null : (
+      <div className="guide">
+        <h3>{title}</h3>
+        <ol className="guide-list">
+          {ticks.map(({ tick, pageLabel }) => (
+            <li className="guide-item" key={`${tick.step}/${tick.group}/${tick.option}`}>
+              <span className="guide-page">{pageLabel}</span>
+              <span className="guide-where">
+                {tick.step}
+                {tick.group !== "" && tick.group !== tick.step && ` › ${tick.group}`}
               </span>
-              {tick.option}
-            </span>
-            {tick.description !== "" && <span className="guide-about">{tick.description}</span>}
-          </li>
-        ))}
-      </ol>
-    </div>
+              <span className="guide-tick">
+                <span className="guide-box" aria-hidden="true">
+                  {mark}
+                </span>
+                {tick.option}
+              </span>
+              {tick.description !== "" && <span className="guide-about">{tick.description}</span>}
+            </li>
+          ))}
+        </ol>
+      </div>
+    );
+  return (
+    <>
+      {list(leaveOut, "✕", rt.leaveOutTitle)}
+      {list(action.guide, "✓", t.guideTitle)}
+    </>
   );
 }
 
@@ -815,6 +904,7 @@ export function TasksPage({ report }: { report: RenderedReport }) {
             </h2>
           }
         />
+        <RemovalGroups findings={listed} />
         <TileTabs
           label={r.tilesLabel}
           tiles={tiles}

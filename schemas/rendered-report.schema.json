@@ -80,6 +80,13 @@
       "format": "uint32",
       "minimum": 0
     },
+    "missingMasters": {
+      "description": "The plugins active plugins need that are not loaded, with the mod\nthat has each: what removing or switching off a mod left behind.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MissingMaster"
+      }
+    },
     "mods": {
       "description": "What the mod manager knows about the installed mods.",
       "type": "array",
@@ -175,6 +182,13 @@
             "type": {
               "type": "string",
               "const": "reinstall-mod"
+            },
+            "untick": {
+              "description": "The options chosen last time that are to be left out this time,\nsuch as a patch for a mod that is gone. Empty if every earlier\nchoice still fits.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OptionToTick"
+              }
             }
           },
           "required": [
@@ -979,6 +993,13 @@
           "description": "The plugin's file name in the spelling of the load order.",
           "type": "string"
         },
+        "option": {
+          "description": "The option of its mod's installer that put it into the game, as\n`step › group › option`, where the installer is known. A patch\ninstalled this way is left out by running the installer again\nwithout the option.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "origin": {
           "description": "Whether it comes with the game, with the Creation Club content the\ngame loads on its own, or with a mod.",
           "$ref": "#/$defs/WorldOrigin"
@@ -1641,6 +1662,50 @@
       "required": [
         "name",
         "cells"
+      ]
+    },
+    "MissingMaster": {
+      "description": "A plugin that active plugins need and the game does not load.",
+      "type": "object",
+      "properties": {
+        "dependents": {
+          "description": "The active plugins that need it, in load order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fileThere": {
+          "description": "Whether its file is in the data directory all the same, only not\nactive.",
+          "type": "boolean"
+        },
+        "page": {
+          "description": "Where to get the mod: its page as the mod manager knows it, else the\npage LOOT names for the plugin.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plugin": {
+          "description": "The plugin, as the first plugin that needs it names it.",
+          "type": "string"
+        },
+        "source": {
+          "description": "The mod the mod manager keeps switched off that has it, if any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "plugin",
+        "fileThere",
+        "dependents"
       ]
     },
     "ModDuel": {
@@ -3111,6 +3176,13 @@
         "label": {
           "description": "A few words for a button.",
           "type": "string"
+        },
+        "leaveOut": {
+          "description": "The options a reinstall leaves out, each with the page it is on in\nwords.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenderedTick"
+          }
         }
       },
       "required": [

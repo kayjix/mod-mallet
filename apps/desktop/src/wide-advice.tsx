@@ -13,6 +13,7 @@ import "./wide-advice.css";
 import { ActionResult, useAction, useSession } from "./Actions";
 import { DependentLinks } from "./dependent-links";
 import type { Action, RenderedFinding } from "./generated/rendered-report";
+import { ChainPreview, useChain } from "./removal-panel";
 import { wideTexts } from "./switched-off-texts";
 
 /** How the suggestion is put. */
@@ -83,6 +84,8 @@ export function SwitchOffButton({ rendered }: { rendered: RenderedFinding }) {
   const action = useAction();
   const [asking, setAsking] = useState(false);
   const switchOff = switchOffOf(rendered);
+  // What would be left behind, with the way out of each (the removal chain).
+  const chain = useChain(switchOff?.type === "disable-mod" ? switchOff.mod.id : null);
   if (switchOff === undefined) {
     return null;
   }
@@ -93,8 +96,14 @@ export function SwitchOffButton({ rendered }: { rendered: RenderedFinding }) {
     <div className="wide-switch">
       {asking ? (
         <div className="wide-confirm" role="alertdialog">
-          <p>{w.confirm(mod, dependents)}</p>
-          <DependentLinks rendered={rendered} />
+          {chain.length > 0 ? (
+            <ChainPreview mod={mod} chain={chain} />
+          ) : (
+            <>
+              <p>{w.confirm(mod, dependents)}</p>
+              <DependentLinks rendered={rendered} />
+            </>
+          )}
           <span className="wide-buttons">
             <button
               type="button"

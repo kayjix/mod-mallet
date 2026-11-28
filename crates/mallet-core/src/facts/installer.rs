@@ -21,6 +21,34 @@ pub struct InstallerFacts {
     pub steps: Vec<InstallerStep>,
     /// The options that were chosen when the mod was installed.
     pub chosen: Vec<ChosenOption>,
+    /// Files the installer puts in without asking, when a condition holds,
+    /// typically a patch whenever the mod it is for is active.
+    pub conditional: Vec<ConditionalInstall>,
+    /// The plugins in the archive the mod was installed from, as paths
+    /// below the installer's own folder (the one that holds `fomod`), with
+    /// `/` between folders. Needed to tell which plugins an option that
+    /// installs a whole folder brings. Empty if unknown.
+    pub archive_plugins: Vec<String>,
+}
+
+/// Files an installer installs by itself when a condition holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConditionalInstall {
+    /// When the files are installed.
+    pub condition: Condition,
+    /// The files.
+    pub installs: Vec<FileInstall>,
+}
+
+/// A file or folder of the archive that an installer puts into the game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileInstall {
+    /// Where it is in the archive, below the installer's own folder.
+    pub source: String,
+    /// Where it goes, below the data directory. Empty for the top.
+    pub destination: String,
+    /// Whether it is a folder, all of whose files are installed.
+    pub folder: bool,
 }
 
 /// One page of an installer.
@@ -77,6 +105,8 @@ pub struct InstallerOption {
     /// How the option is presented depending on the setup. The first rule
     /// whose condition holds decides.
     pub rules: Vec<(Condition, OptionStatus)>,
+    /// The files and folders the option installs.
+    pub installs: Vec<FileInstall>,
 }
 
 /// How an installer presents an option.

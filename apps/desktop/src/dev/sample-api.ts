@@ -64,6 +64,8 @@ interface Sample {
   summary: Two;
   direct?: boolean;
   args?: Finding["args"];
+  /** The actions, where a sample needs its own. */
+  actions?: (lang: Lang) => RenderedFinding["actions"];
 }
 
 const KIND = {
@@ -199,6 +201,7 @@ const samples: Sample[] = [
       "City - Dungeons Patch.esp baut auf einem Plugin auf, das nicht installiert ist: Dungeons.esp.",
     ),
   },
+  ...openTownGone(),
   installer("Patch Hub", 2, "Patches › Cities › City Overhaul, Patches › Dungeons › Dungeons"),
   installer("Water Mod", 1, "Compatibility › Lands › New Lands"),
   faces("College.esp", 16),
@@ -455,8 +458,9 @@ function render(sample: Sample, lang: Lang): RenderedFinding {
       likely: de ? "wahrscheinlich" : "likely",
       hint: de ? "Vermutung" : "a guess",
     }[sample.confidence],
-    actions:
-      sample.kind === "npcs.face-mismatch"
+    actions: sample.actions
+      ? sample.actions(lang)
+      : sample.kind === "npcs.face-mismatch"
         ? [
             {
               action: { type: "load-after", plugin: "Face Overhaul.esp", after: sample.key },
@@ -642,6 +646,20 @@ function report(lang: Lang): RenderedReport {
     // Two of the three suggested objects, and one whose collision is gone.
     duels: sampleDuels(lang),
     loadOrder: sampleLoadOrder(),
+    missingMasters: [
+      {
+        plugin: "Open Town.esp",
+        fileThere: false,
+        source: OPEN_TOWN,
+        page: "https://www.nexusmods.com/skyrimspecialedition/mods/1/",
+        dependents: ["Hub - Open Town patch.esp", "Market Stalls - Open Town.esp"],
+      },
+      {
+        plugin: "Dungeons.esp",
+        fileThere: false,
+        dependents: ["City - Dungeons Patch.esp"],
+      },
+    ],
     // Steam updated the game since the scan the day before (ADR 0079).
     versionChanges: {
       since: 1794609181,
@@ -788,7 +806,138 @@ const sampleMods: ModInfo[] = [
   modInfo("Mesh Improvements", "2.0", { enabled: false }),
   modInfo("Gone Mod", "1.1", { enabled: false }),
   modInfo("Busy Streets", "3.2", { enabled: false }),
+  modInfo("Open Town", "2.4", { enabled: false }),
+  modInfo("Market Stalls", "1.3"),
 ];
+
+const OPEN_TOWN = { source: "vortex", id: "Open Town", name: "Open Town" };
+const PATCH_HUB = { source: "vortex", id: "Patch Hub", name: "Patch Hub" };
+
+/** The reinstall of Patch Hub that leaves out its patch for Open Town. */
+function hubWithoutOpenTown(lang: Lang): RenderedFinding["actions"][number] {
+  const de = lang === "de";
+  const tick = {
+    page: 2,
+    pages: 4,
+    step: "Patches",
+    group: "Cities",
+    option: "Open Town",
+    index: 3,
+    description: de ? "Patch für Open Town." : "Patch for Open Town.",
+  };
+  return {
+    action: { type: "reinstall-mod", mod: PATCH_HUB, untick: [tick] },
+    label: de
+      ? "Patch Hub ohne den Patch neu installieren"
+      : "Reinstall Patch Hub without the patch",
+    description: de
+      ? "Vortex öffnet den Installer von Patch Hub erneut mit deiner früheren Auswahl, die hier aufgeführte Option abgewählt."
+      : "Vortex opens the installer of Patch Hub again with your earlier choices, the option listed here unticked.",
+    guide: [],
+    leaveOut: [{ tick, pageLabel: de ? "Seite 2 von 4" : "Page 2 of 4" }],
+  };
+}
+
+/** What switching Open Town off left behind (the removal chain). */
+function openTownGone(): Sample[] {
+  const back = (lang: Lang) => ({
+    action: { type: "enable-mod" as const, mod: OPEN_TOWN },
+    label: lang === "de" ? "Open Town einschalten" : "Switch on Open Town",
+    description: "",
+    guide: [],
+  });
+  return [
+    {
+      kind: "plugins.master-missing",
+      severity: "error",
+      confidence: "certain",
+      key: "hub-open-town.esp",
+      mod: "Patch Hub",
+      title: KIND.master,
+      headline: two(
+        "Hub - Open Town patch.esp: 1 plugin it needs is missing",
+        "Hub - Open Town patch.esp: 1 benötigtes Plugin fehlt",
+      ),
+      summary: two(
+        "Hub - Open Town patch.esp builds on a plugin that is not installed: Open Town.esp. It came with an option of the installer of Patch Hub (Patches › Cities › Open Town). Reinstalling Patch Hub without that option leaves it out and keeps your other choices.",
+        "Hub - Open Town patch.esp baut auf einem Plugin auf, das nicht installiert ist: Open Town.esp. Es kam mit einer Option des Installers von Patch Hub (Patches › Cities › Open Town). Wird Patch Hub ohne diese Option neu installiert, fällt es weg, und deine übrigen Entscheidungen bleiben.",
+      ),
+      args: {
+        plugin: "Hub - Open Town patch.esp",
+        wayOut: "reinstall",
+        wayOutMod: "Patch Hub",
+        gone: "Open Town",
+        masterMods: "Open Town",
+      },
+      actions: (lang) => [
+        hubWithoutOpenTown(lang),
+        back(lang),
+        {
+          action: { type: "disable-mod", mod: PATCH_HUB },
+          label: lang === "de" ? "Patch Hub deaktivieren" : "Disable Patch Hub",
+          description: "",
+          guide: [],
+        },
+      ],
+    },
+    {
+      kind: "plugins.master-missing",
+      severity: "error",
+      confidence: "certain",
+      key: "market-open-town.esp",
+      mod: "Market Stalls",
+      title: KIND.master,
+      headline: two(
+        "Market Stalls - Open Town.esp: 1 plugin it needs is missing",
+        "Market Stalls - Open Town.esp: 1 benötigtes Plugin fehlt",
+      ),
+      summary: two(
+        "Market Stalls - Open Town.esp builds on a plugin that is not installed: Open Town.esp. Switching off only this plugin keeps the rest of its mod.",
+        "Market Stalls - Open Town.esp baut auf einem Plugin auf, das nicht installiert ist: Open Town.esp. Schaltest du nur dieses Plugin ab, bleibt der Rest seiner Mod.",
+      ),
+      args: {
+        plugin: "Market Stalls - Open Town.esp",
+        wayOut: "plugin",
+        gone: "Open Town",
+        masterMods: "Open Town",
+      },
+      actions: (lang) => [
+        {
+          action: { type: "disable-plugins", plugins: ["Market Stalls - Open Town.esp"] },
+          label:
+            lang === "de"
+              ? "Market Stalls - Open Town.esp ausschalten"
+              : "Switch off Market Stalls - Open Town.esp",
+          description: "",
+          guide: [],
+        },
+        back(lang),
+      ],
+    },
+    {
+      kind: "installer.options-no-longer-fit",
+      severity: "warning",
+      confidence: "likely",
+      key: "patch-hub-unfit",
+      mod: "Patch Hub",
+      title: two("Installer options no longer fit", "Installer-Optionen passen nicht mehr"),
+      headline: two(
+        "Patch Hub: 1 installer option no longer fits",
+        "Patch Hub: 1 Installer-Option passt nicht mehr",
+      ),
+      summary: two(
+        "1 option chosen in the installer of Patch Hub no longer fits: Patches › Cities › Open Town. It was made for Open Town.esp, which is not active. Reinstalling Patch Hub leaves them out and keeps your other choices.",
+        "1 im Installer von Patch Hub gewählte Option passt nicht mehr: Patches › Cities › Open Town. Sie war für Open Town.esp gedacht, das nicht aktiv ist. Eine Neuinstallation von Patch Hub lässt sie weg und behält deine übrigen Entscheidungen.",
+      ),
+      args: {
+        mod: "Patch Hub",
+        plugins: "Hub - Open Town patch.esp",
+        gone: "Open Town",
+      },
+      actions: (lang) => [hubWithoutOpenTown(lang)],
+    },
+  ];
+}
 
 /** Made-up land: hills around a lake, a sea in the north. */
 function sampleTerrain(): MapTerrain {
@@ -2979,6 +3128,15 @@ function sampleLoadOrder(): LoadedPlugin[] {
     "Water Mod - Rivers.esp",
   ]);
   add("Face Overhaul.esp", "Face Overhaul", ["Skyrim.esm", "Update.esm", "Cut Content.esp"]);
+  // Open Town is switched off; what was made for it stayed (the removal chain).
+  add("Hub - Open Town patch.esp", "Patch Hub", ["Skyrim.esm", "Open Town.esp"]);
+  add("Market Stalls.esp", "Market Stalls", ["Skyrim.esm"]);
+  add("Market Stalls - Open Town.esp", "Market Stalls", ["Market Stalls.esp", "Open Town.esp"]);
+  for (const plugin of order) {
+    if (plugin.name === "Hub - Open Town patch.esp") {
+      plugin.option = "Patches › Cities › Open Town";
+    }
+  }
   return order;
 }
 

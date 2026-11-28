@@ -174,12 +174,48 @@ pub const INSTALLER_OPTIONS_NOW_RECOMMENDED: KindInfo = KindInfo {
     args: &["mod", "count", "examples"],
 };
 
+/// Options chosen in a mod's installer no longer fit the setup: they are
+/// patches for a mod that is no longer active, or they put in a plugin
+/// whose master is gone. Running the installer again without them fixes
+/// it.
+pub const INSTALLER_OPTIONS_NO_LONGER_FIT: KindInfo = KindInfo {
+    id: "installer.options-no-longer-fit",
+    severity: Severity::Warning,
+    confidence: Confidence::Likely,
+    args: &[
+        "mod",
+        "count",
+        "examples",
+        "needs",
+        "needCount",
+        "plugins",
+        "pluginCount",
+        "gone",
+    ],
+};
+
 /// An active plugin builds on a plugin that is not installed.
+///
+/// `wayOut` names the way Mod Mallet recommends first: `reinstall` (the
+/// mod's installer leaves the patch out), `patch-mod` (the whole mod is
+/// only a patch for what is missing), `plugin` (switch off only this
+/// plugin) or `none`; `wayOutMod` the mod that way acts on. `gone` is what was removed: the mod that has the
+/// missing master, or the master itself.
 pub const PLUGINS_MASTER_MISSING: KindInfo = KindInfo {
     id: "plugins.master-missing",
     severity: Severity::Error,
     confidence: Confidence::Certain,
-    args: &["plugin", "count", "masters"],
+    args: &[
+        "plugin",
+        "count",
+        "masters",
+        "wayOut",
+        "wayOutMod",
+        "options",
+        "masterMods",
+        "masterPage",
+        "gone",
+    ],
 };
 
 /// A plugin that a tool generated from the load order was made before the
@@ -457,6 +493,7 @@ pub const ALL: &[KindInfo] = &[
     PLUGINS_LOOT_NOTE,
     NPCS_FACE_MISMATCH,
     INSTALLER_OPTIONS_NOW_RECOMMENDED,
+    INSTALLER_OPTIONS_NO_LONGER_FIT,
     PLUGINS_CONTAINED,
     OBJECTS_DUPLICATED,
     OBJECTS_OVERLAPPING,

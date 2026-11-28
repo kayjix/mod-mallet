@@ -25,6 +25,12 @@ export type Action =
        */
       tick?: OptionToTick[];
       type: "reinstall-mod";
+      /**
+       * The options chosen last time that are to be left out this time,
+       * such as a patch for a mod that is gone. Empty if every earlier
+       * choice still fits.
+       */
+      untick?: OptionToTick[];
     }
   | {
       patch: Patch;
@@ -208,6 +214,11 @@ export interface RenderedReport {
    */
   meshesChecked: number;
   /**
+   * The plugins active plugins need that are not loaded, with the mod
+   * that has each: what removing or switching off a mod left behind.
+   */
+  missingMasters?: MissingMaster[];
+  /**
    * What the mod manager knows about the installed mods.
    */
   mods: ModInfo[];
@@ -334,6 +345,12 @@ export interface DuelResolution {
          */
         tick?: OptionToTick[];
         type: "reinstall-mod";
+        /**
+         * The options chosen last time that are to be left out this time,
+         * such as a patch for a mod that is gone. Empty if every earlier
+         * choice still fits.
+         */
+        untick?: OptionToTick[];
       }
     | {
         patch: Patch;
@@ -1160,6 +1177,12 @@ export interface RenderedAction {
          */
         tick?: OptionToTick[];
         type: "reinstall-mod";
+        /**
+         * The options chosen last time that are to be left out this time,
+         * such as a patch for a mod that is gone. Empty if every earlier
+         * choice still fits.
+         */
+        untick?: OptionToTick[];
       }
     | {
         patch: Patch;
@@ -1219,6 +1242,11 @@ export interface RenderedAction {
    * A few words for a button.
    */
   label: string;
+  /**
+   * The options a reinstall leaves out, each with the page it is on in
+   * words.
+   */
+  leaveOut?: RenderedTick[];
 }
 /**
  * An option to tick in an installer, with its page in words.
@@ -1622,6 +1650,13 @@ export interface LoadedPlugin {
    * The plugin's file name in the spelling of the load order.
    */
   name: string;
+  /**
+   * The option of its mod's installer that put it into the game, as
+   * `step › group › option`, where the installer is known. A patch
+   * installed this way is left out by running the installer again
+   * without the option.
+   */
+  option?: string | null;
   /**
    * Whether it comes with the game, with the Creation Club content the
    * game loads on its own, or with a mod.
@@ -2394,6 +2429,33 @@ export interface MapTerrain {
    * The westmost cell column the image covers.
    */
   west: number;
+}
+/**
+ * A plugin that active plugins need and the game does not load.
+ */
+export interface MissingMaster {
+  /**
+   * The active plugins that need it, in load order.
+   */
+  dependents: string[];
+  /**
+   * Whether its file is in the data directory all the same, only not
+   * active.
+   */
+  fileThere: boolean;
+  /**
+   * Where to get the mod: its page as the mod manager knows it, else the
+   * page LOOT names for the plugin.
+   */
+  page?: string | null;
+  /**
+   * The plugin, as the first plugin that needs it names it.
+   */
+  plugin: string;
+  /**
+   * The mod the mod manager keeps switched off that has it, if any.
+   */
+  source?: ModRef3 | null;
 }
 /**
  * What a mod manager knows about one installed mod.

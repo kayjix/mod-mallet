@@ -138,6 +138,7 @@
   - [0106 The ways characters walk](adr/0106-ways-characters-walk.md)
   - [0107 Mal is always there and speaks up for what is open](adr/0107-mal-is-always-there-and-speaks-up-for-what-is-open.md)
   - [0108 Feature books describe the app; decision records are for architecture](adr/0108-feature-books-describe-the-app.md)
+  - [0113 What a removed mod leaves behind](adr/0113-what-a-removed-mod-leaves-behind.md)
   - [Template](adr/template.md)
 
 # Reference

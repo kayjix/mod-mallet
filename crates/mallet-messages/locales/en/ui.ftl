@@ -112,6 +112,21 @@ label-action = Fix from here
 action-reinstall-mod = Reinstall in Vortex
     .description = Vortex opens the installer of { $mod } again, with your earlier choices filled in. Go through it page by page and tick the options listed here; they are not ticked for you. Nothing changes until you finish the installer there.
 
+action-reinstall-mod-leave-out = Reinstall { $mod } without { $count ->
+        [one] the patch
+       *[other] these patches
+    }
+    .description = Vortex opens the installer of { $mod } again with your earlier choices, the { $count ->
+        [one] option
+       *[other] { $count } options
+    } listed here unticked{ $tickCount ->
+        [0] {""}
+       *[other] , and the { $tickCount ->
+            [one] option
+           *[other] options
+        } to take instead ticked
+    }. Go through it page by page and finish; nothing changes until you do. Deploy afterwards if Vortex asks.
+
 guide-page = Page { $page } of { $pages }
 
 action-hide-objects = Install the patch “{ $name }” in Vortex
@@ -176,6 +191,12 @@ action-file-overrides-reset = Take the choice back
 
 action-reinstall-mod-mo2 = Reinstall in Mod Organizer
     .description = Mod Mallet cannot ask Mod Organizer for this, so it is a few clicks for you: in Mod Organizer's list of mods on the left, right-click { $mod } and choose "Reinstall Mod". Go through the installer page by page and tick the options listed here. Scan again when you are done.
+
+action-reinstall-mod-leave-out-mo2 = Reinstall { $mod } in Mod Organizer
+    .description = Mod Mallet cannot ask Mod Organizer for this, so it is a few clicks for you: in Mod Organizer's list of mods on the left, right-click { $mod } and choose "Reinstall Mod". Go through the installer page by page and untick the options listed here{ $tickCount ->
+        [0] {""}
+       *[other] , ticking the ones listed to take instead
+    }. Scan again when you are done.
 
 action-hide-objects-mo2 = Write the patch for Mod Organizer
     .description = Mod Mallet writes a small mod that shows an invisible marker in place of { $count ->

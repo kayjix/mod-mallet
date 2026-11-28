@@ -4,7 +4,7 @@
 
 Scope: The home page with its health score and verdict, and the Tasks page: tiles by category over one list, one thing to do per row, crash risks first, suggestions about whole mods and mods worth removing.
 
-Decisions this book replaces as the place to read: [0022](../adr/0022-the-report-is-a-task-list.md), [0027](../adr/0027-findings-offer-decisions.md), [0043](../adr/0043-suggestions-about-whole-mods.md), [0045](../adr/0045-a-health-score-and-tasks-by-what-to-do.md), [0048](../adr/0048-one-job-per-page.md), [0061](../adr/0061-switched-off-mods-and-mods-to-remove.md), [0076](../adr/0076-task-rows-crash-risks-first.md), [0082](../adr/0082-task-page-tiles-by-category.md).
+Decisions this book replaces as the place to read: [0022](../adr/0022-the-report-is-a-task-list.md), [0027](../adr/0027-findings-offer-decisions.md), [0043](../adr/0043-suggestions-about-whole-mods.md), [0045](../adr/0045-a-health-score-and-tasks-by-what-to-do.md), [0048](../adr/0048-one-job-per-page.md), [0061](../adr/0061-switched-off-mods-and-mods-to-remove.md), [0076](../adr/0076-task-rows-crash-risks-first.md), [0082](../adr/0082-task-page-tiles-by-category.md), [0113](../adr/0113-what-a-removed-mod-leaves-behind.md).
 
 ## What it is for
 
@@ -30,7 +30,7 @@ The engine finds, classifies and words nothing for the score. It gives each find
 | --- | --- |
 | crash | missing master 30 (`severe`); crash logs `crash.*`/`crashes.*` 25 (`severe`); cleaning that would delete navigation meshes 10 (`severe`); skinned meshes made for another game 12 (`severe`) |
 | broken | script extender plugin not loaded or incompatible 12, and the version kinds that say the same (`versions.plugin-wrong-game`, `-needs-newer-game`, `-before-anniversary`, `-needs-newer-extender`) 12; no script extender library or Address Library for the game's version (`versions.extender-lacks-game`, `address-library-lacks-game`, `address-library-missing`) 20; missing requirement, incompatibility 8; face mismatch, missing texture 6; paths between mods broken and doors cut off 6; other meshes for another game 6; any unknown error 10 |
-| quality | generated plugin out of date 4; retexture bypassed, installer options now recommended, LOOT warning (also `versions.loot-warning`), cleaning without navigation meshes, unknown warning 3; `versions.master-updated` and unknown hint 2 |
+| quality | generated plugin out of date 4; retexture bypassed, installer options now recommended, installer options that no longer fit, LOOT warning (also `versions.loot-warning`), cleaning without navigation meshes, unknown warning 3; `versions.master-updated` and unknown hint 2 |
 | note | identical records 0.5; navigation mesh changes undone 0; every other info finding 0 |
 | scan | `setup.file-unreadable`, `setup.load-order-unknown`: 0 points, only marks the score as possibly too kind |
 | advice | the three `mods.*` suggestions: 0, never count |
@@ -64,6 +64,12 @@ A finding is a **crash risk** (`isCrashRisk`) if its category is one of the thre
 
 Findings that belong to a duel about files (`report.duels[].duel.findings`) are taken out of the lists unless set aside; the duels are shown as a line with the way to Assets. **Counts follow the lists** (`openTaskCount`, `duelsOnTasks`, `isListed` in `arrange.ts`): the headline, the *Everything open* tile, the overview tile, the *All games* tile and the sidebar badge count the findings the page lists, without those of a duel, plus the duels about files that wait for a side (the *Decisions* part of the list counts them too). The *Decisions* tile adds every file duel, decided or not.
 
+### After removing a mod (`removal-chain.ts`, `removal-panel.tsx`)
+
+When a removed or switched-off mod left patches behind, the findings `plugins.master-missing` and `installer.options-no-longer-fit` name what went (`gone`, see [Scan, findings and knowledge](scan-and-findings.md)). `removalGroups` gathers the findings the page lists that name the same `gone`, leaving out those set aside and those that name nothing, into one group: one step per first action (the same reinstall from a patch's finding and from its installer's finding is one step), reinstalls first, then patch mods to switch off, then single plugins; the group with the most plugins first. The way back is the first `EnableMod` of its findings. `stepsToRun` makes the requests for "take all steps": reinstalls and mods one by one, the plugins merged into requests of at most 50.
+
+**Before switching a mod off** from inside the app, what it would leave behind is shown first (`chainOf` in `dependencies.ts`, `ChainPreview`): from the report's load order, every plugin that would lose a master, directly or through others, by mod, each with the way out the engine would recommend after the next scan: reinstall the mod without the option that put the plugin in (`LoadedPlugin::option`), switch off a mod all of whose plugins would go, or switch off only the plugins. It replaces the question of a mod that collides widely, and any task row's "Disable" of a mod others rely on asks it first; without anything relying on the mod, the button acts at once.
+
 ### Whole-mod suggestions (`crates/mallet-analysis/src/recommendations.rs`)
 
 Three kinds, all severity info and confidence hint, subject the mod. Only mods a mod manager knows are candidates; the game's own plugins and files no manager claims can be named as the other side.
@@ -92,7 +98,7 @@ The window opens here, on the game in use. *All games* (`AllGames.tsx`) is a lev
 
 ### Tasks (`Tasks.tsx`)
 
-The head says **N things to do** or "Nothing to do apart from the collisions". Under it eight **tiles**, which are tabs (`TileTabs` in `ui/tiles.tsx`; arrow keys, Home and End move between them), each with a count and a short line:
+The head says **N things to do** or "Nothing to do apart from the collisions". Under it, while a removal left something behind, one panel per removed mod: **After removing ‹mod›**, a sentence that patches made for it stayed and how many steps Mod Mallet recommends, the steps in order, each with the action's label, the plugins and installer options it covers, a **Do this** button and, once done, "Handed to your mod manager"; then **Take all N steps**, which asks once, listing the steps (and that each reinstall opens an installer in Vortex with the patch unticked), **Switch ‹mod› back on** where the mod manager still has it, **Get ‹mod› again** with its page, **Scan again** after a step was handed on, and **Install the extension** when the link is missing. Under it eight **tiles**, which are tabs (`TileTabs` in `ui/tiles.tsx`; arrow keys, Home and End move between them), each with a count and a short line:
 
 | Tile | Holds |
 | --- | --- |
@@ -147,6 +153,7 @@ Among the recommendations (a row whose details open to the advice); on the Mods 
   - Hint-confidence warnings of the broken or quality impact (a missing texture without an action) are listed as recommendations and still count in the score at 0.4 × weight, and a broken one can set the verdict to "suffers".
   - Calm lists (*Good to know*, *Set aside*) suppress the group's shared repair but a single note row still gets its ways and a strong primary button.
   - A spot decided in a way that hides nothing stays "waiting" (half weight) forever, because it is `patched` only when it hides at least one object and all of them are in the installed patch. Not checked whether such a decision can exist.
+- The group *After removing* was seen with the sample data in the browser, not yet with a real removal in the app; several reinstalls in a row depend on Vortex queueing its installers.
 - Pictures of mods (from Vortex or Nexus) were left out on purpose (ADR 0082). A mod page's own summary of tasks is not on this page.
 - `docs/src/product/journey.md` still describes the earlier Home and Tasks pages.
 
@@ -160,6 +167,7 @@ Among the recommendations (a row whose details open to the advice); on the Mods 
 - **2026-11-25**: the task page becomes tiles by category over one list; no initials ([0082](../adr/0082-task-page-tiles-by-category.md)). The summary line of ADR 0076 was dropped in the same change.
 - **2026-11-26**: *All games* shows a score for every game, kept in each game's settings ([0048](../adr/0048-one-job-per-page.md), amendment).
 - **2026-11-28**: the score follows the page: notes and guesses are no crash risks, the `versions.*` kinds have weights and steps, and counts leave out the findings of duels (and add the duels that wait for a side). The score got a test suite.
+- **2026-11-28**: what a removed mod left behind is one group at the top of Tasks, with one step per mod and one question for all; switching a mod off previews what it would leave behind and how each would be taken out ([0113](../adr/0113-what-a-removed-mod-leaves-behind.md)).
 - **Later**: ADR 0097 lowered doors cut off from crash to wrong-in-the-game and added broken paths; ADRs 0045, 0076 and 0082 still name the earlier weights.
 
 Where a decision record and the code disagree, this book follows the code: ADR 0022's five numbers and sections, ADR 0043 points 5 and 7 (replaced by 0061 for *collides widely*), ADR 0045's weights for doors and undone navigation meshes and its nine visible steps, ADR 0061's "shown first among the recommendations" (nothing orders it so on the Tasks page), and ADR 0076's summary line and its example of 26 doors that can crash the game.

@@ -6,6 +6,7 @@ import { duelNames } from "./Duels";
 import { buildGraph, type DependencyTarget } from "./dependencies";
 import type {
   LoadedPlugin,
+  MissingMaster,
   ModInfo,
   RenderedDuel,
   RenderedFinding,
@@ -117,6 +118,7 @@ export function ModsView({
   findings,
   duels = [],
   loadOrder = [],
+  missingMasters = [],
   at = null,
 }: {
   mods: ModInfo[];
@@ -125,6 +127,8 @@ export function ModsView({
   duels?: RenderedDuel[];
   /** The active plugins in load order, for which plugin needs which (ADR 0068). */
   loadOrder?: LoadedPlugin[];
+  /** The plugins active plugins need that are not loaded, with the mod that has each. */
+  missingMasters?: MissingMaster[];
   /** Where another page asked the Mods page to open. */
   at?: DependencyTarget | null;
 }) {
@@ -139,8 +143,9 @@ export function ModsView({
         setShow({ id });
       },
       pickAt,
+      missing: missingMasters,
     }),
-    [loadOrder, mods, pickAt],
+    [loadOrder, mods, pickAt, missingMasters],
   );
   useEffect(() => {
     if (at?.plugin !== undefined) {

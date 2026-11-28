@@ -29,8 +29,9 @@
 //! ```
 //!
 //! [`parse`] turns that into the installer model of `mallet-core`, keeping
-//! what decides which options are offered and recommended and leaving out
-//! what is installed where. [`decode`] turns the bytes of the file into
+//! what decides which options are offered and recommended, and which files
+//! and folders each option puts in. [`parse_installer`] adds the files the
+//! installer puts in by itself when a condition holds. [`decode`] turns the bytes of the file into
 //! text first: these files come in UTF-8 and, about as often, UTF-16.
 //!
 //! The format is read leniently. Mod authors write these files by hand and
@@ -38,7 +39,8 @@
 //! the whole installer unreadable (ADR 0013).
 
 use mallet_core::facts::installer::{
-    Condition, FileState, InstallerGroup, InstallerOption, InstallerStep, OptionStatus, Selection,
+    Condition, ConditionalInstall, FileInstall, FileState, InstallerGroup, InstallerOption,
+    InstallerStep, OptionStatus, Selection,
 };
 use roxmltree::{Document, Node};
 
@@ -84,14 +86,64 @@ pub fn decode(bytes: &[u8]) -> String {
 /// An installer without steps, which installs the same files for everyone,
 /// yields an empty list.
 pub fn parse(xml: &str) -> Result<Vec<InstallerStep>, FomodError> {
+    parse_installer(xml).map(|installer| installer.steps)
+}
+
+/// What an installer description says: its pages, and the files it
+/// installs by itself when a condition holds.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ParsedInstaller {
+    /// The pages, in the order the installer shows them.
+    pub steps: Vec<InstallerStep>,
+    /// The files installed without asking, each under its condition.
+    pub conditional: Vec<ConditionalInstall>,
+}
+
+/// Reads the steps of an installer and the files it installs by itself
+/// from the text of its description.
+pub fn parse_installer(xml: &str) -> Result<ParsedInstaller, FomodError> {
     // The declared encoding describes the bytes the text was decoded from;
     // it says nothing about the text and would only confuse the parser.
     let document =
         Document::parse(xml).map_err(|error| FomodError::InvalidXml(error.to_string()))?;
+    let root = document.root_element();
 
-    Ok(children(document.root_element(), "installSteps")
-        .flat_map(|steps| ordered(steps, "installStep", step, |step| &step.name))
-        .collect())
+    Ok(ParsedInstaller {
+        steps: children(root, "installSteps")
+            .flat_map(|steps| ordered(steps, "installStep", step, |step| &step.name))
+            .collect(),
+        conditional: children(root, "conditionalFileInstalls")
+            .flat_map(|installs| children(installs, "patterns"))
+            .flat_map(|patterns| children(patterns, "pattern"))
+            .filter_map(|pattern| {
+                let condition = children(pattern, "dependencies").next().map(composite)?;
+                let installs = files(pattern);
+                (!installs.is_empty()).then_some(ConditionalInstall {
+                    condition,
+                    installs,
+                })
+            })
+            .collect(),
+    })
+}
+
+/// The files and folders a `files` element below `node` installs.
+fn files(node: Node<'_, '_>) -> Vec<FileInstall> {
+    children(node, "files")
+        .flat_map(|list| list.children().filter(Node::is_element))
+        .filter_map(|entry| {
+            let folder = match entry.tag_name().name() {
+                "file" => false,
+                "folder" => true,
+                _ => return None,
+            };
+            Some(FileInstall {
+                source: attribute(entry, "source").replace('\\', "/"),
+                destination: attribute(entry, "destination").replace('\\', "/"),
+                folder,
+            })
+        })
+        .collect()
 }
 
 /// The child elements `name` of `node`, read with `read`, in the order
@@ -189,6 +241,7 @@ fn option(node: Node<'_, '_>) -> InstallerOption {
         sets_flags,
         default_status,
         rules,
+        installs: files(node),
     }
 }
 
@@ -441,6 +494,70 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_files_an_option_installs() {
+        let steps = parse(SAMPLE).unwrap();
+        let city = &steps[1].groups[0].options[0];
+        assert_eq!(
+            city.installs,
+            [FileInstall {
+                source: "patches/city.esp".to_owned(),
+                destination: "city patch.esp".to_owned(),
+                folder: false,
+            }]
+        );
+        assert_eq!(steps[1].groups[0].options[1].installs, Vec::new());
+    }
+
+    #[test]
+    fn reads_the_files_installed_without_asking() {
+        let xml = r#"<config>
+          <conditionalFileInstalls><patterns>
+            <pattern>
+              <dependencies operator="And">
+                <flagDependency flag="patches" value="on"/>
+                <fileDependency file="Town.esp" state="Active"/>
+              </dependencies>
+              <files>
+                <folder source="Patches\Town" destination=""/>
+                <file source="Patches\Extra.esp"/>
+              </files>
+            </pattern>
+            <pattern><dependencies/><files/></pattern>
+          </patterns></conditionalFileInstalls>
+        </config>"#;
+        let installer = parse_installer(xml).unwrap();
+        assert_eq!(installer.steps, Vec::new());
+        let [install] = installer.conditional.as_slice() else {
+            panic!("expected one install, got {:?}", installer.conditional);
+        };
+        assert_eq!(
+            install.condition,
+            Condition::All(vec![
+                Condition::Flag {
+                    name: "patches".to_owned(),
+                    value: "on".to_owned(),
+                },
+                file("Town.esp", FileState::Active),
+            ])
+        );
+        assert_eq!(
+            install.installs,
+            [
+                FileInstall {
+                    source: "Patches/Town".to_owned(),
+                    destination: String::new(),
+                    folder: true,
+                },
+                FileInstall {
+                    source: "Patches/Extra.esp".to_owned(),
+                    destination: String::new(),
+                    folder: false,
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn an_installer_without_steps_has_none() {
         let steps = parse("<config><moduleName>Simple</moduleName></config>").unwrap();
         assert_eq!(steps, Vec::new());
@@ -486,7 +603,7 @@ mod tests {
     proptest! {
         #[test]
         fn never_panics_on_arbitrary_bytes(bytes in proptest::collection::vec(any::<u8>(), 0..400)) {
-            let _ = parse(&decode(&bytes));
+            let _ = parse_installer(&decode(&bytes));
         }
 
         #[test]
@@ -495,7 +612,7 @@ mod tests {
             if let Some((index, _)) = text.char_indices().nth(position) {
                 text.insert_str(index, &replacement);
             }
-            let _ = parse(&text);
+            let _ = parse_installer(&text);
         }
     }
 }

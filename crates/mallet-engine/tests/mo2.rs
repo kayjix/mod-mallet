@@ -314,6 +314,7 @@ fn actions_are_left_to_the_user_and_nothing_is_written_into_the_instance() {
         Action::ReinstallMod {
             mod_ref: flora,
             tick: Vec::new(),
+            untick: Vec::new(),
         },
         Action::LoadAfter {
             plugin: "Grass.esp".to_owned(),

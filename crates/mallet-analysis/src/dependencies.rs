@@ -20,6 +20,7 @@ pub fn load_order(
     context: &Context<'_>,
     origin: &dyn Fn(&str) -> WorldOrigin,
 ) -> Vec<LoadedPlugin> {
+    let removal = context.removal();
     context
         .facts
         .plugins
@@ -29,6 +30,9 @@ pub fn load_order(
             origin: origin(&plugin.name),
             masters: plugin.masters.clone(),
             provider: context.mods.provider_of(&plugin.path),
+            option: removal
+                .origin(&plugin.name)
+                .and_then(|origin| origin.options.first().cloned()),
         })
         .collect()
 }

@@ -28,6 +28,10 @@ use crate::{EngineError, ScanOptions, read_if_exists};
 /// Under which name installer descriptions are kept in the cache.
 const CACHE_NAMESPACE: &str = "fomod";
 
+/// Under which name the plugins in an archive with an installer are kept
+/// in the cache, one path per line.
+const PLUGINS_NAMESPACE: &str = "fomod-plugins";
+
 /// How many unpackers run at once. More than a handful only makes them
 /// compete for the disk.
 const MAX_WORKERS: usize = 6;
@@ -133,16 +137,20 @@ pub(crate) fn read(
         let Some(description) = description else {
             continue;
         };
-        match mallet_format_fomod::parse(&description) {
-            Ok(steps) if !steps.is_empty() => facts.installers.push(InstallerFacts {
-                mod_ref: ModRef {
-                    source: SOURCE_ID.to_owned(),
-                    id: vortex_mod.folder.clone(),
-                    name: vortex_mod.name.clone(),
-                },
-                steps,
-                chosen: vortex_mod.chosen.clone(),
-            }),
+        match mallet_format_fomod::parse_installer(&description.text) {
+            Ok(installer) if !installer.steps.is_empty() => {
+                facts.installers.push(InstallerFacts {
+                    mod_ref: ModRef {
+                        source: SOURCE_ID.to_owned(),
+                        id: vortex_mod.folder.clone(),
+                        name: vortex_mod.name.clone(),
+                    },
+                    steps: installer.steps,
+                    chosen: vortex_mod.chosen.clone(),
+                    conditional: installer.conditional,
+                    archive_plugins: description.plugins,
+                });
+            }
             Ok(_) => {}
             Err(error) => {
                 tracing::warn!(mod_name = %vortex_mod.name, %error, "installer not readable");
@@ -153,15 +161,23 @@ pub(crate) fn read(
     Ok(facts)
 }
 
-/// The text of each candidate's installer description, from the cache
-/// where possible. `None` where there is none or it could not be read.
+/// An installer description as read from an archive: its text, and the
+/// plugins in the archive below the installer's own folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Description {
+    text: String,
+    plugins: Vec<String>,
+}
+
+/// Each candidate's installer description, from the cache where possible.
+/// `None` where there is none or it could not be read.
 fn descriptions(
     candidates: &[(&VortexMod, &str)],
     downloads_dir: &Path,
     unpacker: Option<&Unpacker>,
     store: Option<&Store>,
-) -> Vec<Option<String>> {
-    let mut descriptions: Vec<Option<String>> = vec![None; candidates.len()];
+) -> Vec<Option<Description>> {
+    let mut descriptions: Vec<Option<Description>> = vec![None; candidates.len()];
     // Archives that have to be looked into: position, path, fingerprint.
     let mut pending: Vec<(usize, PathBuf, String)> = Vec::new();
 
@@ -170,15 +186,29 @@ fn descriptions(
         let Some(fingerprint) = fingerprint(&archive) else {
             continue;
         };
-        let cached = store.and_then(|store| {
-            store
-                .cached_text(CACHE_NAMESPACE, archive_name, &fingerprint)
-                .ok()
-                .flatten()
-        });
-        match (cached, descriptions.get_mut(index)) {
+        let cached = |namespace: &str| {
+            store.and_then(|store| {
+                store
+                    .cached_text(namespace, archive_name, &fingerprint)
+                    .ok()
+                    .flatten()
+            })
+        };
+        // Entries from before the plugins were kept lack the second one,
+        // and the archive is looked into once more.
+        match (
+            cached(CACHE_NAMESPACE),
+            cached(PLUGINS_NAMESPACE),
+            descriptions.get_mut(index),
+        ) {
             // An empty entry records that the archive has no installer.
-            (Some(text), Some(slot)) => *slot = Some(text).filter(|text| !text.is_empty()),
+            (Some(text), Some(plugins), Some(slot)) => {
+                *slot = (!text.is_empty()).then(|| Description {
+                    text,
+                    plugins: lines(&plugins),
+                });
+            }
+            (Some(text), None, Some(_)) if text.is_empty() => {}
             _ => pending.push((index, archive, fingerprint)),
         }
     }
@@ -187,28 +217,41 @@ fn descriptions(
         return descriptions;
     };
     let archives: Vec<&Path> = pending.iter().map(|(_, path, _)| path.as_path()).collect();
-    for ((index, archive, fingerprint), text) in pending.iter().zip(unpack_all(unpacker, &archives))
+    for ((index, archive, fingerprint), read) in pending.iter().zip(unpack_all(unpacker, &archives))
     {
-        let Some(text) = text else {
+        let Some(read) = read else {
             continue;
         };
         if let (Some(store), Some(name)) =
             (store, archive.file_name().and_then(|name| name.to_str()))
-            && let Err(error) = store.cache_text(CACHE_NAMESPACE, name, fingerprint, &text)
         {
-            tracing::warn!(%error, "installer description could not be cached");
+            let plugins = read.plugins.join("\n");
+            for (namespace, value) in [(CACHE_NAMESPACE, &read.text), (PLUGINS_NAMESPACE, &plugins)]
+            {
+                if let Err(error) = store.cache_text(namespace, name, fingerprint, value) {
+                    tracing::warn!(%error, "installer description could not be cached");
+                }
+            }
         }
         if let Some(slot) = descriptions.get_mut(*index) {
-            *slot = Some(text).filter(|text| !text.is_empty());
+            *slot = (!read.text.is_empty()).then_some(read);
         }
     }
     descriptions
 }
 
+/// The lines of a cached list, without empty ones.
+fn lines(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Looks into every archive, several at a time. Returns the installer
-/// description as text, an empty text if the archive has none, and `None`
-/// if the archive could not be read.
-fn unpack_all(unpacker: &Unpacker, archives: &[&Path]) -> Vec<Option<String>> {
+/// description with the archive's plugins, an empty one if the archive has
+/// no installer, and `None` if the archive could not be read.
+fn unpack_all(unpacker: &Unpacker, archives: &[&Path]) -> Vec<Option<Description>> {
     let workers = std::thread::available_parallelism()
         .map_or(1, std::num::NonZero::get)
         .min(MAX_WORKERS)
@@ -222,31 +265,71 @@ fn unpack_all(unpacker: &Unpacker, archives: &[&Path]) -> Vec<Option<String>> {
             let Some(archive) = archives.get(index) else {
                 break done;
             };
-            let text = match unpacker.read_by_suffix(archive, MODULE_CONFIG_PATH) {
-                Ok(Some(bytes)) => Some(mallet_format_fomod::decode(&bytes)),
-                Ok(None) => Some(String::new()),
+            let read = match look_into(unpacker, archive) {
+                Ok(read) => Some(read),
                 Err(error) => {
                     tracing::warn!(%error, "archive not readable");
                     None
                 }
             };
-            done.push((index, text));
+            done.push((index, read));
         }
     };
 
-    let mut results: Vec<Option<String>> = vec![None; archives.len()];
+    let mut results: Vec<Option<Description>> = vec![None; archives.len()];
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..workers).map(|_| scope.spawn(unpack_some)).collect();
         for handle in handles {
             // A worker that panicked simply contributes nothing.
-            for (index, text) in handle.join().unwrap_or_default() {
+            for (index, read) in handle.join().unwrap_or_default() {
                 if let Some(slot) = results.get_mut(index) {
-                    *slot = text;
+                    *slot = read;
                 }
             }
         }
     });
     results
+}
+
+/// The installer description in one archive and the plugins beside it,
+/// both empty if the archive has no installer.
+fn look_into(
+    unpacker: &Unpacker,
+    archive: &Path,
+) -> Result<Description, mallet_unpack::UnpackError> {
+    let listing = unpacker.list(archive)?;
+    let Some(inner) = mallet_unpack::find_by_suffix(&listing, MODULE_CONFIG_PATH) else {
+        return Ok(Description {
+            text: String::new(),
+            plugins: Vec::new(),
+        });
+    };
+    let text = mallet_format_fomod::decode(&unpacker.read(archive, inner)?);
+    Ok(Description {
+        text,
+        plugins: plugins_below(&listing, inner),
+    })
+}
+
+/// The plugins in an archive's `listing`, as paths below the folder that
+/// holds the installer description at `config`, with `/` between folders.
+fn plugins_below(listing: &[String], config: &str) -> Vec<String> {
+    let config = config.replace('\\', "/");
+    // The installer's own folder: what comes before `fomod/ModuleConfig.xml`.
+    let root_length = config.len().saturating_sub(MODULE_CONFIG_PATH.len());
+    let root = config.get(..root_length).unwrap_or_default().to_lowercase();
+    listing
+        .iter()
+        .map(|path| path.replace('\\', "/"))
+        .filter(|path| {
+            let lower = path.to_lowercase();
+            [".esp", ".esm", ".esl"]
+                .iter()
+                .any(|extension| lower.ends_with(extension))
+                && lower.starts_with(&root)
+        })
+        .filter_map(|path| path.get(root_length..).map(str::to_owned))
+        .collect()
 }
 
 /// A value that changes when the archive does: its size and the time it

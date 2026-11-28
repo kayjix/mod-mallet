@@ -127,9 +127,14 @@ plugins-master-missing = Ein Plugin baut auf einem Plugin auf, das nicht install
         { $plugin } baut auf { $count ->
             [one] einem Plugin auf, das nicht installiert ist
            *[other] { $count } Plugins auf, die nicht installiert sind
-        }: { $masters }.
+        }: { $masters }. { $wayOut ->
+            [reinstall] Es kam mit einer Option des Installers von { $wayOutMod } ({ $options }). Wird { $wayOutMod } ohne diese Option neu installiert, fällt es weg, und deine übrigen Entscheidungen bleiben.
+            [patch-mod] { $wayOutMod } ist nur ein Patch für das, was fehlt: Jedes seiner Plugins braucht es. Schaltest du { $wayOutMod } ab, geht sonst nichts verloren.
+            [plugin] Schaltest du nur dieses Plugin ab, bleibt der Rest seiner Mod.
+           *[other] {""}
+        }
     .explanation = Ein Plugin kann auf anderen Plugins aufbauen, seinen Mastern, und nennt sie in seiner Datei. Das Spiel lädt die Master zuerst. Fehlt einer davon, schließt sich das Spiel beim Start ohne Meldung, meist direkt nach dem Logo. Das passiert typischerweise, wenn ein Patch für zwei Mods installiert ist, eine der beiden aber nicht, oder wenn eine Mod entfernt wurde und ihre Patches geblieben sind.
-    .remedy = Installiere die Mod, die das fehlende Plugin enthält, oder deaktiviere die Mod, zu der dieses Plugin gehört. Ist das Plugin ein Patch, den ein Installer angeboten hat, gehe diesen Installer noch einmal durch und wähle den Patch ab.
+    .remedy = Hast du die Mod mit Absicht entfernt, nimm auch ihre Patches heraus. Mod Mallet bietet zuerst den Weg an, der zu diesem Plugin passt: die Mod, deren Installer den Patch eingebracht hat, ohne den Patch neu installieren; eine Mod abschalten, die nur ein Patch für das Entfernte ist; oder nur dieses Plugin abschalten. Willst du die fehlende Mod zurück, installiere sie wieder oder schalte sie in deinem Mod-Manager ein.
 
 plugins-generated-outdated = Ein erzeugtes Plugin ist älter als die Ladereihenfolge
     .headline = { $plugin } wurde für eine ältere Ladereihenfolge erzeugt
@@ -228,6 +233,30 @@ installer-options-now-recommended = Empfohlene Installer-Optionen sind nicht ins
         }: { $examples }. Angegeben ist jeweils Schritt › Gruppe › Option.
     .explanation = Viele Mods bringen einen Installer mit, der Patches für andere Mods anbietet und diejenigen ankreuzt, die zu dem passen, was in diesem Moment installiert ist. Der Dialog erscheint nur einmal. Wird eine Mod, die so einen Patch braucht, erst danach installiert, bietet ihn niemand mehr an, und die beiden Mods laufen ungepatcht nebeneinander: Objekte stehen ineinander, Änderungen einer Mod gehen verloren, oder Licht und Texturen passen nicht zusammen. Mod Mallet spielt die Regeln des Installers gegen das aktuelle Setup durch und meldet die Optionen, die er jetzt ankreuzen würde. Eine Option, die du bewusst weggelassen hast, wird ebenfalls gemeldet.
     .remedy = Installiere die Mod in deinem Mod-Manager neu, gehe ihren Installer noch einmal durch und kreuze die oben genannten Optionen an. In Vortex: Mod auswählen und "Reinstall" wählen. Danach bereitstellen und die Plugins sortieren.
+
+installer-options-no-longer-fit = Installer-Optionen passen nicht mehr
+    .headline =
+        { $mod }: { $count ->
+            [0] Patches für eine Mod, die fehlt
+            [one] 1 Installer-Option passt nicht mehr
+           *[other] { $count } Installer-Optionen passen nicht mehr
+        }
+    .summary =
+        { $count ->
+            [0] Der Installer von { $mod } hat von sich aus Patches für eine Mod eingebracht, die nicht mehr aktiv ist.
+            [one] 1 im Installer von { $mod } gewählte Option passt nicht mehr: { $examples }.
+           *[other] { $count } im Installer von { $mod } gewählte Optionen passen nicht mehr: { $examples }.
+        } { $needCount ->
+            [0] {""}
+            [one] Sie war für { $needs } gedacht, das nicht aktiv ist.
+           *[other] Sie waren für { $needs } gedacht, die nicht aktiv sind.
+        } { $pluginCount ->
+            [0] {""}
+            [one] Der Patch, den er eingebracht hat, { $plugins }, hat seinen Master verloren: Mit ihm startet das Spiel nicht.
+           *[other] Die Patches, die er eingebracht hat, { $plugins }, haben ihre Master verloren: Mit ihnen startet das Spiel nicht.
+        } Eine Neuinstallation von { $mod } lässt sie weg und behält deine übrigen Entscheidungen.
+    .explanation = Viele Mods bringen in ihrem Installer Patches für andere Mods mit, als Optionen zum Ankreuzen oder als Dateien, die er von sich aus einbringt, wenn die andere Mod da ist. Wird die andere Mod später entfernt oder abgeschaltet, bleiben diese Patches. Ein Patch, dessen Master fehlt, hält das Spiel beim Start an; einer, der nur die andere Mod erwartet hat, nützt nichts mehr. Mod Mallet spielt die Regeln des Installers gegen das aktuelle Setup durch und nennt die gewählten Optionen, die nicht mehr passen: solche für ein Plugin, das nicht mehr aktiv ist, und solche, die ein Plugin eingebracht haben, dessen Master fehlt. Angegeben ist jeweils Schritt › Gruppe › Option.
+    .remedy = Installiere die Mod von hier aus neu: Vortex öffnet ihren Installer mit deinen früheren Entscheidungen, die oben genannten Optionen abgewählt. Gehe die Seiten durch und schließe ab. In einem anderen Mod-Manager oder ohne die Verbindung von Mod Mallet installiere die Mod dort neu und wähle diese Optionen selbst ab.
 
 plugins-contained = Eine Mod steckt schon in einer anderen
     .headline = { $plugin } steckt schon in { $container }

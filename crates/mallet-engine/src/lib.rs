@@ -479,6 +479,7 @@ fn scan_with(
     let load_order = mallet_analysis::dependencies::load_order(&context, &|plugin| {
         mallet_game_bethesda::ingest::origin(game, &shipped, plugin)
     });
+    let missing_masters = missing_masters(&context, &mod_infos);
     tracing::info!(
         findings = findings.len(),
         elapsed_ms = started.elapsed().as_millis(),
@@ -521,7 +522,34 @@ fn scan_with(
         versions: snapshot,
         version_changes,
         path_conflicts,
+        missing_masters,
     })
+}
+
+/// The masters active plugins need that are not active, for the report:
+/// each with the switched-off mod that has it and the page to get it from,
+/// the mod's own page first, else the one LOOT names.
+fn missing_masters(context: &Context<'_>, mods: &[ModInfo]) -> Vec<mallet_core::MissingMaster> {
+    context
+        .removal()
+        .missing
+        .iter()
+        .map(|missing| {
+            let source = missing.sources.first().cloned();
+            let page = source
+                .as_ref()
+                .and_then(|source| mods.iter().find(|info| info.mod_ref == *source))
+                .and_then(|info| info.page.clone())
+                .or_else(|| missing.page.clone());
+            mallet_core::MissingMaster {
+                plugin: missing.plugin.clone(),
+                file_there: missing.file_there,
+                source,
+                page,
+                dependents: missing.dependents.clone(),
+            }
+        })
+        .collect()
 }
 
 /// The versions of the game, its script extender and the extender's

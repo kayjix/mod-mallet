@@ -56,6 +56,13 @@
             "type": {
               "type": "string",
               "const": "reinstall-mod"
+            },
+            "untick": {
+              "description": "The options chosen last time that are to be left out this time,\nsuch as a patch for a mod that is gone. Empty if every earlier\nchoice still fits.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OptionToTick"
+              }
             }
           },
           "required": [

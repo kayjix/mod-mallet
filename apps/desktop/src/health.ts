@@ -164,6 +164,7 @@ function kindWeight(rendered: RenderedFinding): Weight {
       return { impact: "quality", points: 4 };
     case "meshes.retexture-bypassed":
     case "installer.options-now-recommended":
+    case "installer.options-no-longer-fit":
     case "plugins.loot-warning":
     case "versions.loot-warning":
       return { impact: "quality", points: 3 };

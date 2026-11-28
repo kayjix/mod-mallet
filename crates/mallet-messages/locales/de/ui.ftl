@@ -112,6 +112,21 @@ label-action = Von hier beheben
 action-reinstall-mod = In Vortex neu installieren
     .description = Vortex öffnet den Installer von { $mod } erneut, mit deiner früheren Auswahl vorbelegt. Geh ihn Seite für Seite durch und kreuze die hier aufgeführten Optionen an; das passiert nicht von selbst. Es ändert sich nichts, bis du den Installer dort abschließt.
 
+action-reinstall-mod-leave-out = { $mod } ohne { $count ->
+        [one] den Patch
+       *[other] diese Patches
+    } neu installieren
+    .description = Vortex öffnet den Installer von { $mod } erneut mit deiner früheren Auswahl, { $count ->
+        [one] die hier aufgeführte Option
+       *[other] die { $count } hier aufgeführten Optionen
+    } abgewählt{ $tickCount ->
+        [0] {""}
+       *[other] , { $tickCount ->
+            [one] die Option
+           *[other] die Optionen
+        } an ihrer Stelle angekreuzt
+    }. Geh ihn Seite für Seite durch und schließe ab; bis dahin ändert sich nichts. Stelle danach bereit, wenn Vortex fragt.
+
 guide-page = Seite { $page } von { $pages }
 
 action-hide-objects = Patch „{ $name }“ in Vortex installieren
@@ -167,6 +182,12 @@ action-file-overrides-reset = Wahl zurücknehmen
 
 action-reinstall-mod-mo2 = In Mod Organizer neu installieren
     .description = Mod Mallet kann Mod Organizer nicht darum bitten, deshalb sind es ein paar Klicks für dich: Klicke in Mod Organizers Mod-Liste links mit der rechten Maustaste auf { $mod } und installiere die Mod dort neu. Geh den Installer Seite für Seite durch und kreuze die hier aufgeführten Optionen an. Prüfe danach noch einmal.
+
+action-reinstall-mod-leave-out-mo2 = { $mod } in Mod Organizer neu installieren
+    .description = Mod Mallet kann Mod Organizer nicht darum bitten, deshalb sind es ein paar Klicks für dich: Klicke in Mod Organizers Mod-Liste links mit der rechten Maustaste auf { $mod } und installiere die Mod dort neu. Geh den Installer Seite für Seite durch und wähle die hier aufgeführten Optionen ab{ $tickCount ->
+        [0] {""}
+       *[other] ; kreuze die stattdessen aufgeführten an
+    }. Prüfe danach noch einmal.
 
 action-hide-objects-mo2 = Patch für Mod Organizer schreiben
     .description = Mod Mallet schreibt eine kleine Mod, die im Spiel { $count ->

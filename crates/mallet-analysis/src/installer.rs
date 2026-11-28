@@ -34,7 +34,7 @@ use crate::{Analysis, Context, examples};
 const EXAMPLE_LIMIT: usize = 5;
 
 /// File extensions of plugins, which can be installed without being active.
-const PLUGIN_EXTENSIONS: [&str; 3] = [".esp", ".esm", ".esl"];
+pub(crate) const PLUGIN_EXTENSIONS: [&str; 3] = [".esp", ".esm", ".esl"];
 
 /// Reports mods whose installer would now tick options that are not
 /// installed.
@@ -50,15 +50,7 @@ impl Analysis for InstallerOptions {
         if context.facts.plugins.is_empty() {
             return Vec::new();
         }
-        let setup = Setup {
-            context,
-            active_plugins: context
-                .facts
-                .plugins
-                .iter()
-                .map(|plugin| plugin.name.to_lowercase())
-                .collect(),
-        };
+        let setup = Setup::new(context);
 
         context
             .facts
@@ -73,13 +65,30 @@ impl Analysis for InstallerOptions {
 }
 
 /// The parts of the setup an installer can ask about.
-struct Setup<'a> {
+pub(crate) struct Setup<'a> {
     context: &'a Context<'a>,
     /// File names of the active plugins, in lower case.
     active_plugins: HashSet<String>,
 }
 
-impl Setup<'_> {
+impl<'a> Setup<'a> {
+    pub(crate) fn new(context: &'a Context<'a>) -> Self {
+        Self {
+            context,
+            active_plugins: context
+                .facts
+                .plugins
+                .iter()
+                .map(|plugin| plugin.name.to_lowercase())
+                .collect(),
+        }
+    }
+
+    /// Whether the plugin `name` is active.
+    pub(crate) fn is_active(&self, name: &str) -> bool {
+        self.active_plugins.contains(&name.to_lowercase())
+    }
+
     /// The options the installer would tick now that were not chosen, each
     /// with its place in the installer.
     fn missing_options(&self, installer: &InstallerFacts) -> Vec<OptionToTick> {
@@ -171,7 +180,7 @@ impl Setup<'_> {
             })
     }
 
-    fn holds(&self, condition: &Condition, flags: &HashMap<&str, &str>) -> bool {
+    pub(crate) fn holds(&self, condition: &Condition, flags: &HashMap<&str, &str>) -> bool {
         match condition {
             Condition::All(parts) => parts.iter().all(|part| self.holds(part, flags)),
             Condition::Any(parts) => parts.iter().any(|part| self.holds(part, flags)),
@@ -211,7 +220,7 @@ impl Setup<'_> {
 /// and the option itself. Installers may leave a step or a group unnamed,
 /// and often give a step and its only group the same name, which is then
 /// said once.
-fn place(parts: &[&str]) -> String {
+pub(crate) fn place(parts: &[&str]) -> String {
     let mut named: Vec<&str> = parts
         .iter()
         .map(|part| part.trim())
@@ -257,6 +266,7 @@ fn finding(installer: &InstallerFacts, missing: &[OptionToTick]) -> Finding {
     .with_action(Action::ReinstallMod {
         mod_ref: mod_ref.clone(),
         tick: missing.to_vec(),
+        untick: Vec::new(),
     })
 }
 
@@ -287,6 +297,7 @@ mod tests {
             sets_flags: Vec::new(),
             default_status: OptionStatus::Optional,
             rules,
+            installs: Vec::new(),
         }
     }
 
@@ -332,6 +343,8 @@ mod tests {
                 mod_ref: mod_ref("Patch Hub"),
                 steps,
                 chosen,
+                conditional: Vec::new(),
+                archive_plugins: Vec::new(),
             }],
             ..Facts::default()
         }
@@ -401,6 +414,7 @@ mod tests {
             Action::ReinstallMod {
                 mod_ref: reinstalled,
                 tick,
+                ..
             },
         ] = finding.actions.as_slice()
         else {

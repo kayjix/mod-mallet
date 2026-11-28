@@ -285,6 +285,31 @@ pub struct ScanReport {
     /// one by one, for the page that repairs them (ADR 0093).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path_conflicts: Vec<crate::paths_between::PathConflict>,
+    /// The plugins that active plugins need but that are not loaded, each
+    /// with the mod that has it and the plugins that need it: what is left
+    /// behind when a mod is removed or switched off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_masters: Vec<MissingMaster>,
+}
+
+/// A plugin that active plugins need and the game does not load.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingMaster {
+    /// The plugin, as the first plugin that needs it names it.
+    pub plugin: String,
+    /// Whether its file is in the data directory all the same, only not
+    /// active.
+    pub file_there: bool,
+    /// The mod the mod manager keeps switched off that has it, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<ModRef>,
+    /// Where to get the mod: its page as the mod manager knows it, else the
+    /// page LOOT names for the plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+    /// The active plugins that need it, in load order.
+    pub dependents: Vec<String>,
 }
 
 /// An active plugin, at its place in the load order, and the plugins it
@@ -303,6 +328,12 @@ pub struct LoadedPlugin {
     /// The mod it comes from, if the mod manager knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<ModRef>,
+    /// The option of its mod's installer that put it into the game, as
+    /// `step › group › option`, where the installer is known. A patch
+    /// installed this way is left out by running the installer again
+    /// without the option.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub option: Option<String>,
 }
 
 /// Every version of one file that the setup has, as pictures for the

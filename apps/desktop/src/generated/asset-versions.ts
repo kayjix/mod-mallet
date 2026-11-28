@@ -13,6 +13,12 @@ export type Action =
        */
       tick?: OptionToTick[];
       type: "reinstall-mod";
+      /**
+       * The options chosen last time that are to be left out this time,
+       * such as a patch for a mod that is gone. Empty if every earlier
+       * choice still fits.
+       */
+      untick?: OptionToTick[];
     }
   | {
       patch: Patch;

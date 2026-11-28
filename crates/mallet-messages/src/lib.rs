@@ -184,6 +184,10 @@ pub struct RenderedAction {
     pub description: String,
     /// The options to tick, each with the page it is on in words.
     pub guide: Vec<RenderedTick>,
+    /// The options a reinstall leaves out, each with the page it is on in
+    /// words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leave_out: Vec<RenderedTick>,
 }
 
 /// An option to tick in an installer, with its page in words.
@@ -346,6 +350,10 @@ pub struct RenderedReport {
     /// (ADR 0093).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path_conflicts: Vec<mallet_core::paths_between::PathConflict>,
+    /// The plugins active plugins need that are not loaded, with the mod
+    /// that has each: what removing or switching off a mod left behind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_masters: Vec<mallet_core::MissingMaster>,
     /// The findings with their texts, most severe first.
     pub findings: Vec<RenderedFinding>,
 }
@@ -480,7 +488,26 @@ impl Messages {
             || action_source(action) == Some(mallet_core::managers::MOD_ORGANIZER);
         let no_ticks = Vec::new();
         let (id, args, ticks) = match action {
-            Action::ReinstallMod { mod_ref, tick } => (
+            Action::ReinstallMod {
+                mod_ref,
+                tick,
+                untick,
+            } if !untick.is_empty() => (
+                "action-reinstall-mod-leave-out",
+                vec![
+                    ("mod", ArgValue::from(mod_ref.name.as_str())),
+                    (
+                        "count",
+                        ArgValue::Number(i64::try_from(untick.len()).unwrap_or(i64::MAX)),
+                    ),
+                    (
+                        "tickCount",
+                        ArgValue::Number(i64::try_from(tick.len()).unwrap_or(i64::MAX)),
+                    ),
+                ],
+                tick,
+            ),
+            Action::ReinstallMod { mod_ref, tick, .. } => (
                 "action-reinstall-mod",
                 vec![("mod", ArgValue::from(mod_ref.name.as_str()))],
                 tick,
@@ -524,11 +551,8 @@ impl Messages {
         } else {
             id.to_owned()
         };
-        RenderedAction {
-            action: action.clone(),
-            label: self.format(&id, None, &args).0,
-            description: self.format(&id, Some("description"), &args).0,
-            guide: ticks
+        let rendered_ticks = |options: &[OptionToTick]| -> Vec<RenderedTick> {
+            options
                 .iter()
                 .map(|tick| RenderedTick {
                     tick: tick.clone(),
@@ -540,7 +564,17 @@ impl Messages {
                         ],
                     ),
                 })
-                .collect(),
+                .collect()
+        };
+        RenderedAction {
+            action: action.clone(),
+            label: self.format(&id, None, &args).0,
+            description: self.format(&id, Some("description"), &args).0,
+            guide: rendered_ticks(ticks),
+            leave_out: match action {
+                Action::ReinstallMod { untick, .. } => rendered_ticks(untick),
+                _ => Vec::new(),
+            },
         }
     }
 
@@ -803,6 +837,7 @@ impl Messages {
             load_order: report.load_order.clone(),
             version_changes: report.version_changes.clone(),
             path_conflicts: report.path_conflicts.clone(),
+            missing_masters: report.missing_masters.clone(),
         }
     }
 
@@ -1033,6 +1068,24 @@ mod tests {
                 index: 2,
                 description: String::new(),
             }],
+            untick: Vec::new(),
+        };
+        let leave_out = Action::ReinstallMod {
+            mod_ref: mallet_core::ModRef {
+                source: "vortex".to_owned(),
+                id: "Patch Hub 1.0".to_owned(),
+                name: "Patch Hub".to_owned(),
+            },
+            tick: Vec::new(),
+            untick: vec![OptionToTick {
+                page: 2,
+                pages: 7,
+                step: "Patches".to_owned(),
+                group: "Cities".to_owned(),
+                option: "Open City".to_owned(),
+                index: 1,
+                description: String::new(),
+            }],
         };
         let statuses = [
             ActionStatus::Started,
@@ -1051,6 +1104,13 @@ mod tests {
             let rendered = messages.render_action(&action);
             assert!(!rendered.label.contains("action-"), "{}", rendered.label);
             assert!(rendered.description.contains("Patch Hub"));
+            for manager in [None, Some("mo2")] {
+                let left = messages.render_action_for(&leave_out, manager);
+                assert!(left.label.contains("Patch Hub"), "{}", left.label);
+                assert!(!left.description.contains('{'), "{}", left.description);
+                assert_eq!(left.leave_out.len(), 1);
+                assert!(left.leave_out[0].page_label.contains('2'));
+            }
 
             for status in statuses {
                 let outcome = ActionOutcome {
@@ -1097,6 +1157,7 @@ mod tests {
                 name: "Patch Hub".to_owned(),
             },
             tick: Vec::new(),
+            untick: Vec::new(),
         });
         let rendered = Messages::new(Locale::En).render(&finding);
         assert_eq!(rendered.actions.len(), 1);

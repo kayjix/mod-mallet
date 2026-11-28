@@ -66,9 +66,9 @@ pub use progress::{Progress, ScanProgress, ScanStep};
 pub use report::{
     FilePreview, GameChoice, GameInfo, GameLack, GameSupport, HealthVerdict, InstalledPatch,
     KnownGame, LastHealth, LoadedPlugin, LocationOrigin, LocationRole, MapBounds, MapCell,
-    MapImage, MapMarker, MapPassage, MapSpot, MapTerrain, MapWorld, ModInfo, PassageSeverity,
-    PlaceKind, PlaceOrigin, PreviewVersion, ScanLocation, ScanReport, SpotKind, SpotLocation,
-    SpotPart, WorldMap, WorldOrigin,
+    MapImage, MapMarker, MapPassage, MapSpot, MapTerrain, MapWorld, MissingMaster, ModInfo,
+    PassageSeverity, PlaceKind, PlaceOrigin, PreviewVersion, ScanLocation, ScanReport, SpotKind,
+    SpotLocation, SpotPart, WorldMap, WorldOrigin,
 };
 pub use share::{Placeholder, SharedReport, Shortener};
 pub use toolbox::{Tool, ToolGroup, ToolNeed, ToolState};

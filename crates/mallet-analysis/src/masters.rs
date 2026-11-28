@@ -7,11 +7,25 @@
 //!
 //! Only a master whose file is gone is reported. A master that is
 //! installed but switched off is left to the mod manager, which shows it.
+//!
+//! Each finding recommends the way out that fits the plugin first (see
+//! [`crate::removal`]):
+//!
+//! * the plugin came from an option of its mod's installer: run the
+//!   installer again, which leaves the option out;
+//! * every plugin of its mod loses a master: the mod is only a patch for
+//!   what is gone, so switch the mod off;
+//! * otherwise switch off only this plugin, and what builds on it.
+//!
+//! Then switching the mod that has the missing master back on, where the
+//! mod manager keeps it switched off, and last switching off the whole mod
+//! the plugin comes from.
 
 use std::collections::HashSet;
 
-use mallet_core::{Finding, GamePath, Subject, kinds};
+use mallet_core::{Action, Finding, GamePath, ModRef, Subject, kinds};
 
+use crate::dependencies::stranded_positions;
 use crate::{Analysis, Context, examples};
 
 /// How many missing masters a finding names.
@@ -26,9 +40,8 @@ impl Analysis for MissingMasters {
     }
 
     fn run(&self, context: &Context<'_>) -> Vec<Finding> {
-        let active: HashSet<String> = context
-            .facts
-            .plugins
+        let plugins = &context.facts.plugins;
+        let active: HashSet<String> = plugins
             .iter()
             .map(|plugin| plugin.name.to_lowercase())
             .collect();
@@ -36,12 +49,13 @@ impl Analysis for MissingMasters {
             active.contains(&master.to_lowercase())
                 || context.assets.is_loose(&GamePath::new("data").join(master))
         };
+        let stranded = stranded(plugins, &active);
+        let removal = context.removal();
 
-        context
-            .facts
-            .plugins
+        plugins
             .iter()
-            .filter_map(|plugin| {
+            .enumerate()
+            .filter_map(|(position, plugin)| {
                 let missing: Vec<&str> = plugin
                     .masters
                     .iter()
@@ -51,21 +65,158 @@ impl Analysis for MissingMasters {
                 if missing.is_empty() {
                     return None;
                 }
-                Some(crate::offer_disabling(
-                    Finding::new(
-                        &kinds::PLUGINS_MASTER_MISSING,
-                        Subject::File {
-                            path: plugin.path.clone(),
-                        },
-                    )
-                    .with_arg("plugin", plugin.name.as_str())
-                    .with_arg("count", i64::try_from(missing.len()).unwrap_or(i64::MAX))
-                    .with_arg("masters", examples(missing, EXAMPLE_LIMIT))
-                    .with_provider(context.mods.provider_of(&plugin.path)),
-                ))
+                let provider = context.mods.provider_of(&plugin.path);
+                let unfit = provider
+                    .as_ref()
+                    .and_then(|mod_ref| removal.unfit_of(mod_ref))
+                    .filter(|unfit| unfit.leaves_out(&plugin.name));
+                let patch_mod = provider
+                    .as_ref()
+                    .filter(|mod_ref| only_patches(context, mod_ref, &stranded));
+
+                let (way_out, first) = first_way(plugins, position, unfit, patch_mod);
+                let mut actions = vec![first];
+                let mut sources: Vec<ModRef> = Vec::new();
+                for source in missing
+                    .iter()
+                    .filter_map(|master| removal.missing(master))
+                    .flat_map(|known| &known.sources)
+                {
+                    if !sources.contains(source) {
+                        sources.push(source.clone());
+                    }
+                }
+                actions.extend(sources.iter().map(|source| Action::EnableMod {
+                    mod_ref: source.clone(),
+                }));
+                if let Some(mod_ref) = provider.as_ref().filter(|_| patch_mod.is_none()) {
+                    actions.push(Action::DisableMod {
+                        mod_ref: mod_ref.clone(),
+                    });
+                }
+                let options = removal
+                    .origin(&plugin.name)
+                    .filter(|_| unfit.is_some())
+                    .map_or_default(|origin| origin.options.join(", "));
+                let page = missing
+                    .iter()
+                    .filter_map(|master| removal.missing(master))
+                    .find_map(|known| known.page.clone())
+                    .unwrap_or_default();
+                let master_mods = sources
+                    .iter()
+                    .map(|source| source.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+
+                let mut finding = Finding::new(
+                    &kinds::PLUGINS_MASTER_MISSING,
+                    Subject::File {
+                        path: plugin.path.clone(),
+                    },
+                )
+                .with_arg("plugin", plugin.name.as_str())
+                .with_arg("count", i64::try_from(missing.len()).unwrap_or(i64::MAX))
+                .with_arg("masters", examples(missing.iter().copied(), EXAMPLE_LIMIT))
+                .with_arg("wayOut", way_out)
+                .with_arg(
+                    "wayOutMod",
+                    unfit
+                        .map(|unfit| &unfit.mod_ref)
+                        .or(patch_mod)
+                        .map_or("", |mod_ref| mod_ref.name.as_str()),
+                )
+                .with_arg("options", options)
+                .with_arg("masterMods", master_mods)
+                .with_arg("masterPage", page)
+                .with_arg("gone", removal.gone_of(missing.iter().copied()))
+                .with_provider(provider);
+                for action in actions {
+                    finding = finding.with_action(action);
+                }
+                Some(finding)
             })
             .collect()
     }
+}
+
+/// The positions of the plugins that lose a master, and of those that
+/// build on them: all of them would have to go.
+fn stranded(
+    plugins: &[mallet_core::facts::PluginFacts],
+    active: &HashSet<String>,
+) -> HashSet<usize> {
+    let losing: Vec<usize> = plugins
+        .iter()
+        .enumerate()
+        .filter(|(_, plugin)| {
+            plugin
+                .masters
+                .iter()
+                .any(|master| !active.contains(&master.to_lowercase()))
+        })
+        .map(|(position, _)| position)
+        .collect();
+    let mut stranded: HashSet<usize> = losing.iter().copied().collect();
+    stranded.extend(stranded_positions(plugins, &losing));
+    stranded
+}
+
+/// The way out recommended first, by name, and its action: the reinstall
+/// that leaves the plugin out, switching off a mod that is only patches,
+/// or switching off the plugin and what builds on it.
+fn first_way(
+    plugins: &[mallet_core::facts::PluginFacts],
+    position: usize,
+    unfit: Option<&crate::removal::Unfit>,
+    patch_mod: Option<&ModRef>,
+) -> (&'static str, Action) {
+    if let Some(unfit) = unfit {
+        return ("reinstall", unfit.action());
+    }
+    if let Some(mod_ref) = patch_mod {
+        return (
+            "patch-mod",
+            Action::DisableMod {
+                mod_ref: mod_ref.clone(),
+            },
+        );
+    }
+    let mut off: Vec<String> = plugins
+        .get(position)
+        .map(|plugin| plugin.name.clone())
+        .into_iter()
+        .collect();
+    off.extend(
+        stranded_positions(plugins, &[position])
+            .into_iter()
+            .filter_map(|other| plugins.get(other))
+            .map(|other| other.name.clone()),
+    );
+    ("plugin", Action::DisablePlugins { plugins: off })
+}
+
+/// Whether every active plugin of `mod_ref` is among the `stranded` ones:
+/// the mod is only a patch for what is gone. Its plugins are those the mod
+/// manager keeps for it, else those the load order credits to it.
+fn only_patches(context: &Context<'_>, mod_ref: &ModRef, stranded: &HashSet<usize>) -> bool {
+    let plugins = &context.facts.plugins;
+    let kept: Option<HashSet<String>> = context.mods.staged_files(mod_ref).map(|files| {
+        files
+            .iter()
+            .map(|path| path.file_name().to_lowercase())
+            .collect()
+    });
+    let own: Vec<usize> = plugins
+        .iter()
+        .enumerate()
+        .filter(|(_, plugin)| match &kept {
+            Some(kept) => kept.contains(&plugin.name.to_lowercase()),
+            None => context.mods.provider_of(&plugin.path).as_ref() == Some(mod_ref),
+        })
+        .map(|(position, _)| position)
+        .collect();
+    !own.is_empty() && own.iter().all(|position| stranded.contains(position))
 }
 
 #[cfg(test)]

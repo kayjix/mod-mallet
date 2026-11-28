@@ -550,6 +550,60 @@ test("nothing is ticked without saved FOMOD choices, twice, or from a malformed 
   }
 });
 
+test("options to leave out are taken out of the choices saved last time", () => {
+  const saved = {
+    type: "fomod",
+    options: [
+      {
+        name: "Patches",
+        groups: [
+          {
+            name: "Guilds",
+            choices: [
+              { name: "Thieves", idx: 1 },
+              { name: "Vigil", idx: 3 },
+            ],
+          },
+        ],
+      },
+      { name: "Version", groups: [{ name: "Cities", choices: [{ name: "Open", idx: 0 }] }] },
+    ],
+  };
+  const changed = link.withTicked(
+    saved,
+    [{ step: "Version", group: "Cities", option: "Closed", index: 1 }],
+    [VIGIL, { step: "Version", group: "Cities", option: "Open", index: 0 }],
+  );
+
+  assert.deepEqual(changed.options, [
+    { name: "Patches", groups: [{ name: "Guilds", choices: [{ name: "Thieves", idx: 1 }] }] },
+    { name: "Version", groups: [{ name: "Cities", choices: [{ name: "Closed", idx: 1 }] }] },
+  ]);
+  // The saved choices themselves are not changed.
+  assert.equal(saved.options[0].groups[0].choices.length, 2);
+  // An option that was not chosen leaves them as they are.
+  const unknown = { step: "Patches", group: "Guilds", option: "Mages", index: 0 };
+  assert.equal(link.withTicked(saved, undefined, [unknown]), saved);
+  assert.equal(link.withTicked(undefined, undefined, [VIGIL]), undefined);
+});
+
+test("a reinstall with options to leave out plans the choices without them", () => {
+  const saved = {
+    type: "fomod",
+    options: [
+      { name: "Patches", groups: [{ name: "Guilds", choices: [{ name: "Vigil", idx: 3 }] }] },
+    ],
+  };
+  const withChoices = state();
+  const [modId] = Object.keys(withChoices.persistent.mods.skyrimse);
+  withChoices.persistent.mods.skyrimse[modId].attributes.installerChoices = saved;
+  const planned = link.plan(withChoices, request({ untick: [VIGIL] }), NOW);
+
+  assert.equal(planned.code, "started");
+  assert.deepEqual(planned.install.preset.options[0].groups[0].choices, []);
+  assert.equal(planned.install.previous, saved);
+});
+
 test("a reinstall with options to tick plans them as the installer's starting point", () => {
   const planned = link.plan(state(), request({ tick: [VIGIL] }), NOW);
 

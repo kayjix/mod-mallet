@@ -21,6 +21,22 @@ pub struct KnowledgeFacts {
     /// LOOT's general warnings that apply to this setup because of the
     /// versions of the game or its script extender (ADR 0079).
     pub version_messages: Vec<KnownMessage>,
+    /// What the rules say about plugins that active plugins name as their
+    /// masters but that are not active: where to get each one.
+    pub absent: Vec<AbsentPlugin>,
+}
+
+/// A plugin an active plugin needs that is not active, with where the rules
+/// say it comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AbsentPlugin {
+    /// The plugin, as the plugins that need it name it.
+    pub plugin: String,
+    /// What the rules call the place to get it, if they name it.
+    pub name: Option<String>,
+    /// The page to get it from: a Nexus Mods page where the rules list one,
+    /// else the first they list.
+    pub page: Option<String>,
 }
 
 /// A general message of LOOT, with the active plugins it is about.

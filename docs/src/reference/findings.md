@@ -28,6 +28,7 @@ Every kind of finding Mod Mallet can report. `mallet explain <kind>` prints the 
 | `plugins.loot-note` | Note | hint | LOOT has a note about a plugin |
 | `npcs.face-mismatch` | Warning | likely | Characters with dark or mismatched faces |
 | `installer.options-now-recommended` | Warning | likely | Recommended installer options are not installed |
+| `installer.options-no-longer-fit` | Warning | likely | Installer options no longer fit |
 | `plugins.contained` | Warning | likely | A mod is already part of another |
 | `objects.duplicated` | Warning | likely | Two mods place the same object twice |
 | `objects.overlapping` | Warning | hint | Objects of two mods stand inside each other |
@@ -204,11 +205,11 @@ LOOT, the tool that sorts plugins, also knows which versions of the game and its
 
 - Severity: Error
 - Confidence: certain
-- Message arguments: `plugin`, `count`, `masters`
+- Message arguments: `plugin`, `count`, `masters`, `wayOut`, `wayOutMod`, `options`, `masterMods`, `masterPage`, `gone`
 
 A plugin can build on other plugins, its masters, and names them in its file. The game loads the masters first. If one of them is not there, the game closes without a message while it starts, usually right after the logo. This typically happens when a patch for two mods is installed and one of the two is not, or when a mod was removed and its patches stayed behind.
 
-**What to do:** Install the mod that contains the missing plugin, or disable the mod this plugin belongs to. If the plugin is a patch that an installer offered, run that installer again and untick the patch.
+**What to do:** If you removed the mod on purpose, take its patches out as well. Mod Mallet offers the way that fits this plugin first: reinstall the mod whose installer put the patch in, without the patch; switch off a mod that is only a patch for what is gone; or switch off only this plugin. If you want the missing mod back, install it again or switch it on in your mod manager.
 
 ## plugins.generated-outdated
 
@@ -317,6 +318,18 @@ The game does not build a character's face while playing. It loads a face mesh t
 Many mods come with an installer that offers patches for other mods and ticks the ones that fit what is installed at that moment. The dialog is shown once. If a mod that needs such a patch is installed afterwards, nobody offers the patch again, and the two mods run together unpatched: objects overlap, changes of one mod are lost, or lighting and textures do not match. Mod Mallet replays the installer's own rules against the current setup and reports the options it would tick now. An option you left out on purpose is reported as well.
 
 **What to do:** Reinstall the mod in your mod manager, go through its installer again and tick the options named above. In Vortex, select the mod and choose Reinstall. Deploy and sort the plugins afterwards.
+
+## installer.options-no-longer-fit
+
+**Installer options no longer fit**
+
+- Severity: Warning
+- Confidence: likely
+- Message arguments: `mod`, `count`, `examples`, `needs`, `needCount`, `plugins`, `pluginCount`, `gone`
+
+Many mods bring patches for other mods in their installer, as options you tick or as files it puts in by itself when the other mod is there. When the other mod is removed or switched off later, those patches stay. A patch whose master is gone stops the game while it starts; one that only expected the other mod does nothing useful. Mod Mallet replays the installer's own rules against the current setup and names the chosen options that no longer fit: those made for a plugin that is no longer active, and those that put in a plugin whose master is gone. Each is given as step › group › option.
+
+**What to do:** Reinstall the mod from here: Vortex opens its installer with your earlier choices, the options named above unticked. Go through the pages and finish. In another mod manager, or without the Mod Mallet link, reinstall the mod there and untick these options yourself.
 
 ## plugins.contained
 
