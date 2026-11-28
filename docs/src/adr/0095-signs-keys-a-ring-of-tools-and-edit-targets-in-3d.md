@@ -1,6 +1,6 @@
 # 0095 Signs, keys, a ring of tools and edit targets in 3D
 
-- Status: accepted; changed by [ADR 0096](0096-a-move-carries-its-paths.md): a sign for the paths a move carries along; changed by [ADR 0103](0103-the-wand-decides-what-goes-with-a-part.md): the wand has no reach and the collisions' view no "Around" radius; changed by [ADR 0104](0104-one-value-per-tool-and-every-key-in-one-list.md): the wheel with the modifier turns the level, the ring takes the wheel over a tool, the move mode takes its keys alone, every key in the settings
+- Status: accepted; changed by [ADR 0096](0096-a-move-carries-its-paths.md): a sign for the paths a move carries along; changed by [ADR 0103](0103-the-wand-decides-what-goes-with-a-part.md): the wand has no reach and the collisions' view no "Around" radius; changed by [ADR 0104](0104-one-value-per-tool-and-every-key-in-one-list.md): the wheel with the modifier turns the level, the ring takes the wheel over a tool, the move mode takes its keys alone, every key in the settings; changed by [ADR 0106](0106-ways-characters-walk.md): the triangles show while clicks pick paths, the ways characters walk otherwise
 - Date: 2026-11-28
 - Changes: [ADR 0094](0094-picking-several-objects-and-moving-them-together.md)
   (the bar's and the move panel's words become signs with counts; the keys

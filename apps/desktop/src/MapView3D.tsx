@@ -66,6 +66,7 @@ import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { drawPin, PIN_COLOUR } from "./pins";
 import { RealTops } from "./real-tops";
 import { watchView } from "./render-stats";
+import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
 import { useExtraViewTools, useToolControl, useViewPaths } from "./view-tool-control";
@@ -1087,6 +1088,8 @@ export function MapView3D({
       );
       return shown === null || shown.depth > 1 ? null : shown;
     };
+    // The ways characters walk, under what the page paints (ADR 0106).
+    paintRoutes(context, toScreen, pathsNow.current?.routes);
     paintNow.current?.(context, toScreen);
     // The places where characters do something, over everything (ADR 0069).
     const actionArea = area.current?.area;

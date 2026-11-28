@@ -147,6 +147,7 @@ export function withPieces(
     added: overlay?.added ?? [],
     groups: [...(overlay?.groups ?? []), ...pieces.groups],
     marks: [...(overlay?.marks ?? []), ...pieces.marks],
+    routes: overlay?.routes,
   };
 }
 

@@ -7,15 +7,26 @@
 
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useSession } from "./Actions";
+import { useEditTarget } from "./edit-target";
 import { useGameLack } from "./game-lacks";
 import type { ActionPlace, AreaObjects } from "./generated/area-objects";
 import type { AreaPaths } from "./generated/area-paths";
+import type { AreaRoutes } from "./generated/area-routes";
 import type { MapSpot, ObjectRef } from "./generated/rendered-report";
 import { CELL } from "./map-places";
 import type { PatchChoices } from "./patch";
 import type { MarkShape, PathGroup, PathMarks, PathPattern, PathsOverlay } from "./paths-layer";
 import { pathsModeTexts } from "./paths-mode-texts";
-import { repairKey } from "./repair-paths";
+import { REPAIR, repairKey } from "./repair-paths";
+import { type RoutesTexts, routesTexts } from "./routes-texts";
+import {
+  changedRoutes,
+  countRoutes,
+  ROUTE_COLOURS,
+  ROUTE_STYLES,
+  type RouteStyle,
+  STATE_COLOURS,
+} from "./routes-view";
 import { viewControlTexts } from "./view-control-texts";
 import type { ViewToolSpec } from "./view-tool-control";
 import "./paths-mode.css";
@@ -64,6 +75,8 @@ const MARK_STYLES = {
   other: { shape: "dot", colour: [0.8, 0.8, 0.8, 0.9], size: 9 },
   problem: { shape: "ring", colour: [0.8, 0.47, 0.65, 1], size: 34 },
   problemChosen: { shape: "ring", colour: [0.0, 0.62, 0.45, 1], size: 34 },
+  mapPlace: { shape: "circle", colour: [1, 1, 1, 0.95], size: 10 },
+  marker: { shape: "diamond", colour: [0.8, 0.47, 0.65, 1], size: 10 },
 } satisfies Record<string, MarkStyle>;
 
 type MarkName = keyof typeof MARK_STYLES;
@@ -183,6 +196,73 @@ function useAreaPaths(
     return "far";
   }
   return asked !== null && asked.key === key ? asked.paths : undefined;
+}
+
+/**
+ * The ways characters walk in the area shown (ADR 0106), with what the
+ * choices that hide `hidden` and repair the meshes `repaired` do to them:
+ * `undefined` while finding them, `null` if they cannot be found,
+ * `"far"` where no area is shown.
+ */
+function useAreaRoutes(
+  on: boolean,
+  area: AreaObjects | null,
+  interior: boolean,
+  hidden: ObjectRef[],
+  repaired: string[],
+): AreaRoutes | null | undefined | "far" {
+  const { api } = useSession();
+  const choicesKey = useMemo(
+    () => `${hidden.map(refKey).sort().join(";")}|${[...repaired].sort().join(";")}`,
+    [hidden, repaired],
+  );
+  let key: string | null = null;
+  if (on && area !== null) {
+    const centre = interior ? "inside" : `${area.centre.join(",")}|${area.radius}`;
+    key = `${area.world}|${centre}|${choicesKey}`;
+  }
+  const [found, setFound] = useState<{ key: string; routes: AreaRoutes | null } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the area and the choices are compared by `key`.
+  useEffect(() => {
+    if (key === null || area === null) {
+      return;
+    }
+    let outdated = false;
+    const centre = interior ? null : area.centre;
+    api
+      .areaRoutes(
+        area.world,
+        centre?.[0] ?? null,
+        centre?.[1] ?? null,
+        Math.min(area.radius, MAX_RADIUS),
+        hidden,
+        repaired,
+      )
+      .then((routes) => {
+        if (!outdated) {
+          setFound({ key, routes });
+        }
+      })
+      .catch(() => {
+        if (!outdated) {
+          setFound({ key, routes: null });
+        }
+      });
+    return () => {
+      outdated = true;
+    };
+  }, [api, key]);
+  if (!on) {
+    return undefined;
+  }
+  if (area === null) {
+    return "far";
+  }
+  if (found === null) {
+    return undefined;
+  }
+  // While the next ones are found, the last ones of the same place stay drawn.
+  return found.key === key || found.key.startsWith(`${area.world}|`) ? found.routes : undefined;
 }
 
 /** A spot where the current choices leave paths over nothing. */
@@ -337,6 +417,8 @@ function pathsOverlay(
     other: [],
     problem: [],
     problemChosen: [],
+    mapPlace: [],
+    marker: [],
   };
   for (const mesh of paths.navmeshes) {
     const out = new Set(mesh.takenOut);
@@ -427,8 +509,11 @@ export interface PathsMode {
   tool: ReactNode;
   /** The legend and the problems in view, to show over the view. */
   legend: ReactNode;
-  /** What to draw, without a repair; null while off. */
-  overlay: Pick<PathsOverlay, "groups" | "marks"> | null;
+  /**
+   * What to draw, without a repair; null while off: the ways characters
+   * walk, or the triangles where clicks pick paths (ADR 0106).
+   */
+  overlay: Pick<PathsOverlay, "groups" | "marks" | "routes"> | null;
   /** The mode as a tool of the views' ring, its opacity on the wheel (ADR 0095). */
   spec: ViewToolSpec;
   /** The paths read for the area, for picking their pieces (ADR 0095); null while off or unread. */
@@ -479,9 +564,16 @@ export function usePathsMode(input: {
    * starts on; one switch for every view where left out.
    */
   remember?: { name: string; on: boolean };
+  /**
+   * Whether the triangles are shown whatever clicks pick, as on the page
+   * of paths where repairs are judged; elsewhere the ways characters walk
+   * are shown, and the triangles only while clicks pick paths (ADR 0106).
+   */
+  mesh?: boolean;
 }): PathsMode {
   const { lang, patchChoices } = useSession();
   const p = pathsModeTexts[lang];
+  const w = routesTexts[lang];
   const notRead = useGameLack("walkways");
   const [on, setOn] = useSwitch(
     input.remember?.name ?? "mod-mallet.paths-mode",
@@ -490,8 +582,33 @@ export function usePathsMode(input: {
   const [actions, setActions] = useSwitch("mod-mallet.paths-mode.actions");
   const [pointed, setPointed] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
+  const [litStyle, setLitStyle] = useState<RouteStyle | null>(null);
   const highlight = pointed ?? pinned;
-  const paths = useAreaPaths(on, input.area, input.interior, input.hidden);
+  const [target] = useEditTarget();
+  const meshShown = input.mesh === true || target === "paths";
+  const repaired = useMemo(
+    () =>
+      Object.entries(patchChoices)
+        .filter(([key, value]) => key.startsWith(REPAIR) && value !== null)
+        .map(([key]) => key.slice(REPAIR.length)),
+    [patchChoices],
+  );
+  // The triangles are read for the mesh, and for the problems of the
+  // choices in the legend of the ways.
+  const paths = useAreaPaths(
+    on && (meshShown || input.hidden.length > 0),
+    input.area,
+    input.interior,
+    input.hidden,
+  );
+  const routes = useAreaRoutes(
+    on && !meshShown,
+    input.area,
+    input.interior,
+    input.hidden,
+    repaired,
+  );
+  const shownRoutes = routes !== undefined && routes !== null && routes !== "far" ? routes : null;
   const shown = paths !== undefined && paths !== null && paths !== "far" ? paths : null;
   const found = useMemo(
     () =>
@@ -512,24 +629,40 @@ export function usePathsMode(input: {
     [shown, highlight, actions, found, input.area],
   );
   const [opacity, setOpacity] = usePathsOpacity();
-  const overlay = useMemo(
-    () =>
-      drawn === null
-        ? null
-        : {
-            groups: drawn.groups.map((group) => ({
-              ...group,
-              colour: [
-                group.colour[0],
-                group.colour[1],
-                group.colour[2],
-                group.colour[3] * opacity,
-              ] as [number, number, number, number],
-            })),
-            marks: drawn.marks,
-          },
-    [drawn, opacity],
-  );
+  const overlay = useMemo((): PathsMode["overlay"] => {
+    if (!meshShown) {
+      if (shownRoutes === null) {
+        return null;
+      }
+      return {
+        groups: [],
+        marks: routeMarks(shownRoutes, {
+          actions: actions ? (input.area?.actions ?? []) : null,
+          problems: found.problems,
+        }),
+        routes: {
+          routes: shownRoutes,
+          lit: litStyle,
+          opacity,
+          longerBy: w.longerBy,
+        },
+      };
+    }
+    return drawn === null
+      ? null
+      : {
+          groups: drawn.groups.map((group) => ({
+            ...group,
+            colour: [
+              group.colour[0],
+              group.colour[1],
+              group.colour[2],
+              group.colour[3] * opacity,
+            ] as [number, number, number, number],
+          })),
+          marks: drawn.marks,
+        };
+  }, [meshShown, shownRoutes, actions, input.area, found, litStyle, opacity, w, drawn]);
   const c = viewControlTexts[lang];
   const spec: ViewToolSpec = {
     id: "paths-overlay",
@@ -561,14 +694,88 @@ export function usePathsMode(input: {
         on={on}
         onChange={setOn}
         icon={<PathsIcon />}
-        label={`${p.toggle}: ${p.toggleHint}`}
+        label={`${p.toggle}: ${meshShown ? p.toggleHint : w.toggleHint}`}
       />
       {on && <IconToggle on={actions} onChange={setActions} icon={<SitIcon />} label={p.actions} />}
     </span>
   );
 
+  const problemsList = (
+    <>
+      {found.problems.length > 0 && (
+        <div className="paths-problems">
+          <strong>{p.problemsTitle(found.problems.length)}</strong>
+          <ul>
+            {found.problems.map((problem) => (
+              <li key={problem.key}>
+                <span
+                  className="paths-problem-mark"
+                  data-chosen={problem.repairChosen || undefined}
+                />
+                <span>
+                  {p.problem(problem.names, problem.pieces)}
+                  {problem.repairChosen && (
+                    <span className="paths-problem-chosen"> · {p.problemRepairChosen}</span>
+                  )}
+                </span>
+                {problem.spot !== null && input.onOpen !== undefined && (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => problem.spot !== null && input.onOpen?.(problem.spot)}
+                  >
+                    {p.open}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {found.others > 0 && <p className="aside">{p.otherObjects(found.others)}</p>}
+    </>
+  );
+
   let legend: ReactNode = null;
-  if (on) {
+  if (on && !meshShown) {
+    let body: ReactNode;
+    if (notRead !== null) {
+      body = <p className="aside">{notRead}</p>;
+    } else if (routes === "far") {
+      body = <p className="aside">{p.tooFar}</p>;
+    } else if (routes === undefined) {
+      body = <p className="aside">{w.reading}</p>;
+    } else if (routes === null) {
+      body = <p className="aside">{w.failed}</p>;
+    } else if (routes.routes.length === 0) {
+      body = <p className="aside">{w.nothing}</p>;
+    } else {
+      body = (
+        <RoutesLegend
+          routes={routes}
+          w={w}
+          lit={litStyle}
+          onLight={setLitStyle}
+          marks={
+            <ul className="paths-legend-marks">
+              <MarkRow mark="door" label={p.doors} />
+              {actions &&
+                (["sit", "lean", "sleep", "work", "other"] as const).map((kind) => (
+                  <MarkRow key={kind} mark={kind} label={p.kinds[kind]} />
+                ))}
+            </ul>
+          }
+          problems={problemsList}
+        />
+      );
+    }
+    legend = (
+      <section className="paths-legend" aria-label={w.title}>
+        <strong className="paths-legend-title">{w.title}</strong>
+        {body}
+      </section>
+    );
+  } else if (on) {
     let body: ReactNode;
     if (notRead !== null) {
       body = <p className="aside">{notRead}</p>;
@@ -636,37 +843,7 @@ export function usePathsMode(input: {
                 <MarkRow key={kind} mark={kind} label={p.kinds[kind]} />
               ))}
           </ul>
-          {found.problems.length > 0 && (
-            <div className="paths-problems">
-              <strong>{p.problemsTitle(found.problems.length)}</strong>
-              <ul>
-                {found.problems.map((problem) => (
-                  <li key={problem.key}>
-                    <span
-                      className="paths-problem-mark"
-                      data-chosen={problem.repairChosen || undefined}
-                    />
-                    <span>
-                      {p.problem(problem.names, problem.pieces)}
-                      {problem.repairChosen && (
-                        <span className="paths-problem-chosen"> · {p.problemRepairChosen}</span>
-                      )}
-                    </span>
-                    {problem.spot !== null && input.onOpen !== undefined && (
-                      <button
-                        type="button"
-                        className="small"
-                        onClick={() => problem.spot !== null && input.onOpen?.(problem.spot)}
-                      >
-                        {p.open}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {found.others > 0 && <p className="aside">{p.otherObjects(found.others)}</p>}
+          {problemsList}
         </>
       );
     }
@@ -715,5 +892,152 @@ function PathsIcon() {
     <svg className="paths-mode-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M7 21l2-6M11 11l2-6M13 21l2-6M17 11l2-6" />
     </svg>
+  );
+}
+
+/**
+ * The marks of the ways (ADR 0106): doors, places of the map and the
+ * markers of patrols, the places where characters do something where
+ * `actions` is given, and the problems of the choices.
+ */
+function routeMarks(
+  routes: AreaRoutes,
+  options: { actions: ActionPlace[] | null; problems: PathsProblem[] },
+): PathMarks[] {
+  const marks = new Map<MarkName, number[]>();
+  const add = (name: MarkName, at: number[]) => {
+    const list = marks.get(name) ?? [];
+    list.push(at[0] ?? 0, at[1] ?? 0, at[2] ?? 0);
+    marks.set(name, list);
+  };
+  for (const place of options.actions ?? []) {
+    add(MARK_OF_KIND[place.kind], place.position);
+  }
+  for (const stop of routes.stops) {
+    if (stop.kind === "door") {
+      add("door", stop.position);
+    } else if (stop.kind === "map-marker") {
+      add("mapPlace", stop.position);
+    } else if (stop.kind === "marker") {
+      add("marker", stop.position);
+    }
+  }
+  for (const problem of options.problems) {
+    add(problem.repairChosen ? "problemChosen" : "problem", problem.at);
+  }
+  return [...marks.entries()].map(([name, points]) => ({
+    ...MARK_STYLES[name],
+    points: new Float32Array(points),
+  }));
+}
+
+/** The name of a place a way joins, for the legend. */
+function stopName(routes: AreaRoutes, index: number, unnamed: string): string {
+  return routes.stops[index]?.name ?? unnamed;
+}
+
+/** How many ways the legend names that the choices change. */
+const NAMED_CHANGES = 5;
+
+/**
+ * The legend of the ways: what a way is, how many of each kind, and what
+ * the choices do to them. Pointing at a kind lights its ways.
+ */
+function RoutesLegend(props: {
+  routes: AreaRoutes;
+  w: RoutesTexts;
+  lit: RouteStyle | null;
+  onLight: (style: RouteStyle | null) => void;
+  marks: ReactNode;
+  problems: ReactNode;
+}) {
+  const { routes, w } = props;
+  const counts = countRoutes(routes);
+  const changed = changedRoutes(routes);
+  const named = changed.slice(0, NAMED_CHANGES);
+  return (
+    <>
+      <p className="aside">{w.explain}</p>
+      <ul className="paths-legend-list" onMouseLeave={() => props.onLight(null)}>
+        {ROUTE_STYLES.filter((style) => counts.styles[style] > 0).map((style) => (
+          <li key={style}>
+            <button
+              type="button"
+              className="paths-legend-mod"
+              aria-pressed={props.lit === style}
+              onMouseEnter={() => props.onLight(style)}
+              onFocus={() => props.onLight(style)}
+              onBlur={() => props.onLight(null)}
+              onClick={() => props.onLight(props.lit === style ? null : style)}
+            >
+              <span
+                className="routes-swatch"
+                data-patrol={style === "patrol" || undefined}
+                style={{ color: ROUTE_COLOURS[style] }}
+                aria-hidden="true"
+              />
+              <span className="paths-legend-mod-name">{w.styles[style]}</span>
+              <span className="paths-legend-count">{w.count(counts.styles[style])}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {routes.changed && (
+        <ul className="paths-legend-list">
+          {counts.broken > 0 && (
+            <li>
+              <span
+                className="routes-swatch"
+                data-state="broken"
+                style={{ color: STATE_COLOURS.broken }}
+                aria-hidden="true"
+              />
+              <span>{w.broken}</span>
+              <span className="paths-legend-count">{w.count(counts.broken)}</span>
+            </li>
+          )}
+          {counts.longer > 0 && (
+            <li>
+              <span className="routes-swatch" data-state="longer" aria-hidden="true" />
+              <span>{w.longer}</span>
+              <span className="paths-legend-count">{w.count(counts.longer)}</span>
+            </li>
+          )}
+          {counts.new > 0 && (
+            <li>
+              <span
+                className="routes-swatch"
+                data-state="new"
+                style={{ color: ROUTE_COLOURS.between }}
+                aria-hidden="true"
+              />
+              <span>{w.added}</span>
+              <span className="paths-legend-count">{w.count(counts.new)}</span>
+            </li>
+          )}
+        </ul>
+      )}
+      {named.length > 0 && (
+        <ul className="routes-changes">
+          {named.map((route) => (
+            <li key={`${route.kind}-${route.from}-${route.to}`} data-state={route.state}>
+              {w.changed(
+                stopName(routes, route.from, w.unnamed),
+                stopName(routes, route.to, w.unnamed),
+                route.state === "broken" ? "broken" : route.state === "longer" ? "longer" : "new",
+                Math.max(0, (route.afterMetres ?? route.metres) - route.metres),
+              )}
+            </li>
+          ))}
+          {changed.length > named.length && (
+            <li className="aside">{w.moreChanged(changed.length - named.length)}</li>
+          )}
+        </ul>
+      )}
+      {props.marks}
+      {props.problems}
+      {routes.leftOut > 0 && <p className="aside">{w.leftOut(routes.leftOut)}</p>}
+      <p className="aside">{w.meshHint}</p>
+    </>
   );
 }

@@ -10,6 +10,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { AreaLand } from "./generated/area-land";
 import type { AreaObjects } from "./generated/area-objects";
 import type { AreaPaths } from "./generated/area-paths";
+import type { AreaRoutes } from "./generated/area-routes";
 import type { AssetVersions } from "./generated/asset-versions";
 import type { Catalogue } from "./generated/catalogue";
 import type { CreatedMoves } from "./generated/created-moves";
@@ -292,6 +293,19 @@ export interface Api {
     radius: number,
     hidden: ObjectRef[],
   ): Promise<AreaPaths | null>;
+  /**
+   * The ways characters walk between doors, beds, seats, work and linked
+   * markers in the area (ADR 0106), and what hiding `hidden` does to them,
+   * with the meshes `repaired` names repaired.
+   */
+  areaRoutes(
+    worldOrCell: string,
+    x: number | null,
+    y: number | null,
+    radius: number,
+    hidden: ObjectRef[],
+    repaired: string[],
+  ): Promise<AreaRoutes | null>;
   /** The blocks of the game's level of detail a worldspace has. */
   lodTiles(world: string): Promise<LodTiles>;
   /** The land of a block of level of detail, or with `objects` its objects. */
@@ -423,6 +437,8 @@ const tauriApi: Api = {
     invoke<SpotsReach | null>("spots_reach", { worldOrCell, x, y, spots, hidden }),
   areaPaths: (worldOrCell, x, y, radius, hidden) =>
     invoke<AreaPaths | null>("area_paths", { worldOrCell, x, y, radius, hidden }),
+  areaRoutes: (worldOrCell, x, y, radius, hidden, repaired) =>
+    invoke<AreaRoutes | null>("area_routes", { worldOrCell, x, y, radius, hidden, repaired }),
   lodTiles: (world) => invoke<LodTiles>("lod_tiles", { world }),
   lodMesh: (world, level, x, y, objects) =>
     invoke<LodMesh | null>("lod_mesh", { world, level, x, y, objects }),

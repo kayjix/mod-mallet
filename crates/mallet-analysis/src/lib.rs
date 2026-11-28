@@ -48,6 +48,7 @@ pub mod paths_origin;
 mod places;
 pub mod reachability;
 pub mod recommendations;
+pub mod routes;
 pub mod setup;
 pub mod switched_off;
 mod tin;

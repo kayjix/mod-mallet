@@ -227,3 +227,64 @@
 .paths-problems li button {
   margin-left: auto;
 }
+
+/* The ways characters walk (ADR 0106): a short line in the colour the view
+   draws, over a dark casing; patrols and broken ways dashed. */
+.routes-swatch {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 0 0 1.5px rgb(20 20 20 / 85%);
+}
+
+.routes-swatch[data-patrol],
+.routes-swatch[data-state="broken"] {
+  background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 9px);
+}
+
+.routes-swatch[data-state="longer"] {
+  color: rgb(200 200 200);
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px);
+}
+
+.routes-swatch[data-state="new"] {
+  box-shadow: 0 0 0 2.5px rgb(0 158 115);
+}
+
+.paths-legend ul.routes-changes {
+  gap: 2px;
+  padding-left: 24px;
+  color: var(--muted);
+}
+
+.routes-changes li[data-state="broken"]::before,
+.routes-changes li[data-state="longer"]::before,
+.routes-changes li[data-state="new"]::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-left: -12px;
+  border-radius: 50%;
+  background: rgb(200 200 200);
+}
+
+.routes-changes li[data-state="broken"]::before {
+  background: rgb(213 94 0);
+}
+
+.routes-changes li[data-state="new"]::before {
+  background: rgb(0 158 115);
+}
+
+.paths-mark[data-mark="mapPlace"] {
+  --mark: #ffffff;
+  border-radius: 50%;
+}
+
+.paths-mark[data-mark="marker"] {
+  --mark: rgb(204 121 167);
+  transform: rotate(45deg) scale(0.8);
+}

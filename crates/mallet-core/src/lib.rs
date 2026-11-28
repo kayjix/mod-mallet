@@ -41,6 +41,7 @@ pub mod preferences;
 pub mod progress;
 pub mod reach;
 pub mod report;
+pub mod routes;
 pub mod share;
 pub mod toolbox;
 pub mod unreal;

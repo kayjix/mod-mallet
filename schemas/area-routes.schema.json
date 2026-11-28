@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AreaRoutes",
+  "description": "The ways in the cells around a point of a worldspace, or in an interior\ncell.",
+  "type": "object",
+  "properties": {
+    "changed": {
+      "description": "Whether the current choices change the paths here at all; without,\nevery way is as it is.",
+      "type": "boolean"
+    },
+    "leftOut": {
+      "description": "How many places in view were left out: past the most that are\njoined, the farthest from the point.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "place": {
+      "description": "The worldspace or interior cell asked about.",
+      "type": "string"
+    },
+    "routes": {
+      "description": "The ways, those between doors first.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AreaRoute"
+      }
+    },
+    "stops": {
+      "description": "The places the ways join. Ways name them by their place in this\nlist.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RouteStop"
+      }
+    }
+  },
+  "required": [
+    "place",
+    "stops",
+    "routes",
+    "leftOut",
+    "changed"
+  ],
+  "$defs": {
+    "AreaRoute": {
+      "description": "One way characters walk.",
+      "type": "object",
+      "properties": {
+        "after": {
+          "description": "The way as the choices make it, where it differs from now.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            }
+          }
+        },
+        "afterMetres": {
+          "description": "The way as the choices make it, in metres, where it differs.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "from": {
+          "description": "Where it starts, by its place in [`AreaRoutes::stops`].",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "kind": {
+          "description": "What it joins.",
+          "$ref": "#/$defs/RouteKind"
+        },
+        "lines": {
+          "description": "The way as the game has it now, as lines on the ground in whole\ngame units; empty for a new way. A way through a door is broken\ninto a line on each side.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            }
+          }
+        },
+        "metres": {
+          "description": "The way as the game has it now, in metres; for a new way, as the\nchoices make it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "state": {
+          "description": "What the current choices do to it.",
+          "$ref": "#/$defs/RouteState"
+        },
+        "to": {
+          "description": "Where it ends, by its place in [`AreaRoutes::stops`].",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "kind",
+        "from",
+        "to",
+        "state",
+        "metres",
+        "lines"
+      ]
+    },
+    "ObjectRef": {
+      "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "description": "The object's number in that plugin.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugin": {
+          "description": "The plugin's file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "localId"
+      ]
+    },
+    "RouteKind": {
+      "description": "What a way joins.",
+      "oneOf": [
+        {
+          "description": "Two doors, or places of the world map: the main ways of the area.",
+          "type": "string",
+          "const": "between"
+        },
+        {
+          "description": "A door with a place nearby: the way to a bed, a seat or work.",
+          "type": "string",
+          "const": "to-place"
+        },
+        {
+          "description": "Two markers linked one after the other, as a guard patrols.",
+          "type": "string",
+          "const": "patrol"
+        }
+      ]
+    },
+    "RouteState": {
+      "description": "What the current choices do to a way.",
+      "oneOf": [
+        {
+          "description": "It stays as it is.",
+          "type": "string",
+          "const": "same"
+        },
+        {
+          "description": "It gets much longer.",
+          "type": "string",
+          "const": "longer"
+        },
+        {
+          "description": "No way is left.",
+          "type": "string",
+          "const": "broken"
+        },
+        {
+          "description": "It leads where none led before.",
+          "type": "string",
+          "const": "new"
+        }
+      ]
+    },
+    "RouteStop": {
+      "description": "A place a way starts or ends at.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "What characters do there.",
+          "$ref": "#/$defs/StopKind"
+        },
+        "name": {
+          "description": "Its name: the one players see, else the internal name of what is\nplaced.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "object": {
+          "description": "The placed object.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "position": {
+          "description": "Where it stands, in whole game units.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "required": [
+        "object",
+        "kind",
+        "position"
+      ]
+    },
+    "StopKind": {
+      "description": "What a place is, for the ways to it.",
+      "oneOf": [
+        {
+          "description": "A door.",
+          "type": "string",
+          "const": "door"
+        },
+        {
+          "description": "A place of the world map.",
+          "type": "string",
+          "const": "map-marker"
+        },
+        {
+          "description": "A bed or a bedroll.",
+          "type": "string",
+          "const": "sleep"
+        },
+        {
+          "description": "A seat, or a place to lean.",
+          "type": "string",
+          "const": "sit"
+        },
+        {
+          "description": "A place of work: a forge, a chopping block, a table to cook or mix\npotions at.",
+          "type": "string",
+          "const": "work"
+        },
+        {
+          "description": "Any other place to stand or do something.",
+          "type": "string",
+          "const": "other"
+        },
+        {
+          "description": "A marker linked into a chain that characters walk along.",
+          "type": "string",
+          "const": "marker"
+        }
+      ]
+    }
+  }
+}

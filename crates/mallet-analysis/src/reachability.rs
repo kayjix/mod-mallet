@@ -561,20 +561,20 @@ type Key<'a> = (&'a RecordId, u32);
 
 /// The triangles of the versions the game uses, as numbered nodes, and the
 /// ways between them.
-struct Graph<'a> {
+pub(crate) struct Graph<'a> {
     /// For each node, its mesh, its triangle and its corners.
-    nodes: Vec<(&'a NavmeshShape, u32, [[f64; 3]; 3])>,
+    pub(crate) nodes: Vec<(&'a NavmeshShape, u32, [[f64; 3]; 3])>,
     /// The meshes by identity, with the number of their first node.
     first: HashMap<&'a RecordId, (usize, &'a NavmeshShape)>,
     /// For each node, the nodes characters can step to and how far.
-    ways: Vec<Vec<(usize, f64)>>,
+    pub(crate) ways: Vec<Vec<(usize, f64)>>,
     /// For each node, whether the paths lead on from it into the rest of
     /// the world.
-    exits: Vec<bool>,
+    pub(crate) exits: Vec<bool>,
 }
 
 impl<'a> Graph<'a> {
-    fn new(shapes: &'a [NavmeshShape], destinations: &[PlacedDestination]) -> Self {
+    pub(crate) fn new(shapes: &'a [NavmeshShape], destinations: &[PlacedDestination]) -> Self {
         let mut first: HashMap<&RecordId, (usize, &NavmeshShape)> = HashMap::new();
         let mut order: Vec<&NavmeshShape> = Vec::new();
         for shape in shapes.iter().filter(|shape| shape.used) {
@@ -699,7 +699,7 @@ impl<'a> Graph<'a> {
         }
     }
 
-    fn middle(&self, node: usize) -> Option<[f64; 3]> {
+    pub(crate) fn middle(&self, node: usize) -> Option<[f64; 3]> {
         let (_, _, corners) = self.nodes.get(node)?;
         let middle = triangle_middle(corners);
         middle
@@ -940,7 +940,7 @@ fn middle_of(shape: &NavmeshShape, index: usize) -> Option<[f64; 3]> {
     Some(triangle_middle(&mesh_corners(shape, *triangle)?))
 }
 
-fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
@@ -950,7 +950,7 @@ fn flat_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 /// How far `at` lies from a triangle: straight above or below it where it
 /// lies over it seen from above, else from its nearest edge.
-fn triangle_distance(corners: &[[f64; 3]; 3], at: [f64; 3]) -> f64 {
+pub(crate) fn triangle_distance(corners: &[[f64; 3]; 3], at: [f64; 3]) -> f64 {
     if let Some(height) = height_over(corners, at) {
         return (at[2] - height).abs();
     }
@@ -964,7 +964,7 @@ fn triangle_distance(corners: &[[f64; 3]; 3], at: [f64; 3]) -> f64 {
 /// The point of a triangle nearest to `at`: straight above or below it
 /// where it lies over the triangle seen from above, else the nearest point
 /// of its edges. `None` for a triangle without a real shape.
-fn nearest_on_triangle(corners: &[[f64; 3]; 3], at: [f64; 3]) -> Option<[f64; 3]> {
+pub(crate) fn nearest_on_triangle(corners: &[[f64; 3]; 3], at: [f64; 3]) -> Option<[f64; 3]> {
     let [a, b, c] = *corners;
     if corners.iter().flatten().any(|value| !value.is_finite()) {
         return None;
@@ -981,7 +981,7 @@ fn nearest_on_triangle(corners: &[[f64; 3]; 3], at: [f64; 3]) -> Option<[f64; 3]
 /// The height of a triangle straight above or below `at`, where `at` lies
 /// over the triangle seen from above; `None` elsewhere, and for a
 /// triangle that is a line seen from above.
-fn height_over(corners: &[[f64; 3]; 3], at: [f64; 3]) -> Option<f64> {
+pub(crate) fn height_over(corners: &[[f64; 3]; 3], at: [f64; 3]) -> Option<f64> {
     let [a, b, c] = *corners;
     let det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
     if det.abs() <= 1e-9 {

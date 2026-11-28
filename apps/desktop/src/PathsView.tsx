@@ -567,6 +567,7 @@ function PathsStage({
     hidden: decisions.hiddenObjects,
     spots: [],
     remember: PATHS_MODE,
+    mesh: true,
   });
   const fix = check?.fix ?? null;
   const repair = useMemo<PathsOverlay | null>(

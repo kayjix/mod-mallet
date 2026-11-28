@@ -45,6 +45,7 @@ import { matchKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { watchView } from "./render-stats";
+import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
 import { useExtraViewTools, useToolControl, useViewPaths } from "./view-tool-control";
@@ -252,30 +253,23 @@ export function InteriorView({
     }
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, tall);
+    const toScreen = (point: [number, number, number]) => {
+      const at = project(matrix, [point[0] / CELL, point[1] / CELL, point[2] / CELL], width, tall);
+      return at === null || at.depth > 1 ? null : at;
+    };
+    // The ways characters walk, under the places (ADR 0106).
+    paintRoutes(context, toScreen, pathsNow.current?.routes);
     const shown = layer.current?.area;
     actionHits.current =
       actionsShownNow.current && shown != null
-        ? paintActionPlaces(
-            context,
-            (point) => {
-              const at = project(
-                matrix,
-                [point[0] / CELL, point[1] / CELL, point[2] / CELL],
-                width,
-                tall,
-              );
-              return at === null || at.depth > 1 ? null : at;
-            },
-            shown.actions ?? [],
-            {
-              moves: (object) =>
-                layer.current === null
-                  ? moveOf(choicesNow.current, object)
-                  : layer.current.drawnMove(object),
-              hidden: (object) => hiddenNow.current.has(objectKey(object.plugin, object.localId)),
-              picked: pickedKeyNow.current,
-            },
-          )
+        ? paintActionPlaces(context, toScreen, shown.actions ?? [], {
+            moves: (object) =>
+              layer.current === null
+                ? moveOf(choicesNow.current, object)
+                : layer.current.drawnMove(object),
+            hidden: (object) => hiddenNow.current.has(objectKey(object.plugin, object.localId)),
+            picked: pickedKeyNow.current,
+          })
         : [];
     // Located objects out of sight: an arrow at the edge points to them.
     const shownLocated = located.current;

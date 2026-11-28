@@ -6,6 +6,7 @@
 
 import { type Mat4, program } from "./gl";
 import { CELL } from "./map-places";
+import type { RoutesShown } from "./routes-view";
 
 /** Triangles of paths, three corners each, in game units. */
 export type PathTriangles = number[][][];
@@ -47,6 +48,11 @@ export interface PathsOverlay {
   groups?: PathGroup[];
   /** The paths mode's marks, drawn last (ADR 0071). */
   marks?: PathMarks[];
+  /**
+   * The ways characters walk (ADR 0106), drawn by the view as lines over
+   * it, not by this layer.
+   */
+  routes?: RoutesShown | null;
 }
 
 /** Red and green that stay apart for most eyes (Okabe–Ito vermilion and bluish green). */

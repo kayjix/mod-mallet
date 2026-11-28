@@ -14,11 +14,12 @@ use mallet_analysis::walkways::{self, Hidden};
 use mallet_core::ObjectRef;
 use mallet_core::area_paths::{AreaNavmesh, AreaPaths, MakerKind, PathsMaker, PathsOverHidden};
 use mallet_core::facts::RecordId;
-use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden};
+use mallet_core::facts::models::ModelMesh;
+use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden, PlacedDestination};
 use mallet_core::facts::objects::PlacedObject;
 use mallet_core::grid::cell_of;
 use mallet_game_bethesda::Game;
-use mallet_game_bethesda::area::AreaReader;
+use mallet_game_bethesda::area::{AreaObject, AreaReader};
 use mallet_game_bethesda::walkways::Around;
 
 use crate::ScanOptions;
@@ -32,8 +33,30 @@ const MAX_RADIUS: f32 = 2.5 * 4096.0;
 /// How many sets of cells are kept.
 const KEPT: usize = 6;
 
+/// What is kept of a set of cells read: every plugin's version of their
+/// navigation meshes, and the places characters walk to there.
+pub(crate) struct AreaRead {
+    /// The meshes, every version.
+    pub(crate) near: NearHidden,
+    /// Doors, furniture, idle markers and map markers (ADR 0059).
+    pub(crate) destinations: Vec<PlacedDestination>,
+}
+
 /// The sets of cells read last, newest last: by setup, place and cells.
-static KEPT_READS: Mutex<Vec<(String, Arc<NearHidden>)>> = Mutex::new(Vec::new());
+static KEPT_READS: Mutex<Vec<(String, Arc<AreaRead>)>> = Mutex::new(Vec::new());
+
+/// The cells of an area as read, for the paths mode and the ways of ADR
+/// 0106.
+pub(crate) struct AreaCells {
+    /// What was read, shared with the next asks for the same cells.
+    pub(crate) read: Arc<AreaRead>,
+    /// Inside, the cell.
+    pub(crate) interior: Option<RecordId>,
+    /// Outside, the cells read, as column and row.
+    pub(crate) cells: Vec<[i32; 2]>,
+    /// How far around the point was read, in game units.
+    pub(crate) radius: f32,
+}
 
 /// The paths in the worldspace `place` within `radius` game units of
 /// `centre` (at most two and a half cells), or, without a centre, in the
@@ -49,11 +72,59 @@ pub fn area_paths(
 ) -> Option<AreaPaths> {
     let started = std::time::Instant::now();
     let game = options.game().ok()?;
-    let setup = setup_key(options)?;
-    let radius = radius.clamp(256.0, MAX_RADIUS);
     let reader = reader(options)?;
     let mut reader = reader.lock().ok()?;
+    let AreaCells {
+        read,
+        interior,
+        cells,
+        radius,
+    } = read_area(options, &mut reader, place, centre, radius)?;
+    let read = &read.near;
 
+    let (makers, navmeshes, taken_out) = paths_of(game, read);
+
+    let over_hidden = if hidden.is_empty() {
+        Vec::new()
+    } else {
+        let asked = Asked {
+            place,
+            centre,
+            radius,
+            interior: interior.as_ref(),
+        };
+        paths_over_hidden(options, &mut reader, &asked, hidden, read, &taken_out)
+    };
+    drop(reader);
+    tracing::info!(
+        place,
+        cells = cells.len(),
+        navmeshes = navmeshes.len(),
+        over_hidden = over_hidden.len(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "read the paths of an area"
+    );
+    Some(AreaPaths {
+        place: place.to_owned(),
+        cells,
+        makers,
+        navmeshes,
+        over_hidden,
+    })
+}
+
+/// Reads the navigation meshes of the cells within `radius` game units of
+/// `centre` in the worldspace `place`, or of the interior cell `place`
+/// without a centre, or takes them from the last few reads.
+pub(crate) fn read_area(
+    options: &ScanOptions,
+    reader: &mut AreaReader,
+    place: &str,
+    centre: Option<[f32; 2]>,
+    radius: f32,
+) -> Option<AreaCells> {
+    let setup = setup_key(options)?;
+    let radius = radius.clamp(256.0, MAX_RADIUS);
     let mut around = Around::default();
     let mut cells: Vec<[i32; 2]> = Vec::new();
     let interior = if let Some(centre) = centre {
@@ -77,7 +148,8 @@ pub fn area_paths(
     let read = if let Some(read) = kept {
         read
     } else {
-        let read = Arc::new(reader.navmeshes(&around));
+        let (near, destinations) = reader.navmeshes_with_destinations(&around);
+        let read = Arc::new(AreaRead { near, destinations });
         if let Ok(mut reads) = KEPT_READS.lock() {
             reads.retain(|(known, _)| *known != key);
             reads.push((key, Arc::clone(&read)));
@@ -86,35 +158,11 @@ pub fn area_paths(
         }
         read
     };
-
-    let (makers, navmeshes, taken_out) = paths_of(game, &read);
-
-    let over_hidden = if hidden.is_empty() {
-        Vec::new()
-    } else {
-        let asked = Asked {
-            place,
-            centre,
-            radius,
-            interior: interior.as_ref(),
-        };
-        paths_over_hidden(options, &mut reader, &asked, hidden, &read, &taken_out)
-    };
-    drop(reader);
-    tracing::info!(
-        place,
-        cells = cells.len(),
-        navmeshes = navmeshes.len(),
-        over_hidden = over_hidden.len(),
-        elapsed_ms = started.elapsed().as_millis(),
-        "read the paths of an area"
-    );
-    Some(AreaPaths {
-        place: place.to_owned(),
+    Some(AreaCells {
+        read,
+        interior,
         cells,
-        makers,
-        navmeshes,
-        over_hidden,
+        radius,
     })
 }
 
@@ -124,6 +172,41 @@ struct Asked<'a> {
     centre: Option<[f32; 2]>,
     radius: f32,
     interior: Option<&'a RecordId>,
+}
+
+/// Hidden objects found: each as the analyses know placed objects, with its
+/// model, and the shapes of the models that could be read.
+pub(crate) type HiddenFound = (
+    Vec<(PlacedObject, Option<String>)>,
+    BTreeMap<String, ModelMesh>,
+);
+
+/// The objects of `hidden` among `objects`, which stand in the interior
+/// cell `interior` or else outside, as the analyses know placed objects,
+/// with their models, and the shapes of the models that could be read.
+pub(crate) fn hidden_among(
+    options: &ScanOptions,
+    reader: &mut AreaReader,
+    objects: &[AreaObject],
+    interior: Option<&RecordId>,
+    hidden: &[ObjectRef],
+) -> HiddenFound {
+    let wanted: HashSet<RecordId> = hidden.iter().map(record_id).collect();
+    let found: Vec<AreaObject> = objects
+        .iter()
+        .filter(|object| wanted.contains(&object.id))
+        .cloned()
+        .collect();
+    let Some(library) = library(options).filter(|_| !found.is_empty()) else {
+        return (Vec::new(), BTreeMap::new());
+    };
+    let (models, meshes) = models_of(reader, &library, &found);
+    let placed = found
+        .iter()
+        .zip(models)
+        .filter_map(|(object, model)| Some((placed_object(object, interior)?, model)))
+        .collect();
+    (placed, meshes)
 }
 
 /// The triangles of the paths the game uses in `near` that run over those
@@ -136,30 +219,16 @@ fn paths_over_hidden(
     near: &NearHidden,
     taken_out: &BTreeMap<String, BTreeSet<u32>>,
 ) -> Vec<PathsOverHidden> {
-    let wanted: HashSet<RecordId> = hidden.iter().map(record_id).collect();
-    let found: Vec<_> = match asked.centre {
+    let objects = match asked.centre {
         Some(centre) => reader.objects(asked.place, centre, asked.radius),
         None => reader.interior(asked.place),
-    }
-    .into_iter()
-    .filter(|object| wanted.contains(&object.id))
-    .collect();
-    let Some(library) = library(options).filter(|_| !found.is_empty()) else {
-        return Vec::new();
     };
-    let (models, meshes) = models_of(reader, &library, &found);
-    let placed: Vec<(PlacedObject, Option<&String>)> = found
-        .iter()
-        .zip(&models)
-        .filter_map(|(object, model)| {
-            Some((placed_object(object, asked.interior)?, model.as_ref()))
-        })
-        .collect();
+    let (placed, meshes) = hidden_among(options, reader, &objects, asked.interior, hidden);
     let shown: Vec<Hidden<'_>> = placed
         .iter()
         .map(|(object, model)| Hidden {
             object,
-            mesh: model.and_then(|model| meshes.get(model)),
+            mesh: model.as_ref().and_then(|model| meshes.get(model)),
             bounds: None,
         })
         .collect();

@@ -39,6 +39,7 @@ mod png;
 mod preview;
 mod raster;
 mod reach;
+mod routes;
 mod settings;
 mod share;
 mod staging;
@@ -87,6 +88,7 @@ pub use preview::file_preview;
 pub use reach::{
     door_reach, spots_reach, walkway_reach, walkway_reach_after, walkway_repair_reach,
 };
+pub use routes::area_routes;
 pub use settings::{
     Settings, default_settings_path, known_games, load_settings, planned_locations, save_settings,
     select_game, setup_fingerprint, update_settings,

@@ -230,7 +230,7 @@
   min-height: 0;
 }
 
-.paths-legend {
+p.paths-legend {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
@@ -239,7 +239,7 @@
 }
 
 /* Okabe–Ito vermilion, bluish green and yellow, as the view draws them (ADR 0071). */
-.paths-legend span::before {
+p.paths-legend span::before {
   content: "";
   display: inline-block;
   width: 0.8em;
@@ -249,15 +249,15 @@
   vertical-align: -0.1em;
 }
 
-.paths-legend [data-colour="removed"]::before {
+p.paths-legend [data-colour="removed"]::before {
   background: rgb(214 94 0 / 70%);
 }
 
-.paths-legend [data-colour="added"]::before {
+p.paths-legend [data-colour="added"]::before {
   background: rgb(0 158 115 / 70%);
 }
 
-.paths-legend [data-colour="lost"]::before {
+p.paths-legend [data-colour="lost"]::before {
   border: 2px solid rgb(240 228 66);
   border-radius: 50%;
   background: transparent;

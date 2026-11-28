@@ -7,6 +7,7 @@
 import type { Api } from "../api";
 import type { ActionPlace, AreaObject, AreaObjects } from "../generated/area-objects";
 import type { AreaNavmesh, AreaPaths } from "../generated/area-paths";
+import type { AreaRoutes } from "../generated/area-routes";
 import type { AssetVersion, AssetVersions } from "../generated/asset-versions";
 import type { Catalogue, CatalogueItem } from "../generated/catalogue";
 import type { GameChoice, KnownGame, LastHealth } from "../generated/game-choice";
@@ -1826,6 +1827,8 @@ export const sampleApi: Api = {
   objectAnchors: (_world, objects) => later(objects.map(sampleAnchors)),
   // The paths around the point (made up): the game's, a band Water Mod
   // changed, a few pieces Mod Mallet repaired, and the planks of the dock.
+  areaRoutes: (worldOrCell, x, y, _radius, hidden) =>
+    Promise.resolve(sampleAreaRoutes(worldOrCell, x, y, hidden)),
   areaPaths: (worldOrCell, x, y, _radius, hidden) => {
     lastSamplePaths = sampleAreaPaths(worldOrCell, x, y, hidden);
     return later(lastSamplePaths);
@@ -3068,6 +3071,134 @@ function sampleAreaPaths(
       navmesh: navmesh.navmesh,
       triangles: [2 * (8 * side + 8), 2 * (8 * side + 8) + 1, 2 * (8 * side + 9)],
     })),
+  };
+}
+
+/**
+ * Made-up ways around a point (ADR 0106): between two doors, to a bed, two
+ * seats and a forge, and a patrol of three markers; hiding Water Mod's
+ * planks breaks one, makes one longer and opens a new one.
+ */
+function sampleAreaRoutes(
+  world: string,
+  x: number | null,
+  y: number | null,
+  hidden: { plugin: string; localId: number }[],
+): AreaRoutes {
+  const [cx, cy] = [x ?? 0, y ?? 0];
+  const ground = x === null ? 0 : sampleHeight(sampleTerrain(), cx / 4096, cy / 4096);
+  const at = (dx: number, dy: number): [number, number, number] => [
+    Math.round(cx + dx),
+    Math.round(cy + dy),
+    Math.round(ground),
+  ];
+  const line = (...points: [number, number][]) => [points.map(([dx, dy]) => at(dx, dy))];
+  const planks = hidden.some(
+    (object) => object.plugin === "Water Mod.esp" && object.localId === 0xa11,
+  );
+  const stop = (
+    localId: number,
+    kind: AreaRoutes["stops"][number]["kind"],
+    name: string,
+    dx: number,
+    dy: number,
+  ) => ({
+    object: { plugin: "Skyrim.esm", localId },
+    kind,
+    name,
+    position: at(dx, dy),
+  });
+  return {
+    place: world,
+    stops: [
+      stop(0xd01, "door", "Stables", -1200, -900),
+      stop(0xd02, "door", "Meadery", 1300, 1000),
+      stop(0xd03, "sleep", "Bedroll", -900, 700),
+      stop(0xd04, "sit", "Bench", -300, -1100),
+      stop(0xd05, "work", "Chopping block", 900, -700),
+      stop(0xd06, "marker", "PatrolMarker", -600, 1200),
+      stop(0xd07, "marker", "PatrolMarker", 400, 1300),
+      stop(0xd08, "marker", "PatrolMarker", 1200, 300),
+      stop(0xd09, "sit", "Stool", 200, 300),
+    ],
+    routes: [
+      {
+        kind: "between",
+        from: 0,
+        to: 1,
+        state: planks ? "longer" : "same",
+        metres: 46,
+        afterMetres: planks ? 88 : null,
+        lines: line([-1200, -900], [-400, -200], [600, 400], [1300, 1000]),
+        after: planks ? line([-1200, -900], [-1300, 600], [-200, 1500], [1300, 1000]) : null,
+      },
+      {
+        kind: "to-place",
+        from: 0,
+        to: 2,
+        state: "same",
+        metres: 24,
+        afterMetres: null,
+        lines: line([-1200, -900], [-1150, 0], [-900, 700]),
+        after: null,
+      },
+      {
+        kind: "to-place",
+        from: 0,
+        to: 3,
+        state: "same",
+        metres: 13,
+        afterMetres: null,
+        lines: line([-1200, -900], [-700, -1100], [-300, -1100]),
+        after: null,
+      },
+      {
+        kind: "to-place",
+        from: 1,
+        to: 4,
+        state: planks ? "broken" : "same",
+        metres: 25,
+        afterMetres: null,
+        lines: line([1300, 1000], [1250, 100], [900, -700]),
+        after: null,
+      },
+      ...(planks
+        ? [
+            {
+              kind: "to-place" as const,
+              from: 0,
+              to: 8,
+              state: "new" as const,
+              metres: 27,
+              afterMetres: null,
+              lines: [],
+              after: line([-1200, -900], [-500, -300], [200, 300]),
+            },
+          ]
+        : []),
+      {
+        kind: "patrol",
+        from: 5,
+        to: 6,
+        state: "same",
+        metres: 15,
+        afterMetres: null,
+        lines: line([-600, 1200], [400, 1300]),
+        after: null,
+      },
+      {
+        kind: "patrol",
+        from: 6,
+        to: 7,
+        state: "same",
+        metres: 18,
+        afterMetres: null,
+        lines: line([400, 1300], [1200, 300]),
+        after: null,
+      },
+    ],
+    leftOut: 0,
+    changed: planks,
   };
 }
 

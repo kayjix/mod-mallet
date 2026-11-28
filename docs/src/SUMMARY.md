@@ -118,6 +118,7 @@
   - [0103 The wand decides what goes with a part](adr/0103-the-wand-decides-what-goes-with-a-part.md)
   - [0104 One value per tool and every key in one list](adr/0104-one-value-per-tool-and-every-key-in-one-list.md)
   - [0105 A small object card](adr/0105-a-small-object-card.md)
+  - [0106 The ways characters walk](adr/0106-ways-characters-walk.md)
   - [0107 Mal is always there and speaks up for what is open](adr/0107-mal-is-always-there-and-speaks-up-for-what-is-open.md)
   - [Template](adr/template.md)
 

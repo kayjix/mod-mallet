@@ -829,6 +829,39 @@ impl AnchorReader {
             })
             .collect()
     }
+
+    /// The objects each of `objects` names as its linked references
+    /// (`XLKR`) in the version the game uses, in the same order: where a
+    /// routine sends characters next, as along a patrol (ADR 0106). The
+    /// plugins of the identities are in lower case.
+    pub fn linked(&mut self, objects: &[RecordId]) -> Vec<Vec<RecordId>> {
+        self.prepare();
+        let Some(index) = self.index.as_ref() else {
+            return Vec::new();
+        };
+        objects
+            .iter()
+            .map(|object| {
+                index
+                    .find(object)
+                    .and_then(|key| index.placed.get(&key))
+                    .map_or_default(|placed| {
+                        placed
+                            .out
+                            .iter()
+                            .filter(|out| out.kind == AnchorKind::LinkedRef)
+                            .filter_map(|out| {
+                                let (plugin, local_id) = split(out.target);
+                                Some(RecordId {
+                                    plugin: index.plugins.get(usize::from(plugin))?.clone(),
+                                    local_id,
+                                })
+                            })
+                            .collect()
+                    })
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -943,6 +976,35 @@ mod tests {
             .iter()
             .map(|anchor| (anchor.kind, anchor.other.as_ref().map(|other| other.state)))
             .collect()
+    }
+
+    #[test]
+    fn linked_references_are_read_with_or_without_a_keyword() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = placed(0x800, 0x10, 0.0).with(*b"XLKR", le(&[0x801]));
+        let second = placed(0x801, 0x10, 0.0).with(*b"XLKR", le(&[0x20, 0x800]));
+        let main = fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[fixture::worldspace(
+                &world(),
+                &[(RecordSpec::new(*b"CELL", 0x700), vec![first, second])],
+            )],
+        );
+        let mut reader = AnchorReader::with_plugins(vec![write(dir.path(), MAIN, &main)]);
+        let found = reader.linked(&[
+            RecordId::new(MAIN, 0x800),
+            RecordId::new(MAIN, 0x801),
+            RecordId::new(MAIN, 0x999),
+        ]);
+        assert_eq!(
+            found,
+            vec![
+                vec![RecordId::new(MAIN, 0x801)],
+                vec![RecordId::new(MAIN, 0x800)],
+                Vec::new(),
+            ]
+        );
     }
 
     #[test]

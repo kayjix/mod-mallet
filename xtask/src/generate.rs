@@ -25,6 +25,10 @@ const DESKTOP_CONTRACTS: &[(&str, &str)] = &[
         "apps/desktop/src/generated/area-paths.ts",
     ),
     (
+        "schemas/area-routes.schema.json",
+        "apps/desktop/src/generated/area-routes.ts",
+    ),
+    (
         "schemas/rendered-report.schema.json",
         "apps/desktop/src/generated/rendered-report.ts",
     ),
@@ -203,6 +207,7 @@ pub(crate) fn run(root: &Path, check: bool) -> Result<()> {
         schema_of::<mallet_core::mesh::AreaObjects>("schemas/area-objects.schema.json")?,
         schema_of::<mallet_core::mesh::AreaLand>("schemas/area-land.schema.json")?,
         schema_of::<mallet_core::area_paths::AreaPaths>("schemas/area-paths.schema.json")?,
+        schema_of::<mallet_core::routes::AreaRoutes>("schemas/area-routes.schema.json")?,
         schema_of::<mallet_core::anchors::ObjectAnchors>("schemas/object-anchors.schema.json")?,
         schema_of::<mallet_core::mesh::HiddenWalkways>("schemas/hidden-walkways.schema.json")?,
         schema_of::<mallet_core::ScanProgress>("schemas/scan-progress.schema.json")?,

@@ -727,6 +727,33 @@ fn area_paths(
     ))
 }
 
+/// The ways characters walk between the places that matter in the
+/// worldspace `world_or_cell` within `radius` game units of the point `x`,
+/// `y`, or, without a point, in that interior cell (ADR 0106): between
+/// doors, to beds, seats and work, along chains of linked markers; and
+/// what hiding `hidden` does to them, with the paths over them repaired
+/// in the meshes `repaired` names.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn area_routes(
+    world_or_cell: String,
+    x: Option<f32>,
+    y: Option<f32>,
+    radius: f32,
+    hidden: Vec<ObjectRef>,
+    repaired: Vec<String>,
+) -> Result<Option<mallet_core::routes::AreaRoutes>, String> {
+    let centre = x.zip(y).map(|(x, y)| [x, y]);
+    Ok(mallet_engine::area_routes(
+        &settings()?.scan_options(),
+        &world_or_cell,
+        centre,
+        radius,
+        &hidden,
+        &repaired,
+    ))
+}
+
 /// Whether characters still reach where they go once `objects` are hidden
 /// and the paths over them cut out (ADR 0059): in a worldspace near the
 /// point `x`, `y`, or, without a point, in an interior cell by its editor
@@ -1182,6 +1209,7 @@ pub fn run() -> tauri::Result<()> {
             path_edit,
             path_doors,
             area_paths,
+            area_routes,
             area_mesh,
             area_texture,
             ranking,

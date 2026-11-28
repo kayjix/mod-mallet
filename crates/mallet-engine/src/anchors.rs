@@ -14,7 +14,7 @@ use crate::ScanOptions;
 /// game and folder. Reading them takes a few seconds, so they are kept.
 static READER: Mutex<Option<(String, Arc<Mutex<AnchorReader>>)>> = Mutex::new(None);
 
-fn reader(options: &ScanOptions) -> Option<Arc<Mutex<AnchorReader>>> {
+pub(crate) fn reader(options: &ScanOptions) -> Option<Arc<Mutex<AnchorReader>>> {
     let (game, game_dir) = options.known_game()?;
     let key = format!("{}|{}", game.id(), game_dir.display());
     let mut kept = READER.lock().ok()?;

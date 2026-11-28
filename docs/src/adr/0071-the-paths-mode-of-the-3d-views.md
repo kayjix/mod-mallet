@@ -1,6 +1,6 @@
 # 0071 The paths mode of the 3D views shows where characters walk
 
-- Status: accepted
+- Status: accepted; changed by [ADR 0106](0106-ways-characters-walk.md): outside the edit target "Paths" the switch draws the ways characters walk, the triangles only there and on the page of paths
 - Date: 2026-11-22
 - Changes: [ADR 0058](0058-paths-repaired-on-the-ground-below.md) (its
   red-and-green layer of the repair also draws the paths mode);
