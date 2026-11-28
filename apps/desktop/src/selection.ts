@@ -120,12 +120,16 @@ export const COMPANION_MARGIN = 64;
  * where characters sit: those of `candidates` standing inside the box of
  * one of the group's objects, or within {@link COMPANION_MARGIN} of it.
  * Without them a moved brazier would leave its fire burning in the air.
+ * The boxes are where the group stands now (`boxOf`), and so is each
+ * candidate: where its move so far (`offsetOf`) puts it, so that what went
+ * along with one move goes along with the next (ADR 0103).
  */
 export function companionsOf<T extends Placed>(
   group: readonly T[],
   candidates: readonly T[],
   boxOf: (object: T) => PlacedBox | null,
   keyOf: (object: T) => string,
+  offsetOf: (object: T) => readonly [number, number, number] | null = () => null,
 ): T[] {
   const inGroup = new Set(group.map(keyOf));
   const boxes = group.flatMap((object) => {
@@ -134,10 +138,18 @@ export function companionsOf<T extends Placed>(
       ? []
       : [{ ...box, half: box.half.map((half) => half + COMPANION_MARGIN) as PlacedBox["half"] }];
   });
-  return candidates.filter(
-    (candidate) =>
-      !inGroup.has(keyOf(candidate)) && boxes.some((box) => holds(box, candidate.position)),
-  );
+  return candidates.filter((candidate) => {
+    if (inGroup.has(keyOf(candidate))) {
+      return false;
+    }
+    const offset = offsetOf(candidate) ?? [0, 0, 0];
+    const at = [0, 1, 2].map((axis) => (candidate.position[axis] ?? 0) + (offset[axis] ?? 0)) as [
+      number,
+      number,
+      number,
+    ];
+    return boxes.some((box) => holds(box, at));
+  });
 }
 
 /** A placed object as moving a group needs it: where it stands, and how far it is moved already. */

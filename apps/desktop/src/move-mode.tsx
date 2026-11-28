@@ -95,7 +95,7 @@ import {
 } from "./ui/view-icons";
 import { useViewControlTexts } from "./view-control-texts";
 import { PathIcon } from "./walkways";
-import { useWandLevel, useWandReach, type WandPreview } from "./wand";
+import { useLayerArrivals, useWandLevel, type WandPreview } from "./wand";
 
 /** An object's key in the views. */
 const keyOfObject = (object: AreaObject) => objectKey(object.id.plugin, object.id.localId);
@@ -129,24 +129,27 @@ export interface ViewSelection {
 
 /**
  * What is picked in a 3D view (ADR 0094): the steps of clicks, made anew
- * into a selection whenever the magic wand's level changes, drawn as
- * picked in the view; what a level pointed at would take is lit faintly.
+ * into a selection whenever the magic wand's level changes or models
+ * arrive, drawn as picked in the view; what a level pointed at would take
+ * is lit faintly.
  */
 export function useViewSelection(
   layer: RefObject<AreaLayer | null>,
   redraw: () => void,
 ): ViewSelection {
   const [level, setLevel] = useWandLevel();
-  const [reach] = useWandReach();
   const [steps, setSteps] = useState<PickStep<AreaObject>[]>([]);
   const [previewLevel, setPreviewLevel] = useState<number | null>(null);
   const [selection, setSelection] = useState<AreaObject[]>([]);
   const [preview, setPreview] = useState<WandPreview | null>(null);
-  const take = (at: number) => (object: AreaObject) =>
-    layer.current?.wand(object, at, reach) ?? [object];
+  const take = (at: number) => (object: AreaObject) => layer.current?.wand(object, at) ?? [object];
   const redrawNow = useRef(redraw);
   redrawNow.current = redraw;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the layer is read when the steps or the level change.
+  // Models still arriving make the wand take more: what is picked is made
+  // anew as they come, so a pick does not stay as small as the place was
+  // read when it was made (ADR 0103).
+  const arrived = useLayerArrivals(layer.current, steps.length > 0 && level > 0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the layer is read when the steps, the level or its models change.
   useEffect(() => {
     const found = selectionOf(steps, take(level), keyOfObject);
     setSelection(found);
@@ -156,7 +159,7 @@ export function useViewSelection(
     layer.current?.select(found.map(keyOfObject));
     layer.current?.showChain(shown ?? []);
     redrawNow.current();
-  }, [steps, level, previewLevel, reach]);
+  }, [steps, level, previewLevel, arrived]);
   const card = useMemo(() => cardObjectOf(steps, selection, keyOfObject), [steps, selection]);
   const clear = useCallback(() => setSteps([]), []);
   return {
@@ -306,6 +309,7 @@ export function useMoveMode({
       current.undrawnNear(pivot, AROUND),
       (object) => current.boxOf(object, base(object)),
       keyOfObject,
+      offsetOf,
     );
   }, [on, selectionKey, decisions]);
   const moving = useMemo(() => [...selection, ...companions], [selection, companions]);

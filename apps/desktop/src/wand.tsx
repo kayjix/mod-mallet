@@ -3,14 +3,12 @@
 // along the top of a 3D view that holds it.
 
 import "./view-toolbar.css";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { useDecisions, useSession } from "./Actions";
-import { WAND_TOP } from "./area-layer";
+import { type AreaLayer, WAND_TOP } from "./area-layer";
 import type { AreaObject } from "./generated/area-objects";
 import type { Lang } from "./i18n";
-import { CM_PER_UNIT } from "./moves";
 import { LevelToggle } from "./ui/kit";
-import { WAND_REACH } from "./wand-chain";
 
 interface WandTexts {
   wand: string;
@@ -101,50 +99,67 @@ export function useWandTexts(): WandTexts {
   return wandTexts[lang];
 }
 
-/** The magic wand's level as last set in any view, while the app runs; off at first. */
-let lastLevel = 0;
+/** The magic wand's level, the same in every view while the app runs; off at first. */
+let levelNow = 0;
+const levelListeners = new Set<() => void>();
 
-/** The magic wand's level of a view, starting where it was last set. */
+/**
+ * The magic wand's level and its change: one level for every view, so that
+ * what a page offers to hide with the wand (ADR 0103) says the level the
+ * view above it shows.
+ */
 export function useWandLevel(): [number, (level: number) => void] {
-  const [level, setLevel] = useState(Math.min(lastLevel, WAND_TOP));
-  return [
-    level,
-    (next: number) => {
-      lastLevel = next;
-      setLevel(next);
-    },
-  ];
-}
-
-/** How far the magic wand may reach, in game units: about 5, 10, 20 and 30 m (ADR 0095). */
-export const WAND_REACHES = [350, 700, 1400, WAND_REACH] as const;
-
-/** The magic wand's reach, the same in every view while the window is open; the farthest at first. */
-let reachNow: number = WAND_REACH;
-const reachListeners = new Set<() => void>();
-
-/** The magic wand's reach, its strength in the ring of tools (ADR 0095), and its change. */
-export function useWandReach(): [number, (reach: number) => void] {
-  const reach = useSyncExternalStore(
+  const level = useSyncExternalStore(
     (listener) => {
-      reachListeners.add(listener);
-      return () => reachListeners.delete(listener);
+      levelListeners.add(listener);
+      return () => levelListeners.delete(listener);
     },
-    () => reachNow,
+    () => levelNow,
   );
   return [
-    reach,
+    level,
     (next) => {
-      reachNow = next;
-      for (const listener of reachListeners) {
+      levelNow = Math.max(0, Math.min(WAND_TOP, Math.round(next)));
+      for (const listener of levelListeners) {
         listener();
       }
     },
   ];
 }
 
-/** A reach in whole metres, rounded to five. */
-export const reachMetres = (units: number) => Math.round((units * CM_PER_UNIT) / 500) * 5;
+/** How long models may keep arriving before what the wand took is measured again, in milliseconds. */
+const SETTLE_MS = 250;
+
+/**
+ * A count that goes up, at most every {@link SETTLE_MS}, while `layer`
+ * reads models or shows other objects and `watching` holds: what the
+ * magic wand measures on the models is measured again with it, so that a
+ * pick made while the place is still read grows to the whole structure.
+ */
+export function useLayerArrivals(layer: AreaLayer | null | undefined, watching: boolean): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (layer === null || layer === undefined || !watching) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = layer.watch(() => {
+      if (timer === null) {
+        timer = setTimeout(() => {
+          timer = null;
+          setCount((before) => before + 1);
+        }, SETTLE_MS);
+      }
+    });
+    return () => {
+      stop();
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    };
+  }, [layer, watching]);
+  return count;
+}
 
 /** A level of the magic wand pointed at, and what it would take; none while nothing is picked. */
 export interface WandPreview {

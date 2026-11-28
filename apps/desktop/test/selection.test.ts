@@ -268,3 +268,33 @@ test("what has nothing to draw in a moved object goes along with it, nothing els
   assert.equal(summary.companions, 2);
   assert.equal(summary.heading, "e");
 });
+
+test("what went along with a first move goes along with the next one too (ADR 0103)", () => {
+  // The Whiterun gate: a wall cap with a sentry's marker on it, both moved
+  // 4 m west and 11 m north before. The wall is moved again: the marker
+  // stands in it where both are now, not where both stood.
+  const wall = part("wall", "Gate.esp", 1000, 1000, 0);
+  const sentry = part("sentry", "Gate.esp", 1010, 1000, 40);
+  // A marker of another mod where the wall stood before its first move.
+  const stranger = part("stranger", "Other.esp", 1000, 1000, 40);
+  const moved = new Map<string, [number, number, number]>([
+    [key(wall), [-260, 800, 0]],
+    [key(sentry), [-260, 800, 0]],
+  ]);
+  const offsetOf = (object: Part) => moved.get(key(object)) ?? null;
+  const box = (object: Part) =>
+    object === wall
+      ? {
+          // Its box where its move puts it.
+          centre: [740, 1800, 50] as [number, number, number],
+          axes: [
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+          ] as [[number, number, number], [number, number, number], [number, number, number]],
+          half: [150, 40, 100] as [number, number, number],
+        }
+      : null;
+  const along = companionsOf([wall], [sentry, stranger], box, key, offsetOf);
+  assert.deepEqual(names(along), ["sentry"]);
+});

@@ -587,6 +587,8 @@ export class AreaLayer {
     version: -1,
     known: new Map(),
   };
+  /** Those told when models arrive or other objects are shown, see {@link watch}. */
+  private readonly watchers = new Set<() => void>();
   /** The objects shown, as last set. */
   area: AreaObjects | null = null;
 
@@ -641,6 +643,24 @@ export class AreaLayer {
     return this.changes;
   }
 
+  /**
+   * Calls `listener` whenever a model arrives or other objects are shown,
+   * so that what is measured on the models (the magic wand) can be
+   * measured again; returns how to stop.
+   */
+  watch(listener: () => void): () => void {
+    this.watchers.add(listener);
+    return () => {
+      this.watchers.delete(listener);
+    };
+  }
+
+  private tell() {
+    for (const listener of this.watchers) {
+      listener();
+    }
+  }
+
   /** How an object is drawn now: picked, in the chain, or as its look says. */
   private lookOf(key: string, look: Look): Look {
     if (this.pulsing.has(key)) {
@@ -693,6 +713,7 @@ export class AreaLayer {
     this.queue.sort((a, b) => (distance.get(a) ?? 0) - (distance.get(b) ?? 0));
     this.arrange();
     this.pump();
+    this.tell();
   }
 
   /**
@@ -726,6 +747,16 @@ export class AreaLayer {
   }
 
   /**
+   * The move an object is drawn with now, by its id: the decided one, or
+   * the one being made (ADR 0060, 0094). What has no model to draw, such
+   * as a marker, is drawn with the same, so that it stays with the models
+   * it belongs to (ADR 0103).
+   */
+  drawnMove(object: { plugin: string; localId: number }): Move | null {
+    return this.moves.get(objectKey(object.plugin, object.localId)) ?? null;
+  }
+
+  /**
    * The box of an object's model where `move` would put it (where it
    * stands with no move); null until its model is read.
    */
@@ -749,18 +780,21 @@ export class AreaLayer {
     return box;
   }
 
-  /** The objects shown within `radius` game units of `point`, as their positions say. */
+  /**
+   * The objects shown within `radius` game units of `point`, where they
+   * are drawn: where their moves put them (ADR 0103).
+   */
   objectsNear(point: readonly number[], radius: number): AreaObject[] {
     return this.instances
-      .map((instance) => instance.object)
       .filter(
-        (object) =>
+        ({ matrix }) =>
           Math.hypot(
-            object.position[0] - (point[0] ?? 0),
-            object.position[1] - (point[1] ?? 0),
-            object.position[2] - (point[2] ?? 0),
+            (matrix[12] ?? 0) - (point[0] ?? 0),
+            (matrix[13] ?? 0) - (point[1] ?? 0),
+            (matrix[14] ?? 0) - (point[2] ?? 0),
           ) <= radius,
-      );
+      )
+      .map((instance) => instance.object);
   }
 
   /**
@@ -938,9 +972,9 @@ export class AreaLayer {
   /**
    * What the magic wand takes along with `object` at `level` (ADR 0055),
    * the object first (see {@link wandChain}). Only parts whose models are
-   * read count; `reach` in game units, at most about 30 m (ADR 0095).
+   * read count.
    */
-  wand(object: AreaObject, level: number, reach?: number): AreaObject[] {
+  wand(object: AreaObject, level: number): AreaObject[] {
     if (level <= 0) {
       return [object];
     }
@@ -980,7 +1014,7 @@ export class AreaLayer {
     if (start < 0) {
       return [object];
     }
-    return wandChain(parts, start, level, reach).flatMap((index) => {
+    return wandChain(parts, start, level).flatMap((index) => {
       const found = objects[index];
       return found === undefined ? [] : [found];
     });
@@ -1261,6 +1295,7 @@ export class AreaLayer {
           if (!this.disposed) {
             this.pump();
             this.changed();
+            this.tell();
           }
         });
     }
@@ -1644,6 +1679,7 @@ export class AreaLayer {
   /** Frees everything; the layer is not used again. */
   dispose() {
     this.disposed = true;
+    this.watchers.clear();
     this.stopPulse();
     const { gl } = this;
     this.pool.dispose();

@@ -1,5 +1,5 @@
 // The tools of objects in the ring and the dials of the 3D views (ADR
-// 0095): the magic wand (level and reach), moving (step and turn), hiding
+// 0095): the magic wand (its level), moving (step and turn), hiding
 // or showing what is picked, and the switches every view shares (markings,
 // trees, places where characters sit, lean or work). The same tools stay
 // in the bar above each view.
@@ -16,7 +16,7 @@ import { useViewControlTexts } from "./view-control-texts";
 import type { ViewToolSpec } from "./view-tool-control";
 import { viewToolTexts } from "./view-tool-texts";
 import { Eye, useMarkings, useTreesShown } from "./view-tools";
-import { reachMetres, useWandReach, useWandTexts, WAND_REACHES, WandIcon } from "./wand";
+import { useWandTexts, WandIcon } from "./wand";
 
 /** The levels of the magic wand, from off to the highest. */
 const levelsOf = (count: number) => Array.from({ length: count }, (_, index) => index);
@@ -35,7 +35,6 @@ export function useObjectTools({
   const m = useMovesTexts();
   const v = viewToolTexts[lang];
   const { decisions, setChoices } = useDecisions();
-  const [reach, setReach] = useWandReach();
   const [markings, setMarkings] = useMarkings();
   const [trees, setTrees] = useTreesShown();
   const actions = useActionIconsShown();
@@ -57,13 +56,6 @@ export function useObjectTools({
         value: picking.level,
         set: picking.setLevel,
         say: (level) => `${level} · ${w.levels[level] ?? ""}`,
-      },
-      strength: {
-        name: c.reach,
-        values: WAND_REACHES,
-        value: reach,
-        set: setReach,
-        say: (units) => c.reachSay(reachMetres(units)),
       },
     },
     {

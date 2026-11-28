@@ -104,8 +104,8 @@ export const WAND_LEVELS = {
 export const WAND_TOP = WAND_LEVELS.joined;
 
 /**
- * What the magic wand chains at the levels "beside", "row" and "joined":
- * which parts are alike (the same model, the same family of models, or the
+ * What the magic wand chains from the levels "beside", "row" and "joined"
+ * on: which parts are alike (the same model, the same family of models, or the
  * same kind of thing: built, clutter or nature), and how far apart two
  * links may be, in game units.
  */
@@ -192,15 +192,10 @@ export interface WandPart {
  * index, the start first: from level 1 what lies on or in it, from level 2
  * on the parts of its mod that belong with it, with what lies on or in
  * them. Parts of other mods are passed over, and only parts within
- * `reach` (at most {@link WAND_REACH}) of the start count. Each level
- * takes what the "structure" and "building" levels below it take.
+ * {@link WAND_REACH} of the start count. Each level takes everything the
+ * levels below it take, so that a higher level never takes less (ADR 0103).
  */
-export function wandChain(
-  parts: readonly WandPart[],
-  start: number,
-  level: number,
-  reach = WAND_REACH,
-): number[] {
+export function wandChain(parts: readonly WandPart[], start: number, level: number): number[] {
   const first = parts[start];
   if (first === undefined) {
     return [];
@@ -217,7 +212,7 @@ export function wandChain(
   const near = parts.flatMap((part, index) => {
     const ours = index === start || part.owner === owner || part.plugin === owner;
     const [ox, oy, oz] = part.box.centre;
-    return ours && Math.hypot(ox - x, oy - y, oz - z) <= Math.min(reach, WAND_REACH) ? [index] : [];
+    return ours && Math.hypot(ox - x, oy - y, oz - z) <= WAND_REACH ? [index] : [];
   });
   const own = near.filter((index) => index === start || parts[index]?.owner === owner);
   const chain = [start];
@@ -230,9 +225,11 @@ export function wandChain(
       }
     }
   };
-  const step = WAND_STEPS[level];
-  if (step !== undefined) {
-    const family = modelFamily(first.model);
+  const family = modelFamily(first.model);
+  for (const [from, step] of Object.entries(WAND_STEPS)) {
+    if (Number(from) > level) {
+      continue;
+    }
     const alike = (part: WandPart) =>
       step.alike === "model"
         ? part.model.toLowerCase() === first.model.toLowerCase()

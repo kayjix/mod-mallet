@@ -215,14 +215,47 @@ test("a hollow tower does not take what stands in its empty middle", () => {
   assert.deepEqual(taken([shell, post], "Shell", WAND_LEVELS.contents), ["Shell"]);
 });
 
-test("a shorter reach leaves out what lies farther than it (ADR 0095)", () => {
+test("no shorter reach: the wand reaches as far as it can (ADR 0103)", () => {
   const scene = tower();
   const start = scene.findIndex((one) => one.name === "RailNorth");
   const all = wandChain(scene, start, WAND_LEVELS.structure);
-  // About 3 m: the rail at 670 up reaches the upper parts, not the legs on the ground.
-  const near = wandChain(scene, start, WAND_LEVELS.structure, 300);
-  assert.ok(near.length < all.length, `${near.length} of ${all.length}`);
-  assert.ok(near.includes(start));
-  // Beyond the most it may reach, it reaches as far as that.
-  assert.deepEqual(wandChain(scene, start, WAND_LEVELS.structure, 1e9), all);
+  assert.deepEqual(names(all.map((at) => scene[at] as Named)), names(scene));
+  // A reach of about 3 m, as the ring of tools could set it, is no more:
+  // the rail at 670 up takes the legs on the ground all the same.
+  const asBefore = wandChain as (
+    parts: readonly WandPart[],
+    start: number,
+    level: number,
+    reach: number,
+  ) => number[];
+  assert.deepEqual(asBefore(scene, start, WAND_LEVELS.structure, 300), all);
+});
+
+test("a higher level never takes less than a lower one (ADR 0103)", () => {
+  // Two scaffold towers 1.5 m apart, as at Honningbrew Meadery: their legs
+  // are a row of one kind, but only one tower is the structure.
+  const first = tower();
+  const second = tower().map((one) => ({
+    ...one,
+    name: `B${one.name}`,
+    box: { ...one.box, centre: [one.box.centre[0] + 290, one.box.centre[1], one.box.centre[2]] },
+  })) as Named[];
+  // A flower lying on the top platform, and another a metre beside it.
+  const flowers = [
+    part("FlowerA", "plants", [0, 0, 645], [6, 6, 5]),
+    part("FlowerB", "plants", [0, 70, 645], [6, 6, 5]),
+  ];
+  const scene = [...first, ...second, ...flowers];
+  for (const start of ["Leg0", "RailNorth", "BPlatformLow", "FlowerA"]) {
+    for (let level = 1; level <= WAND_LEVELS.joined; level++) {
+      const lower = taken(scene, start, level - 1);
+      const higher = new Set(taken(scene, start, level));
+      const lost = lower.filter((name) => !higher.has(name));
+      assert.deepEqual(
+        lost,
+        [],
+        `from ${start}, level ${level} loses what level ${level - 1} takes`,
+      );
+    }
+  }
 });

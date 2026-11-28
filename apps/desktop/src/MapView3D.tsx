@@ -1092,7 +1092,10 @@ export function MapView3D({
     actionHits.current =
       actionsShownNow.current && state.current.withObjects && actionArea != null
         ? paintActionPlaces(context, toScreen, actionArea.actions ?? [], {
-            moves: (object) => moveOf(choicesNow.current, object),
+            moves: (object) =>
+              area.current === null
+                ? moveOf(choicesNow.current, object)
+                : area.current.drawnMove(object),
             hidden: (object) => hiddenNow.current.has(objectKey(object.plugin, object.localId)),
             picked: pickedKeyNow.current,
           })

@@ -65,3 +65,36 @@ export function offersFor<T>(split: PartsSplit<T>, pickedHidden: boolean): WandO
   const ordered = pickedHidden ? [show, hide] : [hide, show];
   return ordered.filter((offer) => offer.count > 0);
 }
+
+/**
+ * What hiding one mod's part of a collision takes with the magic wand
+ * (ADR 0103): from each object of `shown` whose key is among `parts`, what
+ * `take` (the wand at its level) takes along, each object once, in the
+ * order taken. Null while the view holds none of the parts, because it
+ * shows another place or has not read this one yet: then there is nothing
+ * to count, rather than nothing to hide.
+ */
+export function takenWith<T>(
+  parts: readonly string[],
+  shown: readonly T[],
+  take: (object: T) => readonly T[],
+  keyOf: (object: T) => string,
+): T[] | null {
+  const wanted = new Set(parts);
+  const starts = shown.filter((object) => wanted.has(keyOf(object)));
+  if (starts.length === 0) {
+    return null;
+  }
+  const seen = new Set<string>();
+  const found: T[] = [];
+  for (const start of starts) {
+    for (const object of take(start)) {
+      const key = keyOf(object);
+      if (!seen.has(key)) {
+        seen.add(key);
+        found.push(object);
+      }
+    }
+  }
+  return found;
+}

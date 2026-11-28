@@ -99,15 +99,11 @@ import {
   ToggleChip,
   Toolbar,
 } from "./ui/kit";
-import { RadiusIcon } from "./ui/view-icons";
-import { viewControlTexts } from "./view-control-texts";
 import { ExtraViewTools, type ViewToolSpec } from "./view-tool-control";
-
-/** The radii around a spot the ring's dial steps through, in metres (ADR 0095). */
-const AROUND_METRES = [3, 5, 10, 15, 20, 30, 40];
-
 import { Eye, useMarkings } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
+import { useLayerArrivals, useWandLevel } from "./wand";
+import { takenWith } from "./wand-parts";
 import { WideAdvice, wideFindings } from "./wide-advice";
 
 /** One plugin's objects at a spot. */
@@ -198,9 +194,6 @@ const DEEP = 140;
 
 /** Spots of the same two mods this close (14 m) belong to one passage. */
 const PASSAGE = 600;
-
-/** The radius around a spot to hide one mod's objects in, at first, in metres. */
-const AROUND = 10;
 
 /** How far from a spot the camera comes, in cells: the two objects fill the view. */
 const CLOSE = 0.9;
@@ -1781,15 +1774,34 @@ function Spot(props: SpotProps & SpotFrameProps) {
   const modSides = sidesOfMods(pairs);
   // The objects of the area, to hide a whole passage of one mod.
   const [area, setArea] = useState<AreaObjects | null>(null);
-  // One mod's objects around the spot: how far, and which mod is looked at
-  // without them, before deciding.
-  const [metres, setMetres] = useState(AROUND);
+  // One mod's objects here: what the magic wand above the view takes from
+  // its part at its level (ADR 0103), and which mod is looked at without
+  // them, before deciding.
+  const [layer, setLayer] = useState<AreaLayer | null>(null);
+  const toldLayer = props.onLayer;
+  const onLayer = useCallback(
+    (found: AreaLayer | null) => {
+      setLayer(found);
+      toldLayer?.(found);
+    },
+    [toldLayer],
+  );
+  const [wandLevel] = useWandLevel();
+  const arrived = useLayerArrivals(layer, area !== null && wandLevel > 0);
   const [aroundPreview, setAroundPreview] = useState<string | null>(null);
-  const nearby = useMemo(() => objectsAround(spot, area, metres), [spot, area, metres]);
-  // Of the tied objects around, those the game can do without (ADR 0046).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the wand measures again as models arrive.
+  const nearby = useMemo(
+    () => objectsWithWand(item.sides, area, layer, wandLevel),
+    [item.sides, area, layer, wandLevel, arrived],
+  );
+  // Of the tied objects taken, those the game can do without (ADR 0046).
   const { api } = useSession();
   const place = spot.location.type === "interior" ? spot.location.cell : spot.location.world;
-  const tiedList = useMemo(() => [...nearby.tied.values()].flat(), [nearby]);
+  // Asked again only when other objects are tied, not each time the wand measures.
+  const tiedAll = [...nearby.values()].flatMap((found) => found?.tied ?? []);
+  const tiedKey = tiedAll.map(matchKey).join(",");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the list.
+  const tiedList = useMemo(() => tiedAll, [tiedKey]);
   const [letGo, setLetGo] = useState<Set<string>>(new Set());
   useEffect(() => {
     setLetGo(new Set());
@@ -1816,17 +1828,14 @@ function Spot(props: SpotProps & SpotFrameProps) {
     };
   }, [api, place, tiedList]);
   const around = useMemo(() => {
-    const all = new Map<string, { objects: ObjectRef[]; careful: number }>();
-    for (const [plugin, objects] of nearby.free) {
-      all.set(plugin, { objects: [...objects], careful: 0 });
-    }
-    for (const [plugin, objects] of nearby.tied) {
-      const allowed = objects.filter((object) => letGo.has(matchKey(object)));
-      const entry = all.get(plugin) ?? { objects: [], careful: 0 };
-      all.set(plugin, {
-        objects: [...entry.objects, ...allowed],
-        careful: entry.careful + allowed.length,
-      });
+    const all = new Map<string, { objects: ObjectRef[]; careful: number } | null>();
+    for (const [plugin, found] of nearby) {
+      if (found === null) {
+        all.set(plugin, null);
+        continue;
+      }
+      const allowed = found.tied.filter((object) => letGo.has(matchKey(object)));
+      all.set(plugin, { objects: [...found.free, ...allowed], careful: allowed.length });
     }
     return all;
   }, [nearby, letGo]);
@@ -1973,8 +1982,9 @@ function Spot(props: SpotProps & SpotFrameProps) {
     const name = side.parts.map((part) => part.name).join(", ");
     const left = preview.has(side.plugin) || decided === side.plugin;
     const plugin = side.plugin.toLowerCase();
-    const objects = around.get(plugin)?.objects ?? [];
-    const careful = around.get(plugin)?.careful ?? 0;
+    const taken = around.get(plugin) ?? null;
+    const objects = taken?.objects ?? [];
+    const careful = taken?.careful ?? 0;
     return (
       <div className="work-column" key={side.plugin}>
         <div className="work-column-head">
@@ -2045,93 +2055,59 @@ function Spot(props: SpotProps & SpotFrameProps) {
             {own.passageHide(passage.length)}
           </button>
         )}
-        {spot.location.type === "exterior" && (
-          <div className="work-around">
-            {area === null ? (
-              <span className="aside">{own.aroundWaiting}</span>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="small work-eye-button"
-                  aria-pressed={aroundPreview === plugin}
-                  disabled={objects.length === 0}
-                  title={own.aroundPreview(side.plugin)}
-                  aria-label={own.aroundPreview(side.plugin)}
-                  onClick={() => setAroundPreview(aroundPreview === plugin ? null : plugin)}
-                >
-                  <Eye open={aroundPreview !== plugin} />
-                </button>
-                <button
-                  type="button"
-                  className="small work-wide"
-                  disabled={objects.length === 0}
-                  onClick={() => {
-                    setAroundPreview(null);
-                    // Each remembers the spot it went with (ADR 0102).
-                    props.onDecidePassage(
-                      [],
-                      side.plugin,
-                      objects,
-                      aroundNotes(spot, objects, area?.objects ?? []),
-                    );
-                  }}
-                >
-                  {own.aroundHideHere(objects.length, metres)}
-                </button>
-                {careful > 0 && (
-                  <span className="aside relief-object-warning" title={own.aroundCarefulHint}>
-                    {own.aroundCareful(careful)}
-                  </span>
-                )}
-              </>
-            )}
-          </div>
-        )}
+        <div className="work-around">
+          {wandLevel === 0 ? (
+            <span className="aside">{own.aroundRaise}</span>
+          ) : taken === null ? (
+            <span className="aside">{own.aroundWaiting}</span>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="small work-eye-button"
+                aria-pressed={aroundPreview === plugin}
+                disabled={objects.length === 0}
+                title={own.aroundPreview(side.plugin)}
+                aria-label={own.aroundPreview(side.plugin)}
+                onClick={() => setAroundPreview(aroundPreview === plugin ? null : plugin)}
+              >
+                <Eye open={aroundPreview !== plugin} />
+              </button>
+              <button
+                type="button"
+                className="small work-wide"
+                disabled={objects.length === 0}
+                title={own.aroundHideHint}
+                onClick={() => {
+                  setAroundPreview(null);
+                  // Each remembers the spot it went with (ADR 0102).
+                  props.onDecidePassage(
+                    [],
+                    side.plugin,
+                    objects,
+                    aroundNotes(spot, objects, area?.objects ?? []),
+                  );
+                }}
+              >
+                {own.aroundHideHere(objects.length, wandLevel)}
+              </button>
+              {careful > 0 && (
+                <span className="aside relief-object-warning" title={own.aroundCarefulHint}>
+                  {own.aroundCareful(careful)}
+                </span>
+              )}
+            </>
+          )}
+        </div>
       </div>
     );
   };
   const [leftSide, ...rightSides] = item.sides;
-  // The tools of this page in the bar over the view: how far "around"
-  // reaches, the marks, and what the colours mean.
+  // The paths as a tool of the views' ring (ADR 0095). How far "around"
+  // reaches is no tool any more: the magic wand's level says what a mod's
+  // part takes along here (ADR 0103).
   const passageView = props.passageView ?? null;
-  const viewTools = (
-    <>
-      {passageView === null && spot.location.type === "exterior" && (
-        <label className="view-tool" title={`${own.aroundTool}: ${own.aroundHint}`}>
-          <RadiusIcon />
-          <span className="visually-hidden">{own.aroundTool}</span>
-          <input
-            type="range"
-            min={3}
-            max={40}
-            step={1}
-            value={metres}
-            onChange={(event) => setMetres(Number(event.target.value))}
-          />
-          <span className="view-tool-value">{own.metres(metres)}</span>
-        </label>
-      )}
-    </>
-  );
-
-  // The radius and the paths as tools of the views' ring (ADR 0095).
   const ringTools: ViewToolSpec[] = [pathsMode.spec];
-  if (passageView === null && spot.location.type === "exterior") {
-    ringTools.push({
-      id: "radius",
-      label: own.aroundTool,
-      icon: <RadiusIcon />,
-      order: 40,
-      level: {
-        name: viewControlTexts[lang].radius,
-        values: AROUND_METRES,
-        value: metres,
-        set: setMetres,
-        say: own.metres,
-      },
-    });
-  }
 
   return (
     <NotesInFull value={props.notesInFull}>
@@ -2283,11 +2259,10 @@ function Spot(props: SpotProps & SpotFrameProps) {
             setArea(found);
             props.onArea?.(found);
           }}
-          onLayer={props.onLayer}
+          onLayer={onLayer}
           previewObjects={passageView?.previewObjects ?? previewObjects}
           tools={
             <>
-              {viewTools}
               {pathsMode.tool}
               {passageView?.tool}
             </>
@@ -2334,33 +2309,37 @@ function SideReach(props: {
 }
 
 /**
- * The objects of each plugin that placed them (by lower-case name) within
- * `metres` of a spot, as far as the area read so far shows them: those
- * nothing ties (`free`), and those whose flags tie them (`tied`), which
- * ADR 0046 may still let go.
+ * For each side of a spot (by its plugin in lower case), what the magic
+ * wand at `level` takes from the side's parts in the view (ADR 0103),
+ * split into those nothing ties (`free`) and those whose flags tie them
+ * (`tied`), which ADR 0046 may still let go; null while the view does not
+ * hold the side's parts.
  */
-function objectsAround(
-  spot: MapSpot,
+function objectsWithWand(
+  sides: readonly Side[],
   area: AreaObjects | null,
-  metres: number,
-): { free: Map<string, ObjectRef[]>; tied: Map<string, ObjectRef[]> } {
-  const free = new Map<string, ObjectRef[]>();
-  const tied = new Map<string, ObjectRef[]>();
-  const at = spotPosition(spot);
-  if (area === null || at === null) {
-    return { free, tied };
+  layer: AreaLayer | null,
+  level: number,
+): Map<string, { free: ObjectRef[]; tied: ObjectRef[] } | null> {
+  const found = new Map<string, { free: ObjectRef[]; tied: ObjectRef[] } | null>();
+  for (const side of sides) {
+    const taken = takenWith(
+      side.parts.map((part) => matchKey(part.object)),
+      area?.objects ?? [],
+      (object) => layer?.wand(object, level) ?? [object],
+      (object) => matchKey(object.id),
+    );
+    found.set(
+      side.plugin.toLowerCase(),
+      taken === null
+        ? null
+        : {
+            free: taken.filter((object) => object.anchored !== true).map((object) => object.id),
+            tied: taken.filter((object) => object.anchored === true).map((object) => object.id),
+          },
+    );
   }
-  const reach = metres * UNITS_PER_METRE;
-  for (const object of area.objects) {
-    const [x, y, z] = object.position;
-    if (Math.hypot(x - at[0], y - at[1], (z - at[2]) / 2) > reach) {
-      continue;
-    }
-    const plugin = object.id.plugin.toLowerCase();
-    const into = object.anchored ? tied : free;
-    into.set(plugin, [...(into.get(plugin) ?? []), object.id]);
-  }
-  return { free, tied };
+  return found;
 }
 
 /** The spot in 3D, up close, with what is hidden drawn as ghosts or left out. */

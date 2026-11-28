@@ -90,7 +90,8 @@ const UNITS_PER_METRE = 70;
 
 /**
  * How far around a decided spot an object hidden on its own, without a
- * note, counts as hidden with it: as far as "around" reaches (ADR 0095).
+ * note, counts as hidden with it: as far as the "around" tool reached
+ * (ADR 0095) before the magic wand took its place (ADR 0103).
  */
 export const NEAR_SPOT = 40 * UNITS_PER_METRE;
 

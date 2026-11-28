@@ -267,7 +267,10 @@ export function InteriorView({
             },
             shown.actions ?? [],
             {
-              moves: (object) => moveOf(choicesNow.current, object),
+              moves: (object) =>
+                layer.current === null
+                  ? moveOf(choicesNow.current, object)
+                  : layer.current.drawnMove(object),
               hidden: (object) => hiddenNow.current.has(objectKey(object.plugin, object.localId)),
               picked: pickedKeyNow.current,
             },

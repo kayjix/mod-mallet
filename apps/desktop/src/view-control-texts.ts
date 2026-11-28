@@ -34,8 +34,6 @@ export interface ViewControlTexts {
   on: string;
   off: string;
   level: string;
-  reach: string;
-  reachSay: (metres: number) => string;
   step: string;
   turnBy: string;
   opacity: string;
@@ -88,8 +86,6 @@ const en: ViewControlTexts = {
   on: "on",
   off: "off",
   level: "Level",
-  reach: "Reach",
-  reachSay: (metres) => `up to ${metres} m`,
   step: "Step",
   turnBy: "Turn by",
   opacity: "Opacity",
@@ -142,8 +138,6 @@ const de: ViewControlTexts = {
   on: "an",
   off: "aus",
   level: "Stufe",
-  reach: "Reichweite",
-  reachSay: (metres) => `bis ${metres} m`,
   step: "Schritt",
   turnBy: "Drehen um",
   opacity: "Deckkraft",

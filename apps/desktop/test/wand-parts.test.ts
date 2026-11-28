@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { offersFor, splitParts } from "../src/wand-parts.ts";
+import { offersFor, splitParts, takenWith } from "../src/wand-parts.ts";
 
 /** A part with a name to tell it by and whether the game relies on it. */
 const part = (name: string, anchored = false) => ({ name, anchored });
@@ -71,5 +71,35 @@ test("an empty selection offers nothing", () => {
       false,
     ),
     [],
+  );
+});
+
+test("hiding a mod's part here takes what the wand takes from it, each once (ADR 0103)", () => {
+  // A gate of two pieces with a banner on each, and a second gate.
+  const shown = ["gate:1", "gate:2", "banner:1", "banner:2", "other:1"].map((key) => ({ key }));
+  const keyOf = (object: { key: string }) => object.key;
+  const wand: Record<string, string[]> = {
+    "gate:1": ["gate:1", "gate:2", "banner:1", "banner:2"],
+    "gate:2": ["gate:2", "gate:1", "banner:2", "banner:1"],
+  };
+  const take = (object: { key: string }) =>
+    (wand[object.key] ?? [object.key]).map((key) => ({ key }));
+  const found = takenWith(["gate:1", "gate:2"], shown, take, keyOf);
+  assert.deepEqual(found?.map(keyOf), ["gate:1", "gate:2", "banner:1", "banner:2"]);
+});
+
+test("a view of another place offers no count of nothing (ADR 0103)", () => {
+  // The view still holds Honningbrew Meadery while the spot is at the
+  // stables: none of the spot's parts is there, so there is nothing to
+  // count yet, where "within 40 m" counted 0 objects.
+  const shown = ["scaffold:1", "scaffold:2"].map((key) => ({ key }));
+  const keyOf = (object: { key: string }) => object.key;
+  assert.equal(
+    takenWith(["wall:1"], shown, (object) => [object], keyOf),
+    null,
+  );
+  assert.equal(
+    takenWith(["wall:1"], [], (object) => [object], keyOf),
+    null,
   );
 });
