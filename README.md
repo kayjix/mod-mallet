@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/images/mal.svg" alt="Mal the Rubber Mallet, the mascot of Mod Mallet, hitting a gear again and again" width="170">
+  <img src="docs/images/mal.svg" alt="Mal the Rubber Mallet, the mascot of Mod Mallet" width="150">
 </p>
 
 <h1 align="center">Mod Mallet</h1>
 
 <p align="center">
-  <strong>Find out why your modded game crashes or looks wrong, decide what to
-  do about it where you can see it, and fix it without breaking anything.</strong>
+  <strong>Find out why your modded Skyrim crashes or looks wrong, and fix it
+  without breaking anything.</strong>
 </p>
 
 <p align="center">
@@ -15,160 +15,140 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/screenshot-overview.webp" alt="Mod Mallet's Overview page: a health score of 55 of 100, 'Crashes likely', and the four things that lower it most, each with a button to the tasks" width="900">
+  <img src="docs/assets/readme/map.jpg" alt="Mod Mallet's map of Skyrim: the game's own land, its places and those mods add, and the spots where objects of different mods collide" width="900">
 </p>
 
 ---
 
 You installed a lot of mods. Now the game crashes now and then, and it does
-not look the way you wanted: a fence runs through a house, a rock floats in
-the air, a road turns into a different style halfway. Somewhere among a few
-hundred mods something does not fit, but which one, and why?
-
-**Mod Mallet reads your setup, tells you in plain words what is wrong and why
-it matters in the game, lets you decide each problem where you can see it,
-and has your mod manager carry that out, in a way you can undo.** It works
-next to the tools you already use, Vortex and LOOT, instead of replacing
-them.
-
-It is for people who install mods, often as big collections, and who have
-never opened xEdit or the Creation Kit. It is also for people who put
-collections together or help others, and who want to know that what they
-bundle works together.
-
-## What it does today
-
-Mod Mallet is a desktop app. Its sidebar is the table of contents of what it
-does. (The pictures on this page come from the app's built-in demo data, not
-from a real setup.)
-
-### Overview
-
-The home of the game you are looking at: a health score with a verdict
-("Crashes likely"), the four things that lower it most, what changed since
-the last scan (for example after a game update), and a tile for every page
-below.
-
-### Tasks
-
-Everything that is wrong, in one list, crash risks first. Every row says in
-a sentence what happened and what to do, with the button that does it: your
-mod manager reinstalls a mod with the options it missed, switches a mod or a
-plugin on or off, or opens the mod's page. What is optional is kept apart,
-and anything can be set aside.
+not look the way you wanted: a fence runs through a house, a roof floats in
+the air, a bridge is built twice on top of itself, a guard walks into a wall.
+Somewhere among a few hundred mods something does not fit, but which one,
+and why?
 
 <p align="center">
-  <img src="docs/images/screenshot-tasks.webp" alt="The Tasks page: tiles by category above a list that starts with what can crash the game, each row with a short sentence and a button" width="900">
+  <img src="docs/assets/readme/in-game.jpg" alt="In the game, outside Whiterun: the post of one mod's gate with its banner runs straight through the pavilion of another mod" width="700">
+  <br>
+  <em>Outside Whiterun: one mod's gate runs through another mod's pavilion.
+  Further down you see the same spot in Mod Mallet.</em>
 </p>
 
-### Step by step
+Mod Mallet reads your setup, tells you in plain words what is wrong and why
+it matters in the game, shows it to you where it is, and lets you decide.
+Your decisions go into a small patch that Vortex installs like any other
+mod. Switch it off and everything is as before.
 
-If you would rather be led: five steps, from the installation through the
-assets and the world map to the collisions and a report. Each step says what
-is at stake and remembers how far you got.
+## Find, understand, fix
+
+| Find | Understand | Fix |
+|---|---|---|
+| One list of what is wrong, crash risks first, each in a sentence you can read without knowing modding tools. | See it where it is: on the map, in 3D up close, as both mods' versions of the same place, or side by side in every mod that changes a thing. | Keep one mod's version of a place, move an object a little, mend the paths characters walk, or let Vortex reinstall a mod with the right options. |
 
 <p align="center">
-  <img src="docs/images/screenshot-step-by-step.webp" alt="The Step by step page: a strip of five steps, a note that Mod Mallet decides, Vortex carries it out and the game shows it, and the list of mods and installers to check" width="900">
+  <img src="docs/assets/readme/overview.jpg" alt="The overview: a health score with its verdict, the things that lower it most, and a tile for each page" width="900">
 </p>
 
-### Map collisions
+## What you see
 
-Where two mods build in the same place, the spot opens in 3D, right where it
-is. You see what each mod brings, pick what stays, and Mod Mallet builds a
-small patch of its own that hides the rest. Where characters walk, it warns
-before a choice would leave them standing on thin air. Several places that
-belong together, say a house built twice, are decided as one.
+**The land in 3D.** Every place of the game and of your mods on the game's
+own land and level of detail, with the mountains where they are.
 
 <p align="center">
-  <img src="docs/images/screenshot-map-collisions.webp" alt="The Map collisions page: a list of places by region, the spot Old Town Mill with the two mods that build there, and a 3D view of the place below" width="900">
+  <img src="docs/assets/readme/relief.jpg" alt="The 3D relief of Skyrim from above, with the names of its places" width="900">
 </p>
 
-### Asset collisions
+**Up close.** Come closer and the objects themselves appear, as the game
+places them.
 
-The same face, mesh or texture from several mods, side by side and turning
-in the light, so that you choose the version you like. Other files can be
-compared too.
+<p align="center">
+  <img src="docs/assets/readme/up-close.jpg" alt="Whiterun up close in 3D, with the houses, walls and trees of the game and of mods" width="900">
+</p>
 
-### Patch
+**Where two mods collide.** A collision opens right where it is. With the
+markings on, you see what each mod brings and, in red, what the patch would
+hide; without them, the place as it looks in the game.
 
-What you decided anywhere in Mod Mallet goes into a patch: a separate mod
-that Vortex installs and that you can switch off at any time. You can keep
-several, and each says what it decides.
+| With markings | As in the game |
+|---|---|
+| <img src="docs/assets/readme/pavilion-marked.jpg" alt="A pavilion at Whiterun's stables: the roof of one mod in blue, the posts of another in orange, a pole in red that the patch would hide"> | <img src="docs/assets/readme/pavilion-plain.jpg" alt="The same pavilion without markings, as it looks in the game"> |
 
-### Map
+**When two mods built the same thing.** At Honningbrew Meadery, JK's
+Whiterun's Outskirts and Lux Via each build their own bridge over the same
+creek. Mod Mallet sees that as one passage, not as a hundred small
+collisions: look at each mod's version, keep the one you like, and what
+stands on the other one goes with it.
 
-The game's world as a map and in 3D, on its own land and level of detail,
-with the places of the game and of your mods and the spots where they
-collide.
+| JK's Whiterun's Outskirts | Lux Via |
+|---|---|
+| <img src="docs/assets/readme/passage-first-mod.webp" alt="Honningbrew Meadery in Mod Mallet: the bridge as JK's Whiterun's Outskirts builds it, with the passage's three choices above"> | <img src="docs/assets/readme/passage-second-mod.webp" alt="The same bridge as Lux Via builds it, with its roofed sections"> |
 
-### Assets
+**Move instead of hide.** Two mods want the same corner? Pick a gate with
+its torches and lanterns, wave the magic wand to take along what belongs to
+it, and move the whole group a few steps with the keyboard. Characters'
+paths come along.
 
-A catalogue of the game's things (characters, weapons, armour and clothes,
-items) with every version a mod brings, so that you see what the game really
-shows.
+**Where characters walk.** A mod that rebuilds a palace and a mod that
+replaces the same floor's paths without knowing it: the upper floor is
+suddenly out of reach, and nobody tells you. Mod Mallet does. It shows
+what is lost, and where it is safe it grafts the missing paths back in, so
+the people of Windhelm's Palace of the Kings reach their beds and seats
+again.
 
-### Mods
+<p align="center">
+  <img src="docs/assets/readme/paths-broken.webp" alt="The Paths page: places where characters lost their way, Windhelm's Palace of the Kings selected, its upper floor's paths shown in 3D" width="900">
+</p>
 
-Your mods listed like in a mod manager, with their versions and their
-problems; a mod opens to its findings, collisions and the mods that need it.
+**Side by side.** Faces, meshes and textures as each mod that changes them
+has them, turning in the light, so you can choose the version you like.
 
-### Toolbox
+| Faces | Trees |
+|---|---|
+| <img src="docs/assets/readme/compare-faces.jpg" alt="The same character's face from BruvRamm's Vanilla NPC Overhaul and from Cutting Room Floor"> | <img src="docs/assets/readme/compare-trees.jpg" alt="The same pine tree from Skyrim 202X and from Happy Little Trees"> |
 
-What your setup needs besides its mods, such as the script extender, the
-Address Library, LOOT or the Vortex link, with whether each is in place and a
-button where Mod Mallet can help.
+**When you take a mod out.** Removed Open Cities because it fought with your
+city mods? Its patches stay behind in other mods and crash the game at
+start. Mod Mallet lists every one and has Vortex reinstall each mod with
+the patch left out, keeping all your other choices.
 
-### Settings
+**Crashes.** When a crash logger is installed, Mod Mallet reads its recent
+reports and says which mods they point at, and how sure that is.
 
-Language (English and German), light or dark, where Mod Mallet looks for your
-setup, what it has learned from your choices, and the version.
-
-### Mal
-
-A small rubber mallet waits in a corner. It notices when you keep choosing
-the same mod and offers to do it for the conflicts still open, with one undo
-for all of them. Mal never stands in the way, and a click opens it only when
-you want.
-
-Everything Mod Mallet can report, from script extender plugins the game
-switched off to missing textures, is in the
-[finding catalog](docs/src/reference/findings.md).
+**And more.** Doors two mods put on top of each other, script extender
+plugins a game update switched off, installer options you missed, characters
+with dark faces, meshes made for the 2011 Skyrim, missing textures, plugins
+LOOT warns about. Everything Mod Mallet can report is in the
+[finding catalog](docs/src/reference/findings.md). And Mal, the rubber mallet
+in the corner, taps you on the shoulder when something is still open.
 
 ## What it does not do
 
-- **A scan only reads.** Mod Mallet changes nothing on its own. Every change
-  goes through your mod manager, and only when you ask for it.
-- **It is not a mod manager.** Vortex keeps downloading, installing, enabling
-  and sorting your mods.
-- **It never touches your mods.** What Mod Mallet makes lives in separate
-  mods that you can switch off. It edits no other mod's plugin.
-- **It is not a plugin editor, a navmesh generator or a game viewer.** It
-  draws a place so that you can decide about it, not to look like the game;
-  anything beyond that is xEdit's or the Creation Kit's work.
-- **It stays on your computer.** No account, no telemetry.
-
-The full list is in [Vision and non-goals](docs/src/product/vision.md).
-
-## Games and mod managers
-
-- **Skyrim Special Edition** is what Mod Mallet is built and tested with, and
-  has every feature. Enderal Special Edition is read the same way.
-- **Skyrim (2011), Skyrim VR, Fallout 4, Fallout 4 VR, Fallout 3, New Vegas,
-  Oblivion and Oblivion Remastered** are found and get the checks that their
-  file formats allow. [What works for which game](docs/src/product/games.md)
-  says it feature by feature.
-- **Vortex** is the mod manager Mod Mallet is designed around, through a small
-  Vortex extension.
-- **Mod Organizer 2** is read as well; instead of acting, Mod Mallet gives
-  instructions there. Its support is basic.
+- **It changes nothing on its own.** A scan only reads. Every change goes
+  through your mod manager, and only when you click.
+- **It is not a mod manager.** Vortex keeps installing, enabling and sorting
+  your mods.
+- **It never touches your mods.** What Mod Mallet makes, a patch with a
+  plugin of moves and one of paths, is a mod of its own that you can switch
+  off.
+- **It stays on your computer.** No account, no telemetry. A report you
+  share leaves out who and where you are.
 
 ## Where it stands
 
-Mod Mallet is in development and has no release to download yet. See the
-[roadmap](docs/src/product/roadmap.md) for what is done and what comes next,
-and the [change log](CHANGELOG.md) for what changed in each version.
+Mod Mallet is in development and has no release to download yet. Much of
+what it writes has not been tried in the game yet.
 
-## Building and running it
+- **Skyrim Special Edition and Enderal SE with Vortex** are what it is built
+  for.
+- **Skyrim (2011), Skyrim VR, Fallout 4, Fallout 4 VR, New Vegas, Fallout 3,
+  Oblivion and Oblivion Remastered** are found and get the checks their
+  files allow; [what works for which game](docs/src/product/games.md).
+- **Mod Organizer 2** is read as the second mod manager; changes become
+  steps you take in it.
+
+The app speaks English and German.
+
+<details>
+<summary><strong>Building it yourself</strong></summary>
 
 You need [Rust](https://rustup.rs) and [Node.js](https://nodejs.org) 22 or
 newer, and on Windows the Visual Studio Build Tools. Details are in
@@ -176,15 +156,12 @@ newer, and on Windows the Visual Studio Build Tools. Details are in
 
 ```text
 npm install
-cargo xtask app                     # build the desktop app and start it
-npm run desktop -- dev              # the same with live reload
-cargo run -p mallet-cli -- scan     # the command line, without the window
+npm run desktop -- dev              # the desktop app
+cargo run -p mallet-cli -- scan     # the command line
 cargo xtask ci                      # every check CI runs
 ```
 
-To only look at the pages, `npm run dev --workspace apps/desktop` opens the
-frontend in a browser with made-up data. That is how the pictures above were
-made.
+</details>
 
 ## Documentation
 
@@ -193,11 +170,10 @@ it with `cargo xtask docs --open`. Good places to start:
 
 - [Vision and non-goals](docs/src/product/vision.md): what Mod Mallet is for
   and what it will not become.
-- [The journey through the app](docs/src/product/journey.md): the pages and
-  what each is for.
-- [Architecture overview](docs/src/architecture/overview.md): how the code is
-  organised.
-- [Decisions](docs/src/adr/README.md): why it is organised that way.
+- [Feature books](docs/src/features/README.md): how each part of the app
+  works now.
+- [Architecture overview](docs/src/architecture/overview.md) and the
+  [decision log](docs/src/adr/README.md): how the code is organised, and why.
 
 ## Contributing
 
@@ -209,4 +185,5 @@ Mod Mallet is free software under the
 [GNU General Public License, version 3 or later](LICENSE).
 
 Mod Mallet is not affiliated with Bethesda Softworks, Nexus Mods, the LOOT
-project or the Rust Foundation.
+project or the Rust Foundation. Pictures in this file show the game's and
+mods' own content as Mod Mallet displays it; they belong to their authors.
