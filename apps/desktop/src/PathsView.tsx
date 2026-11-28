@@ -19,6 +19,7 @@ import type { PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { reachTexts } from "./reach-texts";
 import { Chip, EmptyState, LoadingLine, Note, PageHeader } from "./ui/kit";
+import { ExtraViewTools } from "./view-tool-control";
 import "./paths-between.css";
 
 /** Nothing lit up or left out in the view: the page is about paths. */
@@ -380,19 +381,21 @@ function PathsStage({
   if (location.type === "interior") {
     return (
       <div className="paths-stage">
-        <InteriorView
-          key={location.cell}
-          cell={location.cell}
-          centre={centre}
-          focus={NO_KEYS}
-          hidden={NO_KEYS}
-          plain={false}
-          onArea={onArea}
-          tools={pathsMode.tool}
-          paths={paths}
-        >
-          {legendShown}
-        </InteriorView>
+        <ExtraViewTools tools={[pathsMode.spec]}>
+          <InteriorView
+            key={location.cell}
+            cell={location.cell}
+            centre={centre}
+            focus={NO_KEYS}
+            hidden={NO_KEYS}
+            plain={false}
+            onArea={onArea}
+            tools={pathsMode.tool}
+            paths={paths}
+          >
+            {legendShown}
+          </InteriorView>
+        </ExtraViewTools>
       </div>
     );
   }
@@ -401,27 +404,29 @@ function PathsStage({
   }
   return (
     <div className="paths-stage">
-      <MapView3D
-        key={world.name}
-        world={world}
-        terrain={world.terrain}
-        picture={picture}
-        owner={-1}
-        showCells={false}
-        markers={[]}
-        spots={[]}
-        picked={picked}
-        hover={hover}
-        onPick={() => undefined}
-        onHover={setHover}
-        spotDistance={CLOSE}
-        plain={false}
-        onArea={onArea}
-        tools={pathsMode.tool}
-        paths={paths}
-      >
-        {legendShown}
-      </MapView3D>
+      <ExtraViewTools tools={[pathsMode.spec]}>
+        <MapView3D
+          key={world.name}
+          world={world}
+          terrain={world.terrain}
+          picture={picture}
+          owner={-1}
+          showCells={false}
+          markers={[]}
+          spots={[]}
+          picked={picked}
+          hover={hover}
+          onPick={() => undefined}
+          onHover={setHover}
+          spotDistance={CLOSE}
+          plain={false}
+          onArea={onArea}
+          tools={pathsMode.tool}
+          paths={paths}
+        >
+          {legendShown}
+        </MapView3D>
+      </ExtraViewTools>
     </div>
   );
 }

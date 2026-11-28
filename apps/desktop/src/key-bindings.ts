@@ -171,8 +171,11 @@ export function chordOf(press: KeyPress, without: readonly Modifier[] = []): str
   return [...held, key].join("+");
 }
 
-/** Whether a modifier is held in a press. */
-export function holds(press: KeyPress, modifier: Modifier): boolean {
+/** The modifiers held during a press, a click or a turn of the wheel. */
+export type Held = Pick<KeyPress, "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
+
+/** Whether a modifier is held in a press, a click or a turn of the wheel. */
+export function holds(press: Held, modifier: Modifier): boolean {
   switch (modifier) {
     case "Ctrl":
       return press.ctrlKey || press.metaKey;

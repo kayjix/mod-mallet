@@ -29,11 +29,13 @@ import {
   useViewSelection,
 } from "./move-mode";
 import { moveKeysOf, moveOf } from "./moves";
+import { useObjectTools } from "./object-tools";
 import { matchKey } from "./patch";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { watchView } from "./render-stats";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
+import { useExtraViewTools, useToolControl } from "./view-tool-control";
 import { ActionsTool, CameraTools, MarkingsTool, TreesTool, useTreesShown } from "./view-tools";
 import { ViewToolbar, WandTool } from "./wand";
 
@@ -519,11 +521,24 @@ export function InteriorView({
     redraw();
   }, [move.drawn, redraw]);
 
+  // The ring of tools, the active tool's dials and their hints (ADR 0095).
+  const objectTools = useObjectTools({ picking, move });
+  const extraTools = useExtraViewTools();
+  const control = useToolControl({
+    frame,
+    tools: [...objectTools, ...extraTools],
+    target: "objects",
+  });
+  const controlNow = useRef(control);
+  controlNow.current = control;
+
   const drag = useRef<{
     x: number;
     y: number;
     turn: boolean;
     moved: boolean;
+    /** Whether the press may be a drag of the active tool's level (ADR 0095). */
+    tool: boolean;
     camera: Camera;
   } | null>(null);
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -533,20 +548,28 @@ export function InteriorView({
       drag.current = null;
       return;
     }
+    const tool = control.onPointerDown(event);
     drag.current = {
       x: event.clientX,
       y: event.clientY,
       turn: event.button === 2,
       moved: false,
+      tool,
       camera: { ...camera.current, target: [...camera.current.target] as Vec3 },
     };
   };
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (control.onPointerMove(event)) {
+      if (drag.current !== null) {
+        drag.current.moved = true;
+      }
+      return;
+    }
     if (move.onPointerMove(event)) {
       return;
     }
     const start = drag.current;
-    if (start === null) {
+    if (start === null || start.tool) {
       return;
     }
     const dx = event.clientX - start.x;
@@ -582,6 +605,10 @@ export function InteriorView({
     if (move.onPointerUp()) {
       return;
     }
+    if (control.onPointerUp()) {
+      drag.current = null;
+      return;
+    }
     const start = drag.current;
     drag.current = null;
     if (start !== null && !start.moved && !start.turn) {
@@ -603,7 +630,7 @@ export function InteriorView({
     }
   };
   // Esc picks nothing; in the move mode the keys move what is picked.
-  useViewKeys(frame, picking, move);
+  useViewKeys(frame, picking, move, (action, press) => controlNow.current.onAction(action, press));
 
   // The wheel zooms; attached directly so that the page does not scroll.
   useEffect(() => {
@@ -613,6 +640,10 @@ export function InteriorView({
     }
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      // With the modifier held the wheel turns the active tool's strength (ADR 0095).
+      if (controlNow.current.onWheel(event)) {
+        return;
+      }
       camera.current = {
         ...camera.current,
         distance: Math.min(
@@ -672,10 +703,12 @@ export function InteriorView({
           )}
         </p>
       )}
+      {control.overlay}
       <div className="view-top">
         <ViewToolbar
           tools={
             <>
+              {control.button}
               <WandTool
                 level={level}
                 onLevel={setLevel}

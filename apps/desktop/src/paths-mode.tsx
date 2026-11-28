@@ -16,6 +16,8 @@ import type { PatchChoices } from "./patch";
 import type { MarkShape, PathGroup, PathMarks, PathPattern, PathsOverlay } from "./paths-layer";
 import { pathsModeTexts } from "./paths-mode-texts";
 import { repairKey } from "./repair-paths";
+import { viewControlTexts } from "./view-control-texts";
+import type { ViewToolSpec } from "./view-tool-control";
 import "./paths-mode.css";
 import { IconToggle } from "./ui/icon-badge";
 import { SitIcon } from "./ui/view-icons";
@@ -426,6 +428,36 @@ export interface PathsMode {
   legend: ReactNode;
   /** What to draw, without a repair; null while off. */
   overlay: Pick<PathsOverlay, "groups" | "marks"> | null;
+  /** The mode as a tool of the views' ring, its opacity on the wheel (ADR 0095). */
+  spec: ViewToolSpec;
+  /** The paths read for the area, for picking their pieces (ADR 0095); null while off or unread. */
+  paths: AreaPaths | null;
+}
+
+/** How opaque the pieces of path are drawn, as a share of their colours' own (ADR 0095). */
+export const PATH_OPACITIES = [0.25, 0.5, 0.75, 1] as const;
+
+/** The opacity of the paths, the same in every view, kept for the next start. */
+function usePathsOpacity(): [number, (opacity: number) => void] {
+  const [opacity, setOpacity] = useState(() => {
+    try {
+      const stored = Number(localStorage.getItem("mod-mallet.paths-mode.opacity"));
+      return PATH_OPACITIES.includes(stored as (typeof PATH_OPACITIES)[number]) ? stored : 1;
+    } catch {
+      return 1;
+    }
+  });
+  return [
+    opacity,
+    (next) => {
+      setOpacity(next);
+      try {
+        localStorage.setItem("mod-mallet.paths-mode.opacity", String(next));
+      } catch {
+        // Only a convenience.
+      }
+    },
+  ];
 }
 
 /**
@@ -468,10 +500,49 @@ export function usePathsMode(input: {
           }),
     [shown, highlight, actions, found, input.area],
   );
+  const [opacity, setOpacity] = usePathsOpacity();
   const overlay = useMemo(
-    () => (drawn === null ? null : { groups: drawn.groups, marks: drawn.marks }),
-    [drawn],
+    () =>
+      drawn === null
+        ? null
+        : {
+            groups: drawn.groups.map((group) => ({
+              ...group,
+              colour: [
+                group.colour[0],
+                group.colour[1],
+                group.colour[2],
+                group.colour[3] * opacity,
+              ] as [number, number, number, number],
+            })),
+            marks: drawn.marks,
+          },
+    [drawn, opacity],
   );
+  const c = viewControlTexts[lang];
+  const spec: ViewToolSpec = {
+    id: "paths-overlay",
+    label: p.toggle,
+    icon: <PathsIcon />,
+    on,
+    order: 60,
+    choose: () => {
+      setOn(!on);
+      return on ? c.off : c.on;
+    },
+    strength: {
+      name: c.opacity,
+      values: PATH_OPACITIES,
+      value: opacity,
+      set: (next) => {
+        setOpacity(next);
+        if (!on) {
+          setOn(true);
+        }
+      },
+      say: (value) => `${Math.round(value * 100)} %`,
+    },
+  };
 
   const tool = (
     <span className="view-tool">
@@ -593,7 +664,7 @@ export function usePathsMode(input: {
       </section>
     );
   }
-  return { on, tool, legend, overlay };
+  return { on, tool, legend, overlay, spec, paths: shown };
 }
 
 /** One kind of piece of path in the legend. */

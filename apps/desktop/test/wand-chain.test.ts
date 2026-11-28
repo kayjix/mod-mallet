@@ -214,3 +214,15 @@ test("a hollow tower does not take what stands in its empty middle", () => {
   assert.deepEqual(taken([shell, post], "Shell", WAND_LEVELS.building), ["Shell"]);
   assert.deepEqual(taken([shell, post], "Shell", WAND_LEVELS.contents), ["Shell"]);
 });
+
+test("a shorter reach leaves out what lies farther than it (ADR 0095)", () => {
+  const scene = tower();
+  const start = scene.findIndex((one) => one.name === "RailNorth");
+  const all = wandChain(scene, start, WAND_LEVELS.structure);
+  // About 3 m: the rail at 670 up reaches the upper parts, not the legs on the ground.
+  const near = wandChain(scene, start, WAND_LEVELS.structure, 300);
+  assert.ok(near.length < all.length, `${near.length} of ${all.length}`);
+  assert.ok(near.includes(start));
+  // Beyond the most it may reach, it reaches as far as that.
+  assert.deepEqual(wandChain(scene, start, WAND_LEVELS.structure, 1e9), all);
+});

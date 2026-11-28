@@ -938,9 +938,9 @@ export class AreaLayer {
   /**
    * What the magic wand takes along with `object` at `level` (ADR 0055),
    * the object first (see {@link wandChain}). Only parts whose models are
-   * read count.
+   * read count; `reach` in game units, at most about 30 m (ADR 0095).
    */
-  wand(object: AreaObject, level: number): AreaObject[] {
+  wand(object: AreaObject, level: number, reach?: number): AreaObject[] {
     if (level <= 0) {
       return [object];
     }
@@ -980,7 +980,7 @@ export class AreaLayer {
     if (start < 0) {
       return [object];
     }
-    return wandChain(parts, start, level).flatMap((index) => {
+    return wandChain(parts, start, level, reach).flatMap((index) => {
       const found = objects[index];
       return found === undefined ? [] : [found];
     });

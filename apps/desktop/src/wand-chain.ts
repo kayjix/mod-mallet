@@ -192,10 +192,15 @@ export interface WandPart {
  * index, the start first: from level 1 what lies on or in it, from level 2
  * on the parts of its mod that belong with it, with what lies on or in
  * them. Parts of other mods are passed over, and only parts within
- * {@link WAND_REACH} of the start count. Each level takes what the
- * "structure" and "building" levels below it take.
+ * `reach` (at most {@link WAND_REACH}) of the start count. Each level
+ * takes what the "structure" and "building" levels below it take.
  */
-export function wandChain(parts: readonly WandPart[], start: number, level: number): number[] {
+export function wandChain(
+  parts: readonly WandPart[],
+  start: number,
+  level: number,
+  reach = WAND_REACH,
+): number[] {
   const first = parts[start];
   if (first === undefined) {
     return [];
@@ -212,7 +217,7 @@ export function wandChain(parts: readonly WandPart[], start: number, level: numb
   const near = parts.flatMap((part, index) => {
     const ours = index === start || part.owner === owner || part.plugin === owner;
     const [ox, oy, oz] = part.box.centre;
-    return ours && Math.hypot(ox - x, oy - y, oz - z) <= WAND_REACH ? [index] : [];
+    return ours && Math.hypot(ox - x, oy - y, oz - z) <= Math.min(reach, WAND_REACH) ? [index] : [];
   });
   const own = near.filter((index) => index === start || parts[index]?.owner === owner);
   const chain = [start];

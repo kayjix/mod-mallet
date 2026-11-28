@@ -1,0 +1,168 @@
+/* The ring of tools and the hints of the 3D views (ADR 0095). */
+
+.radial-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  outline: none;
+}
+
+.radial-ring {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.radial-item {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin: -21px 0 0 -21px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+  cursor: pointer;
+}
+
+.radial-item .view-sign,
+.radial-item .eye {
+  width: 20px;
+  height: 20px;
+}
+
+/* On: filled and underlined, like the bar's switches. */
+.radial-item[data-on] {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 20%, var(--surface));
+  color: var(--text);
+  box-shadow:
+    inset 0 -3px 0 var(--brand),
+    0 2px 8px rgb(0 0 0 / 30%);
+}
+
+/* The active tool: a ring of its own, around it. */
+.radial-item[data-active] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  color: var(--text);
+}
+
+.radial-item[data-hover] {
+  border-color: var(--brand);
+  color: var(--text);
+  transform: scale(1.15);
+}
+
+.radial-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.radial-middle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 150px;
+  margin-left: -75px;
+  transform: translateY(-50%);
+  padding: 4px 6px;
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  font-size: 0.72rem;
+  line-height: 1.25;
+  text-align: center;
+  pointer-events: none;
+}
+
+.radial-middle strong {
+  font-size: 0.8rem;
+}
+
+.radial-how {
+  color: var(--muted);
+}
+
+/* A short line of what a tool's change did, over the foot of the view. */
+.tool-hint-line {
+  position: absolute;
+  bottom: 56px;
+  left: 50%;
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 40px);
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--brand);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translateX(-50%);
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+}
+
+.tool-hint-line .view-sign,
+.tool-hint-line .eye {
+  width: 16px;
+  height: 16px;
+}
+
+.tool-menu-button {
+  position: relative;
+}
+
+.tool-menu-mark {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .radial-ring {
+    animation: radial-open 120ms ease-out;
+  }
+
+  .radial-item {
+    transition: transform 80ms ease-out;
+  }
+
+  .tool-hint-line {
+    animation: tool-hint 1600ms ease-in forwards;
+  }
+
+  @keyframes radial-open {
+    from {
+      opacity: 0;
+      transform: scale(0.85);
+    }
+  }
+
+  @keyframes tool-hint {
+    0%,
+    75% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}

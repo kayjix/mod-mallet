@@ -3,12 +3,14 @@
 // along the top of a 3D view that holds it.
 
 import "./view-toolbar.css";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { WAND_TOP } from "./area-layer";
 import type { AreaObject } from "./generated/area-objects";
 import type { Lang } from "./i18n";
+import { CM_PER_UNIT } from "./moves";
 import { LevelToggle } from "./ui/kit";
+import { WAND_REACH } from "./wand-chain";
 
 interface WandTexts {
   wand: string;
@@ -114,6 +116,36 @@ export function useWandLevel(): [number, (level: number) => void] {
   ];
 }
 
+/** How far the magic wand may reach, in game units: about 5, 10, 20 and 30 m (ADR 0095). */
+export const WAND_REACHES = [350, 700, 1400, WAND_REACH] as const;
+
+/** The magic wand's reach, the same in every view while the window is open; the farthest at first. */
+let reachNow: number = WAND_REACH;
+const reachListeners = new Set<() => void>();
+
+/** The magic wand's reach, its strength in the ring of tools (ADR 0095), and its change. */
+export function useWandReach(): [number, (reach: number) => void] {
+  const reach = useSyncExternalStore(
+    (listener) => {
+      reachListeners.add(listener);
+      return () => reachListeners.delete(listener);
+    },
+    () => reachNow,
+  );
+  return [
+    reach,
+    (next) => {
+      reachNow = next;
+      for (const listener of reachListeners) {
+        listener();
+      }
+    },
+  ];
+}
+
+/** A reach in whole metres, rounded to five. */
+export const reachMetres = (units: number) => Math.round((units * CM_PER_UNIT) / 500) * 5;
+
 /** A level of the magic wand pointed at, and what it would take; none while nothing is picked. */
 export interface WandPreview {
   level: number;
@@ -182,7 +214,8 @@ export function ViewToolbar({ tools, camera }: { tools: ReactNode; camera: React
   );
 }
 
-function WandIcon() {
+/** A wand with sparks: the magic wand. */
+export function WandIcon() {
   return (
     <svg className="wand-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 20 15 9" />

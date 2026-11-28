@@ -92,7 +92,7 @@ import {
 } from "./ui/view-icons";
 import { useViewControlTexts } from "./view-control-texts";
 import { PathIcon } from "./walkways";
-import { useWandLevel, type WandPreview } from "./wand";
+import { useWandLevel, useWandReach, type WandPreview } from "./wand";
 
 /** An object's key in the views. */
 const keyOfObject = (object: AreaObject) => objectKey(object.id.plugin, object.id.localId);
@@ -134,11 +134,13 @@ export function useViewSelection(
   redraw: () => void,
 ): ViewSelection {
   const [level, setLevel] = useWandLevel();
+  const [reach] = useWandReach();
   const [steps, setSteps] = useState<PickStep<AreaObject>[]>([]);
   const [previewLevel, setPreviewLevel] = useState<number | null>(null);
   const [selection, setSelection] = useState<AreaObject[]>([]);
   const [preview, setPreview] = useState<WandPreview | null>(null);
-  const take = (at: number) => (object: AreaObject) => layer.current?.wand(object, at) ?? [object];
+  const take = (at: number) => (object: AreaObject) =>
+    layer.current?.wand(object, at, reach) ?? [object];
   const redrawNow = useRef(redraw);
   redrawNow.current = redraw;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the layer is read when the steps or the level change.
@@ -151,7 +153,7 @@ export function useViewSelection(
     layer.current?.select(found.map(keyOfObject));
     layer.current?.showChain(shown ?? []);
     redrawNow.current();
-  }, [steps, level, previewLevel]);
+  }, [steps, level, previewLevel, reach]);
   const card = useMemo(() => cardObjectOf(steps, selection, keyOfObject), [steps, selection]);
   const clear = useCallback(() => setSteps([]), []);
   return {
@@ -543,7 +545,7 @@ export function useViewKeys(
   picking: ViewSelection,
   move: MoveMode,
   /** More keys of the view, such as its tool menu (ADR 0095): true where it took the action. */
-  onAction?: (action: KeyAction) => boolean,
+  onAction?: (action: KeyAction, press: KeyPress) => boolean,
 ) {
   const now = useRef({ picking, move, onAction });
   now.current = { picking, move, onAction };
@@ -573,7 +575,7 @@ export function useViewKeys(
       if (action === null) {
         return;
       }
-      if (more?.(action) === true) {
+      if (more?.(action, event) === true) {
         event.preventDefault();
         return;
       }

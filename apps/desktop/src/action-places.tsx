@@ -76,7 +76,8 @@ let shownNow = (() => {
 })();
 const listeners = new Set<() => void>();
 
-function setShown(value: boolean) {
+/** Shows or hides the icons of places where characters do something, in every view. */
+export function setActionIconsShown(value: boolean) {
   shownNow = value;
   try {
     window.localStorage.setItem(SHOWN_KEY, value ? "on" : "off");
@@ -114,7 +115,7 @@ export function ActionIconsToggle({
       <span className={className}>
         <IconToggle
           on={shown}
-          onChange={setShown}
+          onChange={setActionIconsShown}
           icon={<SitIcon />}
           label={`${a.toggle}: ${a.toggleHint}`}
         />
@@ -125,7 +126,7 @@ export function ActionIconsToggle({
     <span className={className}>
       <ToggleChip
         on={shown}
-        onChange={setShown}
+        onChange={setActionIconsShown}
         icon={
           <span className="action-toggle-icons" aria-hidden="true">
             {ICON.sit}

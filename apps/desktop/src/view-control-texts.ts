@@ -27,6 +27,23 @@ export interface ViewControlTexts {
   fromAbove: string;
   showAll: string;
   around: (metres: string) => string;
+  /** The ring of tools (ADR 0095). */
+  toolMenu: string;
+  /** How the active tool's dials are turned, with the modifier held. */
+  dialHow: (modifier: string) => string;
+  on: string;
+  off: string;
+  level: string;
+  reach: string;
+  reachSay: (metres: number) => string;
+  step: string;
+  turnBy: string;
+  opacity: string;
+  radius: string;
+  hideShow: string;
+  hidden: (count: number) => string;
+  shown: (count: number) => string;
+  pickFirst: string;
 }
 
 const en: ViewControlTexts = {
@@ -56,6 +73,21 @@ const en: ViewControlTexts = {
   fromAbove: "Look from above",
   showAll: "Show all",
   around: (metres) => `How far around the spot objects are shown: ${metres}`,
+  toolMenu: "Tools",
+  dialHow: (modifier) => `${modifier}+drag: level · ${modifier}+wheel: strength`,
+  on: "on",
+  off: "off",
+  level: "Level",
+  reach: "Reach",
+  reachSay: (metres) => `up to ${metres} m`,
+  step: "Step",
+  turnBy: "Turn by",
+  opacity: "Opacity",
+  radius: "Around",
+  hideShow: "Hide or show what is picked",
+  hidden: (count) => (count === 1 ? "1 object hidden" : `${count} objects hidden`),
+  shown: (count) => (count === 1 ? "1 object shown again" : `${count} objects shown again`),
+  pickFirst: "pick objects first",
 };
 
 const de: ViewControlTexts = {
@@ -85,6 +117,22 @@ const de: ViewControlTexts = {
   fromAbove: "Von oben ansehen",
   showAll: "Alles zeigen",
   around: (metres) => `Wie weit um die Stelle Objekte gezeigt werden: ${metres}`,
+  toolMenu: "Werkzeuge",
+  dialHow: (modifier) => `${modifier}+Ziehen: Stufe · ${modifier}+Rad: Stärke`,
+  on: "an",
+  off: "aus",
+  level: "Stufe",
+  reach: "Reichweite",
+  reachSay: (metres) => `bis ${metres} m`,
+  step: "Schritt",
+  turnBy: "Drehen um",
+  opacity: "Deckkraft",
+  radius: "Umkreis",
+  hideShow: "Gewähltes aus- oder einblenden",
+  hidden: (count) => (count === 1 ? "1 Objekt ausgeblendet" : `${count} Objekte ausgeblendet`),
+  shown: (count) =>
+    count === 1 ? "1 Objekt wieder eingeblendet" : `${count} Objekte wieder eingeblendet`,
+  pickFirst: "erst Objekte wählen",
 };
 
 export const viewControlTexts: Record<Lang, ViewControlTexts> = { en, de };

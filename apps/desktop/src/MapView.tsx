@@ -51,6 +51,7 @@ import { pinsOf, spotKey } from "./patch";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { drawPin, PIN_COLOUR } from "./pins";
 import { EmptyState, Segmented, Toolbar } from "./ui/kit";
+import { ExtraViewTools } from "./view-tool-control";
 import { type WorldTexts, worldTexts } from "./world-texts";
 
 interface MapViewProps {
@@ -227,29 +228,31 @@ export function MapView({ map, headlines, focus }: MapViewProps) {
             focus={focusWorld === worldIndex ? focus : null}
           />
         ) : world.terrain ? (
-          <MapView3D
-            key={world.name}
-            world={world}
-            terrain={world.terrain}
-            picture={ownMap}
-            owner={owner}
-            showCells={showCells}
-            markers={shownMarkers}
-            spots={shownSpots}
-            picked={picked}
-            hover={hover}
-            onPick={setPicked}
-            onHover={setHover}
-            hidden={decisions.hiddenKeys}
-            objectExtra={(object, tools) => (
-              <MapObjectActions object={object} tools={tools} place={world.name} />
-            )}
-            onArea={setArea}
-            tools={pathsMode.tool}
-            paths={shownPaths}
-          >
-            {pathsMode.legend}
-          </MapView3D>
+          <ExtraViewTools tools={[pathsMode.spec]}>
+            <MapView3D
+              key={world.name}
+              world={world}
+              terrain={world.terrain}
+              picture={ownMap}
+              owner={owner}
+              showCells={showCells}
+              markers={shownMarkers}
+              spots={shownSpots}
+              picked={picked}
+              hover={hover}
+              onPick={setPicked}
+              onHover={setHover}
+              hidden={decisions.hiddenKeys}
+              objectExtra={(object, tools) => (
+                <MapObjectActions object={object} tools={tools} place={world.name} />
+              )}
+              onArea={setArea}
+              tools={pathsMode.tool}
+              paths={shownPaths}
+            >
+              {pathsMode.legend}
+            </MapView3D>
+          </ExtraViewTools>
         ) : (
           <div className="map-frame map-missing">
             <p className="empty">{t.mapNoRelief}</p>

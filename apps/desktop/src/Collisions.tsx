@@ -95,6 +95,12 @@ import {
   Toolbar,
 } from "./ui/kit";
 import { RadiusIcon } from "./ui/view-icons";
+import { viewControlTexts } from "./view-control-texts";
+import { ExtraViewTools, type ViewToolSpec } from "./view-tool-control";
+
+/** The radii around a spot the ring's dial steps through, in metres (ADR 0095). */
+const AROUND_METRES = [3, 5, 10, 15, 20, 30, 40];
+
 import { Eye, useMarkings } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
 import { WideAdvice, wideFindings } from "./wide-advice";
@@ -1881,6 +1887,24 @@ function Spot(props: SpotProps & SpotFrameProps) {
     </>
   );
 
+  // The radius and the paths as tools of the views' ring (ADR 0095).
+  const ringTools: ViewToolSpec[] = [pathsMode.spec];
+  if (passageView === null && spot.location.type === "exterior") {
+    ringTools.push({
+      id: "radius",
+      label: own.aroundTool,
+      icon: <RadiusIcon />,
+      order: 40,
+      level: {
+        name: viewControlTexts[lang].radius,
+        values: AROUND_METRES,
+        value: metres,
+        set: setMetres,
+        say: own.metres,
+      },
+    });
+  }
+
   return (
     <NotesInFull value={props.notesInFull}>
       <div className="work-decision">
@@ -2024,34 +2048,36 @@ function Spot(props: SpotProps & SpotFrameProps) {
         )}
         {props.pairPanel}
       </div>
-      <Stage
-        {...props}
-        onArea={(found) => {
-          setArea(found);
-          props.onArea?.(found);
-        }}
-        onLayer={props.onLayer}
-        previewObjects={passageView?.previewObjects ?? previewObjects}
-        tools={
-          <>
-            {viewTools}
-            {pathsMode.tool}
-            {passageView?.tool}
-          </>
-        }
-        frame={props.frame ?? null}
-        focusKeys={passageView?.focus ?? null}
-        plain={passageView?.plain ?? !marks}
-        paint={passageView === null ? paintReach : undefined}
-        paths={shownPaths}
-        lookAt={doorLook}
-        legend={
-          <>
-            {passageView === null && routesLegend}
-            {pathsMode.legend}
-          </>
-        }
-      />
+      <ExtraViewTools tools={ringTools}>
+        <Stage
+          {...props}
+          onArea={(found) => {
+            setArea(found);
+            props.onArea?.(found);
+          }}
+          onLayer={props.onLayer}
+          previewObjects={passageView?.previewObjects ?? previewObjects}
+          tools={
+            <>
+              {viewTools}
+              {pathsMode.tool}
+              {passageView?.tool}
+            </>
+          }
+          frame={props.frame ?? null}
+          focusKeys={passageView?.focus ?? null}
+          plain={passageView?.plain ?? !marks}
+          paint={passageView === null ? paintReach : undefined}
+          paths={shownPaths}
+          lookAt={doorLook}
+          legend={
+            <>
+              {passageView === null && routesLegend}
+              {pathsMode.legend}
+            </>
+          }
+        />
+      </ExtraViewTools>
     </NotesInFull>
   );
 }
