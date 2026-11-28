@@ -26,6 +26,7 @@ export type KeyAction =
   | "view.toolMenu"
   | "view.moveMode"
   | "view.editTarget"
+  | "view.paths"
   | "spots.previous"
   | "spots.next"
   | "spots.nextOpen"
@@ -74,7 +75,13 @@ export const KEY_GROUPS: readonly { group: KeyGroup; actions: readonly KeyAction
   },
   {
     group: "view",
-    actions: ["view.pickNothing", "view.toolMenu", "view.moveMode", "view.editTarget"],
+    actions: [
+      "view.pickNothing",
+      "view.toolMenu",
+      "view.moveMode",
+      "view.editTarget",
+      "view.paths",
+    ],
   },
   {
     group: "spots",
@@ -132,6 +139,7 @@ export const DEFAULT_KEYS: Readonly<Record<KeyAction, readonly string[]>> = {
   "view.toolMenu": ["Space"],
   "view.moveMode": ["G"],
   "view.editTarget": ["P"],
+  "view.paths": ["W"],
   "spots.previous": ["ArrowLeft", "ArrowUp"],
   "spots.next": ["ArrowRight", "ArrowDown"],
   "spots.nextOpen": ["N"],

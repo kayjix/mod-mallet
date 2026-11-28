@@ -28,7 +28,15 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { AreaPaths } from "./generated/area-paths";
-import { type Held, holds, type KeyPress, keyName, keysOf, modifierOf } from "./key-bindings";
+import {
+  type Held,
+  holds,
+  type KeyAction,
+  type KeyPress,
+  keyName,
+  keysOf,
+  modifierOf,
+} from "./key-bindings";
 import { currentBindings, keyLabel, useKeyBindings } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
 import {
@@ -85,6 +93,8 @@ export interface ViewToolSpec {
   why?: string;
   /** Where it stands in the ring: lower first. */
   order?: number;
+  /** The key that chooses it without the ring, as choosing it there does (a switch switches). */
+  key?: KeyAction;
 }
 
 const hasDials = (tool: ViewToolSpec) => tool.level !== undefined || tool.strength !== undefined;
@@ -414,6 +424,12 @@ export function useToolControl({
       return true;
     },
     onAction: (action, press) => {
+      // A tool with a key of its own, chosen as in the ring.
+      const keyed = now.current.shown.find((tool) => tool.key !== undefined && tool.key === action);
+      if (keyed !== undefined) {
+        choose(keyed);
+        return true;
+      }
       if (action !== "view.toolMenu") {
         return false;
       }

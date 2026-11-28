@@ -181,7 +181,7 @@ in four groups. The settings' tab *Keys* (`key-settings.tsx`) lists them all.
 | | smaller / bigger steps | −, Num− / +, Num+ |
 | | along the view or by the compass | C |
 | | undo / record / leave | Ctrl+Z / Enter, Num Enter / Esc |
-| Every 3D view | pick nothing / ring of tools / move what is picked / objects or paths | Esc / Space / G / P |
+| Every 3D view | pick nothing / ring of tools / move what is picked / objects or paths / paths on or off | Esc / Space / G / P / W |
 | Map collisions | previous / next spot | ←, ↑ / →, ↓ |
 | | next open / keep both / hide left / hide right | N / 0, Num0 / 1, Num1 / 2, Num2 |
 | | markings / fast forward | V / F |
@@ -420,3 +420,5 @@ changed.
   old one; the paths overlay's opacity is one shared value; the
   *Markings* tooltip names the key as bound; the 3D views honour reduced
   motion; the old "Around" sign and texts nothing showed are gone.
+- 2026-11-28: A tool of the ring can have a key of its own (`ViewToolSpec.key`),
+  chosen as in the ring; the *Paths* switch has W.

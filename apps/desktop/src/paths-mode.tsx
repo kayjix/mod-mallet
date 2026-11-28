@@ -647,6 +647,7 @@ export function usePathsMode(input: {
     icon: <PathsIcon />,
     on,
     order: 60,
+    key: "view.paths",
     choose: () => {
       setOn(!on);
       return on ? c.off : c.on;

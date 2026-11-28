@@ -85,6 +85,14 @@ test("view keys are found outside the move mode", () => {
   assert.equal(viewKeyOf(NO_CHANGES, press("ArrowUp")), null);
 });
 
+test("the paths switch has a key of its own, W as it comes, and can be bound anew", () => {
+  assert.equal(viewKeyOf(NO_CHANGES, press("w")), "view.paths");
+  assert.equal(groupOf("view.paths"), "view");
+  const moved = withKeys(NO_CHANGES, "view.paths", ["K"]);
+  assert.equal(viewKeyOf(moved, press("k")), "view.paths");
+  assert.equal(viewKeyOf(moved, press("w")), null);
+});
+
 test("rebinding keeps only changes and finds conflicts within a group", () => {
   assert.deepEqual(conflictsOf(NO_CHANGES), new Map());
   const changed = withKeys(NO_CHANGES, "move.turnLeft", ["E"]);
