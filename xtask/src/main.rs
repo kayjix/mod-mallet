@@ -9,6 +9,7 @@ mod architecture;
 mod ci;
 mod commit_msg;
 mod generate;
+mod reference_places;
 mod tools;
 mod versions;
 
@@ -65,6 +66,17 @@ enum Task {
         #[arg(long)]
         open: bool,
     },
+    /// Sum up what the 3D views would draw at a few reference places of
+    /// this machine's Skyrim Special Edition setup and compare it with the
+    /// baseline kept outside the repository (only reads the setup).
+    ReferencePlaces {
+        /// The game's folder, if it is not found by itself.
+        #[arg(long)]
+        game_dir: Option<PathBuf>,
+        /// Keep this run as the new baseline.
+        #[arg(long)]
+        accept: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -78,6 +90,7 @@ fn main() -> ExitCode {
         Task::App { release, no_run } => app::run(&root, release, !no_run),
         Task::CommitMsg { file } => commit_msg::run(file),
         Task::Docs { open } => tools::build_docs(&root, open),
+        Task::ReferencePlaces { game_dir, accept } => reference_places::run(game_dir, accept),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

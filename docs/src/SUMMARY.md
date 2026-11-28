@@ -155,3 +155,4 @@
 - [Conventions](contributing/conventions.md)
 - [Dependencies](contributing/dependencies.md)
 - [Releases](contributing/releases.md)
+- [Reference places](contributing/reference-places.md)

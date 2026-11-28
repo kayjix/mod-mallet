@@ -5751,8 +5751,12 @@ dependencies = [
  "clap",
  "mallet-cli",
  "mallet-core",
+ "mallet-engine",
+ "mallet-formats-bethesda",
+ "mallet-game-bethesda",
  "mallet-messages",
  "schemars 1.2.3",
+ "serde",
  "serde_json",
 ]
 

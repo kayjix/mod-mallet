@@ -53,6 +53,7 @@ that CI runs; when it passes, your setup is complete.
 | `npm run dev --workspace apps/desktop` | The frontend alone in a browser, with a made-up report |
 | `cargo xtask gen` | Regenerate schemas, TypeScript types and reference pages |
 | `cargo xtask ci` | Every check CI runs |
+| `cargo xtask reference-places` | What the 3D views draw at a few places of the real setup on this machine, compared with the last baseline ([Reference places](reference-places.md)) |
 | `npm test --workspace integrations/vortex-extension` | Tests of the Vortex extension, without Vortex |
 | `cargo xtask docs --open` | Build and open this documentation |
 | `npm run format` | Format TypeScript, JSON and CSS |

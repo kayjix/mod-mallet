@@ -20,6 +20,11 @@ works now. The decision records in `docs/src/adr/` are the history.
   `cargo xtask ci` builds it.
 - `INSTA_UPDATE=always cargo test -p mallet-cli` rewrites snapshots after an
   intended change of wording. Read the diff before keeping it.
+- `cargo xtask reference-places` reads the real setup on this machine at a
+  few places and compares what the 3D views would draw with a baseline kept
+  outside the repository (`docs/src/contributing/reference-places.md`). The
+  coordinator runs it before handing the user a build and reads every
+  change; `--accept` keeps an intended one.
 
 ## Logs
 
