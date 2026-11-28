@@ -111,7 +111,7 @@ Two patches that count disagree where they decide the same key differently (a sp
 
 ## What the user sees
 
-1. **"Decisions go to: Patch X ▾"** in the sidebar of every page where something is decided, with a quick switch to another patch or a new one.
+1. **"Decisions go to: Patch X ▾"** in the sidebar's foot, on every page (the shell draws it; see [The app around it](app-shell.md)), with a quick switch to another patch or a new one.
 2. **The patch page.** On the left the patches: name, author, state (in the game, switched off, not installed yet), number of decisions, the one being edited marked "editing"; *New patch* and *Load a patch…*. On the right the chosen patch:
    - what it does in a sentence, its state, and its buttons: *Install in Vortex* / *Update in Vortex*, *Switch off* / *Switch on*, *Duplicate* (the copy becomes the one being edited and the original is switched off here), *Make it mine* (others' patches), *Only write the archive* (with *Open folder*), *Rename*, *Forget all decisions* (with a question and an undo right after), *Remove*; "You are editing this patch: what you decide anywhere in Mod Mallet goes into it.";
    - the mods it touches with their number of decisions, marking those not installed or switched off ("You don't have X; its N decisions in this patch do nothing");
