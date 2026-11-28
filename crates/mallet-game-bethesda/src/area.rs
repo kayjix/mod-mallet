@@ -42,6 +42,10 @@ pub struct BaseModel {
     pub model: String,
     /// The name players see, or else the internal one.
     pub name: Option<String>,
+    /// The box around its model, as the record gives it (`OBND`), for the
+    /// kinds of objects whose box is solid (see [`SOLID_BOXES`]): its shape
+    /// where the model cannot be read (ADR 0096).
+    pub bounds: Option<mallet_core::facts::objects::Bounds>,
 }
 
 /// One object placed near the point.
@@ -631,6 +635,12 @@ fn area_object(
 
 /// The models of the base objects of every plugin, in the versions the
 /// game uses. Markers, which the game does not show, are left out.
+/// The kinds of base objects whose box stands for their shape where the
+/// model cannot be read: statics, doors, furniture, containers and
+/// activators. Effects, lights and trees fill their box with nothing
+/// solid.
+pub const SOLID_BOXES: [Signature; 5] = [*b"STAT", *b"DOOR", *b"FURN", *b"CONT", *b"ACTI"];
+
 fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
     let mut models = HashMap::new();
     for (name, path) in plugins {
@@ -656,6 +666,10 @@ fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
                         BaseModel {
                             model,
                             name: shown.or_else(|| editor_id(record)),
+                            bounds: SOLID_BOXES
+                                .contains(&record.signature)
+                                .then(|| record.first(b"OBND").and_then(crate::objects::bounds))
+                                .flatten(),
                         },
                     );
                 }

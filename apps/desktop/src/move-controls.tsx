@@ -10,13 +10,15 @@ import { useEffect, useMemo, useState } from "react";
 import { ActionResult, useAction, useDecisions, useSession } from "./Actions";
 import type { Api } from "./api";
 import { type AreaLayer, isNature, overlapDepth, ownerOf, type PartTools } from "./area-layer";
+import { objectMoves } from "./carried-paths";
 import { doorTexts } from "./door-texts";
 import { withDoorMoves } from "./doors";
 import type { AreaObject } from "./generated/area-objects";
 import type { CreatedMoves } from "./generated/created-moves";
+import type { MovedPaths } from "./generated/moved-paths";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { ObjectRef, SpotPart } from "./generated/rendered-report";
-import { CM_PER_UNIT, moveOf, movesOf, objectMovesOf, withMoves } from "./moves";
+import { CM_PER_UNIT, type Move, moveOf, movesOf, objectMovesOf, withMoves } from "./moves";
 import { useMovesTexts } from "./moves-texts";
 import { AnchorReasons } from "./object-actions";
 import { keyOf, matchKey, type PatchChoices } from "./patch";
@@ -471,4 +473,54 @@ export function MovesPanel({
       <p className="aside">{m.limits}</p>
     </section>
   );
+}
+
+/** How long a move must rest before the engine is asked about its paths, in milliseconds. */
+const REST_MS = 600;
+
+/**
+ * What `changes` do to the paths in `place` (a worldspace, or an interior
+ * cell when `interior`): undefined while asking or while nothing moves,
+ * null where it cannot be told.
+ */
+export function useCarriedPaths(
+  place: string | null,
+  interior: boolean,
+  changes: { object: ObjectRef; move: Move }[],
+): MovedPaths | null | undefined {
+  const { api } = useSession();
+  const moves = objectMoves(changes);
+  const key = JSON.stringify(moves);
+  const [found, setFound] = useState<{ key: string; paths: MovedPaths | null } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the moves.
+  useEffect(() => {
+    const first = moves[0];
+    if (place === null || first === undefined) {
+      return;
+    }
+    let outdated = false;
+    const timer = setTimeout(() => {
+      const [x, y] = interior ? [null, null] : [first.from[0], first.from[1]];
+      api
+        .movedWalkways(place, x, y, moves, [])
+        .then((paths) => {
+          if (!outdated) {
+            setFound({ key, paths });
+          }
+        })
+        .catch(() => {
+          if (!outdated) {
+            setFound({ key, paths: null });
+          }
+        });
+    }, REST_MS);
+    return () => {
+      outdated = true;
+      clearTimeout(timer);
+    };
+  }, [api, place, interior, key]);
+  if (moves.length === 0 || found === null || found.key !== key) {
+    return undefined;
+  }
+  return found.paths;
 }

@@ -16,6 +16,7 @@ import {
   useActionIconsShown,
 } from "./action-places";
 import { AreaLayer, isFlora, LOOK, type Look, objectKey, type PartTools } from "./area-layer";
+import { withCarried } from "./carried-paths";
 import { EditTargetSwitch, usePathEditing, withPieces } from "./edit-target";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { MapMarker, MapSpot, MapTerrain, MapWorld } from "./generated/rendered-report";
@@ -1726,6 +1727,11 @@ export function MapView3D({
     area.current?.setMoves(move.drawn);
     redraw();
   }, [move.drawn, redraw]);
+  // The paths mode draws what the move does to the paths (ADR 0096).
+  useEffect(() => {
+    pathsLayer.current?.set(withCarried(shownPaths, move.carried));
+    redraw();
+  }, [shownPaths, move.carried, redraw]);
 
   // The ring of tools, the active tool's dials and their hints (ADR 0095).
   const objectTools = useObjectTools({ picking, move });

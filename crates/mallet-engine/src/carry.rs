@@ -1,0 +1,560 @@
+//! The paths carried along with moved objects (ADR 0096): for the move
+//! panel, what a move does to the paths characters walk on and where they
+//! still go; for the plugin of paths, the navigation mesh records. Only
+//! reads.
+//!
+//! The objects are read as they stand without Mod Mallet's plugins of
+//! moves, and the meshes without its plugins of paths, so that a move is
+//! always worked out from where the game had the object.
+
+use std::collections::{BTreeMap, HashSet};
+
+use mallet_analysis::navmesh_repair::{self, Moved, PathsRepair};
+use mallet_analysis::reachability;
+use mallet_analysis::walkways::{self, Hidden};
+use mallet_core::ObjectRef;
+use mallet_core::facts::RecordId;
+use mallet_core::facts::models::ModelMesh;
+use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
+use mallet_core::facts::objects::{Bounds, PlacedObject};
+use mallet_core::grid::whole;
+use mallet_core::moves::{MovedPaths, ObjectMove};
+use mallet_core::reach::{ReachAfter, WalkwayReach};
+use mallet_core::walkway_repair::RepairedPaths;
+use mallet_game_bethesda::area::AreaObject;
+use mallet_game_bethesda::navmesh_records::{AddedDoor, NavmeshRecord, Repaired};
+use mallet_game_bethesda::walkways::Around;
+
+use crate::ScanOptions;
+use crate::area::reader;
+use crate::walkways::{SEARCH_RADIUS, placed_object, record_id};
+
+/// How far around where a moved object stood and now stands the objects
+/// that stay are read as what new paths must not run into, in game units
+/// (about 11 m): further than the paths are laid.
+const STANDING_REACH: f32 = 768.0;
+
+/// The most objects that stay read as obstacles: their models are read.
+const MOST_STANDING: usize = 400;
+
+/// What a move is worked out on: the objects as they stood, their models,
+/// and the paths and places characters go of the cells around.
+struct Area {
+    /// Inside, the cell.
+    cell: Option<RecordId>,
+    /// Every object around, as it stood.
+    around_objects: Vec<AreaObject>,
+    /// The moved objects found, as they stood, with their moves.
+    moved: Vec<(Shaped, ObjectMove)>,
+    /// The objects the patch hides there.
+    hidden: Vec<Shaped>,
+    /// The objects that stay near the moved ones.
+    standing: Vec<Shaped>,
+    /// The models read.
+    meshes: BTreeMap<String, ModelMesh>,
+    /// Every version of the meshes of the cells around.
+    near: NearHidden,
+    /// The places characters walk to there.
+    destinations: Vec<PlacedDestination>,
+    /// The cells read.
+    around: Around,
+}
+
+/// An object as it stood, with its model and, where the model cannot be
+/// read, the box its record gives.
+#[derive(Debug, Clone)]
+struct Shaped {
+    object: PlacedObject,
+    model: Option<String>,
+    bounds: Option<Bounds>,
+}
+
+impl Area {
+    fn shape<'a>(&'a self, shaped: &'a Shaped) -> Hidden<'a> {
+        let mesh = shaped
+            .model
+            .as_ref()
+            .and_then(|model| self.meshes.get(model));
+        Hidden {
+            object: &shaped.object,
+            mesh,
+            bounds: mesh.is_none().then_some(shaped.bounds.as_ref()).flatten(),
+        }
+    }
+
+    /// The repair of the paths: those over hidden objects as ADR 0058
+    /// repairs them, those on moved objects carried along.
+    fn repair(&self) -> PathsRepair {
+        let moved: Vec<Moved<'_>> = self
+            .moved
+            .iter()
+            .map(|(shaped, each)| Moved {
+                object: self.shape(shaped),
+                offset: each.offset.map(f64::from),
+                turn: f64::from(each.turn),
+            })
+            .collect();
+        let moved_objects: Vec<Hidden<'_>> = self
+            .moved
+            .iter()
+            .map(|(shaped, _)| self.shape(shaped))
+            .collect();
+        let hidden: Vec<Hidden<'_>> = self
+            .hidden
+            .iter()
+            .map(|shaped| self.shape(shaped))
+            .collect();
+        let standing: Vec<Hidden<'_>> = self
+            .standing
+            .iter()
+            .map(|shaped| self.shape(shaped))
+            .collect();
+        let carried = walkways::carried(&hidden, &self.near);
+        let carried_moved = walkways::carried(&moved_objects, &self.near);
+        navmesh_repair::repair_with_moves(
+            &self.near,
+            &hidden,
+            &carried,
+            &moved,
+            &carried_moved,
+            &standing,
+        )
+    }
+
+    /// Where a point that stood with the moved object `index` stands now.
+    fn carry(&self, index: usize, point: [f64; 3]) -> Option<[f64; 3]> {
+        let (shaped, each) = self.moved.get(index)?;
+        Some(
+            Moved {
+                object: Hidden {
+                    object: &shaped.object,
+                    mesh: None,
+                    bounds: None,
+                },
+                offset: each.offset.map(f64::from),
+                turn: f64::from(each.turn),
+            }
+            .carry(point),
+        )
+    }
+}
+
+/// Reads what the `moves` in the worldspace `place` near `centre`, or,
+/// without a centre, in the interior cell `place`, are worked out on, with
+/// the objects of `hidden` that stand there. `None` if the setup cannot be
+/// read.
+fn read_area(
+    options: &ScanOptions,
+    place: &str,
+    centre: Option<[f32; 2]>,
+    moves: &[ObjectMove],
+    hidden: &[ObjectRef],
+) -> Option<Area> {
+    let reader = reader(options)?;
+    let mut reader = reader.lock().ok()?;
+    let (around_objects, cell) = if let Some(centre) = centre {
+        (reader.objects(place, centre, SEARCH_RADIUS), None)
+    } else {
+        let cell = reader.interior_cell(place)?;
+        (reader.interior(place), Some(cell))
+    };
+    let by_id: BTreeMap<&RecordId, &AreaObject> = around_objects
+        .iter()
+        .map(|object| (&object.id, object))
+        .collect();
+    let mut found_moves = Vec::new();
+    for each in moves.iter().filter(|each| !each.is_still()) {
+        let Some(object) = by_id.get(&record_id(&each.object)) else {
+            continue;
+        };
+        if let Some(shaped) = shaped(&mut reader, object, cell.as_ref()) {
+            found_moves.push((shaped, each.clone()));
+        }
+    }
+    let moved_ids: HashSet<RecordId> = found_moves
+        .iter()
+        .map(|(shaped, _)| shaped.object.id.clone())
+        .collect();
+    let hidden_ids: HashSet<RecordId> = hidden
+        .iter()
+        .map(record_id)
+        .filter(|id| !moved_ids.contains(id))
+        .collect();
+    let mut hidden_found = Vec::new();
+    for object in around_objects
+        .iter()
+        .filter(|object| hidden_ids.contains(&object.id))
+    {
+        hidden_found.extend(shaped(&mut reader, object, cell.as_ref()));
+    }
+    // Where the moved objects stood and stand now.
+    let spots: Vec<[f32; 2]> = found_moves
+        .iter()
+        .flat_map(|(shaped, each)| {
+            let [x, y, _] = shaped.object.position.map(as_f32);
+            [
+                [x, y],
+                [x + as_f32(each.offset[0]), y + as_f32(each.offset[1])],
+            ]
+        })
+        .collect();
+    let skip: HashSet<&RecordId> = moved_ids.iter().chain(&hidden_ids).collect();
+    let standing = standing_near(&mut reader, &around_objects, &spots, &skip, cell.as_ref());
+    let around = cells_around(place, cell.as_ref(), &spots);
+    let (near, destinations) = if found_moves.is_empty() {
+        (NearHidden::default(), Vec::new())
+    } else {
+        reader.navmeshes_to_repair_with_destinations(&around)
+    };
+    drop(reader);
+
+    let all: Vec<(PlacedObject, Option<String>)> = found_moves
+        .iter()
+        .map(|(shaped, _)| shaped)
+        .chain(&hidden_found)
+        .chain(&standing)
+        .map(|shaped| (shaped.object.clone(), shaped.model.clone()))
+        .collect();
+    let meshes = crate::reach::meshes_of(options, &all)?;
+    Some(Area {
+        cell,
+        around_objects,
+        moved: found_moves,
+        hidden: hidden_found,
+        standing,
+        meshes,
+        near,
+        destinations,
+        around,
+    })
+}
+
+/// An object read up close as the analyses know it, with its model and
+/// box; `None` if it has no model to draw or lies nowhere.
+fn shaped(
+    reader: &mut mallet_game_bethesda::area::AreaReader,
+    object: &AreaObject,
+    cell: Option<&RecordId>,
+) -> Option<Shaped> {
+    let base = reader.base(&object.base)?;
+    let (model, bounds) = (base.model.clone(), base.bounds);
+    Some(Shaped {
+        object: placed_object(object, cell)?,
+        model: (!model.is_empty()).then_some(model),
+        bounds,
+    })
+}
+
+/// The objects of `objects` with a model that stand within
+/// [`STANDING_REACH`] of one of `spots`, but those of `skip`: what new
+/// paths must not run into.
+fn standing_near(
+    reader: &mut mallet_game_bethesda::area::AreaReader,
+    objects: &[AreaObject],
+    spots: &[[f32; 2]],
+    skip: &HashSet<&RecordId>,
+    cell: Option<&RecordId>,
+) -> Vec<Shaped> {
+    let near_spot = |object: &AreaObject| {
+        spots.iter().any(|[x, y]| {
+            (object.position[0] - x).abs() <= STANDING_REACH
+                && (object.position[1] - y).abs() <= STANDING_REACH
+        })
+    };
+    let mut standing = Vec::new();
+    for object in objects {
+        if standing.len() >= MOST_STANDING || skip.contains(&object.id) || !near_spot(object) {
+            continue;
+        }
+        standing.extend(shaped(reader, object, cell));
+    }
+    standing
+}
+
+/// The cells to read: inside the cell, outside those of `spots` and
+/// around them.
+fn cells_around(place: &str, cell: Option<&RecordId>, spots: &[[f32; 2]]) -> Around {
+    let mut around = Around::default();
+    if let Some(cell) = cell {
+        around.interiors.insert(cell.clone());
+        return around;
+    }
+    let cells = around.worlds.entry(place.to_owned()).or_default();
+    for [x, y] in spots {
+        let (column, row) = (
+            mallet_core::grid::cell_of(*x),
+            mallet_core::grid::cell_of(*y),
+        );
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                cells.insert((column + dx, row + dy));
+            }
+        }
+    }
+    around
+}
+
+/// What moving objects by `moves` does to the paths characters walk on
+/// (ADR 0096), for the move panel: the objects stand in the worldspace
+/// `place` near `centre`, or, without a centre, in the interior cell
+/// `place`; `hidden` are the objects the patch hides, whose paths are
+/// repaired as it repairs them. `None` if the setup cannot be read.
+pub fn moved_walkways(
+    options: &ScanOptions,
+    place: &str,
+    centre: Option<[f32; 2]>,
+    moves: &[ObjectMove],
+    hidden: &[ObjectRef],
+) -> Option<MovedPaths> {
+    let started = std::time::Instant::now();
+    let area = read_area(options, place, centre, moves, hidden)?;
+    let repair = area.repair();
+    let after = after_shapes(&area.near, &repair);
+
+    // What quests and routines send characters to, and the destinations
+    // that move with their objects.
+    let mut destinations = area.destinations.clone();
+    let mut used_by: BTreeMap<RecordId, String> = BTreeMap::new();
+    if !area.moved.is_empty() {
+        crate::reach::add_used(
+            options,
+            place,
+            &area.around_objects,
+            area.cell.as_ref(),
+            &mut destinations,
+            &mut used_by,
+        );
+    }
+    let moved_index: BTreeMap<&RecordId, usize> = area
+        .moved
+        .iter()
+        .enumerate()
+        .map(|(index, (shaped, _))| (&shaped.object.id, index))
+        .collect();
+    let now: Vec<PlacedDestination> = destinations
+        .iter()
+        .map(|destination| {
+            let mut now = destination.clone();
+            if let Some(index) = moved_index.get(&destination.id)
+                && let Some(point) = area.carry(*index, destination.position.map(f64::from))
+            {
+                now.position = point.map(whole);
+            }
+            now
+        })
+        .collect();
+    let found = if repair.navmeshes.is_empty() {
+        reachability::Reachability::default()
+    } else {
+        reachability::reachability_moved(&area.near.navmeshes, &after, &destinations, &now)
+    };
+    let inside = area.cell.is_some();
+    let changes = crate::reach::changes_of(&found, &destinations, &used_by, |destination| {
+        crate::reach::cell_name(place, inside, destination)
+    });
+    let paths = summary(
+        place,
+        &area,
+        &repair,
+        WalkwayReach {
+            place: place.to_owned(),
+            after: ReachAfter::Moved,
+            checked: count(found.checked),
+            changes,
+        },
+    );
+    tracing::info!(
+        place,
+        moves = moves.len(),
+        found = area.moved.len(),
+        carrying = paths.carrying,
+        carried = paths.carried,
+        joined = paths.joined,
+        open = paths.open,
+        blocked = paths.blocked,
+        laid = paths.laid,
+        doors_followed = paths.doors_followed,
+        changes = paths.reach.changes.len(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "worked out the paths carried along with a move"
+    );
+    Some(paths)
+}
+
+/// The versions the game uses of the meshes in `near` as `repair` leaves
+/// them.
+fn after_shapes(near: &NearHidden, repair: &PathsRepair) -> Vec<NavmeshShape> {
+    let mut changed: BTreeMap<usize, &NavmeshShape> = repair
+        .navmeshes
+        .iter()
+        .map(|mesh| (mesh.navmesh, &mesh.after))
+        .collect();
+    near.navmeshes
+        .iter()
+        .enumerate()
+        .filter(|(_, shape)| shape.used)
+        .map(|(index, shape)| changed.remove(&index).unwrap_or(shape).clone())
+        .collect()
+}
+
+/// What `repair` does, for the window.
+fn summary(place: &str, area: &Area, repair: &PathsRepair, reach: WalkwayReach) -> MovedPaths {
+    let corners = |shape: &NavmeshShape, triangle: u32| -> Option<[[i32; 3]; 3]> {
+        let corners = shape.triangles.get(usize::try_from(triangle).ok()?)?;
+        let at = |vertex: u32| shape.vertices.get(usize::try_from(vertex).ok()?).copied();
+        Some([at(corners[0])?, at(corners[1])?, at(corners[2])?])
+    };
+    let navmeshes: Vec<RepairedPaths> = repair
+        .navmeshes
+        .iter()
+        .filter(|mesh| !mesh.removed.is_empty() || !mesh.added.is_empty() || !mesh.moved.is_empty())
+        .filter_map(|mesh| {
+            let before = area.near.navmeshes.get(mesh.navmesh)?;
+            Some(RepairedPaths {
+                navmesh: before.id.to_string(),
+                plugin: before.plugin.clone(),
+                cell: before.place_name.clone(),
+                // Where the carried triangles were, and those taken out.
+                removed: mesh
+                    .removed
+                    .iter()
+                    .chain(&mesh.moved)
+                    .filter_map(|triangle| corners(before, *triangle))
+                    .collect(),
+                added: mesh
+                    .added
+                    .iter()
+                    .filter_map(|triangle| corners(&mesh.after, *triangle))
+                    .collect(),
+                moved: mesh
+                    .moved
+                    .iter()
+                    .filter_map(|triangle| corners(&mesh.after, *triangle))
+                    .collect(),
+                water: count(mesh.water.len()),
+                writable: true,
+            })
+        })
+        .collect();
+    let along = &repair.carried;
+    MovedPaths {
+        place: place.to_owned(),
+        carrying: count(along.iter().filter(|each| each.triangles > 0).count()),
+        carried: count(along.iter().map(|each| each.triangles).sum()),
+        joined: count(along.iter().map(|each| each.kept + each.rejoined).sum()),
+        open: count(along.iter().map(|each| each.open).sum()),
+        blocked: count(repair.navmeshes.iter().map(|mesh| mesh.blocked.len()).sum()),
+        laid: count(repair.added()),
+        doors_followed: count(repair.doors_followed.len()),
+        doors_left: repair.doors_left.iter().map(ToString::to_string).collect(),
+        lost_doors: repair.lost_doors.iter().map(ToString::to_string).collect(),
+        navmeshes,
+        reach,
+    }
+}
+
+/// The records of the navigation meshes that `moves` change, with the
+/// paths over the objects of `hidden` there repaired in the same copies
+/// (ADR 0096), for the plugin of paths; and what the repair does. The
+/// moves stand in `place` near `centre` as for [`moved_walkways`]. `None`
+/// if the setup cannot be read.
+pub(crate) fn carried_records(
+    options: &ScanOptions,
+    place: &str,
+    centre: Option<[f32; 2]>,
+    moves: &[ObjectMove],
+    hidden: &[ObjectRef],
+) -> Option<(Vec<NavmeshRecord>, MovedPaths)> {
+    let area = read_area(options, place, centre, moves, hidden)?;
+    let repair = area.repair();
+    // The writer takes the doors from the version copied; the doors that
+    // follow their doors are changed in the records below.
+    let copies: Vec<NavmeshShape> = repair
+        .navmeshes
+        .iter()
+        .filter_map(|mesh| {
+            let before = area.near.navmeshes.get(mesh.navmesh)?;
+            let mut copy = mesh.after.clone();
+            copy.doors.clone_from(&before.doors);
+            Some(copy)
+        })
+        .collect();
+    let repaired: Vec<Repaired<'_>> = repair
+        .navmeshes
+        .iter()
+        .zip(&copies)
+        .filter_map(|(mesh, copy)| {
+            Some(Repaired {
+                before: area.near.navmeshes.get(mesh.navmesh)?,
+                after: copy,
+                removed: &mesh.removed,
+                water: &mesh.water,
+            })
+        })
+        .collect();
+    let mut records = if repaired.is_empty() {
+        Vec::new()
+    } else {
+        let reader = reader(options)?;
+        let reader = reader.lock().ok()?;
+        reader.navmesh_records(&area.around, &repaired)
+    };
+    for followed in &repair.doors_followed {
+        let (Some(from), Some(to)) = (
+            area.near.navmeshes.get(followed.from.0),
+            area.near.navmeshes.get(followed.to.0),
+        ) else {
+            continue;
+        };
+        let (Ok(from_triangle), Ok(to_triangle)) =
+            (u16::try_from(followed.from.1), u16::try_from(followed.to.1))
+        else {
+            continue;
+        };
+        let kind = records
+            .iter()
+            .find(|record| record.navmesh == from.id)
+            .and_then(|record| {
+                record
+                    .door_entries()
+                    .into_iter()
+                    .find(|(triangle, _, door)| {
+                        *triangle == from_triangle && *door == followed.door
+                    })
+                    .map(|(_, kind, _)| kind)
+            });
+        let both = records.iter().any(|record| record.navmesh == from.id)
+            && records.iter().any(|record| record.navmesh == to.id);
+        let Some(kind) = kind.filter(|_| both) else {
+            tracing::info!(door = %followed.door, "door triangle not moved with its door");
+            continue;
+        };
+        for record in &mut records {
+            if record.navmesh == from.id {
+                record
+                    .doors_out
+                    .push((from_triangle, followed.door.clone()));
+            }
+            if record.navmesh == to.id {
+                record.doors_in.push(AddedDoor {
+                    triangle: to_triangle,
+                    kind,
+                    door: followed.door.clone(),
+                });
+            }
+        }
+    }
+    let paths = summary(place, &area, &repair, WalkwayReach::default());
+    Some((records, paths))
+}
+
+/// A whole number of game units as a float.
+#[allow(clippy::cast_precision_loss)]
+fn as_f32(value: i32) -> f32 {
+    // Coordinates of the games are far below 2^24.
+    value as f32
+}
+
+fn count(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}

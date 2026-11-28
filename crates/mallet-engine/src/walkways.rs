@@ -300,6 +300,7 @@ pub fn walkway_repair(
                     .iter()
                     .filter_map(|triangle| corners(&mesh.after, *triangle))
                     .collect(),
+                moved: Vec::new(),
                 water: u32::try_from(mesh.water.len()).unwrap_or(u32::MAX),
                 writable: records.iter().any(|record| record.navmesh == before.id),
             })

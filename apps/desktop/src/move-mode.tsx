@@ -18,7 +18,9 @@ import {
 import { useDecisions, useSession } from "./Actions";
 import { actionPlaceOf } from "./action-places";
 import { type AreaLayer, isGamePlugin, objectKey } from "./area-layer";
+import { reachLost } from "./carried-paths";
 import type { AreaObject } from "./generated/area-objects";
+import type { MovedPaths } from "./generated/moved-paths";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { ObjectRef } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
@@ -47,6 +49,7 @@ import {
   stepLabel,
   TURNS,
   useAnchorsOf,
+  useCarriedPaths,
   useCollisionAfter,
   useWalked,
 } from "./move-controls";
@@ -185,6 +188,8 @@ export interface MoveMode {
   leave: () => void;
   /** The moves to draw: those decided, with the move being made. */
   drawn: Map<string, Move>;
+  /** What the move does to the paths characters walk on (ADR 0096); undefined while asking. */
+  carried: MovedPaths | null | undefined;
   /** The pointer and the keys, each true where the move mode took the event. */
   onPointerDown: (event: { button: number; clientX: number; clientY: number }) => boolean;
   onPointerMove: (event: { clientX: number; clientY: number }) => boolean;
@@ -211,6 +216,8 @@ export interface MovePanelState {
   careful: ObjectAnchors[];
   /** How many pieces of path characters walk on lie on the picked objects; null while asking. */
   walked: number | null;
+  /** What the move does to the paths (ADR 0096); undefined while asking or still. */
+  carried: MovedPaths | null | undefined;
   /** The choices as they would be with the move, to check what it touches. */
   whatIf: PatchChoices;
   moving: AreaObject[];
@@ -315,6 +322,12 @@ export function useMoveMode({
       ),
     [moving, draft, interior, place, decisions],
   );
+  // The paths carried along, once the move rests (ADR 0096).
+  const carried = useCarriedPaths(
+    on && !isStillDraft(draft) ? place : null,
+    interior,
+    on && !isStillDraft(draft) ? changes : [],
+  );
   const drawn = useMemo(() => {
     const decided = moveKeysOf(decisions.choices);
     if (!on || isStillDraft(draft)) {
@@ -393,6 +406,7 @@ export function useMoveMode({
     },
     leave,
     drawn,
+    carried,
     recorded:
       last === null
         ? null
@@ -512,6 +526,7 @@ export function useMoveMode({
       locked,
       careful,
       walked,
+      carried,
       whatIf,
       moving,
       against,
@@ -677,7 +692,7 @@ export function SelectionTools({
 }
 
 /** Which badge of the move panel has its words open below the panel. */
-type Opened = "locked" | "careful" | "walked" | null;
+type Opened = "locked" | "careful" | "walked" | "carried" | null;
 
 /**
  * What a move being made does, and its controls, in place of the object's
@@ -690,7 +705,9 @@ export function MovePanel({ state }: { state: MovePanelState }) {
   const m = useMovesTexts();
   const c = useViewControlTexts();
   const { lang } = useSession();
-  const { selection, draft, locked, careful, walked } = state;
+  const { selection, draft, locked, careful, walked, carried } = state;
+  const carriedLine =
+    carried === undefined || carried === null ? { lost: 0, longer: 0 } : reachLost(carried);
   const [opened, setOpened] = useState<Opened>(null);
   const summary = summaryOf(selection, draft, modOf, state.companions.length);
   const still = isStillDraft(draft);
@@ -910,6 +927,16 @@ export function MovePanel({ state }: { state: MovePanelState }) {
             onClick={() => open("walked")}
           />
         )}
+        {carried !== undefined && carried !== null && (
+          <IconBadge
+            icon={<PathIcon />}
+            count={carried.carried > 0 ? carried.carried : undefined}
+            tone={carriedLine.lost > 0 || carried.open > 0 ? "warning" : "ok"}
+            label={m.carried({ ...carried, ...carriedLine })}
+            open={opened === "carried"}
+            onClick={() => open("carried")}
+          />
+        )}
         {!still && <CollisionBadge collision={collision} />}
       </BadgeRow>
       {opened === "locked" && locked > 0 && (
@@ -918,6 +945,11 @@ export function MovePanel({ state }: { state: MovePanelState }) {
       {opened === "careful" && careful.length > 0 && <AnchorList careful={careful} />}
       {opened === "walked" && walked !== null && walked > 0 && (
         <p className="aside relief-object-warning move-walked">{m.walked(walked)}</p>
+      )}
+      {opened === "carried" && carried !== undefined && carried !== null && (
+        <p className="aside move-carried" role="status">
+          {m.carried({ ...carried, ...carriedLine })}
+        </p>
       )}
     </section>
   );

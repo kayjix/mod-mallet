@@ -1,6 +1,6 @@
 # 0060 Objects are moved a little, through a plugin Mod Mallet writes
 
-- Status: accepted; changed by [ADR 0067](0067-stacked-doors-are-merged-into-one.md): the plugin of moves also leads doors elsewhere; [ADR 0069](0069-places-where-characters-do-something.md): moving is offered for invisible markers; [ADR 0070](0070-several-patches-that-say-what-they-decide.md): one plugin of moves; [ADR 0094](0094-picking-several-objects-and-moving-them-together.md): a move mode for everything picked replaces the nudge pad of the card
+- Status: accepted; changed by [ADR 0067](0067-stacked-doors-are-merged-into-one.md): the plugin of moves also leads doors elsewhere; [ADR 0069](0069-places-where-characters-do-something.md): moving is offered for invisible markers; [ADR 0070](0070-several-patches-that-say-what-they-decide.md): one plugin of moves; [ADR 0094](0094-picking-several-objects-and-moving-them-together.md): a move mode for everything picked replaces the nudge pad of the card; [ADR 0096](0096-a-move-carries-its-paths.md): a move carries its paths
 - Date: 2026-11-21
 - Changes: [ADR 0025](0025-patches-through-base-object-swapper.md) (a patch
   that changes records is decided here, for the place of placed objects);
@@ -128,6 +128,7 @@ things built around the old place stay where they were:
   this writer into the same cells (ADR 0058). It needs the triangles that
   lie *on* the object told apart from those that only touch it, and a
   rule for the seams where the moved triangles meet the ground's.
+  [ADR 0096](0096-a-move-carries-its-paths.md) does this.
 - **Level of detail.** Objects seen from afar are drawn from meshes that
   tools such as DynDOLOD or xLODGen generate from the load order. Until
   they are generated again, the distant view shows the object where it

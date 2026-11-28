@@ -43,6 +43,11 @@ export interface RepairedPaths {
    */
   cell?: string | null;
   /**
+   * The triangles carried along with moved objects, where they now
+   * stand (ADR 0096), likewise.
+   */
+  moved?: [[number, number, number], [number, number, number], [number, number, number]][];
+  /**
    * The mesh, by the plugin that first defined it and its number there,
    * such as `skyrim.esm:102F4F`.
    */

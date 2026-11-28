@@ -68,8 +68,22 @@ pub struct MovesPlugin {
     pub light: bool,
     /// The objects it moves.
     pub moved: Vec<ObjectRef>,
+    /// Where each of [`Self::moved`] lies, in the same order (ADR 0096).
+    pub places: Vec<MovedAt>,
     /// The objects it does not move, and why.
     pub refused: Vec<RefusedMove>,
+}
+
+/// Where a moved object lies: what the paths carried along with it are
+/// read from (ADR 0096).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedAt {
+    /// The worldspace by its editor ID outside, the interior cell by its
+    /// editor ID inside, as [`crate::area::AreaReader`] names them;
+    /// `None` if the record has none.
+    pub place: Option<String>,
+    /// Whether it lies inside.
+    pub interior: bool,
 }
 
 /// One version of a record, as a plugin of the load order has it.
@@ -141,6 +155,7 @@ pub fn build(
             masters: Vec::new(),
             light: false,
             moved: Vec::new(),
+            places: Vec::new(),
             refused: moves
                 .iter()
                 .map(|each| RefusedMove {
@@ -161,6 +176,7 @@ pub fn build(
             "Moves placed objects a little. Made with Mod Mallet; remove it to put them back.",
         );
     let mut done = Vec::new();
+    let mut lying = Vec::new();
     for (each, plan) in keep {
         let copy = |version: &RecordVersion| {
             let source = found
@@ -201,6 +217,10 @@ pub fn build(
             Some(world) => builder.add_to_exterior(world, &cell, plan.children, vec![object]),
             None => builder.add_to_interior(&cell, plan.children, vec![object]),
         }
+        lying.push(MovedAt {
+            place: editor_id(&plan.world.unwrap_or(plan.cell).record),
+            interior: plan.world.is_none(),
+        });
         done.push(each.object.clone());
     }
     if done.is_empty() {
@@ -209,6 +229,7 @@ pub fn build(
             masters: Vec::new(),
             light: false,
             moved: done,
+            places: lying,
             refused,
         });
     }
@@ -218,6 +239,7 @@ pub fn build(
         masters,
         light,
         moved: done,
+        places: lying,
         refused,
     })
 }

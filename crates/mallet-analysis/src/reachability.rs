@@ -113,6 +113,19 @@ pub fn reachability(
     after: &[NavmeshShape],
     destinations: &[PlacedDestination],
 ) -> Reachability {
+    reachability_moved(before, after, destinations, destinations)
+}
+
+/// As [`reachability`], where some destinations stand elsewhere after the
+/// change, as when they are moved with what they stand on (ADR 0096):
+/// `moved` lists the same destinations in the same order, where they
+/// stand after it.
+pub fn reachability_moved(
+    before: &[NavmeshShape],
+    after: &[NavmeshShape],
+    destinations: &[PlacedDestination],
+    moved: &[PlacedDestination],
+) -> Reachability {
     let changes = changed_points(before, after);
     if changes.is_empty() {
         return Reachability::default();
@@ -131,7 +144,7 @@ pub fn reachability(
     }
     let from_old = old.paths(&sources(&old_out), &[]);
     let from_new = new.paths(&sources(&new_out), &[]);
-    let placed = place(destinations, &changes, &old, &new, &from_old);
+    let placed = place(destinations, moved, &changes, &old, &new, &from_old);
 
     let mut gone = Vec::new();
     let mut cut_off = Vec::new();
@@ -312,6 +325,7 @@ pub fn reach_spots(
 /// nearest first, with where each lies on the paths before and after.
 fn place(
     destinations: &[PlacedDestination],
+    moved: &[PlacedDestination],
     changes: &[(&Place, [f64; 3])],
     old: &Graph<'_>,
     new: &Graph<'_>,
@@ -346,7 +360,8 @@ fn place(
         if !from_old.reached(old_node) {
             continue;
         }
-        let new_snap = new.snap(&destination.place, at);
+        let now = moved.get(index).map_or(at, position);
+        let new_snap = new.snap(&destination.place, now);
         let gone = new_snap.is_none_or(|(_, distance)| distance > old_distance + GONE_SLACK);
         placed.push(Placed {
             index,

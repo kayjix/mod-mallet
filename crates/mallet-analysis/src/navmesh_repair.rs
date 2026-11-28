@@ -41,6 +41,10 @@ use crate::geometry::mesh_vertex as vertex;
 use crate::tin::{Tin, orient};
 use crate::walkways::{Carried, Ground, Hidden, RAISED, Surface};
 
+mod carry;
+
+pub use carry::{SLIDE, TOUCH};
+
 /// How far from a hidden object, seen from above, new paths are laid and
 /// the paths around it are joined, in game units. The Creation Kit keeps
 /// its paths some distance from what stands in the way; at Falskaar's
@@ -59,6 +63,11 @@ const LAND_STEP: f64 = 128.0;
 /// laid: new paths reach a little beyond where it stood, and further only
 /// to join the paths around.
 const LAND_MARGIN: f64 = 64.0;
+
+/// How far apart the points are where the paths are laid anew around a
+/// moved object that now stands on them: finer than the land's, so that
+/// the paths reach close to it.
+const CARVE_STEP: f64 = 64.0;
 
 /// How close to a corner of the paths around a point on the land may lie.
 const MIN_SPACING: f64 = 48.0;
@@ -91,6 +100,72 @@ pub struct PathsRepair {
     /// The doors whose triangles are taken out: characters can no longer
     /// step through them.
     pub lost_doors: Vec<RecordId>,
+    /// What each moved object carries along, in the order of the moves
+    /// given; those that carry nothing are left out (ADR 0096).
+    pub carried: Vec<CarriedAlong>,
+    /// The door entries that followed a moved door to the triangle in
+    /// front of where it now stands.
+    pub doors_followed: Vec<DoorFollowed>,
+    /// Moved doors whose entries stay where they were: no triangle lies in
+    /// front of where the door now stands.
+    pub doors_left: Vec<RecordId>,
+}
+
+/// An object moved through the plugin of moves (ADR 0060), whose paths
+/// are carried along (ADR 0096).
+pub struct Moved<'a> {
+    /// The object as it stood before the move, with its shape.
+    pub object: Hidden<'a>,
+    /// How far it goes east, north and up, in game units.
+    pub offset: [f64; 3],
+    /// How far it turns about the upright axis through its origin, in
+    /// degrees, clockwise seen from above as the game counts.
+    pub turn: f64,
+}
+
+impl Moved<'_> {
+    /// Where a point that stood with the object stands after the move.
+    pub fn carry(&self, point: Point) -> Point {
+        let origin = self.object.object.position.map(f64::from);
+        let (sin, cos) = self.turn.to_radians().sin_cos();
+        let (x, y) = (point[0] - origin[0], point[1] - origin[1]);
+        [
+            origin[0] + cos * x + sin * y + self.offset[0],
+            origin[1] - sin * x + cos * y + self.offset[1],
+            point[2] + self.offset[2],
+        ]
+    }
+}
+
+/// The paths one moved object carries along.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CarriedAlong {
+    /// The object, by its place in the moves given.
+    pub moved: usize,
+    /// How many triangles lie on it and go along.
+    pub triangles: usize,
+    /// How many edges of those triangles met the paths around before.
+    pub seams: usize,
+    /// Of those, how many still meet them: the move is too small to open
+    /// a gap.
+    pub kept: usize,
+    /// How many meet the paths around again where they now stand: an edge
+    /// they now touch, or new triangles laid between.
+    pub rejoined: usize,
+    /// How many lead nowhere any more.
+    pub open: usize,
+}
+
+/// A door entry moved to follow its door.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoorFollowed {
+    /// The door.
+    pub door: RecordId,
+    /// The triangle it was on, by its mesh's place in
+    /// [`NearHidden::navmeshes`] and its number.
+    pub from: (usize, u32),
+    /// The triangle it is on now, likewise.
+    pub to: (usize, u32),
 }
 
 impl PathsRepair {
@@ -120,6 +195,11 @@ pub struct RepairedNavmesh {
     pub added: Vec<u32>,
     /// Of the new triangles, those under water.
     pub water: BTreeSet<u32>,
+    /// The triangles carried along with a moved object, by number: they
+    /// keep their numbers and stand where the object now stands.
+    pub moved: BTreeSet<u32>,
+    /// Of the triangles taken out, those a moved object now stands on.
+    pub blocked: BTreeSet<u32>,
 }
 
 /// An area of new triangles, joined to the paths around it.
@@ -140,6 +220,113 @@ pub struct Laid {
 /// [`crate::walkways::carried`]). Versions of meshes the game does not use
 /// are left alone.
 pub fn repair(near: &NearHidden, hidden: &[Hidden<'_>], carried: &[Carried]) -> PathsRepair {
+    repair_with_moves(near, hidden, carried, &[], &[], &[])
+}
+
+/// What laying new paths needs to know of the moves in one place.
+struct Freed<'a> {
+    carry: &'a carry::Carry,
+    /// The moved objects' surfaces where they stood.
+    stood: Vec<&'a Surface>,
+    /// Of those, the ones that stood on the ground: where the paths ran
+    /// around them, the ground is free now.
+    stood_on_ground: Vec<&'a Surface>,
+    /// Their surfaces where they stand now.
+    stands: Vec<&'a Surface>,
+    /// The surfaces of the objects around that stay where they are.
+    standing: Vec<&'a Surface>,
+}
+
+impl Freed<'_> {
+    /// Whether a moved object where it now stands, or an object that
+    /// stays, stands in the way at `point`.
+    fn blocks(&self, point: Point) -> bool {
+        self.stands
+            .iter()
+            .chain(&self.standing)
+            .any(|surface| surface.blocks(point))
+    }
+
+    /// Whether a new triangle whose middle is `middle` may be laid in
+    /// `place`: near the hidden objects of `under`, where a moved object
+    /// stood or in a gap its move opened, and where nothing stands.
+    fn allows(&self, under: &[&Surface], place: &Place, middle: Point) -> bool {
+        let near = under
+            .iter()
+            .any(|surface| surface.covers(middle[0], middle[1], MARGIN))
+            || carry::freed(self.carry, &self.stood, place, middle);
+        near && !self.blocks(middle)
+    }
+
+    /// Whether an open edge (mesh, triangle, edge) whose middle is `middle`
+    /// may be joined by new triangles: one the move opened, one near the
+    /// hidden objects of `under`, or one of the paths around where a moved
+    /// object stood. The other open edges of carried triangles are their
+    /// sides, which lead nowhere as before.
+    fn joins(&self, under: &[&Surface], key: (usize, u32, usize), middle: Point) -> bool {
+        self.carry.opened_edges.contains(&key)
+            || under
+                .iter()
+                .any(|surface| surface.covers(middle[0], middle[1], MARGIN))
+            || (self.carry.mover((key.0, key.1)).is_none()
+                && self
+                    .stood
+                    .iter()
+                    .any(|surface| surface.covers(middle[0], middle[1], carry::FREED)))
+    }
+}
+
+/// Whether the object of `surface` stood on the ground of `place`: outside
+/// on the land under it, inside on the floor at its foot.
+fn stood_on_ground(surface: &Surface, place: &Place, ground: &Ground<'_>) -> bool {
+    match place {
+        Place::Exterior { worldspace } => {
+            let land = |x: f64, y: f64| ground.height(worldspace, x, y);
+            land_points(&[surface], &land)
+                .into_iter()
+                .any(|point| surface.covers(point[0], point[1], 0.0) && surface.blocks(point))
+        }
+        Place::Interior { .. } => {
+            let (min, max) = surface.bounds();
+            let middle = [
+                f64::midpoint(min[0], max[0]),
+                f64::midpoint(min[1], max[1]),
+                min[2],
+            ];
+            surface.blocks(middle)
+        }
+    }
+}
+
+/// Repairs the paths over the `hidden` objects as [`repair`] does, and
+/// carries the paths on the `moved` objects along with them (ADR 0096):
+/// `carried_moved` tells which triangles lie on them where they stood,
+/// as [`crate::walkways::carried`] finds them for the moved objects.
+///
+/// - The triangles on a moved object go with it: their corners are moved
+///   and turned as the object is, they keep their numbers, and they lead
+///   onto each other as before. Where they met the paths around, they
+///   still do if the move shifts that edge by no more than [`TOUCH`];
+///   else that edge leads nowhere, on both sides, until step 4 joins it.
+/// - The triangles of the paths around that a moved object now stands on
+///   (see `Surface::blocks`) are taken out, as for a hidden object.
+/// - A moved door's entries follow it to the triangle in front of where
+///   it now stands.
+/// - New paths are laid on the ground where the moved objects stood and
+///   between the edges at the height of the ground that the move opened,
+///   as under hidden objects; edges the carried triangles now touch are
+///   joined.
+///
+/// A triangle on a hidden object is taken out even if a moved one carries
+/// it as well.
+pub fn repair_with_moves(
+    near: &NearHidden,
+    hidden: &[Hidden<'_>],
+    carried: &[Carried],
+    moved: &[Moved<'_>],
+    carried_moved: &[Carried],
+    standing: &[Hidden<'_>],
+) -> PathsRepair {
     let mut work = Work::new(near);
     let mut stripped: BTreeSet<usize> = BTreeSet::new();
     for carried in carried {
@@ -156,27 +343,72 @@ pub fn repair(near: &NearHidden, hidden: &[Hidden<'_>], carried: &[Carried]) -> 
                 .extend(carried.triangles.iter().copied());
         }
     }
+    let ground = Ground::new(near);
+    let stood: Vec<Option<Surface>> = moved.iter().map(|each| Surface::of(&each.object)).collect();
+    let stands: Vec<Option<Surface>> = moved
+        .iter()
+        .zip(&stood)
+        .map(|(each, surface)| surface.as_ref()?.moved(|point| each.carry(point)))
+        .collect();
+    let mut carry = carry::Carry::new(&work, moved, carried_moved);
+    work.block(&mut carry, moved, &stands);
     work.cut();
+    work.carry(&mut carry, moved);
 
     // New paths are laid only where paths were taken out: under the
     // objects that carried them. A hidden rock nobody walked over needs
-    // no path where it stood.
-    let ground = Ground::new(near);
+    // no path where it stood. Where a moved object stood, the ground is
+    // free; where it stands now, nothing is laid.
     let surfaces: Vec<(usize, &Place, Surface)> = hidden
         .iter()
         .enumerate()
         .filter(|(index, _)| stripped.contains(index))
         .filter_map(|(index, object)| Some((index, &object.object.place, Surface::of(object)?)))
         .collect();
-    let places: BTreeSet<&Place> = surfaces.iter().map(|(_, place, _)| *place).collect();
+    let mut places: BTreeSet<&Place> = surfaces.iter().map(|(_, place, _)| *place).collect();
+    places.extend(
+        moved
+            .iter()
+            .zip(&stood)
+            .filter(|(_, surface)| surface.is_some())
+            .map(|(each, _)| &each.object.object.place),
+    );
+    let staying: Vec<(&Place, Surface)> = standing
+        .iter()
+        .filter_map(|object| Some((&object.object.place, Surface::of(object)?)))
+        .collect();
     let mut laid = Vec::new();
     for place in places {
-        let footprints: Vec<&Surface> = surfaces
+        let under: Vec<&Surface> = surfaces
             .iter()
             .filter(|(_, at, _)| *at == place)
             .map(|(_, _, surface)| surface)
             .collect();
-        laid.extend(work.lay_place(place, &footprints, &ground));
+        let mut freed = Freed {
+            carry: &carry,
+            stood: Vec::new(),
+            stood_on_ground: Vec::new(),
+            stands: Vec::new(),
+            standing: staying
+                .iter()
+                .filter(|(at, _)| *at == place)
+                .map(|(_, surface)| surface)
+                .collect(),
+        };
+        for ((each, before), after) in moved.iter().zip(&stood).zip(&stands) {
+            if &each.object.object.place != place {
+                continue;
+            }
+            if let Some(before) = before {
+                freed.stood.push(before);
+                if stood_on_ground(before, place, &ground) {
+                    freed.stood_on_ground.push(before);
+                }
+            }
+            freed.stands.extend(after);
+        }
+        let with_moves = (!freed.stood.is_empty()).then_some(&freed);
+        laid.extend(work.lay_place(place, &under, with_moves, &ground));
     }
     // The objects stripped of paths that got none laid below them.
     let bare = surfaces
@@ -189,7 +421,8 @@ pub fn repair(near: &NearHidden, hidden: &[Hidden<'_>], carried: &[Carried]) -> 
             .iter()
             .filter(|index| !surfaces.iter().any(|(known, _, _)| known == *index))
             .count();
-    work.finish(laid, bare)
+    let carried = work.carried_along(&carry);
+    work.finish(laid, bare, carried, carry)
 }
 
 /// The meshes being repaired: copies of those that change.
@@ -203,6 +436,8 @@ struct Work<'a> {
     added: BTreeMap<usize, Vec<u32>>,
     water: BTreeMap<usize, BTreeSet<u32>>,
     lost_doors: BTreeSet<RecordId>,
+    /// Of the triangles taken out, those a moved object now stands on.
+    blocked: BTreeMap<usize, BTreeSet<u32>>,
 }
 
 impl<'a> Work<'a> {
@@ -221,6 +456,7 @@ impl<'a> Work<'a> {
             added: BTreeMap::new(),
             water: BTreeMap::new(),
             lost_doors: BTreeSet::new(),
+            blocked: BTreeMap::new(),
         }
     }
 
@@ -316,11 +552,15 @@ impl<'a> Work<'a> {
     }
 
     /// Lays new paths under the hidden objects in `place`, whose surfaces
-    /// are `footprints`, joined to the paths around them.
+    /// are `under`, joined to the paths around them; and, with `moves`,
+    /// where moved objects stood and between the edges their move opened
+    /// (ADR 0096), but nowhere a moved object now stands or another
+    /// object stays.
     fn lay_place(
         &mut self,
         place: &Place,
-        footprints: &[&Surface],
+        under: &[&Surface],
+        moves: Option<&Freed<'_>>,
         ground: &Ground<'_>,
     ) -> Vec<Laid> {
         let world = match place {
@@ -328,7 +568,24 @@ impl<'a> Work<'a> {
             Place::Interior { .. } => None,
         };
         let land = |x: f64, y: f64| world.and_then(|world| ground.height(world, x, y));
-        let edges = self.open_edges(place, footprints, &land);
+        let mut footprints: Vec<&Surface> = under.to_vec();
+        let mut land_under: Vec<&Surface> = under.to_vec();
+        if let Some(moves) = moves {
+            footprints.extend(moves.stood.iter().copied());
+            footprints.extend(moves.stands.iter().copied());
+            land_under.extend(moves.stood_on_ground.iter().copied());
+        }
+        let footprints = footprints.as_slice();
+        let allowed = |middle: Point| moves.is_none_or(|moves| moves.allows(under, place, middle));
+        let joins = |key: (usize, u32, usize), middle: Point| {
+            moves.is_none_or(|moves| moves.joins(under, key, middle))
+        };
+        let opened = |key: (usize, u32, usize)| {
+            moves.is_some_and(|moves| moves.carry.opened_edges.contains(&key))
+        };
+        let carved =
+            |point: Point| moves.is_some_and(|moves| carry::in_carved(moves.carry, place, point));
+        let edges = self.open_edges(place, footprints, &land, &joins, &opened);
         let paths = self.paths_near(place, footprints);
 
         // The corners of the open edges, once each, and the points on the
@@ -345,14 +602,13 @@ impl<'a> Work<'a> {
             };
             ends.push((index_of(edge.from), index_of(edge.to)));
         }
-        if world.is_some() {
-            for point in land_points(footprints, &land) {
-                let crowded = points
-                    .iter()
-                    .any(|other| (other[0] - point[0]).hypot(other[1] - point[1]) < MIN_SPACING);
-                if !crowded && !on_a_path(&paths, point) {
-                    points.push(point);
-                }
+        for point in inner_points(place, world.is_some(), &land_under, &land, moves) {
+            let crowded = points
+                .iter()
+                .any(|other| (other[0] - point[0]).hypot(other[1] - point[1]) < MIN_SPACING);
+            let blocked = moves.is_some_and(|moves| moves.blocks(point));
+            if !crowded && !blocked && !on_a_path(&paths, point) {
+                points.push(point);
             }
         }
         let Some(mut tin) = Tin::new(points) else {
@@ -373,7 +629,11 @@ impl<'a> Work<'a> {
         let kept: Vec<[usize; 3]> = tin
             .triangles()
             .into_iter()
-            .filter(|triangle| worth_laying(&tin.points, triangle, footprints, &sides, &paths))
+            .filter(|triangle| {
+                worth_laying(&tin.points, triangle, footprints, &sides, &paths, &carved)
+                    && corners_of(&tin.points, triangle)
+                        .is_some_and(|corners| allowed(centroid(&corners)))
+            })
             .collect();
         // Only areas that join the paths around: others nobody reaches.
         let groups = joined_groups(&kept, &sides);
@@ -417,6 +677,8 @@ impl<'a> Work<'a> {
         place: &Place,
         footprints: &[&Surface],
         land: &dyn Fn(f64, f64) -> Option<f64>,
+        joins: &dyn Fn((usize, u32, usize), Point) -> bool,
+        opened: &dyn Fn((usize, u32, usize)) -> bool,
     ) -> Vec<OpenEdge> {
         let at_the_base = |[x, y, z]: Point| match land(x, y) {
             Some(ground) => (z - ground).abs() <= AT_THE_BASE,
@@ -455,8 +717,13 @@ impl<'a> Work<'a> {
                     let middle = midpoint(from, to);
                     let near_hidden = footprints
                         .iter()
-                        .any(|surface| surface.covers(middle[0], middle[1], MARGIN));
-                    if !near_hidden || !at_the_base(from) || !at_the_base(to) {
+                        .any(|surface| surface.covers(middle[0], middle[1], MARGIN))
+                        || opened((index, number, edge));
+                    if !near_hidden
+                        || !at_the_base(from)
+                        || !at_the_base(to)
+                        || !joins((index, number, edge), middle)
+                    {
                         continue;
                     }
                     // The triangle lies left of its edge; the open side right.
@@ -703,15 +970,28 @@ impl<'a> Work<'a> {
         })
     }
 
-    fn finish(self, laid: Vec<Laid>, bare: usize) -> PathsRepair {
+    fn finish(
+        self,
+        laid: Vec<Laid>,
+        bare: usize,
+        carried: Vec<CarriedAlong>,
+        carry: carry::Carry,
+    ) -> PathsRepair {
         let Self {
             changed,
             mut removed,
             mut added,
             mut water,
             lost_doors,
+            mut blocked,
             ..
         } = self;
+        let carry::Carry {
+            mut on,
+            doors_followed,
+            doors_left,
+            ..
+        } = carry;
         PathsRepair {
             navmeshes: changed
                 .into_iter()
@@ -721,11 +1001,18 @@ impl<'a> Work<'a> {
                     removed: removed.remove(&navmesh).unwrap_or_default(),
                     added: added.remove(&navmesh).unwrap_or_default(),
                     water: water.remove(&navmesh).unwrap_or_default(),
+                    moved: on
+                        .remove(&navmesh)
+                        .map_or_else(BTreeSet::new, |on| on.into_keys().collect()),
+                    blocked: blocked.remove(&navmesh).unwrap_or_default(),
                 })
                 .collect(),
             laid,
             bare,
             lost_doors: lost_doors.into_iter().collect(),
+            carried,
+            doors_followed,
+            doors_left,
         }
     }
 }
@@ -755,6 +1042,7 @@ fn worth_laying(
     footprints: &[&Surface],
     sides: &HashMap<(usize, usize), &OpenEdge>,
     paths: &[[Point; 3]],
+    also_near: &dyn Fn(Point) -> bool,
 ) -> bool {
     let Some(corners) = corners_of(points, triangle) else {
         return false;
@@ -765,6 +1053,7 @@ fn worth_laying(
         footprints
             .iter()
             .any(|surface| surface.covers(point[0], point[1], MARGIN))
+            || also_near(point)
     };
     let edges_near = directed_edges(triangle).iter().all(|&(u, v)| {
         sides.contains_key(&(u, v))
@@ -782,6 +1071,28 @@ fn worth_laying(
         && ![(a, b), (b, c), (c, a)]
             .iter()
             .any(|(u, v)| on_a_path(paths, midpoint(*u, *v)))
+}
+
+/// The points between the open edges where new paths are laid in `place`:
+/// outside on the land under `land_under`, and where a moved object now
+/// stands on the paths, on the plane of what was taken out (ADR 0096), so
+/// that they are laid anew around it.
+fn inner_points(
+    place: &Place,
+    outside: bool,
+    land_under: &[&Surface],
+    land: &dyn Fn(f64, f64) -> Option<f64>,
+    moves: Option<&Freed<'_>>,
+) -> Vec<Point> {
+    let mut inner = if outside {
+        land_points(land_under, land)
+    } else {
+        Vec::new()
+    };
+    if let Some(moves) = moves {
+        inner.extend(carry::carved_points(moves.carry, place, CARVE_STEP));
+    }
+    inner
 }
 
 /// Points on the land every [`LAND_STEP`] units under the `footprints`,
@@ -1252,6 +1563,352 @@ mod tests {
                 .collect();
             let triangles: Vec<[u32; 3]> = triangles.iter().map(|t| t.map(|v| u32::from(v) % 14)).collect();
             let _ = run(&near(vec![mesh(0x100, vertices, triangles)], Some(0)));
+        }
+
+        #[test]
+        fn carrying_never_panics_on_odd_meshes_and_moves(
+            vertices in prop::collection::vec(any::<[i16; 3]>(), 0..14),
+            triangles in prop::collection::vec(any::<[u8; 3]>(), 0..14),
+            offset in any::<[i16; 3]>(),
+            turn in -720i32..720,
+            door in any::<u8>(),
+        ) {
+            let vertices: Vec<[i32; 3]> = vertices
+                .iter()
+                .map(|v| [i32::from(v[0]) / 32 + 1000, i32::from(v[1]) / 32 + 700, i32::from(v[2]) / 256 + 40])
+                .collect();
+            let triangles: Vec<[u32; 3]> = triangles.iter().map(|t| t.map(|v| u32::from(v) % 16)).collect();
+            let mut shape = mesh(0x100, vertices, triangles);
+            shape.doors = vec![(u32::from(door) % 16, id("Docks.esp", 0x810))];
+            let near = near(vec![shape, bank_and_deck_in(0x200)], None);
+            let (pier, bounds) = pier();
+            let (door_object, door_bounds) = column(0x810, [1000, 300, 0]);
+            let moved = [
+                Moved {
+                    object: Hidden { object: &pier, mesh: None, bounds: Some(&bounds) },
+                    offset: offset.map(|value| f64::from(value) / 16.0),
+                    turn: f64::from(turn),
+                },
+                Moved {
+                    object: Hidden { object: &door_object, mesh: None, bounds: Some(&door_bounds) },
+                    offset: offset.map(|value| f64::from(value) / 64.0),
+                    turn: 0.0,
+                },
+            ];
+            let objects: Vec<Hidden<'_>> = moved.iter().map(|each| Hidden { ..each.object }).collect();
+            let carried = carried(&objects, &near);
+            let repair = repair_with_moves(&near, &[], &[], &moved, &carried, &[]);
+            // Whatever comes out keeps every triangle's number and links
+            // only to triangles that are there.
+            for mesh in &repair.navmeshes {
+                let before = &near.navmeshes[mesh.navmesh];
+                prop_assert!(mesh.after.triangles.len() >= before.triangles.len());
+                prop_assert_eq!(mesh.after.edges.len(), mesh.after.triangles.len());
+            }
+        }
+    }
+
+    /// A bank on the land, sloping up to 44 units at its northern edge,
+    /// from x 0 to 2000, and a deck of a pier at that height joined to it
+    /// in the middle, from x 900 to 1100 and y 400 to 1000: triangles 6
+    /// and 7, the deck meeting triangle 3 along y 400.
+    fn bank_and_deck_in(local_id: u32) -> NavmeshShape {
+        let vertices = vec![
+            [0, 0, 0],
+            [900, 0, 0],
+            [1100, 0, 0],
+            [2000, 0, 0],
+            [0, 400, 44],
+            [900, 400, 44],
+            [1100, 400, 44],
+            [2000, 400, 44],
+            [1100, 1000, 44],
+            [900, 1000, 44],
+        ];
+        let triangles = vec![
+            [0, 1, 5],
+            [0, 5, 4],
+            [1, 2, 6],
+            [1, 6, 5],
+            [2, 3, 7],
+            [2, 7, 6],
+            [5, 6, 8],
+            [5, 8, 9],
+        ];
+        mesh(local_id, vertices, triangles)
+    }
+
+    fn bank_and_deck() -> NavmeshShape {
+        bank_and_deck_in(0x100)
+    }
+
+    /// The pier under the deck: a box from 60 units under the land to 36
+    /// above it.
+    fn pier() -> (PlacedObject, Bounds) {
+        let (mut object, _) = hull();
+        object.id = id("Docks.esp", 0x820);
+        object.position = [1000, 700, 0];
+        let bounds = Bounds {
+            min: [-100, -300, -60],
+            max: [100, 300, 36],
+        };
+        (object, bounds)
+    }
+
+    /// A column 60 units wide and 300 high standing on the land.
+    fn column(local_id: u32, position: [i32; 3]) -> (PlacedObject, Bounds) {
+        let (mut object, _) = hull();
+        object.id = id("Docks.esp", local_id);
+        object.position = position;
+        let bounds = Bounds {
+            min: [-30, -30, 0],
+            max: [30, 30, 300],
+        };
+        (object, bounds)
+    }
+
+    /// Moves the pier of [`pier`] by `offset` and `turn` over `near`.
+    fn move_pier(near: &NearHidden, offset: [f64; 3], turn: f64) -> PathsRepair {
+        let (object, bounds) = pier();
+        let moved = [Moved {
+            object: Hidden {
+                object: &object,
+                mesh: None,
+                bounds: Some(&bounds),
+            },
+            offset,
+            turn,
+        }];
+        let objects = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+        }];
+        let carried = carried(&objects, near);
+        repair_with_moves(near, &[], &[], &moved, &carried, &[])
+    }
+
+    fn corners(shape: &NavmeshShape, triangle: u32) -> [[i32; 3]; 3] {
+        shape.triangles[triangle as usize].map(|vertex| shape.vertices[vertex as usize])
+    }
+
+    #[test]
+    fn a_turn_carries_points_as_the_game_places_the_object() {
+        let (object, bounds) = pier();
+        let mut turned = object.clone();
+        // 30 degrees, in thousandths of a radian, as the game counts.
+        turned.rotation = [0, 0, 524];
+        turned.position = [1100, 650, 10];
+        let moved = Moved {
+            object: Hidden {
+                object: &object,
+                mesh: None,
+                bounds: Some(&bounds),
+            },
+            offset: [100.0, -50.0, 10.0],
+            turn: 0.524_f64.to_degrees(),
+        };
+        let corner = [100, 300, 36];
+        let before = crate::objects::placed_points(&object, &[corner]).unwrap()[0];
+        let after = crate::objects::placed_points(&turned, &[corner]).unwrap()[0];
+        let carried = moved.carry(before);
+        for axis in 0..3 {
+            assert!(
+                (carried[axis] - after[axis]).abs() < 0.01,
+                "{carried:?} {after:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_deck_nudged_along_its_seam_goes_along_and_stays_joined() {
+        let near = near(vec![bank_and_deck()], None);
+        let repair = move_pier(&near, [35.0, 0.0, 0.0], 0.0);
+        assert_eq!(
+            repair.carried,
+            vec![CarriedAlong {
+                moved: 0,
+                triangles: 2,
+                seams: 1,
+                kept: 1,
+                rejoined: 0,
+                open: 0,
+            }]
+        );
+        let mesh = &repair.navmeshes[0];
+        assert_eq!(mesh.moved, BTreeSet::from([6, 7]));
+        assert!(mesh.removed.is_empty() && mesh.added.is_empty());
+        let after = &mesh.after;
+        // The far end goes along; the corners on the bank stay.
+        assert_eq!(after.vertices[8], [1135, 1000, 44]);
+        assert_eq!(after.vertices[9], [935, 1000, 44]);
+        assert_eq!(after.vertices[5], [900, 400, 44]);
+        assert_eq!(after.edges, near.navmeshes[0].edges);
+    }
+
+    #[test]
+    fn a_deck_moved_far_goes_along_and_where_it_stood_is_laid_on_the_land() {
+        let near = near(vec![bank_and_deck()], None);
+        let repair = move_pier(&near, [600.0, 0.0, 0.0], 0.0);
+        let mesh = &repair.navmeshes[0];
+        let after = &mesh.after;
+        // The deck keeps its numbers and stands where the pier now stands.
+        assert_eq!(mesh.moved, BTreeSet::from([6, 7]));
+        assert_eq!(
+            corners(after, 6),
+            [[1500, 400, 44], [1700, 400, 44], [1700, 1000, 44]]
+        );
+        assert_eq!(corners(after, 7)[2], [1500, 1000, 44]);
+        // The bank keeps its corners; the deck has corners of its own.
+        assert_eq!(corners(after, 3), corners(&near.navmeshes[0], 3));
+        assert_eq!(after.triangles[6][0], 10);
+        // The deck no longer leads onto where the bank was beside it, nor
+        // the bank onto where the deck was; where the pier stood, new
+        // triangles on the land join the bank.
+        assert_eq!(after.edges[6][0], Beyond::Nothing);
+        let Beyond::Triangle(new) = after.edges[3][1] else {
+            panic!("the bank leads nowhere where the deck was");
+        };
+        assert!(new >= 8);
+        assert!(mesh.added.contains(&new));
+        for number in &mesh.added {
+            let middle = corners(after, *number).map(|corner| corner.map(f64::from));
+            let middle = centroid(&middle);
+            // Nothing is laid where the pier now stands.
+            assert!(!(middle[0] > 1500.0 && middle[0] < 1700.0 && middle[1] > 400.0));
+        }
+        assert_eq!(
+            repair.carried,
+            vec![CarriedAlong {
+                moved: 0,
+                triangles: 2,
+                seams: 1,
+                kept: 0,
+                rejoined: 0,
+                open: 1,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_deck_lifted_a_little_stays_joined_and_one_lifted_far_leads_nowhere() {
+        let near = near(vec![bank_and_deck()], None);
+        let lifted = move_pier(&near, [0.0, 0.0, 10.0], 0.0);
+        assert_eq!(lifted.carried[0].kept, 1);
+        let after = &lifted.navmeshes[0].after;
+        assert_eq!(after.vertices[8], [1100, 1000, 54]);
+        assert_eq!(after.vertices[5], [900, 400, 44]);
+
+        let high = move_pier(&near, [0.0, 0.0, 200.0], 0.0);
+        assert_eq!(high.carried[0].open, 1);
+        let after = &high.navmeshes[0].after;
+        assert_eq!(after.edges[6][0], Beyond::Nothing);
+        assert_eq!(after.edges[3][1], Beyond::Nothing);
+        assert_eq!(corners(after, 6)[0], [900, 400, 244]);
+    }
+
+    #[test]
+    fn a_column_moved_onto_the_bank_cuts_out_what_it_stands_on() {
+        let near = near(vec![bank_and_deck()], None);
+        // From off the paths to the middle of triangle 5, (1400, 266).
+        let (object, bounds) = column(0x830, [1400, -500, 0]);
+        let moved = [Moved {
+            object: Hidden {
+                object: &object,
+                mesh: None,
+                bounds: Some(&bounds),
+            },
+            offset: [0.0, 766.0, 0.0],
+            turn: 0.0,
+        }];
+        let repair = repair_with_moves(&near, &[], &[], &moved, &[], &[]);
+        let mesh = &repair.navmeshes[0];
+        assert_eq!(mesh.blocked, BTreeSet::from([5]));
+        assert_eq!(mesh.removed, BTreeSet::from([5]));
+        assert_eq!(mesh.after.edges[5], [const { Beyond::Nothing }; 3]);
+        assert_eq!(repair.carried, Vec::new());
+        // Its place is laid anew around the column, joined to the bank on
+        // both sides where triangle 5 met it.
+        assert!(mesh.added.len() > 4, "{:?}", mesh.added);
+        let after = &mesh.after;
+        for number in &mesh.added {
+            let [x, y, _] = centroid(&corners(after, *number).map(|corner| corner.map(f64::from)));
+            assert!(
+                (x - 1400.0).abs() > 30.0 || (y - 266.0).abs() > 30.0,
+                "a new triangle at {x}, {y} under the column"
+            );
+        }
+        for (triangle, edge) in [(4usize, 2usize), (2, 1)] {
+            let Beyond::Triangle(new) = after.edges[triangle][edge] else {
+                panic!("triangle {triangle} leads nowhere where 5 was");
+            };
+            assert!(mesh.added.contains(&new));
+        }
+    }
+
+    #[test]
+    fn a_moved_door_takes_its_entry_to_the_triangle_in_front_of_it() {
+        let mut shape = bank_and_deck();
+        // A door on the wall south of the bank, its entry on triangle 0.
+        let door = id("Docks.esp", 0x840);
+        shape.doors = vec![(0, door.clone())];
+        let near = near(vec![shape], None);
+        let (object, bounds) = column(0x840, [600, -40, 0]);
+        let moved = [Moved {
+            object: Hidden {
+                object: &object,
+                mesh: None,
+                bounds: Some(&bounds),
+            },
+            offset: [1100.0, 0.0, 0.0],
+            turn: 0.0,
+        }];
+        let repair = repair_with_moves(&near, &[], &[], &moved, &[], &[]);
+        assert_eq!(
+            repair.doors_followed,
+            vec![DoorFollowed {
+                door: door.clone(),
+                from: (0, 0),
+                to: (0, 4),
+            }]
+        );
+        assert_eq!(repair.navmeshes[0].after.doors, vec![(4, door)]);
+        assert_eq!(repair.doors_left, Vec::new());
+    }
+
+    #[test]
+    fn what_stays_around_gets_no_new_paths() {
+        let near = near(vec![bank_and_deck()], None);
+        let (object, bounds) = pier();
+        let (rock, rock_bounds) = column(0x850, [1000, 520, 0]);
+        let moved = [Moved {
+            object: Hidden {
+                object: &object,
+                mesh: None,
+                bounds: Some(&bounds),
+            },
+            offset: [600.0, 0.0, 0.0],
+            turn: 0.0,
+        }];
+        let objects = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+        }];
+        let carried = carried(&objects, &near);
+        let standing = [Hidden {
+            object: &rock,
+            mesh: None,
+            bounds: Some(&rock_bounds),
+        }];
+        let repair = repair_with_moves(&near, &[], &[], &moved, &carried, &standing);
+        let after = &repair.navmeshes[0].after;
+        for number in &repair.navmeshes[0].added {
+            let middle = centroid(&corners(after, *number).map(|corner| corner.map(f64::from)));
+            assert!(
+                (middle[0] - 1000.0).hypot(middle[1] - 520.0) > 30.0,
+                "a new triangle at {middle:?} in the rock"
+            );
         }
     }
 }

@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
+use mallet_core::moves::{MovedPaths, ObjectMove};
 use mallet_core::path_edits::{PathEditRefusal, RefusedEdit};
 use mallet_core::paths_between::PathFixRefusal;
 use mallet_core::walkway_repair::{
@@ -16,6 +17,7 @@ use mallet_core::walkway_repair::{
 };
 use mallet_game_bethesda::catalogue::string_table;
 use mallet_game_bethesda::lod_library::LodLibrary;
+use mallet_game_bethesda::moves::MovedAt;
 use mallet_game_bethesda::navmesh_records::NavmeshRecord;
 use mallet_game_bethesda::paths_plugin::PathsPlugin;
 use mallet_source_vortex::link::Link;
@@ -54,12 +56,16 @@ pub(crate) fn paths_plugin(
     scan: &ScanOptions,
     repairs: &PathRepairs,
     own: &str,
+    moved: &[(ObjectMove, MovedAt)],
 ) -> Result<BuiltPaths, EngineError> {
     let game = scan.game()?;
     let (game_dir, _) = scan.located_game_dir().ok_or(EngineError::GameNotFound)?;
 
-    // The records of every place, each mesh once.
+    // The records of every place, each mesh once: first those the moves
+    // change, with the paths over what the patch hides there repaired in
+    // the same copies (ADR 0096).
     let mut records: BTreeMap<String, NavmeshRecord> = BTreeMap::new();
+    let carried = carried_records(scan, repairs, moved, &mut records);
     let mut refused: Vec<RefusedPath> = Vec::new();
     let mut not_relinked: Vec<DoorRelink> = Vec::new();
     for place in repairs.places.iter().filter(|place| place.wanted()) {
@@ -166,6 +172,7 @@ pub(crate) fn paths_plugin(
         not_relinked,
         edited,
         not_edited,
+        carried,
     })
 }
 
@@ -267,6 +274,9 @@ pub(crate) struct BuiltPaths {
     pub(crate) edited: Vec<String>,
     /// Those it was asked to carry and does not, and why.
     pub(crate) not_edited: Vec<RefusedEdit>,
+    /// What it does to the paths on moved objects, by group of moves
+    /// (ADR 0096).
+    pub(crate) carried: Vec<MovedPaths>,
 }
 
 /// Writes the plugin that carries the repaired paths of `repairs` into the
@@ -295,7 +305,8 @@ pub fn create_paths(
         not_relinked,
         edited,
         not_edited,
-    } = paths_plugin(scan, repairs, &own)?;
+        ..
+    } = paths_plugin(scan, repairs, &own, &[])?;
     let repaired: Vec<String> = built.repaired.iter().map(ToString::to_string).collect();
     let Some(bytes) = built.bytes else {
         tracing::info!(
@@ -354,4 +365,74 @@ pub fn create_paths(
 fn as_f32(value: i32) -> f32 {
     // Coordinates of the games are far below 2^24.
     value as f32
+}
+
+/// Adds the records of the meshes that the moves of `moved` change to
+/// `records`, with the paths over what `repairs` hides there repaired in the
+/// same copies (ADR 0096), and returns what they do, by group of moves.
+fn carried_records(
+    scan: &ScanOptions,
+    repairs: &PathRepairs,
+    moved: &[(ObjectMove, MovedAt)],
+    records: &mut BTreeMap<String, NavmeshRecord>,
+) -> Vec<MovedPaths> {
+    let mut carried = Vec::new();
+    for (place, centre, group) in move_groups(moved) {
+        let Some((found, paths)) =
+            crate::carry::carried_records(scan, &place, centre, &group, &repairs.hidden)
+        else {
+            continue;
+        };
+        tracing::info!(
+            place,
+            moves = group.len(),
+            carried = paths.carried,
+            joined = paths.joined,
+            open = paths.open,
+            blocked = paths.blocked,
+            laid = paths.laid,
+            doors_followed = paths.doors_followed,
+            records = found.len(),
+            "paths carried along with moves"
+        );
+        for record in found {
+            records.entry(record.navmesh.to_string()).or_insert(record);
+        }
+        carried.push(paths);
+    }
+    carried
+}
+
+/// How far apart moves outside may stand and still be worked out
+/// together, in game units: half the distance around them that is read.
+const MOVES_TOGETHER: f32 = crate::walkways::SEARCH_RADIUS / 2.0;
+
+/// The moves by where they are worked out: their place, outside a point
+/// near them (where the first of a group stood), and the moves. Moves
+/// whose place is not known are left out.
+fn move_groups(
+    written: &[(ObjectMove, MovedAt)],
+) -> Vec<(String, Option<[f32; 2]>, Vec<ObjectMove>)> {
+    let mut groups: Vec<(String, Option<[f32; 2]>, Vec<ObjectMove>)> = Vec::new();
+    for (each, at) in written {
+        let Some(place) = &at.place else {
+            continue;
+        };
+        let centre = (!at.interior).then(|| [as_f32(each.from[0]), as_f32(each.from[1])]);
+        let together = groups.iter_mut().find(|(known, near, _)| {
+            known.eq_ignore_ascii_case(place)
+                && match (near, centre) {
+                    (Some([x, y]), Some([cx, cy])) => {
+                        (x - cx).abs() <= MOVES_TOGETHER && (y - cy).abs() <= MOVES_TOGETHER
+                    }
+                    (None, None) => true,
+                    _ => false,
+                }
+        });
+        match together {
+            Some((_, _, group)) => group.push(each.clone()),
+            None => groups.push((place.clone(), centre, vec![each.clone()])),
+        }
+    }
+    groups
 }

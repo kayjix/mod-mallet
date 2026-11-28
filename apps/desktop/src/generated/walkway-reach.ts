@@ -9,7 +9,7 @@ export interface WalkwayReach {
    * What the paths are compared with: the paths over the objects cut
    * out (ADR 0052), or repaired.
    */
-  after: "cut" | "repaired";
+  after: "cut" | "repaired" | "moved";
   /**
    * The destinations whose way changes, the worst first: cut off before
    * longer ways.

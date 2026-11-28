@@ -1,6 +1,6 @@
 # 0095 Signs, keys, a ring of tools and edit targets in 3D
 
-- Status: accepted
+- Status: accepted; changed by [ADR 0096](0096-a-move-carries-its-paths.md): a sign for the paths a move carries along
 - Date: 2026-11-28
 - Changes: [ADR 0094](0094-picking-several-objects-and-moving-them-together.md)
   (the bar's and the move panel's words become signs with counts; the keys

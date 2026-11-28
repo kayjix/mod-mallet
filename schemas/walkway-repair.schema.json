@@ -72,6 +72,24 @@
             "null"
           ]
         },
+        "moved": {
+          "description": "The triangles carried along with moved objects, where they now\nstand (ADR 0096), likewise.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        },
         "navmesh": {
           "description": "The mesh, by the plugin that first defined it and its number there,\nsuch as `skyrim.esm:102F4F`.",
           "type": "string"

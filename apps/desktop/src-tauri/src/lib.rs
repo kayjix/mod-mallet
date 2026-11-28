@@ -415,6 +415,29 @@ fn create_paths(
     )
 }
 
+/// What moving objects does to the paths characters walk on (ADR 0096): the
+/// paths on them carried along, those where they now stand taken out,
+/// new ones laid where they stood, and where characters still go, with
+/// the paths over `hidden` repaired as the patch repairs them.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn moved_walkways(
+    world_or_cell: String,
+    x: Option<f32>,
+    y: Option<f32>,
+    moves: Vec<mallet_core::moves::ObjectMove>,
+    hidden: Vec<ObjectRef>,
+) -> Result<Option<mallet_core::moves::MovedPaths>, String> {
+    let centre = x.zip(y).map(|(x, y)| [x, y]);
+    Ok(mallet_engine::moved_walkways(
+        &settings()?.scan_options(),
+        &world_or_cell,
+        centre,
+        &moves,
+        &hidden,
+    ))
+}
+
 /// Whether characters reach where they go once the paths over objects
 /// about to be hidden are repaired (ADR 0058, 0059), asked as
 /// `walkway_repair`.
@@ -1154,6 +1177,7 @@ pub fn run() -> tauri::Result<()> {
             spots_reach,
             walkway_repair,
             walkway_repair_reach,
+            moved_walkways,
             path_fix,
             path_edit,
             path_doors,

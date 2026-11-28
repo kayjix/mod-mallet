@@ -15,7 +15,7 @@
 //! lies on something that carries as well. The surface is that of the
 //! object's model where it was read, else that of its box.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
@@ -43,6 +43,29 @@ const BELOW: f64 = 16.0;
 /// would not carry anyway: about a step. An object less high than this
 /// lies on something that carries as well, as a rug lies on a floor.
 pub(crate) const RAISED: f64 = 32.0;
+
+/// How high above the paths an object must keep clear for characters to
+/// walk under it, in game units: a little more than a person is tall.
+pub(crate) const HEADROOM: f64 = 128.0;
+
+/// How far around a point of the paths an object's surface is looked at
+/// to tell whether it stands there, in game units: the walls of a column
+/// lie around its middle.
+const NEAR_POINT: f64 = 64.0;
+
+/// How far apart the points are at which a triangle of the paths is tried
+/// for an object standing on it, in game units.
+const SAMPLE: f64 = 32.0;
+
+/// The most steps along a side a triangle of the paths is tried at.
+const MOST_SAMPLES: u32 = 64;
+
+/// How many steps of [`SAMPLE`] a side needs, at least one.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn whole_steps(value: f64) -> u32 {
+    // Clamped before converting.
+    value.ceil().clamp(1.0, f64::from(MOST_SAMPLES)) as u32
+}
 
 /// The side of the squares the surface's triangles are sorted into.
 const SQUARE: f64 = 64.0;
@@ -405,7 +428,23 @@ impl Surface {
                 point(triangle[2])?,
             ])
         };
-        let triangles: Vec<[Point; 3]> = triangles.iter().filter_map(corners).collect();
+        Self::new(triangles.iter().filter_map(corners).collect())
+    }
+
+    /// The same surface carried to where `carry` puts each of its points,
+    /// as when its object is moved (ADR 0096).
+    pub(crate) fn moved(&self, carry: impl Fn(Point) -> Point) -> Option<Self> {
+        Self::new(
+            self.triangles
+                .iter()
+                .map(|triangle| triangle.map(&carry))
+                .collect(),
+        )
+    }
+
+    /// A surface of `triangles`, in the coordinates of the worldspace or
+    /// the cell. `None` without any.
+    fn new(triangles: Vec<[Point; 3]>) -> Option<Self> {
         let first = triangles.first()?.first().copied()?;
         let (min, max) = triangles
             .iter()
@@ -495,6 +534,116 @@ impl Surface {
             return false;
         };
         ground(x, y).is_none_or(|ground| surface - ground >= RAISED)
+    }
+
+    /// Whether the object of this surface stands in the way of a
+    /// character on the paths at `x`, `y`, `z` (ADR 0096): seen from
+    /// above, the surface lies over the point, and near it the object
+    /// reaches down to less than a character's height above the point and
+    /// up to more than a step above it. An arch over a path, a deck high
+    /// over the ground or a rug on it does not; a column, a wall or the
+    /// foot of a ramp does.
+    pub(crate) fn blocks(&self, [x, y, z]: Point) -> bool {
+        if !self.covers(x, y, 0.0) {
+            return false;
+        }
+        let (low, high) = self.span_near(x, y, NEAR_POINT);
+        low <= z + HEADROOM && high >= z + RAISED
+    }
+
+    /// Whether the object of this surface stands in the way anywhere on a
+    /// triangle of the paths with `corners` (see [`Self::blocks`]), tried
+    /// at its middle and at points every [`SAMPLE`] units across it.
+    pub(crate) fn blocks_any(&self, corners: [Point; 3]) -> bool {
+        let low = corners.iter().map(|c| c[2]).fold(f64::MAX, f64::min);
+        let high = corners.iter().map(|c| c[2]).fold(f64::MIN, f64::max);
+        let outside = |axis: usize| {
+            let (min, max) = corners
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(min, max), corner| {
+                    let value = corner.get(axis).copied().unwrap_or_default();
+                    (min.min(value), max.max(value))
+                });
+            let (own_min, own_max) = (
+                self.min.get(axis).copied().unwrap_or_default(),
+                self.max.get(axis).copied().unwrap_or_default(),
+            );
+            max < own_min || min > own_max
+        };
+        if outside(0) || outside(1) || self.min[2] > high + HEADROOM || self.max[2] < low + RAISED {
+            return false;
+        }
+        let [first, second, third] = corners;
+        let longest = [(first, second), (second, third), (third, first)]
+            .iter()
+            .map(|(from, to)| (to[0] - from[0]).hypot(to[1] - from[1]))
+            .fold(0.0, f64::max);
+        let middle = [0, 1, 2].map(|axis| {
+            corners
+                .iter()
+                .map(|corner| corner.get(axis).copied().unwrap_or_default())
+                .sum::<f64>()
+                / 3.0
+        });
+        let steps = whole_steps(longest / SAMPLE);
+        let step = 1.0 / f64::from(steps);
+        for along in 0..=steps {
+            for across in 0..=(steps - along) {
+                let shares = [
+                    f64::from(along) * step,
+                    f64::from(across) * step,
+                    1.0 - f64::from(along + across) * step,
+                ];
+                // Drawn a tenth towards the middle: an object that only
+                // touches an edge does not stand on the triangle.
+                let point = [0, 1, 2].map(|axis| {
+                    let on = shares
+                        .iter()
+                        .zip(&corners)
+                        .map(|(share, corner)| {
+                            share * corner.get(axis).copied().unwrap_or_default()
+                        })
+                        .sum::<f64>();
+                    let centre = middle.get(axis).copied().unwrap_or_default();
+                    centre + (on - centre) * 0.9
+                });
+                if self.blocks(point) {
+                    return true;
+                }
+            }
+        }
+        self.blocks(middle)
+    }
+
+    /// The lowest and highest corner of the triangles of this surface
+    /// within `margin` of `x`, `y` seen from above; infinite and negative
+    /// infinite without any.
+    fn span_near(&self, x: f64, y: f64, margin: f64) -> (f64, f64) {
+        let (low, high) = (
+            self.square_of(x - margin, y - margin),
+            self.square_of(x + margin, y + margin),
+        );
+        let mut seen: HashSet<usize> = HashSet::new();
+        let mut span = (f64::INFINITY, f64::NEG_INFINITY);
+        for column in low.0..=high.0 {
+            for row in low.1..=high.1 {
+                let Some(members) = self.squares.get(&(column, row)) else {
+                    continue;
+                };
+                for &index in members {
+                    let Some(triangle) = self.triangles.get(index) else {
+                        continue;
+                    };
+                    if !seen.insert(index) || flat_distance(triangle, x, y) > margin {
+                        continue;
+                    }
+                    for corner in triangle {
+                        span = (span.0.min(corner[2]), span.1.max(corner[2]));
+                    }
+                }
+            }
+        }
+        span
     }
 
     /// The least and greatest corners of the box around the surface.

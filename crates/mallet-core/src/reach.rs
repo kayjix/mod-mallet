@@ -85,6 +85,9 @@ pub enum ReachAfter {
     /// The paths are repaired with new triangles around or under the
     /// hidden objects.
     Repaired,
+    /// The paths on moved objects are carried along with them, cut out
+    /// where they now stand and laid where they stood (ADR 0096).
+    Moved,
 }
 
 /// How the way to one destination changes.

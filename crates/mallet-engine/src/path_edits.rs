@@ -258,7 +258,7 @@ fn writable(
             .collect(),
         ..PathRepairs::default()
     };
-    let built = crate::paths::paths_plugin(options, &repairs, "Mod Mallet - Check.esp")
+    let built = crate::paths::paths_plugin(options, &repairs, "Mod Mallet - Check.esp", &[])
         .map_err(|_| PathEditRefusal::NotCopied)?;
     if built.plugin.bytes.is_some() && built.edited.contains(&edit.id) {
         return Ok(());

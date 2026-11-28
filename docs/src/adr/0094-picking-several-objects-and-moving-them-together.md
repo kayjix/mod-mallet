@@ -1,6 +1,6 @@
 # 0094 Picking several objects in 3D and moving them together
 
-- Status: accepted
+- Status: accepted; changed by [ADR 0096](0096-a-move-carries-its-paths.md): the move panel says what the move does to the paths
 - Date: 2026-11-27
 - Changes: [ADR 0055](0055-a-magic-wand-for-what-belongs-together.md) (what
   the wand takes is a selection that Shift and Ctrl change);

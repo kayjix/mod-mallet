@@ -256,7 +256,7 @@ pub fn door_reach(
 }
 
 /// The models of `placed`, from the files the game uses.
-fn meshes_of(
+pub(crate) fn meshes_of(
     options: &ScanOptions,
     placed: &[(PlacedObject, Option<String>)],
 ) -> Option<BTreeMap<String, ModelMesh>> {
@@ -495,7 +495,7 @@ fn look(
 /// Adds the objects among `objects` that a quest or a character's routine
 /// sends characters to and that are not destinations yet, with who uses
 /// them in `used_by`.
-fn add_used(
+pub(crate) fn add_used(
     options: &ScanOptions,
     place: &str,
     objects: &[AreaObject],

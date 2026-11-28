@@ -540,8 +540,18 @@ fn apply(
     data.doors.retain(|door| !removed.contains(&door.triangle));
     data.cover_triangles
         .retain(|triangle| !removed.contains(triangle));
+    // Triangles whose corners moved, carried along with a moved object
+    // (ADR 0096), are listed again where they now lie.
+    let moved: BTreeSet<u16> = (0..old_count)
+        .filter(|index| corners_moved(before, after, *index))
+        .filter_map(|index| u16::try_from(index).ok())
+        .filter(|triangle| !removed.contains(triangle))
+        .collect();
     for cell in &mut data.grid.cells {
-        cell.retain(|triangle| !removed.contains(triangle));
+        cell.retain(|triangle| !removed.contains(triangle) && !moved.contains(triangle));
+    }
+    for triangle in moved {
+        data.add_to_grid(triangle)?;
     }
     for index in old_count..after.triangles.len() {
         let number = u16::try_from(index).ok()?;
@@ -553,6 +563,23 @@ fn apply(
     }
     data.fit_grid_height();
     Some(())
+}
+
+/// Whether triangle `index` has other corners in `after` than in
+/// `before`, or corners that stand elsewhere.
+fn corners_moved(before: &NavmeshShape, after: &NavmeshShape, index: usize) -> bool {
+    let (Some(old), Some(new)) = (before.triangles.get(index), after.triangles.get(index)) else {
+        return false;
+    };
+    old != new
+        || new.iter().any(|corner| {
+            let at = |shape: &NavmeshShape| {
+                usize::try_from(*corner)
+                    .ok()
+                    .and_then(|corner| shape.vertices.get(corner).copied())
+            };
+            at(before) != at(after)
+        })
 }
 
 /// The three edges as written, and the flags that say which are links;
@@ -1057,6 +1084,76 @@ pub(crate) mod tests {
             }],
         );
         assert_eq!(records, Vec::new());
+    }
+
+    #[test]
+    fn a_triangle_carried_along_is_listed_where_it_now_lies() {
+        // The docks' mesh in a grid of two by two squares of 50 units.
+        let mut data = docks();
+        data.edge_links.clear();
+        data.doors.clear();
+        data.triangles[1].edges = [0, NONE, NONE];
+        data.triangles[1].flags = flags::FOUND;
+        data.grid = Grid {
+            size: 2,
+            square: [50.0, 50.0],
+            min: [20_480.0, 12_288.0, 10.0],
+            max: [20_580.0, 12_388.0, 10.5],
+            cells: vec![vec![0, 1]; 4],
+        };
+        let shape = |vertices: Vec<[i32; 3]>, triangles: Vec<[u32; 3]>| NavmeshShape {
+            id: RecordId::new("skyrim.esm", 0x210),
+            plugin: "Docks.esp".to_owned(),
+            used: true,
+            place: Place::Interior {
+                cell: RecordId::new("skyrim.esm", 0x200),
+            },
+            place_name: None,
+            vertices,
+            triangles,
+            edges: vec![
+                [Beyond::Nothing, Beyond::Nothing, Beyond::Triangle(1)],
+                [Beyond::Triangle(0), Beyond::Nothing, Beyond::Nothing],
+            ],
+            doors: Vec::new(),
+        };
+        let corners = vec![
+            [20_480, 12_288, 10],
+            [20_580, 12_288, 10],
+            [20_580, 12_388, 10],
+            [20_480, 12_388, 10],
+        ];
+        let before = shape(corners.clone(), vec![[0, 1, 2], [0, 2, 3]]);
+        // Triangle 1 goes along with a moved object, on corners of its own
+        // in the eastern squares, and no longer meets triangle 0.
+        let mut moved_corners = corners;
+        moved_corners.extend([
+            [20_560, 12_300, 30],
+            [20_575, 12_380, 30],
+            [20_560, 12_380, 30],
+        ]);
+        let mut after = shape(moved_corners, vec![[0, 1, 2], [4, 5, 6]]);
+        after.edges = vec![[const { Beyond::Nothing }; 3]; 2];
+        let empty = BTreeSet::new();
+        let mesh = Repaired {
+            before: &before,
+            after: &after,
+            removed: &empty,
+            water: &empty,
+        };
+        apply(&mut data, &mesh, &|_| None).unwrap();
+        assert_eq!(data.triangles[1].vertices, [4, 5, 6]);
+        assert_eq!(data.triangles[0].edges, [NONE; 3]);
+        assert_eq!(data.vertices[5], [20_575.0, 12_380.0, 30.0]);
+        // Squares row by row from the south: the west ones keep only
+        // triangle 0, the east ones hold both.
+        assert_eq!(
+            data.grid.cells,
+            vec![vec![0], vec![0, 1], vec![0], vec![0, 1]]
+        );
+        assert_eq!(data.grid.max[2], 30.0);
+        let read = NavmeshData::read(&data.write().unwrap()).unwrap();
+        assert_eq!(read.grid.cells, data.grid.cells);
     }
 
     #[test]

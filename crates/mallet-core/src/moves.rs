@@ -119,6 +119,53 @@ pub struct CreatedMoves {
     pub refused: Vec<RefusedMove>,
 }
 
+/// What moving objects does to the paths characters walk on (ADR 0096):
+/// the paths on them are carried along, those where they now stand are
+/// taken out, and new ones are laid where they stood. For the move panel,
+/// before the move is recorded; the plugin of paths does the same when
+/// the patch is written.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedPaths {
+    /// The worldspace or interior cell asked about.
+    pub place: String,
+    /// How many of the moved objects carry paths.
+    pub carrying: u32,
+    /// How many triangles of the paths go along with them.
+    pub carried: u32,
+    /// How many edges where those paths met the paths around still meet
+    /// them, or meet them again where the objects now stand.
+    pub joined: u32,
+    /// How many such edges lead nowhere any more.
+    pub open: u32,
+    /// How many triangles of the paths around are taken out because a
+    /// moved object now stands on them.
+    pub blocked: u32,
+    /// How many new triangles are laid where the objects stood and between
+    /// the edges the move opened.
+    pub laid: u32,
+    /// How many door triangles follow their moved door.
+    pub doors_followed: u32,
+    /// Moved doors whose triangles stay where they were, by plugin and
+    /// number.
+    pub doors_left: Vec<String>,
+    /// Doors characters could no longer step through, by plugin and
+    /// number.
+    pub lost_doors: Vec<String>,
+    /// Each navigation mesh that changes: what is taken out, laid and
+    /// carried along, to draw.
+    pub navmeshes: Vec<crate::walkway_repair::RepairedPaths>,
+    /// Where characters still go, compared with the paths before the move.
+    pub reach: crate::reach::WalkwayReach,
+}
+
+impl MovedPaths {
+    /// Whether the move changes the paths at all.
+    pub fn changes(&self) -> bool {
+        self.carried > 0 || self.blocked > 0 || self.laid > 0 || self.doors_followed > 0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

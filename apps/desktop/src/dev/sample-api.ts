@@ -2080,6 +2080,45 @@ export const sampleApi: Api = {
       lostDoors: [],
     });
   },
+  // A move (made up): the planks of the water mod carry two pieces of path
+  // along; moved far, their edge to the bank stays open and the dock's
+  // door is no longer reached.
+  movedWalkways: (worldOrCell, _x, _y, moves) => {
+    const planks = moves.filter((each) => each.object.plugin === "Water Mod.esp");
+    const far = planks.some((each) => Math.hypot(each.offset[0], each.offset[1]) > 72);
+    return later({
+      place: worldOrCell,
+      carrying: planks.length > 0 ? 1 : 0,
+      carried: planks.length > 0 ? 2 : 0,
+      joined: planks.length > 0 && !far ? 1 : 0,
+      open: far ? 1 : 0,
+      blocked: moves.length > 0 ? 1 : 0,
+      laid: far ? 4 : 0,
+      doorsFollowed: 0,
+      doorsLeft: [],
+      lostDoors: [],
+      navmeshes: [],
+      reach: {
+        place: worldOrCell,
+        after: "moved" as const,
+        checked: moves.length > 0 ? 6 : 0,
+        changes: far
+          ? [
+              {
+                outcome: "cut-off" as const,
+                destination: {
+                  object: { plugin: "Water Mod.esp", localId: 0xa30 },
+                  kind: "door" as const,
+                  name: "Boathouse door",
+                  position: [25_050, 5_250, -60] as [number, number, number],
+                  cell: `${worldOrCell} 6,1`,
+                },
+              },
+            ]
+          : [],
+      },
+    });
+  },
   // After the repair (made up): the bench is reached again over the bed of
   // the water; the dock's door is lost with its planks.
   walkwayRepairReach: (worldOrCell, _x, _y, objects) => {

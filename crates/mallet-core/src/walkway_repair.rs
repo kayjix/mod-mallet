@@ -243,6 +243,10 @@ pub struct RepairedPaths {
     pub removed: Vec<[[i32; 3]; 3]>,
     /// The new triangles, likewise.
     pub added: Vec<[[i32; 3]; 3]>,
+    /// The triangles carried along with moved objects, where they now
+    /// stand (ADR 0096), likewise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved: Vec<[[i32; 3]; 3]>,
     /// How many of the new triangles lie under water.
     pub water: u32,
     /// Whether the repaired record could be built from the plugin's own

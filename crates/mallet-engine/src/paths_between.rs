@@ -420,7 +420,7 @@ fn copies(options: &ScanOptions, navmesh: &str, location: &PathLocation, loser: 
         }],
         ..mallet_core::walkway_repair::PathRepairs::default()
     };
-    crate::paths::paths_plugin(options, &repairs, "Mod Mallet - Check.esp")
+    crate::paths::paths_plugin(options, &repairs, "Mod Mallet - Check.esp", &[])
         .is_ok_and(|built| built.refused.is_empty() && built.plugin.bytes.is_some())
 }
 

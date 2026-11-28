@@ -58,6 +58,16 @@ export interface MovesTexts {
   touchesNothing: string;
   boxesNote: string;
   walked: (pieces: number) => string;
+  /** What a move does to the paths, in one line (ADR 0096). */
+  carried: (paths: {
+    carried: number;
+    open: number;
+    blocked: number;
+    laid: number;
+    doorsFollowed: number;
+    lost: number;
+    longer: number;
+  }) => string;
   back: string;
   intoPlugin: string;
   spotMoved: (count: number) => string;
@@ -164,7 +174,38 @@ const en: MovesTexts = {
   boxesNote:
     "Measured by the boxes around the models, so a curved or open model may already be free a little earlier.",
   walked: (pieces) =>
-    `Characters walk on this (${pieces === 1 ? "1 piece of path" : `${pieces} pieces of path`}). Their paths stay where they are: once it is moved, they walk beside it on thin air or bump into it. Move it only a little, or up or down not at all.`,
+    `Characters walk on this (${pieces === 1 ? "1 piece of path" : `${pieces} pieces of path`}). Their paths go along with it into the plugin of paths; the path sign beside it says what that does.`,
+  carried: ({ carried, open, blocked, laid, doorsFollowed, lost, longer }) => {
+    const parts: string[] = [];
+    if (carried > 0) {
+      parts.push(carried === 1 ? "1 piece goes along" : `${carried} pieces go along`);
+    }
+    if (open > 0) {
+      parts.push(
+        open === 1 ? "1 of their edges leads nowhere" : `${open} of their edges lead nowhere`,
+      );
+    }
+    if (blocked > 0) {
+      parts.push(`${blocked} cut out where it now stands`);
+    }
+    if (laid > 0) {
+      parts.push(`${laid} laid anew`);
+    }
+    if (doorsFollowed > 0) {
+      parts.push("the door's paths follow the door");
+    }
+    if (lost > 0) {
+      parts.push(lost === 1 ? "1 place no longer reached" : `${lost} places no longer reached`);
+    }
+    if (longer > 0) {
+      parts.push(
+        longer === 1
+          ? "1 place only by a long way round"
+          : `${longer} places only by a long way round`,
+      );
+    }
+    return parts.length === 0 ? "Paths: nothing changes." : `Paths: ${parts.join(" · ")}.`;
+  },
   back: "Back to where it was",
   intoPlugin:
     "Moves go into the plugin Mod Mallet - Moves. Write and install it on the Patch page.",
@@ -302,7 +343,36 @@ const de: MovesTexts = {
   boxesNote:
     "Gemessen an den Kästen um die Modelle; ein gebogenes oder offenes Modell ist vielleicht schon etwas früher frei.",
   walked: (pieces) =>
-    `Hier laufen Figuren (${pieces === 1 ? "1 Wegstück" : `${pieces} Wegstücke`}). Ihre Wege bleiben, wo sie sind: Ist es verschoben, laufen sie daneben durch die Luft oder stoßen dagegen. Verschieb es nur ein wenig, hoch oder runter am besten gar nicht.`,
+    `Hier laufen Figuren (${pieces === 1 ? "1 Wegstück" : `${pieces} Wegstücke`}). Ihre Wege wandern mit ins Plugin der Wege; das Wegzeichen daneben sagt, was das bewirkt.`,
+  carried: ({ carried, open, blocked, laid, doorsFollowed, lost, longer }) => {
+    const parts: string[] = [];
+    if (carried > 0) {
+      parts.push(carried === 1 ? "1 Stück wandert mit" : `${carried} Stücke wandern mit`);
+    }
+    if (open > 0) {
+      parts.push(open === 1 ? "1 Rand führt ins Leere" : `${open} Ränder führen ins Leere`);
+    }
+    if (blocked > 0) {
+      parts.push(`${blocked} am neuen Platz ausgeschnitten`);
+    }
+    if (laid > 0) {
+      parts.push(`${laid} neu gelegt`);
+    }
+    if (doorsFollowed > 0) {
+      parts.push("die Türwege folgen der Tür");
+    }
+    if (lost > 0) {
+      parts.push(lost === 1 ? "1 Ort nicht mehr erreichbar" : `${lost} Orte nicht mehr erreichbar`);
+    }
+    if (longer > 0) {
+      parts.push(
+        longer === 1
+          ? "1 Ort nur über einen langen Umweg"
+          : `${longer} Orte nur über einen langen Umweg`,
+      );
+    }
+    return parts.length === 0 ? "Wege: Es ändert sich nichts." : `Wege: ${parts.join(" · ")}.`;
+  },
   back: "Zurück an seinen Platz",
   intoPlugin:
     "Verschiebungen kommen ins Plugin Mod Mallet - Moves. Schreib und installier es auf der Seite Patch.",

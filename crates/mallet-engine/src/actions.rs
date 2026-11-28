@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use mallet_core::action::{Action, ActionOutcome, ActionStatus, OptionToTick};
+use mallet_core::moves::ObjectMove;
 use mallet_core::{DEFAULT_PATCH_NAME, Patch};
+use mallet_game_bethesda::moves::MovedAt;
 use mallet_game_bethesda::swap;
 use mallet_source_vortex::SOURCE_ID;
 use mallet_source_vortex::link::{self, Link, LinkError};
@@ -279,6 +281,9 @@ pub struct CreatedPatch {
     /// How many edits of the paths by hand its plugin of paths carries (ADR
     /// 0098).
     pub edited: usize,
+    /// How many triangles of the paths its plugin of paths carries along
+    /// with the objects it moves (ADR 0096).
+    pub carried: usize,
 }
 
 /// Whether a patch would do anything: hide, move or repair.
@@ -317,18 +322,14 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     let objects = patch.objects();
     let mut plugins = Vec::new();
     let mut moved = 0;
+    // The moves the plugin of moves makes, with where they lie: their
+    // paths are carried along in the plugin of paths (ADR 0096).
+    let mut carried_moves: Vec<(ObjectMove, MovedAt)> = Vec::new();
     if let Some(moves) = patch.moves.as_ref().filter(|moves| !moves.moves.is_empty()) {
         let scan = options.setup.as_ref().ok_or(EngineError::SetupUnknown)?;
         let built = crate::moves::moves_plugin(scan, moves)?;
         moved = built.moved.len();
-        for refused in &built.refused {
-            tracing::info!(
-                plugin = refused.object.plugin,
-                local_id = format!("{:06X}", refused.object.local_id),
-                reason = ?refused.reason,
-                "object not moved"
-            );
-        }
+        carried_moves = made_moves(moves, &built);
         if let Some(bytes) = built.bytes {
             plugins.push((swap::moves_plugin_name(&patch.name), bytes));
         }
@@ -336,7 +337,10 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     let mut repaired = 0;
     let mut relinked = 0;
     let mut edited = 0;
-    if let Some(repairs) = patch.repairs.as_ref().filter(|repairs| repairs.wanted()) {
+    let mut carried = 0;
+    let repairs = patch.repairs.clone().unwrap_or_default();
+    if repairs.wanted() || !carried_moves.is_empty() {
+        let repairs = &repairs;
         let scan = options.setup.as_ref().ok_or(EngineError::SetupUnknown)?;
         let own = swap::paths_plugin_name(&patch.name);
         let crate::paths::BuiltPaths {
@@ -346,12 +350,17 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
             not_relinked,
             edited: edits_made,
             not_edited,
-        } = crate::paths::paths_plugin(scan, repairs, &own)?;
+            carried: moved_paths,
+        } = crate::paths::paths_plugin(scan, repairs, &own, &carried_moves)?;
         relinked = made.len();
         edited = edits_made.len();
         for refused in &not_edited {
             tracing::info!(id = refused.id, reason = ?refused.reason, "edit of the paths not made");
         }
+        carried = moved_paths
+            .iter()
+            .map(|paths| usize::try_from(paths.carried).unwrap_or(usize::MAX))
+            .sum();
         for relink in &not_relinked {
             tracing::info!(
                 navmesh = %crate::walkways::record_id(&relink.navmesh),
@@ -382,6 +391,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
         repaired,
         relinked,
         edited,
+        carried,
         "patch written"
     );
     Ok(CreatedPatch {
@@ -391,7 +401,34 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
         repaired,
         relinked,
         edited,
+        carried,
     })
+}
+
+/// The moves of `moves` that `built` makes, with where each lies, for the
+/// plugin of paths to carry their paths along (ADR 0096); those it does not
+/// make are logged.
+fn made_moves(
+    moves: &mallet_core::moves::Moves,
+    built: &mallet_game_bethesda::moves::MovesPlugin,
+) -> Vec<(ObjectMove, MovedAt)> {
+    for refused in &built.refused {
+        tracing::info!(
+            plugin = refused.object.plugin,
+            local_id = format!("{:06X}", refused.object.local_id),
+            reason = ?refused.reason,
+            "object not moved"
+        );
+    }
+    built
+        .moved
+        .iter()
+        .zip(&built.places)
+        .filter_map(|(object, at)| {
+            let each = moves.moves.iter().find(|each| &each.object == object)?;
+            Some((each.clone(), at.clone()))
+        })
+        .collect()
 }
 
 /// The file name of the report written next to the patch.

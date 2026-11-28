@@ -145,6 +145,11 @@
           "description": "The paths are repaired with new triangles around or under the\nhidden objects.",
           "type": "string",
           "const": "repaired"
+        },
+        {
+          "description": "The paths on moved objects are carried along with them, cut out\nwhere they now stand and laid where they stood (ADR 0096).",
+          "type": "string",
+          "const": "moved"
         }
       ]
     },

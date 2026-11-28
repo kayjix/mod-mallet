@@ -108,6 +108,7 @@
   - [0093 Paths between mods are repaired where it is safe](adr/0093-paths-between-mods-repaired-where-it-is-safe.md)
   - [0094 Picking several objects in 3D and moving them together](adr/0094-picking-several-objects-and-moving-them-together.md)
   - [0095 Signs, keys, a ring of tools and edit targets in 3D](adr/0095-signs-keys-a-ring-of-tools-and-edit-targets-in-3d.md)
+  - [0096 A move carries the paths characters walk on](adr/0096-a-move-carries-its-paths.md)
   - [0097 Paths between mods are diagnosed by what characters lose](adr/0097-paths-between-mods-diagnosed-by-what-is-lost.md)
   - [0098 Small edits of the paths by hand](adr/0098-small-path-edits-by-hand.md)
   - [0099 What a place up close leaves out](adr/0099-what-a-place-up-close-leaves-out.md)

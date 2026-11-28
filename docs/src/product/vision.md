@@ -78,12 +78,12 @@ not where it would merely be inconvenient.
   in-game bridge.
 - **Not a navmesh generator.** Paths are repaired where Mod Mallet's own
   decisions broke them (cut around a hidden object, joined across the hole
-  it leaves, re-attached to a kept door) and, one mesh at a time on the
-  user's word, where two mods' paths no longer meet and a check shows the
-  repair is safe: an earlier mod's paths taken back, or its door
-  re-attached; and, one small checked edit at a time, where the user mends
-  them by hand: a strip to an edge or a door, triangles taken out, an
-  outlined area filled, a door attached. It does not merge changed
+  it leaves, carried along with an object it moves, re-attached to a kept
+  door) and, one mesh at a time on the user's word, where two mods' paths
+  no longer meet and a check shows the repair is safe: an earlier mod's
+  paths taken back, or its door re-attached; and, one small checked edit
+  at a time, where the user mends them by hand: a strip to an edge or a
+  door, triangles taken out, an outlined area filled, a door attached. It does not merge changed
   versions, lay paths for new land, a new building or a whole cell, or
   finalize navigation meshes the way the Creation Kit does.
 - **Not a universal modding platform.** The design targets the Bethesda

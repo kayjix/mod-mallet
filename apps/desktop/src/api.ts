@@ -26,6 +26,7 @@ import type { MapImage } from "./generated/map-image";
 import type { MeshThumbnail } from "./generated/mesh-thumbnail";
 import type { MeshThumbnailRequest } from "./generated/mesh-thumbnail-request";
 import type { MeshView } from "./generated/mesh-view";
+import type { MovedPaths } from "./generated/moved-paths";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { PatchBook } from "./generated/patch-book";
 import type { PathDoors } from "./generated/path-doors";
@@ -43,6 +44,7 @@ import type { RenderedPlaces, ScanLocation } from "./generated/rendered-places";
 import type {
   Action,
   Moves,
+  ObjectMove,
   ObjectRef,
   Patch,
   PathRepairs,
@@ -243,6 +245,19 @@ export interface Api {
     objects: ObjectRef[],
   ): Promise<WalkwayRepair | null>;
   /**
+   * What moving objects by `moves` does to the paths characters walk on
+   * (ADR 0096): carried along, cut out where they now stand, laid where
+   * they stood, and where characters still go. `null` if the setup cannot
+   * be read.
+   */
+  movedWalkways(
+    worldOrCell: string,
+    x: number | null,
+    y: number | null,
+    moves: ObjectMove[],
+    hidden: ObjectRef[],
+  ): Promise<MovedPaths | null>;
+  /**
    * Whether characters reach where they go once the paths over `objects`
    * are repaired (ADR 0058, 0059), asked as `walkwayRepair`.
    */
@@ -400,6 +415,8 @@ const tauriApi: Api = {
   pathDoors: (location) => invoke<PathDoors | null>("path_doors", { location }),
   walkwayRepair: (worldOrCell, x, y, objects) =>
     invoke<WalkwayRepair | null>("walkway_repair", { worldOrCell, x, y, objects }),
+  movedWalkways: (worldOrCell, x, y, moves, hidden) =>
+    invoke<MovedPaths | null>("moved_walkways", { worldOrCell, x, y, moves, hidden }),
   walkwayRepairReach: (worldOrCell, x, y, objects) =>
     invoke<WalkwayReach | null>("walkway_repair_reach", { worldOrCell, x, y, objects }),
   spotsReach: (worldOrCell, x, y, spots, hidden) =>
