@@ -65,15 +65,6 @@
   font-size: 0.87rem;
 }
 
-.compare-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: var(--space-1);
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
 .compare-duels,
 .compare-files,
 .ranking-list,

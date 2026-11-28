@@ -52,7 +52,7 @@ import { ObjectReasonProvider } from "./object-reason";
 import { pinsOf, spotKey } from "./patch";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { drawPin, PIN_COLOUR } from "./pins";
-import { EmptyState, Segmented, Toolbar } from "./ui/kit";
+import { EmptyState, Segmented, ToggleChip, Toolbar } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
 import { type WorldTexts, worldTexts } from "./world-texts";
 
@@ -442,29 +442,24 @@ function PlacesPanel({ markers, spots, filter, onChange }: PlacesPanelProps) {
       <ul className="places-list">
         {ORIGINS.map((origin) => (
           <li key={origin}>
-            <label className="places-row" title={t.placesOriginHint[origin]}>
-              <input
-                type="checkbox"
-                checked={filter.origins.has(origin)}
-                onChange={() => onChange({ ...filter, origins: toggle(filter.origins, origin) })}
-              />
-              <PlaceIcon shape="circle" origin={origin} />
-              <span className="places-name">{t.placesOrigin[origin]}</span>
-              <span className="places-count">{byOrigin.get(origin) ?? 0}</span>
-            </label>
+            <ToggleChip
+              on={filter.origins.has(origin)}
+              onChange={() => onChange({ ...filter, origins: toggle(filter.origins, origin) })}
+              icon={<PlaceIcon shape="circle" origin={origin} />}
+              label={t.placesOrigin[origin]}
+              count={byOrigin.get(origin) ?? 0}
+              hint={t.placesOriginHint[origin]}
+            />
           </li>
         ))}
         <li>
-          <label className="places-row">
-            <input
-              type="checkbox"
-              checked={filter.collisions}
-              onChange={() => onChange({ ...filter, collisions: !filter.collisions })}
-            />
-            <PlaceIcon shape="circle" origin="spot" />
-            <span className="places-name">{t.placesCollisions}</span>
-            <span className="places-count">{spots}</span>
-          </label>
+          <ToggleChip
+            on={filter.collisions}
+            onChange={() => onChange({ ...filter, collisions: !filter.collisions })}
+            icon={<PlaceIcon shape="circle" origin="spot" />}
+            label={t.placesCollisions}
+            count={spots}
+          />
         </li>
       </ul>
       {kinds.length > 0 && (
@@ -488,16 +483,13 @@ function PlacesPanel({ markers, spots, filter, onChange }: PlacesPanelProps) {
           <ul className="places-list places-kinds">
             {kinds.map((kind) => (
               <li key={kind}>
-                <label className="places-row">
-                  <input
-                    type="checkbox"
-                    checked={filter.kinds.has(kind)}
-                    onChange={() => onChange({ ...filter, kinds: toggle(filter.kinds, kind) })}
-                  />
-                  <PlaceIcon shape={shapeOf(kind)} origin="game" />
-                  <span className="places-name">{t.placesKind[kind]}</span>
-                  <span className="places-count">{byKind.get(kind) ?? 0}</span>
-                </label>
+                <ToggleChip
+                  on={filter.kinds.has(kind)}
+                  onChange={() => onChange({ ...filter, kinds: toggle(filter.kinds, kind) })}
+                  icon={<PlaceIcon shape={shapeOf(kind)} origin="game" />}
+                  label={t.placesKind[kind]}
+                  count={byKind.get(kind) ?? 0}
+                />
               </li>
             ))}
           </ul>

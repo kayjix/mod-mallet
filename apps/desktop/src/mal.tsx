@@ -28,7 +28,7 @@ function useSetupChanged(report: RenderedReport | null): boolean {
   const { api } = useSession();
   const [changed, setChanged] = useState(false);
   const baseline = useRef<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new report is a new baseline.
+  const askedAtStart = useRef(false);
   useEffect(() => {
     setChanged(false);
     baseline.current = null;
@@ -41,6 +41,19 @@ function useSetupChanged(report: RenderedReport | null): boolean {
         }
       })
       .catch(() => {});
+    // A report the window opened with is from before a change made while
+    // the app was closed: its time tells. Later reports are fresh.
+    if (report !== null && !askedAtStart.current && !initialLive()) {
+      askedAtStart.current = true;
+      api
+        .setupChangedSince(report.scannedAt)
+        .then((changedSince) => {
+          if (!outdated && changedSince) {
+            setChanged(true);
+          }
+        })
+        .catch(() => {});
+    }
     const timer = window.setInterval(async () => {
       if (document.hidden || baseline.current === null || initialLive()) {
         return;

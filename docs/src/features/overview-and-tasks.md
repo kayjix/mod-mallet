@@ -24,18 +24,20 @@ The engine finds, classifies and words nothing for the score. It gives each find
 
 `healthOf(report, ignored, choices)` is recomputed whenever the report, the set-aside list or the decisions change. `choices` are only the decisions that do not wait for a switched-off mod (see [Mod managers and actions](mod-managers-and-actions.md)).
 
-**Weight of a finding** (`weightOf`). Every kind has an *impact* and points:
+**Weight of a finding** (`weightOf`). Every kind has an *impact* and points; then severity and confidence have a say (below):
 
 | Impact | Kinds (points) |
 | --- | --- |
-| crash | missing master 30 (`severe`); crash logs `crash.*`/`crashes.*` 25 (`severe` unless the finding is info); cleaning that would delete navigation meshes 10 (`severe`); skinned meshes made for another game 12 (`severe`) |
-| broken | script extender plugin not loaded or incompatible 12; missing requirement, incompatibility 8; face mismatch, missing texture 6; paths between mods broken and doors cut off 6; other skinned-less meshes for another game 6; any unknown error 10 |
-| quality | generated plugin out of date 4; retexture bypassed, installer options now recommended, LOOT warning, cleaning without navigation meshes, unknown warning 3; unknown hint 2 |
+| crash | missing master 30 (`severe`); crash logs `crash.*`/`crashes.*` 25 (`severe`); cleaning that would delete navigation meshes 10 (`severe`); skinned meshes made for another game 12 (`severe`) |
+| broken | script extender plugin not loaded or incompatible 12, and the version kinds that say the same (`versions.plugin-wrong-game`, `-needs-newer-game`, `-before-anniversary`, `-needs-newer-extender`) 12; no script extender library or Address Library for the game's version (`versions.extender-lacks-game`, `address-library-lacks-game`, `address-library-missing`) 20; missing requirement, incompatibility 8; face mismatch, missing texture 6; paths between mods broken and doors cut off 6; other meshes for another game 6; any unknown error 10 |
+| quality | generated plugin out of date 4; retexture bypassed, installer options now recommended, LOOT warning (also `versions.loot-warning`), cleaning without navigation meshes, unknown warning 3; `versions.master-updated` and unknown hint 2 |
 | note | identical records 0.5; navigation mesh changes undone 0; every other info finding 0 |
 | scan | `setup.file-unreadable`, `setup.load-order-unknown`: 0 points, only marks the score as possibly too kind |
 | advice | the three `mods.*` suggestions: 0, never count |
 
-Kinds without a case use the fall-through rule at the end of `weightOf`: info is a note, a hint is quality 2, an error is broken 10, a warning is quality 3. A kind is added to the table when its weight is known; until then it counts by severity (ADR 0045).
+Kinds without a case use the fall-through rule at the end of `kindWeight`: info is a note, a hint is quality 2, an error is broken 10, a warning is quality 3. A kind is added to the table when its weight is known; until then it counts by severity (ADR 0045).
+
+**Score and Tasks tell the same story.** After the table, `weightOf` applies two rules so that what the page lists as a note or as a recommendation is never a crash risk in the score: a finding of severity *info* counts as a note with no points (so the crash logs' summary `crashes.recent`, meshes made for another game and the like are notes), and a *hint* whose kind weighs as a crash counts as quality 2 (so `crashes.mod-involved` is a guess like any other). Hence a finding weighs as a crash exactly when Tasks lists it as a crash risk (`apps/desktop/test/health.test.ts` walks the kinds to check it). Hints of the other impacts still count, at 0.4 × their weight, although Tasks lists them as recommendations when they have no action; the overview's "recommendations do not count" means the three `mods.*` kinds.
 
 **From weight to score:**
 
@@ -58,9 +60,9 @@ The window keeps the score of the game in use in that game's settings as `lastHe
 
 `stepOf` in `arrange.ts` puts every finding in one *step*, testing in this order: collision (no step; counted by spot), set aside, `mods.*` (advice), info (notes), a missing texture that has an action (one click), hint confidence (advice), any finding with an action (one click), else a fixed table by kind (install, update, choose, scan, check). `categoryOf` in `task-plan.ts` folds the steps into the page's categories: one click → *One click*; install, update, scan, check → *Do it yourself*; choose → *Decisions*; advice, notes, set aside map to themselves. The nine steps of ADR 0045 are no longer shown as parts; they survive only as this mapping.
 
-A finding is a **crash risk** (`isCrashRisk`) if its category is one of the three to-do categories and its weight impact is crash. Guesses (hint) are already recommendations, so they never are.
+A finding is a **crash risk** (`isCrashRisk`) if its category is one of the three to-do categories and its weight impact is crash. Guesses (hint) are already recommendations, and notes are notes, so neither ever is.
 
-Findings that belong to a duel about files (`report.duels[].duel.findings`) are taken out of the lists unless set aside; the duels are shown as a line with the way to Assets.
+Findings that belong to a duel about files (`report.duels[].duel.findings`) are taken out of the lists unless set aside; the duels are shown as a line with the way to Assets. **Counts follow the lists** (`openTaskCount`, `duelsOnTasks`, `isListed` in `arrange.ts`): the headline, the *Everything open* tile, the overview tile, the *All games* tile and the sidebar badge count the findings the page lists, without those of a duel, plus the duels about files that wait for a side (the *Decisions* part of the list counts them too). The *Decisions* tile adds every file duel, decided or not.
 
 ### Whole-mod suggestions (`crates/mallet-analysis/src/recommendations.rs`)
 
@@ -139,11 +141,10 @@ Among the recommendations (a row whose details open to the advice); on the Mods 
 
 ## Not tried yet, and open
 
-- The health weights were changed for ADR 0097 (doors cut off and broken paths are now "wrong in the game", 6 points, no longer crashes) and have not been compared with a real setup since. The figures in ADR 0045 (about 30 and 38 points) belong to the earlier formula. The score has **no test**.
+- The health weights were changed for ADR 0097 (doors cut off and broken paths are now "wrong in the game", 6 points, no longer crashes) and have not been compared with a real setup since. The figures in ADR 0045 (about 30 and 38 points) belong to the earlier formula. The score has a test suite (`apps/desktop/test/health.test.ts`, with `arrange.test.ts` for the counts); it checks the rules above, not the weights against a real setup. The weights of the `versions.*` kinds (12 and 20) were set by judgement and have never met a real game update.
 - The advice about whole mods was tried on one setup (about 400 plugins, Vortex); no mod there was mostly overridden (the lowest share reaching the game was 84 %) and none duplicated another, so those two checks have never fired on real data.
 - **Known inconsistencies in the code:**
-  - `crashes.recent` (info) weighs 25 and `meshes.made-for-other-game` with skinned meshes (info, hint) weighs 12 × 0.4, so they appear as a "can crash" reason on the overview, yet the Tasks page lists them under *Good to know* because `stepOf` tests info first and `isCrashRisk` needs a to-do category. Hint-confidence warnings are recommendations and still count in the score at 0.4 × weight, while the overview says recommendations do not count (it means only the three `mods.*` kinds).
-  - The headline, the *Everything open* count, the overview tile and the sidebar badge count findings including those that belong to a duel (`openTaskCount`), while the lists leave duel findings out. The *Decisions* tile adds all file duels, decided or not. A count can exceed what the list shows; if every open task is in a duel the list can render empty without the "nothing to do" note.
+  - Hint-confidence warnings of the broken or quality impact (a missing texture without an action) are listed as recommendations and still count in the score at 0.4 × weight, and a broken one can set the verdict to "suffers".
   - Calm lists (*Good to know*, *Set aside*) suppress the group's shared repair but a single note row still gets its ways and a strong primary button.
   - A spot decided in a way that hides nothing stays "waiting" (half weight) forever, because it is `patched` only when it hides at least one object and all of them are in the installed patch. Not checked whether such a decision can exist.
 - Pictures of mods (from Vortex or Nexus) were left out on purpose (ADR 0082). A mod page's own summary of tasks is not on this page.
@@ -158,6 +159,7 @@ Among the recommendations (a row whose details open to the advice); on the Mods 
 - **2026-11-22**: rows get one shape; crash risks first; groups; done steps fold ([0076](../adr/0076-task-rows-crash-risks-first.md)).
 - **2026-11-25**: the task page becomes tiles by category over one list; no initials ([0082](../adr/0082-task-page-tiles-by-category.md)). The summary line of ADR 0076 was dropped in the same change.
 - **2026-11-26**: *All games* shows a score for every game, kept in each game's settings ([0048](../adr/0048-one-job-per-page.md), amendment).
+- **2026-11-28**: the score follows the page: notes and guesses are no crash risks, the `versions.*` kinds have weights and steps, and counts leave out the findings of duels (and add the duels that wait for a side). The score got a test suite.
 - **Later**: ADR 0097 lowered doors cut off from crash to wrong-in-the-game and added broken paths; ADRs 0045, 0076 and 0082 still name the earlier weights.
 
 Where a decision record and the code disagree, this book follows the code: ADR 0022's five numbers and sections, ADR 0043 points 5 and 7 (replaced by 0061 for *collides widely*), ADR 0045's weights for doors and undone navigation meshes and its nine visible steps, ADR 0061's "shown first among the recommendations" (nothing orders it so on the Tasks page), and ADR 0076's summary line and its example of 26 doors that can crash the game.

@@ -1,9 +1,12 @@
 import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
 import { ActionResult, type ActionState, CopyButton, useAction, useSession } from "./Actions";
 import {
+  duelsOnTasks,
   type Filter,
   type Group,
   isCollision,
+  isFileDuel,
+  isListed,
   modsOf,
   openTaskCount,
   type Section,
@@ -766,29 +769,17 @@ export function TasksPage({ report }: { report: RenderedReport }) {
   // Duels about the same files in two mods are decided on Assets; their
   // findings are not listed again here, only one line leads there. Duels
   // about placed objects belong to the collisions.
-  const duels = useMemo(
-    () =>
-      report.duels.filter((rendered) =>
-        rendered.duel.topics.some(({ topic }) => topic !== "objects" && topic !== "contained"),
-      ),
-    [report.duels],
-  );
-  const inDuels = useMemo(
-    () => new Set(report.duels.flatMap((rendered) => rendered.duel.findings)),
-    [report.duels],
-  );
+  const duels = useMemo(() => report.duels.filter(isFileDuel), [report.duels]);
+  const onTasks = useMemo(() => duelsOnTasks(report.duels, decisions), [report.duels, decisions]);
   const listed = useMemo(
-    () =>
-      report.findings.filter(
-        (rendered) => ignored.has(rendered.finding.id) || !inDuels.has(rendered.finding.id),
-      ),
-    [report.findings, ignored, inDuels],
+    () => report.findings.filter((rendered) => isListed(rendered, ignored, onTasks)),
+    [report.findings, ignored, onTasks],
   );
   const counts = useMemo(() => countCategories(listed, ignored, impactOf), [listed, ignored]);
   const collisions = useCollisionState(report);
-  const open = openTaskCount(report.findings, ignored);
+  const open = openTaskCount(report.findings, ignored, onTasks);
   const crash = TO_DO.reduce((sum, category) => sum + counts[category].crash, 0);
-  const openDuels = duels.filter((rendered) => decisions[rendered.duel.id] === undefined).length;
+  const openDuels = onTasks.open;
 
   const crashBadge = (count: number) =>
     count > 0 ? (

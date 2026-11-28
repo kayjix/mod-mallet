@@ -91,7 +91,7 @@ pub use reach::{
 pub use routes::area_routes;
 pub use settings::{
     Settings, default_settings_path, known_games, load_settings, planned_locations, save_settings,
-    select_game, setup_fingerprint, update_settings,
+    select_game, setup_changed_since, setup_fingerprint, update_settings,
 };
 pub use share::{
     SharedFile, machine_shortener, save_shared_report, share_report, share_report_with,
@@ -860,7 +860,7 @@ fn gather_facts(
 
     let mut facts = Facts {
         extender,
-        crashes: read_crash_logs(extender_dir.as_deref(), game_dir, locations),
+        crashes: read_crash_logs(game, extender_dir.as_deref(), game_dir, locations),
         ..Facts::default()
     };
     // Without a load order there is nothing to say about plugins and
@@ -990,11 +990,6 @@ fn load_mod_source(
     ))
 }
 
-/// Reads a text file. A file that does not exist is `None`, not an error:
-/// a setup without a script extender or without Vortex is a valid setup.
-///
-/// Bytes that are not valid UTF-8 are replaced, because logs and manifests
-/// written on Windows may contain file names in a legacy encoding.
 /// Leaves out the plugins of the extender's log that are no longer in the
 /// game. The log describes the last start of the game; a plugin removed
 /// since, by switching its mod off for example, will not be tried again,
@@ -1043,6 +1038,7 @@ fn without_removed_plugins(
 /// script extender's log in `extender_dir` and below `game_dir`, and notes
 /// each of their folders that exists among the places looked at.
 fn read_crash_logs(
+    game: Game,
     extender_dir: Option<&Path>,
     game_dir: &Path,
     locations: &mut Vec<ScanLocation>,
@@ -1056,7 +1052,13 @@ fn read_crash_logs(
             found: true,
         });
     }
-    let crashes = crash_logs::read(&folders, std::time::SystemTime::now());
+    let mut crashes = crash_logs::read(&folders, std::time::SystemTime::now());
+    // A crash in a program file of a mod is mapped to its mod where the
+    // game's extender keeps its plugins, which is not the same in every
+    // game.
+    let extender = game.script_extender();
+    crashes.plugin_dir = Some(GamePath::new(extender.plugin_dir));
+    crashes.extender_library = Some(extender.library_prefix()).filter(|prefix| !prefix.is_empty());
     tracing::info!(
         reports = crashes.logs.len(),
         days = crashes.window_days,
@@ -1065,6 +1067,11 @@ fn read_crash_logs(
     crashes
 }
 
+/// Reads a text file. A file that does not exist is `None`, not an error:
+/// a setup without a script extender or without Vortex is a valid setup.
+///
+/// Bytes that are not valid UTF-8 are replaced, because logs and manifests
+/// written on Windows may contain file names in a legacy encoding.
 fn read_if_exists(path: &Path) -> Result<Option<String>, EngineError> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),

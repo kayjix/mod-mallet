@@ -59,7 +59,7 @@ export const settingsTexts: Record<Lang, SettingsTexts> = {
   },
   de: {
     openLog: "Protokoll öffnen",
-    tagline: "Hammering on",
+    tagline: "Hämmert sich durch",
     settingsTabGeneral: "Allgemein",
     settingsTabPlaces: "Orte",
     settingsTabAbout: "Über",

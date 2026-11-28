@@ -6,6 +6,8 @@
 //! them caused the crash is a guess, even for people who read such logs
 //! every day (ADR 0044).
 
+use crate::GamePath;
+
 /// The recent crashes of the game.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CrashFacts {
@@ -13,6 +15,14 @@ pub struct CrashFacts {
     pub logs: Vec<CrashLog>,
     /// How many days back reports were read.
     pub window_days: u32,
+    /// The folder the game's script extender loads its plugins from, as
+    /// the game sees the path (`data/f4se/plugins`); where a crashed
+    /// program file of a mod lies. `None` where it is not known: the
+    /// analysis then looks where Skyrim's extender has its plugins.
+    pub plugin_dir: Option<GamePath>,
+    /// The start of the names of the script extender's own libraries, in
+    /// lower case (`f4se_`); a crash in one of them is not a mod's doing.
+    pub extender_library: Option<String>,
 }
 
 /// The crash logger that wrote a report.

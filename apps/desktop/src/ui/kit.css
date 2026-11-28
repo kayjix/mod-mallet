@@ -234,12 +234,6 @@
   font-size: 0.95rem;
 }
 
-.check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .link-button {
   padding: 0;
   border: 0;

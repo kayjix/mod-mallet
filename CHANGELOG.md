@@ -8,6 +8,25 @@ in [Releases](docs/src/contributing/releases.md).
 
 ### Added
 
+- Share the report: a button at the bottom of the overview puts the last
+  scan on the clipboard as text, or saves it as a text or data file, for a
+  forum post or for someone who helps you. Your user name and the folders
+  of your computer are replaced, and it says what was removed. On the
+  command line: `mallet report --share`.
+- On the first-run page and in Settings → Places, every place has a
+  "Browse…" button that opens the system's own dialog. The page of all games
+  shows a score for every game you have scanned.
+- Paths between mods: a Paths page shows where mods broke the paths
+  characters walk (a door cut off, a bed, a place they can no longer
+  reach), repairs them where that is checked to be safe, and lets you
+  connect, block, fill or attach a door by hand in the 3D views, which now
+  draw the ways characters walk.
+- Working in the 3D views: pick several objects and move them together, a
+  ring of tools at the mouse, a compass and step keys, small signs with
+  counts in the toolbar, and every key of the app in one list under
+  Settings → Keys, where each can be changed.
+- Feature books in `docs/src/features/` say how each part of Mod Mallet
+  works now; they replace the decision records as the place to read.
 - Mal, the rubber mallet, is now always in the corner, and speaks up for what
   is still open: places that lost their way, a patch that is not in the game
   yet or lacks your latest decisions, a scan that is due. One short sentence
@@ -130,6 +149,31 @@ in [Releases](docs/src/contributing/releases.md).
 
 ### Fixed
 
+- The health score and the Tasks page now tell the same story: a note
+  about recent crashes, a mod that is only near a crash and meshes of
+  another game are no longer counted as things that can crash the game
+  while Tasks lists them under "Good to know" or as recommendations. The
+  findings about script extender and game versions have weights and steps
+  of their own. The number of things to do in the sidebar, on the overview
+  and on the Tasks page no longer counts findings that belong to a duel of
+  files a second time.
+- A crash in a script extender plugin of Fallout 4 (and of every other game
+  with an extender of its own) is now traced to its mod (it was looked up in
+  Skyrim's folder),
+  and the extender's own libraries are never blamed.
+- For Oblivion Remastered the places page names the same list of deployed
+  files the scan reads.
+- A setup changed while Mod Mallet was closed is noticed when it starts: it
+  scans again by itself, or Mal says a scan is due.
+- Settings is no longer a button that does nothing on the first run, a
+  failure to save or to read is no longer called "The scan could not be
+  completed", "Share report" says when there is no scan to share yet, and
+  the German About page has its tagline. The switches in Settings, the
+  filters of Compare and the places of the map are switches like the rest
+  instead of tick boxes.
+- The scan's step "Checking collisions" is called "Checking your setup",
+  since it runs every check, and Oblivion Remastered has its line while it
+  scans.
 - The legend of the paths in a 3D view no longer scrolls sideways or cuts
   its text: it had taken over a rule of the paths page's legend.
 

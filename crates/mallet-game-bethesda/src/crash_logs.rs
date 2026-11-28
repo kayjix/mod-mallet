@@ -126,6 +126,7 @@ pub fn read(folders: &[(PathBuf, CrashLogger)], now: SystemTime) -> CrashFacts {
     CrashFacts {
         logs,
         window_days: WINDOW_DAYS,
+        ..CrashFacts::default()
     }
 }
 

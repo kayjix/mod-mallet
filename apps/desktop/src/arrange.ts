@@ -4,7 +4,7 @@
 // severe it is and what can be done about it comes from the Rust side.
 // This only sorts what is there into the sections and groups of the window.
 
-import type { ModInfo, RenderedFinding } from "./generated/rendered-report";
+import type { ModInfo, RenderedDuel, RenderedFinding } from "./generated/rendered-report";
 
 /** What the task list shows. `open` is everything that is not a note. */
 export type Filter = "open" | "error" | "warning" | "direct" | "info" | "ignored" | "collisions";
@@ -50,7 +50,11 @@ export function isDirect(rendered: RenderedFinding): boolean {
   return rendered.actions.length > 0;
 }
 
-export function countFindings(findings: RenderedFinding[], ignored: Set<string>): Counts {
+export function countFindings(
+  findings: RenderedFinding[],
+  ignored: Set<string>,
+  duels: DuelsOnTasks = NO_DUELS,
+): Counts {
   const active = findings.filter(({ finding }) => !ignored.has(finding.id));
   const of = (severity: Severity) =>
     active.filter(({ finding }) => finding.severity === severity).length;
@@ -61,7 +65,7 @@ export function countFindings(findings: RenderedFinding[], ignored: Set<string>)
     direct: active.filter(isDirect).length,
     ignored: findings.length - active.length,
     collisions: active.filter(isCollision).length,
-    tasks: openTaskCount(findings, ignored),
+    tasks: openTaskCount(findings, ignored, duels),
   };
 }
 
@@ -196,6 +200,15 @@ const STEP_OF_KIND: Record<string, Step> = {
   "plugins.generated-outdated": "update",
   "plugins.needs-cleaning": "update",
   "installer.options-now-recommended": "update",
+  // A script extender or plugin that does not fit the game's version: wait
+  // for the author's new version, or get it (ADR 0079).
+  "versions.plugin-wrong-game": "update",
+  "versions.plugin-needs-newer-game": "update",
+  "versions.plugin-before-anniversary": "update",
+  "versions.plugin-needs-newer-extender": "update",
+  "versions.extender-lacks-game": "update",
+  "versions.address-library-lacks-game": "update",
+  "versions.address-library-missing": "install",
   "plugins.incompatible": "choose",
   "npcs.face-mismatch": "choose",
   "meshes.retexture-bypassed": "choose",
@@ -245,7 +258,65 @@ export function isTask(rendered: RenderedFinding, ignored: Set<string>): boolean
   return step !== null && step !== "advice" && step !== "notes" && step !== "ignored";
 }
 
-/** How many things there are to do outside the collisions: the steps before the optional ones. */
-export function openTaskCount(findings: RenderedFinding[], ignored: Set<string>): number {
-  return findings.filter((rendered) => isTask(rendered, ignored)).length;
+/**
+ * How the duels about files weigh on the task page. Their findings are not
+ * listed there, the duels are decided on the assets page and shown as one
+ * line and as open decisions; so the findings must not be counted as tasks
+ * a second time.
+ */
+export interface DuelsOnTasks {
+  /** The findings that belong to a duel. */
+  findings: ReadonlySet<string>;
+  /** The duels about files with no side picked yet. */
+  open: number;
+}
+
+/** No duels: every finding is listed. */
+export const NO_DUELS: DuelsOnTasks = { findings: new Set(), open: 0 };
+
+/** Whether a duel is about files (textures, meshes, faces) rather than placed objects. */
+export function isFileDuel(rendered: RenderedDuel): boolean {
+  return rendered.duel.topics.some(({ topic }) => topic !== "objects" && topic !== "contained");
+}
+
+/**
+ * The duels of a report as the task page counts them: the findings they
+ * gather (of every topic, as the page leaves them out) and how many duels
+ * about files wait for a decision.
+ */
+export function duelsOnTasks(
+  duels: RenderedDuel[],
+  decisions: Record<string, number>,
+): DuelsOnTasks {
+  return {
+    findings: new Set(duels.flatMap((rendered) => rendered.duel.findings)),
+    open: duels.filter(
+      (rendered) => isFileDuel(rendered) && decisions[rendered.duel.id] === undefined,
+    ).length,
+  };
+}
+
+/** Whether the task page lists a finding: set aside ones too, but not those of a duel. */
+export function isListed(
+  rendered: RenderedFinding,
+  ignored: Set<string>,
+  duels: DuelsOnTasks,
+): boolean {
+  return ignored.has(rendered.finding.id) || !duels.findings.has(rendered.finding.id);
+}
+
+/**
+ * How many things there are to do outside the collisions: the steps before
+ * the optional ones, as the task page lists them, plus the duels about
+ * files that wait for a side. A count never exceeds its list.
+ */
+export function openTaskCount(
+  findings: RenderedFinding[],
+  ignored: Set<string>,
+  duels: DuelsOnTasks = NO_DUELS,
+): number {
+  return (
+    findings.filter((rendered) => isListed(rendered, ignored, duels) && isTask(rendered, ignored))
+      .length + duels.open
+  );
 }

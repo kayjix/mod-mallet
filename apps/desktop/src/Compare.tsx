@@ -30,7 +30,7 @@ import { InfoTip } from "./info-tip";
 import { MeshThumb } from "./mesh-thumb";
 import { fileDuels } from "./Overview";
 import { PreferenceMark } from "./preferences-ui";
-import { PageHeader, SearchField, Tabs, Toolbar, UndoButton } from "./ui/kit";
+import { PageHeader, SearchField, Tabs, ToggleChip, Toolbar, UndoButton } from "./ui/kit";
 import { Stage, type StageItem } from "./Viewer3D";
 
 type Topic = DuelFile["topic"];
@@ -207,15 +207,12 @@ function DuelPicker({
       {allDecided && <p className="aside">{a.allDecided(duels.length, patchNames)}</p>}
       <Toolbar stacked className="compare-filters">
         <SearchField value={search} onChange={setSearch} placeholder={t.compareSearch} wide />
-        <label className="compare-check">
-          <input
-            type="checkbox"
-            checked={showingDecided}
-            disabled={allDecided}
-            onChange={(event) => setShowDecided(event.target.checked)}
-          />
-          {t.compareShowDecided}
-        </label>
+        <ToggleChip
+          on={showingDecided}
+          disabled={allDecided}
+          onChange={setShowDecided}
+          label={t.compareShowDecided}
+        />
       </Toolbar>
       <ul className="compare-duels">
         {groups.map(({ group, members, open }) => {
@@ -604,14 +601,11 @@ function DuelWorkspace({
         </h3>
         {files.length === 0 && <p className="aside">{t.duelNoPictures}</p>}
         {technicalCount > 0 && (
-          <label className="compare-check">
-            <input
-              type="checkbox"
-              checked={technical}
-              onChange={(event) => setTechnical(event.target.checked)}
-            />
-            {t.compareTechnical(technicalCount)}
-          </label>
+          <ToggleChip
+            on={technical}
+            onChange={setTechnical}
+            label={t.compareTechnical(technicalCount)}
+          />
         )}
         <ul className="compare-files">
           {files.map((file) => {

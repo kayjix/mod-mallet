@@ -32,6 +32,11 @@ export interface Texts {
   scanningNote: string;
   noScanYet: string;
   scanFailed: string;
+  /** What failed besides a scan, for the note at the top of the page. */
+  failedLoad: string;
+  failedConfirm: string;
+  failedSave: string;
+  failedAside: string;
   versionUnknown: string;
   scriptExtender: string;
 
@@ -300,7 +305,6 @@ export interface Texts {
   placesPick: string;
 
   placesTitleFirst: string;
-  placesTitle: string;
   placesIntro: string;
   placesConfirmFirst: string;
   placesSave: string;
@@ -320,6 +324,10 @@ export const texts: Record<Lang, Texts> = {
     scanningNote: "Reading your setup. This takes a few seconds.",
     noScanYet: "No scan yet. Start one to see what Mod Mallet finds.",
     scanFailed: "The scan could not be completed",
+    failedLoad: "Mod Mallet could not read its settings or the last report",
+    failedConfirm: "The places could not be saved",
+    failedSave: "Your changes could not be saved",
+    failedAside: "The finding could not be set aside",
     versionUnknown: "version unknown",
     scriptExtender: "SKSE",
 
@@ -746,7 +754,6 @@ export const texts: Record<Lang, Texts> = {
     placesPick: "Pick a place, a collision or a cell on the map.",
 
     placesTitleFirst: "Before Mod Mallet reads anything",
-    placesTitle: "Where Mod Mallet reads",
     placesIntro:
       "Mod Mallet does not search your disk. It reads only these places, the files below the game directory, and the installer description inside each mod archive. It changes nothing.",
     placesConfirmFirst: "Use these and scan",
@@ -763,6 +770,10 @@ export const texts: Record<Lang, Texts> = {
     scanningNote: "Dein Setup wird gelesen. Das dauert ein paar Sekunden.",
     noScanYet: "Noch kein Scan. Starte einen, um zu sehen, was Mod Mallet findet.",
     scanFailed: "Der Scan konnte nicht abgeschlossen werden",
+    failedLoad: "Mod Mallet konnte seine Einstellungen oder den letzten Bericht nicht lesen",
+    failedConfirm: "Die Orte konnten nicht gespeichert werden",
+    failedSave: "Deine Änderungen konnten nicht gespeichert werden",
+    failedAside: "Der Befund konnte nicht beiseitegelegt werden",
     versionUnknown: "Version unbekannt",
     scriptExtender: "SKSE",
 
@@ -1200,7 +1211,6 @@ export const texts: Record<Lang, Texts> = {
     placesPick: "Wähle einen Ort, einen Zusammenstoß oder eine Zelle auf der Karte.",
 
     placesTitleFirst: "Bevor Mod Mallet etwas liest",
-    placesTitle: "Wo Mod Mallet liest",
     placesIntro:
       "Mod Mallet durchsucht deine Festplatte nicht. Es liest nur diese Orte, die Dateien unterhalb des Spielordners und die Installer-Beschreibung in jedem Mod-Archiv. Geändert wird nichts.",
     placesConfirmFirst: "So verwenden und scannen",

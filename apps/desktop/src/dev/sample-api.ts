@@ -1763,6 +1763,7 @@ export const sampleApi: Api = {
     return later([...ignoredIds]);
   },
   setupFingerprint: () => later("unchanged"),
+  setupChangedSince: () => later(false),
   openPage: async () => {},
   createPatch: () =>
     later("C:\\Users\\you\\AppData\\Local\\mod-mallet\\patches\\Mod Mallet Patch.zip"),

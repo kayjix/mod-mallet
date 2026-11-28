@@ -9,7 +9,8 @@ type Outcome =
   | { kind: "copied"; removed: string }
   | { kind: "not-copied"; removed: string }
   | { kind: "saved"; removed: string; path: string }
-  | { kind: "failed"; error: string };
+  | { kind: "failed"; error: string }
+  | { kind: "no-scan" };
 
 /**
  * The last report for someone who helps (ADR 0091): copied to the
@@ -27,6 +28,7 @@ export function ShareReport() {
     try {
       const shared = await api.sharedReport(lang);
       if (shared === null) {
+        setOutcome({ kind: "no-scan" });
         return;
       }
       try {
@@ -43,7 +45,10 @@ export function ShareReport() {
   };
 
   const save = async (format: "md" | "json") => {
-    const removed = outcome !== null && outcome.kind !== "failed" ? outcome.removed : "";
+    const removed =
+      outcome !== null && outcome.kind !== "failed" && outcome.kind !== "no-scan"
+        ? outcome.removed
+        : "";
     setBusy(true);
     try {
       const path = await api.saveSharedReport(lang, format);
@@ -82,7 +87,12 @@ export function ShareReport() {
           {s.failed(outcome.error)}
         </Note>
       )}
-      {outcome !== null && outcome.kind !== "failed" && (
+      {outcome !== null && outcome.kind === "no-scan" && (
+        <Note tone="warning" role="status">
+          <p>{s.noScan}</p>
+        </Note>
+      )}
+      {outcome !== null && outcome.kind !== "failed" && outcome.kind !== "no-scan" && (
         <Note
           tone={outcome.kind === "not-copied" ? "warning" : "ok"}
           role="status"

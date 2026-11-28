@@ -8,7 +8,7 @@ import { PreferencePreview } from "./preference-offer";
 import { usePreferenceTexts } from "./preference-texts";
 import { isTopic, MIN_DECISIONS, type Rule, TOPICS } from "./preferences";
 import { type Preferences, usePreferences } from "./preferences-ui";
-import { Chip, EmptyState } from "./ui/kit";
+import { Chip, EmptyState, ToggleChip } from "./ui/kit";
 
 /** One preference with the open conflicts it would decide and the way to apply it. */
 function RuleApply({ rule, preferences }: { rule: Rule; preferences: Preferences }) {
@@ -84,14 +84,7 @@ export function PreferencesSection() {
         <div className="panel-body">
           <p>{p.intro}</p>
           <p>{p.applyNote}</p>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={learning}
-              onChange={(event) => preferences.setLearning(event.target.checked)}
-            />
-            {p.learningLabel}
-          </label>
+          <ToggleChip on={learning} onChange={preferences.setLearning} label={p.learningLabel} />
           <p className="aside">{p.learningNote}</p>
         </div>
       </section>

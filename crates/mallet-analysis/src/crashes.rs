@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 
-use mallet_core::facts::crashes::CrashLog;
+use mallet_core::facts::crashes::{CrashFacts, CrashLog};
 use mallet_core::{Finding, GamePath, ModRef, Subject, kinds};
 
 use crate::{Analysis, Context, examples};
@@ -60,6 +60,11 @@ const NOT_SUSPECTS: &[&str] = &[
     "steam_api64.dll",
     "gameoverlayrenderer64.dll",
 ];
+
+/// The start of the names of the libraries of the script extenders Mod
+/// Mallet knows, in lower case, for facts that do not say which one the
+/// game has (the game's own is named in the facts).
+const EXTENDER_LIBRARIES: &[&str] = &["skse64_", "sksevr_", "f4se_", "f4sevr_", "obse64_"];
 
 /// Reports what the recent crash reports point at.
 pub struct RecentCrashes;
@@ -107,7 +112,7 @@ impl Analysis for RecentCrashes {
         let mut in_dll: BTreeMap<String, Evidence<'_>> = BTreeMap::new();
         let mut involved: BTreeMap<ModRef, Evidence<'_>> = BTreeMap::new();
         for log in &crashes.logs {
-            let crashed_in = log.module().filter(|module| is_suspect(module));
+            let crashed_in = log.module().filter(|module| is_suspect(module, crashes));
             if let Some(module) = crashed_in {
                 in_dll
                     .entry(module.to_owned())
@@ -139,7 +144,7 @@ impl Analysis for RecentCrashes {
                 ),
         ];
         for (module, evidence) in in_dll {
-            let path = dll_path(&module);
+            let path = dll_path(&module, crashes);
             findings.push(
                 Finding::new(&kinds::CRASHES_IN_DLL, Subject::File { path: path.clone() })
                     .with_arg("file", module.as_str())
@@ -173,15 +178,16 @@ impl Analysis for RecentCrashes {
 /// The mods a report points at, other than through the program file the
 /// crash happened in, each with what points at it.
 fn clues(context: &Context<'_>, log: &CrashLog, crashed_in: Option<&str>) -> Vec<(ModRef, String)> {
+    let crashes = &context.facts.crashes;
     let mut clues = Vec::new();
     let data = GamePath::new("data");
     for module in log
         .stack_modules
         .iter()
         .take(STACK_DEPTH)
-        .filter(|module| is_suspect(module) && Some(module.as_str()) != crashed_in)
+        .filter(|module| is_suspect(module, crashes) && Some(module.as_str()) != crashed_in)
     {
-        if let Some(mod_ref) = context.mods.provider_of(&dll_path(module)) {
+        if let Some(mod_ref) = context.mods.provider_of(&dll_path(module, crashes)) {
             clues.push((mod_ref, module.clone()));
         }
     }
@@ -206,22 +212,28 @@ fn clues(context: &Context<'_>, log: &CrashLog, crashed_in: Option<&str>) -> Vec
 }
 
 /// Whether a crash in the program file `module` may be a mod's doing.
-fn is_suspect(module: &str) -> bool {
+fn is_suspect(module: &str, crashes: &CrashFacts) -> bool {
     let lower = module.to_ascii_lowercase();
     std::path::Path::new(&lower)
         .extension()
         .is_some_and(|extension| extension == "dll")
         && !NOT_SUSPECTS.contains(&lower.as_str())
         // The script extender's own library, such as `skse64_1_6_1170.dll`.
-        && !lower.starts_with("skse64_")
-        && !lower.starts_with("sksevr_")
-        && !lower.starts_with("f4se_")
+        && !EXTENDER_LIBRARIES.iter().any(|prefix| lower.starts_with(prefix))
+        && !crashes
+            .extender_library
+            .as_deref()
+            .is_some_and(|prefix| lower.starts_with(prefix))
 }
 
 /// Where a script extender plugin of this name lies, as the game sees the
 /// path.
-fn dll_path(module: &str) -> GamePath {
-    GamePath::new("data/skse/plugins").join(module)
+fn dll_path(module: &str, crashes: &CrashFacts) -> GamePath {
+    crashes
+        .plugin_dir
+        .clone()
+        .unwrap_or_else(|| GamePath::new("data/skse/plugins"))
+        .join(module)
 }
 
 /// The game path of a mesh as a crash report writes it: below `meshes`,
@@ -276,6 +288,7 @@ mod tests {
             crashes: CrashFacts {
                 logs,
                 window_days: 30,
+                ..CrashFacts::default()
             },
             ..Facts::default()
         }
@@ -411,6 +424,91 @@ mod tests {
         assert_eq!(summary.args["last"], ArgValue::from("2026-01-03 10:00"));
         // Neither the game nor Windows is blamed.
         assert_eq!(findings.len(), 1);
+    }
+
+    #[test]
+    fn a_crash_in_a_plugin_is_looked_up_where_the_games_extender_keeps_them() {
+        let facts = Facts {
+            crashes: CrashFacts {
+                logs: vec![
+                    log(
+                        "a.log",
+                        "2026-01-01 09:00",
+                        "Physics.dll+1234",
+                        &["Physics.dll", "Helper.dll"],
+                        Vec::new(),
+                    ),
+                    // The extender's own library is not a mod's.
+                    log(
+                        "b.log",
+                        "2026-01-02 09:00",
+                        "f4se_1_10_163.dll+0042",
+                        &["f4se_1_10_163.dll"],
+                        Vec::new(),
+                    ),
+                ],
+                window_days: 30,
+                plugin_dir: Some(GamePath::new("data/f4se/plugins")),
+                extender_library: Some("f4se_".to_owned()),
+            },
+            ..Facts::default()
+        };
+        let mods = Mods(vec![
+            ("data/f4se/plugins/physics.dll", "Physics"),
+            ("data/f4se/plugins/helper.dll", "Helper"),
+            // Skyrim's folder is not this game's.
+            ("data/skse/plugins/other.dll", "Other"),
+        ]);
+        let findings = run_all(&Context::new(&facts, &mods));
+
+        let [finding] = of_kind(&findings, "crashes.in-dll")[..] else {
+            panic!("expected one finding, got {findings:?}");
+        };
+        assert_eq!(
+            finding.id.as_str(),
+            "crashes.in-dll:file:data/f4se/plugins/physics.dll"
+        );
+        assert_eq!(
+            finding
+                .provider
+                .as_ref()
+                .map(|mod_ref| mod_ref.name.as_str()),
+            Some("Physics")
+        );
+        // A plugin on the stack is found there as well.
+        let involved = of_kind(&findings, "crashes.mod-involved");
+        let names: Vec<&str> = involved
+            .iter()
+            .filter_map(|finding| {
+                finding
+                    .provider
+                    .as_ref()
+                    .map(|mod_ref| mod_ref.name.as_str())
+            })
+            .collect();
+        assert_eq!(names, ["Helper"]);
+    }
+
+    #[test]
+    fn the_extenders_own_libraries_are_never_suspects() {
+        let none = CrashFacts::default();
+        for library in [
+            "skse64_1_6_1170.dll",
+            "SKSEVR_1_4_15.dll",
+            "f4se_1_10_163.dll",
+            "obse64_0_411_140.dll",
+        ] {
+            assert!(!is_suspect(library, &none), "{library}");
+        }
+        // Another game's extender is named by the facts.
+        let nvse = CrashFacts {
+            extender_library: Some("nvse_".to_owned()),
+            ..CrashFacts::default()
+        };
+        assert!(!is_suspect("nvse_1_4.dll", &nvse));
+        assert!(is_suspect("nvse_1_4.dll", &none));
+        assert!(is_suspect("physics.dll", &nvse));
+        assert!(!is_suspect("ntdll.dll", &nvse));
     }
 
     #[test]

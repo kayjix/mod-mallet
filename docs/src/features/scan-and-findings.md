@@ -179,7 +179,7 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 ## What the user sees
 
 - **The places page** (first start, and in the settings). Before anything is read, Mod Mallet shows every place a scan reads and how each was found (`planned_locations`): the game folder, the plugin list, the script extender's log, the mod manager's files (deployment manifest, staging folder, saved state, downloads), the masterlist and the unpacker, each with "given", "registry", "standard", "Steam", "GOG", "named by the manager" or "named in the manager's settings". The user agrees, types or pastes another path, or picks one; a field left as suggested stays "found by its rule" and only changes are remembered. Nothing is read before the user has agreed (ADR 0018). The manager picker on this page is described in the mod-manager book.
-- **While scanning**: the step, a bar by the step's own counts, and "Step n of 8". The first scan of a game shows this on the loading screen.
+- **While scanning**: the step (step 7 is called "Checking your setup", since it runs every analysis), a bar by the step's own counts, and "Step n of 8". The first scan of a game shows this on the loading screen.
 - **When it is done**: the findings, in the app's own order of work: [overview and tasks](overview-and-tasks.md). Each finding has a headline for lists, a summary (what exactly is wrong in this setup), an explanation (what the problem is and why it matters), a remedy, and its severity and confidence in words (`RenderedFinding`). Findings the user set aside stay in the report and are shown apart.
 - **Live rescans.** While the app is open it looks every 5 seconds at a fingerprint of the files a scan starts from (`setup_fingerprint`: the plugin list, the manager's records, the extender's log, the data folder) and scans again by itself when it changes, for example after Vortex deployed.
 - **On the command line**: `mallet scan`, `mallet report`, `mallet explain <kind>`, `mallet kinds`, with `--game`, the places as options (`--game-dir`, `--staging-dir`, `--unpacker`, `--masterlist`, `--manager-state`, `--no-cache`), `--lang`, `--verbose` (events on standard error) and `--share`. See [the command line](../reference/cli.md).
@@ -206,7 +206,6 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 - **A mod's folder changed deep inside** without the folder itself changing is seen by the staging listing only after the cache is cleared.
 - **Previews read the Vortex manifest only** (`preview::deployment`), so with Mod Organizer a version of a texture is shown without the mod it came from.
 - **The Linux job in CI** was green for the first time on 2026-11-28; case-sensitive paths (`locate::on_disk`, `ListCopy`) are covered by it, not by a Linux user.
-- **The label of step 7** says "Checking collisions" (and "Prüfe Kollisionen"), though the step runs every analysis: a small wording gap.
 
 ## How it came to be
 

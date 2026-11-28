@@ -13,7 +13,7 @@ import { preferenceTexts } from "./preference-texts";
 import { PreferencesSection } from "./preferences-settings";
 import { graphicsCard } from "./render-stats";
 import { settingsTexts } from "./settings-texts";
-import { PageHeader, Segmented, Tabs } from "./ui/kit";
+import { PageHeader, Segmented, Tabs, ToggleChip } from "./ui/kit";
 
 interface SettingsProps {
   places: RenderedPlaces | null;
@@ -117,14 +117,7 @@ export function SettingsView({
                 />
               </Row>
               <Row label={s.settingsLive} note={t.liveNote}>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={live}
-                    onChange={(event) => onLive(event.target.checked)}
-                  />
-                  {s.settingsLiveLabel}
-                </label>
+                <ToggleChip on={live} onChange={onLive} label={s.settingsLiveLabel} />
               </Row>
               <Row label={malTexts[lang].setting} note={malTexts[lang].settingNote}>
                 <MalSetting />

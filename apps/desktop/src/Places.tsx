@@ -24,8 +24,6 @@ interface PlacesProps {
    * are for, or null where the page knows of none.
    */
   onConfirm: (named: NamedPlaces, manager: string | null) => void;
-  /** Absent on the first start, where there is nothing to go back to. */
-  onCancel?: () => void;
 }
 
 /**
@@ -38,7 +36,7 @@ interface PlacesProps {
  * another manager shows the places it would read; nothing is kept until the
  * user confirms.
  */
-export function Places({ places, t, busy, onConfirm, onCancel }: PlacesProps) {
+export function Places({ places, t, busy, onConfirm }: PlacesProps) {
   const { api, lang } = useSession();
   const [shown, setShown] = useState(places);
   const [failure, setFailure] = useState<string | null>(null);
@@ -84,7 +82,6 @@ export function Places({ places, t, busy, onConfirm, onCancel }: PlacesProps) {
         t={t}
         busy={busy}
         onConfirm={(named) => onConfirm(named, managers?.active ?? null)}
-        onCancel={onCancel}
       />
     </section>
   );
@@ -190,10 +187,9 @@ interface PlacesFormProps {
   t: Texts;
   busy: boolean;
   onConfirm: (named: NamedPlaces) => void;
-  onCancel?: () => void;
 }
 
-function PlacesForm({ places, first, t, busy, onConfirm, onCancel }: PlacesFormProps) {
+function PlacesForm({ places, first, t, busy, onConfirm }: PlacesFormProps) {
   const [paths, setPaths] = useState<Record<string, string>>(() =>
     Object.fromEntries(places.places.map(({ location }) => [location.role, location.path])),
   );
@@ -226,11 +222,6 @@ function PlacesForm({ places, first, t, busy, onConfirm, onCancel }: PlacesFormP
         <button type="submit" className="primary" disabled={busy}>
           {first ? t.placesConfirmFirst : t.placesSave}
         </button>
-        {onCancel !== undefined && (
-          <button type="button" onClick={onCancel} disabled={busy}>
-            {t.cancel}
-          </button>
-        )}
       </div>
     </form>
   );

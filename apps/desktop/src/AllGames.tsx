@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSession } from "./Actions";
-import { openTaskCount } from "./arrange";
+import { duelsOnTasks, openTaskCount } from "./arrange";
 import { gameScoreOf, lastHealthOf } from "./game-health";
 import { type Games, isPlayable } from "./games";
 import type { RenderedReport } from "./generated/rendered-report";
@@ -88,7 +88,9 @@ export function AllGames({ games, report, health, scanning, onScan, onOpen }: Al
       : [
           {
             target: "tasks",
-            value: String(openTaskCount(report.findings, ignored)),
+            value: String(
+              openTaskCount(report.findings, ignored, duelsOnTasks(report.duels, decisions)),
+            ),
             label: j.startTasks,
           },
           { target: "collisions", value: String(health.spots.open), label: j.startSpots },

@@ -5,10 +5,10 @@
 // has never opened a modding tool sees at once whether the game is likely
 // to crash, will look wrong in places, or is fine.
 
-import { ADVICE_KINDS, isCollision } from "./arrange";
+import { ADVICE_KINDS, isCollision } from "./arrange.ts";
 import type { MapSpot, RenderedFinding, RenderedReport } from "./generated/rendered-report";
-import { kindOf, type WorkKind } from "./map-places";
-import { decisionAt, hiddenAt, installedKeys, keyOf, type PatchChoices, spotKey } from "./patch";
+import { kindOf, type WorkKind } from "./map-places.ts";
+import { decisionAt, hiddenAt, installedKeys, keyOf, type PatchChoices, spotKey } from "./patch.ts";
 
 /** What a kind of finding does to the game, the worst first. */
 export type Impact = "crash" | "broken" | "quality" | "note" | "advice" | "scan";
@@ -80,8 +80,36 @@ const numberArg = (rendered: RenderedFinding, name: string): number => {
   return typeof value === "number" ? value : 0;
 };
 
-/** How a finding counts, from its kind; unknown kinds by their severity. */
+/** What a guess about a crash takes off, like any other guess without a weight of its own. */
+const GUESS_POINTS = 2;
+
+/**
+ * How a finding counts, from its kind; unknown kinds by their severity.
+ *
+ * The score and the task page must tell the same story: the page lists a
+ * note under "Good to know" and a guess under the recommendations, so
+ * neither can be a crash risk here. A note counts as a note whatever its
+ * kind says about other findings of it (a skinned mesh of another game, the
+ * crash logs' summary); a guess about a crash counts as a quality problem,
+ * like any other guess.
+ */
 export function weightOf(rendered: RenderedFinding): Weight {
+  const weight = kindWeight(rendered);
+  if (weight.impact === "advice" || weight.impact === "scan") {
+    return weight;
+  }
+  const { severity, confidence } = rendered.finding;
+  if (severity === "info" && weight.impact !== "note") {
+    return { impact: "note", points: 0 };
+  }
+  if (confidence === "hint" && weight.impact === "crash") {
+    return { impact: "quality", points: GUESS_POINTS };
+  }
+  return weight;
+}
+
+/** How a kind of finding counts before its severity and confidence are looked at. */
+function kindWeight(rendered: RenderedFinding): Weight {
   const { kind, severity, confidence } = rendered.finding;
   if (ADVICE_KINDS.has(kind)) {
     return { impact: "advice", points: 0 };
@@ -112,9 +140,20 @@ export function weightOf(rendered: RenderedFinding): Weight {
       return numberArg(rendered, "skinned") > 0
         ? { impact: "crash", points: 12, severe: true }
         : { impact: "broken", points: 6 };
+    // A script extender plugin that does not load (ADR 0079).
     case "extender.plugin-incompatible":
     case "extender.plugin-not-loaded":
+    case "versions.plugin-wrong-game":
+    case "versions.plugin-needs-newer-game":
+    case "versions.plugin-before-anniversary":
+    case "versions.plugin-needs-newer-extender":
       return { impact: "broken", points: 12 };
+    // Without the extender, or the Address Library, for this version of
+    // the game none of the plugins that rely on it load.
+    case "versions.extender-lacks-game":
+    case "versions.address-library-lacks-game":
+    case "versions.address-library-missing":
+      return { impact: "broken", points: 20 };
     case "plugins.requirement-missing":
     case "plugins.incompatible":
       return { impact: "broken", points: 8 };
@@ -126,7 +165,10 @@ export function weightOf(rendered: RenderedFinding): Weight {
     case "meshes.retexture-bypassed":
     case "installer.options-now-recommended":
     case "plugins.loot-warning":
+    case "versions.loot-warning":
       return { impact: "quality", points: 3 };
+    case "versions.master-updated":
+      return { impact: "quality", points: 2 };
     case "plugins.identical-records":
       return { impact: "note", points: 0.5 };
     case "setup.file-unreadable":

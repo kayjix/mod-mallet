@@ -20,7 +20,7 @@ import "./review.css";
 import { type PatchAt, type Session, SessionContext, useSession } from "./Actions";
 import { AllGames, useGameArt } from "./AllGames";
 import type { Api, NamedPlaces } from "./api";
-import { type Counts, countFindings, modsByName } from "./arrange";
+import { type Counts, countFindings, duelsOnTasks, modsByName } from "./arrange";
 import { CatalogueView } from "./Catalogue";
 import { Collisions } from "./Collisions";
 import { CompareView } from "./Compare";
@@ -134,6 +134,25 @@ interface Place {
   from?: PatchAt | null;
 }
 
+/** What failed, for the note at the top of the page: the scan, or something besides it. */
+type Failed = "scan" | "load" | "confirm" | "save" | "aside";
+
+/** The words that say what could not be done. */
+function failureTitle(t: Texts, what: Failed): string {
+  switch (what) {
+    case "scan":
+      return t.scanFailed;
+    case "load":
+      return t.failedLoad;
+    case "confirm":
+      return t.failedConfirm;
+    case "save":
+      return t.failedSave;
+    case "aside":
+      return t.failedAside;
+  }
+}
+
 /** How often the window looks whether the setup changed, in milliseconds. */
 const WATCH_EVERY = 5000;
 
@@ -158,7 +177,11 @@ export default function App({ api, startLang }: AppProps) {
   const [scanning, setScanning] = useState(false);
   const scanProgress = useScanProgress(api, scanning);
   const [changed, setChanged] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailureOf] = useState<{ what: Failed; error: string } | null>(null);
+  const setFailure = useCallback(
+    (what: Failed) => (error: unknown) => setFailureOf({ what, error: String(error) }),
+    [],
+  );
   const [toolbox, setToolbox] = useState<RenderedToolbox | null>(null);
   const [liveWanted, setLiveWanted] = useState(initialLive);
   const games = useGames(api);
@@ -199,10 +222,8 @@ export default function App({ api, startLang }: AppProps) {
       return;
     }
     unsaved.current = null;
-    saving.current = saving.current
-      .then(() => api.setPatchBook(next))
-      .catch((error: unknown) => setFailure(String(error)));
-  }, [api]);
+    saving.current = saving.current.then(() => api.setPatchBook(next)).catch(setFailure("save"));
+  }, [api, setFailure]);
   const setBook = useCallback(
     (next: PatchBook) => {
       setBookNow(next);
@@ -299,12 +320,9 @@ export default function App({ api, startLang }: AppProps) {
   const setRanking = useCallback(
     (next: string[]) => {
       setRankingList(next);
-      api
-        .setRanking(next)
-        .then(setRankingList)
-        .catch((error: unknown) => setFailure(String(error)));
+      api.setRanking(next).then(setRankingList).catch(setFailure("save"));
     },
-    [api],
+    [api, setFailure],
   );
   // Where the window is, and where it was, for going back (ADR 0070).
   const [history, setHistory] = useState<{ places: Place[]; at: number }>({
@@ -381,7 +399,7 @@ export default function App({ api, startLang }: AppProps) {
           apply(value);
         }
       };
-    const failed = unlessOutdated((error: unknown) => setFailure(String(error)));
+    const failed = unlessOutdated(setFailure("load"));
 
     api.places(lang).then(unlessOutdated(setPlaces)).catch(failed);
     api
@@ -399,7 +417,7 @@ export default function App({ api, startLang }: AppProps) {
     return () => {
       outdated = true;
     };
-  }, [api, lang]);
+  }, [api, lang, setFailure]);
 
   const refreshLink = useCallback(() => {
     api
@@ -418,19 +436,19 @@ export default function App({ api, startLang }: AppProps) {
     }
     scanningNow.current = true;
     setScanning(true);
-    setFailure(null);
+    setFailureOf(null);
     try {
       fingerprint.current = await api.setupFingerprint().catch(() => null);
       setReport(await api.scan(lang));
     } catch (error: unknown) {
-      setFailure(String(error));
+      setFailure("scan")(error);
     } finally {
       scanningNow.current = false;
       setScanning(false);
       setChanged(false);
       refreshLink();
     }
-  }, [api, lang, refreshLink]);
+  }, [api, lang, refreshLink, setFailure]);
 
   // Live: when a file the scan starts from changes, for example because
   // Vortex deployed, scan again. A scan only reads, so it is safe to do
@@ -459,13 +477,32 @@ export default function App({ api, startLang }: AppProps) {
     return () => clearInterval(timer);
   }, [api, live, scan]);
 
+  // A setup changed while the app was closed: the report it opens with is
+  // from before. Looked at once, when the last report has come.
+  const checkedAtStart = useRef(false);
+  useEffect(() => {
+    if (checkedAtStart.current || !live || report === null) {
+      return;
+    }
+    checkedAtStart.current = true;
+    api
+      .setupChangedSince(report.scannedAt)
+      .then(async (changedSince) => {
+        if (changedSince) {
+          setChanged(true);
+          await scan();
+        }
+      })
+      .catch(() => {});
+  }, [api, live, report, scan]);
+
   const confirmPlaces = async (named: NamedPlaces, manager: string | null) => {
     try {
       setPlaces(await api.confirmPlaces(named, manager, lang));
       go("overview");
       await scan();
     } catch (error: unknown) {
-      setFailure(String(error));
+      setFailure("confirm")(error);
     }
   };
 
@@ -474,9 +511,9 @@ export default function App({ api, startLang }: AppProps) {
       api
         .setIgnored(id, aside)
         .then((ids) => setIgnoredList(new Set(ids)))
-        .catch((error: unknown) => setFailure(String(error)));
+        .catch(setFailure("aside"));
     },
-    [api],
+    [api, setFailure],
   );
 
   // Going somewhere: a page and what it opens at, kept in the history so
@@ -705,8 +742,11 @@ export default function App({ api, startLang }: AppProps) {
     ],
   );
   const counts = useMemo(
-    () => (report === null ? null : countFindings(report.findings, ignored)),
-    [report, ignored],
+    () =>
+      report === null
+        ? null
+        : countFindings(report.findings, ignored, duelsOnTasks(report.duels, decisions)),
+    [report, ignored, decisions],
   );
   const health = useMemo(
     () => (report === null ? null : healthOf(report, ignored, split.active)),
@@ -804,7 +844,7 @@ export default function App({ api, startLang }: AppProps) {
           {/* The sidebar says where the user is; only the first run needs a title. */}
           {current === "places" && (
             <header className="pagehead">
-              <h1>{askFirst ? t.placesTitleFirst : t.placesTitle}</h1>
+              <h1>{t.placesTitleFirst}</h1>
             </header>
           )}
 
@@ -823,19 +863,13 @@ export default function App({ api, startLang }: AppProps) {
           {failure !== null && (
             <Note tone="danger" role="alert">
               <p>
-                <strong>{t.scanFailed}:</strong> {failure}
+                <strong>{failureTitle(t, failure.what)}:</strong> {failure.error}
               </p>
             </Note>
           )}
 
           {current === "places" && places !== null ? (
-            <Places
-              places={places}
-              t={t}
-              busy={scanning}
-              onConfirm={confirmPlaces}
-              onCancel={askFirst ? undefined : () => go("overview")}
-            />
+            <Places places={places} t={t} busy={scanning} onConfirm={confirmPlaces} />
           ) : current === "games" ? (
             <AllGames
               games={games}
@@ -1025,7 +1059,7 @@ function Sidebar({
       key={item.name}
       className="nav-item"
       aria-current={view === item.name ? "page" : undefined}
-      disabled={disabled && item.name !== "settings"}
+      disabled={disabled}
       onClick={() => onView(item.name)}
     >
       {item.icon}

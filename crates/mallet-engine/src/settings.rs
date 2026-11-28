@@ -460,11 +460,11 @@ fn planned_vortex(
     game_dir: Option<&Path>,
     locations: &mut Vec<ScanLocation>,
 ) {
-    if let Some(manifest) = options
-        .deployment_manifest
-        .clone()
-        .or_else(|| game_dir.map(mallet_source_vortex::data_manifest_path))
-    {
+    if let Some(manifest) = options.deployment_manifest.clone().or_else(|| {
+        // The same file a scan reads: some games' data folder has a
+        // manifest of its own name (Oblivion Remastered, ADR 0065).
+        game_dir.map(|dir| mallet_source_vortex::data_manifest_path_for(dir, options.game_id()))
+    }) {
         let origin = given_or_standard(options.deployment_manifest.is_some());
         locations.push(planned(
             LocationRole::DeploymentManifest,
@@ -501,36 +501,54 @@ fn planned_vortex(
 /// that a new scan is due.
 pub fn setup_fingerprint(options: &ScanOptions) -> String {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    let mut add = |path: &Path| {
+    for path in watched_paths(options) {
         path.hash(&mut hasher);
-        if let Ok(metadata) = std::fs::metadata(path) {
+        if let Ok(metadata) = std::fs::metadata(&path) {
             metadata.len().hash(&mut hasher);
             if let Ok(modified) = metadata.modified() {
                 modified.hash(&mut hasher);
             }
         }
-    };
+    }
+    format!("{:016x}", hasher.finish())
+}
+
+/// Whether a file a scan starts from was changed after `since`, in
+/// seconds since 1970 as a report's time is. Where
+/// [`setup_fingerprint`] needs an earlier look to compare with, this
+/// notices a change made while the app was closed: the report it opens
+/// with is from before.
+pub fn setup_changed_since(options: &ScanOptions, since: u64) -> bool {
+    let since = std::time::UNIX_EPOCH + std::time::Duration::from_secs(since);
+    watched_paths(options).iter().any(|path| {
+        std::fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .is_ok_and(|modified| modified > since)
+    })
+}
+
+/// The files and folders whose size and time tell that a scan is due.
+fn watched_paths(options: &ScanOptions) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
     for location in planned_locations(options) {
         if location.role == LocationRole::GameDir {
             // Installing or removing a plugin changes the data directory.
             let root = Path::new(&location.path);
-            add(&root.join("Data"));
+            paths.push(root.join("Data"));
             // And an Unreal mod its folder (ADR 0065).
             if let Ok(game) = options.game() {
                 let install = locate::install_dir(game, root);
                 for (folder, _) in game.unreal_pak_folders() {
-                    add(&install.join(folder));
+                    paths.push(install.join(folder));
                 }
             }
         } else {
-            add(Path::new(&location.path));
+            paths.push(PathBuf::from(&location.path));
         }
     }
     // Mod Organizer's profile changes when a mod is switched or moved.
-    for file in managers::watched_files(options) {
-        add(&file);
-    }
-    format!("{:016x}", hasher.finish())
+    paths.extend(managers::watched_files(options));
+    paths
 }
 
 fn given_or_standard(given: bool) -> LocationOrigin {
@@ -834,6 +852,30 @@ mod tests {
     }
 
     #[test]
+    fn a_change_made_before_the_app_started_is_noticed_by_its_time() {
+        let directory = tempfile::tempdir().unwrap();
+        let log = directory.path().join("skse64.log");
+        std::fs::write(&log, "text").unwrap();
+        let options = ScanOptions {
+            game_dir: Some(directory.path().join("game")),
+            extender_log: Some(log.clone()),
+            ..ScanOptions::default()
+        };
+        let modified = std::fs::metadata(&log)
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+
+        // A report made a minute after the last change is up to date, one
+        // made a minute before it is not.
+        assert!(!setup_changed_since(&options, modified + 60));
+        assert!(setup_changed_since(&options, modified.saturating_sub(60)));
+    }
+
+    #[test]
     fn a_damaged_settings_file_is_an_error_and_not_a_fresh_start() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("settings.json");
@@ -916,6 +958,30 @@ mod tests {
             let location = role_of(&locations, role);
             assert_eq!(location.origin, LocationOrigin::Given);
             assert!(!location.found, "{role:?}");
+        }
+    }
+
+    #[test]
+    fn the_places_page_names_the_manifest_a_scan_reads_for_every_game() {
+        let directory = tempfile::tempdir().unwrap();
+        for game in [Game::SkyrimSe, Game::OblivionRemastered] {
+            let game_dir = directory.path().join(game.id());
+            let data = game_dir.join("Data");
+            std::fs::create_dir_all(&data).unwrap();
+            let options = ScanOptions {
+                game: Some(game.id().to_owned()),
+                game_dir: Some(game_dir.clone()),
+                ..ScanOptions::default()
+            };
+            let scanned = mallet_source_vortex::data_manifest_path_for(&game_dir, game.id());
+            // Only the file a scan reads exists.
+            std::fs::write(&scanned, "{}").unwrap();
+
+            let locations = planned_locations(&options);
+
+            let manifest = role_of(&locations, LocationRole::DeploymentManifest);
+            assert_eq!(manifest.path, scanned.display().to_string(), "{game:?}");
+            assert!(manifest.found, "{game:?}");
         }
     }
 }

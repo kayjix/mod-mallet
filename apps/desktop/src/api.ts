@@ -129,6 +129,8 @@ export interface Api {
   setIgnored(id: string, ignored: boolean): Promise<string[]>;
   /** A short text that changes whenever the setup changes. */
   setupFingerprint(): Promise<string>;
+  /** Whether the setup changed after `since` (seconds since 1970): while the app was closed. */
+  setupChangedSince(since: number): Promise<boolean>;
   /** Opens a mod's page in the browser. */
   openPage(url: string): Promise<void>;
   /** Writes `patch`, with an installer for its parts (ADR 0053); resolves to where it is. */
@@ -383,6 +385,7 @@ const tauriApi: Api = {
   ignored: () => invoke<string[]>("ignored"),
   setIgnored: (id, ignored) => invoke<string[]>("set_ignored", { id, ignored }),
   setupFingerprint: () => invoke<string>("setup_fingerprint"),
+  setupChangedSince: (since) => invoke<boolean>("setup_changed_since", { since }),
   openPage: (url) => invoke<void>("open_page", { url }),
   createPatch: (patch) => invoke<string>("create_patch", { patch }),
   createMoves: (moves) => invoke<CreatedMoves>("create_moves", { moves }),

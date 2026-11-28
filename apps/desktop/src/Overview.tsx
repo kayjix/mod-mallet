@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useSession } from "./Actions";
 import { useGameArt } from "./AllGames";
-import { isTask, openTaskCount } from "./arrange";
+import { duelsOnTasks, isFileDuel, isListed, isTask, openTaskCount } from "./arrange";
 import type { Games } from "./games";
 import type { RenderedReport } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
@@ -22,9 +22,7 @@ export type OverviewTarget = Target | "map" | "assets" | "toolbox" | "review";
 
 /** The duels about files (textures, meshes, faces), whose home is the assets page. */
 export function fileDuels(report: RenderedReport): RenderedReport["duels"] {
-  return report.duels.filter((rendered) =>
-    rendered.duel.topics.some(({ topic }) => topic !== "objects" && topic !== "contained"),
-  );
+  return report.duels.filter(isFileDuel);
 }
 
 /** How many duels about files have no side picked yet. */
@@ -110,11 +108,15 @@ export function Overview({
     );
   }
 
-  const open = openTaskCount(report.findings, ignored);
+  const onTasks = duelsOnTasks(report.duels, decisions);
+  const open = openTaskCount(report.findings, ignored, onTasks);
   // Of the things to do, those that can crash the game: counted alike, so
   // that the part is never more than the whole.
   const crashes = report.findings.filter(
-    (rendered) => isTask(rendered, ignored) && weightOf(rendered).impact === "crash",
+    (rendered) =>
+      isListed(rendered, ignored, onTasks) &&
+      isTask(rendered, ignored) &&
+      weightOf(rendered).impact === "crash",
   ).length;
   const installed = report.installedPatch?.objects.length;
   const enabled = report.mods.filter((info) => info.enabled).length;

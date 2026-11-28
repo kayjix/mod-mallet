@@ -94,7 +94,7 @@ Oblivion Remastered (2025) runs the old game's logic on the old game's data and 
 ### What the user sees
 
 - **The start page** (reached by the game's name in the sidebar, [app shell](app-shell.md)): the game in use at a glance with its score and the way to what there is to do, and a card for every game in `i18n.ts` (`games`). Every game that is installed and scanned shows its score — the one in use as it stands, the others as they were when the user last looked. A game that is installed and not in use has a "Switch to" button; one that is not installed says "not found on this computer". For a `Basic` game the card says in a line what works, taken from the matrix (`games[].reach`, ADR 0092); Skyrim Special Edition and Enderal Special Edition have none because everything works. Games Mod Mallet does not read (Morrowind, Starfield, The Elder Scrolls VI, and jokes after them) are listed as "soon" with a quip.
-- **Switching a game** starts the window over (`window.location.reload()` after `select_game`): the report, the places, the findings set aside and the ranking all belong to one game, and nothing of the last game may stay on screen. The Mallet's line "Hammering on …" and a small quip per game (`scan-texts.ts`) show on the scan and the start page.
+- **Switching a game** starts the window over (`window.location.reload()` after `select_game`): the report, the places, the findings set aside and the ranking all belong to one game, and nothing of the last game may stay on screen. The Mallet's line "Hammering on …" and a small quip per game (`scan-texts.ts`, every game has one, Oblivion Remastered's too) show on the scan and the start page.
 - **Pages that do not apply** show one sentence instead of their content, as above.
 
 ## Rules and limits
@@ -115,9 +115,8 @@ Never checked on a real installation (see the matrix, marked ✔°): Enderal Spe
 - **Fallout 4's guns built from parts** show only their receiver in the catalogue.
 - **Fallout 4 has no patches and no plugin writer.** Everything else is there.
 - **The map's picture** for the older games (their distant land is in another form), **Morrowind**, **Game Pass installs** of Oblivion Remastered, and **Unreal packages checked against each other** (two packages replacing the same asset; it needs the packages' tables of contents and the order Unreal loads them in) are not done.
-- **Crash reports** are made for Skyrim Special Edition's loggers. Buffout 4 (Fallout 4) writes the same shape, tested with a made-up report; Skyrim (2011) is looked at in the same places, unchecked. In the code, which plugin a DLL crash belongs to is looked up under `data/skse/plugins` for every game (`crashes::dll_path`), so for Fallout 4 the finding about a crash in a DLL exists but its mod is not found (see the versions book).
-- **Places page for Oblivion Remastered.** `planned_vortex` names Vortex's default manifest (`vortex.deployment.json`) while a scan reads the data folder's (`data_manifest_path_for`), so the page may show the wrong file as not found for this game. Not seen on a machine; found by reading.
-- **The scan texts** (`quips`) have no line for Oblivion Remastered; the card shows none.
+- **Crash reports** are made for Skyrim Special Edition's loggers. Buffout 4 (Fallout 4) writes the same shape, tested with a made-up report; Skyrim (2011) is looked at in the same places, unchecked. Which plugin a DLL crash belongs to is looked up in the game's own extender folder (`CrashFacts::plugin_dir`, see the versions book); only made-up facts have run through it.
+- **Places page for Oblivion Remastered.** `planned_vortex` now names the manifest a scan reads (`data_manifest_path_for`), the data folder's, as for every game; tested, not seen on a machine.
 
 ### What Morrowind would take
 

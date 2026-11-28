@@ -306,6 +306,16 @@ fn setup_fingerprint() -> Result<String, String> {
     ))
 }
 
+/// Whether a file the scan starts from changed after the time of the last
+/// report, for the setup changed while the app was closed.
+#[tauri::command(async)]
+fn setup_changed_since(since: u64) -> Result<bool, String> {
+    Ok(mallet_engine::setup_changed_since(
+        &settings()?.scan_options(),
+        since,
+    ))
+}
+
 /// The addresses Mod Mallet opens in the browser: mod pages, and the pages
 /// of the tools in the toolbox.
 const OPENABLE_PAGES: [&str; 14] = [
@@ -1165,6 +1175,7 @@ pub fn run() -> tauri::Result<()> {
             ignored,
             set_ignored,
             setup_fingerprint,
+            setup_changed_since,
             open_page,
             create_patch,
             create_moves,

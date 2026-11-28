@@ -28,7 +28,7 @@ export const scanTexts: Record<Lang, ScanTexts> = {
       plugins: "Reading plugins",
       mods: "Reading your mods",
       models: "Measuring models",
-      checking: "Checking collisions",
+      checking: "Checking your setup",
       saving: "Writing it all down",
     },
     count: (done, of) => `${done} of ${of}`,
@@ -44,6 +44,7 @@ export const scanTexts: Record<Lang, ScanTexts> = {
       falloutnv: "the mallet bets on red",
       fallout3: "the mallet climbs out of the vault",
       oblivion: "the gates are shut, the mallet stays",
+      oblivionremastered: "the gates are open again, the mallet steps through",
     },
   },
   de: {
@@ -54,7 +55,7 @@ export const scanTexts: Record<Lang, ScanTexts> = {
       plugins: "Lese Plugins",
       mods: "Lese deine Mods",
       models: "Vermesse Modelle",
-      checking: "Prüfe Kollisionen",
+      checking: "Prüfe dein Setup",
       saving: "Schreibe alles auf",
     },
     count: (done, of) => `${done} von ${of}`,
@@ -70,6 +71,7 @@ export const scanTexts: Record<Lang, ScanTexts> = {
       falloutnv: "der Hammer setzt auf Rot",
       fallout3: "der Hammer klettert aus dem Vault",
       oblivion: "die Tore sind zu, der Hammer bleibt",
+      oblivionremastered: "die Tore sind wieder offen, der Hammer geht hindurch",
     },
   },
 };

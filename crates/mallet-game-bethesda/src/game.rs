@@ -121,6 +121,18 @@ pub struct ScriptExtender {
     pub page: &'static str,
 }
 
+impl ScriptExtender {
+    /// The start of the names of its own libraries, in lower case: the
+    /// loader's name without `loader.exe` (`skse64_` for
+    /// `skse64_1_6_1170.dll`).
+    pub fn library_prefix(&self) -> String {
+        let file = self.loader.rsplit('/').next().unwrap_or(self.loader);
+        file.to_ascii_lowercase()
+            .strip_suffix("loader.exe")
+            .map_or_else(String::new, str::to_owned)
+    }
+}
+
 /// A library that tells script extender plugins where things are in each
 /// version of the game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -836,6 +848,19 @@ mod tests {
                 assert_eq!(*plugin, plugin.to_lowercase(), "{game:?}");
             }
             assert!(game.is_official(&game.official_plugins()[0].to_uppercase()));
+        }
+    }
+
+    #[test]
+    fn script_extenders_name_their_libraries_after_their_loaders() {
+        let prefix = |game: Game| game.script_extender().library_prefix();
+        assert_eq!(prefix(Game::SkyrimSe), "skse64_");
+        assert_eq!(prefix(Game::Fallout4), "f4se_");
+        assert_eq!(prefix(Game::FalloutNv), "nvse_");
+        assert_eq!(prefix(Game::Oblivion), "obse_");
+        assert_eq!(prefix(Game::OblivionRemastered), "obse64_");
+        for game in Game::ALL {
+            assert!(prefix(game).ends_with('_'), "{game:?}");
         }
     }
 
