@@ -294,7 +294,10 @@ export function inverse(m: ArrayLike<number>): Float64Array | null {
 }
 
 /** A point through a matrix stored column by column, divided by its w. */
-function through(m: ArrayLike<number>, point: [number, number, number]): [number, number, number] {
+export function through(
+  m: ArrayLike<number>,
+  point: [number, number, number],
+): [number, number, number] {
   const [x, y, z] = point;
   const row = (index: number) =>
     (m[index] ?? 0) * x + (m[4 + index] ?? 0) * y + (m[8 + index] ?? 0) * z + (m[12 + index] ?? 0);

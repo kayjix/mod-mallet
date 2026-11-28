@@ -22,6 +22,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { AreaPaths } from "./generated/area-paths";
 import { type Held, holds, type KeyPress, keyName, keysOf, modifierOf } from "./key-bindings";
 import { currentBindings, keyLabel, useKeyBindings } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
@@ -63,6 +64,8 @@ export interface ViewToolSpec {
   /** Changed by the wheel with the modifier held; the level where it has none. */
   strength?: ToolDial;
   disabled?: boolean;
+  /** Why it is greyed out, for its tooltip. */
+  why?: string;
   /** Where it stands in the ring: lower first. */
   order?: number;
 }
@@ -72,16 +75,38 @@ const hasDials = (tool: ViewToolSpec) => tool.level !== undefined || tool.streng
 /** The tools a page adds to the views it shows, such as its paths overlay or the radius around a spot. */
 const ExtraTools = createContext<ViewToolSpec[]>([]);
 
-/** Gives the 3D views inside it more tools for their ring and dials. */
+/** The paths a page shows in its views, which the edit target "paths" picks pieces of. */
+export interface ViewPathsSource {
+  /** The paths read for the area shown; null while off or unread. */
+  paths: AreaPaths | null;
+  /** Shows the paths, for picking their pieces. */
+  show: () => void;
+}
+
+const PathsSource = createContext<ViewPathsSource | null>(null);
+
+/** Gives the 3D views inside it more tools for their ring and dials, and the paths they show. */
 export function ExtraViewTools({
   tools,
+  paths,
   children,
 }: {
   tools: ViewToolSpec[];
+  paths?: ViewPathsSource;
   children: ReactNode;
 }) {
   const outer = useContext(ExtraTools);
-  return <ExtraTools.Provider value={[...outer, ...tools]}>{children}</ExtraTools.Provider>;
+  const outerPaths = useContext(PathsSource);
+  return (
+    <ExtraTools.Provider value={[...outer, ...tools]}>
+      <PathsSource.Provider value={paths ?? outerPaths}>{children}</PathsSource.Provider>
+    </ExtraTools.Provider>
+  );
+}
+
+/** The paths the page shows in the view, if it shows any. */
+export function useViewPaths(): ViewPathsSource | null {
+  return useContext(PathsSource);
 }
 
 /** The tools the page adds. */
@@ -521,7 +546,7 @@ function RadialMenu({
             left: Math.sin(angle) * RING,
             top: -Math.cos(angle) * RING,
           };
-          const label = `${index + 1}: ${tool.label}`;
+          const label = `${index + 1}: ${tool.label}${tool.disabled === true && tool.why !== undefined ? ` · ${tool.why}` : ""}`;
           return (
             <button
               key={tool.id}

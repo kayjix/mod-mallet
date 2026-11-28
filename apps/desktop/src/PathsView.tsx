@@ -381,7 +381,10 @@ function PathsStage({
   if (location.type === "interior") {
     return (
       <div className="paths-stage">
-        <ExtraViewTools tools={[pathsMode.spec]}>
+        <ExtraViewTools
+          tools={[pathsMode.spec]}
+          paths={{ paths: pathsMode.paths, show: pathsMode.show }}
+        >
           <InteriorView
             key={location.cell}
             cell={location.cell}
@@ -404,7 +407,10 @@ function PathsStage({
   }
   return (
     <div className="paths-stage">
-      <ExtraViewTools tools={[pathsMode.spec]}>
+      <ExtraViewTools
+        tools={[pathsMode.spec]}
+        paths={{ paths: pathsMode.paths, show: pathsMode.show }}
+      >
         <MapView3D
           key={world.name}
           world={world}

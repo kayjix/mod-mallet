@@ -16,6 +16,7 @@ import {
   useActionIconsShown,
 } from "./action-places";
 import { AreaLayer, isFlora, LOOK, type Look, objectKey, type PartTools } from "./area-layer";
+import { EditTargetSwitch, usePathEditing, withPieces } from "./edit-target";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { MapMarker, MapSpot, MapTerrain, MapWorld } from "./generated/rendered-report";
 import {
@@ -58,13 +59,14 @@ import {
 import { moveKeysOf, moveOf } from "./moves";
 import { useObjectTools } from "./object-tools";
 import { matchKey, pinsOf, spotKey } from "./patch";
+import { edgeShareOnScreen, rayAt } from "./path-picking";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { drawPin, PIN_COLOUR } from "./pins";
 import { RealTops } from "./real-tops";
 import { watchView } from "./render-stats";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
-import { useExtraViewTools, useToolControl } from "./view-tool-control";
+import { useExtraViewTools, useToolControl, useViewPaths } from "./view-tool-control";
 import {
   ActionsTool,
   CameraTools,
@@ -579,6 +581,19 @@ export function MapView3D({
   const wantArea = useRef<(target: Vec3, distance: number) => void>(() => {});
   /** How the relief was last drawn, to pick objects with. */
   const lastView = useRef<{ matrix: Mat4; raise: number } | null>(null);
+  // What clicks pick: objects, or pieces of path (ADR 0095).
+  const viewPaths = useViewPaths();
+  const editing = usePathEditing({
+    source: viewPaths,
+    unit: CELL,
+    raise: () => lastView.current?.raise ?? 1,
+    place: world.name,
+    interior: false,
+  });
+  const editingNow = useRef(editing);
+  editingNow.current = editing;
+  const shownPaths = useMemo(() => withPieces(paths, editing.drawn), [paths, editing.drawn]);
+  pathsNow.current = shownPaths;
   const [failed, setFailed] = useState(false);
   const mesh = useMemo(() => buildMesh(terrain), [terrain]);
   // How each object of the area is drawn, by its key.
@@ -1089,9 +1104,9 @@ export function MapView3D({
   redrawSoon.current = redraw;
 
   useEffect(() => {
-    pathsLayer.current?.set(paths);
+    pathsLayer.current?.set(shownPaths);
     redraw();
-  }, [paths, redraw]);
+  }, [shownPaths, redraw]);
 
   // A pin set or cleared shows at once.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the choices hold the pins.
@@ -1694,9 +1709,31 @@ export function MapView3D({
   const extraTools = useExtraViewTools();
   const control = useToolControl({
     frame,
-    tools: [...objectTools, ...extraTools],
-    target: "objects",
+    tools: [...objectTools, ...extraTools, ...editing.tools],
+    target: editing.target,
   });
+  /** How near an edge a click picks it, in pixels of the view (ADR 0095). */
+  const edgeShare = () => {
+    const element = canvas.current;
+    const matrix = lastView.current?.matrix;
+    if (element === null || matrix === null || matrix === undefined) {
+      return undefined;
+    }
+    const rect = element.getBoundingClientRect();
+    return edgeShareOnScreen(matrix, [rect.width, rect.height]);
+  };
+  /** The ray through a point of the window, for picking pieces of path. */
+  const rayAtPointer = (clientX: number, clientY: number) => {
+    const element = canvas.current;
+    const view = lastView.current;
+    if (element === null || view === null) {
+      return null;
+    }
+    const rect = element.getBoundingClientRect();
+    const x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const y = 1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2;
+    return rayAt(view.matrix, [x, y]);
+  };
   const controlNow = useRef(control);
   controlNow.current = control;
 
@@ -1740,6 +1777,10 @@ export function MapView3D({
     }
     const start = drag.current;
     if (start === null) {
+      if (editing.target === "paths") {
+        editing.point(rayAtPointer(event.clientX, event.clientY), edgeShare());
+        return;
+      }
       const found = pickAt(event.clientX, event.clientY);
       if (!samePick(found, hover)) {
         onHover(found);
@@ -1789,6 +1830,13 @@ export function MapView3D({
     }
     const start = drag.current;
     drag.current = null;
+    if (start !== null && !start.moved && editing.target === "paths") {
+      // On paths a click picks pieces of path, never an object (ADR 0095).
+      if (start.button !== 2) {
+        editing.pick(rayAtPointer(event.clientX, event.clientY), pickHowOf(event), edgeShare());
+      }
+      return;
+    }
     if (start !== null && !start.moved) {
       // Shift and Ctrl pick as in the lists (ADR 0094); the right button picks nothing.
       const how = pickHowOf(event);
@@ -1811,7 +1859,28 @@ export function MapView3D({
     }
   };
   // Esc picks nothing; in the move mode the keys move what is picked.
-  useViewKeys(frame, picking, move, (action, press) => controlNow.current.onAction(action, press));
+  useViewKeys(frame, picking, move, (action, press) => {
+    const now = editingNow.current;
+    if (action === "view.editTarget" && now.available) {
+      now.setTarget(now.target === "objects" ? "paths" : "objects");
+      return true;
+    }
+    if (now.target === "paths" && action === "view.pickNothing" && now.pieces.length > 0) {
+      now.clear();
+      return true;
+    }
+    if (now.target === "paths" && action === "view.moveMode") {
+      return true;
+    }
+    return controlNow.current.onAction(action, press);
+  });
+  // On paths nothing is moved: clicks pick no objects there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: leaving only sets state.
+  useEffect(() => {
+    if (editing.target === "paths" && move.on) {
+      move.leave();
+    }
+  }, [editing.target, move.on]);
 
   // The wheel zooms; attached directly so that the page does not scroll.
   useEffect(() => {
@@ -1875,14 +1944,21 @@ export function MapView3D({
           tools={
             <>
               {control.button}
-              <WandTool
-                level={level}
-                onLevel={setLevel}
-                preview={preview}
-                onPreview={setPreviewLevel}
-              />
-              {withObjects && (
-                <SelectionTools selection={selection} onClear={picking.clear} move={move} />
+              {editing.available && <EditTargetSwitch editing={editing} />}
+              {editing.target === "objects" ? (
+                <>
+                  <WandTool
+                    level={level}
+                    onLevel={setLevel}
+                    preview={preview}
+                    onPreview={setPreviewLevel}
+                  />
+                  {withObjects && (
+                    <SelectionTools selection={selection} onClear={picking.clear} move={move} />
+                  )}
+                </>
+              ) : (
+                editing.bar(control)
               )}
               {tools}
               {withObjects && <TreesTool />}
@@ -1899,7 +1975,7 @@ export function MapView3D({
           }
         />
         {move.on && <MovePanel state={move.panel} />}
-        {!move.on && pickedObject !== null && (
+        {!move.on && editing.target === "objects" && pickedObject !== null && (
           <div className="relief-object" role="status">
             <div className="relief-object-head">
               <strong>{pickedObject.name ?? pickedObject.model.split("/").pop()}</strong>

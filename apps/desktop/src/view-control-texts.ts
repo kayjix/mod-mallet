@@ -44,6 +44,16 @@ export interface ViewControlTexts {
   hidden: (count: number) => string;
   shown: (count: number) => string;
   pickFirst: string;
+  /** The edit target (ADR 0095): what clicks pick. */
+  editTarget: string;
+  editObjects: string;
+  editPaths: string;
+  editPathsHint: string;
+  noPaths: string;
+  triangles: (count: number) => string;
+  edges: (count: number) => string;
+  clearPieces: string;
+  pickPiecesHint: string;
 }
 
 const en: ViewControlTexts = {
@@ -88,6 +98,16 @@ const en: ViewControlTexts = {
   hidden: (count) => (count === 1 ? "1 object hidden" : `${count} objects hidden`),
   shown: (count) => (count === 1 ? "1 object shown again" : `${count} objects shown again`),
   pickFirst: "pick objects first",
+  editTarget: "What clicks pick",
+  editObjects: "Objects: clicks pick objects",
+  editPaths: "Paths: clicks pick pieces of path, never objects",
+  editPathsHint:
+    "Click a piece of path to pick it, near its edge to pick the edge. Shift+click adds, Ctrl+click takes in or out, Esc picks nothing.",
+  noPaths: "This view shows no paths to pick",
+  triangles: (count) => (count === 1 ? "1 piece of path picked" : `${count} pieces of path picked`),
+  edges: (count) => (count === 1 ? "1 edge picked" : `${count} edges picked`),
+  clearPieces: "Pick no piece of path (Esc)",
+  pickPiecesHint: "Pick pieces of path first",
 };
 
 const de: ViewControlTexts = {
@@ -133,6 +153,16 @@ const de: ViewControlTexts = {
   shown: (count) =>
     count === 1 ? "1 Objekt wieder eingeblendet" : `${count} Objekte wieder eingeblendet`,
   pickFirst: "erst Objekte wählen",
+  editTarget: "Was Klicks wählen",
+  editObjects: "Objekte: Klicks wählen Objekte",
+  editPaths: "Wege: Klicks wählen Wegstücke, nie Objekte",
+  editPathsHint:
+    "Klick ein Wegstück an, um es zu wählen, nah an seinem Rand, um den Rand zu wählen. Umschalt+Klick fügt hinzu, Strg+Klick nimmt dazu oder heraus, Esc wählt nichts.",
+  noPaths: "Diese Ansicht zeigt keine Wege zum Wählen",
+  triangles: (count) => (count === 1 ? "1 Wegstück gewählt" : `${count} Wegstücke gewählt`),
+  edges: (count) => (count === 1 ? "1 Rand gewählt" : `${count} Ränder gewählt`),
+  clearPieces: "Kein Wegstück wählen (Esc)",
+  pickPiecesHint: "Erst Wegstücke wählen",
 };
 
 export const viewControlTexts: Record<Lang, ViewControlTexts> = { en, de };

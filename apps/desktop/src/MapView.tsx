@@ -228,7 +228,10 @@ export function MapView({ map, headlines, focus }: MapViewProps) {
             focus={focusWorld === worldIndex ? focus : null}
           />
         ) : world.terrain ? (
-          <ExtraViewTools tools={[pathsMode.spec]}>
+          <ExtraViewTools
+            tools={[pathsMode.spec]}
+            paths={{ paths: pathsMode.paths, show: pathsMode.show }}
+          >
             <MapView3D
               key={world.name}
               world={world}

@@ -2,7 +2,15 @@
 // with its own mesh where the game places it, framed on a point. No land
 // and no level of detail: an interior has neither.
 
-import { type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type PointerEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useSession } from "./Actions";
 import {
   type ActionHit,
@@ -12,6 +20,7 @@ import {
   useActionIconsShown,
 } from "./action-places";
 import { AreaLayer, isFlora, LOOK, type Look, objectKey, type PartTools } from "./area-layer";
+import { EditTargetSwitch, usePathEditing, withPieces } from "./edit-target";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import { colour, lookAt, type Mat4, multiply, perspective, project, type Vec3 } from "./gl";
 import { InfoTip } from "./info-tip";
@@ -31,11 +40,12 @@ import {
 import { moveKeysOf, moveOf } from "./moves";
 import { useObjectTools } from "./object-tools";
 import { matchKey } from "./patch";
+import { edgeShareOnScreen, rayAt } from "./path-picking";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { watchView } from "./render-stats";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
-import { useExtraViewTools, useToolControl } from "./view-tool-control";
+import { useExtraViewTools, useToolControl, useViewPaths } from "./view-tool-control";
 import { ActionsTool, CameraTools, MarkingsTool, TreesTool, useTreesShown } from "./view-tools";
 import { ViewToolbar, WandTool } from "./wand";
 
@@ -155,6 +165,19 @@ export function InteriorView({
     pitch: 0.7,
   });
   const lastMatrix = useRef<Mat4 | null>(null);
+  // What clicks pick: objects, or pieces of path (ADR 0095).
+  const viewPaths = useViewPaths();
+  const editing = usePathEditing({
+    source: viewPaths,
+    unit: CELL,
+    raise: () => 1,
+    place: cell,
+    interior: true,
+  });
+  const editingNow = useRef(editing);
+  editingNow.current = editing;
+  const shownPaths = useMemo(() => withPieces(paths, editing.drawn), [paths, editing.drawn]);
+  pathsNow.current = shownPaths;
   const pending = useRef<number | null>(null);
   const told = useRef(onArea);
   told.current = onArea;
@@ -327,9 +350,9 @@ export function InteriorView({
   drawNow.current = draw;
 
   useEffect(() => {
-    pathsLayer.current?.set(paths);
+    pathsLayer.current?.set(shownPaths);
     redraw();
-  }, [paths, redraw]);
+  }, [shownPaths, redraw]);
 
   // The canvas fills the width and the height the window leaves it.
   useEffect(() => {
@@ -526,9 +549,31 @@ export function InteriorView({
   const extraTools = useExtraViewTools();
   const control = useToolControl({
     frame,
-    tools: [...objectTools, ...extraTools],
-    target: "objects",
+    tools: [...objectTools, ...extraTools, ...editing.tools],
+    target: editing.target,
   });
+  /** How near an edge a click picks it, in pixels of the view (ADR 0095). */
+  const edgeShare = () => {
+    const element = canvas.current;
+    const matrix = lastMatrix.current;
+    if (element === null || matrix === null || matrix === undefined) {
+      return undefined;
+    }
+    const rect = element.getBoundingClientRect();
+    return edgeShareOnScreen(matrix, [rect.width, rect.height]);
+  };
+  /** The ray through a point of the window, for picking pieces of path. */
+  const rayAtPointer = (clientX: number, clientY: number) => {
+    const element = canvas.current;
+    const matrix = lastMatrix.current;
+    if (element === null || matrix === null) {
+      return null;
+    }
+    const rect = element.getBoundingClientRect();
+    const x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const y = 1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2;
+    return rayAt(matrix, [x, y]);
+  };
   const controlNow = useRef(control);
   controlNow.current = control;
 
@@ -569,6 +614,10 @@ export function InteriorView({
       return;
     }
     const start = drag.current;
+    if (start === null && editing.target === "paths") {
+      editing.point(rayAtPointer(event.clientX, event.clientY), edgeShare());
+      return;
+    }
     if (start === null || start.tool) {
       return;
     }
@@ -611,6 +660,11 @@ export function InteriorView({
     }
     const start = drag.current;
     drag.current = null;
+    if (start !== null && !start.moved && !start.turn && editing.target === "paths") {
+      // On paths a click picks pieces of path, never an object (ADR 0095).
+      editing.pick(rayAtPointer(start.x, start.y), pickHowOf(event), edgeShare());
+      return;
+    }
     if (start !== null && !start.moved && !start.turn) {
       // Shift and Ctrl pick as in the lists (ADR 0094).
       const how = pickHowOf(event);
@@ -630,7 +684,28 @@ export function InteriorView({
     }
   };
   // Esc picks nothing; in the move mode the keys move what is picked.
-  useViewKeys(frame, picking, move, (action, press) => controlNow.current.onAction(action, press));
+  useViewKeys(frame, picking, move, (action, press) => {
+    const now = editingNow.current;
+    if (action === "view.editTarget" && now.available) {
+      now.setTarget(now.target === "objects" ? "paths" : "objects");
+      return true;
+    }
+    if (now.target === "paths" && action === "view.pickNothing" && now.pieces.length > 0) {
+      now.clear();
+      return true;
+    }
+    if (now.target === "paths" && action === "view.moveMode") {
+      return true;
+    }
+    return controlNow.current.onAction(action, press);
+  });
+  // On paths nothing is moved: clicks pick no objects there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: leaving only sets state.
+  useEffect(() => {
+    if (editing.target === "paths" && move.on) {
+      move.leave();
+    }
+  }, [editing.target, move.on]);
 
   // The wheel zooms; attached directly so that the page does not scroll.
   useEffect(() => {
@@ -709,13 +784,20 @@ export function InteriorView({
           tools={
             <>
               {control.button}
-              <WandTool
-                level={level}
-                onLevel={setLevel}
-                preview={preview}
-                onPreview={setPreviewLevel}
-              />
-              <SelectionTools selection={selection} onClear={picking.clear} move={move} />
+              {editing.available && <EditTargetSwitch editing={editing} />}
+              {editing.target === "objects" ? (
+                <>
+                  <WandTool
+                    level={level}
+                    onLevel={setLevel}
+                    preview={preview}
+                    onPreview={setPreviewLevel}
+                  />
+                  <SelectionTools selection={selection} onClear={picking.clear} move={move} />
+                </>
+              ) : (
+                editing.bar(control)
+              )}
               {tools}
               <TreesTool />
               <ActionsTool />
@@ -738,7 +820,7 @@ export function InteriorView({
           }
         />
         {move.on && <MovePanel state={move.panel} />}
-        {!move.on && picked !== null && (
+        {!move.on && editing.target === "objects" && picked !== null && (
           <div className="relief-object" role="status">
             <div className="relief-object-head">
               <strong>{picked.name ?? picked.model.split("/").pop()}</strong>

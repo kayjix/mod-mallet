@@ -432,6 +432,8 @@ export interface PathsMode {
   spec: ViewToolSpec;
   /** The paths read for the area, for picking their pieces (ADR 0095); null while off or unread. */
   paths: AreaPaths | null;
+  /** Turns the mode on, for picking pieces of path. */
+  show: () => void;
 }
 
 /** How opaque the pieces of path are drawn, as a share of their colours' own (ADR 0095). */
@@ -664,7 +666,7 @@ export function usePathsMode(input: {
       </section>
     );
   }
-  return { on, tool, legend, overlay, spec, paths: shown };
+  return { on, tool, legend, overlay, spec, paths: shown, show: () => setOn(true) };
 }
 
 /** One kind of piece of path in the legend. */

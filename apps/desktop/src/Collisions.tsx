@@ -2048,7 +2048,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
         )}
         {props.pairPanel}
       </div>
-      <ExtraViewTools tools={ringTools}>
+      <ExtraViewTools tools={ringTools} paths={{ paths: pathsMode.paths, show: pathsMode.show }}>
         <Stage
           {...props}
           onArea={(found) => {
