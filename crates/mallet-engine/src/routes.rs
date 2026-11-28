@@ -57,6 +57,16 @@ static KEPT_STOPS: Mutex<Vec<(String, Arc<AreaStops>)>> = Mutex::new(Vec::new())
 /// The ways found last, newest last, by area and choices.
 static KEPT_ROUTES: Mutex<Vec<(String, Arc<AreaRoutes>)>> = Mutex::new(Vec::new());
 
+/// Forgets the places and ways found.
+pub(crate) fn forget() {
+    if let Ok(mut kept) = KEPT_STOPS.lock() {
+        kept.clear();
+    }
+    if let Ok(mut kept) = KEPT_ROUTES.lock() {
+        kept.clear();
+    }
+}
+
 /// The ways between the places that matter in the worldspace `place`
 /// within `radius` game units of `centre` (at most two and a half cells),
 /// or, without a centre, in the interior cell `place` (by its editor ID):

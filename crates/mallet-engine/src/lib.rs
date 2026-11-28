@@ -307,6 +307,18 @@ pub(crate) fn create_folder_of(path: &Path) -> Result<(), EngineError> {
     }
 }
 
+/// Forgets everything read from the setup for the 3D views and their tools
+/// (the plugins, the files, the landscape textures, the level of detail, the
+/// pointers between records, the paths and ways read), so that the next ask
+/// reads the setup as it now is. Every scan does this first.
+pub fn forget_setup_reads() {
+    area::forget();
+    lod::forget();
+    anchors::forget();
+    area_paths::forget();
+    routes::forget();
+}
+
 /// Examines the setup described by `options` and reports what is wrong.
 ///
 /// Nothing is remembered between calls, so everything is read again each
@@ -329,6 +341,10 @@ fn scan_with(
     store: Option<&Store>,
     progress: &Progress<'_>,
 ) -> Result<ScanReport, EngineError> {
+    // What the 3D views and their tools kept is read anew from the setup
+    // as it is now: a plugin switched on, a changed load order, new level
+    // of detail.
+    forget_setup_reads();
     progress.step(ScanStep::Library);
     let game = options.game()?;
     let (game_dir, game_dir_origin) = options

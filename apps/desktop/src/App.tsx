@@ -656,9 +656,11 @@ export default function App({ api, startLang }: AppProps) {
     }),
     [api, game],
   );
+  const scannedAt = report?.scannedAt ?? null;
   const session = useMemo<Session>(
     () => ({
       api: sessionApi,
+      scannedAt,
       lang,
       game,
       lacks: report?.game.lacks ?? [],
@@ -702,6 +704,7 @@ export default function App({ api, startLang }: AppProps) {
     }),
     [
       sessionApi,
+      scannedAt,
       lang,
       game,
       t,

@@ -538,7 +538,7 @@ export function MapView3D({
   paths = null,
   allNames,
 }: MapView3DProps) {
-  const { t, api, patchChoices } = useSession();
+  const { t, api, patchChoices, scannedAt } = useSession();
   // The spots pinned to solve later, read while drawing.
   const pinsNow = useRef<Set<string>>(new Set());
   pinsNow.current = pinsOf(patchChoices);
@@ -1146,7 +1146,10 @@ export function MapView3D({
     redraw();
   }, [allNames, redraw]);
 
-  // The context and the land are made once per worldspace.
+  // The context and the land are made once per worldspace, and anew after a
+  // scan so that the level of detail and what stands up close are read from
+  // the setup as it now is.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new scan makes new layers.
   useEffect(() => {
     const element = canvas.current;
     if (element === null || mesh === null) {
@@ -1359,7 +1362,7 @@ export function MapView3D({
       gl.deleteProgram(made.pins);
       scene.current = null;
     };
-  }, [mesh, terrain, redraw, api, world.name]);
+  }, [mesh, terrain, redraw, api, world.name, scannedAt]);
 
   // The game's picture of the land, laid over it.
   useEffect(() => {

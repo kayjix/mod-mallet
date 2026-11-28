@@ -45,6 +45,13 @@ pub(crate) struct AreaRead {
 /// The sets of cells read last, newest last: by setup, place and cells.
 static KEPT_READS: Mutex<Vec<(String, Arc<AreaRead>)>> = Mutex::new(Vec::new());
 
+/// Forgets the sets of cells read.
+pub(crate) fn forget() {
+    if let Ok(mut kept) = KEPT_READS.lock() {
+        kept.clear();
+    }
+}
+
 /// The cells of an area as read, for the paths mode and the ways of ADR
 /// 0106.
 pub(crate) struct AreaCells {

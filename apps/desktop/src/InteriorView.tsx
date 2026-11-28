@@ -131,7 +131,7 @@ export function InteriorView({
   tools,
   paths = null,
 }: InteriorViewProps) {
-  const { api, lang, patchChoices } = useSession();
+  const { api, lang, patchChoices, scannedAt } = useSession();
   // The choices, for a layer of objects made later (moves, ADR 0060).
   const choicesNow = useRef(patchChoices);
   choicesNow.current = patchChoices;
@@ -374,7 +374,9 @@ export function InteriorView({
     };
   }, []);
 
-  // One drawing context and one layer of objects for the life of the view.
+  // One drawing context and one layer of objects for the life of the view,
+  // made anew after a scan so that nothing read from the setup before stays.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new scan makes a new layer.
   useEffect(() => {
     const gl = canvas.current?.getContext("webgl2", { antialias: true }) ?? null;
     if (gl === null) {
@@ -407,9 +409,10 @@ export function InteriorView({
         pending.current = null;
       }
     };
-  }, [api]);
+  }, [api, scannedAt]);
 
-  // The cell's objects, read anew when another cell is looked at.
+  // The cell's objects, read anew when another cell is looked at, and after a scan.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new scan reads the cell anew.
   useEffect(() => {
     let gone = false;
     setState("loading");
@@ -442,7 +445,7 @@ export function InteriorView({
     return () => {
       gone = true;
     };
-  }, [api, cell, pickNothing]);
+  }, [api, cell, pickNothing, scannedAt]);
 
   // The camera goes to the point whenever it or the cell changes.
   useEffect(() => {

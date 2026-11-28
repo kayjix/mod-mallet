@@ -12,6 +12,12 @@ import type { Waiting } from "./switched-off";
 
 /** What the components of a report need from the window around them. */
 export interface Session {
+  /**
+   * When the report shown was made (Unix seconds), `null` before the
+   * first scan. The 3D views read the setup anew when it changes, as the
+   * engine forgets what it kept for them at every scan.
+   */
+  scannedAt: number | null;
   /** Switches to the collisions, showing only the spots pinned to solve later. */
   showPinned: () => void;
   /** Whether the collisions are to open with only the pinned spots. */

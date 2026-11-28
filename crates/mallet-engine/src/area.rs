@@ -39,6 +39,20 @@ pub(crate) fn setup_key(options: &ScanOptions) -> Option<String> {
     Some(format!("{}|{}", game.id(), game_dir.display()))
 }
 
+/// Forgets the plugins, files and landscape textures read for the 3D views,
+/// so that they are read anew from the setup as it now is.
+pub(crate) fn forget() {
+    if let Ok(mut kept) = READER.lock() {
+        *kept = None;
+    }
+    if let Ok(mut kept) = FILES.lock() {
+        *kept = None;
+    }
+    if let Ok(mut kept) = LAND_TEXTURES.lock() {
+        *kept = None;
+    }
+}
+
 pub(crate) fn reader(options: &ScanOptions) -> Option<Arc<Mutex<AreaReader>>> {
     let key = setup_key(options)?;
     let mut kept = READER.lock().ok()?;

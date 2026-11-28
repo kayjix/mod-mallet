@@ -149,7 +149,7 @@ export function CompareStage3D({
     groups.flatMap((group) => group.seeds[0]),
     groups.flatMap((group) => group.seeds[1]),
   ];
-  const { api } = useSession();
+  const { api, scannedAt } = useSession();
   const r = useReviewTexts();
   const c = useCollisionStepTexts();
   const w = useWalkTexts();
@@ -502,7 +502,9 @@ export function CompareStage3D({
   const findNow = useRef(findStructures);
   findNow.current = findStructures;
 
-  // One drawing context with its layers for the life of the stage.
+  // One drawing context with its layers for the life of the stage, made
+  // anew after a scan so that nothing read from the setup before stays.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new scan makes new layers.
   useEffect(() => {
     const gl = canvas.current?.getContext("webgl2", { antialias: true }) ?? null;
     if (gl === null) {
@@ -537,9 +539,9 @@ export function CompareStage3D({
         pending.current = null;
       }
     };
-  }, [api]);
+  }, [api, scannedAt]);
 
-  // What stands around the point, read anew for another place.
+  // What stands around the point, read anew for another place and after a scan.
   const placeKey = place.type === "exterior" ? `w:${place.world}` : `i:${place.cell}`;
   const [cx, cy, cz] = centre;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the place is compared by its key.
@@ -599,7 +601,7 @@ export function CompareStage3D({
     return () => {
       gone = true;
     };
-  }, [api, placeKey, cx, cy, cz]);
+  }, [api, placeKey, cx, cy, cz, scannedAt]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: these change how objects look.
   useEffect(() => {

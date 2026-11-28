@@ -42,6 +42,13 @@ const KEPT_FROM_LENGTH: usize = 2_000_000;
 /// makes each block a single read.
 static LIBRARIES: Mutex<Vec<(String, Arc<LodLibrary>)>> = Mutex::new(Vec::new());
 
+/// Forgets the indexes of the level of detail made so far.
+pub(crate) fn forget() {
+    if let Ok(mut kept) = LIBRARIES.lock() {
+        kept.clear();
+    }
+}
+
 /// The level-of-detail files of `world` in the setup `options` describe.
 pub(crate) fn library(options: &ScanOptions, world: &str) -> Option<Arc<LodLibrary>> {
     let game = options.game().ok()?;
