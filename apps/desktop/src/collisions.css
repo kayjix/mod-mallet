@@ -299,6 +299,11 @@
   border-left-color: color-mix(in srgb, var(--spot-focus) 35%, transparent);
 }
 
+/* A decided spot of a passage stays in its checklist, below the open ones. */
+.work-item[data-done] .work-item-text {
+  opacity: 0.6;
+}
+
 .work-side {
   display: flex;
   align-items: stretch;

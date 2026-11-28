@@ -118,6 +118,7 @@ import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways"
 import { useLayerArrivals, useWandLevel } from "./wand";
 import { takenWith } from "./wand-parts";
 import { WideAdvice, wideFindings } from "./wide-advice";
+import { isListed, type Listing, rowsOf } from "./work-rows";
 
 /** One plugin's objects at a spot. */
 interface Side {
@@ -629,10 +630,14 @@ export function Collisions({
   // What the search looks for: places, mods, objects.
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
-  const shown = (item: Item) =>
-    (!hideDecided || decision(item) === undefined) &&
-    (!pinnedOnly || pins.has(item.key)) &&
-    (needle === "" || item.text.includes(needle));
+  const listing: Listing<Item> = {
+    hideDecided,
+    matches: (item) =>
+      (!pinnedOnly || pins.has(item.key)) && (needle === "" || item.text.includes(needle)),
+    decided: (item) => decision(item) !== undefined,
+  };
+  // A passage's group keeps its decided spots (see `work-rows.ts`).
+  const shown = (item: Item) => isListed(item, groupOf(item, by).passage !== undefined, listing);
 
   const byKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);
   const passages = useMemo(() => {
@@ -1094,7 +1099,8 @@ export function Collisions({
     if (!kinds.has(item.kind)) {
       setKinds(new Set([...kinds, item.kind]));
     }
-    if (hideDecided && decision(item) !== undefined) {
+    // A passage's group lists its decided spots anyway.
+    if (hideDecided && decision(item) !== undefined && groupOf(item, by).passage === undefined) {
       setHideDecided(false);
     }
     if (pinnedOnly && !pins.has(item.key)) {
@@ -1299,7 +1305,7 @@ export function Collisions({
             groups={groups}
             by={by}
             current={openedPassage === null ? current : null}
-            shown={shown}
+            listing={listing}
             searching={needle !== ""}
             decision={decision}
             pins={pins}
@@ -1518,7 +1524,8 @@ interface WorkListProps {
   groups: { group: Group; items: Item[] }[];
   by: Grouping;
   current: Item | null;
-  shown: (item: Item) => boolean;
+  /** How the filters narrow the groups; a passage's group keeps its decided spots. */
+  listing: Listing<Item>;
   /** Whether a search is on: every group with a find is open. */
   searching: boolean;
   decision: (item: Item) => string | null | undefined;
@@ -1540,7 +1547,7 @@ function WorkList({
   groups,
   by,
   current,
-  shown,
+  listing,
   searching,
   decision,
   pins,
@@ -1588,7 +1595,9 @@ function WorkList({
   return (
     <div className="work-list" ref={list}>
       {groups.map(({ group, items }) => {
-        const visible = items.filter(shown);
+        // A passage is a checklist: its decided spots go below, never away.
+        const checklist = group.passage !== undefined;
+        const visible = rowsOf(items, checklist, listing);
         const without = orphans.get(group.key)?.objects ?? [];
         if (visible.length === 0 && without.length === 0) {
           return null;
@@ -1681,6 +1690,7 @@ function WorkList({
                       className="work-item"
                       aria-current={item === current || item.key === marked ? "true" : undefined}
                       data-key={item.key}
+                      data-done={(checklist && decision(item) !== undefined) || undefined}
                       onClick={() => onPick(item)}
                     >
                       <PlaceIcon shape="circle" origin="spot" kind={item.kind} />

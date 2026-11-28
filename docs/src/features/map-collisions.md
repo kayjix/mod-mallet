@@ -221,6 +221,14 @@ and installed on the patch page.
   a city inside its walls (RiftenWorld) takes the markers of the world it
   is drawn on (`worldShowing`); without a marker, the world. Grouped by passage, each passage is a group,
   and the spots in none fall back to their region.
+- **A passage's group is a checklist** (`work-rows.ts`): it lists every
+  spot of the passage that the search and the pinned filter let through,
+  decided or not; the open ones first, then the decided ones, each part in
+  the group's order. Deciding a spot moves its row down, never out, and a
+  passage decided in full stays listed. "Hide decided spots" leaves decided
+  spots out of every other group only, and "Go to conflict" no longer
+  switches it off for a spot whose passage lists it anyway. Previous and
+  next keep the group's order, without the decided spots moved down.
 - **Spots near each other without a passage.** Spots of the same finding
   and place within 600 units (about 8.6 m) of each other, chained, form a
   small passage of the window (`passagesOf`, `PASSAGE`) for "Hide it in
@@ -292,6 +300,10 @@ count), "Take every suggestion (N)" and "To the patch (N objects)".
 - A row: the kind's sign, the first part's name of each side, the plugins,
   a pushpin when pinned, and its state ("open", "both kept", "X hidden",
   for doors which one is kept).
+- Grouped by passage, a passage keeps all its rows while it is worked
+  through: a decided row moves below the open ones and is drawn faint, with
+  its state; "Hide decided spots" does not take it away. Grouped by region
+  or by mod pair, a passage's spots are rows like any other.
 - Grouped by region, a place where the patch hides objects that no
   collision names carries a badge (a closed eye and the count, "Hidden
   without a conflict"); a click makes them glow in the view. A folded group
@@ -478,3 +490,6 @@ collision on the map opens here.
   that placed the doors; the grouping distance stays 600 units and its
   comment says so; an object of the game is never hidden by keeping a
   side, the same rule as for passages.
+- 2026-11-28: A passage's group in the worklist is a checklist: decided
+  spots move below the open ones instead of dropping out under "Hide
+  decided spots", so the rows the user picks from stay put.
