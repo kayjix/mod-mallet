@@ -575,6 +575,15 @@ export function useViewKeys(
       if (action === null) {
         return;
       }
+      // Keys other than Esc act only on the view looked at: focused, or under the mouse,
+      // so that Space still scrolls the page elsewhere.
+      if (
+        action !== "view.pickNothing" &&
+        !element.contains(active) &&
+        !element.matches(":hover")
+      ) {
+        return;
+      }
       if (more?.(action, event) === true) {
         event.preventDefault();
         return;
