@@ -6,9 +6,10 @@
 //! it is an action the user starts.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
+use mallet_core::path_edits::{PathEditRefusal, RefusedEdit};
 use mallet_core::paths_between::PathFixRefusal;
 use mallet_core::walkway_repair::{
     CreatedPaths, DoorRelink, PATHS_NAME, PathRefusal, PathRepairs, RefusedPath,
@@ -124,9 +125,59 @@ pub(crate) fn paths_plugin(
             .get(&id)
             .cloned()
     };
-    let records: Vec<NavmeshRecord> = records.into_values().collect();
-    let built = mallet_game_bethesda::paths_plugin::build(game, &plugins, &records, &names, own)
-        .map_err(|error| EngineError::PathsNotWritten(error.to_string()))?;
+    // The edits by hand (ADR 0098) come last: a mesh another repair of the
+    // patch writes is not edited. An edit whose mesh the plugin cannot
+    // carry is left out whole, and the rest made again without it.
+    let taken: BTreeSet<String> = records
+        .keys()
+        .map(|navmesh| {
+            crate::paths_between::navmesh_id(navmesh)
+                .map_or_else(|| navmesh.clone(), |id| id.to_string())
+        })
+        .collect();
+    let mut excluded: BTreeMap<String, PathEditRefusal> = BTreeMap::new();
+    let (built, edited, not_edited) = loop {
+        let edits = if repairs.edits.is_empty() {
+            None
+        } else {
+            Some(crate::path_edits::edit_records(
+                scan,
+                &repairs.edits,
+                &taken,
+                &excluded,
+            ))
+        };
+        let mut all: Vec<NavmeshRecord> = records.values().cloned().collect();
+        if let Some(edits) = &edits {
+            all.extend(edits.records.iter().cloned());
+        }
+        let built = mallet_game_bethesda::paths_plugin::build(game, &plugins, &all, &names, own)
+            .map_err(|error| EngineError::PathsNotWritten(error.to_string()))?;
+        let Some(edits) = edits else {
+            break (built, Vec::new(), Vec::new());
+        };
+        let left_out: BTreeSet<String> = built
+            .refused
+            .iter()
+            .map(|(navmesh, _)| navmesh.to_string())
+            .collect();
+        let broken: Vec<&String> = edits
+            .made
+            .iter()
+            .filter(|(_, meshes)| meshes.iter().any(|navmesh| left_out.contains(navmesh)))
+            .map(|(id, _)| id)
+            .collect();
+        if broken.is_empty() {
+            let edited: Vec<String> = edits.made.iter().map(|(id, _)| id.clone()).collect();
+            break (built, edited, edits.refused);
+        }
+        for id in broken {
+            excluded.insert(id.clone(), PathEditRefusal::NotCopied);
+        }
+    };
+    for refused in &not_edited {
+        tracing::info!(id = refused.id, reason = ?refused.reason, "edit of the paths not made");
+    }
     refused.extend(built.refused.iter().map(|(navmesh, reason)| RefusedPath {
         navmesh: navmesh.to_string(),
         reason: reason.clone(),
@@ -155,6 +206,8 @@ pub(crate) fn paths_plugin(
         refused,
         relinked,
         not_relinked,
+        edited,
+        not_edited,
     })
 }
 
@@ -204,6 +257,10 @@ pub(crate) struct BuiltPaths {
     pub(crate) relinked: Vec<DoorRelink>,
     /// Those it was asked to re-attach and does not.
     pub(crate) not_relinked: Vec<DoorRelink>,
+    /// The edits by hand it carries (ADR 0098), by id.
+    pub(crate) edited: Vec<String>,
+    /// Those it was asked to carry and does not, and why.
+    pub(crate) not_edited: Vec<RefusedEdit>,
 }
 
 /// Writes the plugin that carries the repaired paths of `repairs` into the
@@ -230,6 +287,8 @@ pub fn create_paths(
         refused,
         relinked,
         not_relinked,
+        edited,
+        not_edited,
     } = paths_plugin(scan, repairs, &own)?;
     let repaired: Vec<String> = built.repaired.iter().map(ToString::to_string).collect();
     let Some(bytes) = built.bytes else {
@@ -245,6 +304,14 @@ pub fn create_paths(
             refused,
             relinked: Vec::new(),
             not_relinked: relinked.into_iter().chain(not_relinked).collect(),
+            edited: Vec::new(),
+            not_edited: not_edited
+                .into_iter()
+                .chain(edited.into_iter().map(|id| RefusedEdit {
+                    id,
+                    reason: PathEditRefusal::NotCopied,
+                }))
+                .collect(),
         });
     };
     let archive = paths_file(options).ok_or(EngineError::ManagerNotFound)?;
@@ -256,6 +323,8 @@ pub fn create_paths(
         refused = refused.len(),
         relinked = relinked.len(),
         not_relinked = not_relinked.len(),
+        edited = edited.len(),
+        not_edited = not_edited.len(),
         masters = built.masters.len(),
         light = built.light,
         elapsed_ms = started.elapsed().as_millis(),
@@ -269,6 +338,8 @@ pub fn create_paths(
         refused,
         relinked,
         not_relinked,
+        edited,
+        not_edited,
     })
 }
 

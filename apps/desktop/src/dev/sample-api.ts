@@ -2013,6 +2013,32 @@ export const sampleApi: Api = {
       reach: [],
     });
   },
+  // Edits of the paths by hand (made up, ADR 0098): every edit can be
+  // made; a fill lays a fan over its outline, the others change nothing
+  // that is drawn.
+  pathEdit: (edit) => {
+    type Corner = [number, number, number];
+    const outline: Corner[] = edit.tool.type === "fill" ? edit.tool.outline : [];
+    const first = outline[0];
+    const added: [Corner, Corner, Corner][] =
+      first === undefined
+        ? []
+        : outline
+            .slice(1, -1)
+            .map((corner, index) => [first, corner, outline[index + 2] ?? corner]);
+    return Promise.resolve({
+      edit,
+      refused: null,
+      navmeshes: [],
+      removed: [],
+      added,
+      doorTriangles: [],
+      doors: [],
+      lost: [],
+      gained: [],
+      earlierRefused: [],
+    });
+  },
   // The repair of the dock's paths (made up): two pieces on the planks
   // taken out, four laid on the bed of the water below.
   walkwayRepair: (worldOrCell, x, y, objects) => {

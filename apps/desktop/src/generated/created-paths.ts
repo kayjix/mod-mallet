@@ -5,6 +5,11 @@
  */
 export interface CreatedPaths {
   /**
+   * The edits of the paths it carries (ADR 0098), by
+   * [`crate::path_edits::PathEdit::id`].
+   */
+  edited?: string[];
+  /**
    * Whether it is flagged as light.
    */
   light: boolean;
@@ -16,6 +21,10 @@ export interface CreatedPaths {
    * The meshes it repairs.
    */
   navmeshes: string[];
+  /**
+   * The edits of the paths asked for that it does not carry, and why.
+   */
+  notEdited?: RefusedEdit[];
   /**
    * The re-attachments asked for that it does not make: a repair took
    * the triangle out, or the mesh, the triangle or the door was not
@@ -36,6 +45,113 @@ export interface CreatedPaths {
    * kept in their place (ADR 0088).
    */
   relinked?: DoorRelink[];
+}
+/**
+ * An edit of the paths that is not made, and why.
+ */
+export interface RefusedEdit {
+  /**
+   * The edit, by [`PathEdit::id`].
+   */
+  id: string;
+  /**
+   * Why.
+   */
+  reason:
+    | {
+        type: "unsupported-game";
+      }
+    | {
+        type: "not-read";
+      }
+    | {
+        /**
+         * The mesh, as in [`PathTriangle::navmesh`].
+         */
+        navmesh: string;
+        /**
+         * The triangle's number.
+         */
+        triangle: number;
+        type: "not-found";
+      }
+    | {
+        /**
+         * The mesh.
+         */
+        navmesh: string;
+        /**
+         * The triangle's number.
+         */
+        triangle: number;
+        type: "taken-out";
+      }
+    | {
+        type: "edge-not-open";
+      }
+    | {
+        type: "edges-do-not-face";
+      }
+    | {
+        /**
+         * The most that is done.
+         */
+        most: number;
+        /**
+         * How large, in game units for a length or a span, else in
+         * triangles.
+         */
+        size: number;
+        type: "too-large";
+      }
+    | {
+        type: "too-steep";
+      }
+    | {
+        /**
+         * How many of its triangles would.
+         */
+        count: number;
+        type: "overlaps";
+      }
+    | {
+        type: "bad-outline";
+      }
+    | {
+        type: "joins-nothing";
+      }
+    | {
+        type: "no-mesh-there";
+      }
+    | {
+        type: "door-not-found";
+      }
+    | {
+        type: "door-attached";
+      }
+    | {
+        type: "no-triangle-near";
+      }
+    | {
+        type: "too-many-triangles";
+      }
+    | {
+        /**
+         * How many edges.
+         */
+        count: number;
+        type: "inconsistent";
+      }
+    | {
+        /**
+         * The mesh.
+         */
+        navmesh: string;
+        type: "other-repair";
+      }
+    | {
+        type: "not-copied";
+      };
 }
 /**
  * A door triangle of a navigation mesh that is to name another door: a

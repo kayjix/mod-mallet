@@ -450,6 +450,21 @@ fn path_fix(
     ))
 }
 
+/// What an edit of the paths by hand would do, after the `earlier` edits
+/// of the patch being edited, or why it is refused (ADR 0098). Only reads.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn path_edit(
+    edit: mallet_core::path_edits::PathEdit,
+    earlier: Vec<mallet_core::path_edits::PathEdit>,
+) -> Result<Option<mallet_core::path_edits::PathEditCheck>, String> {
+    Ok(mallet_engine::path_edit(
+        &settings()?.scan_options(),
+        &edit,
+        &earlier,
+    ))
+}
+
 /// Shows one of Mod Mallet's own folders in the file explorer: `patches`
 /// or `logs`. Nothing else can be opened this way.
 #[tauri::command]
@@ -1127,6 +1142,7 @@ pub fn run() -> tauri::Result<()> {
             walkway_repair,
             walkway_repair_reach,
             path_fix,
+            path_edit,
             area_paths,
             area_mesh,
             area_texture,

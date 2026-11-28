@@ -30,6 +30,7 @@ import {
   type PatchChoices,
   partsOf,
 } from "./patch";
+import { pathEditsOf } from "./path-edits";
 import { PATHFIX, pathFixesOf, pathFixPlugin } from "./paths-between";
 import { repairsOf } from "./repair-paths";
 import { splitWaiting } from "./switched-off";
@@ -173,6 +174,8 @@ export function writtenPatch(
   repairs.places.push(...doorRelinksOf(active, spots));
   // The paths between mods the user chose to repair (ADR 0093).
   repairs.between = pathFixesOf(active);
+  // The edits of the paths by hand (ADR 0098), in the order they were made.
+  repairs.edits = pathEditsOf(active);
   const plugins = [...pluginsOf(ticked).values()].sort((a, b) => a.localeCompare(b));
   const mods = [
     ...new Set(plugins.map(modOfPlugin).filter((mod): mod is string => mod !== null)),
@@ -192,7 +195,12 @@ export function writtenPatch(
     version: patch.version ?? null,
     parts: partsOf(pairs, active),
     moves: moves.length > 0 ? { moves } : null,
-    repairs: repairs.places.length > 0 || (repairs.between ?? []).length > 0 ? repairs : null,
+    repairs:
+      repairs.places.length > 0 ||
+      (repairs.between ?? []).length > 0 ||
+      (repairs.edits ?? []).length > 0
+        ? repairs
+        : null,
     manifest,
   };
 }

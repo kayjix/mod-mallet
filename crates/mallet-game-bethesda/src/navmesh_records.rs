@@ -63,8 +63,15 @@ pub struct NavmeshRecord {
     pub doors_in: Vec<AddedDoor>,
 }
 
+/// The number Skyrim's meshes write before the door of every door entry:
+/// all 1,703 entries of `Skyrim.esm` and all 163 of `Dawnguard.esm` carry
+/// it. What it means is not known; a door attached by hand (ADR 0098) gets
+/// it where the mesh has no door entry to copy it from.
+pub const DOOR_KIND: u32 = 0xE48B_73F3;
+
 /// A door entry added to a copied mesh: a door of another mod's version
-/// re-attached to the triangle with the same corners (ADR 0093).
+/// re-attached to the triangle with the same corners (ADR 0093), or a
+/// door attached by hand (ADR 0098).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddedDoor {
     /// The triangle, by its number in the copied mesh.
@@ -192,6 +199,19 @@ impl NavmeshRecord {
             }
         }
         Some(())
+    }
+
+    /// The number to write before a door added to the copy (ADR 0098):
+    /// the one its own door entries use most, else [`DOOR_KIND`].
+    pub fn door_kind(&self) -> u32 {
+        let mut counts: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
+        for (_, kind, _) in self.door_entries() {
+            *counts.entry(kind).or_default() += 1;
+        }
+        counts
+            .into_iter()
+            .max_by_key(|(kind, count)| (*count, *kind))
+            .map_or(DOOR_KIND, |(kind, _)| kind)
     }
 
     /// The door entries of the copy as the plugin it was copied from
@@ -524,7 +544,12 @@ fn apply(
         cell.retain(|triangle| !removed.contains(triangle));
     }
     for index in old_count..after.triangles.len() {
-        data.add_to_grid(u16::try_from(index).ok()?)?;
+        let number = u16::try_from(index).ok()?;
+        // A new triangle taken out again by a later edit (ADR 0098) is
+        // listed nowhere, as the old ones taken out are not.
+        if !removed.contains(&number) {
+            data.add_to_grid(number)?;
+        }
     }
     data.fit_grid_height();
     Some(())

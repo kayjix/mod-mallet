@@ -130,7 +130,7 @@ export type RecordChange =
        * The interior cell it stands in, by its editor ID; `None` outside.
        */
       cell?: string | null;
-      door: ObjectRef8;
+      door: ObjectRef10;
       /**
        * Which way the player is to face there, in thousandths of a
        * radian, if that changes.
@@ -147,17 +147,17 @@ export type RecordChange =
        * The plugin whose version of it the game uses.
        */
       plugin: string;
-      to: ObjectRef9;
+      to: ObjectRef11;
       type: "teleport";
     }
   | {
-      from: ObjectRef10;
-      navmesh: ObjectRef11;
+      from: ObjectRef12;
+      navmesh: ObjectRef13;
       /**
        * The plugin whose version of it the game uses.
        */
       plugin: string;
-      to: ObjectRef12;
+      to: ObjectRef14;
       /**
        * The triangle, by its number in the mesh.
        */
@@ -679,6 +679,11 @@ export interface PathRepairs {
    */
   between?: PathFixChoice[];
   /**
+   * Edits of the paths the user made by hand (ADR 0098), in the order
+   * they were made. Each is checked again when the plugin is written.
+   */
+  edits?: PathEdit[];
+  /**
    * Every object the patch hides. The repair of a place takes those
    * that stand there, so that it is the same whichever choice asked
    * for it.
@@ -730,6 +735,196 @@ export interface PathFixChoice {
   navmesh: string;
 }
 /**
+ * One edit of the paths, as the patch carries it.
+ */
+export interface PathEdit {
+  /**
+   * Names the edit among the patch's choices; unique within a patch.
+   */
+  id: string;
+  /**
+   * The cell it was made in: the meshes of that cell and those around
+   * are read.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * When it was made, as a number that grows: the edits of a patch are
+   * made in this order, so that a later edit can build on the triangles
+   * an earlier one laid.
+   */
+  order: number;
+  /**
+   * What it does.
+   */
+  tool:
+    | {
+        from: PathEdge;
+        /**
+         * Where it leads.
+         */
+        to:
+          | {
+              edge: PathEdge1;
+              type: "edge";
+            }
+          | {
+              door: ObjectRef3;
+              type: "door";
+            };
+        type: "connect";
+      }
+    | {
+        /**
+         * The triangles.
+         */
+        triangles: PathTriangle[];
+        type: "block";
+      }
+    | {
+        /**
+         * The outline, three or more points in whole game units, in the
+         * coordinates of the worldspace or the cell, in either direction.
+         */
+        outline: [number, number, number][];
+        type: "fill";
+      }
+    | {
+        door: ObjectRef4;
+        /**
+         * The triangle; `None` for the nearest one on which one can
+         * stand.
+         */
+        triangle?: PathTriangle | null;
+        type: "attach-door";
+      };
+}
+/**
+ * The open edge the strip starts at.
+ */
+export interface PathEdge {
+  /**
+   * The edge's two corners in that order, in whole game units. The
+   * engine fills them in, as for [`PathTriangle::corners`].
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  corners?: [[number, number, number], [number, number, number]] | null;
+  /**
+   * Which edge: 0 from the triangle's first corner to its second, 1
+   * from the second to the third, 2 from the third to the first.
+   */
+  edge: number;
+  /**
+   * The mesh, as in [`PathTriangle::navmesh`].
+   */
+  navmesh: string;
+  /**
+   * The triangle, by its number in the version the game uses.
+   */
+  triangle: number;
+}
+/**
+ * The edge.
+ */
+export interface PathEdge1 {
+  /**
+   * The edge's two corners in that order, in whole game units. The
+   * engine fills them in, as for [`PathTriangle::corners`].
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  corners?: [[number, number, number], [number, number, number]] | null;
+  /**
+   * Which edge: 0 from the triangle's first corner to its second, 1
+   * from the second to the third, 2 from the third to the first.
+   */
+  edge: number;
+  /**
+   * The mesh, as in [`PathTriangle::navmesh`].
+   */
+  navmesh: string;
+  /**
+   * The triangle, by its number in the version the game uses.
+   */
+  triangle: number;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef3 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * A triangle of a navigation mesh as the window picks it.
+ */
+export interface PathTriangle {
+  /**
+   * Its three corners, in whole game units. The engine fills them in;
+   * a stored edit finds its triangle by them when the numbers changed.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  corners?: [[number, number, number], [number, number, number], [number, number, number]] | null;
+  /**
+   * The mesh, by the plugin that first defined it and its number there,
+   * such as `skyrim.esm:0F33C4`.
+   */
+  navmesh: string;
+  /**
+   * The triangle, by its number in the version the game uses.
+   */
+  triangle: number;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef4 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
  * The meshes to repair in one place.
  */
 export interface RepairPlace {
@@ -769,9 +964,9 @@ export interface RepairPlace {
  * in its place (ADR 0088).
  */
 export interface DoorRelink {
-  from: ObjectRef3;
-  navmesh: ObjectRef4;
-  to: ObjectRef5;
+  from: ObjectRef5;
+  navmesh: ObjectRef6;
+  to: ObjectRef7;
   /**
    * The triangle, by its number in the mesh.
    */
@@ -782,37 +977,37 @@ export interface DoorRelink {
  * that plugin. Unlike a form ID as the game shows it, this does not
  * depend on the load order.
  */
-export interface ObjectRef3 {
-  /**
-   * The object's number in that plugin.
-   */
-  localId: number;
-  /**
-   * The plugin's file name.
-   */
-  plugin: string;
-}
-/**
- * A placed object, by the plugin that placed it first and its number in
- * that plugin. Unlike a form ID as the game shows it, this does not
- * depend on the load order.
- */
-export interface ObjectRef4 {
-  /**
-   * The object's number in that plugin.
-   */
-  localId: number;
-  /**
-   * The plugin's file name.
-   */
-  plugin: string;
-}
-/**
- * A placed object, by the plugin that placed it first and its number in
- * that plugin. Unlike a form ID as the game shows it, this does not
- * depend on the load order.
- */
 export interface ObjectRef5 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef6 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef7 {
   /**
    * The object's number in that plugin.
    */
@@ -841,6 +1036,11 @@ export interface PathRepairs1 {
    * 0093). Each is checked again when the plugin is written.
    */
   between?: PathFixChoice[];
+  /**
+   * Edits of the paths the user made by hand (ADR 0098), in the order
+   * they were made. Each is checked again when the plugin is written.
+   */
+  edits?: PathEdit[];
   /**
    * Every object the patch hides. The repair of a place takes those
    * that stand there, so that it is the same whichever choice asked
@@ -1679,7 +1879,7 @@ export interface SpotPart {
    * The internal name of what it is.
    */
   name: string;
-  object: ObjectRef6;
+  object: ObjectRef8;
   /**
    * Whether hiding this one rather than the other is suggested: of two
    * copies, the one from the plugin that places fewer objects.
@@ -1691,7 +1891,7 @@ export interface SpotPart {
  * that plugin. Unlike a form ID as the game shows it, this does not
  * depend on the load order.
  */
-export interface ObjectRef6 {
+export interface ObjectRef8 {
   /**
    * The object's number in that plugin.
    */
@@ -1823,7 +2023,7 @@ export interface StackedDoor {
    * The internal name of the door's base object.
    */
   name: string;
-  object: ObjectRef7;
+  object: ObjectRef9;
   /**
    * How far it stands from the first door, in game units.
    */
@@ -1897,7 +2097,7 @@ export interface DoorDestination {
  * that plugin. Unlike a form ID as the game shows it, this does not
  * depend on the load order.
  */
-export interface ObjectRef7 {
+export interface ObjectRef9 {
   /**
    * The object's number in that plugin.
    */
@@ -1920,42 +2120,12 @@ export interface DoorMerge {
    * The doors the patch hides.
    */
   hide: ObjectRef2[];
-  keep: ObjectRef13;
+  keep: ObjectRef15;
   /**
    * Places only a hidden door led to: they can no longer be entered
    * here.
    */
   lost: DoorDestination[];
-}
-/**
- * A placed object, by the plugin that placed it first and its number in
- * that plugin. Unlike a form ID as the game shows it, this does not
- * depend on the load order.
- */
-export interface ObjectRef8 {
-  /**
-   * The object's number in that plugin.
-   */
-  localId: number;
-  /**
-   * The plugin's file name.
-   */
-  plugin: string;
-}
-/**
- * A placed object, by the plugin that placed it first and its number in
- * that plugin. Unlike a form ID as the game shows it, this does not
- * depend on the load order.
- */
-export interface ObjectRef9 {
-  /**
-   * The object's number in that plugin.
-   */
-  localId: number;
-  /**
-   * The plugin's file name.
-   */
-  plugin: string;
 }
 /**
  * A placed object, by the plugin that placed it first and its number in
@@ -2008,6 +2178,36 @@ export interface ObjectRef12 {
  * depend on the load order.
  */
 export interface ObjectRef13 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef14 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef15 {
   /**
    * The object's number in that plugin.
    */
@@ -2419,7 +2619,7 @@ export interface Destination {
    * Its name: the one players see where known, else the internal one.
    */
   name?: string | null;
-  object: ObjectRef14;
+  object: ObjectRef16;
   /**
    * Where it stands, in whole game units.
    *
@@ -2438,7 +2638,7 @@ export interface Destination {
  * that plugin. Unlike a form ID as the game shows it, this does not
  * depend on the load order.
  */
-export interface ObjectRef14 {
+export interface ObjectRef16 {
   /**
    * The object's number in that plugin.
    */

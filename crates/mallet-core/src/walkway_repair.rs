@@ -40,6 +40,10 @@ pub struct PathRepairs {
     /// 0093). Each is checked again when the plugin is written.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub between: Vec<crate::paths_between::PathFixChoice>,
+    /// Edits of the paths the user made by hand (ADR 0098), in the order
+    /// they were made. Each is checked again when the plugin is written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edits: Vec<crate::path_edits::PathEdit>,
 }
 
 /// The meshes to repair in one place.
@@ -69,7 +73,9 @@ pub struct RepairPlace {
 impl PathRepairs {
     /// Whether anything is to be written into the plugin of paths.
     pub fn wanted(&self) -> bool {
-        !self.between.is_empty() || self.places.iter().any(RepairPlace::wanted)
+        !self.between.is_empty()
+            || !self.edits.is_empty()
+            || self.places.iter().any(RepairPlace::wanted)
     }
 }
 
@@ -120,6 +126,13 @@ pub struct CreatedPaths {
     /// found.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_relinked: Vec<DoorRelink>,
+    /// The edits of the paths it carries (ADR 0098), by
+    /// [`crate::path_edits::PathEdit::id`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edited: Vec<String>,
+    /// The edits of the paths asked for that it does not carry, and why.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_edited: Vec<crate::path_edits::RefusedEdit>,
 }
 
 /// A mesh that was chosen for repair but is not repaired.

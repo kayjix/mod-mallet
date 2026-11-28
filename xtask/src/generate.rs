@@ -137,6 +137,10 @@ const DESKTOP_CONTRACTS: &[(&str, &str)] = &[
         "apps/desktop/src/generated/path-fix-check.ts",
     ),
     (
+        "schemas/path-edit-check.schema.json",
+        "apps/desktop/src/generated/path-edit-check.ts",
+    ),
+    (
         "schemas/created-paths.schema.json",
         "apps/desktop/src/generated/created-paths.ts",
     ),
@@ -202,6 +206,7 @@ pub(crate) fn run(root: &Path, check: bool) -> Result<()> {
         schema_of::<mallet_core::paths_between::PathFixCheck>(
             "schemas/path-fix-check.schema.json",
         )?,
+        schema_of::<mallet_core::path_edits::PathEditCheck>("schemas/path-edit-check.schema.json")?,
         schema_of::<mallet_core::walkway_repair::CreatedPaths>(
             "schemas/created-paths.schema.json",
         )?,

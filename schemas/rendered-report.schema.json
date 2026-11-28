@@ -387,6 +387,47 @@
         }
       ]
     },
+    "ConnectTo": {
+      "description": "Where a strip of [`PathTool::Connect`] leads.",
+      "oneOf": [
+        {
+          "description": "Another open edge of the paths.",
+          "type": "object",
+          "properties": {
+            "edge": {
+              "description": "The edge.",
+              "$ref": "#/$defs/PathEdge"
+            },
+            "type": {
+              "type": "string",
+              "const": "edge"
+            }
+          },
+          "required": [
+            "type",
+            "edge"
+          ]
+        },
+        {
+          "description": "A placed door: the strip ends in front of it and characters step\nthrough it there.",
+          "type": "object",
+          "properties": {
+            "door": {
+              "description": "The door.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "type": {
+              "type": "string",
+              "const": "door"
+            }
+          },
+          "required": [
+            "type",
+            "door"
+          ]
+        }
+      ]
+    },
     "Destination": {
       "description": "A place characters walk to.",
       "type": "object",
@@ -2275,6 +2316,82 @@
         "finding"
       ]
     },
+    "PathEdge": {
+      "description": "An edge of a triangle of a navigation mesh, as the window picks it.",
+      "type": "object",
+      "properties": {
+        "corners": {
+          "description": "The edge's two corners in that order, in whole game units. The\nengine fills them in, as for [`PathTriangle::corners`].",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "edge": {
+          "description": "Which edge: 0 from the triangle's first corner to its second, 1\nfrom the second to the third, 2 from the third to the first.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "navmesh": {
+          "description": "The mesh, as in [`PathTriangle::navmesh`].",
+          "type": "string"
+        },
+        "triangle": {
+          "description": "The triangle, by its number in the version the game uses.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "navmesh",
+        "triangle",
+        "edge"
+      ]
+    },
+    "PathEdit": {
+      "description": "One edit of the paths, as the patch carries it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Names the edit among the patch's choices; unique within a patch.",
+          "type": "string"
+        },
+        "location": {
+          "description": "The cell it was made in: the meshes of that cell and those around\nare read.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "order": {
+          "description": "When it was made, as a number that grows: the edits of a patch are\nmade in this order, so that a later edit can build on the triangles\nan earlier one laid.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "tool": {
+          "description": "What it does.",
+          "$ref": "#/$defs/PathTool"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "location",
+        "tool"
+      ]
+    },
     "PathFixChoice": {
       "description": "The repair the user chose for one mesh, as the patch carries it.",
       "type": "object",
@@ -2360,6 +2477,13 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/PathFixChoice"
+          }
+        },
+        "edits": {
+          "description": "Edits of the paths the user made by hand (ADR 0098), in the order\nthey were made. Each is checked again when the plugin is written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathEdit"
           }
         },
         "hidden": {
@@ -2455,6 +2579,149 @@
             "type"
           ]
         }
+      ]
+    },
+    "PathTool": {
+      "description": "What an edit of the paths does.",
+      "oneOf": [
+        {
+          "description": "Joins an open edge of the paths to another one, or to a door, with\na strip of triangles. Joined to a door, the strip's last triangle\nis where characters step through it.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "description": "The open edge the strip starts at.",
+              "$ref": "#/$defs/PathEdge"
+            },
+            "to": {
+              "description": "Where it leads.",
+              "$ref": "#/$defs/ConnectTo"
+            },
+            "type": {
+              "type": "string",
+              "const": "connect"
+            }
+          },
+          "required": [
+            "type",
+            "from",
+            "to"
+          ]
+        },
+        {
+          "description": "Takes triangles out of the paths: they keep their numbers but lead\nnowhere, and doors on them can no longer be stepped through.",
+          "type": "object",
+          "properties": {
+            "triangles": {
+              "description": "The triangles.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PathTriangle"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "block"
+            }
+          },
+          "required": [
+            "type",
+            "triangles"
+          ]
+        },
+        {
+          "description": "Lays triangles over an outlined area, joined to the open edges of\nthe paths along and inside it. Where the outline lies on the land,\nthe triangles follow the land; elsewhere, as on a deck or a floor,\nthey run between the outline's points.",
+          "type": "object",
+          "properties": {
+            "outline": {
+              "description": "The outline, three or more points in whole game units, in the\ncoordinates of the worldspace or the cell, in either direction.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "maxItems": 3,
+                "minItems": 3
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "fill"
+            }
+          },
+          "required": [
+            "type",
+            "outline"
+          ]
+        },
+        {
+          "description": "Makes a triangle the place where characters step through a door.",
+          "type": "object",
+          "properties": {
+            "door": {
+              "description": "The placed door.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "triangle": {
+              "description": "The triangle; `None` for the nearest one on which one can\nstand.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PathTriangle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "attach-door"
+            }
+          },
+          "required": [
+            "type",
+            "door"
+          ]
+        }
+      ]
+    },
+    "PathTriangle": {
+      "description": "A triangle of a navigation mesh as the window picks it.",
+      "type": "object",
+      "properties": {
+        "corners": {
+          "description": "Its three corners, in whole game units. The engine fills them in;\na stored edit finds its triangle by them when the numbers changed.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "navmesh": {
+          "description": "The mesh, by the plugin that first defined it and its number there,\nsuch as `skyrim.esm:0F33C4`.",
+          "type": "string"
+        },
+        "triangle": {
+          "description": "The triangle, by its number in the version the game uses.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "navmesh",
+        "triangle"
       ]
     },
     "PlaceKind": {

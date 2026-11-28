@@ -276,6 +276,9 @@ pub struct CreatedPatch {
     /// How many door triangles its plugin of paths re-attaches to the
     /// doors kept where stacked doors are merged (ADR 0088).
     pub relinked: usize,
+    /// How many edits of the paths by hand its plugin of paths carries (ADR
+    /// 0098).
+    pub edited: usize,
 }
 
 /// Whether a patch would do anything: hide, move or repair.
@@ -332,6 +335,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     }
     let mut repaired = 0;
     let mut relinked = 0;
+    let mut edited = 0;
     if let Some(repairs) = patch.repairs.as_ref().filter(|repairs| repairs.wanted()) {
         let scan = options.setup.as_ref().ok_or(EngineError::SetupUnknown)?;
         let own = swap::paths_plugin_name(&patch.name);
@@ -340,8 +344,14 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
             refused,
             relinked: made,
             not_relinked,
+            edited: edits_made,
+            not_edited,
         } = crate::paths::paths_plugin(scan, repairs, &own)?;
         relinked = made.len();
+        edited = edits_made.len();
+        for refused in &not_edited {
+            tracing::info!(id = refused.id, reason = ?refused.reason, "edit of the paths not made");
+        }
         for relink in &not_relinked {
             tracing::info!(
                 navmesh = %crate::walkways::record_id(&relink.navmesh),
@@ -371,6 +381,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
         moved,
         repaired,
         relinked,
+        edited,
         "patch written"
     );
     Ok(CreatedPatch {
@@ -379,6 +390,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
         moved,
         repaired,
         relinked,
+        edited,
     })
 }
 

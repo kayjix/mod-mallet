@@ -1,0 +1,995 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PathEditCheck",
+  "description": "What an edit of the paths would do, or why it is refused.",
+  "type": "object",
+  "properties": {
+    "added": {
+      "description": "Triangles it lays, likewise.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "maxItems": 3,
+        "minItems": 3
+      }
+    },
+    "doorTriangles": {
+      "description": "Triangles that become where characters step through a door,\nlikewise.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "maxItems": 3,
+        "minItems": 3
+      }
+    },
+    "doors": {
+      "description": "The doors it concerns: those it attaches and those on triangles it\ntakes out, with whether characters reach and use them before and\nafter.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EditedDoor"
+      }
+    },
+    "earlierRefused": {
+      "description": "Earlier edits of the patch in the cells read that are refused on\nthe setup as it is now, by [`PathEdit::id`].",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RefusedEdit"
+      }
+    },
+    "edit": {
+      "description": "The edit as the patch is to keep it: with the corners of the\ntriangles and edges it names filled in.",
+      "$ref": "#/$defs/PathEdit"
+    },
+    "gained": {
+      "description": "Places characters walk to that it brings back within reach, or to\nwhich the way becomes much shorter. The outcome says what it was\nbefore: `cut-off` is reached again, `longer` is shorter again,\n`gone` has something to stand on again; `before` and `after` are\nthe ways before and after the edit.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReachChange"
+      }
+    },
+    "lost": {
+      "description": "Places characters walk to that it puts out of reach, or to which\nthe way becomes much longer (ADR 0059).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReachChange"
+      }
+    },
+    "navmeshes": {
+      "description": "The meshes it changes, as in [`PathTriangle::navmesh`]: those it\nlays triangles in or takes them out of, and their neighbours whose\nlinks lead onto them.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "refused": {
+      "description": "Why it is refused; `None` if it can be made.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathEditRefusal"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "removed": {
+      "description": "Triangles it takes out, three corners each, in whole game units.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "maxItems": 3,
+        "minItems": 3
+      }
+    }
+  },
+  "required": [
+    "edit",
+    "navmeshes",
+    "removed",
+    "added",
+    "doorTriangles",
+    "doors",
+    "lost",
+    "gained",
+    "earlierRefused"
+  ],
+  "$defs": {
+    "ConnectTo": {
+      "description": "Where a strip of [`PathTool::Connect`] leads.",
+      "oneOf": [
+        {
+          "description": "Another open edge of the paths.",
+          "type": "object",
+          "properties": {
+            "edge": {
+              "description": "The edge.",
+              "$ref": "#/$defs/PathEdge"
+            },
+            "type": {
+              "type": "string",
+              "const": "edge"
+            }
+          },
+          "required": [
+            "type",
+            "edge"
+          ]
+        },
+        {
+          "description": "A placed door: the strip ends in front of it and characters step\nthrough it there.",
+          "type": "object",
+          "properties": {
+            "door": {
+              "description": "The door.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "type": {
+              "type": "string",
+              "const": "door"
+            }
+          },
+          "required": [
+            "type",
+            "door"
+          ]
+        }
+      ]
+    },
+    "Destination": {
+      "description": "A place characters walk to.",
+      "type": "object",
+      "properties": {
+        "cell": {
+          "description": "Where it lies, for people: an interior cell's internal name, or the\nworldspace and the cell's grid position.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "What kind of place it is.",
+          "$ref": "#/$defs/DestinationKind"
+        },
+        "name": {
+          "description": "Its name: the one players see where known, else the internal one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "object": {
+          "description": "The placed object.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "position": {
+          "description": "Where it stands, in whole game units.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "usedBy": {
+          "description": "For an object a quest or routine uses: that quest or routine, by its\ninternal name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "object",
+        "kind",
+        "position"
+      ]
+    },
+    "DestinationKind": {
+      "description": "What kind of place characters walk to.",
+      "oneOf": [
+        {
+          "description": "A door, which may lead into another cell.",
+          "type": "string",
+          "const": "door"
+        },
+        {
+          "description": "Furniture: a bed, a chair, a work station.",
+          "type": "string",
+          "const": "furniture"
+        },
+        {
+          "description": "A spot where characters stand or do something, an idle marker.",
+          "type": "string",
+          "const": "idle-marker"
+        },
+        {
+          "description": "A place of the world map.",
+          "type": "string",
+          "const": "map-marker"
+        },
+        {
+          "description": "An object a quest or a character's routine sends characters to.",
+          "type": "string",
+          "const": "used"
+        }
+      ]
+    },
+    "EditedDoor": {
+      "description": "A door that an edit of the paths concerns.",
+      "type": "object",
+      "properties": {
+        "after": {
+          "description": "Whether they do after it.",
+          "type": "boolean"
+        },
+        "before": {
+          "description": "Whether characters reach it and step through it before the edit.",
+          "type": "boolean"
+        },
+        "door": {
+          "description": "The placed door.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "name": {
+          "description": "Its name, where known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "door",
+        "before",
+        "after"
+      ]
+    },
+    "ObjectRef": {
+      "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "description": "The object's number in that plugin.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugin": {
+          "description": "The plugin's file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "localId"
+      ]
+    },
+    "PathEdge": {
+      "description": "An edge of a triangle of a navigation mesh, as the window picks it.",
+      "type": "object",
+      "properties": {
+        "corners": {
+          "description": "The edge's two corners in that order, in whole game units. The\nengine fills them in, as for [`PathTriangle::corners`].",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "edge": {
+          "description": "Which edge: 0 from the triangle's first corner to its second, 1\nfrom the second to the third, 2 from the third to the first.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "navmesh": {
+          "description": "The mesh, as in [`PathTriangle::navmesh`].",
+          "type": "string"
+        },
+        "triangle": {
+          "description": "The triangle, by its number in the version the game uses.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "navmesh",
+        "triangle",
+        "edge"
+      ]
+    },
+    "PathEdit": {
+      "description": "One edit of the paths, as the patch carries it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Names the edit among the patch's choices; unique within a patch.",
+          "type": "string"
+        },
+        "location": {
+          "description": "The cell it was made in: the meshes of that cell and those around\nare read.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "order": {
+          "description": "When it was made, as a number that grows: the edits of a patch are\nmade in this order, so that a later edit can build on the triangles\nan earlier one laid.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "tool": {
+          "description": "What it does.",
+          "$ref": "#/$defs/PathTool"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "location",
+        "tool"
+      ]
+    },
+    "PathEditRefusal": {
+      "description": "Why an edit of the paths is refused.",
+      "oneOf": [
+        {
+          "description": "The game is not one whose plugins Mod Mallet writes.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unsupported-game"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The setup or the cell could not be read.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-read"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A triangle or edge it names is not in the paths the game uses\nthere, or no longer where it was: the setup changed, or it belongs\nto Mod Mallet's own plugin of paths.",
+          "type": "object",
+          "properties": {
+            "navmesh": {
+              "description": "The mesh, as in [`PathTriangle::navmesh`].",
+              "type": "string"
+            },
+            "triangle": {
+              "description": "The triangle's number.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "not-found"
+            }
+          },
+          "required": [
+            "type",
+            "navmesh",
+            "triangle"
+          ]
+        },
+        {
+          "description": "The triangle is already taken out of the paths.",
+          "type": "object",
+          "properties": {
+            "navmesh": {
+              "description": "The mesh.",
+              "type": "string"
+            },
+            "triangle": {
+              "description": "The triangle's number.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "taken-out"
+            }
+          },
+          "required": [
+            "type",
+            "navmesh",
+            "triangle"
+          ]
+        },
+        {
+          "description": "The edge already leads somewhere: only open edges are joined.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "edge-not-open"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The two edges are the same, or do not face each other: a strip\nbetween them would twist or cross itself.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "edges-do-not-face"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The strip, the outline or the number of triangles is larger than a\nsmall repair; such work is the Creation Kit's.",
+          "type": "object",
+          "properties": {
+            "most": {
+              "description": "The most that is done.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "size": {
+              "description": "How large, in game units for a length or a span, else in\ntriangles.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "too-large"
+            }
+          },
+          "required": [
+            "type",
+            "size",
+            "most"
+          ]
+        },
+        {
+          "description": "Characters could not walk on it: steeper than about 60 degrees.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "too-steep"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "It would lie on paths that are there already.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "How many of its triangles would.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "overlaps"
+            }
+          },
+          "required": [
+            "type",
+            "count"
+          ]
+        },
+        {
+          "description": "The outline crosses itself or encloses nothing.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "bad-outline"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The filled area joins no path: nobody would reach it.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "joins-nothing"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "No mesh the game uses lies in the cell where triangles would be\nlaid: making a new mesh is the Creation Kit's work.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "no-mesh-there"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The door was not found among the doors of the cells read.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "door-not-found"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Characters already step through the door on the paths.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "door-attached"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "No triangle on which one can stand lies near enough to the door.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "no-triangle-near"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A mesh would have more triangles or corners than it can hold.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "too-many-triangles"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The result would not hold together: an edge would lead onto a\ntriangle that does not lead back. This guards against a mistake of\nMod Mallet's; it is not expected.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "How many edges.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "inconsistent"
+            }
+          },
+          "required": [
+            "type",
+            "count"
+          ]
+        },
+        {
+          "description": "Another repair of the same patch changes a mesh it changes (the\npaths over hidden objects, or a mesh between mods); that repair is\nkept.",
+          "type": "object",
+          "properties": {
+            "navmesh": {
+              "description": "The mesh.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "other-repair"
+            }
+          },
+          "required": [
+            "type",
+            "navmesh"
+          ]
+        },
+        {
+          "description": "A mesh it changes cannot be copied into a plugin.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-copied"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "PathLocation": {
+      "description": "Where a mesh lies.",
+      "oneOf": [
+        {
+          "description": "In a cell of a worldspace.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "exterior"
+            },
+            "world": {
+              "description": "The worldspace's internal name.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The cell's column.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "description": "The cell's row.",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "required": [
+            "type",
+            "world",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "description": "In an interior cell.",
+          "type": "object",
+          "properties": {
+            "cell": {
+              "description": "The cell's internal name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "interior"
+            }
+          },
+          "required": [
+            "type",
+            "cell"
+          ]
+        }
+      ]
+    },
+    "PathTool": {
+      "description": "What an edit of the paths does.",
+      "oneOf": [
+        {
+          "description": "Joins an open edge of the paths to another one, or to a door, with\na strip of triangles. Joined to a door, the strip's last triangle\nis where characters step through it.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "description": "The open edge the strip starts at.",
+              "$ref": "#/$defs/PathEdge"
+            },
+            "to": {
+              "description": "Where it leads.",
+              "$ref": "#/$defs/ConnectTo"
+            },
+            "type": {
+              "type": "string",
+              "const": "connect"
+            }
+          },
+          "required": [
+            "type",
+            "from",
+            "to"
+          ]
+        },
+        {
+          "description": "Takes triangles out of the paths: they keep their numbers but lead\nnowhere, and doors on them can no longer be stepped through.",
+          "type": "object",
+          "properties": {
+            "triangles": {
+              "description": "The triangles.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PathTriangle"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "block"
+            }
+          },
+          "required": [
+            "type",
+            "triangles"
+          ]
+        },
+        {
+          "description": "Lays triangles over an outlined area, joined to the open edges of\nthe paths along and inside it. Where the outline lies on the land,\nthe triangles follow the land; elsewhere, as on a deck or a floor,\nthey run between the outline's points.",
+          "type": "object",
+          "properties": {
+            "outline": {
+              "description": "The outline, three or more points in whole game units, in the\ncoordinates of the worldspace or the cell, in either direction.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "maxItems": 3,
+                "minItems": 3
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "fill"
+            }
+          },
+          "required": [
+            "type",
+            "outline"
+          ]
+        },
+        {
+          "description": "Makes a triangle the place where characters step through a door.",
+          "type": "object",
+          "properties": {
+            "door": {
+              "description": "The placed door.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "triangle": {
+              "description": "The triangle; `None` for the nearest one on which one can\nstand.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PathTriangle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "attach-door"
+            }
+          },
+          "required": [
+            "type",
+            "door"
+          ]
+        }
+      ]
+    },
+    "PathTriangle": {
+      "description": "A triangle of a navigation mesh as the window picks it.",
+      "type": "object",
+      "properties": {
+        "corners": {
+          "description": "Its three corners, in whole game units. The engine fills them in;\na stored edit finds its triangle by them when the numbers changed.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "navmesh": {
+          "description": "The mesh, by the plugin that first defined it and its number there,\nsuch as `skyrim.esm:0F33C4`.",
+          "type": "string"
+        },
+        "triangle": {
+          "description": "The triangle, by its number in the version the game uses.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "navmesh",
+        "triangle"
+      ]
+    },
+    "ReachChange": {
+      "description": "How the way to one destination changes.",
+      "type": "object",
+      "properties": {
+        "after": {
+          "description": "The way after, if there is one.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Route"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "before": {
+          "description": "The way before. For a destination cut off, the shortest way from\nwhere the paths lead on into the rest of the world.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Route"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "destination": {
+          "description": "Where characters want to go.",
+          "$ref": "#/$defs/Destination"
+        },
+        "from": {
+          "description": "For a longer way: where the way is measured from, another\ndestination nearby.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Destination"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outcome": {
+          "description": "What happens to it.",
+          "$ref": "#/$defs/ReachOutcome"
+        }
+      },
+      "required": [
+        "outcome",
+        "destination"
+      ]
+    },
+    "ReachOutcome": {
+      "description": "What happens to the way to a destination.",
+      "oneOf": [
+        {
+          "description": "What characters stood on to use it is gone with the hidden object.",
+          "type": "string",
+          "const": "gone"
+        },
+        {
+          "description": "No way leads there any more.",
+          "type": "string",
+          "const": "cut-off"
+        },
+        {
+          "description": "A way still leads there, but a much longer one, or one only\nthrough the places around that were not looked at.",
+          "type": "string",
+          "const": "longer"
+        }
+      ]
+    },
+    "RefusedEdit": {
+      "description": "An edit of the paths that is not made, and why.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The edit, by [`PathEdit::id`].",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why.",
+          "$ref": "#/$defs/PathEditRefusal"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
+      ]
+    },
+    "Route": {
+      "description": "A way characters walk, to draw.",
+      "type": "object",
+      "properties": {
+        "metres": {
+          "description": "How long it is, in whole metres.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "points": {
+          "description": "Its points from start to end, in whole game units, in the\ncoordinates of the worldspace or the interior cell.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        }
+      },
+      "required": [
+        "metres",
+        "points"
+      ]
+    }
+  }
+}

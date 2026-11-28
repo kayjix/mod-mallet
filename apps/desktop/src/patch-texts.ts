@@ -1,6 +1,8 @@
 // The texts of the patch page (ADR 0070), in every language of the app.
 
 import type { Lang } from "./i18n";
+import { pathEditTexts } from "./path-edit-texts";
+import type { PathTool } from "./path-edits";
 
 /** What the patch page says. */
 export interface PatchTexts {
@@ -73,6 +75,8 @@ export interface PatchTexts {
   pathFixRepaired: (mod: string, place: string) => string;
   /** Paths between mods left as the game has them in a place. */
   pathFixLeft: (place: string) => string;
+  /** An edit of the paths by hand in a place (ADR 0098), by the tool's name. */
+  pathEdited: (tool: PathTool["type"], place: string) => string;
   fileChoice: (winner: string, loser: string) => string;
   unknownDuel: string;
   notScanned: string;
@@ -246,6 +250,7 @@ const en: PatchTexts = {
   pathsRepaired: (place) => `Paths repaired in ${place}`,
   pathFixRepaired: (mod, place) => `${mod}’s paths brought back in ${place}`,
   pathFixLeft: (place) => `Paths between mods left as they are in ${place}`,
+  pathEdited: (tool, place) => `Paths edited by hand in ${place}: ${pathEditTexts.en.tools[tool]}`,
   fileChoice: (winner, loser) => `${winner}’s files used where ${loser} brings the same ones`,
   unknownDuel: "A file choice the last scan did not find",
   notScanned: "not in the last scan",
@@ -434,6 +439,8 @@ const de: PatchTexts = {
   pathsRepaired: (place) => `Wege repariert in ${place}`,
   pathFixRepaired: (mod, place) => `Wege von ${mod} zurückgeholt in ${place}`,
   pathFixLeft: (place) => `Wege zwischen Mods so gelassen in ${place}`,
+  pathEdited: (tool, place) =>
+    `Wege von Hand geändert in ${place}: ${pathEditTexts.de.tools[tool]}`,
   fileChoice: (winner, loser) => `Dateien von ${winner} genommen, wo ${loser} dieselben mitbringt`,
   unknownDuel: "Eine Dateientscheidung, die der letzte Scan nicht gefunden hat",
   notScanned: "nicht im letzten Scan",

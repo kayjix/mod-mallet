@@ -58,6 +58,7 @@ import {
   spotKey,
   withoutMisspelt,
 } from "./patch.ts";
+import { type PathEdit, pathEditsOf, withoutPathEdit, withPathEdit } from "./path-edits.ts";
 import { type PathDecision, pathDecisionOf, withPathDecision } from "./paths-between.ts";
 import { splitWaiting, type Waiting, withWaiting } from "./switched-off.ts";
 
@@ -175,6 +176,12 @@ export interface Decisions {
   pathDecision(navmesh: string): PathDecision | undefined;
   /** The choices with `decision` for a navigation mesh between mods, or none with null. */
   decidePath(navmesh: string, decision: PathDecision | null): PatchChoices;
+  /** The edits of the paths by hand (ADR 0098), in the order they were made. */
+  pathEdits(): PathEdit[];
+  /** The choices with `edit` kept, as the engine's check returned it (ADR 0098). */
+  editPaths(edit: PathEdit): PatchChoices;
+  /** The choices without the edit `id`: the edit undone. */
+  undoPathEdit(id: string): PatchChoices;
   /** Where an object is moved to (ADR 0060); null where it stands where its mod put it. */
   moveOf(object: ObjectRef): Move | null;
   /**
@@ -474,6 +481,9 @@ export function decisionsOf(input: DecisionInput): Decisions {
     keepSide: (plan) => keepSide(choices, spots, plan),
     pathDecision: (navmesh) => pathDecisionOf(choices, navmesh),
     decidePath: (navmesh, decision) => withPathDecision(choices, navmesh, decision),
+    pathEdits: () => pathEditsOf(choices),
+    editPaths: (edit) => withPathEdit(choices, edit),
+    undoPathEdit: (id) => withoutPathEdit(choices, id),
     choices,
     spots,
     duels,

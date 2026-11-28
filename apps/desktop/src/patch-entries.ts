@@ -12,6 +12,7 @@ import { CM_PER_UNIT, isMoveKey, movesOf } from "./moves";
 import { keptBy, matchKey, type Pair, type PatchChoices } from "./patch";
 import { DUEL, NO_REPAIR, pluginsOf } from "./patch-book";
 import type { PatchTexts } from "./patch-texts";
+import { PATHEDIT, readPathEdit } from "./path-edits";
 import { PATHFIX, readPathDecision } from "./paths-between";
 import { REPAIR } from "./repair-paths";
 import { pluginsInKey } from "./switched-off";
@@ -280,6 +281,23 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
         target: { kind: "paths", navmesh },
       });
       continue;
+    }
+    if (key.startsWith(PATHEDIT)) {
+      const edit = readPathEdit(value);
+      if (edit !== null) {
+        const place =
+          edit.location.type === "exterior"
+            ? `${edit.location.world} ${edit.location.x},${edit.location.y}`
+            : edit.location.cell;
+        entries.push({
+          ...base,
+          group: "paths",
+          text: p.pathEdited(edit.tool.type, place),
+          where: place,
+          target: null,
+        });
+        continue;
+      }
     }
     if (key.startsWith(DUEL)) {
       const id = key.slice(DUEL.length);

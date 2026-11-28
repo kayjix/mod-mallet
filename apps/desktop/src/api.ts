@@ -28,6 +28,7 @@ import type { MeshThumbnailRequest } from "./generated/mesh-thumbnail-request";
 import type { MeshView } from "./generated/mesh-view";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { PatchBook } from "./generated/patch-book";
+import type { PathEdit, PathEditCheck } from "./generated/path-edit-check";
 import type { PathFixCheck } from "./generated/path-fix-check";
 import type { PathConflict } from "./generated/rendered-report";
 
@@ -225,6 +226,12 @@ export interface Api {
    * not repaired (ADR 0093). `null` if the setup cannot be read.
    */
   pathFix(navmesh: string, location: PathLocation): Promise<PathFixCheck | null>;
+  /**
+   * What an edit of the paths by hand would do after the `earlier` edits
+   * of the patch being edited, or why it is refused (ADR 0098); see
+   * `path-edits.ts`. `null` if the setup cannot be read.
+   */
+  pathEdit(edit: PathEdit, earlier: PathEdit[]): Promise<PathEditCheck | null>;
   /** What repairing the paths over objects about to be hidden does (ADR 0058). */
   walkwayRepair(
     worldOrCell: string,
@@ -386,6 +393,7 @@ const tauriApi: Api = {
   doorReach: (worldOrCell, x, y, hidden, keep, changes) =>
     invoke<DoorReach | null>("door_reach", { worldOrCell, x, y, hidden, keep, changes }),
   pathFix: (navmesh, location) => invoke<PathFixCheck | null>("path_fix", { navmesh, location }),
+  pathEdit: (edit, earlier) => invoke<PathEditCheck | null>("path_edit", { edit, earlier }),
   walkwayRepair: (worldOrCell, x, y, objects) =>
     invoke<WalkwayRepair | null>("walkway_repair", { worldOrCell, x, y, objects }),
   walkwayRepairReach: (worldOrCell, x, y, objects) =>

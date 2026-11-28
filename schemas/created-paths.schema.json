@@ -4,6 +4,13 @@
   "description": "The plugin of paths as written into Mod Mallet's own folder.",
   "type": "object",
   "properties": {
+    "edited": {
+      "description": "The edits of the paths it carries (ADR 0098), by\n[`crate::path_edits::PathEdit::id`].",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "light": {
       "description": "Whether it is flagged as light.",
       "type": "boolean"
@@ -20,6 +27,13 @@
       "type": "array",
       "items": {
         "type": "string"
+      }
+    },
+    "notEdited": {
+      "description": "The edits of the paths asked for that it does not carry, and why.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RefusedEdit"
       }
     },
     "notRelinked": {
@@ -104,6 +118,315 @@
       "required": [
         "plugin",
         "localId"
+      ]
+    },
+    "PathEditRefusal": {
+      "description": "Why an edit of the paths is refused.",
+      "oneOf": [
+        {
+          "description": "The game is not one whose plugins Mod Mallet writes.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unsupported-game"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The setup or the cell could not be read.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-read"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A triangle or edge it names is not in the paths the game uses\nthere, or no longer where it was: the setup changed, or it belongs\nto Mod Mallet's own plugin of paths.",
+          "type": "object",
+          "properties": {
+            "navmesh": {
+              "description": "The mesh, as in [`PathTriangle::navmesh`].",
+              "type": "string"
+            },
+            "triangle": {
+              "description": "The triangle's number.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "not-found"
+            }
+          },
+          "required": [
+            "type",
+            "navmesh",
+            "triangle"
+          ]
+        },
+        {
+          "description": "The triangle is already taken out of the paths.",
+          "type": "object",
+          "properties": {
+            "navmesh": {
+              "description": "The mesh.",
+              "type": "string"
+            },
+            "triangle": {
+              "description": "The triangle's number.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "taken-out"
+            }
+          },
+          "required": [
+            "type",
+            "navmesh",
+            "triangle"
+          ]
+        },
+        {
+          "description": "The edge already leads somewhere: only open edges are joined.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "edge-not-open"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The two edges are the same, or do not face each other: a strip\nbetween them would twist or cross itself.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "edges-do-not-face"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The strip, the outline or the number of triangles is larger than a\nsmall repair; such work is the Creation Kit's.",
+          "type": "object",
+          "properties": {
+            "most": {
+              "description": "The most that is done.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "size": {
+              "description": "How large, in game units for a length or a span, else in\ntriangles.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "too-large"
+            }
+          },
+          "required": [
+            "type",
+            "size",
+            "most"
+          ]
+        },
+        {
+          "description": "Characters could not walk on it: steeper than about 60 degrees.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "too-steep"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "It would lie on paths that are there already.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "How many of its triangles would.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "overlaps"
+            }
+          },
+          "required": [
+            "type",
+            "count"
+          ]
+        },
+        {
+          "description": "The outline crosses itself or encloses nothing.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "bad-outline"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The filled area joins no path: nobody would reach it.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "joins-nothing"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "No mesh the game uses lies in the cell where triangles would be\nlaid: making a new mesh is the Creation Kit's work.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "no-mesh-there"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The door was not found among the doors of the cells read.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "door-not-found"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Characters already step through the door on the paths.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "door-attached"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "No triangle on which one can stand lies near enough to the door.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "no-triangle-near"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A mesh would have more triangles or corners than it can hold.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "too-many-triangles"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The result would not hold together: an edge would lead onto a\ntriangle that does not lead back. This guards against a mistake of\nMod Mallet's; it is not expected.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "How many edges.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "inconsistent"
+            }
+          },
+          "required": [
+            "type",
+            "count"
+          ]
+        },
+        {
+          "description": "Another repair of the same patch changes a mesh it changes (the\npaths over hidden objects, or a mesh between mods); that repair is\nkept.",
+          "type": "object",
+          "properties": {
+            "navmesh": {
+              "description": "The mesh.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "other-repair"
+            }
+          },
+          "required": [
+            "type",
+            "navmesh"
+          ]
+        },
+        {
+          "description": "A mesh it changes cannot be copied into a plugin.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-copied"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
       ]
     },
     "PathFixRefusal": {
@@ -321,6 +644,24 @@
             "reason"
           ]
         }
+      ]
+    },
+    "RefusedEdit": {
+      "description": "An edit of the paths that is not made, and why.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The edit, by [`PathEdit::id`].",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why.",
+          "$ref": "#/$defs/PathEditRefusal"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
       ]
     },
     "RefusedPath": {
