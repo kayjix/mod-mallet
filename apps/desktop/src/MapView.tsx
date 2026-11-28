@@ -21,6 +21,7 @@ import type { PlaceKind, PlaceOrigin } from "./i18n";
 import { MapView3D } from "./MapView3D";
 import {
   CELL,
+  type CellBounds,
   contentBounds,
   drawLabels,
   isMajor,
@@ -694,7 +695,36 @@ interface GridProps {
   height?: (width: number) => number;
   /** How a collision is drawn: its kind and whether it is decided; else by what the scan says. */
   look?: (spot: MapSpot) => SpotLook;
+  /**
+   * What the view is remembered by: a map opened again for the same thing
+   * (a world of the report) opens on the view the user left it in.
+   */
+  memory?: object;
 }
+
+/** Where the view is, in cells: the cell at the middle of the canvas and the pixels a cell is. */
+interface ViewState {
+  size: number;
+  cx: number;
+  cy: number;
+}
+
+/** The views users left, by what {@link GridProps.memory} names. */
+const rememberedViews = new WeakMap<object, ViewState>();
+
+/** The view in pixels on a canvas of `width × height` over cells `bounds`. */
+const pixelsOf = (state: ViewState, bounds: CellBounds, width: number, height: number): View => ({
+  size: state.size,
+  x: width / 2 - (state.cx - bounds.minX) * state.size,
+  y: height / 2 - (bounds.maxY - state.cy) * state.size,
+});
+
+/** The view in cells; it does not change when the canvas or the bounds do. */
+const stateOf = (view: View, bounds: CellBounds, width: number, height: number): ViewState => ({
+  size: view.size,
+  cx: bounds.minX + (width / 2 - view.x) / view.size,
+  cy: bounds.maxY - (height / 2 - view.y) / view.size,
+});
 
 /**
  * The flat map of a worldspace: its land, the game's places, the collisions,
@@ -715,6 +745,7 @@ export function Grid({
   focus,
   height: fixedHeight,
   look = scanLook,
+  memory,
 }: GridProps) {
   const { t, patchChoices } = useSession();
   // Spots pinned to solve later get a pushpin (ADR 0050).
@@ -798,7 +829,43 @@ export function Grid({
     };
   }, [bounds, cells, markers, width, height]);
 
-  const [view, setView] = useState<View>(() => fit());
+  // The view is kept in cells, so that it stays where the user put it when
+  // the bounds change (the picture arrives) or the window is resized. Until
+  // the user pans or zooms it follows the fit.
+  const restored = memory === undefined ? undefined : rememberedViews.get(memory);
+  const touched = useRef(restored !== undefined);
+  const [state, setState] = useState<ViewState>(
+    () => restored ?? stateOf(fit(), bounds, width, height),
+  );
+  const view = useMemo(
+    () => pixelsOf(state, bounds, width, height),
+    [state, bounds, width, height],
+  );
+  const setView = useCallback(
+    (next: View | ((current: View) => View)) =>
+      setState((current) =>
+        stateOf(
+          typeof next === "function" ? next(pixelsOf(current, bounds, width, height)) : next,
+          bounds,
+          width,
+          height,
+        ),
+      ),
+    [bounds, width, height],
+  );
+  /** A change the user made: from now on the view stays. */
+  const changeView = useCallback(
+    (next: View | ((current: View) => View)) => {
+      touched.current = true;
+      setView(next);
+    },
+    [setView],
+  );
+  useEffect(() => {
+    if (memory !== undefined && touched.current) {
+      rememberedViews.set(memory, state);
+    }
+  }, [memory, state]);
   const drag = useRef<{ x: number; y: number; view: View; moved: boolean } | null>(null);
 
   // The canvas fills the space the window leaves it.
@@ -825,20 +892,21 @@ export function Grid({
     };
   }, [fixedHeight]);
 
-  // Start with everything in view, or close to the spot to show.
+  // Start with everything in view, or close to the spot to show, and go on
+  // to the next spot when there is one; the user's own view is left alone.
+  const shownFocus = useRef<MapSpot | null | undefined>(undefined);
   useEffect(() => {
-    const whole = fit();
-    if (focus?.location.type === "exterior") {
-      const zoomed = Math.max(whole.size, 22);
-      const column = focus.location.x - bounds.minX;
-      const row = bounds.maxY - focus.location.y;
-      setView({
-        size: zoomed,
-        x: width / 2 - (column + 0.5) * zoomed,
-        y: height / 2 - (row + 0.5) * zoomed,
+    const changed = shownFocus.current !== focus;
+    shownFocus.current = focus;
+    if (focus?.location.type === "exterior" && changed) {
+      touched.current = true;
+      setState({
+        size: Math.max(fit().size, 22),
+        cx: focus.location.x + 0.5,
+        cy: focus.location.y + 0.5,
       });
-    } else {
-      setView(whole);
+    } else if (!touched.current) {
+      setState(stateOf(fit(), bounds, width, height));
     }
   }, [fit, focus, bounds, width, height]);
 
@@ -902,6 +970,18 @@ export function Grid({
 
     context.clearRect(0, 0, width, height);
     const ground = picture !== null || land !== null;
+    // The relief lies under the game's picture, so that where the picture
+    // has no tiles (Blackreach has few) the land is shown, not a gap.
+    if (land !== null && terrain !== null) {
+      context.imageSmoothingEnabled = true;
+      context.drawImage(
+        land,
+        view.x + (terrain.west - bounds.minX) * view.size,
+        view.y + (bounds.maxY - (terrain.south + terrain.rows - 1)) * view.size,
+        terrain.columns * view.size,
+        terrain.rows * view.size,
+      );
+    }
     if (picture !== null) {
       context.imageSmoothingEnabled = view.size < 8;
       context.drawImage(
@@ -921,15 +1001,6 @@ export function Grid({
           terrain.rows * view.size,
         );
       }
-    } else if (land !== null && terrain !== null) {
-      context.imageSmoothingEnabled = true;
-      context.drawImage(
-        land,
-        view.x + (terrain.west - bounds.minX) * view.size,
-        view.y + (bounds.maxY - (terrain.south + terrain.rows - 1)) * view.size,
-        terrain.columns * view.size,
-        terrain.rows * view.size,
-      );
     }
     // The grid of cells, once they are large enough to tell apart.
     if (view.size >= 6) {
@@ -1123,7 +1194,7 @@ export function Grid({
   ]);
 
   const zoom = (factor: number, aroundX = width / 2, aroundY = height / 2) => {
-    setView((current) => {
+    changeView((current) => {
       const next = Math.max(MIN_SIZE, Math.min(MAX_SIZE, current.size * factor));
       const scale = next / current.size;
       return {
@@ -1143,7 +1214,7 @@ export function Grid({
     if (position === null) {
       return;
     }
-    setView((current) => {
+    changeView((current) => {
       const { x, y } = {
         x: current.x + (position[0] / CELL - bounds.minX) * current.size,
         y: current.y + (bounds.maxY + 1 - position[1] / CELL) * current.size,
@@ -1153,7 +1224,7 @@ export function Grid({
       }
       return { ...current, x: current.x + width / 2 - x, y: current.y + height / 2 - y };
     });
-  }, [picked, bounds, width, height]);
+  }, [picked, bounds, width, height, changeView]);
 
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -1166,7 +1237,7 @@ export function Grid({
       const dy = event.clientY - start.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) {
         start.moved = true;
-        setView({ ...start.view, x: start.view.x + dx, y: start.view.y + dy });
+        changeView({ ...start.view, x: start.view.x + dx, y: start.view.y + dy });
       }
       return;
     }
@@ -1229,7 +1300,14 @@ export function Grid({
         >
           −
         </button>
-        <button type="button" className="map-zoom-button" onClick={() => setView(fit())}>
+        <button
+          type="button"
+          className="map-zoom-button"
+          onClick={() => {
+            touched.current = false;
+            setView(fit());
+          }}
+        >
           {t.mapFit}
         </button>
       </div>

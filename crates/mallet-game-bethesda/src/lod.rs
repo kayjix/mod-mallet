@@ -17,9 +17,15 @@ use crate::lod_library::LodLibrary;
 /// How many cells one tile covers in each direction.
 const TILE_CELLS: i32 = 32;
 
-/// The flat colour the game's terrain textures are filled with where a
-/// world has no land (Blackreach's, for one). It is not part of the picture.
-pub const FILLER: [u8; 3] = [0, 255, 0];
+/// Whether a pixel is the flat green the game's terrain textures are filled
+/// with where a world has no land (Blackreach's, for one), or the green
+/// blended with the land at an edge by compression and the smaller levels.
+/// It is not part of the picture. Land is never this green and this far from
+/// red and blue.
+fn is_filler(pixel: [u8; 3]) -> bool {
+    let [red, green, blue] = pixel.map(u16::from);
+    green >= 170 && green >= red + 110 && green >= blue + 110
+}
 
 /// A picture of a worldspace: rows from north to south.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,7 +43,7 @@ pub struct WorldImage {
     /// Red, green and blue of each pixel.
     pub rgb: Vec<u8>,
     /// How opaque each pixel is: 0 where there is no tile, and where the
-    /// game fills a tile with [`FILLER`] because there is no land.
+    /// game fills a tile with green (see [`is_filler`]) because there is no land.
     pub alpha: Vec<u8>,
 }
 
@@ -211,7 +217,7 @@ fn assemble<T>(
             if let (Some(source), Some(target), Some(opacity)) = (source, target, opacity) {
                 target.copy_from_slice(source);
                 for (pixel, opacity) in source.as_chunks::<3>().0.iter().zip(opacity) {
-                    *opacity = if *pixel == FILLER { 0 } else { u8::MAX };
+                    *opacity = if is_filler(*pixel) { 0 } else { u8::MAX };
                 }
             }
         }
@@ -292,6 +298,18 @@ mod tests {
         assert_eq!(image.alpha[63 * 64], 0);
         assert_eq!(image.alpha[63 * 64 + 63], 0);
         assert_eq!(image.alpha[63], 0);
+    }
+
+    #[test]
+    fn green_is_told_from_land() {
+        assert!(is_filler([0, 255, 0]));
+        // Blended with a little land at an edge.
+        assert!(is_filler([30, 200, 20]));
+        // Grass, water and snow.
+        assert!(!is_filler([90, 100, 60]));
+        assert!(!is_filler([60, 150, 40]));
+        assert!(!is_filler([20, 60, 90]));
+        assert!(!is_filler([240, 245, 250]));
     }
 
     #[test]

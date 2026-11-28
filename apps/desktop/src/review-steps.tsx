@@ -10,6 +10,7 @@ import { isPictured } from "./compare-files";
 import { duelNames, rankedSide } from "./Duels";
 import type { FilePreview } from "./generated/file-preview";
 import type {
+  MapCell,
   MapSpot,
   RenderedDuel,
   RenderedFinding,
@@ -361,6 +362,9 @@ interface StepPlace {
   name: string;
 }
 
+/** The map shows no cells of mods, only the places. */
+const NO_CELLS: MapCell[] = [];
+
 /** How many interiors the list shows before "show all". */
 const INSIDE_ROWS = 6;
 
@@ -460,7 +464,7 @@ export function MapStep({
   const picture = useWorldPicture(world?.name);
   // The map is as wide and high as the land is, so that no empty bands are left at its sides.
   const shape = useMemo(() => {
-    const area = contentBounds({ cells: [], markers });
+    const area = contentBounds({ cells: NO_CELLS, markers });
     if (area !== null) {
       return (area.maxX - area.minX + 1) / (area.maxY - area.minY + 1);
     }
@@ -522,7 +526,8 @@ export function MapStep({
           >
             <Grid
               key={world.name}
-              cells={[]}
+              cells={NO_CELLS}
+              memory={world}
               showCells={false}
               terrain={world.terrain ?? null}
               picture={picture}
