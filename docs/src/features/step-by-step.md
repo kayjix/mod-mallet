@@ -1,19 +1,300 @@
 # Step by step
 
-<!-- Feature book. Being written; see docs/src/features/README.md. -->
-
 Scope: The guided review through installation, assets, world map, collisions and report, what each step says is at stake, how collisions are decided by side with pictures, and the world map step.
 
 Decisions this book replaces as the place to read: [0050](../adr/0050-a-guided-review-through-the-homes.md), [0080](../adr/0080-collisions-decided-by-side-with-the-pictures.md), [0083](../adr/0083-step-by-step-says-what-is-at-stake.md).
 
+Related books: [Map collisions](map-collisions.md) (what a spot, a passage and a decision are), [Working in the 3D views](3d-interaction.md), [Overview, health and tasks](overview-and-tasks.md), [Asset collisions and the catalogue](assets-and-catalogue.md), [Decisions, patches and the plugins Mod Mallet writes](patches-and-written-plugins.md).
+
 ## What it is for
+
+Someone who has installed a few hundred mods does not know where to start.
+Step by step leads them through their setup in an order that makes sense:
+is everything installed and complete, which mods bring the same files,
+where on the map mods build over each other, what stays at each of those
+places, and what the patch then does. They can stop at any point and carry
+on later. The review owns nothing: it shows the rows of the other pages and
+writes the same decisions, so what is decided here shows everywhere else,
+and the other way round.
 
 ## How it works now
 
+The page is `Review.tsx`; the steps other than collisions are in
+`review-steps.tsx`, the report in `review-report.tsx`. Texts are in
+`review-texts.ts`, `review-step-texts.ts` and `collision-step-texts.ts`.
+
+### Steps and progress
+
+- Five steps in this order (`REVIEW_STEPS`): **Installation**, **Assets**,
+  **World map**, **Collisions**, **Report** (German *Installation*,
+  *Assets*, *Weltkarte*, *Kollisionen*, *Bericht*). The page is called
+  *Step by step* (*Schritt für Schritt*).
+- **What is open** per step: the installation counts its open findings; the
+  assets the file duels without a decision; the collisions the places with
+  at least one open spot. The world map and the report have no count.
+- **A step is done** (✓) when its count is 0, or, for the two without a
+  count, once the user left it with *Next step*. A step with nothing open
+  shows ✓ from the start.
+- **What is remembered** per game in the window's storage
+  (`mallet.review.<game>`): the step, the steps seen, and the place the
+  collisions step shows. A stored step `order` (the old load order step)
+  opens the installation; an unknown step starts afresh. Measured places,
+  the undo history and notes live only while the page is open.
+- Steps inside the review are not places of the window's history; *Back*
+  goes to the page before the review.
+- The page is the second entry in the sidebar, under the overview. The
+  overview's banner and the start page carry a button "Step by step", or
+  "Continue: Assets" (the stored step) once something is stored.
+
+### Installation
+
+- **Who does what**, as three tiles: *Mod Mallet decides* (finds what
+  clashes and asks; on its own it changes nothing), *Vortex carries it out*
+  (or Mod Organizer 2, where the mods come from it), *The game shows it*.
+- What the step checks and why, then four numbers: mods switched on of all
+  (opens Mods), mods with a newer version (opens Mods), plugins loaded, and
+  things to fix here.
+- Two groups of finding rows (`FindingRow` from Tasks, the first 8 of each,
+  then *To the tasks*): **Mods and installers**, and **Plugins and their
+  order** ("Vortex sets the order. Mod Mallet only says where it matters").
+  The second holds the kinds in `ORDER_KINDS`: LOOT's notes and warnings,
+  incompatible plugins, generated plugins out of date, plugins to clean,
+  identical records, contained plugins, an unknown load order, navigation
+  meshes another plugin undoes and doors cut off. Collisions, asset findings
+  and notes are left out.
+
+### Assets
+
+- What an asset collision is, how many file duels are decided, and the main
+  button *Open Asset collisions*.
+- **The biggest ones**: up to 6 open duels (`BIGGEST`) by the number of
+  files they disagree about, each as a card with a picture of the first
+  pictured file in each version (the one in the game marked "in the game
+  now"), the topics, the suggested side, and *Compare*, which opens the
+  duel on the Asset collisions page.
+
+### World map
+
+- The Map page's own flat map (`Grid` and `useWorldPicture` from
+  `MapView.tsx`): the game's picture of the land, clipped to the land,
+  over the relief drawn from the heights; without a picture the relief
+  alone. The view (pan and zoom) is kept per world while the user moves
+  around in it.
+- **A point per place** of the collisions step, coloured by its worst kind;
+  decided places are small and green and drawn under the open ones. Zoomed
+  out, one mark per cell, green only when the whole cell is decided.
+- **Worlds** are tabs, each with its open places, in the order the scan
+  lists the worlds (the main world first), shown only when more than one
+  world has places.
+- **Inside**: places in interiors (and in worlds the map does not know) as a
+  list: the readable cell name (`readableCell`: "SightlessPit03" becomes
+  "Sightless Pit 03"), the two mods, the kind and whether decided, open
+  ones first; 6 rows (`INSIDE_ROWS`), then *Show all*.
+- A point or a row opens that place in the collisions step. *Open the big
+  map* goes to the Map page.
+
+### Collisions: places and sections
+
+- **Places** (`review-clusters.ts`): every passage of the scan (see
+  [Map collisions](map-collisions.md)) is a place of its own, first, in the
+  scan's order. The remaining spots are grouped by their two plugins and
+  worldspace or cell; spots within 2,048 units (about 30 m) of each other
+  are joined, chained (`CLUSTER_GAP`); interior spots without a position
+  always join. These places are sorted by their worst kind, then the most
+  spots. The order does not change as places are decided.
+- **Structures** (`segments.ts`, `AreaLayer.connected`): from the parts of
+  each spot, the parts of the same mod whose model boxes, as placed, come
+  within 4 units (about 6 cm), link by link, within the place's radius plus
+  2,048 units. From something built a structure grows only through built
+  parts, from clutter only through clutter, never through trees, rocks,
+  landscape or effects. Clutter is a `clutter` folder or anything whose
+  longest side is under 24 units (about 35 cm). Decor of the same mod
+  (clutter, small plants, not trees) touching the structure comes along
+  but is not grown from. *The same mod* is the one that placed a part, or,
+  for an object of the game, the one whose version wins.
+- **Sections** are the structures around the spots, joined where they share
+  a part. In a passage they keep only the passage's parts and the decor
+  resting on them; the passage's parts no spot reaches are one more
+  section.
+- **Size** of a side: its parts and the room of their model boxes as placed
+  (each side of a box at least one unit).
+
+### Collisions: deciding
+
+- **What a part's fate would be** (`fateOf`): *the game's own* (an object
+  of the game), *locked* (the game cannot do without it, or the scan marks
+  it as not hideable and nothing else is known), *walked on* (paths of the
+  characters lie on it), *careful* (tied in), else it *goes*.
+- **Keeping a side** hides the other side's parts that *go*
+  (`decisions.keepSide`: the kept side's parts are shown again, the others
+  hidden on their own as `object:` choices, every spot of the place or
+  section set to the losing plugin, or to keep both). *Hide anyway* also
+  hides careful and walked-on parts. The game's own and locked parts are
+  never hidden. There is no choice key for a place or a passage: it is
+  decided through its spots and objects.
+- **Before deciding**, the step asks the game's ties of the parts
+  (`objectAnchors`) and where characters walk on them (`useWalkedOn`); the
+  keep buttons wait for both ("Looking at what the game needs here…").
+- **Suggestion by size** (`suggest.ts`): a side is suggested when it takes
+  at least 20 times the room of the other (`VOLUME_RATIO`), or has at least
+  20 times the parts and 5 times the room (`PART_RATIO`, `SUPPORT_RATIO`).
+  Before a place is measured, a passage uses the scan's counts and room.
+  No suggestion when a side has no parts.
+- **A section's summary**: only one mod builds there; one builds more (the
+  suggested side, else a side with at least 1.5 times the room, `BIGGER`);
+  or both build alike. Its recommended action keeps that side; where
+  neither side can lose anything it is *Keep both here*; without a reason
+  both sides are offered alike.
+- **Leftovers** (`leftoversOf`): after a decision, parts of the side given
+  up that are still standing where the other's stand (they were needed,
+  walked on or kept by hand) are named in one line, and the step stays at
+  the place. *Keep both for those* changes no choice; it puts them into the
+  book's `leftOnPurpose` list (with the decisions, in no patch) so that the
+  line goes, on this machine and any other.
+- **Measure open places** reads each open place not yet measured, one after
+  another, with an `AreaLayer` of its own, waits up to 20 seconds for its
+  models and finds its sections. **Take suggestions** decides every open
+  place that has a suggestion, hiding only what may go; a place where
+  characters walk on what would go is left open and listed; one *Undo*
+  takes the whole batch back.
+- Pins and undo are tools in the view's bar; a pin is no decision (see
+  [Map collisions](map-collisions.md)). When a pinned spot is decided
+  anywhere, its pin goes and a short note says so.
+
+### Report
+
+- Four numbers: places decided, asset collisions decided, things to fix in
+  the installation, objects the patch hides. The first three lead to their
+  steps.
+- **What the patch does**, pair by pair of mods: places decided, which mod
+  is kept where, how many parts are hidden, each place with *Go there*.
+- **Still open**: open places, asset collisions, things to fix, pinned
+  spots (opens Map collisions filtered to pinned).
+- **Try it in the game**: up to 8 decided places, each with what should now
+  stand there and its console command (`cow …` / `coc …`) to copy.
+- **The full report** with every part's name (`PairReport`) on request,
+  with *Save as a file*. Whenever a patch is created, the same report is
+  written as `Mod Mallet Patch - report.txt` into Mod Mallet's own folder
+  beside the patch (`save_patch_report`). It names mods of which, after the
+  decisions, no more than 15 % and no more than 30 objects are left ("You
+  might not need these any more"), from the `mods.collides-widely`
+  findings, never for mods with interiors of their own.
+
 ## What the user sees
+
+**The row of steps** across the top: a number or ✓ per step and "N open"
+where something is open. On its right, in the collisions step, *Measure
+open places (N)* and *Take suggestions (N)* with one ⓘ. Under each step,
+*‹ Step back: X* and *Next step: X ›*; the report ends with *Start again
+from the first step*.
+
+**The collisions step**, top to bottom:
+
+1. *‹ Previous place*, "Passage 4 of 90 · 9 of 90 places decided" (or
+   "Place …"), *Next place ›*; previous and next wrap round and include
+   decided places.
+2. The pair "A ⟷ B", the number of spots and sections, the console
+   command, the state, and *Open in Map collisions ↗* (the same place in
+   Map collisions' one view; *Back* returns here). A passage's summary is
+   one line that opens; stacked doors show the door panel of Map
+   collisions.
+3. **Three views through one camera** (`CompareStage3D.tsx`): *Now*, *Only
+   A*, *Only B*. The first mod's parts are blue, the second's orange
+   (Okabe–Ito); what the patch hides is red and see-through. With the
+   markings off, nothing is tinted and what is hidden is left out. Drag
+   turns all three, the right button or Shift and a drag pans, the wheel
+   zooms. A click on an object hides it or shows it again at once, with a
+   note and undo; the game's own and needed parts say they stay. Other
+   mods that build there are named under the views and can be picked out.
+   The bar has trees, places where characters do something, markings, the
+   pin, undo and the camera; no magic wand, no picking of several objects,
+   no move mode, no ring of tools and no object card.
+4. **Sections**, each with its summary, the worst kind, *Show* (the rest
+   dimmed, the camera framing it, from above beyond 24 parts), the
+   recommended action, *Other choices* with a pin, and its parts.
+5. **A column per mod** in its colour: *Keep X's here* (or *Keep X's
+   version here* for a passage), "111 of 117 Lux Via parts go" with *Show
+   these*, badges that open with their reasons, *Show which* and *Hide …
+   anyway* (tied in, walked on, stays, resting on it goes too or stays, the
+   game's own), and *Hide single parts of X here*, which opens the part
+   list.
+6. **The part list** (`part-list.tsx`, `part-groups.ts`): parts by mod, then
+   by name with "×N", each with its kind from its model's folder (door,
+   furniture, light, plant, rock, effect, small things, building) and what
+   is known (needed, the game's own, tied in, rests on another, walked on).
+   Rows are picked like files (click, Ctrl, Shift) and hidden or shown
+   together; each row locates its parts, and pointing at it lights them in
+   the views.
 
 ## Rules and limits
 
+- The review is a path through the homes, not a home: it never decides
+  anything another page cannot, and shows their rows.
+- A place is found by distance alone; two unrelated buildings of the same
+  two mods within 30 m are one place, and its sections keep them apart.
+- Sections are known only once the place's models are read; until then the
+  view shows the spot's own parts.
+- The suggestion's ratios are a first guess. A suggestion is offered, never
+  taken without a click.
+- A part's kind is a guess from its folder; a mod that keeps its models in
+  a folder of its own name shows no kind.
+- More than two mods at a place stay a fallback: the others are named and
+  can be picked out, but columns are for the pair.
+- The load order has no step of its own: the mod manager sets it, and the
+  engine does not read which plugin wins which record.
+- Leaving a part on purpose cannot be undone in the window yet; the list
+  only grows.
+
 ## Not tried yet, and open
 
+- The world map step's real map pictures were checked only with the
+  game's pictures by a test in Rust and with sample data in the browser; a
+  place is drawn at its first spot's position, not the middle of the place.
+- Measured places are forgotten when the page is left.
+- What looked like bugs when this book was written (2026-11-28):
+  - The report step can never show ✓: nothing adds it to the steps seen.
+  - The report's "asset collisions decided" counts all duels as the total
+    but only file duels as open, so it overstates what is decided.
+  - The report decides whether a place is decided without its passage, and
+    its "parts hidden" counts only spot parts and passages; it can differ
+    from the collisions step. The full report groups places without
+    passages (`clustersOf`), so its places differ from the step's.
+  - Objects of the game that a mod moved are treated three ways: the game's
+    own before the sections are read, hideable once they are, refused on a
+    click in the views.
+  - "You might not need these any more" says "uninstalling it in Vortex"
+    also under Mod Organizer 2.
+  - The list "Left open because characters walk …" stays until the next
+    *Take suggestions*, even after those places are decided.
+- The product journey's sketch of this page (`docs/src/product/journey.md`)
+  still shows buttons that no longer exist (*skip*, a markings checkbox).
+
 ## How it came to be
+
+- 2026-11-19: A guided review *Go through it* with five steps and a report
+  (installation, load order, assets, world map, collisions), structures of
+  one mod grown from the spots, three views through one camera, places and
+  segments, the suggestion by size, pins, and the paths over what would go
+  ([0050](../adr/0050-a-guided-review-through-the-homes.md)).
+- 2026-11-22: Passages became the first places of the collisions step,
+  with their sections bounded to the passage ([0072](../adr/0072-passages-where-two-mods-build-the-same.md)).
+- 2026-11-22: The collisions step laid out by side with the pictures:
+  no step head, a column per mod, badges instead of paragraphs, part lists
+  picked like files, leftovers said in one line ([0080](../adr/0080-collisions-decided-by-side-with-the-pictures.md));
+  amended 2026-11-26 so that parts left on purpose are kept in the book
+  instead of the window's storage.
+- 2026-11-22: The review reads and writes through the shared decisions
+  ([0081](../adr/0081-one-source-of-truth-for-decisions.md)).
+- 2026-11-25: Renamed *Step by step*; the load order joined the
+  installation, leaving five steps; each step says what is at stake; the
+  world map step became a map of the places; sections guide with one
+  recommended action ([0083](../adr/0083-step-by-step-says-what-is-at-stake.md)).
+  ADR 0050's separate load order step and its list of worldspaces no longer
+  hold.
+- 2026-11-28: The world map step draws the Map page's own map, with tabs
+  per world and the interiors as a list; the map keeps the user's pan and
+  zoom per world instead of fitting again on every hover (commits
+  `1f7e839`, `68ed226`; no decision record of its own).
+- Changed from ADR 0050 without a record: *Measure the open places* skips
+  places already measured, and the measurements are not kept beyond the
+  page.

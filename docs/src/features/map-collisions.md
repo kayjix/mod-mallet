@@ -1,19 +1,466 @@
 # Map collisions
 
-<!-- Feature book. Being written; see docs/src/features/README.md. -->
-
 Scope: How collisions between mods' placed objects are found (boxes, models, touches, duplicates by model, stacked doors, passages, objects the game relies on), how they are worked through as a list of places, spots and passages, and how every object explains its state.
 
 Decisions this book replaces as the place to read: [0023](../adr/0023-placed-objects-by-their-bounds.md), [0032](../adr/0032-objects-of-the-game-that-mods-move.md), [0039](../adr/0039-collisions-checked-with-the-models.md), [0040](../adr/0040-collisions-as-a-worklist.md), [0046](../adr/0046-why-the-game-relies-on-an-object.md), [0067](../adr/0067-stacked-doors-are-merged-into-one.md), [0072](../adr/0072-passages-where-two-mods-build-the-same.md), [0100](../adr/0100-duplicates-by-model-and-own-plugins-are-no-patch.md), [0102](../adr/0102-every-object-says-why.md).
 
+Related books: [Working in the 3D views](3d-interaction.md) (the wand, picking, moving, the object card), [Step by step](step-by-step.md) (the same collisions decided place by place), [Decisions, patches and the plugins Mod Mallet writes](patches-and-written-plugins.md) (what a choice turns into), [Paths characters walk](paths.md) (walkways, reach and repairs that the spot panel shows).
+
 ## What it is for
+
+Two mods that change the same town often both put a building, a tree or a
+door where the other already has one. The game shows both: the same house
+twice, a tree through a roof, two doors flickering in one frame. Neither mod
+is broken and no mod manager shows it, because the two mods change different
+records. Map collisions finds every such spot, shows it in 3D, and lets the
+user decide what stays; the patch then hides the rest while the game runs.
 
 ## How it works now
 
+### What the scan compares
+
+The scan finds collisions in `mallet-analysis`: `objects.rs` (pairs of
+objects), `objects/passages.rs` (passages), `doors.rs` (stacked doors) and
+`contact.rs` (the test on triangles). The facts come from the game adapter
+(`mallet-game-bethesda`, `objects.rs`, `doors.rs`, `models.rs`).
+
+- **What is read.** Of every placed object (`REFR`) whose base is a `STAT`,
+  `MSTT`, `SCOL`, `TREE`, `FURN`, `CONT`, `DOOR` or `ACTI`, the version the
+  game uses. Objects the winning version deletes or switches off are left
+  out. Objects the game itself places are left out, unless a mod moves them
+  (next point).
+- **Objects of the game that a mod moves** count as that mod's
+  (`PlacedObject::owner`). Moved means at least 32 units (about 45 cm) away,
+  turned by at least 0.1 radian about one axis, resized by at least a tenth,
+  or put into another cell (`MOVED_DISTANCE`, `MOVED_TURN`, `MOVED_SCALE`).
+  The game's own versions of those objects are read in a second pass. A
+  duplicate or an overlap with a moved object is reported only if the move
+  causes it (`caused_by_moving`); a touch only if the two did not already
+  touch where the game places them (`touched_as_placed_by_the_game`).
+- **Solid.** A base object counts only if it has a model, and the model is
+  not under `markers\`, does not lie in an `effects\`, `plants\` or `water\`
+  folder, and its file name does not contain `marker` (`is_solid`).
+- **Natural.** A model under `landscape\`, or with `snow` anywhere in its
+  path, is a piece of landscape (`is_natural`). Two natural objects never
+  collide; a natural object can stand inside another, but never touches it.
+- **Size and turn.** An object's box is its base's bounds (`OBND`), scaled
+  and turned as placed: clockwise about the world's z, then y, then x. The
+  3D views and the test on models use the same order.
+- **Pairs that know each other are left out** (`Owners::related`): two
+  plugins of the same mod, a plugin and its master, and two plugins that a
+  third plugin has both as masters. Mod Mallet's own plugins of moves and
+  paths (`mallet_core::patch::is_own_plugin`) do not count as such a third
+  plugin, so installing a patch never makes collisions vanish.
+- **Neighbours.** Objects are sorted into squares of 1,024 units (a quarter
+  cell) per place; an object whose box reaches into more than 256 squares is
+  not compared at all. Each pair whose boxes meet is compared once.
+
+### Kinds of collision
+
+Each pair of objects of two plugins is at most one of these (`clash`):
+
+| Kind | Rule | Finding | Confidence |
+|---|---|---|---|
+| Built twice (`duplicate`) | Same base record, or the same **family of models**; less than 32 units apart; each axis turned less than 0.1 radian from the other's; sizes differ by at most a tenth of the larger | `objects.duplicated` (or `plugins.contained`, below) | likely |
+| Inside each other (`overlap`) | The smaller box's longest side is at least 100 units (about 1.5 m); at least half of the smaller box lies in the larger (measured at 5 × 5 × 5 = 125 points) and the overlap fills at least a tenth of the larger; where both models are read, they must also cross | `objects.overlapping` | hint |
+| Touch (`touch`) | Boxes meet, not an overlap, neither object natural, the smaller at least 100 units long; both models are read and their surfaces cross over at least 16 units (about 25 cm) | `objects.touching` | hint |
+| Doors (`door`) | Stacked doors, see below | `doors.stacked` | likely |
+
+- **Family of models** (`model_family`): the model's path in lower case
+  with backslashes, without a leading `meshes\` and `.nif`, and without an
+  end that marks a snowy variant (`_heavysn`, `heavysn`, `_lightsn`,
+  `lightsn`, `_snow`, `snow`). Names of base objects are not compared.
+- **Boxes find candidates, models decide.** The engine asks for the models
+  of the overlap and touch candidates (`models_to_check`), reads only those
+  from the files the game uses, and hands their triangles to the analysis
+  (`ModelFacts`). Every edge of one model is tested against the nearby
+  triangles of the other in a grid of at most 24 cells per side; the length
+  of the box around all crossing points is the spot's **depth**. A model
+  with more than 200,000 triangles is not read (`models.rs`), and more than
+  60,000 triangles of one model in the shared space count as "not known"
+  (`contact.rs`); then the boxes decide an overlap, and no touch is
+  reported.
+- **One finding per pair of plugins and kind**, with the number of spots and
+  up to five examples, subject `Subject::Pair` with the parties in the order
+  of their names (independent of the load order).
+- **Contained plugins.** Where at least 70 % of a plugin's solid objects
+  (and at least 5) are built twice in the other plugin, the duplicates
+  become one finding `plugins.contained` instead: the smaller plugin is
+  inside the larger.
+- **The copy to hide.** Of two copies, the part of the plugin that places
+  fewer solid objects is marked `suggested`, if it can be hidden.
+- A spot part is `hideable` in the scan when the object is neither
+  persistent nor a large object of the worldspace. The window asks the
+  game's ties (below) before it actually hides.
+
+### Stacked doors
+
+`doors.rs` reads every door, the game's included (a placed object whose base
+is a `DOOR`, or one with a teleport `XTEL`), with its enable parent, whether
+its base has a model, and the door triangles of the navigation meshes the
+game uses. The game's own plugins are read once and kept in the cache
+(`doors-3`).
+
+- A door switched off at the start, or one whose base has no model, never
+  stacks.
+- Two doors stack when they are at most 96 units (about 1.4 m) apart, and
+  either lead to the same door or room (outside: destinations within 512
+  units, about 7 m), or are turned alike or turned round (within 262
+  thousandths of a radian, about 15°) with their openings over each other:
+  sideways within the narrower door's half width (32 units where a box is
+  unknown), at most 48 units in depth and 32 in height.
+- Two doors of the same plugin stack only as copies (same base, within 8
+  units, turned the same about every axis) and not if both lead somewhere
+  and back. Doors without a teleport stack only as such copies, whoever
+  placed them. A group made of the game's doors alone is not reported.
+- A group is one spot of kind `door` (`MapSpot.doors`, a `DoorGroup`) and
+  one finding `doors.stacked` per pair of plugins. Pairs of objects in one
+  door group are not also reported as collisions of two objects.
+- Each door of a group says where it leads, whether the door there leads
+  back, whether characters walk through it and its other side, how many
+  things refer to it, whether it is in front, and how far it stands from
+  the first. Doors within 2 units in depth flicker.
+- **The plan per door** (`DoorMerge`): the others are hidden; doors
+  elsewhere that led to a hidden door lead to the kept one
+  (`RecordChange::Teleport`, the arrival moved where the doors stand more
+  than 4 units apart); door triangles that named a hidden door name the
+  kept one (`RecordChange::NavmeshDoor`). Where the doors lead to places
+  apart (`DoorGroup::apart`), keeping one only hides the others, and their
+  places are listed as lost.
+- **The suggested door** is first one that no other door's plugin put aside
+  (changed), then the highest score: leads back 4, characters walk through
+  it 2, through its other side 2, plus the number of things referring to it
+  up to 5; then the plan with the fewest changes and losses, then the door
+  in front.
+- The teleports go into `Mod Mallet - Moves.esp` with the moves; the door
+  triangles into the plugin of paths (see the patches book). Both follow
+  from the spot's decision when the patch is written; they are not choices
+  of their own.
+
+### Passages
+
+A passage is where two mods build the same thing (`objects/passages.rs`), per
+pair of plugins and worldspace or cell:
+
+- It starts from the pair's collisions of every kind.
+- Each side grows through its own non-natural parts whose boxes come within
+  8 units (about 11 cm) of a part already in, never into a wide flat part
+  under the one it comes from (at least 490 units wide and at most a sixth
+  as tall).
+- A grown part joins only where it comes within 64 units (about 90 cm) of
+  the other side's parts, and no farther than 2,048 units (about 30 m) from
+  a collision of the two. A side grows to 3,000 parts at most.
+- What hangs together is one passage. Fewer than 2 spots, fewer than 2 parts
+  on a side or fewer than 5 parts in all is no passage.
+- **What is structurally part of a version comes along** (`attach`): each
+  side takes, link by link, its mod's parts that are embedded in what it
+  takes (a quarter or more inside) or rest on it (a point of the underside
+  within 16 units of it and its middle at least a quarter of the holder's
+  height higher). A part goes only when more than half of what holds it
+  goes; at exactly half only if one of those lies under its middle. Nothing
+  rests on a wide flat part at the bottom of the passage (within 105 units
+  of its lowest point); a part 490 units long or more and 8 times as long
+  as another carries none of it; a part held by a single other part is at
+  most twice as long when set into it and at most half as long when resting
+  on it; a part is at most 4 times as long as what holds it unless shorter
+  than 490 units; nothing farther than 420 units (about 6 m) from the
+  passage's box.
+- **Summary** (`MapPassage`): both plugins, each side's parts, the spots,
+  the twins (parts of the same family of models within 12 units), how much
+  of each side's room lies in the other's parts (thousandths), the room of
+  each side, and the severity: **built twice** (`Doubled`: at least 2 twins
+  and at least one per five parts of the smaller side), **inside each
+  other** (`Inside`: a quarter or more of the side with less room), else
+  **across each other** (`Crossing`). Passages are sorted by severity, then
+  by parts.
+
+### Why the game relies on an object
+
+The game crate reads once per setup every pointer at placed objects
+(`mallet_game_bethesda::anchors`): enable parents, linked references,
+activate parents, teleports, location roles and script properties of placed
+objects; forced aliases and script properties of quests; special objects of
+locations; places and targets of AI packages; the large objects of each
+worldspace (joined over all plugins). The engine keeps the index per setup
+and answers `object_anchors(world_or_cell, objects)` with reasons and a
+verdict (`mallet_core::anchors::ObjectAnchors`). The first question reads
+every plugin (1.4 to 4 seconds on a setup of about 400 plugins); later ones
+take no time.
+
+- **Locked**: a door with a way through (`teleport-door`), or a quest's
+  forced alias (`quest-alias`). Never hidden.
+- **Careful**: activates or switches others, others link to it, a location
+  role, an AI package, a script, drawn from afar, a large object of the
+  worldspace (it may still show in the distant view until LOD is generated
+  again), or persistent without anything found that uses it. May be hidden
+  with a warning that names the ties.
+- **Free**: nothing ties it.
+- Ties to something deleted or switched off for good are listed but do not
+  count.
+
+### The window: one worklist and one stage
+
+The page is `Collisions.tsx`. It reads the scan's spots and passages and the
+shared decisions (`decisions.ts`, ADR 0081), and writes choices into the
+patch being edited. Nothing changes in the game until the patch is created
+and installed on the patch page.
+
+- **Which spots are listed** (`useItems`): the spots of collision findings
+  that are not set aside and that name their objects (a spot key). A spot
+  that names no objects is not listed; its finding folds into "Also" below
+  the list. Doors are their own kind.
+- **Deep crossings** are a kind of the window, not of the scan: a touch
+  whose depth is at least 140 units (2 m, `DEEP`).
+- **Grouping**: by *Region* (default), *Mod pair* or *Passage*. A region is
+  the nearest marker of the game's map in that world (or "Inside: cell");
+  without a marker, the world. Grouped by passage, each passage is a group,
+  and the spots in none fall back to their region.
+- **Spots near each other without a passage.** Spots of the same finding
+  and place within 600 units of each other form a small passage of the
+  window (`passagesOf`, `PASSAGE`) for "Hide it in this passage"; spots in
+  a scanned passage use that.
+- **Decisions** (`patch.ts`, `decisions.ts`):
+  - a spot's own choice `spot:<finding>|<plugin:id,…>` (sorted object
+    names, so it survives a new load order), value a plugin to hide, `null`
+    to keep both, or `keep:<plugin>|<id>` for doors;
+  - a pair's choice under the finding's id; choosing for a pair drops its
+    spots' own choices;
+  - `object:<plugin>|<id>` for an object hidden (value the plugin) or shown
+    again on purpose (`null`);
+  - `move:<plugin>|<id>` for a move; `pin:<spot key>` for a pin (kept in
+    the book, in no patch).
+  - **What decides a spot** (`decisionAt`): its own choice; else its
+    finding's; else its objects hidden on their own: all hidden parts of
+    one plugin with none of that plugin shown means that plugin, all parts
+    but one hidden means keeping that one. Otherwise the spot is open.
+- **Hiding with the wand.** Each mod's column offers to hide its part with
+  what the magic wand above the view takes from it at its level
+  (`objectsWithWand`, `wand-parts.ts` `takenWith`), not with a radius.
+  Free objects go; tied objects go unless locked, and are counted "with
+  care". The objects are hidden on their own with a note `around` the spot.
+- **Keeping a passage's version** (`keepPassage`, `passage-choices.ts`):
+  the kept side's parts are shown again; the other side's parts are hidden
+  on their own, except objects of the game's plugins, parts the scan marks
+  as not hideable and parts the game ties in (any verdict but free); every
+  spot of the passage gets the losing plugin as its choice. Objects of the
+  kept side that the user had hidden by hand within the passage's box plus
+  210 units (3 m) are shown again, with an offer to hide them again.
+- **Provenance** (`provenance.ts`, `provenanceOf`): for any object, whether
+  the patch hides, moves or keeps it, and why: `spot`, `pair`, `door`,
+  `passage`, `around`, `together`, `decision`, `hand`, `own`, `orphan`,
+  `moved`, `kept`, `none`. Where the window hides objects on their own for a
+  reason it keeps a note per object in the book (`PatchBook.hiddenWith`:
+  `hand`, `around`, `together`, `decision`, with the spot or object it went
+  with and where it stands). An object hidden on its own without a note
+  and named by no collision counts as hidden around the nearest spot within
+  40 m (`NEAR_SPOT`, 2,800 units) whose decision hides its mod there ("close
+  to"); otherwise "no conflict left" (`orphan`).
+
 ## What the user sees
+
+The sidebar calls the page *Map collisions* (German *Karten-Kollisionen*),
+with the number of open spots. It opens at a spot, a passage or a pair from
+the map, Tasks, the overview, an object card's "Go to conflict" or Step by
+step's "Open in Map collisions"; each is a place in the window's history.
+Games whose world is not drawn (Unreal) see a note instead.
+
+**Head.** "N of M spots decided" with a bar (only the kinds switched on
+count), "Take every suggestion (N)" and "To the patch (N objects)".
+
+**Left: the worklist.**
+
+- Chips for the kinds, each with its colour and count: *duplicate* (red),
+  *doors* (violet), *inside each other* (orange), *cross deeply* (yellow),
+  *touch* (grey). All but *touch* are on at first.
+- "Hide decided spots", "Pinned only (N)" (shown once something is
+  pinned), the grouping switch, a search over places, mods and objects with
+  the sort as one button (most open spots first by default).
+- Groups come in this order: passages, groups with open spots, then by the
+  sort, the worst kind, the spots that are not touches, all spots and the
+  name. Inside a group: by kind, a passage's spots together, deepest first.
+- A group's head: its name, a chip per kind with its count, decided of all.
+  Clicking a passage's name frames the passage in the view and opens its
+  head on the right.
+- A row: the kind's sign, the first part's name of each side, the plugins,
+  a pushpin when pinned, and its state ("open", "both kept", "X hidden",
+  for doors which one is kept).
+- Grouped by region, a place where the patch hides objects that no
+  collision names carries a badge (a closed eye and the count, "Hidden
+  without a conflict"); a click makes them glow in the view. A folded group
+  "Hidden without a conflict" lists them, each with a locate button and
+  "Show it again".
+- "Also" at the bottom: collision findings that name no spot to look at.
+
+**Right: the spot.**
+
+- A bar: the kind, where it is, how deep the models cross, "Spot i of n",
+  *‹ Previous*, *Next ›*, *Next open »*, the switches *Fast forward* (go on
+  to the next open spot after deciding, off at first) and *Show notes*
+  (notes as text instead of badges, off at first), *Pin to solve later*,
+  and *Show on the map* outside.
+- A column per mod and a middle column *Both*:
+  - each mod's column: its plugin, a suggestion mark, an eye that leaves
+    its part out of the view without deciding, the choice "Hide" with the
+    part's name (digit 1 or 2), or "Needed by the game" with *Why it is
+    needed* and what can be hidden anyway; notes where characters walk on
+    it, what the hiding does to the ways characters walk, and the places to
+    sit, lean or work that lose their footing (*Onto the ground*, *Hide
+    too*); a repair of the paths and moves for the spot; *Hide it in this
+    passage (N spots)*; and the wand's offer ("Hide it with the whole
+    building: 14 objects", with an eye to look first). With the wand off it
+    says to raise it; while the view does not hold the spot's parts it says
+    to come close first.
+  - *Both*: *Keep both* (digit 0), *Undecide* where the spot has a choice
+    of its own, and, where the pair collides at more than one spot, "A and
+    B collide at N spots" with *Decide this pair as a whole* (a warning
+    from 20 spots on). The pair's panel opens below: *Hide X everywhere*,
+    *Keep both everywhere*, *Compare their files* where their files duel
+    too.
+- **Doors** replace the columns with a card per door side by side: plugin
+  and number, *Suggested*, a locate mark (the door blinks and the view turns
+  to it), an eye (this door alone, the others as ghosts), where it leads and
+  whether the door there leads back, whether characters walk through it,
+  and *Merge into this one* (or *Keep only this one* where the doors lead
+  apart). What keeping it means is said in sentences, starting with where
+  it then leads; pointing at a card previews it. Under the cards *Keep all
+  of them* and *Everything A and B collide at*, and whether characters
+  reach the kept door (`doorReach`, with the paths re-attached).
+- **A passage** replaces the spot panel with its head: its kind ("Built
+  twice", "Inside each other", "Across each other") and place, the parts of
+  each side, its spots and twins, *Why as a whole*, its state, *Keep A's
+  version here*, *Keep B's version here*, *Keep both*, and its sections
+  once measured. A switch in the view's bar shows *Now*, *A's version* or
+  *B's version*; looking decides nothing. A spot that lies in a passage
+  says so in the other groupings, with *Decide the whole passage*.
+- **The 3D view** under it (map relief outside, interior inside) flies to
+  the spot with its objects lit and what the patch would hide drawn red and
+  see-through. *Markings* off shows the place as the game would. Its bar,
+  the wand, picking and the object card are in
+  [Working in the 3D views](3d-interaction.md).
+
+**The object card** of any object starts with why it is as it is
+(provenance) and a "Go to conflict" sign that picks its spot or passage
+here (switching on its kind and clearing filters and a search that would
+hide it) and frames it; from another page it opens Map collisions there.
+Below, one action undoes the hiding: *Show it again*, or *Show only this
+one* where a pair's or a passage's decision hid it (that decision is taken
+back for this object alone, the others stay hidden with `decision` notes).
+
+**Keys** (bound in the settings, group "Map collisions"): ← or ↑ previous
+spot, → or ↓ next, N next open, 0 keep both, 1 and 2 hide the left or the
+right mod's part, V markings, F fast forward. They do nothing in a field,
+while a passage is open or while a move mode is open. Previous and next
+follow the filters; next open ignores the search and the pinned filter.
+
+**On the maps** duplicates are red, overlaps orange, deep crossings yellow,
+touches grey and smaller, doors violet, pinned spots carry a pushpin; a
+collision on the map opens here.
 
 ## Rules and limits
 
+- A box is not a model. Where a model cannot be read (missing, over 200,000
+  triangles, over 60,000 in the shared space), an overlap is decided by the
+  boxes and touches are not reported.
+- The depth is the length of the crossing, not how far one object sinks
+  into the other: a rug lying a little into a floor crosses it along its
+  whole edge.
+- Objects smaller than 100 units on their longest side never overlap or
+  touch; they can still be built twice.
+- Within one mod, contacts are taken as intended and never reported; so are
+  pairs whose authors knew of each other.
+- The game's objects as shipped are not compared with mods' objects; only
+  what a mod moved counts.
+- A symmetric model turned by half a turn is not called built twice.
+- Door thresholds are a heuristic: a door moved more than 70 cm or turned
+  across is not found.
+- The passage thresholds are a first guess. The scan measures with the base
+  objects' bounds, the 3D views with the models' boxes; the two can differ
+  a little.
+- Objects the game relies on: locked ones are never offered; careful ones
+  are offered with their reasons; objects of the game itself are offered
+  with the warning "Part of the game itself". Keeping a passage's version
+  leaves careful parts standing, while hiding with the wand lets careful
+  parts go (counted "with care").
+- Hiding never removes an object: Base Object Swapper swaps its look for an
+  invisible marker while the game runs; its links, quest roles and scripts
+  stay. What goes is its look, its collision and what its base does.
+- Not read for ties: scripts of base objects, dialogue, scenes, condition
+  functions, and after Skyrim quest fragments and alias scripts. Persistence
+  covers them by keeping the object careful.
+- Not a plugin editor: Mod Mallet never changes another mod's plugin; it
+  hides through Base Object Swapper and writes only its own plugins of moves
+  and paths (vision, non-goals).
+
 ## Not tried yet, and open
 
+- The merged doors' teleports in `Mod Mallet - Moves.esp` and their door
+  triangles in the plugin of paths have not been tried in the game.
+- Nothing since ADR 0100 (duplicates by model, own plugins no patch) and
+  ADR 0102 to 0105 has been checked in the game; the numbers in those
+  records come from read-only runs on the user's setup and the browser
+  preview with sample data.
+- Quests, packages and scripts that name a hidden door are not changed;
+  the card only tells them.
+- Objects hidden on their own before notes existed (ADR 0102), far from a
+  decided spot of their mod and outside the open view, have no place the
+  window knows; the list cannot group them until a view holds them.
+- Collision findings without named objects (older readings) cannot be
+  looked at; they only show under "Also".
+- What looked like bugs when this book was written (2026-11-28):
+  - Spots in a child worldspace (a walled city) get no nearest place as
+    their region name, since the markers are looked up by the exact world
+    name (`regionOf`).
+  - `is_natural` takes any model whose path contains `snow` for landscape,
+    so a snowy building (a farmhouse's snow variant) never touches anything
+    and passages never grow through it. ADR 0039 meant snow laid over
+    other things.
+  - A door spot's *Everything A and B collide at* builds the pair from the
+    plugins whose versions win (`doorPair`), while pairs are keyed by the
+    plugins that placed the objects; where another plugin changed a door,
+    the button opens nothing.
+  - Keeping a passage's version leaves careful parts standing, while the
+    column's wand hiding lets them go; *Hide it in this passage* sets only
+    the spots' choices and leaves the passage's parts that no spot names.
+  - The note for an exterior without land says "inside a building or
+    cave".
+
 ## How it came to be
+
+- 2026-11-15: Placed objects compared by their bounds; duplicates of the
+  same base within 32 units, overlaps by share of the boxes, one finding
+  per pair of plugins, known pairs left out ([0023](../adr/0023-placed-objects-by-their-bounds.md)).
+- 2026-11-16: Objects of the game that a mod moves count as that mod's,
+  reported only where the move causes the clash ([0032](../adr/0032-objects-of-the-game-that-mods-move.md)).
+- 2026-11-17: Boxes find candidates and models decide; touches of at least
+  16 units counted; spots carry a kind and a depth ([0039](../adr/0039-collisions-checked-with-the-models.md)).
+- 2026-11-17: Collisions became a worklist decided spot by spot, with two
+  tabs *Spots* and *Mod against mod*, spot choices, objects hidden on their
+  own, and the corrected order of turning ([0040](../adr/0040-collisions-as-a-worklist.md)).
+  Its "passage" of spots within 14 m lives on only as the window's grouping
+  of spots in no scanned passage, at 600 units, which is about 8.6 m, not
+  14 m as the record and the code comment say.
+- 2026-11-18: The game's ties of each object read once per setup, with a
+  verdict locked, careful or free ([0046](../adr/0046-why-the-game-relies-on-an-object.md));
+  amended 2026-11-25 so that large objects of the worldspace are careful,
+  not locked.
+- 2026-11-21: Stacked doors found, the game's included, and merged into
+  one ([0067](../adr/0067-stacked-doors-are-merged-into-one.md)). Its
+  door triangles "waiting for the writer" were overtaken on 2026-11-25:
+  they go into the plugin of paths ([0088](../adr/0088-door-paths-re-attached-to-the-kept-door.md));
+  the window no longer says "later".
+- 2026-11-22: Passages where two mods build the same thing, decided as one
+  ([0072](../adr/0072-passages-where-two-mods-build-the-same.md)); amended
+  the same day so that Map collisions groups by passage in its one view
+  instead of listing passages above the spots with three views.
+- 2026-11-25: The *Mod against mod* tab was removed; a pair is decided below
+  the spot's panel ([0077](../adr/0077-one-ui-kit-for-every-page.md),
+  amendment). ADR 0040's two tabs no longer hold.
+- 2026-11-28: Built twice found by the family of models, and Mod Mallet's
+  own plugins no longer make a pair known ([0100](../adr/0100-duplicates-by-model-and-own-plugins-are-no-patch.md)).
+- 2026-11-28: Every object says why it is hidden, moved or kept, with notes
+  beside the decisions and "Go to conflict" ([0102](../adr/0102-every-object-says-why.md)).
+- 2026-11-28: The "Around" radius went; each column hides its part with
+  what the magic wand takes ([0103](../adr/0103-the-wand-decides-what-goes-with-a-part.md)).
+  The objects hidden without a conflict glow on a click ([0105](../adr/0105-a-small-object-card.md)).
+  The window's kinds now include doors and deep crossings, four of five on
+  at first, where ADR 0040 named three.

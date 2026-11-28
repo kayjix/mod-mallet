@@ -1,19 +1,415 @@
 # Working in the 3D views
 
-<!-- Feature book. Being written; see docs/src/features/README.md. -->
-
 Scope: The shared toolbar, signs with counts, the magic wand and its levels, picking and multi-select, the move mode, keys and their settings, the ring of tools, edit targets, the object card, and places where characters do something.
 
 Decisions this book replaces as the place to read: [0055](../adr/0055-a-magic-wand-for-what-belongs-together.md), [0069](../adr/0069-places-where-characters-do-something.md), [0094](../adr/0094-picking-several-objects-and-moving-them-together.md), [0095](../adr/0095-signs-keys-a-ring-of-tools-and-edit-targets-in-3d.md), [0103](../adr/0103-the-wand-decides-what-goes-with-a-part.md), [0104](../adr/0104-one-value-per-tool-and-every-key-in-one-list.md), [0105](../adr/0105-a-small-object-card.md).
 
+Related books: [Map and the world in 3D](map-and-world-view.md) (how a place is read and drawn), [Map collisions](map-collisions.md) (spots, passages, why an object is hidden), [Paths characters walk](paths.md) (the paths overlay and the path tools), [Decisions, patches and the plugins Mod Mallet writes](patches-and-written-plugins.md) (what hiding and moving turn into).
+
 ## What it is for
+
+Where two mods build over each other, the user decides in a 3D view of the
+place: they pick what belongs together, hide it, or move it a little so that
+both fit. A mod's structure is many placed objects (a gate is an arch, two
+columns, braziers and the fire in them), so picking has to take what belongs
+together without taking the neighbour's house, and moving has to keep the
+parts together. Everything works with the mouse alone; keys make it faster
+and can all be changed.
 
 ## How it works now
 
+### Which views have what
+
+| View | Where | Toolbar | Wand, picking, move mode, ring | Edit target | Object card |
+|---|---|---|---|---|---|
+| `MapView3D.tsx` | Map page's relief, Map collisions outside, Paths page | full | yes | where the page shows paths | yes |
+| `InteriorView.tsx` | Map collisions inside, Paths page | full | yes | where the page shows paths | yes |
+| `CompareStage3D.tsx` | Step by step's three views | trees, places, markings, the page's tools, camera | no | no | no |
+
+Step by step's views keep their own clicks: a click hides an object or shows
+it again at once (see [Step by step](step-by-step.md)).
+
+### The toolbar
+
+The bar over a view (`ViewToolbar` in `wand.tsx`) holds signs (`IconToggle`:
+on is filled and underlined), their names and what they do in the tooltip and
+for screen readers. Left to right in `MapView3D` and `InteriorView`:
+
+1. **The ring button**, showing the active tool's sign ("Tools (Space)").
+2. **Objects | Paths**, only where the page shows paths.
+3. With objects: **the magic wand** (a sign and six pips), **Move objects**
+   (off while nothing is picked) and **the picked badge** (`IconBadge`: a
+   sign with the count in its corner and ✕ "Pick nothing (Esc)"). The badge
+   keeps its place while empty. With paths: the picked triangles and edges
+   and one button per path tool instead.
+4. The page's own tools, such as *Paths* (the overlay, with *Sit, lean,
+   sleep, work* while it is on) and, on Map collisions, the passage's
+   *Now / A's version / B's version*.
+5. **Trees** (off at first: models in tree, plant, flora and grass folders
+   are left out), **places to sit, lean, work** (on at first) and
+   **Markings** (on at first; off shows the place as the game would,
+   nothing tinted and what the patch hides left out, with a legend on
+   hover). These switches are kept in the window's storage and are the same
+   in every view.
+6. **The camera**: closer, farther, from above, show all.
+
+In `MapView3D` the trees, places and the picking tools show only while the
+view draws the objects near the place.
+
+### The magic wand
+
+The wand (`wand.tsx`, rules in `wand-chain.ts`, geometry in `boxes.ts`, all
+pure and tested in `test/wand-chain.test.ts`) decides what goes with a
+picked part. Its level is one shared value (`wandLevel`, a `SharedValue`)
+for every view, the bar, the ring and the line over the view; it starts at
+0 when the window opens and is not kept beyond.
+
+| Level | Name in the window | Takes |
+|---|---|---|
+| 0 | Off: the object alone | the object |
+| 1 | With what lies on it | its contents: decor of the mod touching its surfaces, and parts whose middle lies inside its surfaces |
+| 2 | The same ones right beside it | the same model, boxes within 14 units (about 20 cm), link by link |
+| 3 | Its kind in a row | the same family of models (file name without the variant's number: `Shelf01`, `Shelf02`), gaps up to 140 units (about 2 m) |
+| 4 | This structure | parts of the same set of models (the model's folder) built together with it |
+| 5 | The whole building | parts of any set built together with it |
+| 6 | Everything joined to it | parts of the same sort (built, clutter or nature) touching within 14 units, none more than 4 times as long as the picked one (512 units, about 7 m, always allowed) |
+
+- **Every level takes what the levels below it take**, with the contents
+  of what it took.
+- **Only the same mod's parts are links**: the plugin that placed a part,
+  or, for an object of the game, the plugin whose version wins. Parts whose
+  winning version is that mod's count as contents only.
+- **Sorts of parts**: *nature* (folders such as landscape, trees, plants,
+  rocks, effects, lights, sky, water, actors), *clutter* (a `clutter`
+  folder, or a longest side under 24 units, about 35 cm), else *built*.
+  Decor is clutter or small plants, never trees.
+- **Surfaces, not boxes.** When a model is read, its box is cut into 6 × 6 ×
+  6 cells and the cells its triangles pass through are noted; a hollow
+  house does not hold what stands in its empty middle.
+- **Built together** (levels 4 and 5): a quarter of one part lies in the
+  other's surfaces, or one rests on the other (its lowest points on the
+  other's top, its middle at least a quarter of the other's height higher).
+  A part beside another at the same height is not built together with it;
+  neither is a part on something at least 490 units long and 8 times
+  longer (the ground under it). The boxes must come within 16 units.
+- **A building ends where it hangs on the rest by little**: the wand takes
+  the part with the largest share of its links into what it has, one after
+  another; once at most a tenth of the links of what it took lead out, it
+  goes on only while the next part ties it more loosely still and has more
+  than half its links into it (exactly half if it stands on what is taken).
+- **Limits**: parts whose middle is at most 2,048 units (about 30 m) from
+  the picked one, and 300 parts per chain or building. There is no reach to
+  set. Only parts whose models are read count.
+- **Preview**: pointing at a pip lights what that level would take from the
+  object on the card, and a line under the pips counts it and how many are
+  hidden. Nothing is picked until a pip is clicked.
+- **A pick grows as the place is read**: while models arrive, what is
+  picked is made anew from the same clicks, at most every 250 ms.
+
+### Picking several objects
+
+What is picked is one list of objects (`selection.ts`, kept by
+`useViewSelection` in `move-mode.tsx`), the same rules in every view:
+
+- a click picks an object with what the wand takes along;
+- Shift+click adds another object with what the wand takes along;
+- Ctrl+click (⌘ on a Mac) takes one object in or out, alone;
+- a click on nothing picks nothing, unless Shift or Ctrl is held; Esc picks
+  nothing; a click on a sign of a place where characters do something picks
+  that place.
+- The clicks are kept, not their result: when the wand's level changes, the
+  selection is made anew and what Ctrl took in or out stays so.
+- Picked objects are tinted teal; what a pip would take is lit faintly.
+- The card shows the last clicked object that is still picked.
+
+### The move mode
+
+Started by *Move objects* in the bar, G, the ring, or the card's *Move…* /
+*Move the N picked together…* (from Map collisions it carries the other
+side of the spot to check against). It ends when nothing is picked, and
+when the edit target switches to paths.
+
+- **Dragging** a picked object moves the whole selection on the level
+  ground at the height of its middle; the point under the pointer is found
+  through the inverse of the view's matrix (`groundAt`), so the selection
+  follows the pointer at any angle. Dragging elsewhere still moves the
+  camera.
+- **Keys**: arrows move along the view (up is away from you) or by the
+  compass (up is north), switched by C or a click on the compass between the
+  panel's arrows; Page Up and Page Down go up and down; Q and E turn about
+  the upright axis through the selection's middle; − and + change the step;
+  Shift makes a step five times bigger, Alt five times smaller.
+- **Steps** (`STEPS`): 10 cm, 50 cm (first), 1 m, 5 m; **turns**
+  (`TURNS`): 1°, 5° (first), 15°, 90°. Both are shared values, not kept
+  beyond the window.
+- Ctrl+Z takes the last step back; Esc or *Cancel* leaves without
+  recording; Enter or *Done* records.
+- **What goes along**: objects with nothing to draw (fire, smoke, markers)
+  whose position, as their own decided move puts them, lies inside a picked
+  object's box as it stands now, grown by 64 units (about 90 cm)
+  (`companionsOf`). Marker signs are drawn with the same moves as the
+  models, the draft included.
+- **Recording** writes one `move:` choice per object, the companions
+  included, through `Decisions.move`; every still-open spot a moved object
+  is part of is set to keep both (the move is instead of hiding). The card
+  then offers to undo that move once, until something else is picked, and
+  *Back to where it was* for each moved object.
+- **The move takes its keys alone**: while it is open its keys are heard
+  first (in the capture phase) and by nothing else, and the keys of pages
+  and the window do nothing (`markMoveModeOpen`, `pageKeyOf`), except in a
+  field or the ring.
+
+### Keys
+
+Every key is an action with up to two chords (`key-bindings.ts`, tested),
+in four groups. The settings' tab *Keys* (`key-settings.tsx`) lists them all.
+
+| Group | Action | Keys as they come |
+|---|---|---|
+| Moving objects | away / towards / left / right | ↑ Num8 / ↓ Num2 / ← Num4 / → Num6 |
+| | up / down | Page Up, Num9 / Page Down, Num3 |
+| | turn anticlockwise / clockwise | Q, Num7 / E, Num1 |
+| | smaller / bigger steps | −, Num− / +, Num+ |
+| | along the view or by the compass | C |
+| | undo / record / leave | Ctrl+Z / Enter, Num Enter / Esc |
+| Every 3D view | pick nothing / ring of tools / move what is picked / objects or paths | Esc / Space / G / P |
+| Map collisions | previous / next spot | ←, ↑ / →, ↓ |
+| | next open / keep both / hide left / hide right | N / 0, Num0 / 1, Num1 / 2, Num2 |
+| | markings / fast forward | V / F |
+| The window | back / forward | Alt+← / Alt+→ |
+
+- Modifiers: bigger steps Shift, smaller steps Alt, the tools' level Shift.
+- **A conflict** is two actions on one key in groups that work at the same
+  time: the view, the spots and the window work together; the move mode
+  works alone and conflicts only within itself. Both rows are marked.
+- A click on a key waits for the new one (Esc keeps the old); + adds a
+  second key; *As it came* resets a row; *All keys as they came* resets
+  keys and modifiers. Only changes are kept, in the window's storage
+  (`mallet.keys`, the arrows' direction in `mallet.arrows`).
+- Below the list, the keys and gestures that stay as they are, in plain
+  words: the mouse in a view, the keys inside the ring, the mouse's back
+  and forward buttons, Esc closing a picture, tip or menu, and Tab.
+
+### The ring of tools
+
+A view's tools are specs (`ViewToolSpec`, `object-tools.tsx`; the control
+is `view-tool-control.tsx`, the arithmetic `tool-dials.ts`): a sign and a
+name, what choosing does, and up to two dials, a **level** and a
+**strength**, each a list of values with a few words per value.
+
+- **Opening**: Space at the pointer (the view must be hovered or focused)
+  or the bar's first button. The tools stand on a ring of 104 px around
+  the pointer, the first at the top.
+- **Choosing**: pointing towards one and letting go of the key, a click,
+  its number, or the arrows and Enter. Esc or a click beside it closes it.
+- **The wheel in the ring** over a tool changes its level, one step per
+  notch; with Shift held, its strength (or the one dial it has). Beside the
+  tools the wheel does nothing and never scrolls the page. The middle of
+  the ring names the tool, its values and how to change them.
+- **Over the view**, holding Shift and moving the mouse up or down (a step
+  per 28 px) or turning the wheel changes the **active tool's level**: the
+  value the bar shows. A line over the foot of the view says for 1.6
+  seconds what changed ("Magic wand · Level: 4 · This structure: …"). The
+  first three times a tool with a level is chosen, the line stays 5 seconds
+  and says how to change it (`mallet.gestureTips`).
+- **A value is said one way everywhere** (`dialLine`): the pip's tooltip,
+  the ring's middle and the line over the view.
+- **Tools with objects**: magic wand (level), moving (level the step,
+  strength the turn), hide or show what is picked, the paths overlay
+  (strength its opacity: 25, 50, 75, 100 %) where the page adds it,
+  markings, trees, places to sit, lean, work. With paths: connect, block,
+  fill and attach a door, then the paths overlay, markings, trees and
+  places. Pages add tools through `ExtraViewTools`.
+
+### Edit targets
+
+*Objects | Paths* (or P) says what clicks pick, the same in every view
+while the window is open, objects at first; paths only where the page shows
+paths (`edit-target.tsx`).
+
+- On paths a click casts a ray through the view's matrix into the
+  navigation meshes the overlay reads (`path-picking.ts`) and picks the
+  nearest triangle, or its edge where the click lands within 6 pixels of
+  one, never more than a twentieth of the triangle. Never an object.
+  Shift adds, Ctrl takes in or out, Esc picks nothing. The same edge picked
+  from either triangle is one piece.
+- Picked triangles are yellow, picked edges lines with dots at their ends,
+  the piece under the pointer faintly white. The paths draw their triangles
+  here; elsewhere the overlay draws the ways characters walk (ADR 0106).
+- Switching to paths turns the overlay on and leaves the move mode.
+- The path tools register with `registerViewTool` (`tool-registry.ts`):
+  `paths.connect`, `paths.block`, `paths.fill` and `paths.door` are built
+  (`path-edit-tools.tsx`) and greyed only with the reason they cannot work
+  yet. What they do is in [Paths characters walk](paths.md).
+
+### The object card
+
+The card of the object picked (`object-card.tsx`, `object-actions.tsx`,
+`object-reason.tsx`) is short lines (`CardLine`: a sign and a few words),
+with longer text behind a small ⓘ that opens below its line.
+
+1. **Head**: the name; the object's number in its plugin as a small ID in
+   the corner; ✕; the plugin it comes from as one quiet line, with who
+   placed it and the model behind its ⓘ.
+2. **Why it is as it is** (provenance, see
+   [Map collisions](map-collisions.md)): a sign, the reason in a few words,
+   the patch where it is not the one edited, and *Go to conflict*.
+3. **Actions in fixed places**: *Show it again* or *Show only this one*
+   for something hidden; otherwise *Hide this object* (or *Hide anyway* for
+   something careful), *Move…*, *Back to where it was*, and the ⓘ of what
+   they do. While the game's ties are asked, or where the game cannot do
+   without it, the hide button stands there disabled, so nothing moves when
+   the answer comes. Something hidden is not offered for moving.
+4. **Warnings**, always with their sign: *The game needs this object*,
+   *The game may miss it*, *Part of the game itself*, *Waits for a
+   switched-off mod*; the reasons behind their ⓘ.
+5. For a place where characters do something, what it is and *who uses
+   it* (open, since it decides), and whether characters get there.
+6. **The collisions it is part of**, each leading to its spot.
+7. **What is picked**: "N objects picked", how many are hidden and there,
+   *Hide these N* / *Show these N again* (the picked object's own way
+   first), and what of it the game relies on and stays.
+
+A **locate** button wherever parts are named makes exactly those glow in
+the view for 3 seconds, also where hidden, and arrows at the view's edge
+point to them where they are out of sight (`locate.tsx`).
+
+### Places where characters do something
+
+The game crate reads every furniture and idle marker base with its keywords
+once per setup and sorts it by the words of its name, keywords and model
+(`mallet_core::action_places::ActionKind`): sit, lean, sleep, chop wood,
+mine, smith, craft, cook, pray, other work, stand, other. Each area read for
+a view carries them (`AreaObjects.actions`), drawn or not.
+
+- Each is a sign over its spot by what characters do there, with a tick the
+  way they face; faint and struck through where the patch hides it, with a
+  dashed line from where it stood where moved. A click picks it as an
+  object.
+- Its card says what it is, the mod that placed it, **who uses it** from its
+  ties (a character or a chain of places linked to it, a routine, a quest, a
+  location's role, a script; with none, "Nothing names it; characters
+  nearby may use it"), and whether characters get there
+  (`spots_reach`, with what the patch hides nearby cut out of the paths):
+  "Characters can get there", "Nearest path 12 m away", "Not reachable at
+  the new place".
+- **Hiding** swaps it for the invisible marker like any object: characters
+  stop doing it there and their routine goes elsewhere or they stand idle.
+  A place a quest's alias forces is locked.
+- **Moving** is the plugin of moves; markers are not checked for
+  collisions, only for reach, asked again after each step.
+- **Following hiding**: where a decision hides what such places stand on,
+  the spot panel and Step by step list them with *Onto the ground* (to the
+  nearest point characters still reach, keeping the way it faces) and *Hide
+  too*, both for all at once, and *Back to where it was*.
+
 ## What the user sees
+
+A view opens on a place with its bar on top. A click on an object lights it
+teal and opens its card on the side; with the wand raised, what belongs to
+it is picked too, and Shift or Ctrl clicks change the selection. *Move
+objects* (or G) swaps the card for the move panel: what moves as signs with
+counts by kind (objects, doors, lights, places to sit, lean, sleep or work,
+plants; effects and markers going along with a "+"), the arrows with the
+compass between them, up and down, turning and the step sizes, *Undo*,
+*Cancel* and *Done*, and below them what changes while moving (how far and
+which way, how high, how far turned) and signs for what to mind: the game
+relies on it, what ties it to its place, characters walk on it, the paths
+that go along (ADR 0096), what it still overlaps by the boxes. Each opens
+its words on a click. The panel keeps its width, and nothing in it or in the
+bar moves when something is picked or moved.
+
+Space opens the ring around the mouse; Shift and the mouse wheel over the
+view change the active tool's level; a short line at the foot says what
+changed.
 
 ## Rules and limits
 
+- One selection, one move per object: there is no separate recording of a
+  group, and the plugin of moves, the patch page and the cards read moves
+  per object.
+- A move follows the level ground: on a slope the moved objects keep their
+  height and may float or sink; up and down are for that.
+- Lights placed without a model are not read for the views, so they do not
+  go along with a moved brazier or lantern.
+- An object the game cannot do without blocks *Done* until it is taken out
+  of the selection.
+- The wand's family of models and its set of models are guesses from file
+  and folder names; it knows only parts whose models are read.
+- Picking pieces of path tests every triangle of the area on each pointer
+  move; a few ten thousand stay fast, more would want a grid.
+- Keys, the arrows' direction and the gesture tips are kept per window
+  storage, not per game or user profile; the wand's level, the steps and
+  the edit target are not kept beyond the window.
+- Everything can be done with the mouse alone. ADR 0095 says the window
+  respects reduced motion; the 3D views' code does not check it (the
+  locating glow and the ring animate regardless), only the pages' own
+  styles and Mal do.
+- Not a game viewer: marker models are drawn as signs by kind, not as the
+  game's editor models (vision, non-goals).
+
 ## Not tried yet, and open
 
+- The move mode, the ring, the keys and the small card were tried only in
+  the browser preview with sample data and, for the wand, with read-only
+  measurements on the user's setup; not in the real app window by the
+  developer, and nothing of it in the game.
+- Step by step's three views have no wand, picking, move mode, ring, edit
+  target or card.
+- What looked like bugs when this book was written (2026-11-28):
+  - In the move mode a press on a picked object always starts a drag, so
+    Ctrl+click cannot take a locked object out, although the warning says
+    to do so; the user has to leave the move mode first.
+  - Picking another object while a move is drafted keeps the draft, which
+    then applies to the new selection.
+  - In `MapView3D` a right click on a spot's pin picks it, although the
+    comment says the right button picks nothing.
+  - The ring's *hide or show what is picked* uses only the scan's flag of
+    what the game relies on, not the engine's answer the card uses.
+  - The wand button in the bar remembers its last level on its own; a level
+    set from the ring is not what its next click brings back.
+  - The opacity of the paths overlay is kept per view, not as a shared
+    value as ADR 0104 asks of every tool's value.
+  - The tooltip of *Markings* names the key V even when it was rebound.
+  - With Shift as the tools' modifier (as it comes), Shift and a drag
+    changes the level; if that modifier is rebound, Shift and a drag turns
+    the camera again (the views still list Shift as a way to turn).
+- Left over in the code: the sign and texts of the old "Around" radius
+  (`RadiusIcon`, `view-control-texts.ts`), comments that still speak of the
+  wand's reach and of the path tools as placeholders, and texts of
+  `moves-texts.ts` and `view-control-texts.ts` that nothing shows.
+
 ## How it came to be
+
+- 2026-11-19: A magic wand with levels 0 to 5 replaced a chain through a
+  fixed reach drawn as hulls, which the user turned down at Candlehearth
+  Hall; one column per mod over a collision
+  ([0055](../adr/0055-a-magic-wand-for-what-belongs-together.md)).
+  Amended 2026-11-25: six levels with "this structure" and "the whole
+  building", surfaces in cells, buildings that end where they hang on by
+  little.
+- 2026-11-22: Places where characters sit, lean, sleep or work drawn as
+  signs, explained, hidden and moved, and offered when hiding takes their
+  footing ([0069](../adr/0069-places-where-characters-do-something.md)).
+- 2026-11-22: One bar of tools over every 3D view ([0077](../adr/0077-one-ui-kit-for-every-page.md)).
+- 2026-11-27: One selection with Shift and Ctrl, and a move mode for
+  everything picked, recorded as one move per object
+  ([0094](../adr/0094-picking-several-objects-and-moving-them-together.md)).
+- 2026-11-28: Signs with counts instead of words, every key rebindable with
+  a compass, a ring of tools with dials, and the edit target *Objects |
+  Paths* with a registry of tools ([0095](../adr/0095-signs-keys-a-ring-of-tools-and-edit-targets-in-3d.md)).
+  Its wand reach, its "Around" dial and its wheel turning a tool's strength
+  no longer hold; its path tools are no longer greyed placeholders
+  ([0098](../adr/0098-small-path-edits-by-hand.md)).
+- 2026-11-28: A move carries the paths characters walk on, shown as a sign
+  in the move panel ([0096](../adr/0096-a-move-carries-its-paths.md)).
+- 2026-11-28: The wand has no reach, every level takes what the levels
+  below take, a pick grows as models arrive, and what goes along with a
+  move is found where it stands now ([0103](../adr/0103-the-wand-decides-what-goes-with-a-part.md)).
+- 2026-11-28: One value per tool, the wheel in the ring, the level as the
+  value the modifier changes, the move mode taking its keys alone, and
+  every key in the settings ([0104](../adr/0104-one-value-per-tool-and-every-key-in-one-list.md)).
+- 2026-11-28: A small object card with short lines, ⓘ for the rest and
+  actions in fixed places ([0105](../adr/0105-a-small-object-card.md)).
+- 2026-11-28: The paths overlay draws the ways characters walk; the
+  triangles only in the edit target *Paths* ([0106](../adr/0106-ways-characters-walk.md)).
