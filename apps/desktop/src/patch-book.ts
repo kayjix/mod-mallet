@@ -37,7 +37,8 @@ import { splitWaiting } from "./switched-off";
 
 export * from "./book";
 
-import { countedPatches, DUEL, FIRST_PATCH_NAME, PIN, tickedOf } from "./book";
+import { countedPatches, DUEL, PIN, tickedOf } from "./book";
+import { installedName } from "./patch-names";
 
 /** The version of the manifest's format this window writes. */
 const MANIFEST_FORMAT = 1;
@@ -78,64 +79,14 @@ export function pluginsOf(decisions: PatchChoices): Map<string, string> {
   return found;
 }
 
-/** Where a patch stands in the game. */
-export type PatchState = "in-game" | "switched-off" | "not-installed";
-
-/** The mod a patch was installed as, by its archive's name, and whether it is on. */
-export function patchMod(
-  report: RenderedReport,
-  name: string,
-): { id: string; source: string; name: string; enabled: boolean } | null {
-  const wanted = archiveWord(name).toLowerCase();
-  const found = report.mods.find((info) => {
-    const names = [info.mod.id, info.mod.name].map((each) =>
-      each.toLowerCase().replace(/\.(zip|7z|rar)$/, ""),
-    );
-    return names.includes(wanted);
-  });
-  return found === undefined
-    ? null
-    : {
-        id: found.mod.id,
-        source: found.mod.source,
-        name: found.mod.name,
-        enabled: found.enabled,
-      };
-}
-
-/**
- * A patch's name as its archive and mod carry it: the characters every file
- * system and installer accepts, as the engine writes it.
- */
-export function archiveWord(name: string): string {
-  const kept = name.replace(/[^A-Za-z0-9 \-.'()&+]/g, " ");
-  const word = kept
-    .split(/\s+/)
-    .filter((part) => part !== "")
-    .join(" ")
-    .slice(0, 48)
-    .replace(/^[. ]+|[. ]+$/g, "");
-  return word === "" ? FIRST_PATCH_NAME : word;
-}
-
-/** Where a patch stands in the game, from its mod and from what the game's swap files say. */
-export function stateOf(report: RenderedReport, patch: BookPatch): PatchState {
-  const mod = patchMod(report, patch.name);
-  if (mod !== null) {
-    return mod.enabled ? "in-game" : "switched-off";
-  }
-  const installed = (report.installedPatch?.patches ?? []).some(
-    (known) => known.patch.name.toLowerCase() === patch.name.toLowerCase(),
-  );
-  return installed ? "in-game" : "not-installed";
-}
-
-/** The objects the game's swap files hide for the patch of this name. */
-export function installedObjectsOf(report: RenderedReport, name: string): ObjectRef[] {
-  return (report.installedPatch?.patches ?? [])
-    .filter((known) => known.patch.name.toLowerCase() === name.toLowerCase())
-    .flatMap((known) => known.patch.parts.flatMap((part) => part.objects));
-}
+export {
+  installedName,
+  installedObjectsOf,
+  type PatchState,
+  patchMod,
+  stateOf,
+  withRenamed,
+} from "./patch-names";
 
 /**
  * The patch as it is written and installed: its ticked decisions, without
@@ -190,7 +141,8 @@ export function writtenPatch(
     mods,
   };
   return {
-    name: patch.name,
+    // Under the name its mod has, so that it replaces that mod.
+    name: installedName(report, patch),
     author: patch.author ?? null,
     version: patch.version ?? null,
     parts: partsOf(pairs, active),

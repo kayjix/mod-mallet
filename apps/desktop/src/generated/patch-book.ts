@@ -94,6 +94,13 @@ export interface BookPatch {
    */
   id: string;
   /**
+   * The name it was installed under, where it was renamed since: its
+   * mod, archive and installed files keep that name, so that it is found
+   * in the mod manager and written over the same mod, until that mod is
+   * gone.
+   */
+  installedAs?: string | null;
+  /**
    * The archive it was loaded from; `None` for a patch made here.
    */
   loadedFrom?: string | null;

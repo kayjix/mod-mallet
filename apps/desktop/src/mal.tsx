@@ -96,7 +96,7 @@ export function useNudges(report: RenderedReport | null): Nudges {
             ignored,
             pairs,
             stateOf: (patch) => stateOf(report, patch),
-            installedObjects: (name) => installedObjectsOf(report, name),
+            installedObjects: (patch) => installedObjectsOf(report, patch),
             setupChanged,
           }),
     [report, book, patchChoices, ignored, pairs, setupChanged],

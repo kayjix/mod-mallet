@@ -189,6 +189,12 @@ pub struct BookPatch {
     pub id: String,
     /// Its name, which names its archive and its mod.
     pub name: String,
+    /// The name it was installed under, where it was renamed since: its
+    /// mod, archive and installed files keep that name, so that it is found
+    /// in the mod manager and written over the same mod, until that mod is
+    /// gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed_as: Option<String>,
     /// Who made it, if they said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,

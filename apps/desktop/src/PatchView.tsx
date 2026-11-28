@@ -20,6 +20,7 @@ import {
   conflictsOf,
   decisionsOfObjects,
   duelsOf,
+  installedName,
   installedObjectsOf,
   isForeign,
   noRepairKey,
@@ -34,6 +35,7 @@ import {
   withNewPatch,
   withoutPatch,
   withPatch,
+  withRenamed,
   withTicked,
   writtenPatch,
 } from "./patch-book";
@@ -281,7 +283,7 @@ function TopNotes({
   const action = useAction();
   const paused = session.waiting ?? NOTHING_WAITS;
   const off = switchedOffTexts[session.lang];
-  const known = new Set(book.patches.map((patch) => patch.name.toLowerCase()));
+  const known = new Set(book.patches.map((patch) => installedName(report, patch).toLowerCase()));
   const unknown = (report.installedPatch?.patches ?? []).filter(
     (installed) => !known.has(installed.patch.name.toLowerCase()),
   );
@@ -440,10 +442,10 @@ function PatchDetail({
   const foreign = isForeign(patch);
   const active = activePatch(book)?.id === patch.id;
   const state = stateOf(report, patch);
-  const mod = patchMod(report, patch.name);
+  const mod = patchMod(report, installedName(report, patch));
   const ticked = useMemo(() => tickedOf(patch), [patch]);
   const hidden = objectsOf(pairs, ticked);
-  const installed = new Set(installedObjectsOf(report, patch.name).map(matchKey));
+  const installed = new Set(installedObjectsOf(report, patch).map(matchKey));
   const missing =
     state === "in-game" ? hidden.filter((object) => !installed.has(matchKey(object))).length : 0;
   const moved = toWrite.moves?.moves.length ?? 0;
@@ -517,12 +519,7 @@ function PatchDetail({
             className="patch-rename"
             onSubmit={(event) => {
               event.preventDefault();
-              change(
-                withPatch(book, patch.id, (each) => ({
-                  ...each,
-                  name: renaming.trim() || each.name,
-                })),
-              );
+              change(withRenamed(book, report, patch.id, renaming));
               setRenaming(null);
             }}
           >

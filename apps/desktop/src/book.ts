@@ -28,21 +28,50 @@ export function newPatchId(book: PatchBook | null): string {
   }
 }
 
-/** A name not used by another patch of the book: `wanted`, or with a number after it. */
+/**
+ * A name not used by another patch of the book (but `except`): `wanted`, or
+ * with a number after it. Names count as the same where their archives
+ * would ({@link archiveWord}), and the names patches are still installed
+ * under are taken too, since their archives and mods carry them.
+ */
 export function freeName(book: PatchBook, wanted: string, except?: string): string {
   const taken = new Set(
-    book.patches.filter((patch) => patch.id !== except).map((patch) => patch.name.toLowerCase()),
+    book.patches
+      .filter((patch) => patch.id !== except)
+      .flatMap((patch) => [patch.name, patch.installedAs ?? patch.name])
+      .map((name) => archiveWord(name).toLowerCase()),
   );
   const base = wanted.trim() === "" ? FIRST_PATCH_NAME : wanted.trim();
-  if (!taken.has(base.toLowerCase())) {
+  if (!taken.has(archiveWord(base).toLowerCase())) {
     return base;
   }
   for (let number = 2; ; number += 1) {
-    const name = `${base} (${number})`;
-    if (!taken.has(name.toLowerCase())) {
+    // The number must fit within the archive's name, which is cut.
+    const suffix = ` (${number})`;
+    const room = ARCHIVE_WORD_LENGTH - suffix.length;
+    const name = `${base.length > room ? base.slice(0, room).trimEnd() : base}${suffix}`;
+    if (!taken.has(archiveWord(name).toLowerCase())) {
       return name;
     }
   }
+}
+
+/** The most characters of a patch's name its archive keeps, as the engine cuts it. */
+const ARCHIVE_WORD_LENGTH = 48;
+
+/**
+ * A patch's name as its archive and mod carry it: the characters every file
+ * system and installer accepts, as the engine writes it.
+ */
+export function archiveWord(name: string): string {
+  const kept = name.replace(/[^A-Za-z0-9 \-.'()&+]/g, " ");
+  const word = kept
+    .split(/\s+/)
+    .filter((part) => part !== "")
+    .join(" ")
+    .slice(0, ARCHIVE_WORD_LENGTH)
+    .replace(/^[. ]+|[. ]+$/g, "");
+  return word === "" ? FIRST_PATCH_NAME : word;
 }
 
 /**

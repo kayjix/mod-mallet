@@ -61,8 +61,8 @@ export interface OpenInput {
   pairs: Pair[];
   /** Where a patch stands in the game. */
   stateOf: (patch: BookPatch) => PatchState;
-  /** The objects the game's swap files hide for the patch of this name. */
-  installedObjects: (name: string) => ObjectRef[];
+  /** The objects the game's swap files hide for a patch. */
+  installedObjects: (patch: BookPatch) => ObjectRef[];
   /** Whether the setup changed since the report was made. */
   setupChanged: boolean;
 }
@@ -125,7 +125,7 @@ function patchItem(input: OpenInput): OpenItem | null {
         missing: 0,
       });
     } else if (state === "in-game") {
-      const installed = new Set(input.installedObjects(patch.name).map(matchKey));
+      const installed = new Set(input.installedObjects(patch).map(matchKey));
       const missing = hidden.filter((object) => !installed.has(matchKey(object))).length;
       if (missing > 0) {
         found.push({

@@ -74,6 +74,13 @@
           "description": "Its identity, which stays when it is renamed.",
           "type": "string"
         },
+        "installedAs": {
+          "description": "The name it was installed under, where it was renamed since: its\nmod, archive and installed files keep that name, so that it is found\nin the mod manager and written over the same mod, until that mod is\ngone.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "loadedFrom": {
           "description": "The archive it was loaded from; `None` for a patch made here.",
           "type": [
