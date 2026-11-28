@@ -8,6 +8,12 @@ in [Releases](docs/src/contributing/releases.md).
 
 ### Added
 
+- Mal, the rubber mallet, is now always in the corner, and speaks up for what
+  is still open: places that lost their way, a patch that is not in the game
+  yet or lacks your latest decisions, a scan that is due. One short sentence
+  each, with a button that takes you there and "Not now"; nothing ever blocks.
+  In Mal's menu, "Hide Mal…" lets you choose to see Mal only when there is
+  something to say, or not at all; Settings → General brings Mal back.
 - When Skyrim itself rewrote your load order at its last start, Mod Mallet
   now says which plugins it switched off and why, usually a plugin they
   need that is missing or whose mod is switched off. On a click, Vortex

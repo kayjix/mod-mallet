@@ -1,0 +1,54 @@
+/* Mal's nudges and the way to hide Mal (ADR 0107), in the panel of the
+   mallet in the corner. */
+
+.mal-nudges {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.mal-nudge {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+}
+
+.mal-nudge p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mal-nudge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.mal-hide {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin-top: var(--space-1);
+}
+
+.mal-hide p {
+  margin: 0;
+}
+
+.mal-offer-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.mal-empty {
+  margin: var(--space-1) 0;
+}

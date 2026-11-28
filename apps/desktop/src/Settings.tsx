@@ -6,6 +6,8 @@ import { applyTheme, initialTheme, type Lang, languages, type Theme } from "./i1
 import { InfoTip } from "./info-tip";
 import { KeySettings } from "./key-settings";
 import { keyTexts } from "./key-texts";
+import { MalSetting } from "./mal";
+import { malTexts } from "./mal-texts";
 import { Places } from "./Places";
 import { preferenceTexts } from "./preference-texts";
 import { PreferencesSection } from "./preferences-settings";
@@ -123,6 +125,9 @@ export function SettingsView({
                   />
                   {s.settingsLiveLabel}
                 </label>
+              </Row>
+              <Row label={malTexts[lang].setting} note={malTexts[lang].settingNote}>
+                <MalSetting />
               </Row>
               <Row label={s.settingsLog} note={s.settingsLogNote}>
                 {logFile !== null && <code className="path">{logFile}</code>}

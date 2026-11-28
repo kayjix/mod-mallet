@@ -1,10 +1,12 @@
-// The offer of preferences learned (ADR 0086). A small mallet waits in a
-// corner, with how many favourites wait on a badge, and now and then does
+// Mal the Rubber Mallet in the corner (ADR 0086, 0107). A small mallet
+// waits there, with how many things wait on a badge, and now and then does
 // a little move; it says nothing until clicked. Clicked, a panel slides up
-// from it: one favourite at a time, how often it was kept, the list of
-// what it would decide on request, and Apply, with one undo. Closing the
-// panel puts it back into the mallet; "Don't suggest this again" sits in
-// a small menu.
+// from it: what is still open (Mal's nudges, one sentence each, see
+// `mal.tsx`), and the favourite Mal learned, one at a time, how often it
+// was kept, the list of what it would decide on request, and Apply, with
+// one undo. Closing the panel puts it back into the mallet; "Don't suggest
+// this again" and "Hide Mal…" sit in a small menu. Where the user chose so,
+// Mal shows only with something to say, or not at all.
 
 import {
   type KeyboardEvent,
@@ -16,8 +18,12 @@ import {
   useState,
 } from "react";
 import { useSession } from "./Actions";
+import type { RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { Hammer } from "./Mallet";
+import { MalHide, MalNudges, useNudges } from "./mal";
+import { malShown, useMalMode } from "./mal-mode";
+import { useMalTexts } from "./mal-texts";
 import { type PreferenceTexts, usePreferenceTexts } from "./preference-texts";
 import type { Offer, PlanItem } from "./preferences";
 import { usePreferences } from "./preferences-ui";
@@ -172,18 +178,18 @@ function useBusy(): () => boolean {
     reducedMotion();
 }
 
-/** The mallet in the corner: the logo's hammer, with how many favourites wait. */
+/** The mallet in the corner: the logo's hammer, with how many things wait. */
 function Mascot({
   count,
   open,
   onClick,
-  p,
+  label,
   buttonRef,
 }: {
   count: number;
   open: boolean;
   onClick: () => void;
-  p: PreferenceTexts;
+  label: string;
   buttonRef: RefObject<HTMLButtonElement | null>;
 }) {
   const clip = `mascot-head-${useId().replace(/:/g, "")}`;
@@ -223,7 +229,6 @@ function Mascot({
     before.current = count;
   }, [count, open]);
 
-  const label = p.mascot(count);
   return (
     <button
       ref={buttonRef}
@@ -256,7 +261,13 @@ function Mascot({
 }
 
 /** The small menu of the panel, with what is said once and seldom. */
-function MoreMenu({ p, onNever }: { p: PreferenceTexts; onNever: () => void }) {
+function MoreMenu({
+  label,
+  items,
+}: {
+  label: string;
+  items: { label: string; onClick: () => void }[];
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -284,8 +295,8 @@ function MoreMenu({ p, onNever }: { p: PreferenceTexts; onNever: () => void }) {
       <button
         type="button"
         className="small quiet preference-icon-button"
-        aria-label={p.more}
-        title={p.more}
+        aria-label={label}
+        title={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -294,17 +305,20 @@ function MoreMenu({ p, onNever }: { p: PreferenceTexts; onNever: () => void }) {
       </button>
       {open && (
         <div className="preference-menu-list" role="menu">
-          <button
-            type="button"
-            role="menuitem"
-            className="small quiet"
-            onClick={() => {
-              setOpen(false);
-              onNever();
-            }}
-          >
-            {p.never}
-          </button>
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              className="small quiet"
+              onClick={() => {
+                setOpen(false);
+                item.onClick();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -323,19 +337,24 @@ function offerTip(p: PreferenceTexts, offer: Offer): string {
 }
 
 /** The mallet in the corner, and the panel it opens. */
-export function PreferenceOffer() {
+export function PreferenceOffer({ report }: { report: RenderedReport | null }) {
   const preferences = usePreferences();
   const p = usePreferenceTexts();
+  const m = useMalTexts();
+  const mode = useMalMode();
+  const nudges = useNudges(report);
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [listed, setListed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [hiding, setHiding] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const mascot = useRef<HTMLButtonElement>(null);
 
   const offers = preferences?.offers ?? [];
   const working =
     preferences !== null && (preferences.progress !== null || preferences.batch !== null);
+  const saying = offers.length + nudges.shown.length;
   const shown = open || working;
 
   // Opened by a click on the mallet: the panel takes the focus.
@@ -345,7 +364,7 @@ export function PreferenceOffer() {
     }
   }, [open]);
 
-  if (preferences === null || (offers.length === 0 && !working)) {
+  if (preferences === null || !malShown(mode, saying, shown)) {
     return null;
   }
 
@@ -358,6 +377,7 @@ export function PreferenceOffer() {
     }
     setOpen(false);
     setListed(false);
+    setHiding(false);
   };
   const keys = (event: KeyboardEvent) => {
     if (event.key === "Escape" && !working) {
@@ -370,98 +390,126 @@ export function PreferenceOffer() {
     body = <p>{p.checking(preferences.progress.done, preferences.progress.total)}</p>;
   } else if (preferences.batch !== null) {
     body = <PreferenceBatch />;
-  } else if (offer !== null) {
-    const { learned, items } = offer;
-    const rule = preferences.rules.find((candidate) => candidate.id === learned.id);
-    const apply = async () => {
-      if (rule === undefined) {
-        return;
-      }
-      setBusy(true);
-      // What applying did shows in the panel; closing it goes back to the mallet.
-      setOpen(false);
-      setListed(false);
-      try {
-        await preferences.apply(rule, items);
-      } finally {
-        setBusy(false);
-      }
-    };
-    const step = (by: number) => {
-      setIndex((at + by + offers.length) % offers.length);
-      setListed(false);
-    };
+  } else {
+    const menu = [
+      ...(offer === null
+        ? []
+        : [{ label: p.never, onClick: () => preferences.answer(offer.learned, "never") }]),
+      { label: m.hide, onClick: () => setHiding(true) },
+    ];
+    const header = (
+      <header className="preference-offer-head">
+        <strong id="preference-offer-title">{m.title}</strong>
+        <span className="preference-offer-spacer" />
+        <MoreMenu label={p.more} items={menu} />
+        <button
+          type="button"
+          className="small quiet preference-icon-button"
+          aria-label={p.minimise}
+          title={p.minimise}
+          onClick={minimise}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" />
+          </svg>
+        </button>
+      </header>
+    );
+    let favourite: ReactNode = null;
+    if (offer !== null) {
+      const { learned, items } = offer;
+      const rule = preferences.rules.find((candidate) => candidate.id === learned.id);
+      const apply = async () => {
+        if (rule === undefined) {
+          return;
+        }
+        setBusy(true);
+        // What applying did shows in the panel; closing it goes back to the mallet.
+        setOpen(false);
+        setListed(false);
+        try {
+          await preferences.apply(rule, items);
+        } finally {
+          setBusy(false);
+        }
+      };
+      const step = (by: number) => {
+        setIndex((at + by + offers.length) % offers.length);
+        setListed(false);
+      };
+      favourite = (
+        <>
+          <p className="mal-offer-title">
+            <strong>{p.offerTitle}</strong>
+            <InfoTip text={offerTip(p, offer)} />
+          </p>
+          <p className="preference-offer-mod">
+            <strong>{learned.mod}</strong>{" "}
+            <Chip tone="info">
+              {learned.kind === "favourite" && learned.topic !== null
+                ? p.topic[learned.topic]
+                : p.overChip(learned.over ?? "")}
+            </Chip>
+          </p>
+          <p className="aside">{p.keptSentence(learned.chosen, learned.of)}</p>
+          {listed && <PreferencePreview items={items} />}
+          <div className="preference-offer-actions">
+            {offers.length > 1 && (
+              <span className="preference-pager">
+                <button
+                  type="button"
+                  className="small quiet preference-icon-button"
+                  aria-label={p.previous}
+                  title={p.previous}
+                  onClick={() => step(-1)}
+                >
+                  ‹
+                </button>
+                <span aria-live="polite">{p.pager(at + 1, offers.length)}</span>
+                <button
+                  type="button"
+                  className="small quiet preference-icon-button"
+                  aria-label={p.next}
+                  title={p.next}
+                  onClick={() => step(1)}
+                >
+                  ›
+                </button>
+              </span>
+            )}
+            <span className="preference-offer-spacer" />
+            <button
+              type="button"
+              className="small"
+              aria-expanded={listed}
+              onClick={() => setListed(!listed)}
+            >
+              {listed ? p.hideList : p.showList}
+            </button>
+            <button
+              type="button"
+              className="small primary"
+              disabled={busy || rule === undefined}
+              onClick={apply}
+            >
+              {p.apply(items.length)}
+            </button>
+          </div>
+        </>
+      );
+    }
     body = (
       <>
-        <header className="preference-offer-head">
-          <strong id="preference-offer-title">{p.offerTitle}</strong>
-          <InfoTip text={offerTip(p, offer)} />
-          <span className="preference-offer-spacer" />
-          <MoreMenu p={p} onNever={() => preferences.answer(learned, "never")} />
-          <button
-            type="button"
-            className="small quiet preference-icon-button"
-            aria-label={p.minimise}
-            title={p.minimise}
-            onClick={minimise}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" />
-            </svg>
-          </button>
-        </header>
-        <p className="preference-offer-mod">
-          <strong>{learned.mod}</strong>{" "}
-          <Chip tone="info">
-            {learned.kind === "favourite" && learned.topic !== null
-              ? p.topic[learned.topic]
-              : p.overChip(learned.over ?? "")}
-          </Chip>
-        </p>
-        <p className="aside">{p.keptSentence(learned.chosen, learned.of)}</p>
-        {listed && <PreferencePreview items={items} />}
-        <div className="preference-offer-actions">
-          {offers.length > 1 && (
-            <span className="preference-pager">
-              <button
-                type="button"
-                className="small quiet preference-icon-button"
-                aria-label={p.previous}
-                title={p.previous}
-                onClick={() => step(-1)}
-              >
-                ‹
-              </button>
-              <span aria-live="polite">{p.pager(at + 1, offers.length)}</span>
-              <button
-                type="button"
-                className="small quiet preference-icon-button"
-                aria-label={p.next}
-                title={p.next}
-                onClick={() => step(1)}
-              >
-                ›
-              </button>
-            </span>
-          )}
-          <span className="preference-offer-spacer" />
-          <button
-            type="button"
-            className="small"
-            aria-expanded={listed}
-            onClick={() => setListed(!listed)}
-          >
-            {listed ? p.hideList : p.showList}
-          </button>
-          <button
-            type="button"
-            className="small primary"
-            disabled={busy || rule === undefined}
-            onClick={apply}
-          >
-            {p.apply(items.length)}
-          </button>
-        </div>
+        {header}
+        {hiding ? (
+          <MalHide onDone={minimise} />
+        ) : (
+          <>
+            <MalNudges nudges={nudges} onGo={minimise} />
+            {favourite}
+            {saying === 0 && <p className="mal-empty aside">{m.nothing}</p>}
+          </>
+        )}
       </>
     );
   }
@@ -474,7 +522,7 @@ export function PreferenceOffer() {
           ref={panel}
           tabIndex={-1}
           className="preference-offer"
-          aria-labelledby={offer !== null && !working ? "preference-offer-title" : undefined}
+          aria-labelledby={!working ? "preference-offer-title" : undefined}
           aria-live={working ? "polite" : undefined}
           onKeyDown={keys}
         >
@@ -483,7 +531,7 @@ export function PreferenceOffer() {
       )}
       <Mascot
         buttonRef={mascot}
-        count={offers.length}
+        count={saying}
         open={shown}
         onClick={() => {
           if (!shown) {
@@ -494,7 +542,7 @@ export function PreferenceOffer() {
             minimise();
           }
         }}
-        p={p}
+        label={m.label(saying)}
       />
     </div>
   );

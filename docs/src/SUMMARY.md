@@ -117,6 +117,7 @@
   - [0102 Every object says why](adr/0102-every-object-says-why.md)
   - [0103 The wand decides what goes with a part](adr/0103-the-wand-decides-what-goes-with-a-part.md)
   - [0105 A small object card](adr/0105-a-small-object-card.md)
+  - [0107 Mal is always there and speaks up for what is open](adr/0107-mal-is-always-there-and-speaks-up-for-what-is-open.md)
   - [Template](adr/template.md)
 
 # Reference

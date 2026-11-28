@@ -53,7 +53,7 @@ useful to them, but it is designed around Vortex first.
   private paths taken out.
 - **Plain words, a little charm.** Texts address someone who has never
   opened a modding tool. The app may be friendly (Mal the Rubber Mallet
-  waits in a corner), but it never stands in the way of the work.
+  waits in a corner, can be sent away, and speaks up for what is still open), but it never stands in the way of the work.
 
 ## Non-goals
 

@@ -18,7 +18,8 @@ the catalogue of the game's things (*Assets*); ADR 0072 made *passages* the
 unit of a collision and removed the *Mod against mod* tab of the collisions
 page; ADR 0070 made the patch several patches, each its own mod; ADR 0077
 gave every page one UI kit; and ADR 0086 added a small helper, Mal the
-Rubber Mallet.
+Rubber Mallet, who ADR 0107 made always present and gave a word for what is
+still open.
 
 The sidebar and the pages are, from the top: *Overview* (the home of the
 game in use), *Step by step*, *Tasks*, *Map collisions*, *Asset
@@ -56,7 +57,7 @@ true of the window.
 | **Map** | World select (by internal name), mod select, flat or relief; flat: cell grid with mod density, places panel, legend; relief: the game's LOD, objects up close; detail panel (world, place, cell with console command, collisions there) | pick world, mod, cell, place; *decide* a collision spot (opens the worklist) |
 | **Mods** | Search, filter, sort; table like a mod manager; a mod opens: problems, collisions per other mod, what others cover, duels, recommendations | per finding as on Tasks; open the worklist at a pair's spot; the mod's page |
 | **Toolbox** | Tools by group (mod manager, link, game, helpers) with state and version | restart Vortex, install or update the link, open a tool's page |
-| **Settings** | Tabs *general* (language, theme, live), *places* (where Mod Mallet reads), *about* | confirm the places |
+| **Settings** | Tabs *general* (language, theme, live, Mal), *places* (where Mod Mallet reads), *about* | confirm the places |
 
 ### Shown or decided more than once
 

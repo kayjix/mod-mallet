@@ -399,7 +399,7 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
   useEffect(() => publish(value), [value]);
   useEffect(() => () => publish(null), []);
 
-  return report === null ? null : <PreferenceOffer />;
+  return report === null ? null : <PreferenceOffer report={report} />;
 }
 
 /**

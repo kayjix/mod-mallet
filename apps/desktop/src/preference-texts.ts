@@ -17,8 +17,6 @@ export interface PreferenceTexts {
   /** How often it was kept. */
   kept: (chosen: number, of: number) => string;
   followed: (count: number) => string;
-  /** The mallet in the corner, with how many favourites wait. */
-  mascot: (count: number) => string;
   /** The offer. */
   offerTitle: string;
   keptSentence: (chosen: number, of: number) => string;
@@ -106,8 +104,6 @@ const en: PreferenceTexts = {
   always: (mod) => `${mod}, for everything`,
   kept: (chosen, of) => `you kept it ${chosen} of ${of} times`,
   followed: (count) => `and ${count} more times by taking a suggestion`,
-  mascot: (count) =>
-    `Mal the Rubber Mallet — ${count === 1 ? "1 favourite" : `${count} favourites`}`,
   offerTitle: "Mal noticed a favourite",
   keptSentence: (chosen, of) => `You kept it ${chosen} of ${of} times.`,
   overChip: (over) => `over ${over}`,
@@ -212,7 +208,6 @@ const de: PreferenceTexts = {
   always: (mod) => `${mod}, für alles`,
   kept: (chosen, of) => `${chosen} von ${of} Mal behalten`,
   followed: (count) => `und ${count}-mal mehr durch einen übernommenen Vorschlag`,
-  mascot: (count) => `Mal, der Gummihammer – ${count === 1 ? "1 Favorit" : `${count} Favoriten`}`,
   offerTitle: "Mal hat einen Favoriten bemerkt",
   keptSentence: (chosen, of) => `Du hast sie bei ${chosen} von ${of} Entscheidungen behalten.`,
   overChip: (over) => `vor ${over}`,
