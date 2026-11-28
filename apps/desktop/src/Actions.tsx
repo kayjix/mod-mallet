@@ -1,6 +1,6 @@
 import { createContext, useContext, useState } from "react";
 import type { Api } from "./api";
-import { type Decisions, withLeftOnPurpose } from "./decisions";
+import { type Decisions, type HiddenWithNotes, withLeftOnPurpose } from "./decisions";
 import type { DependencyTarget } from "./dependencies";
 import type { PatchBook } from "./generated/patch-book";
 import type { RenderedOutcome } from "./generated/rendered-outcome";
@@ -56,7 +56,7 @@ export interface Session {
    */
   decided: Decisions;
   /** Replaces the patch's choice. */
-  setPatchChoices: (choices: PatchChoices) => void;
+  setPatchChoices: (choices: PatchChoices, notes?: HiddenWithNotes) => void;
   /** Switches to the patch view. */
   showPatch: () => void;
   /** Switches to the patch view, at a patch and an entry of it (ADR 0070). */
@@ -144,7 +144,8 @@ export function useSession(): Session {
  */
 export function useDecisions(): {
   decisions: Decisions;
-  setChoices: (choices: PatchChoices) => void;
+  /** Changes the choices; `notes` say why objects hidden on their own were hidden (ADR 0102). */
+  setChoices: (choices: PatchChoices, notes?: HiddenWithNotes) => void;
   /** Leaves parts as they are where they still collide (ADR 0080), by their keys. */
   leaveOnPurpose: (keys: string[]) => void;
 } {

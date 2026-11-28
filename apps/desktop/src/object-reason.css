@@ -1,0 +1,109 @@
+/* Why the patch hides, moves or keeps an object (ADR 0102): the first line of its card. */
+
+.object-reason {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* Sign, words, pin, and the way to the conflict always at the right end. */
+.object-reason-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.object-reason-sign {
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.object-reason[data-state="hidden"] .object-reason-sign {
+  color: var(--spot-ghost, var(--danger));
+}
+
+.object-reason[data-reason="orphan"] .object-reason-sign {
+  color: var(--warning);
+}
+
+.object-reason-sign .eye,
+.object-reason-sign svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.object-reason-text {
+  overflow-wrap: anywhere;
+}
+
+.object-reason-pin {
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.object-reason-pin svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Keeps its width with or without a conflict to go to, so nothing moves. */
+.object-reason-go {
+  display: inline-grid;
+  min-width: 30px;
+  place-items: center;
+}
+
+.object-reason-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+
+/* The group of a place's objects the patch hides without a conflict. */
+.work-orphans {
+  margin: 0 0 4px;
+  padding: 0 0 0 8px;
+  border-left: 2px dashed var(--warning);
+}
+
+.work-orphans > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.work-orphans ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-orphans li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  font-size: 0.85rem;
+}
+
+.work-orphans li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

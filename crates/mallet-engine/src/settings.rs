@@ -744,6 +744,16 @@ mod tests {
                 active: "own".to_owned(),
                 pins: vec!["pin:spot:x".to_owned()],
                 left_on_purpose: vec!["a.esp:7".to_owned()],
+                hidden_with: BTreeMap::from([(
+                    "a.esp:1".to_owned(),
+                    mallet_core::HiddenWith {
+                        by: mallet_core::HiddenHow::Around,
+                        key: "spot:x".to_owned(),
+                        place: Some("Tamriel".to_owned()),
+                        interior: false,
+                        at: Some([1, 2, 3]),
+                    },
+                )]),
             }),
             preferences: Some(mallet_core::PatchPreferences {
                 rules: vec![mallet_core::PreferenceRule {

@@ -20,7 +20,7 @@ import { ActionPlaceInfo } from "./action-places";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
 import { isCollision } from "./arrange";
 import { collisionsTexts } from "./collisions-texts";
-import { mergeDoors as mergeDoorChoices } from "./decisions";
+import { type HiddenWithNotes, mergeDoors as mergeDoorChoices } from "./decisions";
 import { doorTexts } from "./door-texts";
 import { DoorPanel, keptLabel } from "./doors";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
@@ -35,18 +35,21 @@ import type {
 } from "./generated/rendered-report";
 import { reportSpots } from "./health";
 import { InteriorView } from "./InteriorView";
+import type { Texts } from "./i18n";
 import { LocateButton, locate } from "./locate";
 import { PlaceIcon, useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import { CELL, kindOf, nearest, type Picked, spotPosition, type WorkKind } from "./map-places";
 import { MoveControls, SpotMoves } from "./move-controls";
+import { FreeObjectActions, NeededPart, PartsTogether, spotOf } from "./object-actions";
 import {
-  FreeObjectActions,
-  HidingReason,
-  NeededPart,
-  PartsTogether,
-  spotOf,
-} from "./object-actions";
+  type ConflictTarget,
+  ObjectReason,
+  type ObjectReasonPage,
+  ObjectReasonProvider,
+  whereaboutsOf,
+} from "./object-reason";
+import { useObjectReasonTexts } from "./object-reason-texts";
 import { hiddenByHand, keepPassage, sideParts } from "./passage-choices";
 import { usePassageTexts } from "./passage-texts";
 import {
@@ -76,6 +79,7 @@ import type { PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { PinButton, PinIcon, usePinTexts } from "./pins";
 import { PreferenceMark } from "./preferences-ui";
+import { aroundNotes, hiddenWithoutConflict } from "./provenance";
 import { ReachNote, usePaintReach, useReach } from "./reach";
 import { RepairPaths } from "./repair-paths";
 import { type Cluster, collisionClusters, passageKey, spotsInPassages } from "./review-clusters";
@@ -84,6 +88,7 @@ import { spotNotesTexts } from "./spot-notes-texts";
 import { DisablePluginsButton, ShowFilesButton, STILL_LOADED, stillFiles } from "./still-loaded";
 import { switchedOffTexts } from "./switched-off-texts";
 import { TaskList } from "./Tasks";
+import { IconBadge, IconButton } from "./ui/icon-badge";
 import {
   Chip,
   EmptyState,
@@ -286,6 +291,30 @@ function passagesOf(spots: { key: string; spot: MapSpot }[]): Map<string, string
   return new Map(spots.map(({ key }) => [key, root(key)]));
 }
 
+/**
+ * The region of the list a place belongs to: an interior cell, or the
+ * marked place nearest to a position in a worldspace.
+ */
+function regionOf(
+  t: Texts,
+  worlds: Map<string, RenderedReport["map"]["worlds"][number]>,
+  at: { interior: boolean; place: string; position: readonly number[] | null },
+): Group {
+  if (at.interior) {
+    return { key: `interior:${at.place}`, label: t.workInterior(at.place), aside: null };
+  }
+  const world = worlds.get(at.place);
+  const near =
+    at.position === null ? undefined : nearest(world?.markers ?? [], at.position, 1)[0]?.marker;
+  return near === undefined
+    ? { key: `world:${at.place}`, label: at.place, aside: null }
+    : {
+        key: `world:${at.place}|${near.name}`,
+        label: near.name || t.placesKind[near.kind],
+        aside: at.place,
+      };
+}
+
 /** The spots of all collisions not set aside that name their objects. */
 function useItems(report: RenderedReport): Item[] {
   const { t, ignored } = useSession();
@@ -335,27 +364,13 @@ function useItems(report: RenderedReport): Item[] {
     );
     return keyed.map(({ key, spot }) => {
       const pair = pairs.get(spot.finding) ?? null;
-      let region: Group;
-      if (spot.location.type === "interior") {
-        region = {
-          key: `interior:${spot.location.cell}`,
-          label: t.workInterior(spot.location.cell),
-          aside: null,
-        };
-      } else {
-        const world = worlds.get(spot.location.world);
-        const position = spotPosition(spot);
-        const near =
-          position === null ? undefined : nearest(world?.markers ?? [], position, 1)[0]?.marker;
-        region =
-          near === undefined
-            ? { key: `world:${spot.location.world}`, label: spot.location.world, aside: null }
-            : {
-                key: `world:${spot.location.world}|${near.name}`,
-                label: near.name || t.placesKind[near.kind],
-                aside: spot.location.world,
-              };
-      }
+      const region = regionOf(
+        t,
+        worlds,
+        spot.location.type === "interior"
+          ? { interior: true, place: spot.location.cell, position: null }
+          : { interior: false, place: spot.location.world, position: spotPosition(spot) },
+      );
       const plugins = pair?.sides.map((side) => side.plugin) ?? [];
       const mods = pair === null ? spot.finding : modsKey(pair);
       return {
@@ -743,7 +758,12 @@ export function Collisions({
       goOn(next);
     }
   };
-  const decidePassage = (passage: Item[], plugin: string, extra: ObjectRef[]) => {
+  const decidePassage = (
+    passage: Item[],
+    plugin: string,
+    extra: ObjectRef[],
+    notes?: HiddenWithNotes,
+  ) => {
     let next = choices;
     for (const item of passage) {
       next = chooseSpot(next, item.key, plugin);
@@ -751,7 +771,7 @@ export function Collisions({
     for (const object of extra) {
       next = chooseObject(next, object, true);
     }
-    setPatchChoices(next);
+    setPatchChoices(next, notes);
     setPreview(new Set());
     goOn(next);
   };
@@ -1030,6 +1050,91 @@ export function Collisions({
     </details>
   );
 
+  // Going to the conflict an object's card names (ADR 0102): its place
+  // opens in the list with the spot picked, the view frames it, and no
+  // filter of the list hides it.
+  // The spot gone to last, which the list opens and marks while a passage is framed.
+  const [revealed, setRevealed] = useState<{ key: string; at: number } | null>(null);
+  const reveal = (item: Item) => {
+    if (!kinds.has(item.kind)) {
+      setKinds(new Set([...kinds, item.kind]));
+    }
+    if (hideDecided && decision(item) !== undefined) {
+      setHideDecided(false);
+    }
+    if (pinnedOnly && !pins.has(item.key)) {
+      setPinnedOnly(false);
+    }
+    if (needle !== "" && !item.text.includes(needle)) {
+      setQuery("");
+    }
+  };
+  const goToConflict = (target: ConflictTarget) => {
+    const key = target.spot === null ? null : spotKey(target.spot);
+    const cluster =
+      target.passage === null
+        ? undefined
+        : passageClusters.find((candidate) => candidate.key === target.passage?.key);
+    const item =
+      (key === null ? undefined : byKey.get(key)) ??
+      cluster?.spots.map((member) => byKey.get(member.key)).find((found) => found !== undefined);
+    if (item === undefined) {
+      return;
+    }
+    reveal(item);
+    if (cluster !== undefined) {
+      setCurrentKey(item.key);
+      openPassage(cluster.key);
+    } else {
+      go(item);
+    }
+    setRevealed({ key: item.key, at: Date.now() });
+  };
+  // A spot handed over from another page shows in the list as well.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a spot handed over is revealed.
+  useEffect(() => {
+    const item = startKey === null ? undefined : byKey.get(startKey);
+    if (item !== undefined) {
+      reveal(item);
+    }
+  }, [startKey]);
+  const reasonPage = { worlds: report.map.worlds, goTo: goToConflict };
+
+  // The spot the view shows, as below.
+  const viewed = passageItem ?? current;
+  // What the patch hides without a conflict, by the region of the list it
+  // stands in: from the notes where they say, else where the view holds it.
+  const orphans = useMemo(() => {
+    const worlds = new Map(report.map.worlds.map((world) => [world.name, world]));
+    const loaded = new Map(
+      (passageArea?.objects ?? []).map((object) => [matchKey(object.id), object]),
+    );
+    const viewPlace =
+      viewed === null
+        ? null
+        : viewed.spot.location.type === "interior"
+          ? { interior: true, place: viewed.spot.location.cell }
+          : { interior: false, place: viewed.spot.location.world };
+    const found = new Map<string, { group: Group; objects: Orphan[] }>();
+    for (const { object, note } of hiddenWithoutConflict(shared)) {
+      const there = loaded.get(matchKey(object));
+      const at =
+        note?.place != null
+          ? { interior: note.interior === true, place: note.place, position: note.at ?? null }
+          : there !== undefined && viewPlace !== null
+            ? { ...viewPlace, position: there.position }
+            : null;
+      if (at === null) {
+        continue;
+      }
+      const group = regionOf(t, worlds, at);
+      const entry = found.get(group.key) ?? { group, objects: [] };
+      entry.objects.push({ object, name: there?.name ?? null, at: at.position });
+      found.set(group.key, entry);
+    }
+    return found;
+  }, [report, shared, passageArea, viewed, t]);
+
   if (items.length === 0) {
     return (
       <section className="work">
@@ -1060,6 +1165,7 @@ export function Collisions({
   // The spot the panel and the view are about: a passage's first while the
   // passage is open.
   const shownItem = passageItem ?? current;
+
   return (
     <section className="work work-spots">
       <PageHeader
@@ -1145,7 +1251,11 @@ export function Collisions({
               value={query}
               onChange={setQuery}
               placeholder={t.workSearch}
-              orders={SORTINGS.map((id) => ({ id, label: own.orders[id], up: id.endsWith("up") }))}
+              orders={SORTINGS.map((id) => ({
+                id,
+                label: own.orders[id],
+                up: id.endsWith("up"),
+              }))}
               order={sort}
               onOrder={changeSort}
             />
@@ -1161,6 +1271,8 @@ export function Collisions({
             onPick={go}
             passageAt={openedPassage?.key ?? null}
             onPassage={openPassage}
+            orphans={by === "region" ? orphans : new Map()}
+            revealed={revealed}
           />
           {also}
         </div>
@@ -1192,6 +1304,7 @@ export function Collisions({
           ) : (
             <Spot
               report={report}
+              reasonPage={reasonPage}
               item={shownItem}
               frame={framed?.frame ?? null}
               passageView={
@@ -1301,6 +1414,52 @@ export function Collisions({
   );
 }
 
+/** An object the patch hides without a conflict, as the list offers it again (ADR 0102). */
+interface Orphan {
+  object: ObjectRef;
+  /** Its name, where the view holds it. */
+  name: string | null;
+  /** Where it stands, if known. */
+  at: readonly number[] | null;
+}
+
+/**
+ * The objects a place's patch hides without a conflict (ADR 0102), as a
+ * small group under its spots: each to find in the view and to show again.
+ */
+function Orphans({ objects }: { objects: Orphan[] }) {
+  const r = useObjectReasonTexts();
+  const { decisions, setChoices } = useDecisions();
+  return (
+    <details className="work-orphans">
+      <summary title={r.withoutConflictHint}>
+        <Eye open={false} />
+        {r.withoutConflict}
+        <span className="aside">{objects.length}</span>
+      </summary>
+      <ul>
+        {objects.map(({ object, name, at }) => (
+          <li key={matchKey(object)}>
+            <span title={object.plugin}>
+              {name ??
+                r.unnamed(
+                  object.plugin,
+                  object.localId.toString(16).padStart(6, "0").toUpperCase(),
+                )}
+            </span>
+            <LocateButton objects={[object]} at={at} />
+            <IconButton
+              icon={<Eye open />}
+              label={r.showAgain}
+              onClick={() => setChoices(decisions.show([object]))}
+            />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 interface WorkListProps {
   groups: { group: Group; items: Item[] }[];
   by: Grouping;
@@ -1316,6 +1475,10 @@ interface WorkListProps {
   passageAt: string | null;
   /** Frames a passage in the view, to decide it as a whole (ADR 0072). */
   onPassage: (key: string) => void;
+  /** What the patch hides without a conflict, by the key of the region it stands in (ADR 0102). */
+  orphans: Map<string, { group: Group; objects: Orphan[] }>;
+  /** The spot gone to from an object's card (ADR 0102): its group opens, and it is marked. */
+  revealed: { key: string; at: number } | null;
 }
 
 /** The spots by group; the group of the current spot is open, others open on a click. */
@@ -1330,7 +1493,10 @@ function WorkList({
   onPick,
   passageAt,
   onPassage,
+  orphans,
+  revealed,
 }: WorkListProps) {
+  const r = useObjectReasonTexts();
   const { t } = useSession();
   const pinText = usePinTexts();
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -1345,12 +1511,32 @@ function WorkList({
     const row = list.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(currentKey)}"]`);
     row?.scrollIntoView({ block: "nearest" });
   }, [currentKey]);
+  // A spot gone to from an object's card: its group opens, and it comes into sight.
+  const marked = current === null ? (revealed?.key ?? null) : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new reveal opens a group.
+  useEffect(() => {
+    const found = groups.find(({ items }) => items.some((item) => item.key === revealed?.key));
+    if (revealed === null || found === undefined) {
+      return;
+    }
+    setOpen((before) => new Set([...before, found.group.key]));
+    window.requestAnimationFrame(() => {
+      const row = list.current?.querySelector<HTMLElement>(
+        `[data-key="${CSS.escape(revealed.key)}"]`,
+      );
+      row?.scrollIntoView({ block: "nearest" });
+    });
+  }, [revealed]);
 
+  // Regions with nothing but objects hidden without a conflict come last.
+  const listed = new Set(groups.map(({ group }) => group.key));
+  const alone = [...orphans.values()].filter(({ group }) => !listed.has(group.key));
   return (
     <div className="work-list" ref={list}>
       {groups.map(({ group, items }) => {
         const visible = items.filter(shown);
-        if (visible.length === 0) {
+        const without = orphans.get(group.key)?.objects ?? [];
+        if (visible.length === 0 && without.length === 0) {
           return null;
         }
         const isOpen = searching || open.has(group.key) || group.key === currentGroup;
@@ -1398,11 +1584,20 @@ function WorkList({
                     {count}
                   </Chip>
                 ))}
+                {without.length > 0 && (
+                  <IconBadge
+                    icon={<Eye open={false} />}
+                    count={without.length}
+                    label={r.withoutConflict}
+                    tone="warning"
+                  />
+                )}
                 <span className="aside">
                   {decided}/{items.length}
                 </span>
               </span>
             </button>
+            {isOpen && without.length > 0 && <Orphans objects={without} />}
             {isOpen && (
               <ul className="work-items">
                 {visible.map((item, index) => (
@@ -1417,7 +1612,7 @@ function WorkList({
                     <button
                       type="button"
                       className="work-item"
-                      aria-current={item === current ? "true" : undefined}
+                      aria-current={item === current || item.key === marked ? "true" : undefined}
                       data-key={item.key}
                       onClick={() => onPick(item)}
                     >
@@ -1446,6 +1641,25 @@ function WorkList({
           </section>
         );
       })}
+      {alone.map(({ group, objects }) => (
+        <section className="work-group" key={group.key}>
+          <div className="work-group-head work-group-plain">
+            <span className="work-group-name">
+              {group.label}
+              {group.aside !== null && <span className="aside"> · {group.aside}</span>}
+            </span>
+            <span className="work-group-counts">
+              <IconBadge
+                icon={<Eye open={false} />}
+                count={objects.length}
+                label={r.withoutConflict}
+                tone="warning"
+              />
+            </span>
+          </div>
+          <Orphans objects={objects} />
+        </section>
+      ))}
     </div>
   );
 }
@@ -1499,6 +1713,8 @@ interface SpotFrameProps {
 
 interface SpotProps {
   report: RenderedReport;
+  /** What the object cards of the view tell and where they go to a conflict (ADR 0102). */
+  reasonPage: ObjectReasonPage;
   item: Item;
   index: number;
   total: number;
@@ -1528,7 +1744,13 @@ interface SpotProps {
   onOpenMods: (key: string) => void;
   /** The pair opened, below the panel. */
   pairPanel: ReactNode;
-  onDecidePassage: (passage: Item[], plugin: string, extra: ObjectRef[]) => void;
+  /** Decides spots for `plugin` and hides `extra` with it, each with its note why (ADR 0102). */
+  onDecidePassage: (
+    passage: Item[],
+    plugin: string,
+    extra: ObjectRef[],
+    notes?: HiddenWithNotes,
+  ) => void;
   onObject: (object: ObjectRef, hide: boolean) => void;
   /** Merges stacked doors into the one `plan` keeps (ADR 0067). */
   onMergeDoors: (group: DoorGroup, plan: DoorMerge | null) => void;
@@ -1846,7 +2068,13 @@ function Spot(props: SpotProps & SpotFrameProps) {
                   disabled={objects.length === 0}
                   onClick={() => {
                     setAroundPreview(null);
-                    props.onDecidePassage([], side.plugin, objects);
+                    // Each remembers the spot it went with (ADR 0102).
+                    props.onDecidePassage(
+                      [],
+                      side.plugin,
+                      objects,
+                      aroundNotes(spot, objects, area?.objects ?? []),
+                    );
                   }}
                 >
                   {own.aroundHideHere(objects.length, metres)}
@@ -2138,6 +2366,7 @@ function objectsAround(
 /** The spot in 3D, up close, with what is hidden drawn as ghosts or left out. */
 function Stage({
   report,
+  reasonPage,
   item,
   ordered,
   hiddenObjects,
@@ -2160,6 +2389,7 @@ function Stage({
 }: Pick<
   SpotProps,
   | "report"
+  | "reasonPage"
   | "item"
   | "ordered"
   | "hiddenObjects"
@@ -2271,8 +2501,8 @@ function Stage({
   }, [hiddenObjects, parts, preview, previewObjects, looked]);
 
   // An object of another collision picked in the view opens that collision.
-  const { spots: spotsByFinding, lang } = useSession();
-  const { decisions, setChoices } = useDecisions();
+  const { spots: spotsByFinding } = useSession();
+  const { decisions } = useDecisions();
   const openSpotOf = (object: AreaObject | null) => {
     if (object === null) {
       return;
@@ -2288,6 +2518,10 @@ function Stage({
   };
 
   // What can be done with an object picked in the view.
+  // The cards name passages by their places and go to conflicts in the list.
+  const withPage = (object: AreaObject, tools: PartTools) => (
+    <ObjectReasonProvider page={reasonPage}>{extra(object, tools)}</ObjectReasonProvider>
+  );
   const extra = (object: AreaObject, tools: PartTools) => {
     const key = objectKey(object.id.plugin, object.id.localId);
     const part = parts.find(
@@ -2299,45 +2533,47 @@ function Stage({
       // Hidden on its own, by the spot's choice, by merged doors or by the
       // decision of its passage (ADR 0072), and shown again the same way as
       // anywhere (ADR 0081).
-      const hiding = decisions.hiding(part.object);
+      const hidden = decisions.isHidden(part.object);
+      const place = location.type === "interior" ? location.cell : location.world;
+      const interior = location.type === "interior";
       return (
         <>
+          {/* Why the patch hides, moves or keeps it, and showing it again (ADR 0102). */}
+          <ObjectReason
+            object={part.object}
+            where={whereaboutsOf(object, place, interior)}
+            around={tools.layer?.area?.objects}
+            extra={
+              hidden ? undefined : part.hideable ? (
+                <button
+                  type="button"
+                  className="small primary"
+                  onClick={() => (door ? onDoor(part.object, true) : onDecide(part.object.plugin))}
+                >
+                  {t.workHideObject}
+                </button>
+              ) : (
+                <span className="aside">{t.workCannotHide}</span>
+              )
+            }
+          />
           <ActionPlaceInfo
             object={object}
-            place={location.type === "interior" ? location.cell : location.world}
-            interior={location.type === "interior"}
+            place={place}
+            interior={interior}
             around={tools.layer?.area?.objects}
           />
-          {hiding !== null ? (
-            <p className="aside relief-object-action">
-              <HidingReason hiding={hiding} />{" "}
-              <button
-                type="button"
-                className="small primary"
-                onClick={() => setChoices(decisions.show([part.object]))}
-              >
-                {door ? doorTexts[lang].showAgain : t.workObjectShow}
-              </button>
-            </p>
-          ) : part.hideable ? (
-            <button
-              type="button"
-              className="small primary relief-object-action"
-              onClick={() => (door ? onDoor(part.object, true) : onDecide(part.object.plugin))}
-            >
-              {t.workHideObject}
-            </button>
-          ) : (
-            <p className="aside relief-object-action">{t.workCannotHide}</p>
+          <PartsTogether tools={tools} place={place} interior={interior} />
+          {/* Moving is offered for what is shown. */}
+          {!hidden && (
+            <MoveControls
+              object={object}
+              tools={tools}
+              against={parts
+                .filter((other) => other.object.plugin !== part.object.plugin)
+                .map((other) => other.object)}
+            />
           )}
-          <PartsTogether tools={tools} />
-          <MoveControls
-            object={object}
-            tools={tools}
-            against={parts
-              .filter((other) => other.object.plugin !== part.object.plugin)
-              .map((other) => other.object)}
-          />
         </>
       );
     }
@@ -2361,7 +2597,7 @@ function Stage({
         hidden={ghosts}
         plain={plain}
         markingsLegend={markingsLegend}
-        objectExtra={extra}
+        objectExtra={withPage}
         onObject={openSpotOf}
         onArea={onArea}
         onLayer={onLayer}
@@ -2405,7 +2641,7 @@ function Stage({
       onHover={setHover}
       focus={focus}
       hidden={ghosts}
-      objectExtra={extra}
+      objectExtra={withPage}
       onObject={openSpotOf}
       spotDistance={frame?.distance ?? CLOSE}
       plain={plain}

@@ -25,7 +25,15 @@ import { CatalogueView } from "./Catalogue";
 import { Collisions } from "./Collisions";
 import { CompareView } from "./Compare";
 import { catalogueTexts } from "./catalogue-texts";
-import { choicesAtStart, chooseDuel, snapshotOf, withLegacyDuels, worldOf } from "./decisions";
+import {
+  choicesAtStart,
+  chooseDuel,
+  type HiddenWithNotes,
+  snapshotOf,
+  withHiddenWith,
+  withLegacyDuels,
+  worldOf,
+} from "./decisions";
 import type { DependencyTarget } from "./dependencies";
 import { EditingChip } from "./editing-chip";
 import { lastHealthOf, sameHealth } from "./game-health";
@@ -203,7 +211,7 @@ export default function App({ api, startLang }: AppProps) {
     [saveBook],
   );
   const setPatchChoices = useCallback(
-    (wanted: PatchChoices) => {
+    (wanted: PatchChoices, notes?: HiddenWithNotes) => {
       const now = bookRef.current;
       if (now === null) {
         return;
@@ -216,7 +224,8 @@ export default function App({ api, startLang }: AppProps) {
         window.clearTimeout(pinNoteTimer.current);
         pinNoteTimer.current = window.setTimeout(() => setPinNote(null), 6000);
       }
-      setBook(withChange(now, countedChoices(now), next));
+      const before = countedChoices(now);
+      setBook(withHiddenWith(withChange(now, before, next), before, next, notes));
     },
     [setBook],
   );
@@ -232,7 +241,8 @@ export default function App({ api, startLang }: AppProps) {
   const waitingRef = useRef(split.waiting);
   waitingRef.current = split.waiting;
   const setActiveChoices = useCallback(
-    (wanted: PatchChoices) => setPatchChoices(withWaiting(wanted, waitingRef.current)),
+    (wanted: PatchChoices, notes?: HiddenWithNotes) =>
+      setPatchChoices(withWaiting(wanted, waitingRef.current), notes),
     [setPatchChoices],
   );
   // A change made just before the window closes is still kept.

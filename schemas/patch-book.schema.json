@@ -8,6 +8,13 @@
       "description": "The identity of the patch new decisions go to, one of the user's\nown.",
       "type": "string"
     },
+    "hiddenWith": {
+      "description": "Why objects hidden on their own were hidden, by the window's key of\nthe object (ADR 0102): by hand, with what stood around a spot,\ntogether with an object picked with the magic wand, or left from a\ndecision taken back for another object. A note beside the decisions, in no patch:\nit changes nothing in the game, it only lets an object say why it\nis hidden.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/HiddenWith"
+      }
+    },
     "leftOnPurpose": {
       "description": "The parts the user said to leave as they are where they still\ncollide after a decision, by the window's key of the object (ADR\n0080). Like a pin, this is no decision and belongs to no patch: it\nchanges nothing in the game, it only keeps the review from asking\nagain.",
       "type": "array",
@@ -103,6 +110,73 @@
         "id",
         "name",
         "decisions"
+      ]
+    },
+    "HiddenHow": {
+      "description": "How an object hidden on its own came to be hidden (ADR 0102).",
+      "oneOf": [
+        {
+          "description": "By hand, on its own, picked in a 3D view.",
+          "type": "string",
+          "const": "hand"
+        },
+        {
+          "description": "With one mod's objects around a spot of a collision.",
+          "type": "string",
+          "const": "around"
+        },
+        {
+          "description": "Together with another object, as the magic wand or a selection took it along.",
+          "type": "string",
+          "const": "together"
+        },
+        {
+          "description": "Left hidden when a decision was taken back for another object only.",
+          "type": "string",
+          "const": "decision"
+        }
+      ]
+    },
+    "HiddenWith": {
+      "description": "Why one object hidden on its own was hidden (ADR 0102).",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Where it stands, in whole game units, if the window knew.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "by": {
+          "description": "How it came to be hidden.",
+          "$ref": "#/$defs/HiddenHow"
+        },
+        "interior": {
+          "description": "Whether `place` is an interior cell.",
+          "type": "boolean"
+        },
+        "key": {
+          "description": "What it was hidden with: the spot's or the decision's key, or the\nwindow's key of the object it was taken along with; empty by hand.",
+          "type": "string"
+        },
+        "place": {
+          "description": "The worldspace or interior cell it stands in, if the window knew.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "by",
+        "key"
       ]
     }
   }

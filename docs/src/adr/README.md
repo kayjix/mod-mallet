@@ -142,3 +142,4 @@ used; no record with these numbers was ever committed.
 | [0099](0099-what-a-place-up-close-leaves-out.md) | What a place up close leaves out | accepted |
 | [0100](0100-duplicates-by-model-and-own-plugins-are-no-patch.md) | Duplicates are found by their model, and Mod Mallet's own plugins are no patch | accepted |
 | [0101](0101-no-level-of-detail-where-a-place-is-drawn-whole.md) | No level of detail where a place is drawn whole | accepted |
+| [0102](0102-every-object-says-why.md) | Every object says why it is hidden, moved or kept, and goes to its conflict | accepted |

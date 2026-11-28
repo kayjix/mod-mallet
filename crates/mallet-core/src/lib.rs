@@ -56,8 +56,8 @@ pub use kinds::KindInfo;
 pub use managers::{KnownInstance, KnownManager, ManagerChoice};
 pub use mods::{ModRef, ModSource, NoModSource, SwitchedOffPlugin};
 pub use patch::{
-    BookPatch, DEFAULT_PATCH_NAME, LoadedPatch, PATCH_MANIFEST_FILE, PATCH_MANIFEST_FORMAT, Patch,
-    PatchBook, PatchInGame, PatchManifest, PatchPart,
+    BookPatch, DEFAULT_PATCH_NAME, HiddenHow, HiddenWith, LoadedPatch, PATCH_MANIFEST_FILE,
+    PATCH_MANIFEST_FORMAT, Patch, PatchBook, PatchInGame, PatchManifest, PatchPart,
 };
 pub use path::GamePath;
 pub use preferences::{PatchPreferences, PreferenceAnswer, PreferenceAnswerKind, PreferenceRule};

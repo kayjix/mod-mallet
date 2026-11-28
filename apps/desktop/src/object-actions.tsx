@@ -4,14 +4,12 @@
 // took along with it (ADR 0055); or, where it is part of a
 // collision, decide that collision on the collisions' page.
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { ActionPlaceInfo } from "./action-places";
 import type { Api } from "./api";
 import { objectKey, type PartTools } from "./area-layer";
 import { collisionsTexts } from "./collisions-texts";
-import type { Hiding } from "./decisions";
-import { doorTexts } from "./door-texts";
 import type { AreaObject } from "./generated/area-objects";
 import type { Anchor, ObjectAnchors } from "./generated/object-anchors";
 import type { MapSpot, ObjectRef } from "./generated/rendered-report";
@@ -20,9 +18,10 @@ import { LocateButton } from "./locate";
 import { MoveControls } from "./move-controls";
 import { useMovesTexts } from "./moves-texts";
 import { ObjectConflicts } from "./object-conflicts";
-import { passageTexts } from "./passage-texts";
-import { spotKey } from "./patch";
+import { ObjectReason, whereaboutsOf } from "./object-reason";
+import { matchKey, spotKey } from "./patch";
 import { PinButton } from "./pins";
+import { handNotes, togetherNotes } from "./provenance";
 import { useWandTexts } from "./wand";
 import { offersFor, splitParts } from "./wand-parts";
 
@@ -106,32 +105,6 @@ export function AnchorReasons({ anchors }: { anchors: ObjectAnchors }) {
   );
 }
 
-/**
- * Why an object is hidden, in words, the same on every page (ADR 0081): on
- * its own, by a collision's decision, by merged doors or by a passage, and
- * from which patch where it is not the one being edited.
- */
-export function HidingReason({ hiding }: { hiding: Hiding }) {
-  const { lang } = useSession();
-  const own = collisionsTexts[lang];
-  const reason =
-    hiding.by === "own"
-      ? own.hiddenByItself
-      : hiding.by === "door"
-        ? doorTexts[lang].hiddenByDoors
-        : hiding.by === "passage"
-          ? passageTexts[lang].hiddenByPassage
-          : own.hiddenByDecision;
-  // The patch that counts last makes the decision.
-  const from = hiding.patches[hiding.patches.length - 1];
-  return (
-    <>
-      {reason}
-      {from !== undefined && !from.edited && <> {own.hiddenInPatch(from.name)}</>}
-    </>
-  );
-}
-
 /** A note where a decision that waits for a switched-off mod would hide an object. */
 export function WaitingNote({ object }: { object: ObjectRef }) {
   const { lang } = useSession();
@@ -145,7 +118,16 @@ export function WaitingNote({ object }: { object: ObjectRef }) {
  * What the magic wand took along with an object (ADR 0055), hidden or shown
  * again together; with the wand off, where to raise it.
  */
-export function PartsTogether({ tools }: { tools: PartTools }) {
+export function PartsTogether({
+  tools,
+  place = null,
+  interior = false,
+}: {
+  tools: PartTools;
+  /** The worldspace or interior cell the view shows, for the notes of what is hidden together. */
+  place?: string | null;
+  interior?: boolean;
+}) {
   const { lang } = useSession();
   const { decisions, setChoices } = useDecisions();
   const own = collisionsTexts[lang];
@@ -191,11 +173,19 @@ export function PartsTogether({ tools }: { tools: PartTools }) {
             type="button"
             className={offer.primary ? "small primary" : "small"}
             onClick={() => {
-              setChoices(
-                offer.direction === "show"
-                  ? decisions.show(split.hidden.map((part) => part.id))
-                  : decisions.hide(split.hideable.map((part) => part.id)),
-              );
+              if (offer.direction === "show") {
+                setChoices(decisions.show(split.hidden.map((part) => part.id)));
+              } else if (first !== undefined) {
+                // Each says it went with the object picked (ADR 0102).
+                setChoices(
+                  decisions.hide(split.hideable.map((part) => part.id)),
+                  togetherNotes(
+                    first.id,
+                    split.hideable,
+                    place === null ? null : { place, interior },
+                  ),
+                );
+              }
             }}
           >
             {offer.direction === "show" ? own.partsShow(offer.count) : own.partsHide(offer.count)}
@@ -241,9 +231,20 @@ export function FreeObjectActions({
   const locked = anchors === null ? object.anchored : anchors?.verdict === "locked";
   const careful = anchors?.verdict === "careful";
   const hiding = decisions.hiding(object.id);
+  // Why the patch hides, moves or keeps it, first and in the same place (ADR 0102).
+  const reasonWith = (extra?: ReactNode) => (
+    <ObjectReason
+      object={object.id}
+      where={whereaboutsOf(object, place, interior)}
+      around={tools?.layer?.area?.objects}
+      extra={extra}
+    />
+  );
+  const reason = reasonWith();
   // The collisions and door spots it is part of, and which hiding it decided.
   const conflicts = <ObjectConflicts objects={[object.id]} />;
-  const together = tools === undefined ? null : <PartsTogether tools={tools} />;
+  const together =
+    tools === undefined ? null : <PartsTogether tools={tools} place={place} interior={interior} />;
   // Or a little to one side instead (ADR 0060).
   const move = <MoveControls object={object} tools={tools} />;
   // What a place where characters do something is, and who uses it (ADR 0069).
@@ -258,17 +259,8 @@ export function FreeObjectActions({
   if (hiding !== null) {
     return (
       <div className="relief-object-action">
+        {reason}
         {action}
-        <p className="aside">
-          <HidingReason hiding={hiding} />
-        </p>
-        <button
-          type="button"
-          className="small primary"
-          onClick={() => setChoices(decisions.show([object.id]))}
-        >
-          {t.workObjectShow}
-        </button>
         {conflicts}
         {together}
       </div>
@@ -277,6 +269,7 @@ export function FreeObjectActions({
   if (anchors === undefined) {
     return (
       <div className="relief-object-action">
+        {reason}
         {action}
         <p className="aside">{t.anchorAsking}</p>
         {conflicts}
@@ -288,6 +281,7 @@ export function FreeObjectActions({
   if (locked) {
     return (
       <div className="relief-object-action">
+        {reason}
         {action}
         <p className="aside">{t.anchorLocked}</p>
         {anchors !== null && <AnchorReasons anchors={anchors} />}
@@ -297,8 +291,24 @@ export function FreeObjectActions({
       </div>
     );
   }
+  // Hiding it stands where showing it again stands for a hidden one.
+  const hide = (
+    <button
+      type="button"
+      className="small primary"
+      onClick={() =>
+        setChoices(
+          decisions.hide([object.id]),
+          handNotes([object], place === null ? null : { place, interior }),
+        )
+      }
+    >
+      {careful ? t.anchorHideAnyway : t.workObjectHide}
+    </button>
+  );
   return (
     <div className="relief-object-action">
+      {reasonWith(hide)}
       {action}
       {careful && anchors !== null && (
         <>
@@ -308,13 +318,6 @@ export function FreeObjectActions({
       )}
       {isGameObject(object) && <p className="aside relief-object-warning">{t.workObjectGame}</p>}
       <WaitingNote object={object.id} />
-      <button
-        type="button"
-        className="small primary"
-        onClick={() => setChoices(decisions.hide([object.id]))}
-      >
-        {careful ? t.anchorHideAnyway : t.workObjectHide}
-      </button>
       <p className="aside parts-hint">{own.hideHint}</p>
       {conflicts}
       {together}
@@ -353,7 +356,13 @@ export function NeededPart({
         <button
           type="button"
           className="small"
-          onClick={() => setChoices(isHidden ? decisions.show([object]) : decisions.hide([object]))}
+          onClick={() =>
+            isHidden
+              ? setChoices(decisions.show([object]))
+              : setChoices(decisions.hide([object]), {
+                  [matchKey(object)]: { by: "hand", key: "" },
+                })
+          }
         >
           {isHidden ? t.workObjectShow : t.anchorHideAnyway}
         </button>

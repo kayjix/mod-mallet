@@ -48,6 +48,7 @@ import {
   type WorkKind,
 } from "./map-places";
 import { MapObjectActions } from "./object-actions";
+import { ObjectReasonProvider } from "./object-reason";
 import { pinsOf, spotKey } from "./patch";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { drawPin, PIN_COLOUR } from "./pins";
@@ -248,7 +249,10 @@ export function MapView({ map, headlines, focus }: MapViewProps) {
               onHover={setHover}
               hidden={decisions.hiddenKeys}
               objectExtra={(object, tools) => (
-                <MapObjectActions object={object} tools={tools} place={world.name} />
+                // Passages named by their places in the object's reason (ADR 0102).
+                <ObjectReasonProvider page={{ worlds: map.worlds }}>
+                  <MapObjectActions object={object} tools={tools} place={world.name} />
+                </ObjectReasonProvider>
               )}
               onArea={setArea}
               tools={pathsMode.tool}

@@ -55,8 +55,6 @@ export interface DoorTexts {
   lookAlone: string;
   /** Makes one door blink in the 3D view. */
   locate: string;
-  /** A door the door decision hides, in its card in the view. */
-  hiddenByDoors: string;
   showAgain: string;
   /** Every door of the spot is hidden. */
   wayLost: string;
@@ -134,7 +132,6 @@ export const doorTexts: Record<Lang, DoorTexts> = {
     ledTo: (door) => `leads to the door ${door}`,
     lookAlone: "Look at this door alone in the view; the others show as ghosts",
     locate: "Show where this door is: it blinks in the view for a moment",
-    hiddenByDoors: "Hidden by the door decision here.",
     showAgain: "Show again",
     wayLost:
       "Every door here is hidden, so the way in is lost. The check of the ways below shows where characters can no longer go; the repair of the paths is on the patch page.",
@@ -203,7 +200,6 @@ export const doorTexts: Record<Lang, DoorTexts> = {
     ledTo: (door) => `führt zur Tür ${door}`,
     lookAlone: "Nur diese Tür in der Ansicht zeigen; die anderen erscheinen als Geister",
     locate: "Zeigen, wo diese Tür ist: Sie blinkt kurz in der Ansicht",
-    hiddenByDoors: "Von der Tür-Entscheidung hier ausgeblendet.",
     showAgain: "Wieder zeigen",
     wayLost:
       "Alle Türen hier sind ausgeblendet, der Weg hinein ist also verloren. Die Prüfung der Wege unten zeigt, wohin Figuren nicht mehr kommen; die Reparatur der Wege steht auf der Patch-Seite.",

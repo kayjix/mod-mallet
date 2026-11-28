@@ -14,10 +14,6 @@ export interface CollisionsTexts {
   aroundPreview: (plugin: string) => string;
   aroundCareful: (count: number) => string;
   aroundCarefulHint: string;
-  hiddenByItself: string;
-  hiddenByDecision: string;
-  /** An object hidden by a decision of a patch other than the one being edited (ADR 0070). */
-  hiddenInPatch: (patch: string) => string;
   /** An object a decision about a switched-off mod would hide (ADR 0061). */
   hiddenWhenOn: string;
   hideHint: string;
@@ -52,11 +48,6 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
     aroundWaiting: "Come close in 3D to see what stands around.",
     aroundPreview: (plugin) =>
       `Look at it without ${plugin}'s objects around here, without deciding`,
-    hiddenByItself: "Hidden on its own by the patch.",
-    hiddenByDecision:
-      "Hidden by the patch, through a decision of a collision. Showing it again keeps both objects at that spot.",
-    hiddenInPatch: (patch) =>
-      `The patch “${patch}” decides this, not the one you are editing. Showing it again leaves the decision out of that patch.`,
     hiddenWhenOn:
       "A decision about a mod that is switched off would hide it. It waits until that mod is on again.",
     hideHint: "Only this object goes; the patch hides it while the game runs and changes no file.",
@@ -94,11 +85,6 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
     compareFiles: "Ihre Dateien vergleichen",
     aroundWaiting: "Komm in 3D näher, um zu sehen, was hier steht.",
     aroundPreview: (plugin) => `Ohne die Objekte von ${plugin} hier ansehen, ohne zu entscheiden`,
-    hiddenByItself: "Vom Patch einzeln ausgeblendet.",
-    hiddenByDecision:
-      "Vom Patch ausgeblendet, über die Entscheidung einer Kollision. Wieder zeigen behält an dieser Stelle beide Objekte.",
-    hiddenInPatch: (patch) =>
-      `Das entscheidet der Patch „${patch}“, nicht der, den du gerade bearbeitest. Wieder zeigen lässt die Entscheidung in diesem Patch weg.`,
     hiddenWhenOn:
       "Eine Entscheidung zu einer ausgeschalteten Mod würde es ausblenden. Sie wartet, bis die Mod wieder an ist.",
     hideHint:

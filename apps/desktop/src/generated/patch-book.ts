@@ -12,6 +12,17 @@ export interface PatchBook {
    */
   active: string;
   /**
+   * Why objects hidden on their own were hidden, by the window's key of
+   * the object (ADR 0102): by hand, with what stood around a spot,
+   * together with an object picked with the magic wand, or left from a
+   * decision taken back for another object. A note beside the decisions, in no patch:
+   * it changes nothing in the game, it only lets an object say why it
+   * is hidden.
+   */
+  hiddenWith?: {
+    [k: string]: HiddenWith;
+  };
+  /**
    * The parts the user said to leave as they are where they still
    * collide after a decision, by the window's key of the object (ADR
    * 0080). Like a pin, this is no decision and belongs to no patch: it
@@ -29,6 +40,35 @@ export interface PatchBook {
    * (`pin:…`). A pin is no decision and belongs to no patch (ADR 0050).
    */
   pins?: string[];
+}
+/**
+ * Why one object hidden on its own was hidden (ADR 0102).
+ */
+export interface HiddenWith {
+  /**
+   * Where it stands, in whole game units, if the window knew.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  at?: [number, number, number] | null;
+  /**
+   * How it came to be hidden.
+   */
+  by: "hand" | "around" | "together" | "decision";
+  /**
+   * Whether `place` is an interior cell.
+   */
+  interior?: boolean;
+  /**
+   * What it was hidden with: the spot's or the decision's key, or the
+   * window's key of the object it was taken along with; empty by hand.
+   */
+  key: string;
+  /**
+   * The worldspace or interior cell it stands in, if the window knew.
+   */
+  place?: string | null;
 }
 /**
  * One patch of the [`PatchBook`].

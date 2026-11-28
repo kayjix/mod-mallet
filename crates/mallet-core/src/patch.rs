@@ -5,7 +5,7 @@
 //! whose objects it changes, so that a setup takes only the parts that
 //! apply to it (ADR 0053).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -137,6 +137,48 @@ pub struct PatchBook {
     /// again.
     #[serde(default)]
     pub left_on_purpose: Vec<String>,
+    /// Why objects hidden on their own were hidden, by the window's key of
+    /// the object (ADR 0102): by hand, with what stood around a spot,
+    /// together with an object picked with the magic wand, or left from a
+    /// decision taken back for another object. A note beside the decisions, in no patch:
+    /// it changes nothing in the game, it only lets an object say why it
+    /// is hidden.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hidden_with: BTreeMap<String, HiddenWith>,
+}
+
+/// How an object hidden on its own came to be hidden (ADR 0102).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum HiddenHow {
+    /// By hand, on its own, picked in a 3D view.
+    Hand,
+    /// With one mod's objects around a spot of a collision.
+    Around,
+    /// Together with another object, as the magic wand or a selection took it along.
+    Together,
+    /// Left hidden when a decision was taken back for another object only.
+    Decision,
+}
+
+/// Why one object hidden on its own was hidden (ADR 0102).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HiddenWith {
+    /// How it came to be hidden.
+    pub by: HiddenHow,
+    /// What it was hidden with: the spot's or the decision's key, or the
+    /// window's key of the object it was taken along with; empty by hand.
+    pub key: String,
+    /// The worldspace or interior cell it stands in, if the window knew.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    /// Whether `place` is an interior cell.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub interior: bool,
+    /// Where it stands, in whole game units, if the window knew.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[i32; 3]>,
 }
 
 /// One patch of the [`PatchBook`].

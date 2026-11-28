@@ -24,7 +24,7 @@ import {
   tickedOf,
   withChange,
 } from "./book.ts";
-import type { PatchBook } from "./generated/patch-book";
+import type { HiddenWith, PatchBook } from "./generated/patch-book";
 import type {
   DoorGroup,
   DoorMerge,
@@ -102,6 +102,9 @@ export interface Hiding {
   patches: PatchRef[];
 }
 
+/** Notes of why objects hidden on their own were hidden, by {@link matchKey} (ADR 0102). */
+export type HiddenWithNotes = Record<string, HiddenWith>;
+
 /** What a snapshot of the decisions is made from. */
 export interface DecisionInput {
   /** The choices that count: those of the patches switched on, without the waiting ones. */
@@ -166,6 +169,20 @@ export interface Decisions {
   keepSide(plan: SidePlan): PatchChoices;
   /** The choices with `objects` shown again, whatever hid them. */
   show(objects: ObjectRef[]): PatchChoices;
+  /**
+   * The choices with `objects` shown again and nothing else: where that
+   * takes a spot's decision back (of the spot, its pair or its passage),
+   * the other objects it hid stay hidden on their own, with notes that say
+   * which decision they were left from (ADR 0102).
+   */
+  showOnly(objects: ObjectRef[]): { choices: PatchChoices; notes: HiddenWithNotes };
+  /** The passages the scan found (ADR 0072). */
+  readonly passages: readonly MapPassage[];
+  /**
+   * Why objects hidden on their own were hidden, by {@link matchKey}
+   * (ADR 0102): notes beside the decisions, in no patch.
+   */
+  readonly hiddenWith: Readonly<HiddenWithNotes>;
   /**
    * The choices with `objects` hidden: on their own, or a door of stacked
    * doors through the door decision, which merges the doors into the one
@@ -522,6 +539,28 @@ export function decisionsOf(input: DecisionInput): Decisions {
     decisionOf: (spot) => decisionAt(choices, spot.finding, spotKey(spot), spot.parts ?? []),
     decisionOfPassage,
     show: (objects) => revealObjects(choices, spots, objects),
+    showOnly: (objects) => {
+      const wanted = new Set(objects.map(matchKey));
+      const next = revealObjects(choices, spots, objects);
+      const after = hiddenKeysOf(spots, next);
+      const notes: HiddenWithNotes = {};
+      let kept = next;
+      for (const [match, other] of hiddenObjects) {
+        if (wanted.has(match) || after.has(match)) {
+          continue;
+        }
+        // Hidden by a spot's decision taken back here: it stays hidden.
+        const at = bySpot.get(match);
+        kept = chooseObject(kept, other, true);
+        notes[match] = {
+          by: "decision",
+          key: at?.source ?? at?.key ?? "",
+        };
+      }
+      return { choices: kept, notes };
+    },
+    passages,
+    hiddenWith: book?.hiddenWith ?? {},
     hide: (objects) => {
       let next = choices;
       for (const object of objects) {
@@ -815,8 +854,15 @@ export function snapshotOf(
  * wants, read from the snapshot; the waiting ones are put back, and the
  * change goes into the patch being edited (ADR 0070).
  */
-export function bookWith(book: PatchBook, waiting: Waiting, wanted: PatchChoices): PatchBook {
-  return withChange(book, countedChoices(book), withWaiting(wanted, waiting));
+export function bookWith(
+  book: PatchBook,
+  waiting: Waiting,
+  wanted: PatchChoices,
+  notes?: HiddenWithNotes,
+): PatchBook {
+  const before = countedChoices(book);
+  const after = withWaiting(wanted, waiting);
+  return withHiddenWith(withChange(book, before, after), before, after, notes);
 }
 
 /**
@@ -862,6 +908,39 @@ export function withLegacyDuels(book: PatchBook, legacy: Record<string, number>)
         : patch,
     ),
   };
+}
+
+/**
+ * The book's notes of why objects were hidden (ADR 0102) after a change
+ * from the choices `before` to `after`: an object whose own choice changed
+ * loses its old note, as it was hidden or shown again otherwise since; the
+ * `notes` given for the change come in. The same book if nothing changes.
+ */
+export function withHiddenWith(
+  book: PatchBook,
+  before: PatchChoices,
+  after: PatchChoices,
+  notes: HiddenWithNotes = {},
+): PatchBook {
+  const old = book.hiddenWith ?? {};
+  const changed = new Set<string>();
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (key.startsWith("object:") && before[key] !== after[key]) {
+      const bar = key.lastIndexOf("|");
+      changed.add(
+        matchKey({ plugin: key.slice("object:".length, bar), localId: Number(key.slice(bar + 1)) }),
+      );
+    }
+  }
+  const stale = Object.keys(old).filter((key) => changed.has(key) && !(key in notes));
+  if (stale.length === 0 && Object.keys(notes).length === 0) {
+    return book;
+  }
+  const next: HiddenWithNotes = { ...old, ...notes };
+  for (const key of stale) {
+    delete next[key];
+  }
+  return { ...book, hiddenWith: next };
 }
 
 /** The choices with a duel's side picked, or the pick taken back with null. */

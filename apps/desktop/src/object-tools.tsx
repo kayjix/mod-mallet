@@ -10,6 +10,7 @@ import { actionPlaceTexts } from "./action-places-texts";
 import { STEPS, stepLabel, TURNS } from "./move-controls";
 import type { MoveMode, ViewSelection } from "./move-mode";
 import { useMovesTexts } from "./moves-texts";
+import { togetherNotes } from "./provenance";
 import { MoveIcon, SitIcon, TreeIcon } from "./ui/view-icons";
 import { useViewControlTexts } from "./view-control-texts";
 import type { ViewToolSpec } from "./view-tool-control";
@@ -115,8 +116,13 @@ export function useObjectTools({
           return c.shown(ids.length);
         }
         // What the game relies on staying stays: its card says why.
-        const free = picked.filter((object) => object.anchored !== true).map((object) => object.id);
-        setChoices(decisions.hide(free));
+        const free = picked.filter((object) => object.anchored !== true);
+        const [first] = picked;
+        // Each says it went with the first object picked (ADR 0102).
+        setChoices(
+          decisions.hide(free.map((object) => object.id)),
+          first === undefined ? undefined : togetherNotes(first.id, free, null),
+        );
         return c.hidden(free.length);
       },
     },
