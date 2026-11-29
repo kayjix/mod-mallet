@@ -172,17 +172,14 @@ export function AutomaticRun({
       failed += handedOn(request) ? 0 : 1;
     };
     /** Hands requests to Vortex and keeps them in the journal; whether any was taken. */
-    const ask = async (
-      planned: { action: Action; undo: Action | null }[],
-      deploy = false,
-    ): Promise<boolean> => {
+    const ask = async (planned: { action: Action; undo: Action | null }[]): Promise<boolean> => {
       if (planned.length === 0) {
         return false;
       }
       const outcomes = await api
         .runActions(
           planned.map((each) => each.action),
-          deploy,
+          false,
           lang,
         )
         .catch(() => []);
@@ -242,11 +239,12 @@ export function AutomaticRun({
     }));
     mark("cleanup", "running");
     if (vortex && findings.requests.length > 0) {
+      // One deployment, after the rest, however many findings ask for it.
       const deploys = findings.requests.some((request) => request.action.type === "deploy");
-      const taken = await ask(
-        findings.requests.filter((request) => request.action.type !== "deploy"),
-        deploys,
-      );
+      const taken = await ask([
+        ...findings.requests.filter((request) => request.action.type !== "deploy"),
+        ...(deploys ? [{ action: { type: "deploy" } as Action, undo: null }] : []),
+      ]);
       mark("cleanup", "done", s.requests(findings.requests.length));
       if (taken || deploys) {
         await waitForScan();
