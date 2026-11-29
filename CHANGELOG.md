@@ -6,6 +6,8 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
 ### Added
 
 - Picking a side in Asset collisions now changes the game, not only Mod
@@ -305,7 +307,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/kayjix/mod-mallet/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/kayjix/mod-mallet/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/kayjix/mod-mallet/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/kayjix/mod-mallet/compare/v0.1.0...v0.2.0
