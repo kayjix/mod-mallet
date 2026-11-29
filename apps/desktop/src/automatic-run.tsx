@@ -339,7 +339,7 @@ export function AutomaticRun({
       );
     }
 
-    // 8. Paths: the hook of "repair all safe" once it exists; the patch's own repairs always.
+    // 8. Paths: "repair all safe" through its hook; the patch's own repairs always.
     mark("paths", "running");
     {
       const lines = [s.pathsOwn];
