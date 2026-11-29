@@ -1402,6 +1402,7 @@ mod copies_of_a_city {
             scale: 1.0,
             anchored: false,
             world: Some(RecordId::new("skyrim.esm", world)),
+            game: None,
         }
     }
 
