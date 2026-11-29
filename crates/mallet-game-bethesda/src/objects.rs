@@ -26,8 +26,8 @@ use std::collections::{HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::objects::{
-    BaseKind, BaseObject, Bounds, Moved, ObjectFacts, Place, PlaceName, PlacedObject, Pose,
-    RemovedGameObject,
+    BaseKind, BaseObject, Bounds, Moved, ObjectFacts, ObjectVersion, Place, PlaceName,
+    PlacedObject, Placement, Pose, RemovedGameObject,
 };
 use mallet_formats_bethesda::plugin::{self, Plugin, Record, Signature, group_type};
 
@@ -100,10 +100,12 @@ pub struct Collector {
     names: HashMap<RecordId, String>,
     /// The large references the worldspaces list.
     large: HashSet<RecordId>,
-    /// Objects of the game that mods change, in the version the game uses.
-    game_objects: HashMap<RecordId, GameObjectChange>,
+    /// Objects of the game that mods change, each mod's version in load
+    /// order: the last is the one the game uses.
+    game_objects: HashMap<RecordId, Vec<GameObjectChange>>,
     /// The game's own versions of those objects.
-    game_versions: HashMap<RecordId, Option<PlacedObject>>,
+    /// By the plugin of the version, as the load order spells it.
+    game_versions: HashMap<RecordId, (String, Option<PlacedObject>)>,
 }
 
 /// A mod's version of an object of the game.
@@ -160,15 +162,15 @@ impl Collector {
                     // Changes to the game's own objects are kept apart:
                     // they count only if they move or swap the object.
                     if self.game.is_official(&id.plugin) {
-                        self.game_objects.insert(
-                            id,
-                            GameObjectChange {
+                        self.game_objects
+                            .entry(id)
+                            .or_default()
+                            .push(GameObjectChange {
                                 plugin: plugin_name.to_owned(),
                                 object: placed,
                                 deleted: record.flags & FLAG_DELETED != 0,
                                 switched_off: record.flags & FLAG_INITIALLY_DISABLED != 0,
-                            },
-                        );
+                            });
                     } else {
                         self.placed.insert(id, placed);
                     }
@@ -213,7 +215,8 @@ impl Collector {
                     let id = record_id(record.form_id, masters, plugin_name);
                     if self.game_objects.contains_key(&id) {
                         let placed = placed(plugin_name, masters, record, id.clone());
-                        self.game_versions.insert(id, placed);
+                        self.game_versions
+                            .insert(id, (plugin_name.to_owned(), placed));
                     }
                 }
                 b"WRLD" => self.add_large(plugin_name, masters, record),
@@ -239,11 +242,16 @@ impl Collector {
 
     /// The objects as the game will show them, with the base objects and
     /// places they refer to.
+    #[allow(clippy::too_many_lines)]
     pub fn finish(self) -> ObjectFacts {
         let mut moved: Vec<PlacedObject> = Vec::new();
         let mut removed: Vec<RemovedGameObject> = Vec::new();
-        for (id, change) in self.game_objects {
-            let Some(original) = self.game_versions.get(&id) else {
+        for (id, mut changes) in self.game_objects {
+            let Some((game_plugin, original)) = self.game_versions.get(&id) else {
+                continue;
+            };
+            let versions = versions_of(game_plugin, original.as_ref(), &changes);
+            let Some(change) = changes.pop() else {
                 continue;
             };
             match (change.object, original) {
@@ -261,6 +269,7 @@ impl Collector {
                             scale: original.scale,
                         }),
                         base: swapped,
+                        versions,
                     });
                     moved.push(object);
                 }
@@ -270,6 +279,7 @@ impl Collector {
                         by: object.plugin.to_lowercase(),
                         from: None,
                         base: None,
+                        versions,
                     });
                     moved.push(object);
                 }
@@ -278,6 +288,7 @@ impl Collector {
                         by: change.plugin.to_lowercase(),
                         deleted: change.deleted,
                         game: original.clone(),
+                        versions,
                     });
                 }
                 (None, _) => {}
@@ -307,14 +318,23 @@ impl Collector {
         removed.sort_by(|a, b| a.game.id.cmp(&b.game.id));
 
         // The game's own bases of objects mods swapped or removed are kept,
-        // so that how the game has them can be told.
+        // and those of every earlier version, so that how the game and each
+        // mod have them can be told and taken back.
         let used: HashSet<&RecordId> = placed
             .iter()
             .flat_map(|object| {
                 std::iter::once(&object.base)
                     .chain(object.moved.as_ref().and_then(|moved| moved.base.as_ref()))
+                    .chain(
+                        object
+                            .moved
+                            .as_ref()
+                            .map_or_default(|moved| earlier(&moved.versions)),
+                    )
             })
-            .chain(removed.iter().map(|object| &object.game.base))
+            .chain(removed.iter().flat_map(|object| {
+                std::iter::once(&object.game.base).chain(earlier(&object.versions))
+            }))
             .collect();
         let mut bases: Vec<BaseObject> = self
             .bases
@@ -337,6 +357,54 @@ impl Collector {
             place_names,
         }
     }
+}
+
+/// The base objects of the versions that place an object.
+fn earlier(versions: &[ObjectVersion]) -> Vec<&RecordId> {
+    versions
+        .iter()
+        .filter_map(|version| version.placed.as_ref().map(|placed| &placed.base))
+        .collect()
+}
+
+/// Every version of an object of the game that mods change, in load order:
+/// the game's own (`original` of `game_plugin`, `None` where the game
+/// switches it off), then
+/// each mod's (`changes`). A mod's version that neither places the object
+/// nor takes it away says nothing and is left out.
+fn versions_of(
+    game_plugin: &str,
+    original: Option<&PlacedObject>,
+    changes: &[GameObjectChange],
+) -> Vec<ObjectVersion> {
+    let version = |object: &PlacedObject| ObjectVersion {
+        plugin: object.plugin.clone(),
+        placed: Some(Placement {
+            base: object.base.clone(),
+            place: object.place.clone(),
+            pose: Pose {
+                position: object.position,
+                rotation: object.rotation,
+                scale: object.scale,
+            },
+        }),
+    };
+    let game = original.map_or_else(
+        || ObjectVersion {
+            plugin: game_plugin.to_owned(),
+            placed: None,
+        },
+        version,
+    );
+    let mods = changes.iter().filter_map(|change| match &change.object {
+        Some(object) => Some(version(object)),
+        None if change.deleted || change.switched_off => Some(ObjectVersion {
+            plugin: change.plugin.clone(),
+            placed: None,
+        }),
+        None => None,
+    });
+    std::iter::once(game).chain(mods).collect()
 }
 
 /// Whether `changed` stands noticeably elsewhere than `original`: moved,
@@ -831,6 +899,82 @@ mod tests {
         collector.add("Changer.esp", &read(&a_mod));
         collector.add_game_versions("Skyrim.esm", &read(&game));
         collector.finish()
+    }
+
+    #[test]
+    fn every_version_of_a_changed_object_of_the_game_is_kept_in_load_order() {
+        // A fix moves the game's house a little; a later mod switches it
+        // off; the last swaps it for its own bridge.
+        let game = fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[
+                fixture::group(*b"STAT", 0, &fixture::record(&house())),
+                fixture::interior_cells(&[(
+                    RecordSpec::new(*b"CELL", 0x10),
+                    vec![fixture::reference(0x20, HOUSE, [0.0; 3], [0.0; 3], None)],
+                )]),
+            ],
+        );
+        let in_cell = |reference: RecordSpec| {
+            fixture::plugin_with_raw_groups(
+                &["Skyrim.esm"],
+                0,
+                &[
+                    fixture::group(*b"STAT", 0, &fixture::record(&bridge())),
+                    fixture::interior_cells(&[(RecordSpec::new(*b"CELL", 0x10), vec![reference])]),
+                ],
+            )
+        };
+        let fix = in_cell(fixture::reference(
+            0x20,
+            HOUSE,
+            [8.0, 0.0, 0.0],
+            [0.0; 3],
+            None,
+        ));
+        let mut off = fixture::reference(0x20, HOUSE, [8.0, 0.0, 0.0], [0.0; 3], None);
+        off.flags |= FLAG_INITIALLY_DISABLED;
+        let switcher = in_cell(off);
+        let swapper = in_cell(fixture::reference(
+            0x20,
+            BRIDGE,
+            [8.0, 0.0, 0.0],
+            [0.0; 3],
+            None,
+        ));
+        let mut collector = Collector::default();
+        collector.add("Skyrim.esm", &read(&game));
+        collector.add("Fix.esp", &read(&fix));
+        collector.add("Switcher.esp", &read(&switcher));
+        collector.add("Swapper.esp", &read(&swapper));
+        collector.add_game_versions("Skyrim.esm", &read(&game));
+        let facts = collector.finish();
+
+        let [object] = facts.placed.as_slice() else {
+            panic!("expected one object, got {:?}", facts.placed);
+        };
+        let versions = &object.moved.as_ref().unwrap().versions;
+        let plugins: Vec<&str> = versions
+            .iter()
+            .map(|version| version.plugin.as_str())
+            .collect();
+        assert_eq!(
+            plugins,
+            ["Skyrim.esm", "Fix.esp", "Switcher.esp", "Swapper.esp"]
+        );
+        let fixed = versions[1].placed.as_ref().unwrap();
+        assert_eq!(fixed.base, RecordId::new("skyrim.esm", HOUSE));
+        assert_eq!(fixed.pose.position, [8, 0, 0]);
+        assert_eq!(versions[2].placed, None);
+        // Without the two later mods the game would use the fix's version.
+        let without = ObjectVersion::without(versions, &|plugin| {
+            plugin == "switcher.esp" || plugin == "swapper.esp"
+        });
+        assert_eq!(
+            without.map(|version| version.plugin.as_str()),
+            Some("Fix.esp")
+        );
     }
 
     #[test]

@@ -239,7 +239,13 @@ pub(crate) fn compute(context: &Context<'_>) -> Collisions {
             }));
         collisions.findings.push(finding);
     }
-    collisions.passages = passages::find(&solids, &kept, &owners, &names, &context.facts.terrain);
+    let changed = passages::changed_objects(objects);
+    let around = passages::Around {
+        changed: &changed,
+        bases: &bases,
+        owners: &owners,
+    };
+    collisions.passages = passages::find(&solids, &kept, &around, &names, &context.facts.terrain);
     collisions
 }
 
@@ -1381,6 +1387,7 @@ mod tests {
     fn a_house_of_the_game_that_one_mod_moves_onto_another_mods_house_is_reported() {
         let moved = PlacedObject {
             moved: Some(Moved {
+                versions: Vec::new(),
                 base: None,
                 by: "village.esp".to_owned(),
                 from: Some(Pose {
@@ -1411,6 +1418,7 @@ mod tests {
     fn a_moved_object_of_the_game_is_named_by_its_record_and_counts_as_the_movers() {
         let moved = PlacedObject {
             moved: Some(Moved {
+                versions: Vec::new(),
                 base: None,
                 by: "village.esp".to_owned(),
                 from: Some(Pose {
@@ -1460,6 +1468,7 @@ mod tests {
     fn swapped(game_base: u32, base: u32, position: [i32; 3]) -> PlacedObject {
         PlacedObject {
             moved: Some(Moved {
+                versions: Vec::new(),
                 base: Some(id("Skyrim.esm", game_base)),
                 by: "village.esp".to_owned(),
                 from: Some(Pose {
@@ -1512,6 +1521,7 @@ mod tests {
     fn a_clash_that_was_there_before_the_move_is_not_the_movers() {
         let nudged = PlacedObject {
             moved: Some(Moved {
+                versions: Vec::new(),
                 base: None,
                 by: "village.esp".to_owned(),
                 from: Some(Pose {

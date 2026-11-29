@@ -827,6 +827,68 @@ pub struct MapPassage {
     pub volumes: [u64; 2],
     /// How serious it is.
     pub severity: PassageSeverity,
+    /// The objects of the game in or under the passage that either side
+    /// changed, with the version of each that keeping a side, or the
+    /// game's version, takes back (ADR 0117).
+    #[serde(default)]
+    pub game: Vec<PassageGameObject>,
+}
+
+/// An object of the game in or under a passage that either side, or what
+/// builds on it, changed: switched off, deleted, moved or swapped for
+/// another base object (ADR 0117).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PassageGameObject {
+    /// The record, under the game's plugin as the load order spells it.
+    pub object: ObjectRef,
+    /// The internal name of what the game shows there now, or, where it is
+    /// switched off, of what the game has.
+    pub name: String,
+    /// The plugin whose version the game uses, by file name.
+    pub winner: String,
+    /// Where it stands now, in game units; `None` where it is switched off
+    /// or deleted.
+    pub now: Option<[i32; 3]>,
+    /// Whether each side, in the order of [`MapPassage::plugins`], changed
+    /// it.
+    pub changed: [bool; 2],
+    /// Whether each side's parts stand on it, are set into it or hang from
+    /// it, as the game would have it without the other side.
+    pub relied_on: [bool; 2],
+    /// The version keeping each side's version takes back: the one the game
+    /// would use without the other side. `None` where that is the version
+    /// the game uses already.
+    pub keep: [Option<TakenBack>; 2],
+    /// The version keeping the game's takes back: the one the game would
+    /// use without either side. `None` where that is the version the game
+    /// uses already.
+    pub original: Option<TakenBack>,
+}
+
+/// A version of an object of the game that a decision takes back: the
+/// plugin whose version it is, and how that version places the object, so
+/// that the views can draw it and the plugin of moves can find it (ADR
+/// 0117).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TakenBack {
+    /// The plugin whose version it is, by file name.
+    pub plugin: String,
+    /// The internal name of its base object.
+    pub name: String,
+    /// The model of its base object, below the data directory, where it
+    /// has one.
+    pub model: Option<String>,
+    /// Whether that version switches the object off or deletes it.
+    pub off: bool,
+    /// Where it stands, in game units.
+    pub position: [i32; 3],
+    /// How it is turned about the x, y and z axes, in thousandths of a
+    /// radian.
+    pub rotation: [i32; 3],
+    /// Its size relative to the base object, in thousandths.
+    pub scale: i32,
 }
 
 /// How serious a passage is, the most serious first.

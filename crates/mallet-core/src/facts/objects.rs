@@ -101,6 +101,9 @@ pub struct Moved {
     /// The game's base object, where the mod swapped it for another one,
     /// with another model; `None` where the base is the game's.
     pub base: Option<RecordId>,
+    /// Every version of the object the load order has: see
+    /// [`ObjectVersion`].
+    pub versions: Vec<ObjectVersion>,
 }
 
 /// An object of the game that a mod deletes or switches off.
@@ -112,6 +115,47 @@ pub struct RemovedGameObject {
     pub deleted: bool,
     /// The object as the game itself has it.
     pub game: PlacedObject,
+    /// Every version of the object the load order has: see
+    /// [`ObjectVersion`].
+    pub versions: Vec<ObjectVersion>,
+}
+
+/// One plugin's version of an object of the game that mods change. An
+/// object's versions come in load order: the last of the game's own
+/// plugins first, then each mod's, the one the game uses last. The version
+/// the game would use without some plugins is the last one by none of
+/// them, which is what a decision takes back (ADR 0117).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObjectVersion {
+    /// The plugin, in the spelling of the load order.
+    pub plugin: String,
+    /// What it places, where and how; `None` where this version deletes
+    /// the object or switches it off.
+    pub placed: Option<Placement>,
+}
+
+/// What a version of an object places, where and how.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placement {
+    /// The base object.
+    pub base: RecordId,
+    /// Where.
+    pub place: Place,
+    /// How it stands.
+    pub pose: Pose,
+}
+
+impl ObjectVersion {
+    /// The version the game would use of an object whose versions are
+    /// `versions` if the plugins for which `without` holds (given in lower
+    /// case) were not loaded: the last version by none of them. `None` if
+    /// every version is theirs.
+    pub fn without<'v>(versions: &'v [Self], without: &dyn Fn(&str) -> bool) -> Option<&'v Self> {
+        versions
+            .iter()
+            .rev()
+            .find(|version| !without(&version.plugin.to_lowercase()))
+    }
 }
 
 /// Where and how an object stands.

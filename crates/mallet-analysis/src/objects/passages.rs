@@ -17,6 +17,10 @@ use mallet_core::facts::objects::Place;
 use mallet_core::facts::terrain::{SAMPLES_PER_CELL, TerrainFacts};
 use mallet_core::{MapPassage, PassageSeverity, SpotPart};
 
+mod game;
+
+pub(super) use game::{Around, changed_objects};
+
 use super::{
     Clash, MAX_BUCKETS, Owners, Solid, Vector, console, location_of, same_family, spot_part, square,
 };
@@ -126,10 +130,11 @@ const UNITS_PER_LITRE: f64 = 343.0;
 pub(super) fn find(
     solids: &[Solid<'_>],
     collisions: &[(usize, usize, Clash)],
-    owners: &Owners<'_>,
+    game_objects: &game::Around<'_, '_>,
     names: &HashMap<&RecordId, &str>,
     terrain: &TerrainFacts,
 ) -> Vec<MapPassage> {
+    let owners = game_objects.owners;
     let groups = groups_of(solids, collisions);
     if groups.is_empty() {
         return Vec::new();
@@ -169,7 +174,21 @@ pub(super) fn find(
             land: &land,
         };
         let component = attach(&support, owners_of, place, component);
-        if let Some(passage) = passage_of(solids, &component, seeds, owners, names) {
+        if let Some(mut passage) = passage_of(solids, &component, seeds, owners, names) {
+            let side = |indices: &[usize]| -> Vec<&Solid<'_>> {
+                indices.iter().filter_map(|&at| solids.get(at)).collect()
+            };
+            let [first, second] = &component;
+            let (first, second) = (side(first), side(second));
+            let (low, high) = bounds(solids, &component);
+            passage.game = game::in_passage(
+                game_objects,
+                owners_of,
+                place,
+                (low, high),
+                [&first, &second],
+                low.z + GROUND_LEVEL,
+            );
             passages.push(passage);
         }
     }
@@ -802,6 +821,7 @@ fn passage_of(
         inside,
         volumes,
         severity,
+        game: Vec::new(),
     })
 }
 
@@ -1061,7 +1081,8 @@ impl Solid<'_> {
 mod tests {
     use mallet_core::facts::PluginFacts;
     use mallet_core::facts::objects::{
-        BaseKind, BaseObject, Bounds, ObjectFacts, PlaceName, PlacedObject,
+        BaseKind, BaseObject, Bounds, Moved, ObjectFacts, ObjectVersion, PlaceName, PlacedObject,
+        Placement, Pose, RemovedGameObject,
     };
     use mallet_core::facts::terrain::{TerrainCell, TerrainWorld};
     use mallet_core::{Facts, GamePath, NoModSource, SpotLocation};
@@ -1184,6 +1205,17 @@ mod tests {
     /// The passages among `placed`, with `terrain` as the land.
     #[allow(clippy::too_many_lines)]
     fn passages_on(placed: Vec<PlacedObject>, terrain: TerrainFacts) -> Vec<MapPassage> {
+        passages_with(placed, Vec::new(), terrain)
+    }
+
+    /// The passages among `placed`, with `removed` the objects of the game
+    /// that mods switch off and `terrain` as the land.
+    #[allow(clippy::too_many_lines)]
+    fn passages_with(
+        placed: Vec<PlacedObject>,
+        removed: Vec<RemovedGameObject>,
+        terrain: TerrainFacts,
+    ) -> Vec<MapPassage> {
         let more = |id: u32, name: &str, min: [i32; 3], max: [i32; 3]| {
             sized(id, &format!("meshes/{name}.nif"), false, min, max)
         };
@@ -1195,7 +1227,7 @@ mod tests {
                 plugin("Temple.esp"),
             ],
             objects: ObjectFacts {
-                removed_game_objects: Vec::new(),
+                removed_game_objects: removed,
                 placed,
                 bases: vec![
                     base(PLANK, "meshes/plank.nif", false),
@@ -1672,5 +1704,143 @@ mod tests {
         };
         assert_eq!(ids(&passage.parts[0]), vec![0x800, 0x801]);
         assert_eq!(ids(&passage.parts[1]), vec![0x900, 0x901, 0x902, 0x903]);
+    }
+
+    /// The game's stone bridge under the second mod's deck: where the game
+    /// has it, as [`BRIDGE`] at `(100, 0, 180)`.
+    const GAME_BRIDGE: u32 = 0x50;
+
+    fn game_version() -> ObjectVersion {
+        ObjectVersion {
+            plugin: "Skyrim.esm".to_owned(),
+            placed: Some(Placement {
+                base: id("Skyrim.esm", BRIDGE),
+                place: Place::Exterior {
+                    worldspace: world(),
+                },
+                pose: Pose {
+                    position: [100, 0, 180],
+                    rotation: [0; 3],
+                    scale: 1000,
+                },
+            }),
+        }
+    }
+
+    #[test]
+    fn keeping_a_version_brings_back_the_game_bridge_its_deck_stands_on() {
+        // The first mod swaps the game's stone bridge for boards where it
+        // stands; the second mod's deck rests on the stone bridge.
+        let mut objects = bridge();
+        let swapped = PlacedObject {
+            plugin: "Forge.esp".to_owned(),
+            moved: Some(Moved {
+                by: "forge.esp".to_owned(),
+                from: Some(Pose {
+                    position: [100, 0, 180],
+                    rotation: [0; 3],
+                    scale: 1000,
+                }),
+                base: Some(id("Skyrim.esm", BRIDGE)),
+                versions: vec![
+                    game_version(),
+                    ObjectVersion {
+                        plugin: "Forge.esp".to_owned(),
+                        placed: Some(Placement {
+                            base: id("Skyrim.esm", BOARD),
+                            ..game_version().placed.unwrap()
+                        }),
+                    },
+                ],
+            }),
+            ..placed("Skyrim.esm", GAME_BRIDGE, BOARD, [100, 0, 180])
+        };
+        objects.push(swapped);
+        let found = passages(objects);
+
+        let [passage] = found.as_slice() else {
+            panic!("expected one passage, got {found:?}");
+        };
+        let [game] = passage.game.as_slice() else {
+            panic!("expected one object of the game, got {:?}", passage.game);
+        };
+        assert_eq!(game.object.plugin, "Skyrim.esm");
+        assert_eq!(game.object.local_id, GAME_BRIDGE);
+        assert_eq!(game.winner, "Forge.esp");
+        assert_eq!(game.changed, [true, false]);
+        // The first mod's planks rest on its own boards, the second's deck on
+        // the game's stone bridge.
+        assert_eq!(game.relied_on, [true, true]);
+        // Keeping the first mod's version leaves its boards.
+        assert_eq!(game.keep[0], None);
+        let back = game.keep[1].as_ref().unwrap();
+        assert_eq!(back.plugin, "Skyrim.esm");
+        assert_eq!(back.name, "Base28");
+        assert!(!back.off);
+        assert_eq!(back.position, [100, 0, 180]);
+        assert_eq!(game.original.as_ref(), Some(back));
+    }
+
+    #[test]
+    fn keeping_a_version_brings_back_a_game_bridge_the_other_switched_off() {
+        // The first mod switches the game's bridge off; the second mod's
+        // deck rested on it.
+        let removed = RemovedGameObject {
+            by: "forge.esp".to_owned(),
+            deleted: false,
+            game: placed("Skyrim.esm", GAME_BRIDGE, BRIDGE, [100, 0, 180]),
+            versions: vec![
+                game_version(),
+                ObjectVersion {
+                    plugin: "Forge.esp".to_owned(),
+                    placed: None,
+                },
+            ],
+        };
+        let found = passages_with(bridge(), vec![removed], TerrainFacts::default());
+
+        let [passage] = found.as_slice() else {
+            panic!("expected one passage, got {found:?}");
+        };
+        let [game] = passage.game.as_slice() else {
+            panic!("expected one object of the game, got {:?}", passage.game);
+        };
+        assert_eq!(game.now, None);
+        assert_eq!(game.relied_on, [false, true]);
+        assert_eq!(
+            game.keep[1]
+                .as_ref()
+                .map(|back| (back.plugin.as_str(), back.off)),
+            Some(("Skyrim.esm", false))
+        );
+    }
+
+    #[test]
+    fn an_object_of_the_game_neither_side_changed_is_not_named() {
+        // A third mod swapped the bridge: neither side's version takes
+        // anything back.
+        let mut objects = bridge();
+        objects.push(PlacedObject {
+            plugin: "Third.esp".to_owned(),
+            moved: Some(Moved {
+                by: "third.esp".to_owned(),
+                from: None,
+                base: Some(id("Skyrim.esm", BRIDGE)),
+                versions: vec![
+                    game_version(),
+                    ObjectVersion {
+                        plugin: "Third.esp".to_owned(),
+                        placed: None,
+                    },
+                ],
+            }),
+            ..placed("Skyrim.esm", GAME_BRIDGE, BOARD, [100, 0, 180])
+        });
+        let found = passages(objects);
+
+        assert!(
+            found.iter().all(|passage| passage.game.is_empty()),
+            "{found:?}"
+        );
     }
 }
