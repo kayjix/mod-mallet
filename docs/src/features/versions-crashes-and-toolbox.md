@@ -141,7 +141,8 @@ The game version for these lines is taken from the game's program first, else fr
 
 - **Reads only.** Versions, crash reports, the load order and the toolbox only read files, run `tasklist` and read the registry for the Visual C++ runtime. The only things that change anything — restarting Vortex, installing the link, listing Mod Mallet in Vortex's tools, switching a mod off — happen on a click.
 - **Vortex is never killed.** A close request, up to 30 seconds, then an error if it is still running (for example because it asks a question).
-- **The extender's log is not a source of truth for the future.** It describes the last start. A log entry for a plugin that is no longer in the game is dropped.
+- **The extender's log is not a source of truth for the future.** It describes the last start. A log entry for a plugin that is no longer in the game is dropped. Whether it is still there is decided on the names in every plugin folder the game reads (below the installation and, under Mod Organizer, in each mod's folder; every spelling of each, `locate::extender_plugin_dirs`), matched whatever their case, so a DLL in a mod's `SKSE/Plugins` on Linux is not taken for gone.
+- **Base Object Swapper is found by one lookup** (`locate::object_swapper`) for the toolbox line and for the report's `objectSwapper`, which the patch page reads, so the two can no longer disagree; its folders and file name are matched whatever their case.
 - **A crash report shows what was nearby, not what was guilty.** Hence `hint` for a mod involved and `likely` only for a crash inside a DLL. Old reports are not read: they would keep removed mods under suspicion.
 - **Not every DLL is a suspect** (`NOT_SUSPECTS`), and a mod is not blamed for a crash in the game itself.
 - **Version data is SKSE's only**, for Skyrim Special Edition only. Other games' script extenders (F4SE, SKSEVR, …) describe their plugins differently; their DLLs are read for versions, not judged.
@@ -169,6 +170,7 @@ The game version for these lines is taken from the game's program first, else fr
 - **2026-11-22** — After Steam updated the game to 1.7.104 and the extender switched RaceMenu off, versions are read from the files, the extender's rule applied before the game starts, and each scan compared with the one before ([0079](../adr/0079-version-changes.md)). The toolbox got the game version from the program and a line for the plugins that fit.
 - **2026-11-28** — The Dependencies tab opens on one mod at a time, two levels each way, with removed mods marked; the arcs of the whole load order are one click away. The report names the installer option behind each plugin and the masters that are missing ([0113](../adr/0113-what-a-removed-mod-leaves-behind.md)).
 - **2026-11-28** — Under Mod Organizer the toolbox finds the Address Library, Base Object Swapper and the extender's plugins in the mods' folders; before, it read only the game's own folder and called them missing.
+- **2026-11-29** — On Linux the versions and the extender's log read the extender's plugins in Mod Organizer's mods whatever the case of `SKSE/Plugins`, and the toolbox and the patch page ask the same lookup whether Base Object Swapper is there; before, the toolbox could say ready while the patch page said missing.
 
 ### Where the decision records no longer hold
 

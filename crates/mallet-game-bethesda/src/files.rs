@@ -105,7 +105,7 @@ pub fn versions_of_each_in(
     if wanted.iter().all(Option::is_none) {
         return found;
     }
-    let data_dir = game_dir.join("Data");
+    let data_dir = crate::locate::data_dir(game_dir);
 
     let active = ingest::active_plugin_files_in(game, game_dir, local_dir, virtual_data)
         .into_iter()

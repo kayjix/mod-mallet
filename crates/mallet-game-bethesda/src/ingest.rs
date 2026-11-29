@@ -158,7 +158,7 @@ pub fn read_setup_in(
 ) -> Result<SetupFacts, IngestError> {
     let (active_plugins, plugin_list) =
         active_plugins_in(game, game_dir, local_dir, &virtual_data.folders)?;
-    let data_dir = game_dir.join("Data");
+    let data_dir = crate::locate::data_dir(game_dir);
     let data_path = GamePath::new(DATA_DIR);
 
     let mut loose = loose_files(&data_dir, &data_path)?;
@@ -616,7 +616,7 @@ pub fn active_plugin_files_in(
     local_dir: Option<&Path>,
     virtual_data: &VirtualData,
 ) -> Vec<(String, PathBuf)> {
-    let data_dir = game_dir.join("Data");
+    let data_dir = crate::locate::data_dir(game_dir);
     active_plugins_in(game, game_dir, local_dir, &virtual_data.folders)
         .map_or_default(|(names, _)| names)
         .into_iter()

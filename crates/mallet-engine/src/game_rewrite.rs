@@ -42,7 +42,7 @@ pub(crate) fn read(
     let names: Vec<String> = active.iter().map(|plugin| plugin.name.clone()).collect();
     let found = game_rewrite(
         game,
-        &game_dir.join("Data"),
+        &mallet_game_bethesda::locate::data_dir(game_dir),
         &list,
         order.as_ref(),
         &names,

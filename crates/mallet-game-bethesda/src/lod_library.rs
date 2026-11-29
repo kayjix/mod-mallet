@@ -71,7 +71,7 @@ impl LodLibrary {
         local_dir: Option<&Path>,
         prefixes: &[String],
     ) -> Self {
-        let data_dir = game_dir.join("Data");
+        let data_dir = crate::locate::data_dir(game_dir);
         let wanted = |path: &str| prefixes.iter().any(|prefix| path.starts_with(prefix));
         let mut library = Self {
             data_dir: data_dir.clone(),

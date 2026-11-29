@@ -76,8 +76,7 @@ pub fn folders(extender_dir: Option<&Path>, game_dir: &Path) -> Vec<(PathBuf, Cr
         folders.push((extender, CrashLogger::CrashLogger));
     }
     folders.push((
-        game_dir
-            .join("Data")
+        crate::locate::data_dir(game_dir)
             .join("NetScriptFramework")
             .join("Crash"),
         CrashLogger::NetScriptFramework,

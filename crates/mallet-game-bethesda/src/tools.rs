@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use mallet_core::{Tool, ToolGroup, ToolNeed, ToolState};
 
 use crate::game::{AddressLibrary, Editor, Game};
-use crate::swap::SWAPPER_PLUGIN;
 
 /// UE4SS's page.
 const UE4SS_PAGE: &str = "https://github.com/UE4SS-RE/RE-UE4SS";
@@ -199,19 +198,15 @@ fn address_library(
 /// first of `folders` laid over the data directory that has it, else in
 /// the data directory.
 fn swapper(game_dir: &Path, folders: &[PathBuf]) -> Tool {
-    let path = folders
-        .iter()
-        .map(|folder| crate::locate::on_disk(folder, SWAPPER_PLUGIN))
-        .find(|path| path.is_file())
-        .unwrap_or_else(|| crate::locate::on_disk(game_dir, &format!("Data/{SWAPPER_PLUGIN}")));
-    let state = if path.is_file() {
+    let path = crate::locate::object_swapper(game_dir, folders);
+    let state = if path.is_some() {
         ToolState::Ready
     } else {
         ToolState::Missing
     };
     Tool::new("base-object-swapper", ToolNeed::Optional, state)
         .with_page(SWAPPER_PAGE)
-        .with_path((state == ToolState::Ready).then(|| path.display().to_string()))
+        .with_path(path.map(|path| path.display().to_string()))
 }
 
 /// UE4SS, which loads the Unreal Engine side's logic mods (`LogicMods`)
@@ -306,6 +301,7 @@ fn vc_runtime_version(_wide: bool) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::swap::SWAPPER_PLUGIN;
 
     fn game() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();

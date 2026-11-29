@@ -205,6 +205,7 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 - **Identities must not depend on the load order.** No FormID in a subject.
 - **Confidence belongs to the kind.** `meshes.texture-missing` stays a hint even when a switched-off mod brings the textures; the difference shows in the window's order of tasks, not in the kind (ADR 0056).
 - **Test data is synthetic** (ADR 0017): no game or mod file in the repository.
+- **Names on disk are matched whatever their case** (`crates/mallet-game-bethesda/src/locate.rs`). Windows ignores how a folder is spelt; Linux does not, and installers write `Data`, `SKSE`, `Plugins` in any case. `on_disk` takes, for each folder, the entry spelt exactly as asked, else the first in byte order of those that differ only in case, so the choice is the same on every run whatever order the folder lists its names in. The game's data folder is found once that way (`locate::data_dir`) by every reader: plugins, archives, loose files, the patch in the game, other files and switched-off plugins. The script extender's plugin folder can exist in two spellings side by side (`SKSE/Plugins` from the extender, `skse/plugins` from a mod); `every_spelling` lists both, and versions, the extender's log and the toolbox read every one. The decisions are made on the names a folder lists, so the tests run them on made-up case-sensitive listings on Windows too. Vortex's deployment manifest is still looked for below `Data` as written, because Vortex runs on Windows only.
 - **What is deliberately not done:** no language model; no download of the masterlist; no use of LOOT's tags, groups or load-after rules; no listing of dirty game plugins; no writing of `Plugins.txt`.
 
 ## Not tried yet, and open
@@ -219,7 +220,7 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 - **`meshes.texture-missing` cannot tell** whether a plugin uses the meshes at all, or whether the textures are an installer option that was not ticked.
 - **A mod's folder changed deep inside** without the folder itself changing is seen by the staging listing only after the cache is cleared.
 - **Previews read the Vortex manifest only** (`preview::deployment`), so with Mod Organizer a version of a texture is shown without the mod it came from.
-- **The Linux job in CI** was green for the first time on 2026-11-28; case-sensitive paths (`locate::on_disk`, `ListCopy`) are covered by it, not by a Linux user.
+- **The Linux job in CI** was green for the first time on 2026-11-28; case-sensitive paths (`locate::on_disk`, `every_spelling`, `ListCopy`) are covered by it and by tests on made-up listings, not by a Linux user. A game folder with two spellings of `Data` side by side has never been seen; the one spelt `Data` is read and the other is ignored.
 
 ## How it came to be
 
@@ -229,6 +230,7 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 - **2026-11-18** — Staging folders give the files every mod brings, deployed or not ([0049](../adr/0049-the-files-every-mod-brings.md)).
 - **2026-11-19** — The folders of switched-off mods are listed too, so that a missing texture can name the mod that has it and offer to switch it on ([0056](../adr/0056-missing-textures-found-in-switched-off-mods.md)).
 - **2026-11-28** — What a removed mod leaves behind: chosen installer options that no longer fit are reported and left out by a reinstall that unticks them, and a missing master offers the way out that fits its plugin first, not "disable the whole mod" ([0113](../adr/0113-what-a-removed-mod-leaves-behind.md)).
+- **2026-11-29** — On a system that minds case the data folder is no longer assumed to be `Data`, a folder spelt two ways is chosen the same way on every run (the exact spelling first), and the extender's plugins are read in every spelling of their folder.
 - **2026-11-25** — The game's rewrite of `Plugins.txt` is explained, after Vortex blamed another program for the game's own change ([0089](../adr/0089-when-the-game-rewrites-the-load-order.md)).
 
 ### Where the decision records no longer hold

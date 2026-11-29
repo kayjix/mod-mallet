@@ -577,17 +577,7 @@ fn read_versions(
 ) -> mallet_core::facts::VersionFacts {
     let started = Instant::now();
     let install = locate::install_dir(game, game_dir);
-    let plugin_dir = GamePath::new(game.script_extender().plugin_dir);
-    let mut dirs: Vec<PathBuf> = plugin_dir
-        .strip_base(&GamePath::new("data"))
-        .map_or_default(|below| {
-            virtual_data
-                .folders
-                .iter()
-                .map(|folder| folder.join(below.as_str()))
-                .collect()
-        });
-    dirs.push(locate::on_disk(&install, plugin_dir.as_str()));
+    let dirs = locate::extender_plugin_dirs(game, &install, &virtual_data.folders);
     let versions = mallet_game_bethesda::versions::read(game, &install, &dirs);
     tracing::info!(
         game = ?versions.game.map(|version| version.to_string()),
@@ -604,15 +594,10 @@ fn read_versions(
 }
 
 /// Whether Base Object Swapper is in the game's data directory, or in a
-/// folder a mod manager lays over it (ADR 0064).
+/// folder a mod manager lays over it (ADR 0064). The same lookup as the
+/// Toolbox's, so the two never disagree.
 fn object_swapper_installed(game: Game, game_dir: &Path, virtual_data: &VirtualData) -> bool {
-    game.has_object_swapper()
-        && std::iter::once(game_dir.join("Data"))
-            .chain(virtual_data.folders.iter().cloned())
-            .any(|dir| {
-                dir.join(mallet_game_bethesda::swap::SWAPPER_PLUGIN)
-                    .is_file()
-            })
+    game.has_object_swapper() && locate::object_swapper(game_dir, &virtual_data.folders).is_some()
 }
 
 /// Swap files larger than this are not read: a part of a patch is a few
@@ -633,7 +618,7 @@ fn installed_patch(
 ) -> Option<InstalledPatch> {
     use mallet_game_bethesda::swap;
 
-    let data = game_dir.join("Data");
+    let data = locate::data_dir(game_dir);
     let swap_files = |dir: &Path| -> Vec<(String, PathBuf)> {
         std::fs::read_dir(dir)
             .into_iter()
@@ -1069,34 +1054,49 @@ fn load_mod_source(
 /// since, by switching its mod off for example, will not be tried again,
 /// and reporting it would ask the user to fix what they already fixed.
 fn without_removed_plugins(
-    mut report: ExtenderReport,
+    report: ExtenderReport,
     game: Game,
     game_dir: &Path,
     virtual_data: &VirtualData,
 ) -> ExtenderReport {
     // Without the game's data folder there is nothing to compare with; the
     // scan reports that on its own.
-    if !locate::on_disk(game_dir, "data").is_dir() {
+    if !locate::data_dir(game_dir).is_dir() {
         return report;
     }
     // The plugin folder lies below the installation, which for Oblivion
-    // Remastered is not the folder the checks read (ADR 0065).
+    // Remastered is not the folder the checks read (ADR 0065); Mod
+    // Organizer shows the game the plugins in the mods' folders too. Each
+    // in every spelling it has on disk.
     let install = locate::install_dir(game, game_dir);
-    let dir = locate::on_disk(&install, report.plugin_dir.as_str());
-    // Mod Organizer shows the game the plugins in the mods' folders.
-    let below_data = report.plugin_dir.strip_base(&GamePath::new("data"));
-    let virtual_dirs: Vec<PathBuf> = below_data.map_or_default(|below| {
-        virtual_data
-            .folders
-            .iter()
-            .map(|folder| folder.join(below.as_str()))
-            .collect()
-    });
+    let there: Vec<String> = locate::extender_plugin_dirs(game, &install, &virtual_data.folders)
+        .iter()
+        .flat_map(|dir| file_names(dir))
+        .collect();
+    keep_plugins_there(report, &there)
+}
+
+/// The names of the files directly in `dir`; none where it cannot be
+/// listed.
+fn file_names(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect()
+}
+
+/// Leaves out the plugins of `report` whose file is not among `there`, the
+/// names of the files in the extender's plugin folders. A name matches
+/// whatever its case: the log names a plugin as the game opened it, which
+/// on Linux need not be how it is spelt on disk.
+fn keep_plugins_there(mut report: ExtenderReport, there: &[String]) -> ExtenderReport {
     report.plugins.retain(|plugin| {
-        let present = dir.join(&plugin.file_name).is_file()
-            || virtual_dirs
-                .iter()
-                .any(|folder| folder.join(&plugin.file_name).is_file());
+        let present = there
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(&plugin.file_name));
         if !present {
             tracing::info!(
                 plugin = %plugin.file_name,
@@ -1186,4 +1186,37 @@ fn read_plugins(facts: &Facts) -> u32 {
             })
             .count(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use mallet_core::GamePath;
+    use mallet_core::facts::{ExtenderPlugin, ExtenderPluginStatus, ExtenderReport};
+
+    use super::keep_plugins_there;
+
+    #[test]
+    fn a_plugin_spelt_otherwise_on_disk_is_still_in_the_game() {
+        // On Linux `Foo.DLL` is not found by joining `foo.dll`; the
+        // names decide, whatever their case.
+        let report = ExtenderReport {
+            extender_version: None,
+            game_version: None,
+            plugin_dir: GamePath::new("data/skse/plugins"),
+            plugins: ["foo.dll", "gone.dll"]
+                .into_iter()
+                .map(|name| ExtenderPlugin {
+                    file_name: name.to_owned(),
+                    status: ExtenderPluginStatus::Loaded,
+                })
+                .collect(),
+        };
+        let kept = keep_plugins_there(report, &["Foo.DLL".to_owned(), "other.dll".to_owned()]);
+        let names: Vec<&str> = kept
+            .plugins
+            .iter()
+            .map(|plugin| plugin.file_name.as_str())
+            .collect();
+        assert_eq!(names, ["foo.dll"]);
+    }
 }

@@ -9,6 +9,7 @@
 //! Every function here returns `None` when it cannot tell. Callers then ask
 //! the user instead of guessing.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use mallet_core::LocationOrigin;
@@ -409,8 +410,20 @@ mod tests {
 /// The folders the script extender's plugins of `game` are looked for in,
 /// as the game sees them: below each of `folders` that a mod manager lays
 /// over the data directory (ADR 0064), the one that wins first, then in
-/// the installation `install`. Only reads directory listings.
+/// the installation `install`. Where a folder is there in more than one
+/// spelling, which only a system that minds case allows, each of them is
+/// listed, the one [`on_disk`] picks first. Only reads directory listings.
 pub fn extender_plugin_dirs(game: Game, install: &Path, folders: &[PathBuf]) -> Vec<PathBuf> {
+    extender_plugin_dirs_with(game, install, folders, &listing)
+}
+
+/// [`extender_plugin_dirs`], with `list` giving the names in a folder.
+fn extender_plugin_dirs_with(
+    game: Game,
+    install: &Path,
+    folders: &[PathBuf],
+    list: &dyn Fn(&Path) -> Vec<OsString>,
+) -> Vec<PathBuf> {
     let plugin_dir = game.script_extender().plugin_dir;
     let below_data = mallet_core::GamePath::new(plugin_dir)
         .strip_base(&mallet_core::GamePath::new("data"))
@@ -418,40 +431,304 @@ pub fn extender_plugin_dirs(game: Game, install: &Path, folders: &[PathBuf]) -> 
     let mut dirs: Vec<PathBuf> = below_data.map_or_else(Vec::new, |below| {
         folders
             .iter()
-            .map(|folder| on_disk(folder, &below))
+            .flat_map(|folder| every_spelling_with(folder, &below, list))
             .collect()
     });
-    dirs.push(on_disk(install, plugin_dir));
+    dirs.extend(every_spelling_with(install, plugin_dir, list));
     dirs
 }
+
+/// The game's data folder below `game_dir`, as it is spelt on disk:
+/// `Data` as the games' installers write it, else whatever spelling is
+/// there. Only reads a directory listing.
+pub fn data_dir(game_dir: &Path) -> PathBuf {
+    on_disk(game_dir, DATA_FOLDER)
+}
+
+/// How the games' installers spell the data folder.
+const DATA_FOLDER: &str = "Data";
 
 /// `relative` (folders separated by `/`) below `base`, as it is spelt on
 /// disk. Windows does not care how a folder's name is spelt; Linux does,
 /// and games keep `Data`, `SKSE` and `Plugins` in whatever case their
-/// installers chose. Each folder is matched without regard to case; where
-/// none matches, the rest is joined as written, so the result names the
-/// place even if it does not exist. Only reads directory listings.
+/// installers chose. Each folder is matched as written first, then without
+/// regard to case (see [`spelling`]); where none matches, the rest is
+/// joined as written, so the result names the place even if it does not
+/// exist. Only reads directory listings.
 pub fn on_disk(base: &Path, relative: &str) -> PathBuf {
-    let mut path = base.to_path_buf();
-    for part in relative.split('/').filter(|part| !part.is_empty()) {
-        let exact = path.join(part);
-        let found = std::fs::read_dir(&path).ok().and_then(|entries| {
+    on_disk_with(base, relative, &listing)
+}
+
+/// Every spelling of `relative` below `base` that is there, the one
+/// [`on_disk`] gives first, then the others in a fixed order. A system
+/// that ignores case has at most one; Linux can have `SKSE/Plugins` and
+/// `skse/plugins` side by side. Where none is there, the one [`on_disk`]
+/// names. Only reads directory listings.
+pub fn every_spelling(base: &Path, relative: &str) -> Vec<PathBuf> {
+    every_spelling_with(base, relative, &listing)
+}
+
+/// The names directly in `folder`; none where it cannot be listed.
+fn listing(folder: &Path) -> Vec<OsString> {
+    std::fs::read_dir(folder).map_or_else(
+        |_| Vec::new(),
+        |entries| {
             entries
                 .filter_map(Result::ok)
                 .map(|entry| entry.file_name())
-                .find(|name| name.to_string_lossy().eq_ignore_ascii_case(part))
-        });
-        path = match found {
+                .collect()
+        },
+    )
+}
+
+/// [`on_disk`], with `list` giving the names in a folder.
+fn on_disk_with(base: &Path, relative: &str, list: &dyn Fn(&Path) -> Vec<OsString>) -> PathBuf {
+    let mut path = base.to_path_buf();
+    for part in relative.split('/').filter(|part| !part.is_empty()) {
+        let names = list(&path);
+        path = match spelling(part, &names) {
             Some(name) => path.join(name),
-            None => exact,
+            None => path.join(part),
         };
     }
     path
 }
 
+/// [`every_spelling`], with `list` giving the names in a folder.
+fn every_spelling_with(
+    base: &Path,
+    relative: &str,
+    list: &dyn Fn(&Path) -> Vec<OsString>,
+) -> Vec<PathBuf> {
+    let found = spelt_with(base, relative, list);
+    if found.is_empty() {
+        vec![on_disk_with(base, relative, list)]
+    } else {
+        found
+    }
+}
+
+/// Every spelling of `relative` below `base` that `list` shows is there,
+/// in the order of [`every_spelling`]; none where it is not there at all.
+fn spelt_with(base: &Path, relative: &str, list: &dyn Fn(&Path) -> Vec<OsString>) -> Vec<PathBuf> {
+    let mut paths = vec![base.to_path_buf()];
+    for part in relative.split('/').filter(|part| !part.is_empty()) {
+        paths = paths
+            .iter()
+            .flat_map(|path| {
+                let names = list(path);
+                spellings(part, &names)
+                    .into_iter()
+                    .map(|name| path.join(name))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+    }
+    paths
+}
+
+/// The plugin file of Base Object Swapper as the game sees it: in the
+/// first of `folders` laid over the data directory (ADR 0064) that has it,
+/// else in the data directory below `game_dir`; `None` where it is in
+/// none of them. Whatever the case of its folders' names. Only reads
+/// directory listings.
+pub fn object_swapper(game_dir: &Path, folders: &[PathBuf]) -> Option<PathBuf> {
+    object_swapper_with(game_dir, folders, &listing)
+        .into_iter()
+        .find(|path| path.is_file())
+}
+
+/// Where [`object_swapper`] looks, in order, as `list` shows it is there.
+fn object_swapper_with(
+    game_dir: &Path,
+    folders: &[PathBuf],
+    list: &dyn Fn(&Path) -> Vec<OsString>,
+) -> Vec<PathBuf> {
+    let plugin = crate::swap::SWAPPER_PLUGIN;
+    folders
+        .iter()
+        .flat_map(|folder| spelt_with(folder, plugin, list))
+        .chain(spelt_with(
+            game_dir,
+            &format!("{DATA_FOLDER}/{plugin}"),
+            list,
+        ))
+        .collect()
+}
+
+/// Which of `names`, the names in one folder, stands for `part`: the one
+/// spelt exactly so, else the first in byte order of those that differ
+/// from it only in case. The order makes the choice the same on every run,
+/// whatever order the folder lists its names in.
+pub fn spelling<'a>(part: &str, names: &'a [OsString]) -> Option<&'a OsString> {
+    spellings(part, names).into_iter().next()
+}
+
+/// Every one of `names` that stands for `part`: the one spelt exactly so
+/// first, then those that differ from it only in case, in byte order.
+fn spellings<'a>(part: &str, names: &'a [OsString]) -> Vec<&'a OsString> {
+    let mut found: Vec<&OsString> = names
+        .iter()
+        .filter(|name| name.to_string_lossy().eq_ignore_ascii_case(part))
+        .collect();
+    found.sort_by(|a, b| {
+        let inexact = |name: &OsString| name.to_str() != Some(part);
+        inexact(a).cmp(&inexact(b)).then_with(|| a.cmp(b))
+    });
+    found.dedup();
+    found
+}
+
 #[cfg(test)]
 mod on_disk_tests {
-    use super::on_disk;
+    use std::collections::BTreeMap;
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+
+    use super::{
+        Game, extender_plugin_dirs_with, object_swapper_with, on_disk, on_disk_with, spelling,
+        spelt_with,
+    };
+
+    /// The listing of a file system that minds case, as Linux does, holding
+    /// `paths` below `root`. `reversed` lists each folder backwards, so a
+    /// test can show the result does not depend on the order of a listing.
+    fn tree(paths: &[&str], reversed: bool) -> impl Fn(&Path) -> Vec<OsString> {
+        let mut children: BTreeMap<PathBuf, Vec<OsString>> = BTreeMap::new();
+        for path in paths {
+            let mut at = PathBuf::from("root");
+            for part in path.split('/') {
+                let names = children.entry(at.clone()).or_default();
+                if !names.iter().any(|name| name == part) {
+                    names.push(part.into());
+                }
+                at.push(part);
+            }
+        }
+        move |folder| {
+            let mut names = children.get(folder).cloned().unwrap_or_default();
+            if reversed {
+                names.reverse();
+            }
+            names
+        }
+    }
+
+    fn root(relative: &str) -> PathBuf {
+        relative
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .fold(PathBuf::from("root"), |path, part| path.join(part))
+    }
+
+    fn names(names: &[&str]) -> Vec<OsString> {
+        names.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn the_exact_spelling_wins_whatever_the_order_of_the_listing() {
+        for listed in [names(&["skse", "SKSE"]), names(&["SKSE", "skse"])] {
+            assert_eq!(spelling("SKSE", &listed).unwrap(), "SKSE");
+            assert_eq!(spelling("skse", &listed).unwrap(), "skse");
+            // Neither is exact: the same one every time.
+            assert_eq!(spelling("Skse", &listed).unwrap(), "SKSE");
+        }
+        assert_eq!(spelling("skse", &names(&["textures"])), None);
+    }
+
+    #[test]
+    fn two_spellings_of_a_folder_give_the_same_path_on_every_run() {
+        let paths = ["Data/SKSE/Plugins/a.dll", "Data/skse/plugins/b.dll"];
+        for reversed in [false, true] {
+            let list = tree(&paths, reversed);
+            assert_eq!(
+                on_disk_with(&root(""), "Data/SKSE/Plugins", &list),
+                root("Data/SKSE/Plugins")
+            );
+            assert_eq!(
+                on_disk_with(&root(""), "data/skse/plugins", &list),
+                root("Data/skse/plugins")
+            );
+            assert_eq!(
+                spelt_with(&root(""), "data/skse/plugins", &list),
+                [root("Data/skse/plugins"), root("Data/SKSE/Plugins")]
+            );
+        }
+    }
+
+    #[test]
+    fn extender_plugins_are_looked_for_in_every_spelling_of_their_folder() {
+        // A Mod Organizer mod with `SKSE/Plugins`, another with
+        // `skse/plugins`, and the game with both.
+        let paths = [
+            "mods/One/SKSE/Plugins/one.dll",
+            "mods/Two/skse/plugins/two.dll",
+            "game/Data/SKSE/Plugins/extender.dll",
+            "game/Data/skse/plugins/loose.dll",
+        ];
+        let list = tree(&paths, true);
+        let folders = [root("mods/One"), root("mods/Two")];
+        assert_eq!(
+            extender_plugin_dirs_with(Game::SkyrimSe, &root("game"), &folders, &list),
+            [
+                root("mods/One/SKSE/Plugins"),
+                root("mods/Two/skse/plugins"),
+                root("game/Data/skse/plugins"),
+                root("game/Data/SKSE/Plugins"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_object_swapper_is_found_whatever_the_case_of_its_folders() {
+        let list = tree(&["game/data/skse/plugins/po3_baseobjectswapper.dll"], false);
+        assert_eq!(
+            object_swapper_with(&root("game"), &[], &list),
+            [root("game/data/skse/plugins/po3_baseobjectswapper.dll")]
+        );
+        let list = tree(
+            &["mods/Swapper/skse/plugins/po3_BaseObjectSwapper.dll"],
+            false,
+        );
+        assert_eq!(
+            object_swapper_with(&root("game"), &[root("mods/Swapper")], &list),
+            [root("mods/Swapper/skse/plugins/po3_BaseObjectSwapper.dll")]
+        );
+        let nothing: [PathBuf; 0] = [];
+        assert_eq!(
+            object_swapper_with(&root("game"), &[], &tree(&["game/Data"], false)),
+            nothing
+        );
+    }
+
+    #[test]
+    fn the_data_folder_is_found_in_lower_case() {
+        let list = tree(&["game/data/Skyrim.esm"], false);
+        assert_eq!(
+            on_disk_with(&root("game"), "Data", &list),
+            root("game/data")
+        );
+        let list = tree(&["game/data/a.esp", "game/Data/b.esp"], true);
+        assert_eq!(
+            on_disk_with(&root("game"), "Data", &list),
+            root("game/Data")
+        );
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn choosing_a_spelling_never_panics(
+            part in ".*",
+            listed in proptest::collection::vec(".*", 0..4),
+            relative in ".*",
+        ) {
+            let listed: Vec<OsString> = listed.iter().map(OsString::from).collect();
+            let _ = spelling(&part, &listed);
+            let list = |_: &Path| listed.clone();
+            let _ = on_disk_with(&root(""), &relative, &list);
+            let _ = spelt_with(&root(""), &relative.chars().take(40).collect::<String>(), &list);
+        }
+    }
 
     #[test]
     fn folders_are_found_however_they_are_spelt() {

@@ -65,7 +65,7 @@ pub(crate) fn plugins(
     found.sort();
     found.dedup();
     if !found.is_empty() {
-        let data_files = data_files(&game_dir.join("Data"));
+        let data_files = data_files(&mallet_game_bethesda::locate::data_dir(game_dir));
         for plugin in &mut found {
             plugin.left_behind = left_behind(&plugin.plugin, &data_files, mods);
         }
@@ -103,7 +103,7 @@ pub fn data_file(options: &crate::ScanOptions, name: &str) -> Option<std::path::
         return None;
     }
     let (game_dir, _) = options.located_game_dir()?;
-    let file = game_dir.join("Data").join(name);
+    let file = mallet_game_bethesda::locate::data_dir(&game_dir).join(name);
     file.is_file().then_some(file)
 }
 

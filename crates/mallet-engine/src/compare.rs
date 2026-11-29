@@ -44,7 +44,7 @@ pub fn compare_files(
     mods: &[String],
 ) -> Option<Vec<FileComparison>> {
     let (game, game_dir) = options.known_game()?;
-    let data_dir = game_dir.join("Data");
+    let data_dir = mallet_game_bethesda::locate::data_dir(&game_dir);
     let paths: Vec<&str> = paths.iter().take(MAX_FILES).map(String::as_str).collect();
     // Under Mod Organizer every switched-on mod's copy lies in its folder,
     // which the versions already hold (ADR 0064); Vortex keeps the copies

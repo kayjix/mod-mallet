@@ -540,7 +540,7 @@ fn watched_paths(options: &ScanOptions) -> Vec<PathBuf> {
         if location.role == LocationRole::GameDir {
             // Installing or removing a plugin changes the data directory.
             let root = Path::new(&location.path);
-            paths.push(root.join("Data"));
+            paths.push(locate::data_dir(root));
             // And an Unreal mod its folder (ADR 0065).
             if let Ok(game) = options.game() {
                 let install = locate::install_dir(game, root);
