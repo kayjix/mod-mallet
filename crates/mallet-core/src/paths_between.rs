@@ -47,6 +47,13 @@ pub struct PathConflict {
     /// The finding about the winner and the loser it belongs to: the loser
     /// whose places are lost, else the first.
     pub finding: String,
+    /// Every finding the mesh belongs to, [`Self::finding`] first: where
+    /// something is lost, the one about the winner and each loser that
+    /// loses something here; elsewhere, about the winner and each loser. A
+    /// task about any of them opens this place, and the place is set aside
+    /// once all of them are.
+    #[serde(default)]
+    pub findings: Vec<String>,
     /// What it does to the game (ADR 0097).
     #[serde(default)]
     pub state: PathState,

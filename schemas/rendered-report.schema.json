@@ -10,6 +10,13 @@
       "format": "uint32",
       "minimum": 0
     },
+    "doorMergesRefused": {
+      "description": "The pairs of doors merged by hand that can no longer be merged.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RefusedDoorMerge"
+      }
+    },
     "duels": {
       "description": "What two mods disagree about, pair by pair.",
       "type": "array",
@@ -615,6 +622,46 @@
         "hide",
         "changes",
         "lost"
+      ]
+    },
+    "DoorRefusal": {
+      "description": "Why two doors the user picked cannot be merged into one.",
+      "oneOf": [
+        {
+          "description": "One of them is not a door the game shows: switched off, gone since\nthe last scan, or no door at all.",
+          "type": "string",
+          "const": "missing"
+        },
+        {
+          "description": "It is the same door twice.",
+          "type": "string",
+          "const": "same"
+        },
+        {
+          "description": "One of them has no model, so it is not seen: a mod keeps such a\ndoor for quests where it took the game's away.",
+          "type": "string",
+          "const": "unseen"
+        },
+        {
+          "description": "They are not in the same cell or worldspace.",
+          "type": "string",
+          "const": "other-place"
+        },
+        {
+          "description": "They stand too far apart to be one doorway.",
+          "type": "string",
+          "const": "far-apart"
+        },
+        {
+          "description": "They lead to places apart: the game cannot take the player to both.",
+          "type": "string",
+          "const": "lead-apart"
+        },
+        {
+          "description": "One leads to the other: they are the two ends of one way.",
+          "type": "string",
+          "const": "one-way"
+        }
       ]
     },
     "DoorRelink": {
@@ -2335,6 +2382,14 @@
           "description": "The finding about the winner and the loser it belongs to: the loser\nwhose places are lost, else the first.",
           "type": "string"
         },
+        "findings": {
+          "description": "Every finding the mesh belongs to, [`Self::finding`] first: where\nsomething is lost, the one about the winner and each loser that\nloses something here; elsewhere, about the winner and each loser. A\ntask about any of them opens this place, and the place is set aside\nonce all of them are.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
         "location": {
           "description": "Where it lies, for reading it again.",
           "$ref": "#/$defs/PathLocation"
@@ -3279,6 +3334,45 @@
             "to"
           ]
         }
+      ]
+    },
+    "RefusedDoorMerge": {
+      "description": "A pair of doors the user merged into one by hand that the scan no\nlonger merges, because they can no longer be (a mod moved one, it now\nleads elsewhere, or it is gone). Without a group, nothing re-attaches\nwhat used the hidden door, and the door the merge hid stays hidden on\nits own: what the finding `doors.merge-refused` is about, one pair at a\ntime, so that the window can take the merge apart.",
+      "type": "object",
+      "properties": {
+        "doors": {
+          "description": "The two doors, as the user picked them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "finding": {
+          "description": "The finding about it.",
+          "type": "string"
+        },
+        "location": {
+          "description": "Where they stand, where the first is still there.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpotLocation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "description": "Why they are no longer merged.",
+          "$ref": "#/$defs/DoorRefusal"
+        }
+      },
+      "required": [
+        "doors",
+        "reason",
+        "finding"
       ]
     },
     "RenderedAction": {

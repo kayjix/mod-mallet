@@ -35,6 +35,8 @@ const MAX_COORDINATE: f32 = 1.0e7;
 struct Base {
     kind: DestinationKind,
     name: Option<String>,
+    /// Whether `name` is the one players see.
+    spoken: bool,
 }
 
 /// One placed object, in the last version read.
@@ -73,9 +75,13 @@ impl Collector {
             b"IDLM" => DestinationKind::IdleMarker,
             _ => return,
         };
-        let base = (record.flags & FLAG_DELETED == 0).then(|| Base {
-            kind,
-            name: spelt_name(record, localized).or_else(|| editor_id(record)),
+        let base = (record.flags & FLAG_DELETED == 0).then(|| {
+            let spelt = spelt_name(record, localized);
+            Base {
+                kind,
+                spoken: spelt.is_some(),
+                name: spelt.or_else(|| editor_id(record)),
+            }
         });
         self.bases.insert(id, base);
     }
@@ -121,6 +127,7 @@ impl Collector {
                 } else {
                     base?.kind
                 };
+                let spoken = placed.name.is_some() || base.is_some_and(|base| base.spoken);
                 let name = placed
                     .name
                     .or_else(|| base.and_then(|base| base.name.clone()));
@@ -129,6 +136,7 @@ impl Collector {
                     plugin: placed.plugin,
                     kind,
                     name,
+                    spoken,
                     place: placed.place,
                     position: placed.position,
                     leads_to: placed.leads_to,

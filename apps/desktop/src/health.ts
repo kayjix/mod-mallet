@@ -9,6 +9,7 @@ import { ADVICE_KINDS, isCollision } from "./arrange.ts";
 import type { MapSpot, RenderedFinding, RenderedReport } from "./generated/rendered-report";
 import { kindOf, type WorkKind } from "./map-places.ts";
 import { decisionAt, hiddenAt, installedKeys, keyOf, type PatchChoices, spotKey } from "./patch.ts";
+import { pathFindingState } from "./paths-between.ts";
 
 /** What a kind of finding does to the game, the worst first. */
 export type Impact = "crash" | "broken" | "quality" | "note" | "advice" | "scan";
@@ -189,6 +190,9 @@ function kindWeight(rendered: RenderedFinding): Weight {
   return severity === "error" ? { impact: "broken", points: 10 } : { impact: "quality", points: 3 };
 }
 
+/** The kinds of findings about paths between mods that are decided on the Paths page. */
+const PATH_KINDS = new Set(["navmeshes.paths-broken", "navmeshes.door-cut-off"]);
+
 /** A spot's kind in the worklist: a touch that crosses far counts as deep. */
 export function workKindOf(spot: MapSpot): WorkKind {
   const kind = kindOf(spot);
@@ -318,6 +322,15 @@ export function healthOf(
     if (ignored.has(rendered.finding.id) || isCollision(rendered)) {
       continue;
     }
+    // Paths between mods decided on their page (ADR 0097): accepted as
+    // they are, they count no more; a repair chosen counts half until the
+    // patch brings it into the game, as decided collisions do.
+    const paths = PATH_KINDS.has(rendered.finding.kind)
+      ? pathFindingState(report.pathConflicts, choices, rendered.finding.id)
+      : null;
+    if (paths === "accepted") {
+      continue;
+    }
     const weight = weightOf(rendered);
     if (weight.impact === "advice") {
       advice += 1;
@@ -327,7 +340,8 @@ export function healthOf(
       incomplete = true;
     }
     severe ||= weight.severe === true && rendered.finding.confidence !== "hint";
-    const points = weight.points * CONFIDENCE[rendered.finding.confidence];
+    const points =
+      (weight.points * CONFIDENCE[rendered.finding.confidence]) / (paths === "waiting" ? 2 : 1);
     const key = `${weight.impact}|${rendered.finding.kind}`;
     const entry = byKind.get(key) ?? { title: rendered.title, weight, sum: 0, count: 0 };
     entry.sum += points;

@@ -157,16 +157,7 @@ pub fn plan_with(
     };
     let winner_at = Some(earlier.len());
     let winner = *winner_index;
-    let losers: Vec<usize> = earlier
-        .iter()
-        .enumerate()
-        .filter(|(_, version)| {
-            !(plugins.official)(&version.plugin)
-                && !(plugins.builds_on)(&winner.plugin, &version.plugin)
-                && !version.plugin.eq_ignore_ascii_case(&winner.plugin)
-        })
-        .map(|(index, _)| index)
-        .collect();
+    let losers = losers(versions, plugins);
     let lost_doors = lost_doors(versions, &losers, connected);
     if losers.is_empty() {
         return Plan::refused(winner_at, PathFixRefusal::NothingLost, lost_doors);
@@ -305,6 +296,52 @@ pub fn plan_with(
         neighbours_after: Vec::new(),
         lost_doors,
     }
+}
+
+/// The losers among `versions` (every plugin's version of one mesh, in load
+/// order, the last the one the game uses), by their place: the earlier
+/// versions of mods the winner was made without. A version that is the
+/// same as the one before it, triangle for triangle and door for door,
+/// changed nothing and is no loser: a mod that saved the mesh again
+/// unchanged loses nothing when it is replaced.
+pub fn losers(versions: &[&NavmeshShape], plugins: &Plugins<'_>) -> Vec<usize> {
+    let Some((winner, earlier)) = versions.split_last() else {
+        return Vec::new();
+    };
+    earlier
+        .iter()
+        .enumerate()
+        .filter(|(index, version)| {
+            !(plugins.official)(&version.plugin)
+                && !(plugins.builds_on)(&winner.plugin, &version.plugin)
+                && !version.plugin.eq_ignore_ascii_case(&winner.plugin)
+                && !unchanged(versions, *index)
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// Whether the version at `index` among `versions` (in load order) is the
+/// same as the one before it, triangle for triangle and door for door: its
+/// plugin saved the mesh again and changed nothing.
+pub fn unchanged(versions: &[&NavmeshShape], index: usize) -> bool {
+    match (
+        index.checked_sub(1).and_then(|before| versions.get(before)),
+        versions.get(index),
+    ) {
+        (Some(before), Some(version)) => same_paths(before, version),
+        _ => false,
+    }
+}
+
+/// Whether two versions of a mesh have the same triangles, by their
+/// corners, and the same doors.
+fn same_paths(a: &NavmeshShape, b: &NavmeshShape) -> bool {
+    if a.triangles.len() != b.triangles.len() || door_set(a) != door_set(b) {
+        return false;
+    }
+    let (a_keys, b_keys) = (keys(a), keys(b));
+    a_keys.len() == b_keys.len() && a_keys.keys().all(|key| b_keys.contains_key(key))
 }
 
 /// Why a graft is refused, as the window says it; `None` where the loser
@@ -854,8 +891,31 @@ mod tests {
         // A mod made with the other is the one taken back.
         let mut extended = house.clone();
         extended.plugin = "House Extended.esp".to_owned();
+        if let Some(corner) = extended.vertices.last_mut() {
+            corner[2] += 8;
+        }
         let plan = check(&[&game, &house, &extended, &copy], &[]);
         assert!(matches!(plan.fix, Fix::TakeBack { loser: 2, .. }));
+    }
+
+    #[test]
+    fn a_mod_that_saved_the_paths_again_unchanged_is_no_loser() {
+        let (game, house, copy) = case();
+        let mut again = house.clone();
+        again.plugin = "House Again.esp".to_owned();
+        let (builds_on, official) = plugins();
+        let plugins = Plugins {
+            builds_on: &builds_on,
+            official: &official,
+        };
+        assert_eq!(losers(&[&game, &house, &again, &copy], &plugins), vec![1]);
+        // A copy of the game's own paths loses nothing either.
+        let mut same = game.clone();
+        same.plugin = "Resaved.esp".to_owned();
+        assert_eq!(
+            losers(&[&game, &same, &copy], &plugins),
+            Vec::<usize>::new()
+        );
     }
 
     #[test]

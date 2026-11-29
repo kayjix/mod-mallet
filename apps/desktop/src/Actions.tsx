@@ -6,7 +6,15 @@ import type { DependencyTarget } from "./dependencies";
 import type { PatchBook } from "./generated/patch-book";
 import type { RenderedLink } from "./generated/rendered-link";
 import type { RenderedOutcome } from "./generated/rendered-outcome";
-import type { Action, GameLack, LoadedPlugin, MapSpot, ModInfo } from "./generated/rendered-report";
+import type {
+  Action,
+  GameLack,
+  LoadedPlugin,
+  MapSpot,
+  ModInfo,
+  PathConflict,
+  RefusedDoorMerge,
+} from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
 import type { Lang, Texts } from "./i18n";
 import type { PatchChoices } from "./patch";
@@ -47,6 +55,13 @@ export interface Session {
    * mod off would leave behind. Absent where the window has no report.
    */
   loadOrder?: LoadedPlugin[];
+  /**
+   * The meshes between mods of the report, for where a task about paths
+   * stands once they are decided on the Paths page (ADR 0097).
+   */
+  pathConflicts?: PathConflict[];
+  /** The doors merged by hand that the scan no longer merges, to take apart. */
+  doorMergesRefused?: RefusedDoorMerge[];
   /** The spots of each finding about placed objects, by finding. */
   spots: Map<string, MapSpot[]>;
   /**

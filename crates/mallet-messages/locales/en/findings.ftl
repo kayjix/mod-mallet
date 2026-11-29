@@ -333,6 +333,31 @@ doors-stacked = Doors of two mods stand on top of each other
     .explanation = Many mods add doors, and a second mod often puts its own door where the first, or the game, already has one: a little in front of it or behind it, because its wall is thicker or its frame sits elsewhere. The game shows both. One flickers through the other, you open whichever is in front, and it may lead somewhere else than the one you see. Characters of the game walk through the door their paths name, which may be the other one. A second door right behind the first on purpose, such as a porch with an inner door, is rare.
     .remedy = Open the spot on the collisions page. It shows the doors side by side, where each leads, and which one Mod Mallet suggests to keep: usually the one whose other side leads back and that characters walk through. Choose "merge into this one": the others are hidden, and whatever used them is to use the kept door.
 
+doors-merge-refused = Doors you merged into one can no longer be merged
+    .headline =
+        { $first } and { $second }: { $count ->
+            [one] 1 merge of doors
+           *[other] { $count } merges of doors
+        } no longer { $count ->
+            [one] holds
+           *[other] hold
+        }
+    .summary =
+        You merged doors of { $first } and { $second } into one by hand in { $count ->
+            [one] 1 place
+           *[other] { $count } places
+        }, and since then { $reason ->
+            [missing] one of them is gone: its mod was removed, switched off or changed
+            [unseen] one of them is no longer seen in the game
+            [other-place] a mod moved one of them into another place
+            [far-apart] a mod moved one of them too far from the other to be one doorway
+            [lead-apart] they lead to different places
+            [one-way] one of them leads to the other
+           *[other] they can no longer be one door
+        }. For example: { $examples }. Each is given with its place: an interior by its internal name, outside by worldspace and cell.
+    .explanation = When two doors stand on the same spot, Mod Mallet can merge them into one: one is hidden, and whatever led to it, the other side's door and the paths characters walk, is led to the door that stays. A merge you made by hand is kept with Mod Mallet's settings and checked again by every scan. Here the scan no longer allows it, usually after a mod update. The door the merge hid is still hidden, but nothing is led to the other door any more, so the other side's door and the paths that used the hidden door may now lead nowhere.
+    .remedy = Open the Tasks entry and take the merge apart: both doors are shown again, as the mods placed them. Then look at the place in the 3D view; where the doors still stand on top of each other, the scan offers them as stacked doors again.
+
 navmeshes-door-cut-off = Characters can no longer walk through doors of a mod
     .headline =
         { $winner } cuts off { $count ->

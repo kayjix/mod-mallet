@@ -20,6 +20,11 @@ export type Point = [number, number, number];
 export interface OfferedDoor {
   door: ObjectRef;
   name: string | null;
+  /**
+   * Whether `name` is the one players see, not the editor's; unknown where
+   * the engine did not say, and then guessed from a space in the name.
+   */
+  spoken?: boolean;
   position: Point;
 }
 
@@ -267,16 +272,19 @@ export function sameDoor(a: OfferedDoor | null, b: OfferedDoor | null): boolean 
 }
 
 /**
- * A door's name as a player reads it, and the internal name beside it:
- * a name with a space is one a player reads ("Palace of the Kings"); one
- * without is the editor's ("WHIntDoor01"), shown only as the second line.
+ * A door's name as a player reads it, and the internal name beside it,
+ * as the engine says which it is ("Dragonsreach", "WHIntDoor01"); where it
+ * does not, a name with a space is taken for one a player reads ("Palace
+ * of the Kings") and one without for the editor's, shown only as the
+ * second line.
  */
 export function doorWords(door: OfferedDoor): { spoken: string | null; internal: string | null } {
   const name = door.name?.trim() ?? "";
   if (name === "") {
     return { spoken: null, internal: null };
   }
-  return /\s/u.test(name) ? { spoken: name, internal: null } : { spoken: null, internal: name };
+  const spoken = door.spoken ?? /\s/u.test(name);
+  return spoken ? { spoken: name, internal: null } : { spoken: null, internal: name };
 }
 
 /** Game units per metre. */

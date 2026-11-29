@@ -47,6 +47,7 @@ import { type Tile, TileTabs } from "./ui/tiles";
 import { COLLIDES_WIDELY, toneOf, WideAdvice } from "./wide-advice";
 import "./overview.css";
 import "./tasks.css";
+import { pathFindingState } from "./paths-between";
 import { pathsBetweenTexts } from "./paths-between-texts";
 
 /** Whether a finding is about a switched-off mod that is still loaded or left files behind. */
@@ -161,26 +162,42 @@ function GroupList({ groups, calm = false }: { groups: Planned[]; calm?: boolean
   );
 }
 
+/** The kinds of findings looked at on the Paths page (ADR 0093, 0097). */
+const PATHS_KINDS: ReadonlySet<string> = new Set([
+  "navmeshes.paths-broken",
+  "navmeshes.door-cut-off",
+  "navmeshes.changes-undone",
+  "navmeshes.paths-stacked",
+]);
+
+/** Of those, the kinds whose places are decided there, one by one. */
+const DECIDED_ON_PATHS: ReadonlySet<string> = new Set([
+  "navmeshes.paths-broken",
+  "navmeshes.door-cut-off",
+]);
+
 /** Several findings of one kind behind one row that opens into theirs. */
 function FindingGroup({ group, calm }: { group: Planned; calm: boolean }) {
-  const { showToolbox } = useSession();
+  const { showPaths, lang } = useSession();
   const o = useOverviewTexts();
   const r = useTaskRowTexts();
   const [open, setOpen] = useState(group.findings.length <= OPEN_GROUP_LIMIT);
   const { mods } = group;
   const impact = calm ? "note" : group.impact;
-  // The tool that repairs paths repairs them all: offered once, on the group;
-  // not where there is nothing to do.
-  const shared =
-    !calm && group.kind.startsWith("navmeshes.") && showToolbox !== undefined
-      ? showToolbox
+  // Paths between mods are looked at, and many repaired, on their own page:
+  // offered once, on the group, opening at its first finding; not where
+  // there is nothing to do.
+  const first = group.findings[0]?.finding.id;
+  const paths =
+    !calm && PATHS_KINDS.has(group.kind) && showPaths !== undefined && first !== undefined
+      ? () => showPaths(first)
       : undefined;
   return (
     <TaskGroup
       primary={
-        shared !== undefined && (
-          <button type="button" className="task-action" onClick={shared}>
-            {o.navmeshChoice}
+        paths !== undefined && (
+          <button type="button" className="task-action" onClick={paths}>
+            {pathsBetweenTexts[lang].openFromTask}
           </button>
         )
       }
@@ -194,13 +211,7 @@ function FindingGroup({ group, calm }: { group: Planned; calm: boolean }) {
       toggleLabel={open ? r.fold : r.showAll(group.findings.length)}
     >
       {group.findings.map((rendered) => (
-        <FindingRow
-          key={rendered.finding.id}
-          rendered={rendered}
-          groupLevel={impact}
-          groupShares={shared !== undefined}
-          calm={calm}
-        />
+        <FindingRow key={rendered.finding.id} rendered={rendered} groupLevel={impact} calm={calm} />
       ))}
     </TaskGroup>
   );
@@ -236,7 +247,7 @@ export function FindingRow({
   /** Whether the group offers the ways every finding of it shares, so that the row does not. */
   groupShares?: boolean;
 }) {
-  const { t, mods, rescan } = useSession();
+  const { t, mods, rescan, pathConflicts, patchChoices } = useSession();
   const o = useOverviewTexts();
   const r = useTaskRowTexts();
   const [open, setOpen] = useState(false);
@@ -261,6 +272,12 @@ export function FindingRow({
   const impact = calm ? "note" : impactOf(rendered);
   const status = action.outcome?.outcome.status;
   const handed = status !== undefined && HANDED_ON.has(status);
+  // Paths between mods decided on their page: the task says so until the
+  // patch, or the next scan, settles it.
+  const paths = DECIDED_ON_PATHS.has(rendered.finding.kind)
+    ? pathFindingState(pathConflicts, patchChoices, rendered.finding.id)
+    : null;
+  const decided = paths === "waiting" || paths === "accepted";
   const primary = primaryOf(
     rendered,
     groupShares ? ways.filter((way) => !way.shared) : ways,
@@ -273,12 +290,17 @@ export function FindingRow({
 
   return (
     <TaskRow
-      level={handed ? "done" : impact}
-      levelLabel={handed ? r.handedOn : o.impact[impact]}
+      level={handed || decided ? "done" : impact}
+      levelLabel={handed ? r.handedOn : decided ? r.pathsDecided : o.impact[impact]}
       title={rendered.headline}
       meta={
         <>
           <ModLine mods={rowModsOf(rendered)} more={r.moreMods} />
+          {!handed && decided && (
+            <span className="task-handed">
+              {paths === "waiting" ? r.pathsWaiting : r.pathsAccepted}
+            </span>
+          )}
           {handed && (
             <>
               <span className="task-handed">{r.handedOn}</span>
@@ -307,7 +329,7 @@ export function FindingRow({
       open={showBody}
       onToggle={() => setOpen(!showBody)}
       toggleLabel={r.details}
-      nested={groupLevel !== undefined && groupLevel === impact && !handed}
+      nested={groupLevel !== undefined && groupLevel === impact && !handed && !decided}
     >
       <FindingBody
         rendered={rendered}
@@ -552,6 +574,10 @@ function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
     showOnMap,
     showModOnMap,
     showPaths,
+    doorMergesRefused,
+    decided,
+    setPatchChoices,
+    rescan,
   } = useSession();
   const o = useOverviewTexts();
   const r = useTaskRowTexts();
@@ -614,15 +640,32 @@ function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
       primary: single === null,
     });
   }
+  // Doors merged by hand that the scan no longer merges: the merge is
+  // forgotten and both doors shown again (ADR 0067).
+  const refused = (doorMergesRefused ?? []).filter((merge) => merge.finding === finding.id);
+  if (finding.kind === "doors.merge-refused" && refused.length > 0) {
+    ways.push({
+      key: "merge-apart",
+      label: r.takeMergeApart,
+      run: () =>
+        void (async () => {
+          for (const { doors } of refused) {
+            await api.setDoorMerge(doors[0], doors[1], false);
+          }
+          const hidden = refused
+            .flatMap(({ doors }) => doors)
+            .filter((door) => decided.isHidden(door));
+          if (hidden.length > 0) {
+            setPatchChoices(decided.show(hidden));
+          }
+          rescan();
+        })(),
+      primary: true,
+    });
+  }
   // Paths between mods are looked at, and repaired where safe, on their
   // own page (ADR 0093).
-  if (
-    (finding.kind === "navmeshes.paths-broken" ||
-      finding.kind === "navmeshes.door-cut-off" ||
-      finding.kind === "navmeshes.changes-undone" ||
-      finding.kind === "navmeshes.paths-stacked") &&
-    showPaths !== undefined
-  ) {
+  if (PATHS_KINDS.has(finding.kind) && showPaths !== undefined) {
     ways.push({
       key: "paths",
       label: pathsBetweenTexts[lang].openFromTask,

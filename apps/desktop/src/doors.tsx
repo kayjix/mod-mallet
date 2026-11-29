@@ -794,9 +794,15 @@ export function doorRelinksOf(choices: PatchChoices, spots: Map<string, MapSpot[
   return [...places.values()];
 }
 
-/** How the worklist names a spot's choice that keeps one door, if it is one. */
-export function keptLabel(decided: string | null | undefined): string | null {
-  const kept = keptBy(decided);
+/**
+ * How the worklist names a spot's choice that keeps one door, if it is one:
+ * by name, or a plugin's doors hidden so that one is left ({@link mergedBy}).
+ */
+export function keptLabel(
+  group: DoorGroup | null | undefined,
+  decided: string | null | undefined,
+): string | null {
+  const kept = (group == null ? null : mergedBy(group, decided)?.keep) ?? keptBy(decided);
   return kept === null
     ? null
     : `${short(kept.plugin)} ${kept.localId.toString(16).toUpperCase().padStart(6, "0")}`;

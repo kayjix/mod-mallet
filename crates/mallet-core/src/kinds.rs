@@ -330,6 +330,18 @@ pub const DOORS_STACKED: KindInfo = KindInfo {
     args: &["first", "second", "count", "examples"],
 };
 
+/// Doors the user merged into one by hand that can no longer be merged: a
+/// mod moved one away, it now leads elsewhere, or it is gone. The door the
+/// merge hid stays hidden, and nothing that used it is led to the other
+/// one any more (ADR 0067). `reason` is the first pair's, as
+/// `DoorRefusal` names it.
+pub const DOORS_MERGE_REFUSED: KindInfo = KindInfo {
+    id: "doors.merge-refused",
+    severity: Severity::Warning,
+    confidence: Confidence::Likely,
+    args: &["first", "second", "count", "examples", "reason"],
+};
+
 /// Meshes of a mod are in the format of another game or of another edition
 /// of this one. A note and a hint: many such meshes work, and well-kept
 /// mods ship hundreds of them; they are a lead when something crashes or
@@ -510,6 +522,7 @@ pub const ALL: &[KindInfo] = &[
     OBJECTS_OVERLAPPING,
     OBJECTS_TOUCHING,
     DOORS_STACKED,
+    DOORS_MERGE_REFUSED,
     NAVMESHES_PATHS_BROKEN,
     NAVMESHES_DOOR_CUT_OFF,
     NAVMESHES_CHANGES_UNDONE,

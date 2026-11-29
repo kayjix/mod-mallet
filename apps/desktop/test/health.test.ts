@@ -284,3 +284,35 @@ test("an unknown kind counts by its severity and confidence", () => {
     points: 0,
   });
 });
+
+test("paths decided on their page count half until the patch, and not at all once accepted", () => {
+  const broken = finding("navmeshes.paths-broken");
+  const report = {
+    ...reportOf(broken),
+    pathConflicts: [
+      {
+        navmesh: "skyrim.esm:000a01",
+        place: "Tamriel 1,1",
+        location: { type: "exterior", world: "Tamriel", x: 1, y: 1 },
+        winner: "Later.esp",
+        losers: ["Earlier.esp"],
+        doorsCutOff: 0,
+        finding: broken.finding.id,
+        state: { type: "broken", loser: "Earlier.esp", lost: [] },
+      },
+    ],
+  } as unknown as RenderedReport;
+  const open = healthOf(report, none, {});
+  const waiting = healthOf(report, none, {
+    "pathfix:skyrim.esm:000a01": JSON.stringify({
+      navmesh: "skyrim.esm:000a01",
+      location: { type: "exterior", world: "Tamriel", x: 1, y: 1 },
+      loser: "Earlier.esp",
+    }),
+  });
+  const accepted = healthOf(report, none, { "pathfix:skyrim.esm:000a01": "leave" });
+  assert.ok(open.score < waiting.score, `${open.score} < ${waiting.score}`);
+  assert.ok(waiting.score < 100);
+  assert.equal(accepted.score, 100);
+  assert.equal(accepted.verdict, "good");
+});

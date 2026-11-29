@@ -57,6 +57,27 @@ struct Undone {
     lost_places: Vec<String>,
 }
 
+impl Undone {
+    /// Takes one mesh at `place` back out, with the `doors` it counted:
+    /// its loser turned out to have changed nothing there.
+    fn forget(&mut self, place: Option<&str>, doors: usize) {
+        self.count = self.count.saturating_sub(1);
+        if let Some(place) = place
+            && let Some(at) = self.places.iter().position(|known| known == place)
+        {
+            self.places.remove(at);
+        }
+        if doors > 0 {
+            self.doors = self.doors.saturating_sub(doors);
+            if let Some(place) = place
+                && let Some(at) = self.door_places.iter().position(|known| known == place)
+            {
+                self.door_places.remove(at);
+            }
+        }
+    }
+}
+
 impl Analysis for NavmeshConflicts {
     fn id(&self) -> &'static str {
         "navmesh-conflicts"
@@ -85,6 +106,9 @@ struct Contested {
     winner: String,
     /// The plugins whose versions it undoes, in load order.
     losers: Vec<String>,
+    /// How many doors mods add that each loser connects and nothing the
+    /// game uses does, beside [`Self::losers`].
+    loser_doors: Vec<usize>,
     /// How many doors mods add that the losers connect and nothing the
     /// game uses does.
     doors: usize,
@@ -138,6 +162,34 @@ pub(crate) fn compute(context: &Context<'_>) -> Between {
             continue;
         };
         let diagnosis = around.diagnose(&mesh.id, &location, &builds_on);
+        // A mod that saved the mesh again unchanged loses nothing: it is no
+        // loser here, and a pair left without a mesh has no finding.
+        if !diagnosis.unchanged.is_empty() {
+            let mut index = 0;
+            while let Some(loser) = mesh.losers.get(index) {
+                if !diagnosis
+                    .unchanged
+                    .iter()
+                    .any(|copy| copy.eq_ignore_ascii_case(loser))
+                {
+                    index += 1;
+                    continue;
+                }
+                let doors = mesh.loser_doors.get(index).copied().unwrap_or(0);
+                let key = (mesh.winner.clone(), loser.clone());
+                if let Some(entry) = pairs.get_mut(&key) {
+                    entry.forget(mesh.place.as_deref(), doors);
+                    if entry.count == 0 {
+                        pairs.remove(&key);
+                    }
+                }
+                mesh.doors = mesh.doors.saturating_sub(doors);
+                mesh.losers.remove(index);
+                if index < mesh.loser_doors.len() {
+                    mesh.loser_doors.remove(index);
+                }
+            }
+        }
         for (loser, count) in &diagnosis.lost_by {
             let Some(name) = mesh
                 .losers
@@ -154,6 +206,7 @@ pub(crate) fn compute(context: &Context<'_>) -> Between {
         }
         mesh.diagnosis = Some(diagnosis);
     }
+    meshes.retain(|mesh| !mesh.losers.is_empty());
     Between {
         pairs,
         meshes,
@@ -213,6 +266,32 @@ pub fn conflicts(context: &Context<'_>) -> Vec<PathConflict> {
                 PathState::Broken { lost, .. } => lost.len(),
                 _ => 0,
             };
+            let finding = pair_finding(context, kind, &mesh.winner, loser)
+                .id
+                .to_string();
+            // Where something is lost, the findings of the losers that lose
+            // it; elsewhere, of every loser.
+            let losing = |other: &String| match (&state, &mesh.diagnosis) {
+                (PathState::Broken { .. }, Some(diagnosis)) => diagnosis
+                    .lost_by
+                    .keys()
+                    .any(|known| known.eq_ignore_ascii_case(other)),
+                _ => true,
+            };
+            let mut findings = vec![finding.clone()];
+            for other in mesh.losers.iter().filter(|other| losing(other)) {
+                let id = pair_finding(
+                    context,
+                    between.kind_of(&mesh.winner, other),
+                    &mesh.winner,
+                    other,
+                )
+                .id
+                .to_string();
+                if !findings.contains(&id) {
+                    findings.push(id);
+                }
+            }
             Some((
                 lost,
                 PathConflict {
@@ -222,9 +301,8 @@ pub fn conflicts(context: &Context<'_>) -> Vec<PathConflict> {
                     winner: mesh.winner.clone(),
                     losers: mesh.losers.clone(),
                     doors_cut_off: u32::try_from(mesh.doors).unwrap_or(u32::MAX),
-                    finding: pair_finding(context, kind, &mesh.winner, loser)
-                        .id
-                        .to_string(),
+                    finding,
+                    findings,
                     state,
                     repairable,
                 },
@@ -362,6 +440,7 @@ fn contested(facts: &Facts) -> (HashMap<(String, String), Undone>, Vec<Contested
             place: used.place.clone(),
             winner: (*winner).to_owned(),
             losers: Vec::new(),
+            loser_doors: Vec::new(),
             doors: 0,
             repaired_by: repaired_by.map(str::to_owned),
             diagnosis: None,
@@ -369,6 +448,7 @@ fn contested(facts: &Facts) -> (HashMap<(String, String), Undone>, Vec<Contested
         for (loser, change) in losers {
             mesh.losers.push(loser.to_owned());
             if repaired_by.is_some() {
+                mesh.loser_doors.push(0);
                 continue;
             }
             let entry = undone
@@ -382,6 +462,7 @@ fn contested(facts: &Facts) -> (HashMap<(String, String), Undone>, Vec<Contested
                 entry.door_places.extend(change.place.clone());
             }
             mesh.doors += cut_off;
+            mesh.loser_doors.push(cut_off);
         }
         meshes.push(mesh);
     }

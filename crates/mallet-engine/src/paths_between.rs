@@ -277,6 +277,7 @@ pub(crate) fn check(
                 &destinations,
                 &plan.lost_doors,
                 location,
+                &plugins,
             );
             let refusal = if !found.newly_lost.is_empty() {
                 Some(PathFixRefusal::WouldLose {

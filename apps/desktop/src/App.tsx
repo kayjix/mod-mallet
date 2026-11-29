@@ -644,6 +644,8 @@ export default function App({ api, startLang }: AppProps) {
       setIgnored,
       mods: modsByName(report?.mods ?? []),
       loadOrder: report?.loadOrder ?? [],
+      pathConflicts: report?.pathConflicts ?? [],
+      doorMergesRefused: report?.doorMergesRefused ?? [],
       spots: worldNow.spots,
       decided: snapshot.decisions,
       showOnMap,

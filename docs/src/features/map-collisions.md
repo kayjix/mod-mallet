@@ -168,6 +168,15 @@ game uses. The game's own plugins are read once and kept in the cache
   other (`DoorRefusal`). The command line keeps no such pairs. Each scan
   keeps its doors in the cache (`last-doors`) so that the window can show
   what merging two doors means at once (`door_merge`).
+- **A merge by hand that no longer holds** (`doors.merge-refused`,
+  warning, likely): where a pair kept with the settings is refused by a
+  later scan (a mod moved a door away or made it lead elsewhere, or one is
+  gone), it is no group, so nothing leads to the kept door any more and
+  the door the merge hid stays hidden on its own. The scan says so, one
+  finding per pair of plugins with the reason of the first pair, and lists
+  each pair (`ScanReport::door_merges_refused`, `RefusedDoorMerge`). Its
+  task offers *Take the merge apart*: it forgets the pairs, shows the doors
+  they hid again, and scans again.
 - **The plan per door** (`DoorMerge`): the others are hidden; doors
   elsewhere that led to a hidden door lead to the kept one
   (`RecordChange::Teleport`, the arrival moved where the doors stand more
@@ -475,6 +484,10 @@ game were left standing, each a button that goes there.
     decisions hide otherwise than by merging doors, the panel warns.
   - A group the user put together by hand says so, with *Take apart
     again* (forgets the pair, shows the doors again, scans again).
+  - The worklist's mark of a spot (the kept door's plugin and number)
+    and the patch page (under the moves, "doors merged into …") read the
+    choice the same way (`mergedBy`): a plugin choice that leaves one door
+    counts as keeping it there too, not as "kept X's objects".
 - **Merge with another door…** On the object card of a door that leads
   somewhere (its ties name a teleport), the user picks the other door in
   the view (*Now pick the other door in the view*, *Cancel*). The card of
@@ -722,3 +735,8 @@ collision on the map opens here.
   bridge at Honningbrew joins its passage; the card says "The game's own
   object, changed by …". Large references come from the game's worldspaces
   whether or not its land is cached.
+- 2026-11-29: A pair of doors merged by hand that a later scan refuses is
+  no longer left out silently: a new finding `doors.merge-refused` names
+  it, with *Take the merge apart* on its task. The worklist's mark and the
+  patch page read a plugin choice that leaves one door as a merge, as the
+  panel and the patch's plugins already did.

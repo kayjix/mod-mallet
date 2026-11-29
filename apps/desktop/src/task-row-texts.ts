@@ -30,6 +30,14 @@ export interface TaskRowTexts {
   moreMods: (count: number) => string;
   /** A row's action was handed to the mod manager. */
   handedOn: string;
+  /** Every place of a row about paths between mods is decided on the Paths page. */
+  pathsDecided: string;
+  /** ... with a repair among them, which reaches the game with the patch. */
+  pathsWaiting: string;
+  /** ... each accepted as it is. */
+  pathsAccepted: string;
+  /** The way to take apart doors merged by hand that the scan no longer merges. */
+  takeMergeApart: string;
   /** What is shown when nothing at all is to do. */
   allClearNote: string;
   /** A finding was set aside, with the way back. */
@@ -62,6 +70,11 @@ const en: TaskRowTexts = {
   fold: "Fold",
   moreMods: (count) => `+${count} more`,
   handedOn: "Handed to your mod manager",
+  pathsDecided: "Decided",
+  pathsWaiting:
+    "Decided on the Paths page: the repair reaches the game when you write and install the patch.",
+  pathsAccepted: "Accepted as it is on the Paths page.",
+  takeMergeApart: "Take the merge apart",
   allClearNote: "Nothing Mod Mallet found crashes the game or looks wrong in it.",
   setAside: (title) => `Set aside: ${title}`,
   tilesLabel: "What there is",
@@ -134,6 +147,11 @@ const de: TaskRowTexts = {
   fold: "Einklappen",
   moreMods: (count) => `+${count} weitere`,
   handedOn: "An deine Mod-Verwaltung übergeben",
+  pathsDecided: "Entschieden",
+  pathsWaiting:
+    "Auf der Seite Wege entschieden: Die Reparatur kommt ins Spiel, wenn du den Patch schreibst und installierst.",
+  pathsAccepted: "Auf der Seite Wege so hingenommen.",
+  takeMergeApart: "Zusammenführung auflösen",
   allClearNote:
     "Nichts, was Mod Mallet gefunden hat, lässt das Spiel abstürzen oder sieht darin falsch aus.",
   setAside: (title) => `Beiseitegelegt: ${title}`,

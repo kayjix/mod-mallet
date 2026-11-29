@@ -98,9 +98,59 @@ export function openPathConflicts(
   return (report.pathConflicts ?? []).filter(
     (conflict) =>
       isBroken(conflict) &&
-      !setAside.has(conflict.finding) &&
+      !isSetAside(conflict, setAside) &&
       pathDecisionOf(choices, conflict.navmesh) === undefined,
   );
+}
+
+/**
+ * The findings a mesh belongs to, its own first: where something is lost,
+ * one per loser that loses something there, else one per loser. A report
+ * from before names only its own.
+ */
+export function findingsOf(conflict: Pick<PathConflict, "finding" | "findings">): string[] {
+  const all = conflict.findings ?? [];
+  return all.length > 0 ? all : [conflict.finding];
+}
+
+/** Whether a mesh is set aside: every finding it belongs to is. */
+export function isSetAside(
+  conflict: Pick<PathConflict, "finding" | "findings">,
+  setAside: ReadonlySet<string>,
+): boolean {
+  return findingsOf(conflict).every((finding) => setAside.has(finding));
+}
+
+/**
+ * Where a finding about paths between mods stands with the decisions on
+ * the Paths page: "open" while one of its broken places is undecided,
+ * "waiting" once each is decided and a repair is among them (it reaches
+ * the game with the patch), "accepted" where each was accepted as it is;
+ * null where it has no broken place.
+ */
+export type PathFindingState = "open" | "waiting" | "accepted";
+
+/** The {@link PathFindingState} of the finding `finding`. */
+export function pathFindingState(
+  conflicts: readonly PathConflict[] | undefined,
+  choices: PatchChoices,
+  finding: string,
+): PathFindingState | null {
+  const meshes = (conflicts ?? []).filter(
+    (conflict) => isBroken(conflict) && findingsOf(conflict).includes(finding),
+  );
+  if (meshes.length === 0) {
+    return null;
+  }
+  let repaired = false;
+  for (const conflict of meshes) {
+    const decision = pathDecisionOf(choices, conflict.navmesh);
+    if (decision === undefined) {
+      return "open";
+    }
+    repaired ||= decision.type === "repair";
+  }
+  return repaired ? "waiting" : "accepted";
 }
 
 /** The plugin a repair brings paths back from, for the mods a patch touches. */

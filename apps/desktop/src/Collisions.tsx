@@ -1942,7 +1942,7 @@ function WorkList({
                           <PinIcon />
                         </span>
                       )}
-                      <Status decided={decision(item)} />
+                      <Status decided={decision(item)} doors={item.spot.doors} />
                     </button>
                   </li>
                 ))}
@@ -1976,13 +1976,20 @@ function WorkList({
 }
 
 /** What is decided for a spot, as a small mark. */
-function Status({ decided }: { decided: string | null | undefined }) {
+function Status({
+  decided,
+  doors,
+}: {
+  decided: string | null | undefined;
+  /** The spot's doors, where it is a group of stacked doors. */
+  doors?: DoorGroup | null;
+}) {
   const { t, lang } = useSession();
   if (decided === undefined) {
     return <span className="work-status open">{t.workOpen}</span>;
   }
   // Merged doors: the one kept is named (ADR 0067).
-  const kept = keptLabel(decided);
+  const kept = keptLabel(doors, decided);
   if (kept !== null) {
     return <span className="work-status hidden">{doorTexts[lang].statusKept(kept)}</span>;
   }

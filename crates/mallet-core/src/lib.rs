@@ -51,7 +51,8 @@ pub mod walkway_repair;
 pub use action::{Action, ActionOutcome, ActionStatus, ObjectRef, OptionToTick};
 pub use cache::{NoCache, TextCache};
 pub use doors::{
-    DoorDestination, DoorGroup, DoorMerge, DoorPreview, DoorRefusal, RecordChange, StackedDoor,
+    DoorDestination, DoorGroup, DoorMerge, DoorPreview, DoorRefusal, RecordChange,
+    RefusedDoorMerge, StackedDoor,
 };
 pub use facts::Facts;
 pub use finding::{ArgValue, Confidence, Finding, FindingId, Party, Severity, Subject};

@@ -74,7 +74,7 @@ export interface PathEditState {
   focus: { location: PathEditLocation; doors: OfferedDoor[] } | null;
   /** The checks of the edits made in this window, by id, to draw those kept. */
   seen: Record<string, PathEditCheck>;
-  /** The doors without a path read for each place, by {@link locationKey}. */
+  /** The doors without a path read for each place, by the scan and {@link locationKey}. */
   doors: Record<string, OfferedDoor[] | "reading">;
   /** Where the view is to fly, and a number that changes with every request. */
   flight: { position: Point; seq: number } | null;
@@ -343,7 +343,7 @@ export function usePathEditTools({
   looking?: Point | null;
   clear?: () => void;
 }): PathEditView {
-  const { api } = useSession();
+  const { api, scannedAt } = useSession();
   const { decisions } = useDecisions();
   bridge.current = { api, choices: decisions.choices };
   const shared = usePathEditState();
@@ -358,7 +358,9 @@ export function usePathEditTools({
       : (locationOf(place, interior, middle) ??
         focus?.location ??
         locationOf(place, interior, shared.door?.position ?? null));
-  const key = location === null ? null : locationKey(location);
+  // Read again after every scan: an installed patch or another mod changes
+  // which doors have a path.
+  const key = location === null ? null : `${scannedAt ?? 0}|${locationKey(location)}`;
   useEffect(() => {
     if (!on || location === null || key === null || state.doors[key] !== undefined) {
       return;
@@ -371,9 +373,20 @@ export function usePathEditTools({
         read(
           (found?.doors ?? [])
             .filter((door) => !door.connected)
-            .map((door) => ({ door: door.door, name: door.name ?? null, position: door.position })),
+            .map((door) => ({
+              door: door.door,
+              name: door.name ?? null,
+              spoken: door.spoken,
+              position: door.position,
+            })),
         ),
-      () => read([]),
+      // Not kept: the next time the place is looked at, it is read again.
+      () =>
+        setPathEditState((before) => {
+          const doors = { ...before.doors };
+          delete doors[key];
+          return { ...before, doors };
+        }),
     );
   }, [api, on, key, location]);
 

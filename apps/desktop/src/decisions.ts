@@ -87,6 +87,8 @@ export interface PatchRef {
   name: string;
   /** Whether it is the patch being edited. */
   edited: boolean;
+  /** Whether somebody else made it: loaded, not to be written here. */
+  foreign: boolean;
 }
 
 /** Why an object is hidden. */
@@ -514,7 +516,12 @@ export function decisionsOf(input: DecisionInput): Decisions {
   const patchesOf = (keys: string[]): PatchRef[] =>
     counted
       .filter(({ ticked }) => keys.some((key) => key in ticked))
-      .map(({ patch }) => ({ id: patch.id, name: patch.name, edited: patch.id === edited }));
+      .map(({ patch }) => ({
+        id: patch.id,
+        name: patch.name,
+        edited: patch.id === edited,
+        foreign: isForeign(patch),
+      }));
   const ownKeys = (object: ObjectRef) =>
     Object.keys(choices).filter(
       (key) =>

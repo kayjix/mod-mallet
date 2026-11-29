@@ -289,6 +289,11 @@ pub struct ScanReport {
     /// the finding `navmeshes.paths-stacked`, for the page of paths.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path_stacks: Vec<crate::paths_between::PathStack>,
+    /// The pairs of doors merged by hand that can no longer be merged,
+    /// behind the finding `doors.merge-refused`, for the window to take
+    /// them apart.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub door_merges_refused: Vec<crate::RefusedDoorMerge>,
     /// The plugins that active plugins need but that are not loaded, each
     /// with the mod that has it and the plugins that need it: what is left
     /// behind when a mod is removed or switched off.

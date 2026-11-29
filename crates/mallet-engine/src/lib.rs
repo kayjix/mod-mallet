@@ -486,8 +486,16 @@ fn scan_with(
         .map(|changes| mallet_analysis::versions::with_unfit(changes, &findings));
     let map = mallet_analysis::map::world_map(&context);
     let duels = mallet_analysis::duels::duels(&findings, &context);
-    let path_conflicts = mallet_analysis::navmeshes::conflicts(&context);
+    let mut path_conflicts = mallet_analysis::navmeshes::conflicts(&context);
+    // Mod Mallet repairs paths only in the games it writes plugins for: no
+    // "Can be repaired" anywhere else.
+    if mallet_game_bethesda::moves::plugin_format(game).is_none() {
+        for conflict in &mut path_conflicts {
+            conflict.repairable = false;
+        }
+    }
     let path_stacks = mallet_analysis::paths_stacked::stacks(&context);
+    let door_merges_refused = mallet_analysis::doors::refused_merges(&context);
     let shipped = mallet_game_bethesda::locate::shipped_plugins(game, &game_dir);
     let load_order = mallet_analysis::dependencies::load_order(&context, &|plugin| {
         mallet_game_bethesda::ingest::origin(game, &shipped, plugin)
@@ -536,6 +544,7 @@ fn scan_with(
         version_changes,
         path_conflicts,
         path_stacks,
+        door_merges_refused,
         missing_masters,
     })
 }

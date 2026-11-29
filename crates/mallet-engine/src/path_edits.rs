@@ -449,6 +449,7 @@ pub fn path_doors(options: &ScanOptions, location: &PathLocation) -> Option<Path
         .map(|destination| PathDoor {
             door: object(&destination.id),
             name: destination.name.clone(),
+            spoken: destination.spoken,
             position: destination.position,
             connected: named.contains(&destination.id),
         })

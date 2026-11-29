@@ -5,6 +5,7 @@
 // in a group, with where it was decided, so that the patch page can take
 // the user there.
 
+import { mergedBy } from "./decisions";
 import { placeName } from "./doors";
 import type { BookPatch } from "./generated/patch-book";
 import type { MapSpot, ObjectRef, RenderedReport, SpotPart } from "./generated/rendered-report";
@@ -182,8 +183,10 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
       }
       const spotParts = spot.parts ?? [];
       const plugins = [...new Set(spotParts.map((part) => part.plugin))];
-      // Stacked doors merged into one (ADR 0067): one door kept, the rest hidden.
-      const keeps = keptBy(value);
+      // Stacked doors merged into one (ADR 0067): one door kept, the rest
+      // hidden, by name or by a plugin's doors hidden so that one is left.
+      const keeps =
+        (spot.doors == null ? null : mergedBy(spot.doors, value)?.keep) ?? keptBy(value);
       if (keeps !== null) {
         const door = spotParts.find((part) => matchKey(part.object) === matchKey(keeps));
         entries.push({

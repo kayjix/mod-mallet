@@ -10,12 +10,15 @@ import { test } from "node:test";
 import type { PathFixChoice } from "../src/generated/loaded-patch";
 import type { RenderedReport } from "../src/generated/rendered-report";
 import {
+  findingsOf,
   isBroken,
+  isSetAside,
   LEAVE,
   lostCounts,
   lostOf,
   openPathConflicts,
   pathDecisionOf,
+  pathFindingState,
   pathFixesOf,
   pathFixKey,
   readablePlace,
@@ -168,4 +171,28 @@ test("places are named as players know them", () => {
   assert.equal(spellOut("SolitudeBardsCollege"), "Solitude Bards College");
   assert.equal(spellOut("DLC2SolstheimWorld"), "Solstheim World");
   assert.equal(spellOut(""), "");
+});
+
+test("a mesh belongs to every finding of a loser that loses there, and is set aside with all", () => {
+  const ratway = {
+    finding: "navmeshes.paths-broken:elgrim",
+    findings: ["navmeshes.paths-broken:elgrim", "navmeshes.paths-broken:vigilant"],
+  };
+  assert.deepEqual(findingsOf(ratway), ratway.findings);
+  // A report from before names only its own.
+  assert.deepEqual(findingsOf({ finding: "a" }), ["a"]);
+  assert.equal(isSetAside(ratway, new Set(["navmeshes.paths-broken:vigilant"])), false);
+  assert.equal(isSetAside(ratway, new Set(ratway.findings)), true);
+});
+
+test("a finding about paths is decided once each of its broken places is", () => {
+  const conflicts = report.pathConflicts;
+  const finding = "navmeshes.paths-broken:a";
+  assert.equal(pathFindingState(conflicts, {}, finding), "open");
+  const left = withPathDecision({}, "skyrim.esm:00a1b3", { type: "leave" });
+  assert.equal(pathFindingState(conflicts, left, finding), "accepted");
+  const repaired = withPathDecision({}, "skyrim.esm:00a1b3", { type: "repair", choice: repair });
+  assert.equal(pathFindingState(conflicts, repaired, finding), "waiting");
+  // A note about paths that still work has no broken place.
+  assert.equal(pathFindingState(conflicts, {}, "navmeshes.changes-undone:b"), null);
 });

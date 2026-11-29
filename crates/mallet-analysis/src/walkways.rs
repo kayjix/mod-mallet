@@ -697,6 +697,42 @@ impl Surface {
         false
     }
 
+    /// The same surface without its steep parts that come within `margin`
+    /// units, seen from above, of any of `places` (triangles of paths):
+    /// where paths run through a model, its parts there are not what
+    /// stops a character (an opening, a plant, an overhang), while the rest
+    /// of it still is. `None` where nothing is left.
+    pub(crate) fn without_steep_near(&self, places: &[[Point; 3]], margin: f64) -> Option<Self> {
+        let boxes: Vec<[f64; 4]> = places
+            .iter()
+            .map(|corners| {
+                let (mut west, mut south, mut east, mut north) =
+                    (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+                for [x, y, _] in corners {
+                    (west, east) = (west.min(*x), east.max(*x));
+                    (south, north) = (south.min(*y), north.max(*y));
+                }
+                [west - margin, south - margin, east + margin, north + margin]
+            })
+            .collect();
+        let near = |part: &[Point; 3]| {
+            let west = part.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+            let east = part.iter().map(|p| p[0]).fold(f64::MIN, f64::max);
+            let south = part.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
+            let north = part.iter().map(|p| p[1]).fold(f64::MIN, f64::max);
+            boxes
+                .iter()
+                .any(|[w, s, e, n]| east >= *w && west <= *e && north >= *s && south <= *n)
+        };
+        Self::new(
+            self.triangles
+                .iter()
+                .filter(|part| !(steep(part) && near(part)))
+                .copied()
+                .collect(),
+        )
+    }
+
     /// Whether the object of this surface stands in the way anywhere on a
     /// triangle of the paths with `corners` (see [`Self::blocks`]), tried
     /// at its middle and at points every [`SAMPLE`] units across it.
@@ -1266,6 +1302,7 @@ mod tests {
             plugin: "Docks.esp".to_owned(),
             kind: mallet_core::reach::DestinationKind::Furniture,
             name: Some("Bed".to_owned()),
+            spoken: false,
             place: Place::Exterior {
                 worldspace: world(),
             },

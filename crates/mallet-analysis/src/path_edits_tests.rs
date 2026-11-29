@@ -61,6 +61,7 @@ fn door(local_id: u32, position: [i32; 3]) -> PlacedDestination {
         plugin: "House.esp".to_owned(),
         kind: DestinationKind::Door,
         name: Some("House door".to_owned()),
+        spoken: false,
         place: Place::Exterior {
             worldspace: world(),
         },

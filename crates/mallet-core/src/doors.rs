@@ -190,3 +190,23 @@ pub struct DoorPreview {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<DoorRefusal>,
 }
+
+/// A pair of doors the user merged into one by hand that the scan no
+/// longer merges, because they can no longer be (a mod moved one, it now
+/// leads elsewhere, or it is gone). Without a group, nothing re-attaches
+/// what used the hidden door, and the door the merge hid stays hidden on
+/// its own: what the finding `doors.merge-refused` is about, one pair at a
+/// time, so that the window can take the merge apart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RefusedDoorMerge {
+    /// The two doors, as the user picked them.
+    pub doors: [ObjectRef; 2],
+    /// Why they are no longer merged.
+    pub reason: DoorRefusal,
+    /// Where they stand, where the first is still there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<SpotLocation>,
+    /// The finding about it.
+    pub finding: String,
+}

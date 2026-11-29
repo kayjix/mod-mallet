@@ -34,6 +34,15 @@ test("a name a player reads comes first; an editor's name is only the second lin
   });
   assert.deepEqual(doorWords(door(3, 0, null)), { spoken: null, internal: null });
   assert.deepEqual(doorWords(door(4, 0, "  ")), { spoken: null, internal: null });
+  // Where the engine says which it is, a one-word name a player reads is one.
+  assert.deepEqual(doorWords({ ...door(5, 0, "Dragonsreach"), spoken: true }), {
+    spoken: "Dragonsreach",
+    internal: null,
+  });
+  assert.deepEqual(doorWords({ ...door(6, 0, "Door with spaces"), spoken: false }), {
+    spoken: null,
+    internal: "Door with spaces",
+  });
 });
 
 test("distances are whole metres, up and down too", () => {

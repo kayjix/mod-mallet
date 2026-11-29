@@ -327,6 +327,28 @@ doors-stacked = Türen zweier Mods stehen übereinander
     .explanation = Viele Mods fügen Türen hinzu, und oft setzt eine zweite Mod ihre eigene Tür dorthin, wo schon die der ersten oder die des Spiels ist: ein Stück davor oder dahinter, weil ihre Wand dicker ist oder ihr Rahmen woanders sitzt. Das Spiel zeigt beide. Eine flackert durch die andere, du öffnest die, die vorne steht, und die führt vielleicht woandershin als die, die du siehst. Die Figuren des Spiels gehen durch die Tür, die ihre Wege nennen, und das kann die andere sein. Eine zweite Tür absichtlich direkt hinter der ersten, etwa ein Windfang mit Innentür, ist selten.
     .remedy = Öffne die Stelle auf der Seite der Kollisionen. Dort stehen die Türen nebeneinander, mit dem, wohin jede führt, und welche Mod Mallet zu behalten vorschlägt: meist die, deren andere Seite zurückführt und durch die Figuren gehen. Wähle „In diese zusammenführen“: Die anderen werden ausgeblendet, und was sie benutzt hat, soll die behaltene Tür benutzen.
 
+doors-merge-refused = Türen, die du zu einer zusammengeführt hast, lassen sich nicht mehr zusammenführen
+    .headline =
+        { $first } und { $second }: { $count ->
+            [one] 1 Zusammenführung von Türen hält
+           *[other] { $count } Zusammenführungen von Türen halten
+        } nicht mehr
+    .summary =
+        Du hast Türen von { $first } und { $second } von Hand zu einer zusammengeführt, an { $count ->
+            [one] 1 Ort
+           *[other] { $count } Orten
+        }, und seitdem { $reason ->
+            [missing] fehlt eine davon: Ihre Mod wurde entfernt, ausgeschaltet oder geändert
+            [unseen] ist eine davon im Spiel nicht mehr zu sehen
+            [other-place] hat eine Mod eine davon an einen anderen Ort versetzt
+            [far-apart] hat eine Mod eine davon zu weit von der anderen weggerückt, um ein Durchgang zu sein
+            [lead-apart] führen sie an verschiedene Orte
+            [one-way] führt die eine zur anderen
+           *[other] können sie nicht mehr eine Tür sein
+        }. Zum Beispiel: { $examples }. Angegeben ist jeweils der Ort: ein Innenraum mit seinem internen Namen, draußen Weltraum und Zelle.
+    .explanation = Stehen zwei Türen an derselben Stelle, kann Mod Mallet sie zu einer zusammenführen: Eine wird ausgeblendet, und was zu ihr geführt hat, die Tür auf der anderen Seite und die Wege der Figuren, wird zu der Tür geführt, die bleibt. Eine Zusammenführung von Hand bleibt in den Einstellungen von Mod Mallet und wird bei jedem Scan neu geprüft. Hier lässt der Scan sie nicht mehr zu, meist nach dem Update einer Mod. Die Tür, die sie ausgeblendet hat, ist weiter ausgeblendet, aber nichts führt mehr zur anderen Tür, sodass die Tür auf der anderen Seite und die Wege, die die ausgeblendete Tür benutzt haben, jetzt ins Leere führen können.
+    .remedy = Öffne den Eintrag in den Aufgaben und löse die Zusammenführung auf: Beide Türen sind wieder zu sehen, so wie die Mods sie gesetzt haben. Sieh dir dann den Ort in der 3D-Ansicht an; wo die Türen weiter übereinander stehen, bietet der Scan sie wieder als übereinanderstehende Türen an.
+
 navmeshes-door-cut-off = Figuren können Türen einer Mod nicht mehr benutzen
     .headline =
         { $winner } schneidet { $count ->

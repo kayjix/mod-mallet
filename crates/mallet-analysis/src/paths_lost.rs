@@ -20,7 +20,7 @@ use mallet_core::facts::objects::Place;
 use mallet_core::paths_between::{LostHow, LostPlace, PathLocation, PathState};
 use mallet_core::reach::Destination;
 
-use crate::paths_between::{Fix, Plugins, plan};
+use crate::paths_between::{Fix, Plugins, losers, plan, unchanged};
 use crate::reachability::{Outcome, SpotState, door_check, reach_spots, reachability};
 
 /// Game units per cell side.
@@ -37,6 +37,10 @@ pub struct Diagnosis {
     pub lost_by: BTreeMap<String, usize>,
     /// Whether the check of ADR 0093 offers a repair.
     pub repairable: bool,
+    /// The plugins whose versions are the same as the one before them,
+    /// triangle for triangle and door for door: they saved the mesh again
+    /// and changed nothing, so they are no losers.
+    pub unchanged: Vec<String>,
 }
 
 impl Diagnosis {
@@ -45,6 +49,7 @@ impl Diagnosis {
             state: PathState::Unchecked,
             lost_by: BTreeMap::new(),
             repairable: false,
+            unchanged: Vec::new(),
         }
     }
 }
@@ -140,15 +145,11 @@ impl<'a> Around<'a> {
                 .iter()
                 .any(|shape| shape.doors.iter().any(|(_, known)| known == door))
         };
-        let checked = plan(
-            &versions,
-            &neighbours,
-            &connected,
-            &Plugins {
-                builds_on,
-                official: &official,
-            },
-        );
+        let plugins = Plugins {
+            builds_on,
+            official: &official,
+        };
+        let checked = plan(&versions, &neighbours, &connected, &plugins);
         let mut repairable = !matches!(checked.fix, Fix::Refused(_));
 
         let mut game: Vec<NavmeshShape> = neighbours.iter().map(|shape| (*shape).clone()).collect();
@@ -174,21 +175,18 @@ impl<'a> Around<'a> {
                 &destination_list,
                 &checked.lost_doors,
                 location,
+                &plugins,
             );
             repairable = !proof.restored.is_empty() && proof.newly_lost.is_empty();
         }
 
-        let losers = versions
-            .iter()
-            .take(versions.len().saturating_sub(1))
-            .filter(|version| {
-                !official(&version.plugin)
-                    && !builds_on(&winner.plugin, &version.plugin)
-                    && !version.plugin.eq_ignore_ascii_case(&winner.plugin)
-            });
+        let losers: Vec<&NavmeshShape> = losers(&versions, &plugins)
+            .into_iter()
+            .filter_map(|index| versions.get(index).copied())
+            .collect();
         let mut lost: Vec<LostPlace> = Vec::new();
         let mut lost_by: BTreeMap<String, usize> = BTreeMap::new();
-        for loser in losers {
+        for loser in &losers {
             let found = lost_with(
                 loser,
                 &neighbours,
@@ -196,6 +194,7 @@ impl<'a> Around<'a> {
                 &destination_list,
                 &checked.lost_doors,
                 location,
+                &plugins,
             );
             let mut count = 0;
             let mut counted: Vec<ObjectRef> = Vec::new();
@@ -221,6 +220,11 @@ impl<'a> Around<'a> {
             state,
             lost_by,
             repairable,
+            unchanged: (0..versions.len().saturating_sub(1))
+                .filter(|index| unchanged(&versions, *index))
+                .filter_map(|index| versions.get(index))
+                .map(|version| version.plugin.clone())
+                .collect(),
         }
     }
 
@@ -295,7 +299,10 @@ pub struct Proof {
 /// What changing the game's paths `before` into `after` does: which of the
 /// places `loser`'s version leads to (among `neighbours`, the versions the
 /// game uses of the meshes around) characters reach again, which stay
-/// lost, and which places they reach today they would lose.
+/// lost, and which places they reach today they would lose. Only places
+/// the loser's author could know count as lost, as in the diagnosis.
+// The repair's two sides and what is known about the plugins.
+#[allow(clippy::too_many_arguments)]
 pub fn prove(
     loser: &NavmeshShape,
     neighbours: &[&NavmeshShape],
@@ -304,6 +311,7 @@ pub fn prove(
     destinations: &[PlacedDestination],
     lost_doors: &[RecordId],
     location: &PathLocation,
+    plugins: &Plugins<'_>,
 ) -> Proof {
     let lost_before = lost_with(
         loser,
@@ -312,8 +320,17 @@ pub fn prove(
         destinations,
         lost_doors,
         location,
+        plugins,
     );
-    let lost_after = lost_with(loser, neighbours, after, destinations, lost_doors, location);
+    let lost_after = lost_with(
+        loser,
+        neighbours,
+        after,
+        destinations,
+        lost_doors,
+        location,
+        plugins,
+    );
     let still = |place: &LostPlace| {
         lost_after
             .iter()
@@ -366,6 +383,11 @@ pub fn with_changed(
 /// The places characters reach with `loser`'s version among
 /// `neighbours` and not with the paths the `game` uses: the `lost_doors`
 /// it leads through, and the destinations no way reaches any more.
+///
+/// Only a place the loser's author could know counts: one placed by the
+/// loser, by a plugin it builds on, or by the game. A door the winner
+/// placed and cut off in its own version, which the loser's older version
+/// happens to reach, is the winner's own matter, not one between the two.
 fn lost_with(
     loser: &NavmeshShape,
     neighbours: &[&NavmeshShape],
@@ -373,7 +395,14 @@ fn lost_with(
     destinations: &[PlacedDestination],
     lost_doors: &[RecordId],
     location: &PathLocation,
+    plugins: &Plugins<'_>,
 ) -> Vec<LostPlace> {
+    let known = |place: &PlacedDestination| {
+        let by = place.id.plugin.as_str();
+        by.eq_ignore_ascii_case(&loser.plugin)
+            || (plugins.official)(by)
+            || (plugins.builds_on)(&loser.plugin, by)
+    };
     let mut as_loser: Vec<NavmeshShape> = neighbours.iter().map(|shape| (*shape).clone()).collect();
     let mut theirs = loser.clone();
     theirs.used = true;
@@ -391,6 +420,7 @@ fn lost_with(
             && let Some(place) = destinations
                 .iter()
                 .find(|destination| destination.id == *door)
+            && known(place)
         {
             found.push(lost_place(LostHow::DoorUnused, place, location));
         }
@@ -407,6 +437,7 @@ fn lost_with(
             };
             Some((how, destinations.get(reach.destination)?))
         })
+        .filter(|(_, place)| known(place))
         .collect();
     // Only what characters do not reach at all with the game's paths is
     // lost: a bed whose nearest path is now a step farther away is still

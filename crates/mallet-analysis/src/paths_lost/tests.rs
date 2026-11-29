@@ -85,6 +85,7 @@ pub(crate) fn destination(
         plugin: "House.esp".to_owned(),
         kind,
         name: None,
+        spoken: false,
         place: tamriel(),
         position,
         leads_to: None,
@@ -247,4 +248,40 @@ proptest::proptest! {
             let _ = around.diagnose(&id("skyrim.esm", 0x10), &location, &builds_on);
         }
     }
+}
+
+#[test]
+fn a_place_the_winner_placed_itself_is_not_lost_to_a_loser() {
+    // The bed is Paths.esp's own, at the end of the house's strip: Paths.esp
+    // cut it off in its own version. House.esp, made without Paths.esp,
+    // could not know it; only House.esp's door counts.
+    let mut read = read(strip("Paths.esp", 5, true));
+    if let Some(bed) = read.destinations.get_mut(1) {
+        bed.id = id("paths.esp", 0x0801);
+        bed.plugin = "Paths.esp".to_owned();
+    }
+    let diagnosis = Around::new(&read).diagnose(&id("skyrim.esm", 0x10), &here(), &builds_on);
+    let PathState::Broken { lost, .. } = &diagnosis.state else {
+        panic!("{:?}", diagnosis.state);
+    };
+    assert_eq!(lost.len(), 1, "{lost:?}");
+    assert!(
+        lost.iter()
+            .all(|place| place.destination.object.plugin == "house.esp")
+    );
+}
+
+#[test]
+fn a_version_that_changed_nothing_is_no_loser() {
+    // Copy.esp saved the game's five squares again unchanged, and Paths.esp
+    // carries the same five: nothing of Copy.esp's is lost.
+    let mut read = read(strip("Paths.esp", 5, true));
+    read.near.navmeshes = vec![
+        strip("Skyrim.esm", 5, false),
+        strip("Copy.esp", 5, false),
+        strip("Paths.esp", 5, true),
+    ];
+    let diagnosis = Around::new(&read).diagnose(&id("skyrim.esm", 0x10), &here(), &builds_on);
+    assert_eq!(diagnosis.state, PathState::Works);
+    assert_eq!(diagnosis.unchanged, vec!["Copy.esp".to_owned()]);
 }

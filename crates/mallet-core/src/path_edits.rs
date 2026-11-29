@@ -152,6 +152,9 @@ pub struct PathDoor {
     pub door: ObjectRef,
     /// Its name, where known.
     pub name: Option<String>,
+    /// Whether [`Self::name`] is the one players see, not the editor's.
+    #[serde(default)]
+    pub spoken: bool,
     /// Where it stands, in whole game units.
     pub position: [i32; 3],
     /// Whether a triangle of the paths the game uses names it: characters

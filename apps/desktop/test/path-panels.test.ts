@@ -18,7 +18,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 type Lang = "en" | "de";
 let server: ViteDevServer;
 let doorList: (lang: Lang, setup: DoorListSetup) => string;
-let repairChosen: (lang: Lang, book: boolean, shown: boolean) => string;
+let repairChosen: (lang: Lang, book: boolean, shown: boolean, foreign?: boolean) => string;
 
 before(async () => {
   server = await createServer({
@@ -145,6 +145,14 @@ describe("a repair chosen on the page of paths", () => {
     const text = words(repairChosen("en", false, true));
     assert.match(text, /It is kept in the patch you are editing\./);
     assert.doesNotMatch(text, /Write the patch/);
+  });
+
+  test("kept in a patch somebody else made, it names that patch and offers no writing", () => {
+    const text = words(repairChosen("en", true, true, true));
+    assert.match(text, /Repair chosen in the patch “Shared paths”, which you loaded./);
+    assert.doesNotMatch(text, /Windhelm fixes/);
+    assert.doesNotMatch(text, /Write the patch/);
+    assert.match(text, /Decide again/);
   });
 
   test("in German too", () => {

@@ -9,6 +9,7 @@
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
+import type { Decisions, PatchRef } from "./decisions";
 import { useEditTarget } from "./edit-target";
 import type { AreaObjects } from "./generated/area-objects";
 import type { PathFixCheck } from "./generated/path-fix-check";
@@ -23,11 +24,12 @@ import { InteriorView } from "./InteriorView";
 import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import type { Picked } from "./map-places";
-import { activePatch } from "./patch-book";
 import { patchTexts } from "./patch-texts";
 import { offerDoors, offeredDoor } from "./path-edit-tools";
 import {
+  findingsOf,
   isBroken,
+  isSetAside,
   isSpokenName,
   lostCounts,
   lostOf,
@@ -67,7 +69,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   const { decisions } = useDecisions();
   const t = pathsBetweenTexts[lang];
   const conflicts = useMemo(
-    () => (report.pathConflicts ?? []).filter((conflict) => !ignored.has(conflict.finding)),
+    () => (report.pathConflicts ?? []).filter((conflict) => !isSetAside(conflict, ignored)),
     [report, ignored],
   );
   const stacks = useMemo(
@@ -93,11 +95,15 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     }
     return { broken, works, repaired, unchecked };
   }, [conflicts]);
+  // A mesh by its name, else the first place of a finding: the one it is
+  // named after first, else any it belongs to, broken ones first.
   const named =
     conflicts.find(
       (conflict) =>
         conflict.navmesh.toLowerCase() === start?.toLowerCase() || conflict.finding === start,
-    ) ?? null;
+    ) ??
+    conflicts.find((conflict) => start !== null && findingsOf(conflict).includes(start)) ??
+    null;
   // A finding about paths laid over each other opens its first place.
   const firstStack =
     named === null && start !== null
@@ -117,10 +123,25 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   const s = pathsStackedTexts[lang];
   // What the repair of the open card would change, drawn in the view beside the list.
   const [checked, setChecked] = useState<{ mesh: string; check: PathFixCheck } | null>(null);
+  // What the full check said of each place opened since this scan: its
+  // chip then says so instead of what the scan guessed.
+  const [verdicts, setVerdicts] = useState<{
+    report: RenderedReport;
+    repairable: Map<string, boolean>;
+  }>(() => ({ report, repairable: new Map() }));
+  const repairable = verdicts.report === report ? verdicts.repairable : null;
   const onCheck = useCallback(
-    (mesh: string, check: PathFixCheck | null) =>
-      setChecked(check === null ? null : { mesh, check }),
-    [],
+    (mesh: string, check: PathFixCheck | null) => {
+      setChecked(check === null ? null : { mesh, check });
+      if (check !== null) {
+        setVerdicts((known) => {
+          const next = new Map(known.report === report ? known.repairable : []);
+          next.set(mesh, check.fix != null && check.fix.type !== "refused");
+          return { report, repairable: next };
+        });
+      }
+    },
+    [report],
   );
   const check = shown !== null && checked?.mesh === shown.navmesh ? checked.check : null;
   const shownGroup = (list: PathConflict[]) =>
@@ -137,6 +158,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       quiet={quiet}
       open={conflict.navmesh === chosen}
       decision={decisions.pathDecision(conflict.navmesh)}
+      verdict={repairable?.get(conflict.navmesh)}
       onToggle={() => setChosen(conflict.navmesh === chosen ? null : conflict.navmesh)}
       onCheck={onCheck}
       t={t}
@@ -209,6 +231,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             lost={lostOf(shown)}
             check={check}
             decision={decisions.pathDecision(shown.navmesh)}
+            navmesh={shown.navmesh}
             stack={null}
             t={t}
           />
@@ -221,6 +244,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             lost={[]}
             check={null}
             decision={undefined}
+            navmesh={null}
             stack={shownStack}
             t={t}
           />
@@ -242,6 +266,7 @@ function ConflictCard({
   quiet,
   open,
   decision,
+  verdict,
   onToggle,
   onCheck,
   t,
@@ -251,6 +276,8 @@ function ConflictCard({
   quiet: boolean;
   open: boolean;
   decision: PathDecision | undefined;
+  /** Whether the full check, once it ran for this place, offers a repair. */
+  verdict: boolean | undefined;
   onToggle: () => void;
   onCheck: (mesh: string, check: PathFixCheck | null) => void;
   t: PathsBetweenTexts;
@@ -291,8 +318,10 @@ function ConflictCard({
               </Chip>
             ) : decision?.type === "leave" ? (
               <Chip>{t.chosenLeave}</Chip>
-            ) : conflict.repairable ? (
+            ) : verdict === true ? (
               <Chip tone="ok">{t.chipRepairable}</Chip>
+            ) : verdict === undefined && conflict.repairable ? (
+              <Chip title={t.chipMaybeHint}>{t.chipMaybe}</Chip>
             ) : (
               <Chip tone="warning">{t.chipPatch}</Chip>
             )}
@@ -301,7 +330,7 @@ function ConflictCard({
         {state.type === "repaired" && (
           <span className="paths-row-chips">
             <Chip tone="ok" icon>
-              {t.chosenRepair}
+              {t.chipRepaired}
             </Chip>
           </span>
         )}
@@ -593,16 +622,20 @@ export function RepairChosen({
   onUndecide: () => void;
   t: PathsBetweenTexts;
 }) {
-  const { book, openPatch, lang } = useSession();
-  const patch = book === null ? undefined : activePatch(book);
+  const { openPatch, lang } = useSession();
+  const { decisions } = useDecisions();
+  // The patch that holds the repair: of the patches that count, the last
+  // one that chooses it, which is not always the one being edited.
+  const patch = keptIn(decisions, navmesh);
   const name = patch?.name ?? null;
+  const foreign = patch?.foreign ?? false;
   return (
     <Note
       tone="ok"
       className="paths-chosen"
       actions={
         <>
-          {patch !== undefined && (
+          {patch !== undefined && !foreign && (
             <button
               type="button"
               className="small primary"
@@ -625,12 +658,23 @@ export function RepairChosen({
       }
     >
       <p>
-        <strong>{t.repairKept(name)}</strong>
+        <strong>
+          {foreign ? t.repairKeptForeign(name ?? "") : t.repairKept(name, patch?.edited !== false)}
+        </strong>
       </p>
-      <p>{t.repairNotYet}</p>
+      <p>{foreign ? t.repairForeignNotYet : t.repairNotYet}</p>
       {shown && <p className="aside">{t.repairShown}</p>}
     </Note>
   );
+}
+
+/**
+ * The patch a repair of `navmesh` is kept in: of the patches that count,
+ * the last one that chooses it, with whether somebody else made it.
+ * Undefined without a book.
+ */
+function keptIn(decisions: Decisions, navmesh: string): PatchRef | undefined {
+  return decisions.patchesOf(pathFixKey(navmesh)).at(-1);
 }
 
 /** What the repair changes for doors and the places characters walk to. */
@@ -731,6 +775,7 @@ function PathsStage({
   lost,
   check,
   decision,
+  navmesh,
   stack,
   t,
 }: {
@@ -740,6 +785,8 @@ function PathsStage({
   lost: LostPlace[];
   check: PathFixCheck | null;
   decision: PathDecision | undefined;
+  /** The mesh whose repair is drawn; null for paths laid over each other. */
+  navmesh: string | null;
   /** A place where paths lie over each other: both sides drawn instead of a repair. */
   stack: PathStack | null;
   t: PathsBetweenTexts;
@@ -749,7 +796,6 @@ function PathsStage({
   const [area, setArea] = useState<AreaObjects | null>(null);
   const onArea = useCallback((next: AreaObjects | null) => setArea(next), []);
   const { decisions } = useDecisions();
-  const { book } = useSession();
   const chosen = decision?.type === "repair";
   const toast = useChosenToast(chosen);
   const [names, setNamesNow] = useState(rememberedNames);
@@ -853,7 +899,7 @@ function PathsStage({
   );
   const picked = useMemo<Picked>(() => ({ type: "spot", spot }), [spot]);
   const [hover, setHover] = useState<Picked | null>(null);
-  const patchName = book === null ? null : (activePatch(book)?.name ?? null);
+  const patchName = navmesh === null ? null : (keptIn(decisions, navmesh)?.name ?? null);
   const legendShown = (
     <>
       {toast && (

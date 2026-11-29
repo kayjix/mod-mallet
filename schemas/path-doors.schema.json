@@ -64,6 +64,11 @@
           },
           "maxItems": 3,
           "minItems": 3
+        },
+        "spoken": {
+          "description": "Whether [`Self::name`] is the one players see, not the editor's.",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [

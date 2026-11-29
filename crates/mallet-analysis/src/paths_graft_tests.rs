@@ -760,15 +760,35 @@ fn a_floor_both_share_below_the_seam_is_not_where_the_gap_runs_to() {
 }
 
 /// As [`notched`] on level ground, but the winner's ground south of
-/// (0, 0) lies 90 units lower than the yard the loser levelled: its border
-/// corners there are more than 64 units below the seam, at less than 45
-/// degrees from it.
+/// (0, 0) falls away, 6 units for every 5 south, from the yard the loser
+/// levelled: its border corners there are more than 64 units below the
+/// seam, at less than 45 degrees from it, and its own slope carried on
+/// comes up to the yard.
 fn levelled() -> (NavmeshShape, NavmeshShape) {
+    let (mut winner, loser) = notched(0);
+    for vertex in winner.vertices.iter_mut().skip(2) {
+        vertex[2] = vertex[1] * 6 / 5;
+    }
+    (winner, loser)
+}
+
+/// As [`levelled`], but the winner's ground south of (0, 0) lies level,
+/// 90 units below the yard: at the foot of a drop, a retaining wall or a
+/// terrain step, not on a slope.
+fn below_a_ledge() -> (NavmeshShape, NavmeshShape) {
     let (mut winner, loser) = notched(0);
     for vertex in winner.vertices.iter_mut().skip(2) {
         vertex[2] = -90;
     }
     (winner, loser)
+}
+
+#[test]
+fn no_ramp_is_laid_down_a_ledge() {
+    let (winner, loser) = below_a_ledge();
+    let closed = graft(&winner, &loser, &[], &[], &[], &[], &[])
+        .is_ok_and(|made| notch_closed(&made, &winner));
+    assert!(!closed);
 }
 
 /// An upright wall without a top, one side of it seen from above from
@@ -845,6 +865,41 @@ fn an_object_the_losers_paths_run_through_is_no_wall_to_a_gap() {
     }];
     let made = graft(&winner, &loser, &[], &[], &[], &[], &own).unwrap();
     assert!(notch_closed(&made, &winner), "{:?}", made.counts);
+}
+
+#[test]
+fn an_object_the_losers_paths_run_through_elsewhere_is_still_a_wall_here() {
+    // A low retaining wall along the yard's edge in pieces of 20 units,
+    // and, in the same model, a tall post far east of the gap that the
+    // loser's paths run through. Only the post's part of the model is no
+    // wall; the gap across the low wall stays open.
+    let (winner, loser) = levelled();
+    let (object, _) = wall("Palace.esp", [20, -45], [40, -45], -90, 20);
+    let mut points = Vec::new();
+    let mut triangles = Vec::new();
+    let mut quad = |from: [i32; 2], to: [i32; 2], low: i32, high: i32| {
+        let first = u32::try_from(points.len()).unwrap();
+        points.extend([
+            [from[0], from[1], low],
+            [to[0], to[1], low],
+            [to[0], to[1], high],
+            [from[0], from[1], high],
+        ]);
+        triangles.extend([[first, first + 1, first + 2], [first, first + 2, first + 3]]);
+    };
+    for x in (20..230).step_by(20) {
+        quad([x, -45], [x + 20, -45], -90, 20);
+    }
+    quad([300, -45], [310, -45], -90, 200);
+    let mesh = ModelMesh { points, triangles };
+    let own = [Hidden {
+        object: &object,
+        mesh: Some(&mesh),
+        bounds: None,
+    }];
+    let closed = graft(&winner, &loser, &[], &[], &[], &[], &own)
+        .is_ok_and(|made| notch_closed(&made, &winner));
+    assert!(!closed);
 }
 
 #[test]

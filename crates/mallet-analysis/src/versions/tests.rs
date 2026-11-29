@@ -387,6 +387,7 @@ fn report(scanned_at: u64, versions: VersionSnapshot, mods: Vec<ModInfo>) -> Sca
         version_changes: None,
         path_conflicts: Vec::new(),
         path_stacks: Vec::new(),
+        door_merges_refused: Vec::new(),
         missing_masters: Vec::new(),
     }
 }

@@ -31,6 +31,10 @@ export interface PathDoor {
    * @maxItems 3
    */
   position: [number, number, number];
+  /**
+   * Whether [`Self::name`] is the one players see, not the editor's.
+   */
+  spoken?: boolean;
 }
 /**
  * The placed door.

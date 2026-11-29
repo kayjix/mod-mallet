@@ -55,6 +55,11 @@ export interface PathsBetweenTexts {
   chosenRepair: string;
   chosenLeave: string;
   chipPatch: string;
+  /** The scan found a repair without looking at what stands there; the full check runs when the place is opened. */
+  chipMaybe: string;
+  chipMaybeHint: string;
+  /** Mod Mallet's installed plugin of paths repairs it. */
+  chipRepaired: string;
   /** What the game does now. */
   cause: (winner: string, loser: string) => string;
   /** One lost place: how, and what. */
@@ -123,8 +128,11 @@ export interface PathsBetweenTexts {
    * null where none is known), that nothing changes in the game yet, and
    * what the view keeps showing.
    */
-  repairKept: (patch: string | null) => string;
+  repairKept: (patch: string | null, edited: boolean) => string;
   repairNotYet: string;
+  /** A repair that comes from a patch somebody else made, loaded here. */
+  repairKeptForeign: (patch: string) => string;
+  repairForeignNotYet: string;
   repairShown: string;
   /** Opens the patch page at this repair, to write and install the patch. */
   writePatch: string;
@@ -186,6 +194,10 @@ const en: PathsBetweenTexts = {
   chosenRepair: "Repair chosen",
   chosenLeave: "Accepted",
   chipPatch: "Needs a patch",
+  chipMaybe: "May be repairable",
+  chipMaybeHint:
+    "The scan found a repair without looking at what stands there. Open the place: Mod Mallet then checks it with every object around and says whether it can be repaired.",
+  chipRepaired: "Repaired",
   cause: (winner, loser) =>
     `${loser} changed the paths characters walk on here. ${winner} replaces them with its own version, made without ${loser}, and the game uses only that one.`,
   lostItem: (how, what, count) => {
@@ -297,10 +309,15 @@ const en: PathsBetweenTexts = {
   leave: "Accept as it is",
   undecide: "Decide again",
   decidedLeave: "Accepted: left as the game has it.",
-  repairKept: (patch) =>
+  repairKept: (patch, edited) =>
     patch === null
       ? "Repair chosen. It is kept in the patch you are editing."
-      : `Repair chosen. It is kept in the patch “${patch}”, the one you are editing.`,
+      : edited
+        ? `Repair chosen. It is kept in the patch “${patch}”, the one you are editing.`
+        : `Repair chosen. It is kept in your patch “${patch}”.`,
+  repairKeptForeign: (patch) => `Repair chosen in the patch “${patch}”, which you loaded.`,
+  repairForeignNotYet:
+    "It reaches the game with that patch once it is written and installed. “Decide again” unticks it there, and you decide this place yourself.",
   repairNotYet:
     "Nothing changes in the game yet: the paths come back when you write the patch and install it, on the patch page.",
   repairShown: "The view keeps showing what the repair changes.",
@@ -362,6 +379,10 @@ const de: PathsBetweenTexts = {
   chosenRepair: "Reparatur gewählt",
   chosenLeave: "Hingenommen",
   chipPatch: "Braucht einen Patch",
+  chipMaybe: "Vielleicht reparierbar",
+  chipMaybeHint:
+    "Der Scan hat eine Reparatur gefunden, ohne anzusehen, was dort steht. Öffne den Ort: Dann prüft Mod Mallet sie mit allen Objekten ringsum und sagt, ob sie sich reparieren lässt.",
+  chipRepaired: "Repariert",
   cause: (winner, loser) =>
     `${loser} hat hier die Wege geändert, auf denen Figuren laufen. ${winner} ersetzt sie durch eine eigene Fassung, die ohne ${loser} gemacht wurde, und das Spiel nutzt nur diese.`,
   lostItem: (how, what, count) => {
@@ -475,10 +496,15 @@ const de: PathsBetweenTexts = {
   leave: "So hinnehmen",
   undecide: "Neu entscheiden",
   decidedLeave: "Hingenommen: so gelassen, wie das Spiel es hat.",
-  repairKept: (patch) =>
+  repairKept: (patch, edited) =>
     patch === null
       ? "Reparatur gewählt. Sie steht in dem Patch, den du bearbeitest."
-      : `Reparatur gewählt. Sie steht im Patch „${patch}“, den du bearbeitest.`,
+      : edited
+        ? `Reparatur gewählt. Sie steht im Patch „${patch}“, den du bearbeitest.`
+        : `Reparatur gewählt. Sie steht in deinem Patch „${patch}“.`,
+  repairKeptForeign: (patch) => `Reparatur gewählt im Patch „${patch}“, den du geladen hast.`,
+  repairForeignNotYet:
+    "Sie kommt mit diesem Patch ins Spiel, sobald er geschrieben und installiert ist. „Neu entscheiden“ wählt sie dort ab, und du entscheidest diesen Ort selbst.",
   repairNotYet:
     "Im Spiel ändert sich noch nichts: Die Wege kommen zurück, wenn du den Patch auf der Patch-Seite schreibst und installierst.",
   repairShown: "Die Ansicht zeigt weiter, was die Reparatur ändert.",

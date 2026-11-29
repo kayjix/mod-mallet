@@ -29,7 +29,7 @@ use mallet_core::facts::objects::Place;
 use mallet_core::grid::cell_of_unit;
 use mallet_core::{
     DoorDestination, DoorGroup, DoorMerge, DoorRefusal, Finding, MapSpot, ObjectRef, RecordChange,
-    SpotKind, SpotLocation, SpotPart, StackedDoor, kinds,
+    RefusedDoorMerge, SpotKind, SpotLocation, SpotPart, StackedDoor, kinds,
 };
 
 use crate::objects::{Owners, console};
@@ -105,6 +105,9 @@ pub struct DoorGroups {
     /// Which group each door that is in one belongs to, by the index of
     /// its spot.
     pub members: HashMap<RecordId, usize>,
+    /// The pairs the user merged by hand that can no longer be merged,
+    /// each with its finding, one per pair of plugins.
+    pub refused: Vec<RefusedDoorMerge>,
 }
 
 /// What is known about the doors of a setup, to answer questions about
@@ -236,7 +239,104 @@ pub(crate) fn compute(context: &Context<'_>) -> DoorGroups {
         }
         result.findings.push(finding);
     }
+    refuse_by_hand(&facts.doors.by_hand, &doors, &owners, &mut result);
     result
+}
+
+/// The pairs of `by_hand` that can no longer be merged, said in `result`:
+/// a finding per pair of plugins, and each pair with its reason. Left out
+/// silently, a merge so refused would leave its hidden door hidden and
+/// nothing led to the other one.
+fn refuse_by_hand(
+    by_hand: &[[RecordId; 2]],
+    doors: &Doors<'_>,
+    owners: &Owners<'_>,
+    result: &mut DoorGroups,
+) {
+    let object = |id: &RecordId| ObjectRef {
+        plugin: owners.file_name(&id.plugin),
+        local_id: id.local_id,
+    };
+    let mut pairs: BTreeMap<(String, String), Vec<(RefusedDoorMerge, String)>> = BTreeMap::new();
+    for [a, b] in by_hand {
+        let (first, second) = (doors.by_id.get(a), doors.by_id.get(b));
+        let reason = match (first, second) {
+            (Some(first), Some(second)) => refusal(first, second, doors),
+            _ => Some(DoorRefusal::Missing),
+        };
+        let Some(reason) = reason else {
+            continue;
+        };
+        let there = first.or(second);
+        let location = there.map(|door| doors.location(&door.place, door.position));
+        let name = |door: Option<&&PlacedDoor>, id: &RecordId| {
+            door.and_then(|door| door.base_name.clone())
+                .unwrap_or_else(|| id.to_string())
+        };
+        let place = match &location {
+            Some(SpotLocation::Interior { cell }) => cell.clone(),
+            Some(SpotLocation::Exterior { world, x, y }) => format!("{world} {x}, {y}"),
+            None => String::new(),
+        };
+        let example = if place.is_empty() {
+            format!("{} / {}", name(first, a), name(second, b))
+        } else {
+            format!("{} / {} ({place})", name(first, a), name(second, b))
+        };
+        let mut plugins = [a.plugin.clone(), b.plugin.clone()];
+        plugins.sort_unstable();
+        let [one, two] = plugins;
+        pairs.entry((one, two)).or_default().push((
+            RefusedDoorMerge {
+                doors: [object(a), object(b)],
+                reason,
+                location,
+                finding: String::new(),
+            },
+            example,
+        ));
+    }
+    for ((first, second), found) in pairs {
+        let reason = found
+            .first()
+            .map_or("missing", |(refused, _)| refusal_id(refused.reason));
+        let finding = Finding::new(&kinds::DOORS_MERGE_REFUSED, owners.pair(&first, &second))
+            .with_arg("first", owners.display(&first))
+            .with_arg("second", owners.display(&second))
+            .with_arg("count", i64::try_from(found.len()).unwrap_or(i64::MAX))
+            .with_arg(
+                "examples",
+                examples(
+                    found.iter().map(|(_, example)| example.as_str()),
+                    EXAMPLE_LIMIT,
+                ),
+            )
+            .with_arg("reason", reason);
+        for (mut refused, _) in found {
+            refused.finding = finding.id.to_string();
+            result.refused.push(refused);
+        }
+        result.findings.push(finding);
+    }
+}
+
+/// A reason as the finding names it, as the window and the texts spell it.
+fn refusal_id(reason: DoorRefusal) -> &'static str {
+    match reason {
+        DoorRefusal::Missing => "missing",
+        DoorRefusal::Same => "same",
+        DoorRefusal::Unseen => "unseen",
+        DoorRefusal::OtherPlace => "other-place",
+        DoorRefusal::FarApart => "far-apart",
+        DoorRefusal::LeadApart => "lead-apart",
+        DoorRefusal::OneWay => "one-way",
+    }
+}
+
+/// The pairs of doors the user merged by hand that the scan no longer
+/// merges, for the window to take apart (see [`RefusedDoorMerge`]).
+pub fn refused_merges(context: &Context<'_>) -> Vec<RefusedDoorMerge> {
+    context.doors().refused.clone()
 }
 
 /// What merging the doors `a` and `b` into one by hand would mean: the

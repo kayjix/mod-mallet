@@ -115,7 +115,7 @@ Two patches that count disagree where they decide the same key differently (a sp
 2. **The patch page.** On the left the patches: name, author, state (in the game, switched off, not installed yet), number of decisions, the one being edited marked "editing"; *New patch* and *Load a patch…*. On the right the chosen patch:
    - what it does in a sentence, its state, and its buttons: *Install in Vortex* / *Update in Vortex*, *Switch off* / *Switch on*, *Duplicate* (the copy becomes the one being edited and the original is switched off here), *Make it mine* (others' patches), *Only write the archive* (with *Open folder*), *Rename*, *Forget all decisions* (with a question and an undo right after), *Remove*; "You are editing this patch: what you decide anywhere in Mod Mallet goes into it.";
    - the mods it touches with their number of decisions, marking those not installed or switched off ("You don't have X; its N decisions in this patch do nothing");
-   - its decisions, grouped (places where mods collide by pair, objects hidden on their own, moved objects and merged doors, repaired paths, file choices), each said in plain words, with a tick, a menu to move or copy it to another patch, and a link to where it was decided; the page draws no 3D;
+   - its decisions, grouped (places where mods collide by pair, objects hidden on their own, moved objects and merged doors, repaired paths, file choices; a spot of stacked doors whose choice hides one plugin's doors so that one is left is listed as doors merged, as `mergedBy` reads it everywhere else), each said in plain words, with a tick, a menu to move or copy it to another patch, and a link to where it was decided; the page draws no 3D;
    - "Paths repaired by the patch itself", a tick per place;
    - "Patches that disagree", with *Keep «name»*;
    - notes where needed: Base Object Swapper missing; a patch in the game that Mod Mallet does not list yet (*Take it into Mod Mallet*); an old separate mod of moves or paths still on (*Switch the old mod off*).
@@ -157,6 +157,7 @@ Two patches that count disagree where they decide the same key differently (a sp
 - **2026-11-28** The plugins of moves and paths copy cells only from versions without any of Mod Mallet's own plugins, after reading showed that a patch written anew could make its two plugins each other's masters.
 - **2026-11-28** The old separate actions and commands that wrote `Mod Mallet - Moves.esp` and `Mod Mallet - Paths.esp` are removed; nothing in the window reached them any more.
 - **2026-11-28** Renaming makes the name unique as an archive, and an installed patch keeps the name of its mod until that mod is gone.
+- **2026-11-29** A door spot decided by a plugin choice that leaves one door is listed under the moves as doors merged, not as "kept X's objects"; the Paths page names and opens the patch that holds a repair, not the one being edited, and offers no writing for a patch somebody else made.
 
 Where the records and the code differ, the code is described above:
 

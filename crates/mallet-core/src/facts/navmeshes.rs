@@ -173,6 +173,8 @@ pub struct PlacedDestination {
     /// Its name: the one players see where the plugin spells it out, else
     /// the internal name of what is placed. `None` if neither is known.
     pub name: Option<String>,
+    /// Whether [`Self::name`] is the one players see, not the internal one.
+    pub spoken: bool,
     /// The cell it lies in inside, or its worldspace outside.
     pub place: Place,
     /// Where it stands, in whole game units.

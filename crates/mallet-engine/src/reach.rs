@@ -529,6 +529,7 @@ pub(crate) fn add_used(
             plugin: object.plugin.clone(),
             kind: DestinationKind::Used,
             name: None,
+            spoken: false,
             place,
             position: object.position.map(whole),
             leads_to: None,
@@ -584,6 +585,7 @@ mod tests {
             plugin: "Skyrim.esm".to_owned(),
             kind: DestinationKind::Door,
             name: None,
+            spoken: false,
             place: Place::Interior {
                 cell: RecordId {
                     plugin: "skyrim.esm".to_owned(),

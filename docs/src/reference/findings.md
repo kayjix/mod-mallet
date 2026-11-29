@@ -34,6 +34,7 @@ Every kind of finding Mod Mallet can report. `mallet explain <kind>` prints the 
 | `objects.overlapping` | Warning | hint | Objects of two mods stand inside each other |
 | `objects.touching` | Note | hint | Objects of two mods cut into each other |
 | `doors.stacked` | Warning | likely | Doors of two mods stand on top of each other |
+| `doors.merge-refused` | Warning | likely | Doors you merged into one can no longer be merged |
 | `navmeshes.paths-broken` | Warning | likely | Characters can no longer get to places of a mod |
 | `navmeshes.door-cut-off` | Warning | likely | Characters can no longer walk through doors of a mod |
 | `navmeshes.changes-undone` | Note | likely | A mod undoes where another mod lets characters walk |
@@ -391,6 +392,18 @@ Two mods that place things in the same area did not know of each other, so a fen
 Many mods add doors, and a second mod often puts its own door where the first, or the game, already has one: a little in front of it or behind it, because its wall is thicker or its frame sits elsewhere. The game shows both. One flickers through the other, you open whichever is in front, and it may lead somewhere else than the one you see. Characters of the game walk through the door their paths name, which may be the other one. A second door right behind the first on purpose, such as a porch with an inner door, is rare.
 
 **What to do:** Open the spot on the collisions page. It shows the doors side by side, where each leads, and which one Mod Mallet suggests to keep: usually the one whose other side leads back and that characters walk through. Choose "merge into this one": the others are hidden, and whatever used them is to use the kept door.
+
+## doors.merge-refused
+
+**Doors you merged into one can no longer be merged**
+
+- Severity: Warning
+- Confidence: likely
+- Message arguments: `first`, `second`, `count`, `examples`, `reason`
+
+When two doors stand on the same spot, Mod Mallet can merge them into one: one is hidden, and whatever led to it, the other side's door and the paths characters walk, is led to the door that stays. A merge you made by hand is kept with Mod Mallet's settings and checked again by every scan. Here the scan no longer allows it, usually after a mod update. The door the merge hid is still hidden, but nothing is led to the other door any more, so the other side's door and the paths that used the hidden door may now lead nowhere.
+
+**What to do:** Open the Tasks entry and take the merge apart: both doors are shown again, as the mods placed them. Then look at the place in the 3D view; where the doors still stand on top of each other, the scan offers them as stacked doors again.
 
 ## navmeshes.paths-broken
 
