@@ -322,8 +322,10 @@ and installed on the patch page.
   whose copies the scan does not suggest hiding. Before deciding, the game
   is asked what ties in the parts of the side given up and where characters
   walk on them (`takeEverySuggestion` in `take-suggestions-run.tsx`).
-  Then, per place with an open spot: no suggestion, a part walked on, only
-  tied parts or nothing that could go leave it open; otherwise the parts
+  Then, per place with an open spot: no suggestion, stacked doors still
+  open (they are merged in the door panel, and such a place is not counted
+  on the button), a part walked on, only tied parts or nothing that could
+  go leave it open; otherwise the parts
   whose fate is *go* are hidden on their own and its open spots get the
   losing plugin, except a spot that holds a part that stays. Spots already
   decided keep their decision and their parts are left alone, so are

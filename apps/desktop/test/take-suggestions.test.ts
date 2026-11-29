@@ -321,3 +321,11 @@ test("keeping a passage's version leaves a part characters walk on standing", ()
   assert.equal(decided(next, walls), TOWN);
   assert.equal(decided(next, crossing), undefined, "the bridge's spot is left to the user");
 });
+
+test("a place with stacked doors still open is left to the door panel", () => {
+  const doors = { ...walls, doors: { doors: [] } };
+  const placeSpots = [doors, top];
+  const result = takeSuggestions({ choices: {}, places: [bunkhouse({}, placeSpots as never)] });
+  assert.deepEqual(result.choices, {});
+  assert.deepEqual(result.left, [{ key: "bunkhouse", why: "doors", parts: [] }]);
+});

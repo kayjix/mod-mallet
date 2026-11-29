@@ -48,6 +48,8 @@ export interface ReviewTexts {
     loserRoom: string,
     single: string | null,
   ) => string;
+  /** Why keeping a side is suggested where both place the same thing twice. */
+  suggestCopies: (winner: string, loser: string) => string;
   measuring: (done: number, total: number) => string;
   measureStop: string;
   pickHint: string;
@@ -129,6 +131,8 @@ const en: ReviewTexts = {
         ? `${loser} has a single one, ${single} (about ${loserRoom} m³)`
         : `${loser} only ${loserParts} (about ${loserRoom} m³)`
     }. Keeping ${winner}'s is suggested.`,
+  suggestCopies: (winner, loser) =>
+    `${winner} and ${loser} place the same thing twice here; ${loser}'s copies are the spare ones (its plugin places fewer solid objects of them). Keeping ${winner}'s is suggested.`,
   measuring: (done, total) => `Measuring places… ${done} of ${total}`,
   measureStop: "Stop",
   pickHint: "click an object in the views to hide it or show it again",
@@ -214,6 +218,8 @@ const de: ReviewTexts = {
         ? `${loser} hat ein einzelnes, ${single} (etwa ${loserRoom} m³)`
         : `${loser} nur ${loserParts} (etwa ${loserRoom} m³)`
     }. Vorschlag: ${winner} behalten.`,
+  suggestCopies: (winner, loser) =>
+    `${winner} und ${loser} stellen hier dasselbe doppelt hin; die Kopien von ${loser} sind die überzähligen (sein Plugin stellt weniger feste Objekte davon hin). Vorschlag: ${winner} behalten.`,
   measuring: (done, total) => `Messe Bereiche … ${done} von ${total}`,
   measureStop: "Anhalten",
   pickHint: "ein Objekt in den Ansichten anklicken blendet es aus oder wieder ein",

@@ -172,9 +172,10 @@ The page is `Review.tsx`; the steps other than collisions are in
   [Map collisions](map-collisions.md)): every open place with a clear
   suggestion (by size from its sections, a passage not measured yet from
   the scan's sizes, or the scan's spare copy where every spot is the same
-  model twice) is decided, hiding only what may go; a place where
-  characters walk on what would go, or where only tied parts or nothing
-  could go, is left open; tied and needed parts stay with their spots
+  model twice, also shown on that side's column) is decided, hiding only
+  what may go; a place with stacked doors still open (merged in the door
+  panel), where characters walk on what would go, or where only tied
+  parts or nothing could go, is left open; tied and needed parts stay with their spots
   open; spots and parts decided by hand stay as they are; the game's own
   objects never go. A line says what was decided and what was left and
   why, and lists the places left to the user; one *Undo* takes the whole

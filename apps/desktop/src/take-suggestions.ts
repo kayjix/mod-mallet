@@ -167,7 +167,9 @@ export type LeftWhy =
   /** Only parts tied into the game could go (ADR 0046): hidden only when the user says so. */
   | "tied"
   /** Nothing of the side given up may go: the game needs it, or it is the game's own. */
-  | "nothing";
+  | "nothing"
+  /** Stacked doors are open there: they are merged in the door panel (ADR 0067), not hidden. */
+  | "doors";
 
 /** A place left open, with why and the parts that made it so. */
 export interface LeftPlace {
@@ -222,7 +224,8 @@ function ownChoices(choices: PatchChoices): Set<string> {
  * hidden and the spots of the place still open are decided against it.
  * The rest is left as it is:
  *
- * - a place without a suggestion, or where characters walk on a part that
+ * - a place without a suggestion, with stacked doors still open (they are
+ *   merged in the door panel), or where characters walk on a part that
  *   would go, stays open;
  * - a place where only tied-in parts could go, or nothing, stays open;
  * - tied-in and needed parts stay, and a spot that holds one stays open,
@@ -252,6 +255,10 @@ export function takeSuggestions(input: {
     }
     if (place.keep === null) {
       left.push({ key: place.key, why: "no-suggestion", parts: [] });
+      continue;
+    }
+    if (open.some(({ spot }) => spot.doors != null)) {
+      left.push({ key: place.key, why: "doors", parts: [] });
       continue;
     }
     const losingSide = place.keep === 0 ? 1 : 0;

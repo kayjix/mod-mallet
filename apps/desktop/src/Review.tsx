@@ -56,7 +56,7 @@ import { AssetsStep, InstallStep, MapStep } from "./review-steps";
 import { type ReviewStep, useReviewTexts } from "./review-texts";
 import { findSegments } from "./segments";
 import { type Suggestion, suggestionOf, suggestionOfPassage } from "./suggest";
-import type { TakeResult } from "./take-suggestions";
+import { placeSuggestion, type TakeResult } from "./take-suggestions";
 import {
   measuredPlaces,
   suggestedPlaces,
@@ -781,6 +781,9 @@ export function CollisionsStep({
     measured.length === 0 && cluster.passage !== undefined
       ? suggestionOfPassage(cluster.passage.passage)
       : suggestionOf(measured);
+  // Where nothing is clear by size, the scan's spare copy, as *Take
+  // suggestions* takes it (`placeSuggestion`).
+  const copies = suggested === null ? placeSuggestion(cluster, measured) : null;
   const roomText = (cubic: number) =>
     cubic < 10
       ? cubic.toLocaleString(lang, { maximumFractionDigits: cubic < 1 ? 2 : 1 })
@@ -1227,7 +1230,13 @@ export function CollisionsStep({
               cluster.passage === undefined ? r.keepHere(names[side]) : p.keepVersion(names[side])
             }
             kept={placeKept === side}
-            suggested={suggested?.side === side ? suggestReason(suggested) : null}
+            suggested={
+              suggested?.side === side
+                ? suggestReason(suggested)
+                : copies?.side === side
+                  ? r.suggestCopies(names[side], names[side === 0 ? 1 : 0])
+                  : null
+            }
             asked={asked}
             canKeep={asked && canGo(effects[side])}
             onKeep={() => keep(side, shownSegments, true)}

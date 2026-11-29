@@ -18,6 +18,8 @@ export interface TakeLeft {
   walked: number;
   /** Where nothing can go. */
   nothing: number;
+  /** Where stacked doors are still open. */
+  doors: number;
   /** Decided, with spots left open around parts that stay. */
   held: number;
 }
@@ -127,6 +129,7 @@ const en: CollisionStepTexts = {
       left.walked > 0 ? `${left.walked} where characters walk on what would go` : null,
       left.tied > 0 ? `${left.tied} where only parts tied into the game could go` : null,
       left.nothing > 0 ? `${left.nothing} where nothing can go` : null,
+      left.doors > 0 ? `${left.doors} with stacked doors to merge in the door panel` : null,
     ].filter((text) => text !== null);
     return `${taken} ${taken === 1 ? "place" : "places"} decided as suggested${
       left.held > 0
@@ -261,6 +264,9 @@ const de: CollisionStepTexts = {
       left.walked > 0 ? `${left.walked}, in denen Figuren auf dem laufen, was weg würde` : null,
       left.tied > 0 ? `${left.tied}, in denen nur ins Spiel Eingebundenes weg könnte` : null,
       left.nothing > 0 ? `${left.nothing}, in denen nichts weg kann` : null,
+      left.doors > 0
+        ? `${left.doors} mit gestapelten Türen, die im Türen-Feld zusammengelegt werden`
+        : null,
     ].filter((text) => text !== null);
     return `${taken} ${taken === 1 ? "Bereich" : "Bereiche"} nach Vorschlag entschieden${
       left.held > 0

@@ -31,13 +31,20 @@ import { PathIcon, useWalkTexts, walkedOn } from "./walkways";
  */
 export const measuredPlaces = new MeasuredPlaces<RenderedReport, StageSegment[]>();
 
-/** The open places with a clear suggestion, known without asking the game. */
+/**
+ * The open places with a clear suggestion, known without asking the game:
+ * what the button offers. A place with stacked doors still open is left
+ * out; its doors are merged in the door panel.
+ */
 export function suggestedPlaces(
   clusters: readonly Cluster[],
   survey: ReadonlyMap<string, StageSegment[]>,
 ): { cluster: Cluster; suggestion: PlaceSuggestion }[] {
   return clusters.flatMap((cluster) => {
-    if (openIn(cluster) === 0) {
+    const doors = cluster.spots.some(
+      ({ item }) => item.state === "open" && item.spot.doors != null,
+    );
+    if (openIn(cluster) === 0 || doors) {
       return [];
     }
     const suggestion = placeSuggestion(cluster, survey.get(cluster.key));
@@ -132,6 +139,7 @@ export function leftCounts(result: TakeResult) {
     tied: count("tied"),
     walked: count("walked"),
     nothing: count("nothing"),
+    doors: count("doors"),
     held: result.taken.filter((place) => place.open.length > 0).length,
   };
 }
