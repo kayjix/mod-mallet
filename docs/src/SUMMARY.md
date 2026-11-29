@@ -9,6 +9,7 @@
 - [What works for which game](product/games.md)
 - [The journey through the app](product/journey.md)
 - [Glossary](product/glossary.md)
+- [Research: a seamless Skyrim](product/research-seamless.md)
 
 # Feature books
 
