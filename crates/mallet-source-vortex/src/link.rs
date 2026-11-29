@@ -182,9 +182,11 @@ impl Link {
     ///
     /// `mod_id` is the mod's folder in Vortex's staging directory. The
     /// installer options in `tick` are ticked in advance, on top of the
-    /// choices made last time, and those in `untick` are left out of them
-    /// (extension 0.10.0; an older one ignores them). A reply of `started` means Vortex has opened
-    /// the mod's installer; what the user does there is not waited for.
+    /// choices made last time, and those in `untick` are left out of them.
+    /// An older extension ignores both without saying so (`tick` since
+    /// 0.6.0, `untick` since 0.10.0); ask [`reinstall_understood`] first.
+    /// A reply of `started` means Vortex has opened the mod's installer;
+    /// what the user does there is not waited for.
     pub fn reinstall_mod(
         &self,
         game: &str,
@@ -435,11 +437,86 @@ fn now_ms() -> u64 {
         })
 }
 
+/// The first version of the extension that ticks installer options in
+/// advance (`tick`).
+const TICKS_SINCE: [u64; 3] = [0, 6, 0];
+
+/// The first version of the extension that leaves installer options out
+/// of a reinstall (`untick`).
+const LEAVES_OUT_SINCE: [u64; 3] = [0, 10, 0];
+
+/// Whether the extension in version `running` carries out a reinstall with
+/// these options as asked. An older one takes the request and ignores
+/// what it does not know, so a reinstall meant to leave an option out
+/// would install it again; such a request is not to be sent. A version
+/// that cannot be read counts as too old.
+pub fn reinstall_understood(running: &str, tick: &[OptionToTick], untick: &[OptionToTick]) -> bool {
+    let needed = if !untick.is_empty() {
+        LEAVES_OUT_SINCE
+    } else if !tick.is_empty() {
+        TICKS_SINCE
+    } else {
+        return true;
+    };
+    version_parts(running).is_some_and(|version| version >= needed)
+}
+
+/// The numbers of a version such as `0.10.0`, or `0.10.0-dev`; `None`
+/// for anything else.
+fn version_parts(version: &str) -> Option<[u64; 3]> {
+    let plain = version.trim().split(['-', '+']).next()?;
+    let mut parts = plain.split('.').map(|part| part.parse::<u64>().ok());
+    let version = [
+        parts.next()??,
+        parts.next()??,
+        parts.next().unwrap_or(Some(0))?,
+    ];
+    parts.next().is_none().then_some(version)
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
 
     use super::*;
+
+    fn option(name: &str) -> OptionToTick {
+        OptionToTick {
+            page: 1,
+            pages: 1,
+            step: "Patches".to_owned(),
+            group: "Patches".to_owned(),
+            option: name.to_owned(),
+            index: 0,
+            description: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_reinstall_that_leaves_options_out_needs_extension_0_10() {
+        let open = [option("Open City")];
+        // 0.9's `withTicked` took no `untick`: it would tick the option again.
+        assert!(!reinstall_understood("0.9.0", &[], &open));
+        assert!(reinstall_understood("0.10.0", &[], &open));
+        assert!(reinstall_understood("0.10.1-dev", &open, &open));
+        assert!(reinstall_understood("1.0", &[], &open));
+        assert!(!reinstall_understood("0.5.2", &open, &[]));
+        assert!(reinstall_understood("0.6.0", &open, &[]));
+        assert!(reinstall_understood("0.1.0", &[], &[]));
+        for unreadable in ["", "new", "0.x.0", "0.10.0.1"] {
+            assert!(
+                !reinstall_understood(unreadable, &[], &open),
+                "{unreadable}"
+            );
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn reading_a_version_never_panics(version in ".*") {
+            let _ = reinstall_understood(&version, &[], &[option("A")]);
+        }
+    }
 
     /// A shared folder with the directories the extension creates.
     fn shared_folder() -> (tempfile::TempDir, Link) {

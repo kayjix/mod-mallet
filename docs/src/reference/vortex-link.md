@@ -248,3 +248,9 @@ change them there (ADR 0054).
 
 Mod Mallet puts these into words for the user in their language. The
 extension's own texts are only for Vortex's notification area.
+
+An extension ignores fields of a request it does not know. So Mod Mallet
+does not send `reinstall-mod` with `tick` to an extension older than
+0.6.0, nor with `untick` to one older than 0.10.0, as `status.json`
+names it; it answers `unsupported` itself, and the window offers the
+update or the restart of Vortex.

@@ -201,6 +201,49 @@ fn a_vortex_that_still_runs_an_older_link_has_to_be_restarted() {
 }
 
 #[test]
+fn a_reinstall_that_leaves_options_out_is_not_sent_to_an_older_link() {
+    // The user has just installed the new link, but Vortex still runs
+    // 0.9.0, which would ignore `untick` and tick the option again.
+    let vortex = Vortex::new();
+    install_manager_link(&vortex.options()).unwrap();
+    vortex.start_extension_of_version("0.9.0");
+    let leave_out = Action::ReinstallMod {
+        mod_ref: ModRef {
+            source: "vortex".to_owned(),
+            id: "Patch Hub 1.0".to_owned(),
+            name: "Patch Hub".to_owned(),
+        },
+        tick: Vec::new(),
+        untick: vec![mallet_core::OptionToTick {
+            page: 1,
+            pages: 1,
+            step: "Patches".to_owned(),
+            group: "Cities".to_owned(),
+            option: "Open City".to_owned(),
+            index: 0,
+            description: String::new(),
+        }],
+    };
+    let outcome = run_action(&leave_out, &vortex.options());
+    assert_eq!(outcome.status, ActionStatus::Unsupported);
+    assert_eq!(outcome.detail.as_deref(), Some("0.9.0"));
+    assert_eq!(first_json(&vortex.link_dir().join("requests")), None);
+
+    // A reinstall without options is still understood.
+    let extension = vortex.answer_next_request(r#"{"ok":true,"code":"started"}"#);
+    let outcome = run_action(&reinstall("vortex"), &vortex.options());
+    assert_eq!(outcome.status, ActionStatus::Started);
+    extension.join().unwrap();
+
+    // Once Vortex runs the new one, it goes through.
+    vortex.start_extension();
+    let extension = vortex.answer_next_request(r#"{"ok":true,"code":"started"}"#);
+    let outcome = run_action(&leave_out, &vortex.options());
+    assert_eq!(outcome.status, ActionStatus::Started);
+    assert_eq!(extension.join().unwrap(), "Patch Hub 1.0");
+}
+
+#[test]
 fn hiding_objects_writes_a_patch_and_hands_it_to_vortex() {
     let vortex = Vortex::new();
     install_manager_link(&vortex.options()).unwrap();

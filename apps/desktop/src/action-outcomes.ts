@@ -30,3 +30,28 @@ export function tallyOf(status: string): Tally {
   }
   return status === BY_HAND ? "by-hand" : "failed";
 }
+
+/** What brings the Vortex extension up to date, as the window offers it. */
+export type LinkRepair = "update" | "restart";
+
+/**
+ * What the window offers after the outcome with status `status`, given
+ * how the link stands: the extension installed anew where it is missing
+ * or old, a restart of Vortex where the new one is installed but Vortex
+ * still runs the old. An extension too old for a request answers
+ * `unsupported`, or the engine does not send the request at all and says
+ * the same. Nothing where the outcome is about something else, or the
+ * link is already current and loaded.
+ */
+export function linkRepair(
+  status: string,
+  link: { installed: boolean; restartNeeded: boolean },
+): LinkRepair | null {
+  if (status !== "unsupported") {
+    return null;
+  }
+  if (!link.installed) {
+    return "update";
+  }
+  return link.restartNeeded ? "restart" : null;
+}

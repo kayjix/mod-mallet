@@ -497,6 +497,29 @@ fn reinstall_in_vortex(
     untick: &[OptionToTick],
     options: &ManagerOptions,
 ) -> ActionOutcome {
+    // An extension older than the options need takes the request and
+    // ignores them: the installer would open with an option ticked that
+    // is to be left out, and the step would count as handed on. Such a
+    // request is not sent; the user updates the extension first.
+    let running = options
+        .link_dir()
+        .and_then(|dir| Link::new(dir).running_extension());
+    if let Some(running) = running
+        .as_deref()
+        .filter(|running| !link::reinstall_understood(running, tick, untick))
+    {
+        tracing::warn!(
+            mod_id,
+            running,
+            options = tick.len(),
+            left_out = untick.len(),
+            "not asking Vortex to reinstall: its extension would ignore the options"
+        );
+        return ActionOutcome {
+            status: ActionStatus::Unsupported,
+            detail: Some(running.to_owned()),
+        };
+    }
     let state = manager_link(options);
     if !state.installed {
         return ActionOutcome::new(ActionStatus::LinkMissing);

@@ -1,14 +1,17 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { linkRepair } from "./action-outcomes";
 import type { Api } from "./api";
 import { type Decisions, type HiddenWithNotes, withLeftOnPurpose } from "./decisions";
 import type { DependencyTarget } from "./dependencies";
 import type { PatchBook } from "./generated/patch-book";
+import type { RenderedLink } from "./generated/rendered-link";
 import type { RenderedOutcome } from "./generated/rendered-outcome";
 import type { Action, GameLack, LoadedPlugin, MapSpot, ModInfo } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
 import type { Lang, Texts } from "./i18n";
 import type { PatchChoices } from "./patch";
 import type { Waiting } from "./switched-off";
+import { toolboxTexts } from "./toolbox-texts";
 
 /** What the components of a report need from the window around them. */
 export interface Session {
@@ -258,6 +261,7 @@ export function ActionResult({ state }: { state: ActionState }) {
               {t.rescan}
             </button>
           )}
+          <LinkRepairButton status={outcome.outcome.status} busy={busy} />
         </div>
       )}
       {linkExplanation !== null && (
@@ -294,5 +298,84 @@ export function CopyButton({ text }: { text: string }) {
     <button type="button" className="small" onClick={copy}>
       {copied ? t.copied : t.copy}
     </button>
+  );
+}
+
+/** The update or restart that `status` calls for, as a button with what became of it. */
+export function LinkRepairButton({ status, busy }: { status: string; busy: boolean }) {
+  const { api, lang, linkChanged } = useSession();
+  const texts = toolboxTexts[lang];
+  const [link, setLink] = useState<RenderedLink | null>(null);
+  const [working, setWorking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (status !== "unsupported") {
+      return;
+    }
+    let live = true;
+    api
+      .managerLink(lang)
+      .then((found) => live && setLink(found))
+      .catch(() => live && setLink(null));
+    return () => {
+      live = false;
+    };
+  }, [api, lang, status]);
+
+  const repair = link === null ? null : linkRepair(status, link);
+  if (repair === null && note === null) {
+    return null;
+  }
+  const attempt = async (work: () => Promise<string>) => {
+    setWorking(true);
+    try {
+      setNote(await work());
+    } catch (error: unknown) {
+      setNote(String(error));
+    } finally {
+      setWorking(false);
+      linkChanged();
+    }
+  };
+  return (
+    <span className="link-repair">
+      {repair === "update" && (
+        <button
+          type="button"
+          className="small"
+          disabled={busy || working}
+          onClick={() =>
+            void attempt(async () => {
+              const done = await api.installManagerLink(lang);
+              // Asked again for the step that follows: the restart that loads it.
+              setLink(await api.managerLink(lang).catch(() => null));
+              return done;
+            })
+          }
+        >
+          {texts.updateLink}
+        </button>
+      )}
+      {repair === "restart" && (
+        <button
+          type="button"
+          className="small"
+          title={texts.restartHint}
+          disabled={busy || working}
+          onClick={() =>
+            void attempt(async () => {
+              await api.restartManager();
+              // Vortex takes a few seconds before the new extension answers.
+              setLink(null);
+              return texts.restartedVortex;
+            })
+          }
+        >
+          {texts.restartVortex}
+        </button>
+      )}
+      {note !== null && <span className="aside">{note}</span>}
+    </span>
   );
 }
