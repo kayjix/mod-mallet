@@ -168,6 +168,7 @@ const PATHS_KINDS: ReadonlySet<string> = new Set([
   "navmeshes.door-cut-off",
   "navmeshes.changes-undone",
   "navmeshes.paths-stacked",
+  "navmeshes.objects-without-paths",
 ]);
 
 /** Of those, the kinds whose places are decided there, one by one. */

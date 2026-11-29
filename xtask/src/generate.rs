@@ -157,6 +157,10 @@ const DESKTOP_CONTRACTS: &[(&str, &str)] = &[
         "apps/desktop/src/generated/path-edit-check.ts",
     ),
     (
+        "schemas/path-build-check.schema.json",
+        "apps/desktop/src/generated/path-build-check.ts",
+    ),
+    (
         "schemas/path-doors.schema.json",
         "apps/desktop/src/generated/path-doors.ts",
     ),
@@ -229,6 +233,9 @@ pub(crate) fn run(root: &Path, check: bool) -> Result<()> {
         )?,
         schema_of::<mallet_core::paths_between::WrittenPatch>("schemas/written-patch.schema.json")?,
         schema_of::<mallet_core::path_edits::PathEditCheck>("schemas/path-edit-check.schema.json")?,
+        schema_of::<mallet_core::path_build::PathBuildCheck>(
+            "schemas/path-build-check.schema.json",
+        )?,
         schema_of::<mallet_core::path_edits::PathDoors>("schemas/path-doors.schema.json")?,
         schema_of::<mallet_core::PatchBook>("schemas/patch-book.schema.json")?,
         schema_of::<mallet_core::LoadedPatch>("schemas/loaded-patch.schema.json")?,

@@ -29,6 +29,7 @@ import type { MeshView } from "./generated/mesh-view";
 import type { MovedPaths } from "./generated/moved-paths";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { PatchBook } from "./generated/patch-book";
+import type { PathBuild, PathBuildCheck } from "./generated/path-build-check";
 import type { PathDoors } from "./generated/path-doors";
 import type { PathEdit, PathEditCheck } from "./generated/path-edit-check";
 import type { PathFixCheck } from "./generated/path-fix-check";
@@ -261,6 +262,11 @@ export interface Api {
    */
   safePathRepairs(conflicts: PathConflict[]): Promise<SafePathRepairs>;
   /**
+   * What building paths for objects a mod placed without any would do
+   * (ADR 0118), checked on the setup as it is; experimental.
+   */
+  pathBuild(build: PathBuild): Promise<PathBuildCheck | null>;
+  /**
    * What an edit of the paths by hand would do after the `earlier` edits
    * of the patch being edited, or why it is refused (ADR 0098); see
    * `path-edits.ts`. `null` if the setup cannot be read.
@@ -462,6 +468,7 @@ const tauriApi: Api = {
     invoke<[ObjectRef, ObjectRef][]>("set_door_merge", { a, b, merged }),
   pathFix: (navmesh, location) => invoke<PathFixCheck | null>("path_fix", { navmesh, location }),
   safePathRepairs: (conflicts) => invoke<SafePathRepairs>("safe_path_repairs", { conflicts }),
+  pathBuild: (build) => invoke<PathBuildCheck | null>("path_build", { build }),
   pathEdit: (edit, earlier) => invoke<PathEditCheck | null>("path_edit", { edit, earlier }),
   pathDoors: (location) => invoke<PathDoors | null>("path_doors", { location }),
   walkwayRepair: (worldOrCell, x, y, objects) =>

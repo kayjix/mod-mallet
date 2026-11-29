@@ -363,6 +363,9 @@ pub struct RenderedReport {
     /// The places where two plugins laid paths over each other.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path_stacks: Vec<mallet_core::paths_between::PathStack>,
+    /// The places where a mod placed objects without paths (ADR 0118).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unlaid_paths: Vec<mallet_core::path_build::UnlaidPaths>,
     /// The pairs of doors merged by hand that can no longer be merged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub door_merges_refused: Vec<mallet_core::RefusedDoorMerge>,
@@ -947,6 +950,7 @@ impl Messages {
             version_changes: report.version_changes.clone(),
             path_conflicts: report.path_conflicts.clone(),
             path_stacks: report.path_stacks.clone(),
+            unlaid_paths: report.unlaid_paths.clone(),
             door_merges_refused: report.door_merges_refused.clone(),
             missing_masters: report.missing_masters.clone(),
         }

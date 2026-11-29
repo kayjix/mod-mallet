@@ -414,6 +414,23 @@ navmeshes-paths-stacked = Zwei Mods haben Wege übereinander gelegt
     .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Eine Mod, die etwas baut, ändert meist das Netz, das schon da ist. Hier hat eine Mod ein zweites, eigenes Netz über ein anderes gelegt, auf demselben Boden, und die beiden sind nicht verbunden. An jeder Stelle nimmt das Spiel nur eines davon. Figuren laufen dort deshalb seltsam, bleiben an einer unsichtbaren Kante stehen, stecken fest oder nehmen einen Umweg.
     .remedy = Öffne die Seite Wege: Dort steht jeder Ort mit beiden Netzen. Sieh auf den Seiten beider Mods nach einem Kompatibilitäts-Patch; genau dafür gibt es oft einen. Sonst entscheide, welche der beiden Mods du für diesen Ort behalten willst. Laufen die Figuren dort gut, ist nichts zu tun. Mod Mallet repariert das nicht selbst.
 
+navmeshes-objects-without-paths = Eine Mod hat Dinge dorthin gestellt, wo Figuren gehen, ohne Wege dafür
+    .headline =
+        { $plugin } hat Dinge auf die Wege der Figuren gestellt, an { $count ->
+            [one] 1 Ort
+           *[other] { $count } Orten
+        }
+    .summary =
+        { $plugin } hat { $objects ->
+            [one] 1 Gebäude, eine Mauer oder Plattform
+           *[other] { $objects } Gebäude, Mauern oder Plattformen
+        } aufgestellt, ohne die Wege der Figuren dort zu ändern: Die Wege des Spiels laufen mitten hindurch, oder es gibt darauf Boden zum Gehen ohne Wege. Betroffen sind etwa { $metres } Quadratmeter, an { $count ->
+            [one] 1 Ort
+           *[other] { $count } Orten
+        }. Zum Beispiel in: { $places }. Angegeben ist ein Innenraum mit seinem internen Namen, draußen Weltraum und Zelle.
+    .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Eine Mod, die etwas baut, sollte dieses Netz ändern, damit Figuren um ihre Mauern herum und auf ihre Böden hinauf gehen. Diese Mod hat ihre Dinge aufgestellt, ohne das zu tun. Figuren versuchen dann, geradewegs durch eine Mauer oder einen Felsen zu gehen, bleiben davor stehen oder betreten nie ein Deck oder einen Boden, den die Mod hinzugefügt hat.
+    .remedy = Öffne die Seite Wege: Dort steht jeder Ort, und man sieht, wo die Wege des Spiels durch die Dinge der Mod laufen. Sieh auf der Seite der Mod nach einem Update oder Patch, der ihre Wege hinzufügt. Sonst kann Mod Mallet auf deinen Klick Wege für einen Ort bauen, als Versuch: Es schneidet die Wege um die Dinge der Mod heraus und legt neue um sie herum und auf ihre Böden. Sieh dir das Ergebnis in der Ansicht an, bevor du es behältst, und beobachte die Figuren dort im Spiel. Laufen sie dort gut, ist nichts zu tun.
+
 meshes-made-for-other-game = Modelle einer Mod wurden für ein anderes Spiel gemacht
     .headline =
         { $count ->

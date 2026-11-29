@@ -467,6 +467,16 @@ pub const NAVMESHES_PATHS_STACKED: KindInfo = KindInfo {
     args: &["first", "second", "game", "count", "places"],
 };
 
+/// A mod placed objects that stand on the paths characters walk, or that
+/// carry ground to walk on, without laying paths there itself: the game's
+/// paths run through its walls, and its ground has none (ADR 0118).
+pub const NAVMESHES_OBJECTS_WITHOUT_PATHS: KindInfo = KindInfo {
+    id: "navmeshes.objects-without-paths",
+    severity: Severity::Warning,
+    confidence: Confidence::Likely,
+    args: &["plugin", "count", "objects", "metres", "places"],
+};
+
 /// The recent crash reports, summed up.
 pub const CRASHES_RECENT: KindInfo = KindInfo {
     id: "crashes.recent",
@@ -527,6 +537,7 @@ pub const ALL: &[KindInfo] = &[
     NAVMESHES_DOOR_CUT_OFF,
     NAVMESHES_CHANGES_UNDONE,
     NAVMESHES_PATHS_STACKED,
+    NAVMESHES_OBJECTS_WITHOUT_PATHS,
     MESHES_MADE_FOR_OTHER_GAME,
     MESHES_TEXTURE_MISSING,
     MESHES_RETEXTURE_BYPASSED,

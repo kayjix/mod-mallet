@@ -13,6 +13,7 @@ import { activePatch } from "./book";
 import type { Decisions, PatchRef } from "./decisions";
 import { useEditTarget } from "./edit-target";
 import type { AreaObjects } from "./generated/area-objects";
+import type { PathBuildCheck } from "./generated/path-build-check";
 import type { PathFixCheck } from "./generated/path-fix-check";
 import type {
   LostPlace,
@@ -56,6 +57,8 @@ import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { StackCard, stackKey, stackMiddle, stackOverlay } from "./paths-stacked";
 import { pathsStackedTexts } from "./paths-stacked-texts";
+import { UnlaidCard, unlaidKey, unlaidMiddle, unlaidOverlay } from "./paths-unlaid";
+import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { reachTexts } from "./reach-texts";
 import { Chip, EmptyState, LoadingLine, Note, PageHeader, ToggleChip } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
@@ -87,6 +90,10 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   );
   const stacks = useMemo(
     () => (report.pathStacks ?? []).filter((stack) => !ignored.has(stack.finding)),
+    [report, ignored],
+  );
+  const unlaid = useMemo(
+    () => (report.unlaidPaths ?? []).filter((place) => !ignored.has(place.finding)),
     [report, ignored],
   );
   const groups = useMemo(() => {
@@ -122,8 +129,20 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     named === null && start !== null
       ? (stacks.find((stack) => stack.finding === start) ?? null)
       : null;
-  const first = named ?? (firstStack === null ? (groups.broken[0] ?? null) : null);
-  const firstMesh = first?.navmesh ?? (firstStack === null ? null : stackKey(firstStack));
+  // So does a finding about things placed without paths.
+  const firstUnlaid =
+    named === null && firstStack === null && start !== null
+      ? (unlaid.find((place) => place.finding === start) ?? null)
+      : null;
+  const first =
+    named ?? (firstStack === null && firstUnlaid === null ? (groups.broken[0] ?? null) : null);
+  const firstMesh =
+    first?.navmesh ??
+    (firstStack !== null
+      ? stackKey(firstStack)
+      : firstUnlaid !== null
+        ? unlaidKey(firstUnlaid)
+        : null);
   const [chosen, setChosen] = useState<string | null>(firstMesh);
   // Opened again at another mesh or finding: show that one.
   useEffect(() => {
@@ -134,6 +153,14 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   const shown = conflicts.find((conflict) => conflict.navmesh === chosen) ?? null;
   const shownStack = stacks.find((stack) => stackKey(stack) === chosen) ?? null;
   const s = pathsStackedTexts[lang];
+  const shownUnlaid = unlaid.find((place) => unlaidKey(place) === chosen) ?? null;
+  const u = pathsUnlaidTexts[lang];
+  // What building paths for the open place without paths would do (ADR 0118).
+  const [built, setBuilt] = useState<{ key: string; check: PathBuildCheck } | null>(null);
+  const onBuilt = useCallback(
+    (key: string, check: PathBuildCheck | null) => setBuilt(check === null ? null : { key, check }),
+    [],
+  );
   // What the repair of the open card would change, drawn in the view beside the list.
   const [checked, setChecked] = useState<{ mesh: string; check: PathFixCheck } | null>(null);
   // What the full check said of each place opened since this scan: its
@@ -166,7 +193,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   const shownGroup = (list: PathConflict[]) =>
     shown !== null && list.some((conflict) => conflict.navmesh === shown.navmesh);
 
-  if (conflicts.length === 0 && stacks.length === 0) {
+  if (conflicts.length === 0 && stacks.length === 0 && unlaid.length === 0) {
     return <EmptyState>{t.empty}</EmptyState>;
   }
   const row = (conflict: PathConflict, quiet: boolean) => (
@@ -201,6 +228,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             ? [t.status(groups.broken.length, groups.works.length, groups.repaired.length)]
             : []),
           ...(stacks.length > 0 ? [s.status(stacks.length)] : []),
+          ...(unlaid.length > 0 ? [u.status(unlaid.length)] : []),
         ].join(" · ")}
       />
       <div className="paths-columns">
@@ -246,6 +274,28 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
               </ul>
             </section>
           )}
+          {unlaid.length > 0 && (
+            <section className="paths-group">
+              <h2 className="paths-group-head">{u.heading(unlaid.length)}</h2>
+              <p className="aside paths-fold-hint">{u.hint}</p>
+              <ul className="paths-list">
+                {unlaid.map((place) => {
+                  const key = unlaidKey(place);
+                  return (
+                    <UnlaidCard
+                      key={key}
+                      report={report}
+                      place={place}
+                      open={key === chosen}
+                      onToggle={() => setChosen(key === chosen ? null : key)}
+                      onCheck={onBuilt}
+                      t={t}
+                    />
+                  );
+                })}
+              </ul>
+            </section>
+          )}
           {folded(t.repairedHeading(groups.repaired.length), groups.repaired, null)}
           {folded(t.uncheckedHeading(groups.unchecked.length), groups.unchecked, null)}
           {folded(t.worksHeading(groups.works.length), groups.works, t.worksHint)}
@@ -261,6 +311,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             decision={decisions.pathDecision(shown.navmesh)}
             navmesh={shown.navmesh}
             stack={null}
+            drawn={null}
             t={t}
           />
         ) : shownStack !== null ? (
@@ -274,6 +325,36 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             decision={undefined}
             navmesh={null}
             stack={shownStack}
+            drawn={null}
+            t={t}
+          />
+        ) : shownUnlaid !== null ? (
+          <PathsStage
+            key={unlaidKey(shownUnlaid)}
+            report={report}
+            location={shownUnlaid.location}
+            finding={shownUnlaid.finding}
+            lost={[]}
+            check={null}
+            decision={undefined}
+            navmesh={null}
+            stack={null}
+            drawn={(() => {
+              const check = built?.key === unlaidKey(shownUnlaid) ? built.check : null;
+              const after = check !== null && check.refusal == null;
+              return {
+                overlay: unlaidOverlay(shownUnlaid, check),
+                centre: unlaidMiddle(shownUnlaid),
+                legend: after ? (
+                  <>
+                    <span data-colour="removed">{u.legendRemoved}</span>
+                    <span data-colour="added">{u.legendAdded}</span>
+                  </>
+                ) : (
+                  <span data-colour="removed">{u.legendBlocked(shownUnlaid.plugin)}</span>
+                ),
+              };
+            })()}
             t={t}
           />
         ) : (
@@ -860,6 +941,7 @@ function PathsStage({
   decision,
   navmesh,
   stack,
+  drawn,
   t,
 }: {
   report: RenderedReport;
@@ -872,6 +954,12 @@ function PathsStage({
   navmesh: string | null;
   /** A place where paths lie over each other: both sides drawn instead of a repair. */
   stack: PathStack | null;
+  /** Something else to draw instead of a repair (things placed without paths, ADR 0118). */
+  drawn: {
+    overlay: PathsOverlay;
+    centre: [number, number, number] | null;
+    legend: ReactNode;
+  } | null;
   t: PathsBetweenTexts;
 }) {
   const { lang } = useSession();
@@ -902,13 +990,15 @@ function PathsStage({
   const fix = check?.fix ?? null;
   const repair = useMemo<PathsOverlay | null>(
     () =>
-      stack !== null
-        ? stackOverlay(stack)
-        : // Accepted as it is: the repair offered is no longer drawn.
-          check === null || fix === null || fix.type === "refused" || decision?.type === "leave"
-          ? null
-          : { removed: check.removed, added: check.added },
-    [check, fix, decision, stack],
+      drawn !== null
+        ? drawn.overlay
+        : stack !== null
+          ? stackOverlay(stack)
+          : // Accepted as it is: the repair offered is no longer drawn.
+            check === null || fix === null || fix.type === "refused" || decision?.type === "leave"
+            ? null
+            : { removed: check.removed, added: check.added },
+    [check, fix, decision, stack, drawn],
   );
   const rings = useMemo<PathMarks | null>(
     () =>
@@ -948,8 +1038,11 @@ function PathsStage({
     if (first !== undefined) {
       return [first[0], first[1], first[2]];
     }
+    if (drawn !== null) {
+      return drawn.centre;
+    }
     return stack === null ? middleOf(check) : stackMiddle(stack);
-  }, [lost, check, stack]);
+  }, [lost, check, stack, drawn]);
   const worldName = location.type === "exterior" ? location.world : undefined;
   const world = report.map.worlds.find(
     (candidate) =>
@@ -996,6 +1089,7 @@ function PathsStage({
             <strong className="paths-legend-chosen">{t.legendChosen}</strong>
           )}
           {rings !== null && <span data-colour="lost">{t.legendLost}</span>}
+          {drawn?.legend}
           {stack !== null && (
             <>
               <span data-colour="added">{s.legendFirst(stack.first)}</span>

@@ -87,7 +87,9 @@ export function Sidebar({
     },
     { name: "assets", label: c.navAssetCollisions, icon: <IconAssets />, badge: assets },
     ...(report !== null &&
-    ((report.pathConflicts ?? []).length > 0 || (report.pathStacks ?? []).length > 0)
+    ((report.pathConflicts ?? []).length > 0 ||
+      (report.pathStacks ?? []).length > 0 ||
+      (report.unlaidPaths ?? []).length > 0)
       ? [
           {
             name: "paths" as const,

@@ -35,6 +35,7 @@ pub mod mods;
 pub mod moves;
 pub mod patch;
 pub mod path;
+pub mod path_build;
 pub mod path_edits;
 pub mod paths_between;
 pub mod preferences;

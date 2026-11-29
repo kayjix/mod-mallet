@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PathBuildCheck",
+  "description": "What building paths for a place would do, checked on the setup as it\nis.",
+  "type": "object",
+  "properties": {
+    "addedTriangles": {
+      "description": "The new triangles, by their corners, to draw.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "maxItems": 3,
+        "minItems": 3
+      }
+    },
+    "build": {
+      "description": "The build checked.",
+      "$ref": "#/$defs/PathBuild"
+    },
+    "joined": {
+      "description": "How many places of new triangles join the paths around.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "laid": {
+      "description": "How many new triangles are laid.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "laidSquareMetres": {
+      "description": "How much ground the new triangles cover, in square metres.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "lost": {
+      "description": "The places characters reach today, through the objects, and no\nlonger with the new paths, by name.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "navmeshes": {
+      "description": "The meshes that change, as in\n[`crate::walkway_repair::RepairedPaths::navmesh`], sorted.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "reached": {
+      "description": "The places characters walk to that they reach only with the new\npaths, by name.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "refusal": {
+      "description": "Why it cannot be built; `None` where it can.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathBuildRefusal"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "removedTriangles": {
+      "description": "The triangles taken out, by their corners, to draw.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "maxItems": 3,
+        "minItems": 3
+      }
+    },
+    "takenOut": {
+      "description": "How many triangles of the paths around are taken out: the objects\nstand in them.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "build",
+    "takenOut",
+    "laid",
+    "laidSquareMetres",
+    "joined",
+    "navmeshes",
+    "reached",
+    "lost",
+    "removedTriangles",
+    "addedTriangles"
+  ],
+  "$defs": {
+    "ObjectRef": {
+      "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "description": "The object's number in that plugin.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugin": {
+          "description": "The plugin's file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "localId"
+      ]
+    },
+    "PathBuild": {
+      "description": "Paths to build for the objects one mod placed in one place without\npaths (ADR 0118): the value of a `pathbuild:` choice.",
+      "type": "object",
+      "properties": {
+        "location": {
+          "description": "Where.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "objects": {
+          "description": "Its objects there, as the scan found them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "plugin": {
+          "description": "The mod that placed the objects.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "location",
+        "plugin",
+        "objects"
+      ]
+    },
+    "PathBuildRefusal": {
+      "description": "Why paths cannot be built for a place.",
+      "oneOf": [
+        {
+          "description": "The game is one Mod Mallet writes no plugins for.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "other-game"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The place, its paths or its objects could not be read.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-read"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The objects stand on no paths and carry no ground to lay: nothing\nto do.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "nothing-to-do"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The place is too large to build at once.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "too-large"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Nothing new would join the paths around: characters could not get\nonto it.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "nothing-joins"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Another repair of the patch writes one of the meshes it changes.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "mesh-taken"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A changed mesh cannot be copied into the plugin of paths.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-copied"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "PathLocation": {
+      "description": "Where a mesh lies.",
+      "oneOf": [
+        {
+          "description": "In a cell of a worldspace.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "exterior"
+            },
+            "world": {
+              "description": "The worldspace's internal name.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The cell's column.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "description": "The cell's row.",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "required": [
+            "type",
+            "world",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "description": "In an interior cell.",
+          "type": "object",
+          "properties": {
+            "cell": {
+              "description": "The cell's internal name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "interior"
+            }
+          },
+          "required": [
+            "type",
+            "cell"
+          ]
+        }
+      ]
+    }
+  }
+}

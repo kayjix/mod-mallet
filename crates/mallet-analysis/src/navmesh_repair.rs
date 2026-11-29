@@ -41,8 +41,11 @@ use crate::geometry::mesh_vertex as vertex;
 use crate::tin::{Tin, orient};
 use crate::walkways::{Carried, Ground, Hidden, RAISED, Surface};
 
+mod build;
 mod carry;
 
+pub use build::{Built, build};
+pub(crate) use build::{stood_in, unpathed_ground};
 pub use carry::{SLIDE, TOUCH};
 
 /// How far from a hidden object, seen from above, new paths are laid and

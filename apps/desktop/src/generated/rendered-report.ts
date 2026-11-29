@@ -282,6 +282,10 @@ export interface RenderedReport {
    */
   switchedOffPlugins?: SwitchedOffPlugin[];
   /**
+   * The places where a mod placed objects without paths (ADR 0118).
+   */
+  unlaidPaths?: UnlaidPaths[];
+  /**
    * The mods for the game's Unreal Engine side (ADR 0065).
    */
   unrealPaks?: UnrealPak[];
@@ -767,6 +771,12 @@ export interface PathRepairs {
    */
   between?: PathFixChoice[];
   /**
+   * Paths to build where a mod placed objects without any (ADR 0118),
+   * an experimental repair the user chose place by place. Each is
+   * built again when the plugin is written.
+   */
+  builds?: PathBuild[];
+  /**
    * Edits of the paths the user made by hand (ADR 0098), in the order
    * they were made. Each is checked again when the plugin is written.
    */
@@ -821,6 +831,46 @@ export interface PathFixChoice {
    * The mesh, as in [`PathConflict::navmesh`].
    */
   navmesh: string;
+}
+/**
+ * Paths to build for the objects one mod placed in one place without
+ * paths (ADR 0118): the value of a `pathbuild:` choice.
+ */
+export interface PathBuild {
+  /**
+   * Where.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * Its objects there, as the scan found them.
+   */
+  objects: ObjectRef[];
+  /**
+   * The mod that placed the objects.
+   */
+  plugin: string;
 }
 /**
  * One edit of the paths, as the patch carries it.
@@ -2895,6 +2945,76 @@ export interface ModRef5 {
    * The manager that knows this mod, for example `vortex`.
    */
   source: string;
+}
+/**
+ * A place where a mod placed objects that stand on the paths characters
+ * walk, or that carry ground characters could walk on, without laying
+ * any paths there itself. What the finding `navmeshes.objects-without-paths`
+ * is about, one place and mod at a time.
+ */
+export interface UnlaidPaths {
+  /**
+   * How many triangles of the paths its objects stand in.
+   */
+  blocked: number;
+  /**
+   * How much ground those triangles cover, in square metres, rounded up.
+   */
+  blockedSquareMetres: number;
+  /**
+   * The finding about the mod it belongs to.
+   */
+  finding: string;
+  /**
+   * How much ground on its objects characters could walk on and no
+   * path covers, joined to the paths around, in square metres.
+   */
+  groundSquareMetres: number;
+  /**
+   * Where it lies, for reading it again.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * Its objects there that stand on paths or carry ground without
+   * paths, sorted.
+   */
+  objects: ObjectRef[];
+  /**
+   * Where it lies, for people: the cell's internal name, or the
+   * worldspace and the cell's grid position outside.
+   */
+  place: string;
+  /**
+   * The mod that placed the objects, as the load order spells it.
+   */
+  plugin: string;
+  /**
+   * The triangles its objects stand in, by their corners, to draw (at
+   * most a few hundred).
+   */
+  triangles: [[number, number, number], [number, number, number], [number, number, number]][];
 }
 /**
  * One Unreal package a mod brought: the `.pak` file and the files that

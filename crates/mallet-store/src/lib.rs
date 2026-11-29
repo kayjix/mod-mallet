@@ -257,6 +257,7 @@ mod tests {
             version_changes: None,
             path_conflicts: Vec::new(),
             path_stacks: Vec::new(),
+            unlaid_paths: Vec::new(),
             door_merges_refused: Vec::new(),
             missing_masters: Vec::new(),
             findings: file_names

@@ -1,0 +1,293 @@
+//! Tests of paths built for things a mod placed without any (ADR 0118) end
+//! to end, on a made-up setup: the game's mesh over a square of Tamriel
+//! 5,3, and a mod's wall standing across it without paths of its own.
+
+// Helper functions of an integration test are not inside a `#[test]`
+// function, so the test exemptions in clippy.toml do not reach them.
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation
+)]
+
+use std::fs;
+use std::path::Path;
+
+use mallet_core::ObjectRef;
+use mallet_core::path_build::{PathBuild, PathBuildRefusal};
+use mallet_core::paths_between::PathLocation;
+use mallet_core::walkway_repair::PathRepairs;
+use mallet_formats_bethesda::fixture::{self, RecordSpec};
+use mallet_formats_bethesda::navmesh_write::{
+    Grid, NONE, NavmeshData, SKYRIM_VERSION, Triangle, flags,
+};
+use mallet_formats_bethesda::plugin;
+
+/// The west and south edge of the cell Tamriel 5,3.
+const WEST: f32 = 20_480.0;
+const SOUTH: f32 = 12_288.0;
+
+/// The game's paths: 1,024 units square from the cell's south-west corner,
+/// in squares of 256, two triangles each, joined where they meet.
+fn ground() -> NavmeshData {
+    let (step, count) = (256.0, 4u16);
+    let mut vertices = Vec::new();
+    for row in 0..=count {
+        for column in 0..=count {
+            vertices.push([
+                WEST + f32::from(column) * step,
+                SOUTH + f32::from(row) * step,
+                0.0,
+            ]);
+        }
+    }
+    let at = |column: u16, row: u16| row * (count + 1) + column;
+    let mut corners: Vec<[u16; 3]> = Vec::new();
+    for row in 0..count {
+        for column in 0..count {
+            corners.push([
+                at(column, row),
+                at(column + 1, row),
+                at(column + 1, row + 1),
+            ]);
+            corners.push([
+                at(column, row),
+                at(column + 1, row + 1),
+                at(column, row + 1),
+            ]);
+        }
+    }
+    let triangles: Vec<Triangle> = corners
+        .iter()
+        .map(|triangle| {
+            let mut edges = [NONE; 3];
+            for (edge, slot) in edges.iter_mut().enumerate() {
+                let (a, b) = (triangle[edge], triangle[(edge + 1) % 3]);
+                if let Some(other) = corners
+                    .iter()
+                    .position(|other| (0..3).any(|k| other[k] == b && other[(k + 1) % 3] == a))
+                {
+                    *slot = u16::try_from(other).unwrap();
+                }
+            }
+            Triangle {
+                vertices: *triangle,
+                edges,
+                flags: flags::FOUND,
+                cover: 0,
+            }
+        })
+        .collect();
+    let all: Vec<u16> = (0..u16::try_from(triangles.len()).unwrap()).collect();
+    NavmeshData {
+        version: SKYRIM_VERSION,
+        checksum: 0,
+        worldspace: 0x0000_003C,
+        parent: u32::from_le_bytes([3, 0, 5, 0]),
+        vertices,
+        triangles,
+        edge_links: Vec::new(),
+        doors: Vec::new(),
+        cover_triangles: Vec::new(),
+        grid: Grid {
+            size: 1,
+            square: [1024.0, 1024.0],
+            min: [WEST, SOUTH, 0.0],
+            max: [WEST + 1024.0, SOUTH + 1024.0, 0.0],
+            cells: vec![all],
+        },
+        rest: Vec::new(),
+    }
+}
+
+/// The box of a base object, as its `OBND` field.
+fn bounds(min: [i16; 3], max: [i16; 3]) -> Vec<u8> {
+    min.iter()
+        .chain(&max)
+        .flat_map(|value| value.to_le_bytes())
+        .collect()
+}
+
+/// Writes the game and the wall's mod into `root`. The wall's model is not
+/// there, so its box stands for it: 400 long, 16 thick, 200 high, from west
+/// to east across the middle of a row of the game's triangles.
+fn setup(root: &Path) -> mallet_engine::ScanOptions {
+    let game_dir = root.join("Game");
+    let local_dir = root.join("Local");
+    let data = game_dir.join("Data");
+    fs::create_dir_all(&data).unwrap();
+    fs::create_dir_all(&local_dir).unwrap();
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let mesh = RecordSpec::new(*b"NAVM", 0x210)
+        .with(*b"NVNM", ground().write().unwrap())
+        .compressed();
+    fs::write(
+        data.join("Skyrim.esm"),
+        fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[fixture::worldspace(&world(), &[(cell(), vec![mesh])])],
+        ),
+    )
+    .unwrap();
+    let wall_base = RecordSpec::new(*b"STAT", 0x0100_0900)
+        .with(*b"EDID", fixture::zstring("TestWall"))
+        .with(*b"OBND", bounds([-200, -8, 0], [200, 8, 200]))
+        .with(*b"MODL", fixture::zstring("test\\wall.nif"));
+    let wall = fixture::reference(
+        0x0100_0800,
+        0x0100_0900,
+        [WEST + 512.0, SOUTH + 640.0, 0.0],
+        [0.0; 3],
+        None,
+    );
+    fs::write(
+        data.join("Walls.esp"),
+        fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[
+                fixture::group(*b"STAT", 0, &fixture::record(&wall_base)),
+                fixture::worldspace(&world(), &[(cell(), vec![wall])]),
+            ],
+        ),
+    )
+    .unwrap();
+    fs::write(local_dir.join("plugins.txt"), "*Walls.esp\n").unwrap();
+    mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        local_dir: Some(local_dir),
+        ..mallet_engine::ScanOptions::default()
+    }
+}
+
+fn build() -> PathBuild {
+    PathBuild {
+        location: PathLocation::Exterior {
+            world: "Tamriel".to_owned(),
+            x: 5,
+            y: 3,
+        },
+        plugin: "Walls.esp".to_owned(),
+        objects: vec![ObjectRef {
+            plugin: "walls.esp".to_owned(),
+            local_id: 0x800,
+        }],
+    }
+}
+
+/// The files of a zip archive as Mod Mallet writes them: stored, one after
+/// the other.
+fn unzip(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let mut files = Vec::new();
+    let mut at = 0;
+    while archive.get(at..at + 4) == Some(b"PK\x03\x04".as_slice()) {
+        let number = |offset: usize, size: usize| {
+            archive[at + offset..at + offset + size]
+                .iter()
+                .rev()
+                .fold(0usize, |value, byte| (value << 8) | usize::from(*byte))
+        };
+        let (size, name_length, extra) = (number(18, 4), number(26, 2), number(28, 2));
+        let name = String::from_utf8_lossy(&archive[at + 30..at + 30 + name_length]).into_owned();
+        let start = at + 30 + name_length + extra;
+        files.push((name, archive[start..start + size].to_vec()));
+        at = start + size;
+    }
+    files
+}
+
+/// Whether a triangle runs through the wall seen from above.
+fn through_wall(corners: &[[i32; 3]; 3]) -> bool {
+    let (west, east) = (WEST as i32 + 312, WEST as i32 + 712);
+    let (south, north) = (SOUTH as i32 + 632, SOUTH as i32 + 648);
+    let low = corners.iter().map(|c| c[1]).min().unwrap();
+    let high = corners.iter().map(|c| c[1]).max().unwrap();
+    let left = corners.iter().map(|c| c[0]).min().unwrap();
+    let right = corners.iter().map(|c| c[0]).max().unwrap();
+    low < south && high > north && right > west && left < east
+}
+
+#[test]
+fn paths_through_a_wall_are_cut_and_laid_around_it() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+
+    let check = mallet_engine::path_build(&options, &build());
+
+    assert_eq!(check.refusal, None);
+    assert!(check.taken_out > 0);
+    assert!(check.laid > 0);
+    assert!(check.joined > 0);
+    assert_eq!(check.navmeshes, vec!["skyrim.esm:000210".to_owned()]);
+    assert!(check.removed_triangles.iter().any(through_wall));
+    assert!(!check.added_triangles.iter().any(through_wall));
+}
+
+#[test]
+fn a_build_is_written_into_the_plugin_of_paths() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+    let patch = mallet_core::Patch {
+        name: "Build Test".to_owned(),
+        repairs: Some(PathRepairs {
+            builds: vec![build()],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    let files = unzip(&fs::read(&created.path).unwrap());
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with("Build Test - Mod Mallet Paths.esp"))
+        .unwrap();
+    let read = plugin::read_request(
+        &mut std::io::Cursor::new(bytes),
+        &plugin::Request {
+            flat: &[],
+            nested: &[*b"WRLD"],
+            nested_records: &[*b"WRLD", *b"CELL", *b"NAVM"],
+            nested_overrides: &[],
+        },
+    )
+    .unwrap();
+    let record = read
+        .records
+        .iter()
+        .find(|record| &record.signature == b"NAVM" && record.form_id == 0x210)
+        .unwrap();
+    let written = NavmeshData::read(record.first(b"NVNM").unwrap()).unwrap();
+    // The game's triangles keep their numbers; new ones follow them.
+    assert!(written.triangles.len() > ground().triangles.len());
+    for (kept, before) in written.triangles.iter().zip(&ground().triangles) {
+        assert_eq!(kept.vertices, before.vertices);
+    }
+    // No triangle that still leads somewhere runs through the wall.
+    let corners = |triangle: &Triangle| {
+        triangle
+            .vertices
+            .map(|vertex| written.vertices[usize::from(vertex)].map(|value| value.round() as i32))
+    };
+    for triangle in &written.triangles {
+        if triangle.edges.iter().any(|edge| *edge != NONE) {
+            assert!(!through_wall(&corners(triangle)));
+        }
+    }
+}
+
+#[test]
+fn a_build_of_things_not_there_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+    let mut missing = build();
+    missing.objects[0].local_id = 0x999;
+    let check = mallet_engine::path_build(&options, &missing);
+    assert_eq!(check.refusal, Some(PathBuildRefusal::NotRead));
+}

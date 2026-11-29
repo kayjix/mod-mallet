@@ -163,6 +163,13 @@
         "$ref": "#/$defs/SwitchedOffPlugin"
       }
     },
+    "unlaidPaths": {
+      "description": "The places where a mod placed objects without paths, behind the\nfinding `navmeshes.objects-without-paths`, for the page of paths\n(ADR 0118).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UnlaidPaths"
+      }
+    },
     "unrealPaks": {
       "description": "The mods for the game's Unreal Engine side, for a game drawn with\nit (ADR 0065).",
       "type": "array",
@@ -2375,6 +2382,32 @@
         "objects"
       ]
     },
+    "PathBuild": {
+      "description": "Paths to build for the objects one mod placed in one place without\npaths (ADR 0118): the value of a `pathbuild:` choice.",
+      "type": "object",
+      "properties": {
+        "location": {
+          "description": "Where.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "objects": {
+          "description": "Its objects there, as the scan found them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "plugin": {
+          "description": "The mod that placed the objects.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "location",
+        "plugin",
+        "objects"
+      ]
+    },
     "PathConflict": {
       "description": "A navigation mesh whose version the game uses was made without an\nearlier mod's version of it: what the findings `navmeshes.door-cut-off`\nand `navmeshes.changes-undone` are about, one mesh at a time.",
       "type": "object",
@@ -2604,6 +2637,13 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/PathFixChoice"
+          }
+        },
+        "builds": {
+          "description": "Paths to build where a mod placed objects without any (ADR 0118),\nan experimental repair the user chose place by place. Each is\nbuilt again when the plugin is written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathBuild"
           }
         },
         "edits": {
@@ -3895,6 +3935,82 @@
           "type": "string",
           "const": "files"
         }
+      ]
+    },
+    "UnlaidPaths": {
+      "description": "A place where a mod placed objects that stand on the paths characters\nwalk, or that carry ground characters could walk on, without laying\nany paths there itself. What the finding `navmeshes.objects-without-paths`\nis about, one place and mod at a time.",
+      "type": "object",
+      "properties": {
+        "blocked": {
+          "description": "How many triangles of the paths its objects stand in.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "blockedSquareMetres": {
+          "description": "How much ground those triangles cover, in square metres, rounded up.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "finding": {
+          "description": "The finding about the mod it belongs to.",
+          "type": "string"
+        },
+        "groundSquareMetres": {
+          "description": "How much ground on its objects characters could walk on and no\npath covers, joined to the paths around, in square metres.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "location": {
+          "description": "Where it lies, for reading it again.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "objects": {
+          "description": "Its objects there that stand on paths or carry ground without\npaths, sorted.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "place": {
+          "description": "Where it lies, for people: the cell's internal name, or the\nworldspace and the cell's grid position outside.",
+          "type": "string"
+        },
+        "plugin": {
+          "description": "The mod that placed the objects, as the load order spells it.",
+          "type": "string"
+        },
+        "triangles": {
+          "description": "The triangles its objects stand in, by their corners, to draw (at\nmost a few hundred).",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        }
+      },
+      "required": [
+        "place",
+        "location",
+        "plugin",
+        "objects",
+        "blocked",
+        "blockedSquareMetres",
+        "groundSquareMetres",
+        "triangles",
+        "finding"
       ]
     },
     "UnrealPak": {

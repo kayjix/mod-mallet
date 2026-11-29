@@ -44,6 +44,11 @@ pub struct PathRepairs {
     /// they were made. Each is checked again when the plugin is written.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edits: Vec<crate::path_edits::PathEdit>,
+    /// Paths to build where a mod placed objects without any (ADR 0118),
+    /// an experimental repair the user chose place by place. Each is
+    /// built again when the plugin is written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub builds: Vec<crate::path_build::PathBuild>,
 }
 
 /// The meshes to repair in one place.
@@ -75,6 +80,7 @@ impl PathRepairs {
     pub fn wanted(&self) -> bool {
         !self.between.is_empty()
             || !self.edits.is_empty()
+            || !self.builds.is_empty()
             || self.places.iter().any(RepairPlace::wanted)
     }
 }
@@ -134,6 +140,11 @@ pub enum PathRefusal {
     Between {
         /// Why.
         reason: crate::paths_between::PathFixRefusal,
+    },
+    /// Paths to build (ADR 0118) that cannot be built now.
+    Build {
+        /// Why.
+        reason: crate::path_build::PathBuildRefusal,
     },
 }
 

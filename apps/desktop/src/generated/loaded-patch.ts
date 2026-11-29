@@ -232,6 +232,12 @@ export interface PathRepairs {
    */
   between?: PathFixChoice[];
   /**
+   * Paths to build where a mod placed objects without any (ADR 0118),
+   * an experimental repair the user chose place by place. Each is
+   * built again when the plugin is written.
+   */
+  builds?: PathBuild[];
+  /**
    * Edits of the paths the user made by hand (ADR 0098), in the order
    * they were made. Each is checked again when the plugin is written.
    */
@@ -286,6 +292,46 @@ export interface PathFixChoice {
    * The mesh, as in [`PathConflict::navmesh`].
    */
   navmesh: string;
+}
+/**
+ * Paths to build for the objects one mod placed in one place without
+ * paths (ADR 0118): the value of a `pathbuild:` choice.
+ */
+export interface PathBuild {
+  /**
+   * Where.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * Its objects there, as the scan found them.
+   */
+  objects: ObjectRef2[];
+  /**
+   * The mod that placed the objects.
+   */
+  plugin: string;
 }
 /**
  * One edit of the paths, as the patch carries it.

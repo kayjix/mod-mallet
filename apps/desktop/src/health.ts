@@ -135,6 +135,10 @@ function kindWeight(rendered: RenderedFinding): Weight {
     // stuck there, nothing is lost for good.
     case "navmeshes.paths-stacked":
       return { impact: "quality", points: 2 };
+    // Things a mod placed without paths (ADR 0118): characters walk into
+    // them or do not step onto them; nothing breaks.
+    case "navmeshes.objects-without-paths":
+      return { impact: "quality", points: 1 };
     case "plugins.needs-cleaning":
       // Deleted navigation meshes are a well-known cause of crashes.
       return numberArg(rendered, "navmeshes") > 0

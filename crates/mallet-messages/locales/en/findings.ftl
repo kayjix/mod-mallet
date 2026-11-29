@@ -423,6 +423,29 @@ navmeshes-paths-stacked = Two mods laid paths over each other
     .explanation = The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A mod that builds something usually changes the net that is already there. Here a mod laid a second net of its own on top of another one, on the same floor, and the two are not joined. At every spot the game uses only one of them, so characters there may walk oddly, stop at an edge nobody can see, get stuck, or take a long way round.
     .remedy = Open the Paths page: it shows each place and both nets. Look on the pages of both mods for a compatibility patch; this is a common reason for one. Otherwise decide which of the two mods you want to keep for this place. Nothing needs doing if characters walk well there. Mod Mallet does not repair this itself.
 
+navmeshes-objects-without-paths = A mod placed things where characters walk, without paths for them
+    .headline =
+        { $plugin } placed things on the paths characters walk in { $count ->
+            [one] 1 place
+           *[other] { $count } places
+        }
+    .summary =
+        { $plugin } placed { $objects ->
+            [one] 1 building, wall or platform
+           *[other] { $objects } buildings, walls or platforms
+        } without changing the paths characters walk there: the game's paths run through { $objects ->
+            [one] it
+           *[other] them
+        }, or { $objects ->
+            [one] it has
+           *[other] they have
+        } ground to walk on with no paths. About { $metres } square metres are concerned, in { $count ->
+            [one] 1 place
+           *[other] { $count } places
+        }. For example in: { $places }. An interior is given by its internal name, outside by worldspace and cell.
+    .explanation = The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A mod that builds something should change that net, so that characters walk around its walls and up onto its floors. This mod placed its things without doing so. Characters then try to walk straight through a wall or a rock, stop in front of it, or never step onto a deck or a floor the mod added.
+    .remedy = Open the Paths page: it shows each place and where the game's paths run through the mod's things. Look on the mod's page for an update or a patch that adds its paths. Otherwise Mod Mallet can build paths for a place on your click, as an experiment: it cuts the paths around the mod's things and lays new ones around them and onto their floors. Look at the result in the view before you keep it, and watch characters there in the game. Nothing needs doing if characters walk well there.
+
 meshes-made-for-other-game = Meshes of a mod were made for another game
     .headline =
         { $count ->

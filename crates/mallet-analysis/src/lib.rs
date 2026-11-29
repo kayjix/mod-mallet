@@ -47,6 +47,7 @@ pub mod paths_graft;
 pub mod paths_lost;
 pub mod paths_origin;
 pub mod paths_stacked;
+pub mod paths_unlaid;
 mod places;
 pub mod reachability;
 pub mod recommendations;
@@ -82,6 +83,9 @@ pub struct Context<'a> {
     /// Where plugins laid paths over each other, made when first asked
     /// for.
     stacked: OnceCell<paths_stacked::Stacked>,
+    /// Where mods placed objects without paths, made when first asked
+    /// for.
+    unlaid: OnceCell<paths_unlaid::Unlaid>,
     /// What removing or switching off mods left behind, made when first
     /// asked for.
     removal: OnceCell<removal::Removal>,
@@ -98,6 +102,7 @@ impl<'a> Context<'a> {
             doors: OnceCell::new(),
             between: OnceCell::new(),
             stacked: OnceCell::new(),
+            unlaid: OnceCell::new(),
             removal: OnceCell::new(),
         }
     }
@@ -121,6 +126,12 @@ impl<'a> Context<'a> {
     /// that reports it and the page of paths.
     pub fn paths_stacked(&self) -> &paths_stacked::Stacked {
         self.stacked.get_or_init(|| paths_stacked::compute(self))
+    }
+
+    /// Where mods placed objects without paths (ADR 0118), shared by the
+    /// analysis that reports it and the page of paths.
+    pub fn paths_unlaid(&self) -> &paths_unlaid::Unlaid {
+        self.unlaid.get_or_init(|| paths_unlaid::compute(self))
     }
 
     /// Where objects of different mods collide. The comparison takes a
@@ -166,6 +177,7 @@ pub fn all() -> Vec<Box<dyn Analysis>> {
         Box::new(doors::StackedDoors),
         Box::new(navmeshes::NavmeshConflicts),
         Box::new(paths_stacked::StackedPaths),
+        Box::new(paths_unlaid::ObjectsWithoutPaths),
         Box::new(assets::ArchiveOverrides),
         Box::new(crashes::RecentCrashes),
         Box::new(recommendations::WideCollisions),

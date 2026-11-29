@@ -1,0 +1,157 @@
+// Texts of the places on the page of paths where a mod placed things
+// without paths (`navmeshes.objects-without-paths`, ADR 0118), and of the
+// experimental repair that builds paths there.
+
+import type { PathBuildRefusal } from "./generated/path-build-check";
+import type { Lang } from "./i18n";
+
+export interface PathsUnlaidTexts {
+  /** Their part of the page's status line. */
+  status: (count: number) => string;
+  /** The heading of their group, and what it is about. */
+  heading: (count: number) => string;
+  hint: string;
+  /** Whose things, in a row of the list. */
+  who: (plugin: string) => string;
+  /** How much ground is concerned, as a chip. */
+  area: (squareMetres: number) => string;
+  /** What lies here, why it matters, what can be done. */
+  what: (plugin: string, objects: number, blocked: number, ground: number) => string;
+  why: string;
+  nextPatch: (plugin: string) => string;
+  nextNothing: string;
+  /** The experimental repair. */
+  build: string;
+  buildHint: string;
+  checking: string;
+  experimental: string;
+  built: (takenOut: number, laid: number, squareMetres: number, joined: number) => string;
+  reached: (names: string) => string;
+  lost: (names: string) => string;
+  lostWarning: string;
+  keep: string;
+  discard: string;
+  kept: string;
+  undo: string;
+  refusal: (reason: PathBuildRefusal) => string;
+  /** The colours of the view. */
+  legendBlocked: (plugin: string) => string;
+  legendRemoved: string;
+  legendAdded: string;
+}
+
+const en: PathsUnlaidTexts = {
+  status: (count) => (count === 1 ? "1 without paths" : `${count} without paths`),
+  heading: (count) => `Things placed without paths (${count})`,
+  hint: "Here a mod placed buildings, walls or platforms without changing the paths characters walk: the game's paths run through them, or their floors have none.",
+  who: (plugin) => plugin,
+  area: (squareMetres) => `${squareMetres} m²`,
+  what: (plugin, objects, blocked, ground) =>
+    `${plugin} placed ${objects === 1 ? "one thing" : `${objects} things`} here without paths.` +
+    (blocked > 0
+      ? ` The game's paths run through ${objects === 1 ? "it" : "them"}: about ${blocked} square metres, drawn in red.`
+      : "") +
+    (ground > 0
+      ? ` About ${ground} square metres on ${objects === 1 ? "it" : "them"} could be walked on and have no paths.`
+      : ""),
+  why: "Characters find their way over these paths. Where they run through a wall, characters walk into it or stop in front of it; where a floor has none, nobody steps onto it.",
+  nextPatch: (plugin) =>
+    `Look on the page of ${plugin} for an update or a patch that adds its paths, and install it. The next scan shows whether it helped.`,
+  nextNothing: "Nothing needs doing if characters walk well here.",
+  build: "Build paths (experimental)",
+  buildHint:
+    "Mod Mallet cuts the paths around the mod's things and lays new ones around them and onto their floors, joined to the paths around. Nothing changes until you keep it and write the patch.",
+  checking: "Working out the paths…",
+  experimental:
+    "Experimental: the new paths follow the models you see, not the collision the game uses, and have not been tried in the game yet. Look at them in the view before you keep them.",
+  built: (takenOut, laid, squareMetres, joined) =>
+    `${takenOut} pieces of path taken out, ${laid} laid anew (about ${squareMetres} m²), joined to the paths around in ${joined} ${joined === 1 ? "place" : "places"}.`,
+  reached: (names) => `Characters then reach: ${names}.`,
+  lost: (names) => `Characters then no longer reach: ${names}.`,
+  lostWarning:
+    "These stood where the mod's things now stand, or were reached only through them. Keep the paths only if that is right.",
+  keep: "Keep in the patch",
+  discard: "Discard",
+  kept: "Kept in the patch, as an experiment. It reaches the game once the patch is written and installed.",
+  undo: "Take it back",
+  refusal: (reason) => {
+    switch (reason.type) {
+      case "other-game":
+        return "Mod Mallet writes no plugins for this game.";
+      case "not-read":
+        return "The place, its paths or the mod's things could not be read.";
+      case "nothing-to-do":
+        return "The mod's things stand on no paths and carry no ground to lay: nothing to build.";
+      case "too-large":
+        return "The place is too large to build at once.";
+      case "nothing-joins":
+        return "Nothing new would join the paths around: characters could not get onto it.";
+      case "mesh-taken":
+        return "Another repair of the patch already changes these paths.";
+      case "not-copied":
+        return "The changed paths cannot be copied into the patch's plugin.";
+    }
+  },
+  legendBlocked: (plugin) => `red: paths through ${plugin}'s things`,
+  legendRemoved: "red: taken out",
+  legendAdded: "green: laid anew",
+};
+
+const de: PathsUnlaidTexts = {
+  status: (count) => (count === 1 ? "1 ohne Wege" : `${count} ohne Wege`),
+  heading: (count) => `Ohne Wege aufgestellt (${count})`,
+  hint: "Hier hat eine Mod Gebäude, Mauern oder Plattformen aufgestellt, ohne die Wege der Figuren zu ändern: Die Wege des Spiels laufen hindurch, oder ihre Böden haben keine.",
+  who: (plugin) => plugin,
+  area: (squareMetres) => `${squareMetres} m²`,
+  what: (plugin, objects, blocked, ground) =>
+    `${plugin} hat hier ${objects === 1 ? "ein Ding" : `${objects} Dinge`} ohne Wege aufgestellt.` +
+    (blocked > 0
+      ? ` Die Wege des Spiels laufen hindurch: etwa ${blocked} Quadratmeter, rot gezeichnet.`
+      : "") +
+    (ground > 0
+      ? ` Auf ${objects === 1 ? "ihm" : "ihnen"} könnte man auf etwa ${ground} Quadratmetern gehen, doch dort gibt es keine Wege.`
+      : ""),
+  why: "Figuren finden ihren Weg über diese Wege. Wo sie durch eine Mauer laufen, laufen Figuren dagegen oder bleiben davor stehen; wo ein Boden keine hat, betritt ihn niemand.",
+  nextPatch: (plugin) =>
+    `Sieh auf der Seite von ${plugin} nach einem Update oder Patch, der ihre Wege hinzufügt, und installiere ihn. Der nächste Scan zeigt, ob es geholfen hat.`,
+  nextNothing: "Laufen die Figuren hier gut, ist nichts zu tun.",
+  build: "Wege bauen (Versuch)",
+  buildHint:
+    "Mod Mallet schneidet die Wege um die Dinge der Mod heraus und legt neue um sie herum und auf ihre Böden, verbunden mit den Wegen ringsum. Nichts ändert sich, bis du es behältst und den Patch schreibst.",
+  checking: "Die Wege werden berechnet …",
+  experimental:
+    "Ein Versuch: Die neuen Wege folgen den Modellen, die man sieht, nicht der Kollision, die das Spiel nutzt, und sind im Spiel noch nicht ausprobiert. Sieh sie dir in der Ansicht an, bevor du sie behältst.",
+  built: (takenOut, laid, squareMetres, joined) =>
+    `${takenOut} Wegstücke herausgenommen, ${laid} neu gelegt (etwa ${squareMetres} m²), an ${joined} ${joined === 1 ? "Stelle" : "Stellen"} mit den Wegen ringsum verbunden.`,
+  reached: (names) => `Figuren erreichen dann: ${names}.`,
+  lost: (names) => `Figuren erreichen dann nicht mehr: ${names}.`,
+  lostWarning:
+    "Diese standen dort, wo jetzt die Dinge der Mod stehen, oder waren nur durch sie hindurch erreichbar. Behalte die Wege nur, wenn das stimmt.",
+  keep: "Im Patch behalten",
+  discard: "Verwerfen",
+  kept: "Im Patch behalten, als Versuch. Ins Spiel kommt es, sobald der Patch geschrieben und installiert ist.",
+  undo: "Zurücknehmen",
+  refusal: (reason) => {
+    switch (reason.type) {
+      case "other-game":
+        return "Für dieses Spiel schreibt Mod Mallet keine Plugins.";
+      case "not-read":
+        return "Der Ort, seine Wege oder die Dinge der Mod ließen sich nicht lesen.";
+      case "nothing-to-do":
+        return "Die Dinge der Mod stehen auf keinen Wegen und tragen keinen Boden zum Belegen: nichts zu bauen.";
+      case "too-large":
+        return "Der Ort ist zu groß, um ihn auf einmal zu bauen.";
+      case "nothing-joins":
+        return "Nichts Neues schlösse an die Wege ringsum an: Figuren kämen nicht darauf.";
+      case "mesh-taken":
+        return "Eine andere Reparatur des Patches ändert diese Wege schon.";
+      case "not-copied":
+        return "Die geänderten Wege lassen sich nicht ins Plugin des Patches kopieren.";
+    }
+  },
+  legendBlocked: (plugin) => `rot: Wege durch die Dinge von ${plugin}`,
+  legendRemoved: "rot: herausgenommen",
+  legendAdded: "grün: neu gelegt",
+};
+
+export const pathsUnlaidTexts: Record<Lang, PathsUnlaidTexts> = { en, de };

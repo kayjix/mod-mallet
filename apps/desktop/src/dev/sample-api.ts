@@ -375,6 +375,26 @@ const samples: Sample[] = [
     },
   },
   {
+    kind: "navmeshes.objects-without-paths",
+    severity: "warning",
+    confidence: "likely",
+    key: "Busy Streets.esp",
+    mod: "Busy Streets",
+    title: two(
+      "A mod placed things where characters walk, without paths for them",
+      "Eine Mod hat Dinge dorthin gestellt, wo Figuren gehen, ohne Wege dafür",
+    ),
+    headline: two(
+      "Busy Streets.esp placed things on the paths characters walk in 1 place",
+      "Busy Streets.esp hat Dinge auf die Wege der Figuren gestellt, an 1 Ort",
+    ),
+    summary: two(
+      "Busy Streets.esp placed 2 buildings, walls or platforms without changing the paths characters walk there.",
+      "Busy Streets.esp hat 2 Gebäude, Mauern oder Plattformen aufgestellt, ohne die Wege der Figuren dort zu ändern.",
+    ),
+    args: { plugin: "Busy Streets.esp", count: 1, objects: 2, metres: 12, places: "Tamriel 6,1" },
+  },
+  {
     kind: "plugins.loot-warning",
     severity: "warning",
     confidence: "hint",
@@ -843,6 +863,34 @@ function report(lang: Lang): RenderedReport {
           ],
         ],
         finding: "navmeshes.paths-stacked:Busy Streets.esp/Old Town.esp",
+      },
+    ],
+    // A wall a mod placed across a street without paths, made up (ADR 0118).
+    unlaidPaths: [
+      {
+        place: "Tamriel 6,1",
+        location: { type: "exterior", world: "Tamriel", x: 6, y: 1 },
+        plugin: "Busy Streets.esp",
+        objects: [
+          { plugin: "busy streets.esp", localId: 0x820 },
+          { plugin: "busy streets.esp", localId: 0x821 },
+        ],
+        blocked: 2,
+        blockedSquareMetres: 12,
+        groundSquareMetres: 0,
+        triangles: [
+          [
+            [27_400, 5_000, 0],
+            [27_700, 5_000, 0],
+            [27_700, 5_300, 0],
+          ],
+          [
+            [27_400, 5_000, 0],
+            [27_700, 5_300, 0],
+            [27_400, 5_300, 0],
+          ],
+        ],
+        finding: "navmeshes.objects-without-paths:Busy Streets.esp",
       },
     ],
     // Switched off in Vortex; the decisions about it wait (ADR 0061).
@@ -2337,6 +2385,46 @@ export const sampleApi: Api = {
       through: true,
       known: true,
     });
+  },
+  // Paths built for things placed without paths (made up, ADR 0118): the
+  // two squares the wall stands in taken out, four strips laid beside it.
+  pathBuild: async (build) => {
+    type Corner = [number, number, number];
+    const strip = (x: number): [Corner, Corner, Corner][] => [
+      [
+        [x, 5_000, 0],
+        [x + 120, 5_000, 0],
+        [x + 120, 5_300, 0],
+      ],
+      [
+        [x, 5_000, 0],
+        [x + 120, 5_300, 0],
+        [x, 5_300, 0],
+      ],
+    ];
+    return {
+      build,
+      takenOut: 2,
+      laid: 4,
+      laidSquareMetres: 15,
+      joined: 2,
+      navmeshes: ["skyrim.esm:000801"],
+      reached: [],
+      lost: [],
+      removedTriangles: [
+        [
+          [27_400, 5_000, 0],
+          [27_700, 5_000, 0],
+          [27_700, 5_300, 0],
+        ],
+        [
+          [27_400, 5_000, 0],
+          [27_700, 5_300, 0],
+          [27_400, 5_300, 0],
+        ],
+      ],
+      addedTriangles: [...strip(27_400), ...strip(27_580)],
+    };
   },
   // Paths between mods (made up, ADR 0093): the first taken back, the
   // second with its door re-attached, the third refused.

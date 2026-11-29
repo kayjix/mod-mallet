@@ -88,8 +88,10 @@ not where it would merely be inconvenient.
   time, where the user mends them by hand: a strip to an edge or a door,
   triangles taken out, an outlined area filled, a door attached. It does
   not join two versions where both changed the same place, lay paths for
-  new land, a new building or a whole cell, or finalize navigation meshes
-  the way the Creation Kit does.
+  new land or a whole cell, or finalize navigation meshes the way the
+  Creation Kit does. For a building, a wall or a deck a mod placed without
+  any paths, it builds paths on the user's click, as an experiment, place
+  by place (ADR 0118).
 - **Not a universal modding platform.** The design targets the Bethesda
   family of games. Other games are not excluded, but nothing is built for
   them on speculation.

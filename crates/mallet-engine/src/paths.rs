@@ -88,6 +88,7 @@ pub(crate) fn paths_plugin(
         }
     }
     let planned = between_records(scan, repairs, &mut records, &mut refused);
+    built_records(scan, repairs, &mut records, &mut refused);
     for place in &repairs.places {
         for navmesh in &place.navmeshes {
             if !records.contains_key(navmesh)
@@ -287,6 +288,48 @@ fn between_records(
         }
     }
     planned
+}
+
+/// Adds the records of the paths to build of `repairs` (ADR 0118) to
+/// `records`, each built again on the setup as it is; a build that changes
+/// a mesh another repair of the patch already writes is refused whole, and
+/// those refused go to `refused`, named by their key.
+fn built_records(
+    scan: &ScanOptions,
+    repairs: &PathRepairs,
+    records: &mut BTreeMap<String, NavmeshRecord>,
+    refused: &mut Vec<RefusedPath>,
+) {
+    use mallet_core::path_build::PathBuildRefusal;
+    for build in &repairs.builds {
+        let reason = match crate::path_build::build_records(scan, build) {
+            Ok(found)
+                if found.iter().any(|record| {
+                    let id = record.navmesh.to_string();
+                    records.contains_key(&id)
+                        || records
+                            .values()
+                            .any(|known| known.navmesh.to_string() == id)
+                }) =>
+            {
+                Some(PathBuildRefusal::MeshTaken)
+            }
+            Ok(found) => {
+                for record in found {
+                    records.insert(record.navmesh.to_string(), record);
+                }
+                None
+            }
+            Err(reason) => Some(reason),
+        };
+        if let Some(reason) = reason {
+            tracing::info!(build = build.key(), ?reason, "paths not built");
+            refused.push(RefusedPath {
+                navmesh: build.key(),
+                reason: PathRefusal::Build { reason },
+            });
+        }
+    }
 }
 
 /// The plugin of paths as built, with what it leaves out.

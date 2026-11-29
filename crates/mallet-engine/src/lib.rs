@@ -33,6 +33,7 @@ mod mesh;
 mod moves;
 mod patch;
 mod patch_archive;
+mod path_build;
 mod path_edits;
 mod paths;
 mod paths_between;
@@ -83,6 +84,7 @@ pub use logging::{LOG_FILE, PREVIOUS_LOG_FILE, default_log_dir, start_logging};
 pub use managers::ModManager;
 pub use mesh::mesh_view;
 pub use patch_archive::load_patch;
+pub use path_build::path_build;
 pub use path_edits::{path_doors, path_edit};
 pub use paths_between::{path_fix, safe_path_repairs};
 pub use preview::file_preview;
@@ -450,6 +452,10 @@ fn scan_with(
     let started = Instant::now();
     let mut wanted =
         mallet_analysis::objects::models_to_check(&Context::new(&facts, mods.as_ref()));
+    // And those of objects mods placed without paths (ADR 0118).
+    if game.reads_walkways() {
+        wanted.extend(mallet_analysis::paths_unlaid::models_to_read(&facts));
+    }
     (facts.navmeshes.near_hidden, facts.navmeshes.destinations) = walkways::near_hidden(
         game,
         &game_dir,
@@ -500,6 +506,7 @@ fn scan_with(
         }
     }
     let path_stacks = mallet_analysis::paths_stacked::stacks(&context);
+    let unlaid_paths = mallet_analysis::paths_unlaid::unlaid(&context);
     let door_merges_refused = mallet_analysis::doors::refused_merges(&context);
     let shipped = mallet_game_bethesda::locate::shipped_plugins(game, &game_dir);
     let load_order = mallet_analysis::dependencies::load_order(&context, &|plugin| {
@@ -549,6 +556,7 @@ fn scan_with(
         version_changes,
         path_conflicts,
         path_stacks,
+        unlaid_paths,
         door_merges_refused,
         missing_masters,
     })

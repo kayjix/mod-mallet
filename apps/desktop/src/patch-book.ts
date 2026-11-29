@@ -30,6 +30,7 @@ import {
   type PatchChoices,
   partsOf,
 } from "./patch";
+import { pathBuildsOf } from "./path-builds";
 import { pathEditsOf } from "./path-edits";
 import { PATHFIX, pathFixesOf, pathFixPlugin } from "./paths-between";
 import { repairsOf } from "./repair-paths";
@@ -127,6 +128,8 @@ export function writtenPatch(
   repairs.between = pathFixesOf(active);
   // The edits of the paths by hand (ADR 0098), in the order they were made.
   repairs.edits = pathEditsOf(active);
+  // The paths built for things placed without any (ADR 0118), experimental.
+  repairs.builds = pathBuildsOf(active);
   const plugins = [...pluginsOf(ticked).values()].sort((a, b) => a.localeCompare(b));
   const mods = [
     ...new Set(plugins.map(modOfPlugin).filter((mod): mod is string => mod !== null)),
@@ -150,7 +153,8 @@ export function writtenPatch(
     repairs:
       repairs.places.length > 0 ||
       (repairs.between ?? []).length > 0 ||
-      (repairs.edits ?? []).length > 0
+      (repairs.edits ?? []).length > 0 ||
+      (repairs.builds ?? []).length > 0
         ? repairs
         : null,
     manifest,

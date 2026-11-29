@@ -501,6 +501,19 @@ fn safe_path_repairs(
     ))
 }
 
+/// What building paths for objects a mod placed without any would do
+/// (ADR 0118). Only reads.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn path_build(
+    build: mallet_core::path_build::PathBuild,
+) -> Result<mallet_core::path_build::PathBuildCheck, String> {
+    Ok(mallet_engine::path_build(
+        &settings()?.scan_options(),
+        &build,
+    ))
+}
+
 /// The doors of a place and whether the paths lead through each, for the
 /// path tools (ADR 0098). Only reads.
 #[tauri::command(async)]
@@ -1283,6 +1296,7 @@ pub fn run() -> tauri::Result<()> {
             moved_walkways,
             path_fix,
             safe_path_repairs,
+            path_build,
             path_edit,
             path_doors,
             area_paths,

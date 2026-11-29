@@ -217,6 +217,7 @@ const STEP_OF_KIND: Record<string, Step> = {
   "navmeshes.door-cut-off": "choose",
   "navmeshes.changes-undone": "choose",
   "navmeshes.paths-stacked": "choose",
+  "navmeshes.objects-without-paths": "choose",
   "setup.file-unreadable": "scan",
   "setup.load-order-unknown": "scan",
 };

@@ -13,6 +13,7 @@ import { CM_PER_UNIT, isMoveKey, movesOf } from "./moves";
 import { goesWithSide, keptBy, matchKey, type Pair, type PatchChoices } from "./patch";
 import { DUEL, NO_REPAIR, pluginsOf } from "./patch-book";
 import type { PatchTexts } from "./patch-texts";
+import { PATHBUILD, readPathBuild } from "./path-builds";
 import { PATHEDIT, readPathEdit } from "./path-edits";
 import { PATHFIX, readPathDecision } from "./paths-between";
 import { REPAIR } from "./repair-paths";
@@ -284,6 +285,23 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
         target: { kind: "paths", navmesh },
       });
       continue;
+    }
+    if (key.startsWith(PATHBUILD)) {
+      const build = readPathBuild(value);
+      if (build !== null) {
+        const place =
+          build.location.type === "exterior"
+            ? `${build.location.world} ${build.location.x},${build.location.y}`
+            : build.location.cell;
+        entries.push({
+          ...base,
+          group: "paths",
+          text: p.pathBuilt(modOf(build.plugin), place),
+          where: place,
+          target: null,
+        });
+        continue;
+      }
     }
     if (key.startsWith(PATHEDIT)) {
       const edit = readPathEdit(value);

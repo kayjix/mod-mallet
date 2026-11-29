@@ -599,6 +599,12 @@ impl Surface {
             .collect()
     }
 
+    /// Whether this surface carries a point of a navigation mesh, wherever
+    /// the land lies: paths laid on the object itself (ADR 0118).
+    pub(crate) fn carries_anywhere(&self, point: Point) -> bool {
+        self.carries(point, &|_, _| None)
+    }
+
     /// Whether this surface carries a point of a navigation mesh.
     fn carries(&self, [x, y, z]: Point, ground: &impl Fn(f64, f64) -> Option<f64>) -> bool {
         if x < self.min[0] || x > self.max[0] || y < self.min[1] || y > self.max[1] {
@@ -831,6 +837,40 @@ impl Surface {
     /// The least and greatest corners of the box around the surface.
     pub(crate) fn bounds(&self) -> (Point, Point) {
         (self.min, self.max)
+    }
+
+    /// The parts of this surface that lie over or under `x`, `y` seen from
+    /// above, or within `margin` of it, by their corners: what building
+    /// paths looks at for ground and walls (ADR 0118).
+    pub(crate) fn parts_near(&self, x: f64, y: f64, margin: f64) -> Vec<[Point; 3]> {
+        if x < self.min[0] - margin
+            || x > self.max[0] + margin
+            || y < self.min[1] - margin
+            || y > self.max[1] + margin
+        {
+            return Vec::new();
+        }
+        let (low, high) = (
+            self.square_of(x - margin, y - margin),
+            self.square_of(x + margin, y + margin),
+        );
+        let mut seen: HashSet<usize> = HashSet::new();
+        let mut found = Vec::new();
+        for column in low.0..=high.0 {
+            for row in low.1..=high.1 {
+                for &index in self.squares.get(&(column, row)).into_iter().flatten() {
+                    if !seen.insert(index) {
+                        continue;
+                    }
+                    if let Some(part) = self.triangles.get(index)
+                        && flat_distance(part, x, y) <= margin
+                    {
+                        found.push(*part);
+                    }
+                }
+            }
+        }
+        found
     }
 
     /// Whether the surface lies over or under `x`, `y`, seen from above,

@@ -1,0 +1,247 @@
+// The places on the page of paths where a mod placed things without paths
+// (`navmeshes.objects-without-paths`, ADR 0118): a card each, with what
+// lies there and why it matters, and an experimental repair that builds
+// paths there on the user's click, checked and drawn before it is kept.
+
+import { useEffect, useId, useRef, useState } from "react";
+import { CopyButton, useDecisions, useSession } from "./Actions";
+import type { PathBuildCheck } from "./generated/path-build-check";
+import type { RenderedReport, UnlaidPaths } from "./generated/rendered-report";
+import { isBuilt, withPathBuild } from "./path-builds";
+import { readablePlace } from "./paths-between";
+import type { PathsBetweenTexts } from "./paths-between-texts";
+import type { PathsOverlay } from "./paths-layer";
+import { pathsUnlaidTexts } from "./paths-unlaid-texts";
+import { Chip, LoadingLine, Note } from "./ui/kit";
+
+/** The prefix of such a place's key among the page's open cards. */
+const UNLAID = "unlaid:";
+
+/** The key of a place without paths among the page's open cards; never a mesh's. */
+export function unlaidKey(place: UnlaidPaths): string {
+  return `${UNLAID}${place.place}|${place.plugin}`.toLowerCase();
+}
+
+/** The build of a place, as its choice keeps it. */
+export function buildOf(place: UnlaidPaths) {
+  return { location: place.location, plugin: place.plugin, objects: place.objects };
+}
+
+/**
+ * What the view draws for a place without paths: before a check, the
+ * paths that run through the mod's things in red; after it, what the
+ * build takes out in red and lays in green.
+ */
+export function unlaidOverlay(place: UnlaidPaths, check: PathBuildCheck | null): PathsOverlay {
+  if (check !== null && check.refusal == null) {
+    return { removed: check.removedTriangles, added: check.addedTriangles };
+  }
+  return { removed: place.triangles, added: [] };
+}
+
+/** The middle of what the place concerns, to look at. */
+export function unlaidMiddle(place: UnlaidPaths): [number, number, number] | null {
+  const corners = place.triangles.flat();
+  if (corners.length === 0) {
+    return null;
+  }
+  const sum = corners.reduce(
+    (total, corner) => [total[0] + corner[0], total[1] + corner[1], total[2] + corner[2]],
+    [0, 0, 0],
+  );
+  return [sum[0] / corners.length, sum[1] / corners.length, sum[2] / corners.length];
+}
+
+/** One place without paths in the list, as a card that opens like the others. */
+export function UnlaidCard({
+  report,
+  place,
+  open,
+  onToggle,
+  onCheck,
+  t,
+}: {
+  report: RenderedReport;
+  place: UnlaidPaths;
+  open: boolean;
+  onToggle: () => void;
+  /** What the build's check found, for the view to draw; null to draw the place again. */
+  onCheck: (key: string, check: PathBuildCheck | null) => void;
+  t: PathsBetweenTexts;
+}) {
+  const { lang } = useSession();
+  const s = pathsUnlaidTexts[lang];
+  const readable = readablePlace(report, place);
+  const bodyId = useId();
+  const card = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (open) {
+      card.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [open]);
+  const console =
+    place.location.type === "exterior"
+      ? `cow ${place.location.world} ${place.location.x} ${place.location.y}`
+      : `coc ${place.location.cell}`;
+  return (
+    <li ref={card} className="paths-card" data-open={open || undefined}>
+      <button
+        type="button"
+        className="paths-row"
+        aria-expanded={open}
+        aria-controls={open ? bodyId : undefined}
+        onClick={onToggle}
+      >
+        <span className="paths-row-place">
+          {readable.near ? t.near(readable.name) : readable.name}
+          {readable.aside !== null && <span className="paths-row-aside"> · {readable.aside}</span>}
+        </span>
+        <span className="paths-row-who">{s.who(place.plugin)}</span>
+        <span className="paths-row-chips">
+          <Chip tone="warning">{s.area(place.blockedSquareMetres + place.groundSquareMetres)}</Chip>
+        </span>
+        <span className="paths-row-chevron" aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="paths-card-body" id={bodyId}>
+          <div className="paths-info">
+            <p>
+              {s.what(
+                place.plugin,
+                place.objects.length,
+                place.blockedSquareMetres,
+                place.groundSquareMetres,
+              )}
+            </p>
+            <p>{s.why}</p>
+            <ul className="paths-next">
+              <li>{s.nextPatch(place.plugin)}</li>
+              <li className="aside">{s.nextNothing}</li>
+            </ul>
+            <BuildPaths place={place} onCheck={onCheck} />
+            <div className="console">
+              <span className="aside">{t.inGame}</span> <code className="command">{console}</code>
+              <CopyButton text={console} />
+            </div>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** The experimental repair of one place: build, look, keep or discard. */
+function BuildPaths({
+  place,
+  onCheck,
+}: {
+  place: UnlaidPaths;
+  onCheck: (key: string, check: PathBuildCheck | null) => void;
+}) {
+  const { api, lang } = useSession();
+  const s = pathsUnlaidTexts[lang];
+  const { decisions, setChoices } = useDecisions();
+  const build = buildOf(place);
+  const kept = isBuilt(decisions.choices, build);
+  const key = unlaidKey(place);
+  const [check, setCheck] = useState<PathBuildCheck | null | "working" | "idle">("idle");
+  const run = () => {
+    setCheck("working");
+    api
+      .pathBuild(build)
+      .then((found) => {
+        setCheck(found);
+        onCheck(key, found);
+      })
+      .catch(() => setCheck(null));
+  };
+  // A kept build is drawn again when its card opens.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per card opened
+  useEffect(() => {
+    if (kept) {
+      run();
+    }
+  }, []);
+  const keep = (on: boolean) => {
+    setChoices(withPathBuild(decisions.choices, build, on));
+    if (!on) {
+      setCheck("idle");
+      onCheck(key, null);
+    }
+  };
+
+  if (check === "working") {
+    return <LoadingLine text={s.checking} />;
+  }
+  const found = typeof check === "object" ? check : null;
+  if (kept) {
+    return (
+      <Note tone="ok">
+        <p>{s.kept}</p>
+        {found !== null && found.refusal == null && <BuildResult check={found} />}
+        <div className="paths-decide">
+          <button type="button" className="small quiet" onClick={() => keep(false)}>
+            {s.undo}
+          </button>
+        </div>
+      </Note>
+    );
+  }
+  if (found === null) {
+    return (
+      <div className="paths-decide">
+        <p className="aside">{s.buildHint}</p>
+        <button type="button" onClick={run}>
+          {s.build}
+        </button>
+      </div>
+    );
+  }
+  if (found.refusal != null) {
+    return (
+      <Note tone="info">
+        <p>{s.refusal(found.refusal)}</p>
+      </Note>
+    );
+  }
+  return (
+    <>
+      <Note tone={found.lost.length > 0 ? "warning" : "info"}>
+        <BuildResult check={found} />
+        <p className="aside">{s.experimental}</p>
+      </Note>
+      <div className="paths-decide">
+        <button type="button" className="primary" onClick={() => keep(true)}>
+          {s.keep}
+        </button>
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => {
+            setCheck("idle");
+            onCheck(key, null);
+          }}
+        >
+          {s.discard}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** What a build does, in a few sentences. */
+function BuildResult({ check }: { check: PathBuildCheck }) {
+  const { lang } = useSession();
+  const s = pathsUnlaidTexts[lang];
+  return (
+    <>
+      <p>{s.built(check.takenOut, check.laid, check.laidSquareMetres, check.joined)}</p>
+      {check.reached.length > 0 && <p>{s.reached(check.reached.join(", "))}</p>}
+      {check.lost.length > 0 && (
+        <p>
+          <strong>{s.lost(check.lost.join(", "))}</strong> {s.lostWarning}
+        </p>
+      )}
+    </>
+  );
+}

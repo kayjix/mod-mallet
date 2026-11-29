@@ -289,6 +289,11 @@ pub struct ScanReport {
     /// the finding `navmeshes.paths-stacked`, for the page of paths.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path_stacks: Vec<crate::paths_between::PathStack>,
+    /// The places where a mod placed objects without paths, behind the
+    /// finding `navmeshes.objects-without-paths`, for the page of paths
+    /// (ADR 0118).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unlaid_paths: Vec<crate::path_build::UnlaidPaths>,
     /// The pairs of doors merged by hand that can no longer be merged,
     /// behind the finding `doors.merge-refused`, for the window to take
     /// them apart.

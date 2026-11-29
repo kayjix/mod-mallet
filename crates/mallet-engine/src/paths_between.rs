@@ -66,7 +66,13 @@ pub(crate) fn read_between(
     } else {
         Vec::new()
     };
-    if contested.is_empty() && stacked.is_empty() {
+    // The places where mods placed objects without paths (ADR 0118).
+    let unlaid = if game.reads_walkways() {
+        mallet_analysis::paths_unlaid::places_to_read(facts)
+    } else {
+        Vec::new()
+    };
+    if contested.is_empty() && stacked.is_empty() && unlaid.is_empty() {
         return None;
     }
     let started = std::time::Instant::now();
@@ -75,7 +81,8 @@ pub(crate) fn read_between(
         contested
             .iter()
             .map(|place| (place, 1))
-            .chain(stacked.iter().map(|place| (place, 0))),
+            .chain(stacked.iter().map(|place| (place, 0)))
+            .chain(unlaid.iter().map(|place| (place, 0))),
     );
     let (near, destinations) = mallet_game_bethesda::walkways::read_without_paths_with_destinations(
         game, game_dir, local_dir, &around,
@@ -91,6 +98,7 @@ pub(crate) fn read_between(
     tracing::info!(
         meshes = contested.len(),
         stacked = stacked.len(),
+        unlaid = unlaid.len(),
         navmeshes = near.navmeshes.len(),
         destinations = destinations.len(),
         elapsed_ms = started.elapsed().as_millis(),
