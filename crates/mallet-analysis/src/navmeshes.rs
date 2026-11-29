@@ -25,7 +25,7 @@ use std::collections::{HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::NavmeshChange;
-use mallet_core::paths_between::{PathConflict, PathLocation, PathState};
+use mallet_core::paths_between::{LostPlace, PathConflict, PathLocation, PathState};
 use mallet_core::walkway_repair::is_paths_plugin;
 use mallet_core::{Facts, Finding, GamePath, KindInfo, Party, Subject, kinds};
 
@@ -115,6 +115,9 @@ struct Contested {
     /// Mod Mallet's plugin of paths whose version the game uses, made with
     /// every loser's: the mesh is repaired.
     repaired_by: Option<String>,
+    /// Where it is repaired and the repair was read back: what characters
+    /// still do not reach that a loser's version leads them to.
+    still_lost: Option<Vec<LostPlace>>,
     /// What it does to the game, where the paths around were read.
     diagnosis: Option<Diagnosis>,
 }
@@ -137,14 +140,6 @@ pub struct Between {
 pub(crate) fn compute(context: &Context<'_>) -> Between {
     let facts = context.facts;
     let (mut pairs, mut meshes) = contested(facts);
-    let Some(read) = facts.navmeshes.between.as_ref() else {
-        return Between {
-            pairs,
-            meshes,
-            checked: false,
-        };
-    };
-    let around = Around::new(read);
     let masters = masters_of(facts);
     let ancestors: RefCell<HashMap<String, HashSet<String>>> = RefCell::new(HashMap::new());
     let builds_on = |plugin: &str, master: &str| {
@@ -154,6 +149,28 @@ pub(crate) fn compute(context: &Context<'_>) -> Between {
             .or_insert_with_key(|plugin| all_masters(plugin, &masters))
             .contains(&master.to_lowercase())
     };
+    // Mod Mallet's own repairs are diagnosed like any winner (the losers'
+    // versions against the plugin of paths), where they were read.
+    if let Some(read) = facts.navmeshes.repaired.as_ref() {
+        let around = Around::new(read);
+        for mesh in &mut meshes {
+            let (Some(own), Some(location)) = (
+                mesh.repaired_by.as_deref(),
+                mesh.place.as_deref().and_then(PathLocation::parse),
+            ) else {
+                continue;
+            };
+            mesh.still_lost = around.still_lost(&mesh.id, &location, own, &builds_on);
+        }
+    }
+    let Some(read) = facts.navmeshes.between.as_ref() else {
+        return Between {
+            pairs,
+            meshes,
+            checked: false,
+        };
+    };
+    let around = Around::new(read);
     for mesh in &mut meshes {
         if mesh.repaired_by.is_some() {
             continue;
@@ -214,6 +231,21 @@ pub(crate) fn compute(context: &Context<'_>) -> Between {
     }
 }
 
+/// The places of the meshes whose version the game uses is one of Mod
+/// Mallet's plugins of paths, made with every loser's: read with that plugin,
+/// to tell whether each repair holds.
+pub fn repaired_places_to_read(facts: &Facts) -> Vec<PathLocation> {
+    let (_, meshes) = contested(facts);
+    let mut places: Vec<PathLocation> = meshes
+        .iter()
+        .filter(|mesh| mesh.repaired_by.is_some())
+        .filter_map(|mesh| mesh.place.as_deref().and_then(PathLocation::parse))
+        .collect();
+    places.sort_by(|a, b| format!("{a:?}").cmp(&format!("{b:?}")));
+    places.dedup();
+    places
+}
+
 /// The places of the meshes between mods, to read the paths around them
 /// before the analyses run (ADR 0097): Mod Mallet's repaired ones left out.
 pub fn places_to_read(facts: &Facts) -> Vec<PathLocation> {
@@ -246,6 +278,8 @@ pub fn conflicts(context: &Context<'_>) -> Vec<PathConflict> {
                 (Some(plugin), _) => (
                     PathState::Repaired {
                         plugin: plugin.clone(),
+                        checked: mesh.still_lost.is_some(),
+                        lost: mesh.still_lost.clone().unwrap_or_default(),
                     },
                     false,
                 ),
@@ -360,6 +394,8 @@ fn masters_of(facts: &Facts) -> HashMap<String, Vec<String>> {
 
 /// What each later plugin undoes of each earlier one, by (winner, loser),
 /// and the meshes it happens in.
+// One pass over every mesh and its versions.
+#[allow(clippy::too_many_lines)]
 fn contested(facts: &Facts) -> (HashMap<(String, String), Undone>, Vec<Contested>) {
     let mut changed_by: HashMap<&RecordId, Vec<(&str, &NavmeshChange)>> = HashMap::new();
     for changes in &facts.navmeshes.changes {
@@ -443,6 +479,7 @@ fn contested(facts: &Facts) -> (HashMap<(String, String), Undone>, Vec<Contested
             loser_doors: Vec::new(),
             doors: 0,
             repaired_by: repaired_by.map(str::to_owned),
+            still_lost: None,
             diagnosis: None,
         };
         for (loser, change) in losers {
@@ -1002,10 +1039,14 @@ mod tests {
         assert_eq!(
             mesh.state,
             PathState::Repaired {
-                plugin: own.to_owned()
+                plugin: own.to_owned(),
+                checked: false,
+                lost: Vec::new(),
             }
         );
         assert_eq!(places_to_read(&facts), Vec::new());
+        // Read again with the plugin of paths, to tell whether it holds.
+        assert_eq!(repaired_places_to_read(&facts).len(), 1);
     }
 
     #[test]

@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WrittenPatch",
+  "description": "A patch written into Mod Mallet's own folder, with what reading its\nplugin of paths back showed.",
+  "type": "object",
+  "properties": {
+    "path": {
+      "description": "The archive.",
+      "type": "string"
+    },
+    "pathProofs": {
+      "description": "One per repair between mods the patch asks for.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PathProof"
+      }
+    }
+  },
+  "required": [
+    "path",
+    "pathProofs"
+  ],
+  "$defs": {
+    "Destination": {
+      "description": "A place characters walk to.",
+      "type": "object",
+      "properties": {
+        "cell": {
+          "description": "Where it lies, for people: an interior cell's internal name, or the\nworldspace and the cell's grid position.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "What kind of place it is.",
+          "$ref": "#/$defs/DestinationKind"
+        },
+        "name": {
+          "description": "Its name: the one players see where known, else the internal one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "object": {
+          "description": "The placed object.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "position": {
+          "description": "Where it stands, in whole game units.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "usedBy": {
+          "description": "For an object a quest or routine uses: that quest or routine, by its\ninternal name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "object",
+        "kind",
+        "position"
+      ]
+    },
+    "DestinationKind": {
+      "description": "What kind of place characters walk to.",
+      "oneOf": [
+        {
+          "description": "A door, which may lead into another cell.",
+          "type": "string",
+          "const": "door"
+        },
+        {
+          "description": "Furniture: a bed, a chair, a work station.",
+          "type": "string",
+          "const": "furniture"
+        },
+        {
+          "description": "A spot where characters stand or do something, an idle marker.",
+          "type": "string",
+          "const": "idle-marker"
+        },
+        {
+          "description": "A place of the world map.",
+          "type": "string",
+          "const": "map-marker"
+        },
+        {
+          "description": "An object a quest or a character's routine sends characters to.",
+          "type": "string",
+          "const": "used"
+        }
+      ]
+    },
+    "LostHow": {
+      "description": "How a place is lost.",
+      "oneOf": [
+        {
+          "description": "A door no path leads through any more: characters do not use it.",
+          "type": "string",
+          "const": "door-unused"
+        },
+        {
+          "description": "No way leads there any more.",
+          "type": "string",
+          "const": "cut-off"
+        },
+        {
+          "description": "What characters stood on to use it is gone.",
+          "type": "string",
+          "const": "gone"
+        }
+      ]
+    },
+    "LostPlace": {
+      "description": "A place characters walk to that a loser's version leads to and the\nversion the game uses does not.",
+      "type": "object",
+      "properties": {
+        "destination": {
+          "description": "The place.",
+          "$ref": "#/$defs/Destination"
+        },
+        "how": {
+          "description": "How it is lost.",
+          "$ref": "#/$defs/LostHow"
+        }
+      },
+      "required": [
+        "how",
+        "destination"
+      ]
+    },
+    "ObjectRef": {
+      "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "description": "The object's number in that plugin.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugin": {
+          "description": "The plugin's file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "localId"
+      ]
+    },
+    "PathLocation": {
+      "description": "Where a mesh lies.",
+      "oneOf": [
+        {
+          "description": "In a cell of a worldspace.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "exterior"
+            },
+            "world": {
+              "description": "The worldspace's internal name.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The cell's column.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "description": "The cell's row.",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "required": [
+            "type",
+            "world",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "description": "In an interior cell.",
+          "type": "object",
+          "properties": {
+            "cell": {
+              "description": "The cell's internal name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "interior"
+            }
+          },
+          "required": [
+            "type",
+            "cell"
+          ]
+        }
+      ]
+    },
+    "PathProof": {
+      "description": "What reading one written repair between mods back showed: the plugin\nof paths read as the game will read it, with every other plugin, and\nthe places a loser's version leads to compared before and after.",
+      "type": "object",
+      "properties": {
+        "asPlanned": {
+          "description": "Whether every mesh it writes reads back as planned: the same\ncorners, triangles, edges, links and doors.",
+          "type": "boolean"
+        },
+        "location": {
+          "description": "Where it lies.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "loser": {
+          "description": "The plugin whose paths are brought back.",
+          "type": "string"
+        },
+        "navmesh": {
+          "description": "The mesh, as in [`PathConflict::navmesh`].",
+          "type": "string"
+        },
+        "newlyLost": {
+          "description": "How many places characters reach without the plugin and would not\nwith it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "restored": {
+          "description": "The lost places characters reach with the plugin of paths.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LostPlace"
+          }
+        },
+        "stillLost": {
+          "description": "The lost places they still do not reach.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LostPlace"
+          }
+        },
+        "written": {
+          "description": "Whether the plugin of paths carries the repair: refused repairs and\nthose left out because they read back otherwise are not.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "navmesh",
+        "location",
+        "loser",
+        "written",
+        "asPlanned",
+        "restored",
+        "stillLost",
+        "newlyLost"
+      ]
+    }
+  }
+}

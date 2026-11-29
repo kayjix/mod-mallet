@@ -9,6 +9,7 @@
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
+import { activePatch } from "./book";
 import type { Decisions, PatchRef } from "./decisions";
 import { useEditTarget } from "./edit-target";
 import type { AreaObjects } from "./generated/area-objects";
@@ -20,12 +21,24 @@ import type {
   PathStack,
   RenderedReport,
 } from "./generated/rendered-report";
+import type { PathRepairOffer } from "./generated/safe-path-repairs";
+import type { PathProof } from "./generated/written-patch";
 import { InteriorView } from "./InteriorView";
 import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import type { Picked } from "./map-places";
 import { patchTexts } from "./patch-texts";
 import { offerDoors, offeredDoor } from "./path-edit-tools";
+import {
+  checkOf,
+  isProven,
+  openOffers,
+  type PathChecks,
+  tickedInAdvance,
+  usePathChecks,
+  useProof,
+  withOffers,
+} from "./path-repairs";
 import {
   findingsOf,
   isBroken,
@@ -129,7 +142,13 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     report: RenderedReport;
     repairable: Map<string, boolean>;
   }>(() => ({ report, repairable: new Map() }));
-  const repairable = verdicts.report === report ? verdicts.repairable : null;
+  const opened = verdicts.report === report ? verdicts.repairable : null;
+  // The full check of every broken place, run in the background after the scan.
+  const background = usePathChecks(report);
+  const verdictOf = (navmesh: string): boolean | undefined => {
+    const known = checkOf(background, navmesh);
+    return known === undefined ? opened?.get(navmesh) : known.fix.type !== "refused";
+  };
   const onCheck = useCallback(
     (mesh: string, check: PathFixCheck | null) => {
       setChecked(check === null ? null : { mesh, check });
@@ -158,7 +177,8 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       quiet={quiet}
       open={conflict.navmesh === chosen}
       decision={decisions.pathDecision(conflict.navmesh)}
-      verdict={repairable?.get(conflict.navmesh)}
+      verdict={verdictOf(conflict.navmesh)}
+      known={checkOf(background, conflict.navmesh)}
       onToggle={() => setChosen(conflict.navmesh === chosen ? null : conflict.navmesh)}
       onCheck={onCheck}
       t={t}
@@ -185,6 +205,14 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       />
       <div className="paths-columns">
         <nav className="paths-lists" aria-label={t.listLabel}>
+          {groups.broken.length > 0 && (
+            <RepairAllSafe
+              report={report}
+              checks={background}
+              onOpen={(navmesh) => setChosen(navmesh)}
+              t={t}
+            />
+          )}
           {conflicts.length === 0 ? null : groups.broken.length === 0 ? (
             <Note tone="ok">
               <p>{t.noneBroken}</p>
@@ -267,6 +295,7 @@ function ConflictCard({
   open,
   decision,
   verdict,
+  known,
   onToggle,
   onCheck,
   t,
@@ -278,6 +307,8 @@ function ConflictCard({
   decision: PathDecision | undefined;
   /** Whether the full check, once it ran for this place, offers a repair. */
   verdict: boolean | undefined;
+  /** The full check the background check made of this place, if it did. */
+  known: PathFixCheck | undefined;
   onToggle: () => void;
   onCheck: (mesh: string, check: PathFixCheck | null) => void;
   t: PathsBetweenTexts;
@@ -319,7 +350,9 @@ function ConflictCard({
             ) : decision?.type === "leave" ? (
               <Chip>{t.chosenLeave}</Chip>
             ) : verdict === true ? (
-              <Chip tone="ok">{t.chipRepairable}</Chip>
+              <Chip tone="ok" title={t.chipSuggestedHint}>
+                {t.chipSuggested}
+              </Chip>
             ) : verdict === undefined && conflict.repairable ? (
               <Chip title={t.chipMaybeHint}>{t.chipMaybe}</Chip>
             ) : (
@@ -329,16 +362,22 @@ function ConflictCard({
         )}
         {state.type === "repaired" && (
           <span className="paths-row-chips">
-            <Chip tone="ok" icon>
-              {t.chipRepaired}
-            </Chip>
+            {state.checked && (state.lost ?? []).length === 0 ? (
+              <Chip tone="ok" icon title={t.chipRepairedHint}>
+                {t.chipRepaired}
+              </Chip>
+            ) : state.checked ? (
+              <Chip tone="warning">{t.chipRepairedPart}</Chip>
+            ) : (
+              <Chip title={t.repairedUnchecked}>{t.chipRepairedUnproven}</Chip>
+            )}
           </span>
         )}
         <span className="paths-row-chevron" aria-hidden="true" />
       </button>
       {open && (
         <div className="paths-card-body" id={bodyId}>
-          <ConflictDetail conflict={conflict} onCheck={onCheck} t={t} />
+          <ConflictDetail conflict={conflict} known={known} onCheck={onCheck} t={t} />
         </div>
       )}
     </li>
@@ -380,10 +419,12 @@ function lostLines(lost: LostPlace[], t: PathsBetweenTexts): LostLine[] {
 /** What is lost at one mesh, why, and what can be done: the body of its card. */
 function ConflictDetail({
   conflict,
+  known,
   onCheck,
   t,
 }: {
   conflict: PathConflict;
+  known: PathFixCheck | undefined;
   onCheck: (mesh: string, check: PathFixCheck | null) => void;
   t: PathsBetweenTexts;
 }) {
@@ -409,10 +450,27 @@ function ConflictDetail({
       </p>
     );
   } else if (state.type === "repaired") {
+    const still = lostLines(state.lost ?? [], t);
     body = (
-      <p>
-        {t.repairedPanel(state.plugin, loser)} {t.nothingToDo}
-      </p>
+      <>
+        <p>{t.repairedPanel(state.plugin, loser)}</p>
+        {!state.checked ? (
+          <p className="aside">{t.repairedUnchecked}</p>
+        ) : still.length === 0 ? (
+          <p>
+            {t.repairedProven} {t.nothingToDo}
+          </p>
+        ) : (
+          <>
+            <p>{t.repairedStill}</p>
+            <ul className="paths-lost">
+              {still.map((line) => (
+                <li key={line.key}>{line.text}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </>
     );
   } else if (!broken) {
     body = <p>{t.uncheckedPanel}</p>;
@@ -430,7 +488,14 @@ function ConflictDetail({
           <p className="paths-doors-now">{t.nowDoors(conflict.doorsCutOff, loser)}</p>
         )}
         <p>{t.cause(conflict.winner, loser)}</p>
-        <WhatToDo conflict={conflict} loser={loser} lost={lost} onCheck={checked} t={t} />
+        <WhatToDo
+          conflict={conflict}
+          known={known}
+          loser={loser}
+          lost={lost}
+          onCheck={checked}
+          t={t}
+        />
       </>
     );
   }
@@ -452,12 +517,15 @@ function ConflictDetail({
  */
 function WhatToDo({
   conflict,
+  known,
   loser,
   lost,
   onCheck,
   t,
 }: {
   conflict: PathConflict;
+  /** The full check the background check made, used instead of checking again. */
+  known: PathFixCheck | undefined;
   loser: string;
   lost: LostPlace[];
   onCheck: (check: PathFixCheck | null) => void;
@@ -467,9 +535,14 @@ function WhatToDo({
   const { api } = useSession();
   const { decisions, setChoices } = useDecisions();
   const [check, setCheck] = useState<PathFixCheck | null | "working" | "none">(
-    conflict.repairable ? "working" : "none",
+    known ?? (conflict.repairable ? "working" : "none"),
   );
   useEffect(() => {
+    if (known !== undefined) {
+      setCheck(known);
+      onCheck(known);
+      return;
+    }
     if (!conflict.repairable) {
       return;
     }
@@ -491,7 +564,7 @@ function WhatToDo({
     return () => {
       current = false;
     };
-  }, [api, conflict.navmesh, conflict.location, conflict.repairable, onCheck]);
+  }, [api, conflict.navmesh, conflict.location, conflict.repairable, known, onCheck]);
 
   const decision = decisions.pathDecision(conflict.navmesh);
   const decide = (next: PathDecision | null) =>
@@ -525,6 +598,7 @@ function WhatToDo({
     return (
       <>
         <Note tone="info">
+          <p className="paths-suggested">{t.suggested}</p>
           <p>
             {fix.type === "take-back" && t.takeBack(fix.loser, found.winner)}
             {fix.type === "graft" && t.graft(fix.loser, found.winner)}
@@ -539,6 +613,10 @@ function WhatToDo({
               {fix.leftOut > 0 && ` ${t.graftLeftOut(fix.leftOut, fix.loser)}`}
               {fix.neighbours > 0 && ` ${t.graftNeighbours(fix.neighbours)}`}
             </p>
+          )}
+          {fix.type === "doors" && (fix.moved ?? 0) > 0 && <p>{t.doorsMoved(fix.moved ?? 0)}</p>}
+          {fix.type !== "graft" && (found.restores ?? []).length > 0 && (
+            <p>{t.restoresLine((found.restores ?? []).length, lost.length)}</p>
           )}
           <Consequences check={found} loser={fix.loser} t={t} />
         </Note>
@@ -629,6 +707,8 @@ export function RepairChosen({
   const patch = keptIn(decisions, navmesh);
   const name = patch?.name ?? null;
   const foreign = patch?.foreign ?? false;
+  // What reading the written patch back showed, once it was written here.
+  const proof = useProof(navmesh);
   return (
     <Note
       tone="ok"
@@ -663,6 +743,9 @@ export function RepairChosen({
         </strong>
       </p>
       <p>{foreign ? t.repairForeignNotYet : t.repairNotYet}</p>
+      {proof !== undefined && (
+        <p className={isProven(proof) ? undefined : "aside"}>{proofLine(proof, t)}</p>
+      )}
       {shown && <p className="aside">{t.repairShown}</p>}
     </Note>
   );
@@ -1016,4 +1099,166 @@ function middleOf(check: PathFixCheck | null): [number, number, number] | null {
     [0, 0, 0],
   );
   return [sum[0] / corners.length, sum[1] / corners.length, sum[2] / corners.length];
+}
+
+/** What reading a written repair back showed, in one sentence. */
+function proofLine(proof: PathProof, t: PathsBetweenTexts): string {
+  if (isProven(proof)) {
+    return t.proofProven(proof.restored.length, proof.stillLost.length);
+  }
+  const why = !proof.written
+    ? "not-written"
+    : !proof.asPlanned
+      ? "not-as-planned"
+      : proof.newlyLost > 0
+        ? "loses"
+        : "nothing";
+  return t.proofFailed(why, proof.newlyLost);
+}
+
+/**
+ * Repair all safe: the repairs the background check found safe, as a list
+ * to tick (ticked in advance where nothing speaks against one), kept with
+ * one click in the patch being edited. Places already decided are left
+ * out; each row opens its place.
+ */
+function RepairAllSafe({
+  report,
+  checks,
+  onOpen,
+  t,
+}: {
+  report: RenderedReport;
+  checks: PathChecks;
+  onOpen: (navmesh: string) => void;
+  t: PathsBetweenTexts;
+}) {
+  const { decisions, setChoices } = useDecisions();
+  const { book, openPatch, lang } = useSession();
+  const [open, setOpen] = useState(false);
+  // What the user changed against the ticks given in advance, by choice key.
+  const [changed, setChanged] = useState<Map<string, boolean>>(new Map());
+  const [kept, setKept] = useState<number | null>(null);
+  const offers = openOffers(checks.result?.offers ?? [], decisions.choices);
+  const ticked = (offer: PathRepairOffer) =>
+    changed.get(offer.decision.key) ?? tickedInAdvance(offer);
+  const safe = offers.filter(tickedInAdvance).length;
+  const patch = book === null ? undefined : activePatch(book);
+  const conflicts = report.pathConflicts ?? [];
+  const placeOf = (navmesh: string): string => {
+    const conflict = conflicts.find((known) => known.navmesh === navmesh);
+    if (conflict === undefined) {
+      return navmesh;
+    }
+    const place = readablePlace(report, conflict);
+    return place.near ? t.near(place.name) : place.name;
+  };
+
+  if (checks.status === "working" || checks.status === "idle") {
+    return <LoadingLine text={t.allChecking} />;
+  }
+  if (kept !== null) {
+    return (
+      <Note
+        tone="ok"
+        className="paths-all"
+        actions={
+          patch !== undefined && (
+            <button
+              type="button"
+              className="small primary"
+              onClick={() =>
+                openPatch({
+                  patch: patch.id,
+                  entry: null,
+                  label: patchTexts[lang].patchLabel(patch.name),
+                })
+              }
+            >
+              {t.writePatch}
+            </button>
+          )
+        }
+      >
+        <p>{t.allKept(kept, patch?.name ?? null)}</p>
+      </Note>
+    );
+  }
+  if (checks.status === "failed" || offers.length === 0) {
+    return null;
+  }
+  if (!open) {
+    return (
+      <div className="paths-all-start">
+        <button
+          type="button"
+          className="primary"
+          title={t.allHint}
+          onClick={() => {
+            setChanged(new Map());
+            setOpen(true);
+          }}
+        >
+          {t.allButton(safe)}
+        </button>
+      </div>
+    );
+  }
+  const chosen = offers.filter(ticked);
+  return (
+    <section className="paths-all" aria-label={t.allHeading}>
+      <h2 className="paths-group-head">{t.allHeading}</h2>
+      <p className="aside">{t.allIntro}</p>
+      <ul className="paths-all-list">
+        {offers.map((offer) => {
+          const first = offer.places[0];
+          const navmesh = first?.navmesh ?? offer.decision.key;
+          const lost = offer.restores.length + offer.stillLost.length;
+          return (
+            <li key={offer.decision.key}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={ticked(offer)}
+                  onChange={(event) => {
+                    const next = new Map(changed);
+                    next.set(offer.decision.key, event.target.checked);
+                    setChanged(next);
+                  }}
+                />
+                <span>
+                  <strong>{placeOf(navmesh)}</strong> · {t.allKind[offer.kind]} ·{" "}
+                  {t.allRestores(offer.restores.length, lost)}
+                </span>
+              </label>
+              {offer.safety.type === "shares-mesh" && (
+                <p className="aside">{t.allShares(placeOf(offer.safety.with))}</p>
+              )}
+              {offer.safety.type === "look-first" && <p className="aside">{t.allLookFirst}</p>}
+              <button type="button" className="small quiet" onClick={() => onOpen(navmesh)}>
+                {t.allLook}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="paths-decide">
+        <button
+          type="button"
+          className="primary"
+          disabled={chosen.length === 0}
+          onClick={() => {
+            setChoices(withOffers(decisions.choices, chosen));
+            setKept(chosen.length);
+            setOpen(false);
+          }}
+        >
+          {t.allKeep(chosen.length, patch?.name ?? null)}
+        </button>
+        <button type="button" className="quiet" onClick={() => setOpen(false)}>
+          {t.allCancel}
+        </button>
+      </div>
+    </section>
+  );
 }

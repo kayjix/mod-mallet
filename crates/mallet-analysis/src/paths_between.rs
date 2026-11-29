@@ -3,7 +3,7 @@
 //!
 //! A plugin that changes a navigation mesh replaces it whole. Where the
 //! version the game uses (the winner's) was made without an earlier mod's
-//! version (a loser's), what the loser changed is gone. Two repairs are
+//! version (a loser's), what the loser changed is gone. Three repairs are
 //! checked here; everything else is refused with its reason:
 //!
 //! - **Take back**: the winner's version carries the paths both were made
@@ -14,9 +14,12 @@
 //!   triangles that lie where the winner has none (an upper floor, a yard)
 //!   are added after the winner's and joined to them
 //!   ([`crate::paths_graft`]).
-//! - **Doors**: a door the loser added, which no mesh the game uses
-//!   connects, lies on a triangle the winner has with the same three
-//!   corners; the door entry is added to that triangle.
+//! - **Doors**: a door a loser added, which no mesh the game uses
+//!   connects, gets its entry on the triangle the winner has with the same
+//!   three corners, or else on the triangle that now lies where the
+//!   loser's door triangle lay, in the winner's version or in a
+//!   neighbouring mesh the game uses. The engine keeps such a door only
+//!   where characters then walk through it ([`crate::paths_lost::prove_doors`]).
 //!
 //! Triangles are the same across versions when their three corners are
 //! (as in [`crate::paths_origin`]); versions number them differently.
@@ -45,14 +48,13 @@ pub enum Fix {
         /// numbering) and door.
         doors_out: Vec<(u32, RecordId)>,
     },
-    /// The winner's version with door entries added, as `after`.
+    /// The winner's version with door entries added, as `after`, and the
+    /// neighbouring meshes some of them go into, in `neighbours_after`.
     Doors {
-        /// The loser whose doors they are, by its place among the
-        /// versions.
+        /// The loser of the first door, by its place among the versions.
         loser: usize,
-        /// Each door: the triangle in the winner's numbering, the triangle
-        /// in the loser's, and the door.
-        doors: Vec<(u32, u32, RecordId)>,
+        /// Each door entry added.
+        doors: Vec<DoorAttach>,
     },
     /// The loser's own paths grafted into the winner's version, as
     /// `after`, with the neighbouring meshes in `neighbours_after`.
@@ -78,21 +80,30 @@ pub struct Plan {
     /// `None` when refused.
     pub after: Option<NavmeshShape>,
     /// The neighbouring meshes the repair changes too, as the game would
-    /// use them: only a graft changes any.
+    /// use them: a graft, and doors attached there.
     pub neighbours_after: Vec<NavmeshShape>,
     /// The doors the losers' versions connect that no mesh the game uses
     /// does now: those the repair is for.
     pub lost_doors: Vec<RecordId>,
+    /// Where a lesser repair is planned (doors), why the fuller ones were
+    /// refused: the reason to give if that one is refused too.
+    pub refused_before: Option<PathFixRefusal>,
 }
 
 impl Plan {
-    fn refused(winner: Option<usize>, reason: PathFixRefusal, lost_doors: Vec<RecordId>) -> Self {
+    /// A plan that repairs nothing, for `reason`.
+    pub fn refused(
+        winner: Option<usize>,
+        reason: PathFixRefusal,
+        lost_doors: Vec<RecordId>,
+    ) -> Self {
         Self {
             winner,
             fix: Fix::Refused(reason),
             after: None,
             neighbours_after: Vec::new(),
             lost_doors,
+            refused_before: None,
         }
     }
 }
@@ -259,6 +270,7 @@ pub fn plan_with(
                     graft: Box::new(graft),
                 },
                 lost_doors,
+                refused_before: None,
             };
         }
         if let Some(reason) = graft_reason.and_then(graft_refusal) {
@@ -266,36 +278,269 @@ pub fn plan_with(
         }
     }
 
-    let Some(loser_at) = top else {
-        return Plan::refused(winner_at, refusal, lost_doors);
-    };
-    let Some(loser) = versions.get(loser_at).copied() else {
-        return Plan::refused(winner_at, PathFixRefusal::NotRead, lost_doors);
-    };
-    let winner_keys = keys(winner);
-
-    let doors = shared_doors(loser, winner, &winner_keys, &lost_doors);
+    // Doors: of every loser, the one with every other's change first, then
+    // the latest first.
+    let order: Vec<usize> = top
+        .into_iter()
+        .chain(losers.iter().rev().copied().filter(|at| Some(*at) != top))
+        .collect();
+    let doors = door_attachments(versions, &order, neighbours, &lost_doors);
     if doors.is_empty() {
         return Plan::refused(winner_at, refusal, lost_doors);
     }
+    let mut plan = doors_plan(winner_at, winner, neighbours, doors, lost_doors);
+    plan.refused_before = Some(refusal);
+    plan
+}
+
+/// The plan that adds the door entries `doors` to the winner's version and
+/// to the neighbouring meshes they go into; refused as nothing lost where
+/// there are none.
+pub fn doors_plan(
+    winner_at: Option<usize>,
+    winner: &NavmeshShape,
+    neighbours: &[&NavmeshShape],
+    doors: Vec<DoorAttach>,
+    lost_doors: Vec<RecordId>,
+) -> Plan {
+    let Some(loser) = doors.first().map(|attach| attach.loser) else {
+        return Plan::refused(winner_at, PathFixRefusal::NothingLost, lost_doors);
+    };
+    let add = |shape: &mut NavmeshShape, at: u32, door: &RecordId| {
+        if !shape.doors.contains(&(at, door.clone())) {
+            shape.doors.push((at, door.clone()));
+        }
+        shape.doors.sort_by_key(|(triangle, _)| *triangle);
+    };
     let mut after = winner.clone();
     after.used = true;
-    for (at, _, door) in &doors {
-        if !after.doors.contains(&(*at, door.clone())) {
-            after.doors.push((*at, door.clone()));
+    let mut neighbours_after: Vec<NavmeshShape> = Vec::new();
+    for attach in &doors {
+        match &attach.mesh {
+            None => add(&mut after, attach.at, &attach.door),
+            Some(mesh) => {
+                if !neighbours_after.iter().any(|shape| shape.id == *mesh) {
+                    let Some(shape) = neighbours.iter().find(|shape| shape.id == *mesh) else {
+                        continue;
+                    };
+                    let mut copy = (*shape).clone();
+                    copy.used = true;
+                    neighbours_after.push(copy);
+                }
+                if let Some(shape) = neighbours_after.iter_mut().find(|shape| shape.id == *mesh) {
+                    add(shape, attach.at, &attach.door);
+                }
+            }
         }
     }
-    after.doors.sort_by_key(|(triangle, _)| *triangle);
     Plan {
         winner: winner_at,
-        fix: Fix::Doors {
-            loser: loser_at,
-            doors,
-        },
+        fix: Fix::Doors { loser, doors },
         after: Some(after),
-        neighbours_after: Vec::new(),
+        neighbours_after,
         lost_doors,
+        refused_before: None,
     }
+}
+
+/// How far above or below the middle of a loser's door triangle the
+/// triangle that now lies there may be, in game units: half a character's
+/// height.
+const DOOR_HEIGHT: f64 = 64.0;
+
+/// One door entry a repair adds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoorAttach {
+    /// The mesh it goes into: `None` for the mesh checked (the winner's
+    /// version), else a neighbouring mesh the game uses.
+    pub mesh: Option<RecordId>,
+    /// The triangle there, by its number.
+    pub at: u32,
+    /// The loser whose door it is, by its place among the versions.
+    pub loser: usize,
+    /// The door triangle in the loser's version.
+    pub from: u32,
+    /// The door.
+    pub door: RecordId,
+    /// Whether the triangle has the same three corners as the loser's door
+    /// triangle; else it is the triangle that now lies where that one lay.
+    pub same: bool,
+}
+
+/// Where the lost doors of the losers at `order` (places among
+/// `versions`) can be attached: each on the triangle the winner has with
+/// the same corners as the loser's door triangle, where that triangle leads
+/// on; else, once per door, on the triangle that now lies where the loser's
+/// lay: of the winner's version, else of a neighbouring mesh the game uses,
+/// the one under the middle of the loser's triangle seen from above, within
+/// half a character's height, that leads on and carries no door.
+fn door_attachments(
+    versions: &[&NavmeshShape],
+    order: &[usize],
+    neighbours: &[&NavmeshShape],
+    lost_doors: &[RecordId],
+) -> Vec<DoorAttach> {
+    let Some(winner) = versions.last().copied() else {
+        return Vec::new();
+    };
+    let winner_keys = keys(winner);
+    let mut out: Vec<DoorAttach> = Vec::new();
+    for &loser_at in order {
+        let Some(loser) = versions.get(loser_at).copied() else {
+            continue;
+        };
+        let mut doors: Vec<&RecordId> = loser
+            .doors
+            .iter()
+            .map(|(_, door)| door)
+            .filter(|door| lost_doors.contains(door))
+            .collect();
+        doors.sort();
+        doors.dedup();
+        for door in doors {
+            if out.iter().any(|known| known.door == *door) {
+                continue;
+            }
+            let entries: Vec<u32> = loser
+                .doors
+                .iter()
+                .filter(|(_, known)| known == door)
+                .map(|(triangle, _)| *triangle)
+                .collect();
+            let mut same = false;
+            for from in &entries {
+                let Some(at) = key_of(loser, *from).and_then(|key| winner_keys.get(&key).copied())
+                else {
+                    continue;
+                };
+                if leads_on(winner, at) {
+                    out.push(DoorAttach {
+                        mesh: None,
+                        at,
+                        loser: loser_at,
+                        from: *from,
+                        door: door.clone(),
+                        same: true,
+                    });
+                    same = true;
+                }
+            }
+            if same {
+                continue;
+            }
+            let found = entries.iter().find_map(|from| {
+                let middle = middle_of(loser, *from)?;
+                lying_under(winner, middle)
+                    .map(|at| (None, at, *from))
+                    .or_else(|| {
+                        neighbours
+                            .iter()
+                            .filter(|shape| shape.id != winner.id)
+                            .find_map(|shape| {
+                                lying_under(shape, middle)
+                                    .map(|at| (Some(shape.id.clone()), at, *from))
+                            })
+                    })
+            });
+            if let Some((mesh, at, from)) = found {
+                out.push(DoorAttach {
+                    mesh,
+                    at,
+                    loser: loser_at,
+                    from,
+                    door: door.clone(),
+                    same: false,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Whether the triangle `at` of `shape` leads on: one of its edges leads
+/// somewhere.
+fn leads_on(shape: &NavmeshShape, at: u32) -> bool {
+    usize::try_from(at)
+        .ok()
+        .and_then(|index| shape.edges.get(index))
+        .is_some_and(|edges| edges.iter().any(|beyond| *beyond != Beyond::Nothing))
+}
+
+/// The middle of a triangle.
+fn middle_of(shape: &NavmeshShape, triangle: u32) -> Option<[f64; 3]> {
+    let [first, second, third] = corners_of(shape, triangle)?;
+    Some(std::array::from_fn(|axis| {
+        [first, second, third]
+            .iter()
+            .filter_map(|corner| corner.get(axis))
+            .sum::<f64>()
+            / 3.0
+    }))
+}
+
+/// The corners of a triangle, as floats.
+fn corners_of(shape: &NavmeshShape, triangle: u32) -> Option<[[f64; 3]; 3]> {
+    let corners = shape.triangles.get(usize::try_from(triangle).ok()?)?;
+    let at = |vertex: u32| {
+        shape
+            .vertices
+            .get(usize::try_from(vertex).ok()?)
+            .map(|corner| corner.map(f64::from))
+    };
+    Some([at(corners[0])?, at(corners[1])?, at(corners[2])?])
+}
+
+/// The triangle of `shape` under or over `point` seen from above, within
+/// [`DOOR_HEIGHT`] of it, the nearest in height, that leads on and carries
+/// no door: where a door entry can go.
+fn lying_under(shape: &NavmeshShape, point: [f64; 3]) -> Option<u32> {
+    let mut best: Option<(f64, u32)> = None;
+    for index in 0..shape.triangles.len() {
+        let Ok(number) = u32::try_from(index) else {
+            continue;
+        };
+        if !leads_on(shape, number) || shape.doors.iter().any(|(triangle, _)| *triangle == number) {
+            continue;
+        }
+        let Some(corners) = corners_of(shape, number) else {
+            continue;
+        };
+        let Some(height) = height_at(&corners, point) else {
+            continue;
+        };
+        let apart = (height - point[2]).abs();
+        if apart <= DOOR_HEIGHT && best.is_none_or(|(known, _)| apart < known) {
+            best = Some((apart, number));
+        }
+    }
+    best.map(|(_, number)| number)
+}
+
+/// The height of the triangle `corners` at `point` seen from above, if the
+/// point lies on it (a unit's leeway at the edges); `None` for a triangle
+/// without area seen from above.
+fn height_at(corners: &[[f64; 3]; 3], point: [f64; 3]) -> Option<f64> {
+    let [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] = *corners;
+    let [px, py, _] = point;
+    let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if area.abs() < 1.0 {
+        return None;
+    }
+    // The point's weights towards each corner.
+    let to_a = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area;
+    let to_b = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area;
+    let to_c = 1.0 - to_a - to_b;
+    // A unit's leeway, as a share of the longest side.
+    let longest = [
+        (ax - bx).hypot(ay - by),
+        (bx - cx).hypot(by - cy),
+        (cx - ax).hypot(cy - ay),
+    ]
+    .into_iter()
+    .fold(1.0_f64, f64::max);
+    let leeway = -1.0 / longest;
+    (to_a >= leeway && to_b >= leeway && to_c >= leeway)
+        .then_some(to_a * az + to_b * bz + to_c * cz)
 }
 
 /// The losers among `versions` (every plugin's version of one mesh, in load
@@ -410,6 +655,7 @@ fn taken_back_plan(
         after: Some(after.0),
         neighbours_after: Vec::new(),
         lost_doors: lost_doors.to_vec(),
+        refused_before: None,
     })
 }
 
@@ -430,35 +676,10 @@ fn loses_something(base: &NavmeshShape, loser: &NavmeshShape, winner: &NavmeshSh
             .any(|(_, door)| !base_doors.contains(door) && !winner_doors.contains(door))
 }
 
-/// The lost doors of `loser` that lie on a triangle `winner` has with the
-/// same corners, where that triangle leads on: the triangle in the
-/// winner's numbering, in the loser's, and the door.
-fn shared_doors(
-    loser: &NavmeshShape,
-    winner: &NavmeshShape,
-    winner_keys: &HashMap<Key, u32>,
-    lost_doors: &[RecordId],
-) -> Vec<(u32, u32, RecordId)> {
-    loser
-        .doors
-        .iter()
-        .filter(|(_, door)| lost_doors.contains(door))
-        .filter_map(|(triangle, door)| {
-            let key = key_of(loser, *triangle)?;
-            let at = *winner_keys.get(&key)?;
-            let leads_on = winner
-                .edges
-                .get(usize::try_from(at).ok()?)
-                .is_some_and(|edges| edges.iter().any(|beyond| *beyond != Beyond::Nothing));
-            leads_on.then(|| (at, *triangle, door.clone()))
-        })
-        .collect()
-}
-
 /// The doors that a loser's version connects, that no version before it
 /// did (so a mod added them), that the winner does not connect, and that no
 /// mesh the game uses connects.
-fn lost_doors(
+pub fn lost_doors(
     versions: &[&NavmeshShape],
     losers: &[usize],
     connected: &dyn Fn(&RecordId) -> bool,
@@ -742,6 +963,14 @@ mod tests {
         )
     }
 
+    /// Why the plan repairs nothing, or why it repairs only doors.
+    fn why(plan: &Plan) -> Option<PathFixRefusal> {
+        match &plan.fix {
+            Fix::Refused(reason) => Some(reason.clone()),
+            _ => plan.refused_before.clone(),
+        }
+    }
+
     /// As `check`, without a graft: the rules of taking back and doors.
     fn check_plain(versions: &[&NavmeshShape], neighbours: &[&NavmeshShape]) -> Plan {
         let (builds_on, official) = plugins();
@@ -818,17 +1047,22 @@ mod tests {
         let (game, house, mut copy) = case();
         copy.doors.push((1, id("copy.esp", 0x801)));
         let plan = check_plain(&[&game, &house, &copy], &[]);
-        assert_eq!(plan.fix, Fix::Refused(PathFixRefusal::WinnerChanged));
+        assert_eq!(why(&plan), Some(PathFixRefusal::WinnerChanged));
         // The house's triangle lies where the winner has the game's last
         // square: no graft either.
         let plan = check(&[&game, &house, &copy], &[]);
-        assert_eq!(plan.fix, Fix::Refused(PathFixRefusal::SamePlace));
+        assert_eq!(why(&plan), Some(PathFixRefusal::SamePlace));
 
         let (game, house, _) = case();
         let changed = strip("Copy.esp", 0, 4);
         let plan = check_plain(&[&game, &house, &changed], &[]);
-        assert_eq!(plan.fix, Fix::Refused(PathFixRefusal::WinnerChanged));
-        assert_eq!(plan.after, None);
+        assert_eq!(why(&plan), Some(PathFixRefusal::WinnerChanged));
+        // The house's door lies on the winner's square there: only it comes
+        // back.
+        assert_eq!(
+            plan.after.map(|after| after.doors),
+            Some(vec![(5, id("house.esp", 0x800))])
+        );
     }
 
     #[test]
@@ -845,12 +1079,122 @@ mod tests {
             plan.fix,
             Fix::Doors {
                 loser: 1,
-                doors: vec![(1, 0, id("house.esp", 0x800))]
+                doors: vec![DoorAttach {
+                    mesh: None,
+                    at: 1,
+                    loser: 1,
+                    from: 0,
+                    door: id("house.esp", 0x800),
+                    same: true,
+                }]
             }
         );
         let after = plan.after.unwrap();
         assert_eq!(after.triangles, winner.triangles);
         assert_eq!(after.doors, vec![(1, id("house.esp", 0x800))]);
+    }
+
+    /// The game's strip with a door the house adds on its first triangle,
+    /// and the winner's strip laid again `rise` units higher, so that none
+    /// of its triangles has the house's corners.
+    fn re_laid(rise: i32) -> (NavmeshShape, NavmeshShape, NavmeshShape) {
+        let game = strip("Skyrim.esm", 0, 3);
+        let mut house = strip("House.esp", 0, 3);
+        house.doors = vec![(0, id("house.esp", 0x800))];
+        let mut winner = strip("Copy.esp", 0, 3);
+        for corner in &mut winner.vertices {
+            corner[2] += rise;
+        }
+        (game, house, winner)
+    }
+
+    #[test]
+    fn a_door_goes_to_the_triangle_that_now_lies_there() {
+        let (game, house, winner) = re_laid(10);
+        let plan = check(&[&game, &house, &winner], &[]);
+        assert_eq!(
+            plan.fix,
+            Fix::Doors {
+                loser: 1,
+                doors: vec![DoorAttach {
+                    mesh: None,
+                    at: 0,
+                    loser: 1,
+                    from: 0,
+                    door: id("house.esp", 0x800),
+                    same: false,
+                }]
+            }
+        );
+        assert_eq!(plan.refused_before, Some(PathFixRefusal::WinnerChanged));
+        assert_eq!(plan.after.unwrap().doors, vec![(0, id("house.esp", 0x800))]);
+        // More than half a character's height away it is not the same floor.
+        let (game, house, winner) = re_laid(100);
+        let plan = check(&[&game, &house, &winner], &[]);
+        assert_eq!(plan.fix, Fix::Refused(PathFixRefusal::WinnerChanged));
+    }
+
+    #[test]
+    fn a_door_goes_into_the_mesh_that_now_lies_there() {
+        // The winner moved its mesh far away; another mesh lies where the
+        // house's door was.
+        let (game, house, winner) = re_laid(10_000);
+        let mut other = strip("Other.esp", 0, 3);
+        other.id = id("other.esp", 0x900);
+        other.used = true;
+        let plan = check(&[&game, &house, &winner], &[&other]);
+        let Fix::Doors { doors, .. } = &plan.fix else {
+            panic!("{:?}", plan.fix);
+        };
+        assert_eq!(doors.len(), 1);
+        assert_eq!(doors[0].mesh, Some(id("other.esp", 0x900)));
+        assert!(!doors[0].same);
+        assert_eq!(plan.after.unwrap().doors, Vec::new());
+        assert_eq!(plan.neighbours_after.len(), 1);
+        assert_eq!(
+            plan.neighbours_after[0].doors,
+            vec![(doors[0].at, id("house.esp", 0x800))]
+        );
+        // A triangle that already carries a door is left to it.
+        other.doors = (0..6).map(|at| (at, id("other.esp", 0x901))).collect();
+        let plan = check(&[&game, &house, &winner], &[&other]);
+        assert!(matches!(plan.fix, Fix::Refused(_)));
+    }
+
+    #[test]
+    fn doors_of_every_loser_come_back_where_they_made_their_changes_alone() {
+        let (game, house, winner) = re_laid(10);
+        let mut farm = strip("Farm.esp", 0, 3);
+        farm.doors = vec![(4, id("farm.esp", 0x810))];
+        let plan = check(&[&game, &house, &farm, &winner], &[]);
+        let Fix::Doors { loser, doors } = &plan.fix else {
+            panic!("{:?}", plan.fix);
+        };
+        // The latest loser first.
+        assert_eq!(*loser, 2);
+        let found: Vec<(usize, &RecordId)> = doors
+            .iter()
+            .map(|attach| (attach.loser, &attach.door))
+            .collect();
+        assert_eq!(
+            found,
+            vec![(2, &id("farm.esp", 0x810)), (1, &id("house.esp", 0x800))]
+        );
+        assert!(matches!(
+            plan.refused_before,
+            Some(PathFixRefusal::Independent { .. })
+        ));
+    }
+
+    #[test]
+    fn a_point_on_a_triangle_has_its_height() {
+        let corners = [[0.0, 0.0, 0.0], [100.0, 0.0, 100.0], [0.0, 100.0, 0.0]];
+        assert_eq!(height_at(&corners, [50.0, 25.0, 0.0]), Some(50.0));
+        assert_eq!(height_at(&corners, [80.0, 80.0, 0.0]), None);
+        // On the edge, with a unit's leeway.
+        assert!(height_at(&corners, [50.5, 50.0, 0.0]).is_some());
+        let flat = [[0.0, 0.0, 0.0], [100.0, 0.0, 0.0], [200.0, 0.0, 0.0]];
+        assert_eq!(height_at(&flat, [50.0, 0.0, 0.0]), None);
     }
 
     #[test]
@@ -880,14 +1224,14 @@ mod tests {
         other.edges = joined(&other);
         let plan = check_plain(&[&game, &house, &other, &copy], &[]);
         assert_eq!(
-            plan.fix,
-            Fix::Refused(PathFixRefusal::Independent {
+            why(&plan),
+            Some(PathFixRefusal::Independent {
                 losers: vec!["House.esp".to_owned(), "Farm.esp".to_owned()]
             })
         );
         // Both lay the last square their own way over the winner's.
         let plan = check(&[&game, &house, &other, &copy], &[]);
-        assert_eq!(plan.fix, Fix::Refused(PathFixRefusal::SamePlace));
+        assert_eq!(why(&plan), Some(PathFixRefusal::SamePlace));
         // A mod made with the other is the one taken back.
         let mut extended = house.clone();
         extended.plugin = "House Extended.esp".to_owned();
@@ -931,8 +1275,8 @@ mod tests {
         // Without the game's version nothing says what both started from.
         let (_, house, copy) = case();
         assert_eq!(
-            check_plain(&[&house, &copy], &[]).fix,
-            Fix::Refused(PathFixRefusal::NoBase)
+            why(&check_plain(&[&house, &copy], &[])),
+            Some(PathFixRefusal::NoBase)
         );
     }
 
@@ -961,8 +1305,8 @@ mod tests {
         house.edges[0][2] = link.clone();
         let plan = check_plain(&[&game, &house, &copy], &[&neighbour]);
         assert_eq!(
-            plan.fix,
-            Fix::Refused(PathFixRefusal::LinksWouldBreak { count: 1 })
+            why(&plan),
+            Some(PathFixRefusal::LinksWouldBreak { count: 1 })
         );
         // Numbered as the game numbers it, the link still holds.
         let (_, mut house, _) = case();

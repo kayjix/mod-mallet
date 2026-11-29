@@ -59,6 +59,7 @@ import { PathsView } from "./PathsView";
 import { Places } from "./Places";
 import { type PatchChoices, withoutDecidedPins } from "./patch";
 import { bookFromChoices, countedChoices, withChange } from "./patch-book";
+import { checkPathsInBackground, rememberProofs } from "./path-repairs";
 import { pinTexts } from "./pins";
 import { PreferencesHost } from "./preferences-ui";
 import { Review } from "./Review";
@@ -615,7 +616,8 @@ export default function App({ api, startLang }: AppProps) {
     () => ({
       ...api,
       createPatch: async (objects) => {
-        const path = await api.createPatch(objects);
+        const written = await api.createPatch(objects);
+        rememberProofs(written.pathProofs);
         const now = reportNow.current;
         if (now.report !== null) {
           await api
@@ -624,11 +626,19 @@ export default function App({ api, startLang }: AppProps) {
             )
             .catch(() => {});
         }
-        return path;
+        return written;
       },
     }),
     [api, game],
   );
+  // Every broken place between mods is checked in full in the background
+  // after each scan, so that the page of paths and Step by step know which
+  // repairs are safe without opening each place.
+  useEffect(() => {
+    if (report !== null) {
+      checkPathsInBackground(api, report);
+    }
+  }, [api, report]);
   const scannedAt = report?.scannedAt ?? null;
   const session = useMemo<Session>(
     () => ({

@@ -2,6 +2,7 @@ import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ActionResult, type PatchAt, useAction, useSession } from "./Actions";
 import type { BookPatch, PatchBook } from "./generated/patch-book";
 import type { MapSpot, ObjectRef, RenderedReport } from "./generated/rendered-report";
+import type { WrittenPatch } from "./generated/written-patch";
 import { InfoTip } from "./info-tip";
 import { MovesPanel } from "./move-controls";
 import { PairReport } from "./PairReport";
@@ -49,6 +50,7 @@ import {
   type TouchedMod,
 } from "./patch-entries";
 import { type PatchTexts, patchTexts } from "./patch-texts";
+import { isProven, rememberProofs } from "./path-repairs";
 import { PathsPanel } from "./repair-paths";
 import { NOTHING_WAITS } from "./switched-off";
 import { switchedOffTexts } from "./switched-off-texts";
@@ -426,7 +428,7 @@ function PatchDetail({
   const action = useAction();
   const [asking, setAsking] = useState<"remove" | "forget" | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [written, setWritten] = useState<string | null>(null);
+  const [written, setWritten] = useState<WrittenPatch | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
   const modOf = useMemo(() => modNamer(report), [report]);
   const spots = useMemo(() => spotsByKey(report), [report]);
@@ -499,7 +501,9 @@ function PatchDetail({
   const writeOnly = async () => {
     setWriteError(null);
     try {
-      setWritten(await api.createPatch(toWrite));
+      const made = await api.createPatch(toWrite);
+      rememberProofs(made.pathProofs);
+      setWritten(made);
     } catch (error: unknown) {
       setWriteError(String(error));
     }
@@ -688,8 +692,16 @@ function PatchDetail({
         {written !== null && (
           <div className="patch-file">
             <span>
-              {p.written} <code>{written}</code>
+              {p.written} <code>{written.path}</code>
             </span>
+            {written.pathProofs.length > 0 && (
+              <span className="aside">
+                {p.pathsReadBack(
+                  written.pathProofs.filter(isProven).length,
+                  written.pathProofs.length,
+                )}
+              </span>
+            )}
             <button type="button" onClick={() => api.openFolder("patches")}>
               {t.openFolder}
             </button>

@@ -79,10 +79,12 @@ not where it would merely be inconvenient.
 - **Not a navmesh generator.** Paths are repaired where Mod Mallet's own
   decisions broke them (cut around a hidden object, joined across the hole
   it leaves, carried along with an object it moves, re-attached to a kept
-  door) and, one mesh at a time on the user's word, where two mods' paths
+  door) and, each mesh checked on its own and kept on the user's word (one
+  place at a time or as a list the user confirms), where two mods' paths
   no longer meet and a check shows the repair is safe: an earlier mod's
   paths taken back, grafted where the winner has no paths of its own
-  (ADR 0114), or its door re-attached; and, one small checked edit at a
+  (ADR 0114), or its doors re-attached, also to the path that now lies
+  where its door was; and, one small checked edit at a
   time, where the user mends them by hand: a strip to an edge or a door,
   triangles taken out, an outlined area filled, a door attached. It does
   not join two versions where both changed the same place, lay paths for

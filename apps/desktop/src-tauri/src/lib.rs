@@ -410,13 +410,19 @@ fn save_patch_report(text: String) -> Result<String, String> {
 }
 
 /// Writes `patch`, with an installer for its parts, and returns where it
-/// is. Nothing is installed. Only ever called because the user pressed a
+/// is and what reading its plugin of paths back showed. Nothing is
+/// installed. Only ever called because the user pressed a
 /// button.
 #[tauri::command(async)]
 #[allow(clippy::needless_pass_by_value)]
-fn create_patch(patch: mallet_core::Patch) -> Result<String, String> {
+fn create_patch(
+    patch: mallet_core::Patch,
+) -> Result<mallet_core::paths_between::WrittenPatch, String> {
     mallet_engine::create_patch(&patch, &manager_options())
-        .map(|created| created.path.display().to_string())
+        .map(|created| mallet_core::paths_between::WrittenPatch {
+            path: created.path.display().to_string(),
+            path_proofs: created.path_proofs,
+        })
         .map_err(|error| {
             tracing::warn!(%error, "patch not written");
             error.to_string()
@@ -478,6 +484,20 @@ fn path_fix(
         &settings()?.scan_options(),
         &navmesh,
         &location,
+    ))
+}
+
+/// Every broken place between mods among `conflicts` checked in full, and
+/// the repairs that can be made safely (*Repair all safe*). Only reads;
+/// run in the background after each scan.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn safe_path_repairs(
+    conflicts: Vec<mallet_core::paths_between::PathConflict>,
+) -> Result<mallet_core::paths_between::SafePathRepairs, String> {
+    Ok(mallet_engine::safe_path_repairs(
+        &settings()?.scan_options(),
+        &conflicts,
     ))
 }
 
@@ -1262,6 +1282,7 @@ pub fn run() -> tauri::Result<()> {
             walkway_repair_reach,
             moved_walkways,
             path_fix,
+            safe_path_repairs,
             path_edit,
             path_doors,
             area_paths,

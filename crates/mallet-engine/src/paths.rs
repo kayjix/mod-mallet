@@ -5,9 +5,10 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use mallet_core::facts::navmeshes::NavmeshShape;
 use mallet_core::moves::{MovedPaths, ObjectMove};
 use mallet_core::path_edits::{PathEditRefusal, RefusedEdit};
-use mallet_core::paths_between::PathFixRefusal;
+use mallet_core::paths_between::{PathFixChoice, PathFixRefusal};
 use mallet_core::walkway_repair::{DoorRelink, PathRefusal, PathRepairs, RefusedPath};
 use mallet_game_bethesda::catalogue::string_table;
 use mallet_game_bethesda::lod_library::LodLibrary;
@@ -86,7 +87,7 @@ pub(crate) fn paths_plugin(
             }
         }
     }
-    between_records(scan, repairs, &mut records, &mut refused);
+    let planned = between_records(scan, repairs, &mut records, &mut refused);
     for place in &repairs.places {
         for navmesh in &place.navmeshes {
             if !records.contains_key(navmesh)
@@ -162,6 +163,7 @@ pub(crate) fn paths_plugin(
         edited,
         not_edited,
         carried,
+        planned,
     })
 }
 
@@ -216,13 +218,15 @@ fn with_edits(
 /// Adds the records of the repairs between mods of `repairs` (ADR 0093) to
 /// `records`, each checked again on the setup as it is; those refused go to
 /// `refused`. A mesh the repair over hidden objects already changes keeps
-/// that repair.
+/// that repair. Returns each repair made with its meshes as planned, to
+/// read back.
 fn between_records(
     scan: &ScanOptions,
     repairs: &PathRepairs,
     records: &mut BTreeMap<String, NavmeshRecord>,
     refused: &mut Vec<RefusedPath>,
-) {
+) -> Vec<(PathFixChoice, Vec<NavmeshShape>)> {
+    let mut planned = Vec::new();
     // A mesh is taken under the name its choice gives or its record's.
     let taken = |records: &BTreeMap<String, NavmeshRecord>, navmesh: &str| {
         let id = crate::paths_between::navmesh_id(navmesh).map(|id| id.to_string());
@@ -234,28 +238,37 @@ fn between_records(
             })
     };
     for choice in &repairs.between {
+        let id = crate::paths_between::navmesh_id(&choice.navmesh)
+            .map_or_else(|| choice.navmesh.clone(), |id| id.to_string());
         let reason = if taken(records, &choice.navmesh) {
             Some(PathFixRefusal::RepairedOverHidden)
         } else {
             match crate::paths_between::record_for(scan, choice) {
-                // A graft changes neighbouring meshes too: none may be one
-                // another repair of the patch writes.
+                // A graft, or doors attached to neighbouring meshes, change
+                // other meshes too: none may be one another repair of the
+                // patch writes.
                 Ok(found)
                     if found
                         .iter()
-                        .skip(1)
-                        .any(|record| taken(records, &record.navmesh.to_string())) =>
+                        .filter(|(record, _)| record.navmesh.to_string() != id)
+                        .any(|(record, _)| taken(records, &record.navmesh.to_string())) =>
                 {
                     Some(PathFixRefusal::NeighbourTaken)
                 }
                 Ok(found) => {
-                    let mut found = found.into_iter();
-                    if let Some(record) = found.next() {
-                        records.insert(choice.navmesh.clone(), record);
+                    let mut shapes = Vec::new();
+                    for (record, shape) in found {
+                        // The mesh under the name its choice gives, the
+                        // others under their own.
+                        let key = if record.navmesh.to_string() == id {
+                            choice.navmesh.clone()
+                        } else {
+                            record.navmesh.to_string()
+                        };
+                        records.insert(key, record);
+                        shapes.push(shape);
                     }
-                    for record in found {
-                        records.insert(record.navmesh.to_string(), record);
-                    }
+                    planned.push((choice.clone(), shapes));
                     None
                 }
                 Err(reason) => Some(reason),
@@ -273,6 +286,7 @@ fn between_records(
             });
         }
     }
+    planned
 }
 
 /// The plugin of paths as built, with what it leaves out.
@@ -292,6 +306,9 @@ pub(crate) struct BuiltPaths {
     /// What it does to the paths on moved objects, by group of moves
     /// (ADR 0096).
     pub(crate) carried: Vec<MovedPaths>,
+    /// The repairs between mods it was asked for and makes, each with its
+    /// meshes as planned, to read back (the plugin may still refuse one).
+    pub(crate) planned: Vec<(PathFixChoice, Vec<NavmeshShape>)>,
 }
 
 /// A whole number of game units as a float.

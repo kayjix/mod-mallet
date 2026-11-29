@@ -266,3 +266,52 @@ p.paths-legend [data-colour="lost"]::before {
 p.paths-legend .paths-legend-chosen {
   font-weight: 600;
 }
+
+/* Repair all safe: one button above the list, opened into a list to tick. */
+.paths-all-start {
+  display: flex;
+}
+
+.paths-all {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.paths-all > .aside {
+  margin: 0;
+}
+
+.paths-all-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paths-all-list > li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: var(--space-1) var(--space-2);
+}
+
+.paths-all-list label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.paths-all-list .aside {
+  grid-column: 1 / -1;
+  margin: 0 0 0 calc(var(--space-2) + 1rem);
+}
+
+.paths-suggested {
+  font-weight: 600;
+}

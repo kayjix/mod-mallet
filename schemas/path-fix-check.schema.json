@@ -62,9 +62,33 @@
         "minItems": 3
       }
     },
+    "restores": {
+      "description": "The lost places characters reach again with the repair, proved on\nthe paths around; empty where there is no repair.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/LostPlace"
+      }
+    },
+    "stillLost": {
+      "description": "The lost places that stay lost with the repair.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/LostPlace"
+      }
+    },
     "winner": {
       "description": "The plugin whose version the game uses.",
       "type": "string"
+    },
+    "writes": {
+      "description": "The meshes the repair writes, as in [`PathConflict::navmesh`]: the\nmesh, then the neighbouring meshes it changes too. Two repairs that\nwrite one mesh cannot both go into a patch.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [
@@ -182,6 +206,44 @@
         "through"
       ]
     },
+    "LostHow": {
+      "description": "How a place is lost.",
+      "oneOf": [
+        {
+          "description": "A door no path leads through any more: characters do not use it.",
+          "type": "string",
+          "const": "door-unused"
+        },
+        {
+          "description": "No way leads there any more.",
+          "type": "string",
+          "const": "cut-off"
+        },
+        {
+          "description": "What characters stood on to use it is gone.",
+          "type": "string",
+          "const": "gone"
+        }
+      ]
+    },
+    "LostPlace": {
+      "description": "A place characters walk to that a loser's version leads to and the\nversion the game uses does not.",
+      "type": "object",
+      "properties": {
+        "destination": {
+          "description": "The place.",
+          "$ref": "#/$defs/Destination"
+        },
+        "how": {
+          "description": "How it is lost.",
+          "$ref": "#/$defs/LostHow"
+        }
+      },
+      "required": [
+        "how",
+        "destination"
+      ]
+    },
     "ObjectRef": {
       "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
       "type": "object",
@@ -286,7 +348,7 @@
           ]
         },
         {
-          "description": "Door entries of the loser are added to the triangles of the\nwinner's version that have the same corners.",
+          "description": "Door entries of the losers are added to the triangles of the\nwinner's version that have the same corners, or to the triangle, of\nthe winner's or a neighbouring mesh, that now lies where the loser's\ndoor triangle lay.",
           "type": "object",
           "properties": {
             "doors": {
@@ -297,8 +359,15 @@
               }
             },
             "loser": {
-              "description": "The plugin whose doors are re-attached.",
+              "description": "The plugin of the first door re-attached.",
               "type": "string"
+            },
+            "moved": {
+              "description": "How many of them go onto the triangle that now lies there rather\nthan one with the loser's corners: each is walked through after\nthe repair, or it is left out.",
+              "type": "integer",
+              "format": "uint32",
+              "default": 0,
+              "minimum": 0
             },
             "type": {
               "type": "string",

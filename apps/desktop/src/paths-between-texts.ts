@@ -148,6 +148,45 @@ export interface PathsBetweenTexts {
   inGame: string;
   /** A finding's way to this page. */
   openFromTask: string;
+  /** The chip of a place whose full check found a safe repair. */
+  chipSuggested: string;
+  chipSuggestedHint: string;
+  /** The chip of a repair the scan read back and found holding. */
+  chipRepairedHint: string;
+  /** The chip of a repair the scan read back and found holding only in part. */
+  chipRepairedPart: string;
+  /** The chip of a repair the scan could not read back. */
+  chipRepairedUnproven: string;
+  repairedProven: string;
+  repairedStill: string;
+  repairedUnchecked: string;
+  /** Above a repair the check found safe. */
+  suggested: string;
+  /** How many doors go onto the piece of path that now lies where the old one lay. */
+  doorsMoved: (count: number) => string;
+  /** How many of the lost places a repair reaches again. */
+  restoresLine: (restored: number, lost: number) => string;
+  /** What reading the written patch back proved. */
+  proofProven: (restored: number, still: number) => string;
+  /** Why reading the written patch back did not prove the repair. */
+  proofFailed: (
+    why: "not-written" | "not-as-planned" | "loses" | "nothing",
+    count: number,
+  ) => string;
+  allButton: (count: number) => string;
+  allHint: string;
+  allChecking: string;
+  allHeading: string;
+  allIntro: string;
+  allKind: Record<"take-back" | "graft" | "doors", string>;
+  allRestores: (restored: number, lost: number) => string;
+  /** An offer that writes the same paths as the one at `place`. */
+  allShares: (place: string) => string;
+  allLookFirst: string;
+  allLook: string;
+  allKeep: (count: number, patch: string | null) => string;
+  allCancel: string;
+  allKept: (count: number, patch: string | null) => string;
 }
 
 const en: PathsBetweenTexts = {
@@ -290,8 +329,8 @@ const en: PathsBetweenTexts = {
     "not-joined": "the other mod’s paths would not meet the paths the game uses anywhere.",
     "too-large": "the paths would get more pieces than the game can count.",
     "restores-nothing":
-      "with the other mod’s paths grafted in, characters would still not reach what is lost.",
-    "would-lose": "grafting the other mod’s paths would cost characters places they reach today",
+      "with the other mod’s paths grafted in or its doors connected again, characters would still not reach what is lost.",
+    "would-lose": "the repair would cost characters places they reach today",
     "neighbour-taken":
       "your patch already changes the paths next to it in another repair; that repair is kept.",
   },
@@ -332,6 +371,80 @@ const en: PathsBetweenTexts = {
   namesHint: "Show the names of the objects in the view",
   inGame: "To see it in the game, open the console with ~ and enter:",
   openFromTask: "Look at the paths",
+  chipSuggested: "Repair suggested",
+  chipSuggestedHint:
+    "Mod Mallet checked this place with everything that stands there: a repair brings something lost back and costs characters nothing. Open the place to see it.",
+  chipRepairedHint:
+    "The scan read the repair back: characters reach everything the other mod’s paths led them to.",
+  chipRepairedPart: "Repaired in part",
+  chipRepairedUnproven: "Repaired, not checked",
+  repairedProven:
+    "The scan read the repair back: characters reach every door, bed and place the other mod’s paths led them to.",
+  repairedStill: "The scan read the repair back. These places are still lost:",
+  repairedUnchecked:
+    "The scan could not read the repair back, so Mod Mallet cannot tell whether it holds.",
+  suggested:
+    "Suggested: checked with everything that stands there, and proved on the paths around.",
+  doorsMoved: (count) =>
+    count === 1
+      ? "1 door goes onto the piece of path that now lies where the old one lay; characters walk through it there."
+      : `${count} doors go onto the pieces of path that now lie where the old ones lay; characters walk through them there.`,
+  restoresLine: (restored, lost) =>
+    restored === lost
+      ? restored === 1
+        ? "Characters reach the lost place again."
+        : `Characters reach all ${restored} lost places again.`
+      : `Characters reach ${restored} of the ${lost} lost places again.`,
+  proofProven: (restored, still) =>
+    `Read back from the written patch: characters reach ${
+      restored === 1 ? "1 lost place" : `${restored} lost places`
+    } again${still === 0 ? "" : still === 1 ? " (1 stays lost)" : ` (${still} stay lost)`}, and nothing they reach today is lost.`,
+  proofFailed: (why, count) => {
+    switch (why) {
+      case "not-written":
+        return "Read back from the written patch: this repair is not in it. The patch page says why.";
+      case "not-as-planned":
+        return "Read back from the written patch: the paths did not come out as planned, so the repair was left out.";
+      case "loses":
+        return count === 1
+          ? "Read back from the written patch: the repair would cost characters 1 place they reach today. Decide again."
+          : `Read back from the written patch: the repair would cost characters ${count} places they reach today. Decide again.`;
+      case "nothing":
+        return "Read back from the written patch: characters still reach nothing that is lost here.";
+    }
+  },
+  allButton: (count) =>
+    count === 1 ? "Repair the 1 safe place" : `Repair all ${count} safe places`,
+  allHint:
+    "Lists every repair Mod Mallet checked and found safe, to keep in your patch with one click.",
+  allChecking: "Mod Mallet checks every broken place for a safe repair…",
+  allHeading: "Repair all safe places",
+  allIntro:
+    "Each repair below was checked with everything that stands there and proved on the paths around: characters reach something lost again and lose nothing they reach today. Untick what you would rather look at first.",
+  allKind: {
+    "take-back": "bring the paths back",
+    graft: "graft the paths in",
+    doors: "connect doors again",
+  },
+  allRestores: (restored, lost) =>
+    restored === lost
+      ? restored === 1
+        ? "reaches the lost place again"
+        : `reaches all ${restored} lost places again`
+      : `reaches ${restored} of ${lost} lost places again`,
+  allShares: (place) =>
+    `Changes the same paths as the repair at ${place}: only one of the two can go into a patch.`,
+  allLookFirst: "Look at it first: the check could not name a lost place it brings back.",
+  allLook: "Look at it",
+  allKeep: (count, patch) => {
+    const what = count === 1 ? "1 repair" : `${count} repairs`;
+    return patch === null ? `Keep ${what} in the patch` : `Keep ${what} in “${patch}”`;
+  },
+  allCancel: "Cancel",
+  allKept: (count, patch) =>
+    `${count === 1 ? "1 repair" : `${count} repairs`} kept in ${
+      patch === null ? "the patch" : `“${patch}”`
+    }. Nothing changes in the game until you write the patch and install it.`,
 };
 
 const de: PathsBetweenTexts = {
@@ -476,9 +589,8 @@ const de: PathsBetweenTexts = {
       "Die Wege der anderen Mod würden nirgends an die Wege stoßen, die das Spiel nutzt.",
     "too-large": "Die Wege bekämen mehr Stücke, als das Spiel zählen kann.",
     "restores-nothing":
-      "Auch mit den eingesetzten Wegen der anderen Mod würden Figuren nicht erreichen, was verloren ist.",
-    "would-lose":
-      "Die Wege der anderen Mod einzusetzen würde Figuren Orte kosten, die sie heute erreichen",
+      "Auch mit den eingesetzten Wegen oder wieder angeschlossenen Türen der anderen Mod würden Figuren nicht erreichen, was verloren ist.",
+    "would-lose": "Die Reparatur würde Figuren Orte kosten, die sie heute erreichen",
     "neighbour-taken":
       "Dein Patch ändert die Wege daneben schon in einer anderen Reparatur; diese bleibt.",
   },
@@ -520,6 +632,81 @@ const de: PathsBetweenTexts = {
   namesHint: "Die Namen der Objekte in der Ansicht zeigen",
   inGame: "Um es im Spiel zu sehen, öffne die Konsole mit ^ und gib ein:",
   openFromTask: "Wege ansehen",
+  chipSuggested: "Reparatur vorgeschlagen",
+  chipSuggestedHint:
+    "Mod Mallet hat diese Stelle mit allem geprüft, was dort steht: Eine Reparatur bringt Verlorenes zurück und kostet die Figuren nichts. Öffne die Stelle, um sie zu sehen.",
+  chipRepairedHint:
+    "Der Scan hat die Reparatur zurückgelesen: Die Figuren erreichen alles, wohin die Wege der anderen Mod sie geführt haben.",
+  chipRepairedPart: "Teilweise repariert",
+  chipRepairedUnproven: "Repariert, nicht geprüft",
+  repairedProven:
+    "Der Scan hat die Reparatur zurückgelesen: Die Figuren erreichen jede Tür, jedes Bett und jeden Platz, wohin die Wege der anderen Mod sie geführt haben.",
+  repairedStill: "Der Scan hat die Reparatur zurückgelesen. Diese Stellen sind noch verloren:",
+  repairedUnchecked:
+    "Der Scan konnte die Reparatur nicht zurücklesen, darum kann Mod Mallet nicht sagen, ob sie hält.",
+  suggested:
+    "Vorgeschlagen: geprüft mit allem, was dort steht, und auf den Wegen ringsum bewiesen.",
+  doorsMoved: (count) =>
+    count === 1
+      ? "1 Tür kommt auf das Wegstück, das jetzt dort liegt, wo das alte lag; die Figuren gehen dort hindurch."
+      : `${count} Türen kommen auf die Wegstücke, die jetzt dort liegen, wo die alten lagen; die Figuren gehen dort hindurch.`,
+  restoresLine: (restored, lost) =>
+    restored === lost
+      ? restored === 1
+        ? "Die Figuren erreichen die verlorene Stelle wieder."
+        : `Die Figuren erreichen alle ${restored} verlorenen Stellen wieder.`
+      : `Die Figuren erreichen ${restored} der ${lost} verlorenen Stellen wieder.`,
+  proofProven: (restored, still) =>
+    `Aus dem geschriebenen Patch zurückgelesen: Die Figuren erreichen ${
+      restored === 1 ? "1 verlorene Stelle" : `${restored} verlorene Stellen`
+    } wieder${still === 0 ? "" : still === 1 ? " (1 bleibt verloren)" : ` (${still} bleiben verloren)`}, und nichts, was sie heute erreichen, geht verloren.`,
+  proofFailed: (why, count) => {
+    switch (why) {
+      case "not-written":
+        return "Aus dem geschriebenen Patch zurückgelesen: Diese Reparatur ist nicht darin. Die Seite des Patches sagt, warum.";
+      case "not-as-planned":
+        return "Aus dem geschriebenen Patch zurückgelesen: Die Wege sind nicht wie geplant herausgekommen, darum blieb die Reparatur draußen.";
+      case "loses":
+        return count === 1
+          ? "Aus dem geschriebenen Patch zurückgelesen: Die Reparatur würde die Figuren 1 Stelle kosten, die sie heute erreichen. Entscheide neu."
+          : `Aus dem geschriebenen Patch zurückgelesen: Die Reparatur würde die Figuren ${count} Stellen kosten, die sie heute erreichen. Entscheide neu.`;
+      case "nothing":
+        return "Aus dem geschriebenen Patch zurückgelesen: Die Figuren erreichen hier noch nichts von dem, was verloren ist.";
+    }
+  },
+  allButton: (count) =>
+    count === 1 ? "Die 1 sichere Stelle reparieren" : `Alle ${count} sicheren Stellen reparieren`,
+  allHint:
+    "Listet jede Reparatur, die Mod Mallet geprüft und sicher gefunden hat, um sie mit einem Klick in deinem Patch zu behalten.",
+  allChecking: "Mod Mallet prüft jede kaputte Stelle auf eine sichere Reparatur…",
+  allHeading: "Alle sicheren Stellen reparieren",
+  allIntro:
+    "Jede Reparatur hier wurde mit allem geprüft, was dort steht, und auf den Wegen ringsum bewiesen: Die Figuren erreichen Verlorenes wieder und verlieren nichts, was sie heute erreichen. Nimm den Haken weg, wo du lieber erst selbst hinsiehst.",
+  allKind: {
+    "take-back": "Wege zurückholen",
+    graft: "Wege einfügen",
+    doors: "Türen wieder anschließen",
+  },
+  allRestores: (restored, lost) =>
+    restored === lost
+      ? restored === 1
+        ? "erreicht die verlorene Stelle wieder"
+        : `erreicht alle ${restored} verlorenen Stellen wieder`
+      : `erreicht ${restored} von ${lost} verlorenen Stellen wieder`,
+  allShares: (place) =>
+    `Ändert dieselben Wege wie die Reparatur bei ${place}: Nur eine der beiden passt in einen Patch.`,
+  allLookFirst:
+    "Sieh sie dir erst an: Die Prüfung konnte keine verlorene Stelle nennen, die sie zurückbringt.",
+  allLook: "Ansehen",
+  allKeep: (count, patch) => {
+    const what = count === 1 ? "1 Reparatur" : `${count} Reparaturen`;
+    return patch === null ? `${what} im Patch behalten` : `${what} in „${patch}“ behalten`;
+  },
+  allCancel: "Abbrechen",
+  allKept: (count, patch) =>
+    `${count === 1 ? "1 Reparatur" : `${count} Reparaturen`} in ${
+      patch === null ? "dem Patch" : `„${patch}“`
+    } behalten. Im Spiel ändert sich nichts, bis du den Patch schreibst und installierst.`,
 };
 
 /** Names as a list in words: "A", "A and B", "A, B and C". */

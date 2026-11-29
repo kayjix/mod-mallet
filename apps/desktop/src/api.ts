@@ -33,6 +33,8 @@ import type { PathDoors } from "./generated/path-doors";
 import type { PathEdit, PathEditCheck } from "./generated/path-edit-check";
 import type { PathFixCheck } from "./generated/path-fix-check";
 import type { PathConflict } from "./generated/rendered-report";
+import type { SafePathRepairs } from "./generated/safe-path-repairs";
+import type { WrittenPatch } from "./generated/written-patch";
 
 /** Where a navigation mesh between mods lies (ADR 0093). */
 type PathLocation = PathConflict["location"];
@@ -145,8 +147,11 @@ export interface Api {
   setupChangedSince(since: number): Promise<boolean>;
   /** Opens a mod's page in the browser. */
   openPage(url: string): Promise<void>;
-  /** Writes `patch`, with an installer for its parts (ADR 0053); resolves to where it is. */
-  createPatch(patch: Patch): Promise<string>;
+  /**
+   * Writes `patch`, with an installer for its parts (ADR 0053); resolves to
+   * where it is and what reading its plugin of paths back showed.
+   */
+  createPatch(patch: Patch): Promise<WrittenPatch>;
   /** Writes the report of what the patch hides next to it, and returns where it is. */
   savePatchReport(text: string): Promise<string>;
   /** Shows one of Mod Mallet's own folders in the file explorer. */
@@ -250,6 +255,11 @@ export interface Api {
    * not repaired (ADR 0093). `null` if the setup cannot be read.
    */
   pathFix(navmesh: string, location: PathLocation): Promise<PathFixCheck | null>;
+  /**
+   * Every broken place among `conflicts` checked in full, and the repairs
+   * that can be made safely (*Repair all safe*). Only reads.
+   */
+  safePathRepairs(conflicts: PathConflict[]): Promise<SafePathRepairs>;
   /**
    * What an edit of the paths by hand would do after the `earlier` edits
    * of the patch being edited, or why it is refused (ADR 0098); see
@@ -407,7 +417,7 @@ const tauriApi: Api = {
   setupFingerprint: () => invoke<string>("setup_fingerprint"),
   setupChangedSince: (since) => invoke<boolean>("setup_changed_since", { since }),
   openPage: (url) => invoke<void>("open_page", { url }),
-  createPatch: (patch) => invoke<string>("create_patch", { patch }),
+  createPatch: (patch) => invoke<WrittenPatch>("create_patch", { patch }),
   savePatchReport: (text) => invoke<string>("save_patch_report", { text }),
   openFolder: (which) => invoke<void>("open_folder", { which }),
   showDataFile: (name) => invoke<void>("show_data_file", { name }),
@@ -451,6 +461,7 @@ const tauriApi: Api = {
   setDoorMerge: (a, b, merged) =>
     invoke<[ObjectRef, ObjectRef][]>("set_door_merge", { a, b, merged }),
   pathFix: (navmesh, location) => invoke<PathFixCheck | null>("path_fix", { navmesh, location }),
+  safePathRepairs: (conflicts) => invoke<SafePathRepairs>("safe_path_repairs", { conflicts }),
   pathEdit: (edit, earlier) => invoke<PathEditCheck | null>("path_edit", { edit, earlier }),
   pathDoors: (location) => invoke<PathDoors | null>("path_doors", { location }),
   walkwayRepair: (worldOrCell, x, y, objects) =>

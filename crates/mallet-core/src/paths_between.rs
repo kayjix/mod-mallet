@@ -120,6 +120,15 @@ pub enum PathState {
     Repaired {
         /// The plugin of paths.
         plugin: String,
+        /// Whether the scan read the repair back with the paths around it
+        /// and compared it with the losers' versions, as a winner's is.
+        #[serde(default)]
+        checked: bool,
+        /// What characters still do not reach with the repair that a
+        /// loser's version leads them to; empty where the repair is
+        /// proven.
+        #[serde(default)]
+        lost: Vec<LostPlace>,
     },
     /// The paths around were not read, so nothing is known.
     #[default]
@@ -257,13 +266,20 @@ pub enum PathFix {
         /// How many of the lost places characters reach again.
         restored: u32,
     },
-    /// Door entries of the loser are added to the triangles of the
-    /// winner's version that have the same corners.
+    /// Door entries of the losers are added to the triangles of the
+    /// winner's version that have the same corners, or to the triangle, of
+    /// the winner's or a neighbouring mesh, that now lies where the loser's
+    /// door triangle lay.
     Doors {
-        /// The plugin whose doors are re-attached.
+        /// The plugin of the first door re-attached.
         loser: String,
         /// The doors.
         doors: Vec<ObjectRef>,
+        /// How many of them go onto the triangle that now lies there rather
+        /// than one with the loser's corners: each is walked through after
+        /// the repair, or it is left out.
+        #[serde(default)]
+        moved: u32,
     },
     /// Nothing is repaired.
     Refused {
@@ -349,6 +365,18 @@ pub struct PathFixCheck {
     pub doors: Vec<DoorAfter>,
     /// Places characters walk to whose way the repair changes (ADR 0059).
     pub reach: Vec<ReachChange>,
+    /// The lost places characters reach again with the repair, proved on
+    /// the paths around; empty where there is no repair.
+    #[serde(default)]
+    pub restores: Vec<LostPlace>,
+    /// The lost places that stay lost with the repair.
+    #[serde(default)]
+    pub still_lost: Vec<LostPlace>,
+    /// The meshes the repair writes, as in [`PathConflict::navmesh`]: the
+    /// mesh, then the neighbouring meshes it changes too. Two repairs that
+    /// write one mesh cannot both go into a patch.
+    #[serde(default)]
+    pub writes: Vec<String>,
 }
 
 /// A door the losers' paths connected, before and after the repair.
@@ -361,6 +389,143 @@ pub struct DoorAfter {
     pub name: Option<String>,
     /// Whether characters reach it and step through it with the repair.
     pub through: bool,
+}
+
+/// Every broken place between mods checked in full, and the repairs that
+/// can be made safely: what "Repair all safe" offers, on the page of paths
+/// and in the automatic mode of Step by step.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SafePathRepairs {
+    /// The full check of each broken place, as the page asks for one
+    /// place, in the order of the places given.
+    pub checks: Vec<PathFixCheck>,
+    /// The repairs offered, in the order the plugin of paths takes the
+    /// meshes they write.
+    pub offers: Vec<PathRepairOffer>,
+}
+
+/// One repair of paths offered for a list to tick. The shape is open to
+/// every kind of repair of paths: each entry says what kind it is, which
+/// places it is for, how safe it is, what it restores, which meshes it
+/// writes, and the patch choice that keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathRepairOffer {
+    /// What kind of repair.
+    pub kind: PathRepairKind,
+    /// The places it is for, the first the one it is named after.
+    pub places: Vec<PathRepairPlace>,
+    /// Whether it can be ticked in advance.
+    pub safety: PathRepairSafety,
+    /// The lost places characters reach again with it.
+    pub restores: Vec<LostPlace>,
+    /// The lost places that stay lost with it.
+    pub still_lost: Vec<LostPlace>,
+    /// The meshes it writes, as in [`PathConflict::navmesh`]. Two offers
+    /// that write one mesh cannot both be kept.
+    pub writes: Vec<String>,
+    /// The patch choice that keeps it.
+    pub decision: PathRepairDecision,
+}
+
+/// What kind of repair of paths an offer is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum PathRepairKind {
+    /// A loser's version written again as it made it ([`PathFix::TakeBack`]).
+    TakeBack,
+    /// A loser's own paths grafted into the winner's ([`PathFix::Graft`]).
+    Graft,
+    /// Doors re-attached ([`PathFix::Doors`]).
+    Doors,
+}
+
+/// A place an offer is for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathRepairPlace {
+    /// The mesh, as in [`PathConflict::navmesh`].
+    pub navmesh: String,
+    /// Where it lies, for people, as in [`PathConflict::place`].
+    pub place: String,
+    /// Where it lies, for reading it again.
+    pub location: PathLocation,
+}
+
+/// How safe an offered repair is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum PathRepairSafety {
+    /// Checked and proved: something lost is reached again and nothing
+    /// reached today is lost. Ticked in advance.
+    Safe,
+    /// Safe on its own, but it writes a mesh that an earlier offer of the
+    /// list writes too: only one of the two can go into a patch. Not
+    /// ticked.
+    SharesMesh {
+        /// The mesh the earlier offer is named after.
+        with: String,
+    },
+    /// Offered, but to be looked at before it is kept. Not ticked.
+    LookFirst,
+}
+
+/// The patch choice that keeps an offered repair: a key and its value, as
+/// every choice of a patch is kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathRepairDecision {
+    /// The choice's key, such as `pathfix:<navmesh>`.
+    pub key: String,
+    /// Its value, such as the JSON of a [`PathFixChoice`].
+    pub value: String,
+}
+
+/// What reading one written repair between mods back showed: the plugin
+/// of paths read as the game will read it, with every other plugin, and
+/// the places a loser's version leads to compared before and after.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathProof {
+    /// The mesh, as in [`PathConflict::navmesh`].
+    pub navmesh: String,
+    /// Where it lies.
+    pub location: PathLocation,
+    /// The plugin whose paths are brought back.
+    pub loser: String,
+    /// Whether the plugin of paths carries the repair: refused repairs and
+    /// those left out because they read back otherwise are not.
+    pub written: bool,
+    /// Whether every mesh it writes reads back as planned: the same
+    /// corners, triangles, edges, links and doors.
+    pub as_planned: bool,
+    /// The lost places characters reach with the plugin of paths.
+    pub restored: Vec<LostPlace>,
+    /// The lost places they still do not reach.
+    pub still_lost: Vec<LostPlace>,
+    /// How many places characters reach without the plugin and would not
+    /// with it.
+    pub newly_lost: u32,
+}
+
+impl PathProof {
+    /// Whether the read-back proves the repair: written as planned,
+    /// something lost reached again, nothing reached today lost.
+    pub fn proven(&self) -> bool {
+        self.written && self.as_planned && !self.restored.is_empty() && self.newly_lost == 0
+    }
+}
+
+/// A patch written into Mod Mallet's own folder, with what reading its
+/// plugin of paths back showed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WrittenPatch {
+    /// The archive.
+    pub path: String,
+    /// One per repair between mods the patch asks for.
+    pub path_proofs: Vec<PathProof>,
 }
 
 #[cfg(test)]

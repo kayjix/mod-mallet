@@ -1,0 +1,373 @@
+//! A written plugin of paths read back and proved: the repairs between mods
+//! it carries are read as the game will read them, with every other
+//! plugin, and the places a loser's version leads to are compared before
+//! and after. A repair whose meshes do not read back as planned is not
+//! installed.
+
+use std::collections::BTreeMap;
+
+use mallet_analysis::paths_between::{self, Plugins};
+use mallet_analysis::paths_lost::{self, Proof};
+use mallet_core::facts::RecordId;
+use mallet_core::facts::navmeshes::{NavmeshShape, PlacedDestination};
+use mallet_core::facts::objects::Place;
+use mallet_core::paths_between::{PathFixChoice, PathLocation, PathProof};
+use mallet_core::walkway_repair::is_paths_plugin;
+use mallet_game_bethesda::walkways::Around;
+
+use crate::ScanOptions;
+use crate::area::reader;
+
+/// Game units per cell side.
+const CELL: i32 = 4096;
+
+/// Reads the plugin of paths `bytes`, named `own`, back with the setup
+/// `scan` describes, and proves each repair between mods of `planned` (the
+/// choice and its meshes as planned) on the paths as written. Repairs
+/// asked for in `asked` that the plugin does not carry are listed as not
+/// written. Empty if the plugin cannot be read back; nothing is written
+/// anywhere but into a folder of its own in the system's temporary folder,
+/// removed again.
+pub(crate) fn read_back(
+    scan: &ScanOptions,
+    own: &str,
+    bytes: &[u8],
+    planned: &[(PathFixChoice, Vec<NavmeshShape>)],
+    asked: &[PathFixChoice],
+) -> Vec<PathProof> {
+    let started = std::time::Instant::now();
+    let not_written = asked
+        .iter()
+        .filter(|choice| !planned.iter().any(|(known, _)| known == *choice))
+        .map(|choice| PathProof {
+            navmesh: choice.navmesh.clone(),
+            location: choice.location.clone(),
+            loser: choice.loser.clone(),
+            written: false,
+            as_planned: false,
+            restored: Vec::new(),
+            still_lost: Vec::new(),
+            newly_lost: 0,
+        });
+    let Some(read) = read_with(scan, own, bytes, planned) else {
+        tracing::warn!(plugin = own, "plugin of paths not read back");
+        return Vec::new();
+    };
+    let mut proofs: Vec<PathProof> = planned
+        .iter()
+        .map(|(choice, shapes)| proof_of(&read, own, choice, shapes))
+        .collect();
+    proofs.extend(not_written);
+    tracing::info!(
+        plugin = own,
+        repairs = planned.len(),
+        proven = proofs.iter().filter(|proof| proof.proven()).count(),
+        not_as_planned = proofs
+            .iter()
+            .filter(|proof| proof.written && !proof.as_planned)
+            .count(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "plugin of paths read back"
+    );
+    proofs
+}
+
+/// The paths read with the written plugin.
+struct Read {
+    /// Every version of every mesh in the cells around the repairs, the
+    /// plugin of paths last.
+    navmeshes: Vec<NavmeshShape>,
+    /// The places characters walk to there.
+    destinations: Vec<PlacedDestination>,
+    /// Which plugin builds on which.
+    ancestry: mallet_game_bethesda::area::Ancestry,
+    /// The game, which knows its own plugins.
+    game: mallet_game_bethesda::Game,
+}
+
+/// Reads the cells of the repairs of `planned` and those around them,
+/// with every plugin but Mod Mallet's own and the plugin of paths `bytes`
+/// as `own` after them.
+fn read_with(
+    scan: &ScanOptions,
+    own: &str,
+    bytes: &[u8],
+    planned: &[(PathFixChoice, Vec<NavmeshShape>)],
+) -> Option<Read> {
+    let game = scan.game().ok()?;
+    let reader = reader(scan)?;
+    let (mut plugins, ancestry, around) = {
+        let mut reader = reader.lock().ok()?;
+        let mut around = Around::default();
+        for (choice, _) in planned {
+            match &choice.location {
+                PathLocation::Exterior { world, x, y } => {
+                    let cells = around.worlds.entry(world.clone()).or_default();
+                    for dx in -1..=1 {
+                        for dy in -1..=1 {
+                            cells.insert((x.saturating_add(dx), y.saturating_add(dy)));
+                        }
+                    }
+                }
+                PathLocation::Interior { cell } => {
+                    if let Some(id) = reader.interior_cell(cell) {
+                        around.interiors.insert(id);
+                    }
+                }
+            }
+        }
+        (reader.without_own(), reader.ancestry().clone(), around)
+    };
+    if around.is_empty() {
+        return None;
+    }
+    let folder = std::env::temp_dir().join(format!("mod-mallet-read-back-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).ok()?;
+    let file = folder.join(own);
+    let written = std::fs::write(&file, bytes);
+    plugins.push((own.to_owned(), file.clone()));
+    let found = written
+        .is_ok()
+        .then(|| mallet_game_bethesda::walkways::read_plugins_with_destinations(&plugins, &around));
+    // Gone again, whatever happened.
+    let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_dir(&folder);
+    let (near, destinations) = found?;
+    Some(Read {
+        navmeshes: near.navmeshes,
+        destinations,
+        ancestry,
+        game,
+    })
+}
+
+/// What the paths as written do for one repair.
+fn proof_of(read: &Read, own: &str, choice: &PathFixChoice, shapes: &[NavmeshShape]) -> PathProof {
+    let mut proof = PathProof {
+        navmesh: choice.navmesh.clone(),
+        location: choice.location.clone(),
+        loser: choice.loser.clone(),
+        written: false,
+        as_planned: false,
+        restored: Vec::new(),
+        still_lost: Vec::new(),
+        newly_lost: 0,
+    };
+    let Some(id) = crate::paths_between::navmesh_id(&choice.navmesh) else {
+        return proof;
+    };
+    let written_of = |mesh: &RecordId| {
+        read.navmeshes
+            .iter()
+            .find(|shape| shape.id == *mesh && shape.plugin.eq_ignore_ascii_case(own))
+    };
+    // Every mesh the repair writes reads back as planned.
+    proof.written = shapes.iter().all(|shape| written_of(&shape.id).is_some());
+    proof.as_planned = proof.written
+        && shapes.iter().all(|planned| {
+            written_of(&planned.id).is_some_and(|written| same_paths(planned, written))
+        });
+    if !proof.written {
+        return proof;
+    }
+    // The paths as the mods make them, and as the game uses them with the
+    // plugin of paths.
+    let mut theirs: BTreeMap<&RecordId, &NavmeshShape> = BTreeMap::new();
+    for shape in read
+        .navmeshes
+        .iter()
+        .filter(|shape| !is_paths_plugin(&shape.plugin))
+    {
+        theirs.insert(&shape.id, shape);
+    }
+    let before: Vec<NavmeshShape> = theirs
+        .values()
+        .map(|shape| NavmeshShape {
+            used: true,
+            ..(*shape).clone()
+        })
+        .collect();
+    // Only this repair's meshes as written: the plugin's other repairs
+    // would crowd the places compared near this one.
+    let after: Vec<NavmeshShape> = before
+        .iter()
+        .map(|shape| {
+            match shapes
+                .iter()
+                .any(|planned| planned.id == shape.id)
+                .then(|| written_of(&shape.id))
+                .flatten()
+            {
+                Some(written) => written.clone(),
+                None => shape.clone(),
+            }
+        })
+        .collect();
+    let versions: Vec<&NavmeshShape> = read
+        .navmeshes
+        .iter()
+        .filter(|shape| shape.id == id && !is_paths_plugin(&shape.plugin))
+        .collect();
+    let neighbours: Vec<&NavmeshShape> = before.iter().filter(|shape| shape.id != id).collect();
+    let Some(winner) = versions.last().copied() else {
+        return proof;
+    };
+    let builds_on = |plugin: &str, master: &str| read.ancestry.builds_on(plugin, master);
+    let official = |plugin: &str| read.game.is_official(plugin);
+    let plugins = Plugins {
+        builds_on: &builds_on,
+        official: &official,
+    };
+    let connected = |door: &RecordId| {
+        neighbours
+            .iter()
+            .any(|shape| shape.doors.iter().any(|(_, known)| known == door))
+    };
+    let losers = paths_between::losers(&versions, &plugins);
+    let lost_doors = paths_between::lost_doors(&versions, &losers, &connected);
+    let destinations = near(&read.destinations, &winner.place, &choice.location);
+    let mut found = Proof::default();
+    for loser in losers.iter().filter_map(|at| versions.get(*at)) {
+        found.merge(paths_lost::prove(
+            loser,
+            &neighbours,
+            &before,
+            &after,
+            &destinations,
+            &lost_doors,
+            &choice.location,
+            &plugins,
+        ));
+    }
+    proof.restored = found.restored;
+    proof.still_lost = found.still_lost;
+    proof.newly_lost = u32::try_from(found.newly_lost.len()).unwrap_or(u32::MAX);
+    proof
+}
+
+/// The places characters walk to in `place` and, outside, in the cell of
+/// `location` and those around it: those the diagnosis looks at.
+fn near(
+    destinations: &[PlacedDestination],
+    place: &Place,
+    location: &PathLocation,
+) -> Vec<PlacedDestination> {
+    destinations
+        .iter()
+        .filter(|destination| destination.place == *place)
+        .filter(|destination| match location {
+            PathLocation::Interior { .. } => true,
+            PathLocation::Exterior { x, y, .. } => {
+                let column = destination.position[0].div_euclid(CELL);
+                let row = destination.position[1].div_euclid(CELL);
+                (column - x).abs() <= 1 && (row - y).abs() <= 1
+            }
+        })
+        .cloned()
+        .collect()
+}
+
+/// Whether two versions of a mesh have the same paths: each triangle by
+/// its number with the same corners, the same edges and links, and the
+/// same door entries.
+fn same_paths(a: &NavmeshShape, b: &NavmeshShape) -> bool {
+    let corners = |shape: &NavmeshShape, triangle: &[u32; 3]| {
+        triangle.map(|vertex| {
+            usize::try_from(vertex)
+                .ok()
+                .and_then(|index| shape.vertices.get(index))
+                .copied()
+        })
+    };
+    let mut doors_a = a.doors.clone();
+    let mut doors_b = b.doors.clone();
+    doors_a.sort();
+    doors_b.sort();
+    a.triangles.len() == b.triangles.len()
+        && a.triangles
+            .iter()
+            .zip(&b.triangles)
+            .all(|(one, other)| corners(a, one) == corners(b, other))
+        && a.edges == b.edges
+        && doors_a == doors_b
+}
+
+#[cfg(test)]
+mod tests {
+    use mallet_core::facts::navmeshes::Beyond;
+
+    use super::*;
+
+    fn shape() -> NavmeshShape {
+        NavmeshShape {
+            id: RecordId::new("skyrim.esm", 0x10),
+            plugin: "Skyrim.esm".to_owned(),
+            used: true,
+            place: Place::Interior {
+                cell: RecordId::new("skyrim.esm", 0x20),
+            },
+            place_name: None,
+            vertices: vec![[0, 0, 0], [100, 0, 0], [0, 100, 0], [100, 100, 0]],
+            triangles: vec![[0, 1, 2], [1, 3, 2]],
+            edges: vec![
+                [Beyond::Nothing, Beyond::Triangle(1), Beyond::Nothing],
+                [Beyond::Nothing, Beyond::Nothing, Beyond::Triangle(0)],
+            ],
+            doors: vec![(0, RecordId::new("house.esp", 0x800))],
+        }
+    }
+
+    #[test]
+    fn a_mesh_reads_back_as_planned_only_with_the_same_paths() {
+        let planned = shape();
+        let mut written = shape();
+        written.plugin = "Patch - Mod Mallet Paths.esp".to_owned();
+        // Corners may be listed in another order; the triangles' corners
+        // count.
+        written.vertices = vec![[100, 100, 0], [0, 0, 0], [100, 0, 0], [0, 100, 0]];
+        written.triangles = vec![[1, 2, 3], [2, 0, 3]];
+        assert!(same_paths(&planned, &written));
+        let mut moved = written.clone();
+        moved.vertices[0] = [100, 100, 8];
+        assert!(!same_paths(&planned, &moved));
+        let mut unlinked = written.clone();
+        unlinked.edges[0][1] = Beyond::Nothing;
+        assert!(!same_paths(&planned, &unlinked));
+        let mut doorless = written;
+        doorless.doors.clear();
+        assert!(!same_paths(&planned, &doorless));
+    }
+
+    #[test]
+    fn places_around_an_outside_repair_are_those_of_its_cells() {
+        let world = Place::Exterior {
+            worldspace: RecordId::new("skyrim.esm", 0x3C),
+        };
+        let at = |x: i32, y: i32| PlacedDestination {
+            id: RecordId::new("skyrim.esm", 0x900),
+            plugin: "Skyrim.esm".to_owned(),
+            kind: mallet_core::reach::DestinationKind::Door,
+            name: None,
+            spoken: false,
+            place: world.clone(),
+            position: [x, y, 0],
+            leads_to: None,
+        };
+        let location = PathLocation::Exterior {
+            world: "Tamriel".to_owned(),
+            x: 1,
+            y: 1,
+        };
+        let found = near(
+            &[
+                at(4096, 4096),
+                at(0, 12_287),
+                at(-1, 4096),
+                at(4096 * 3, 4096),
+            ],
+            &world,
+            &location,
+        );
+        assert_eq!(found.len(), 2);
+    }
+}

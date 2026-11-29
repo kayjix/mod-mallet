@@ -285,3 +285,113 @@ fn a_version_that_changed_nothing_is_no_loser() {
     assert_eq!(diagnosis.state, PathState::Works);
     assert_eq!(diagnosis.unchanged, vec!["Copy.esp".to_owned()]);
 }
+
+/// `read` with the house's door leading into the house, a cell not read:
+/// characters who reach it step through it.
+fn with_load_door(mut read: BetweenMods) -> BetweenMods {
+    if let Some(door) = read.destinations.first_mut() {
+        door.leads_to = Some(id("house.esp", 0x0900));
+    }
+    read
+}
+
+/// Paths.esp's version laid again: eight squares as long as House.esp's,
+/// but `rise` units higher, so that no triangle has House.esp's corners,
+/// and without the door entry.
+fn re_laid(rise: i32) -> NavmeshShape {
+    let mut winner = strip("Paths.esp", 8, true);
+    for corner in &mut winner.vertices {
+        corner[2] += rise;
+    }
+    winner
+}
+
+#[test]
+fn a_door_on_the_triangle_that_now_lies_there_is_proved() {
+    let read = with_load_door(read(re_laid(10)));
+    let diagnosis = Around::new(&read).diagnose(&id("skyrim.esm", 0x10), &here(), &builds_on);
+    let PathState::Broken { lost, .. } = &diagnosis.state else {
+        panic!("{:?}", diagnosis.state);
+    };
+    assert_eq!(
+        lost.iter().map(|place| place.how).collect::<Vec<_>>(),
+        vec![LostHow::DoorUnused]
+    );
+    // The door goes onto Paths.esp's last triangle, and characters walk
+    // through it there.
+    assert!(diagnosis.repairable);
+}
+
+#[test]
+fn a_door_characters_would_not_reach_is_left_out() {
+    // The last square of Paths.esp's version joins nothing: the door's
+    // triangle there leads on only to its neighbour in the same square.
+    let mut winner = re_laid(10);
+    for edges in winner.edges.iter_mut().take(14) {
+        for edge in edges.iter_mut() {
+            if matches!(edge, Beyond::Triangle(14 | 15)) {
+                *edge = Beyond::Nothing;
+            }
+        }
+    }
+    for edges in winner.edges.iter_mut().skip(14) {
+        for edge in edges.iter_mut() {
+            if matches!(edge, Beyond::Triangle(at) if *at < 14) {
+                *edge = Beyond::Nothing;
+            }
+        }
+    }
+    let read = with_load_door(read(winner));
+    let around = Around::new(&read);
+    let diagnosis = around.diagnose(&id("skyrim.esm", 0x10), &here(), &builds_on);
+    assert!(matches!(diagnosis.state, PathState::Broken { .. }));
+    assert!(!diagnosis.repairable);
+}
+
+/// What the scan reads where Mod Mallet's plugin of paths carries `own` as
+/// its version of the mesh, made with every loser's.
+fn read_repaired(own: NavmeshShape) -> BetweenMods {
+    let mut read = with_load_door(read(strip("Paths.esp", 5, false)));
+    read.near.navmeshes.push(own);
+    read
+}
+
+/// The name of a patch's plugin of paths.
+const OWN: &str = "Patch - Mod Mallet Paths.esp";
+
+#[test]
+fn a_repair_that_holds_leaves_nothing_lost() {
+    let mut own = house();
+    own.plugin = OWN.to_owned();
+    own.used = true;
+    let read = read_repaired(own);
+    let around = Around::new(&read);
+    let still = around.still_lost(&id("skyrim.esm", 0x10), &here(), OWN, &builds_on);
+    assert_eq!(still, Some(Vec::new()));
+}
+
+#[test]
+fn a_repair_that_holds_in_part_says_what_is_still_lost() {
+    // The plugin of paths brings the strip back to the bed, not the door.
+    let mut own = strip(OWN, 8, true);
+    own.doors.clear();
+    let repaired = read_repaired(own);
+    let around = Around::new(&repaired);
+    let still = around
+        .still_lost(&id("skyrim.esm", 0x10), &here(), OWN, &builds_on)
+        .unwrap_or_default();
+    assert_eq!(
+        still
+            .iter()
+            .map(|place| (place.how, place.destination.object.local_id))
+            .collect::<Vec<_>>(),
+        vec![(LostHow::DoorUnused, 0x0800)]
+    );
+    // Not read with the plugin: nothing is known.
+    let plain = read(strip("Paths.esp", 5, true));
+    let around = Around::new(&plain);
+    assert_eq!(
+        around.still_lost(&id("skyrim.esm", 0x10), &here(), OWN, &builds_on),
+        None
+    );
+}

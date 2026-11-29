@@ -40,6 +40,8 @@ export interface PatchTexts {
   write: string;
   writeHint: string;
   written: string;
+  /** What reading the plugin of paths back proved: `proven` of `total` repairs between mods. */
+  pathsReadBack: (proven: number, total: number) => string;
   switchOff: string;
   switchOffHint: string;
   switchOn: string;
@@ -197,6 +199,12 @@ const en: PatchTexts = {
   writeHint:
     "Writes the patch's archive into Mod Mallet's folder without installing it, for example to share it or to install it by hand.",
   written: "Written:",
+  pathsReadBack: (proven, total) =>
+    proven === total
+      ? total === 1
+        ? "Paths read back: the repair works as planned."
+        : `Paths read back: all ${total} repairs work as planned.`
+      : `Paths read back: ${proven} of ${total} repairs work as planned; the page of paths says what is wrong with the others.`,
   switchOff: "Switch off",
   switchOffHint:
     "Takes the patch out of the game through Vortex, and its decisions stop counting here. They are kept: switch it on again any time.",
@@ -386,6 +394,12 @@ const de: PatchTexts = {
   writeHint:
     "Schreibt das Archiv des Patches in den Ordner von Mod Mallet, ohne es zu installieren – etwa zum Teilen oder um es selbst zu installieren.",
   written: "Geschrieben:",
+  pathsReadBack: (proven, total) =>
+    proven === total
+      ? total === 1
+        ? "Wege zurückgelesen: Die Reparatur wirkt wie geplant."
+        : `Wege zurückgelesen: Alle ${total} Reparaturen wirken wie geplant.`
+      : `Wege zurückgelesen: ${proven} von ${total} Reparaturen wirken wie geplant; die Seite der Wege sagt, was mit den anderen ist.`,
   switchOff: "Ausschalten",
   switchOffHint:
     "Nimmt den Patch über Vortex aus dem Spiel, und seine Entscheidungen zählen hier nicht mehr. Sie bleiben erhalten: Schalte ihn jederzeit wieder ein.",

@@ -36,6 +36,7 @@ mod patch_archive;
 mod path_edits;
 mod paths;
 mod paths_between;
+mod paths_proof;
 mod png;
 mod preview;
 mod raster;
@@ -83,7 +84,7 @@ pub use managers::ModManager;
 pub use mesh::mesh_view;
 pub use patch_archive::load_patch;
 pub use path_edits::{path_doors, path_edit};
-pub use paths_between::path_fix;
+pub use paths_between::{path_fix, safe_path_repairs};
 pub use preview::file_preview;
 pub use reach::{
     door_reach, spots_reach, walkway_reach, walkway_reach_after, walkway_repair_reach,
@@ -474,6 +475,10 @@ fn scan_with(
     // where characters lose something (ADR 0097).
     facts.navmeshes.between =
         paths_between::read_between(game, &game_dir, options.local_dir.as_deref(), &facts);
+    // Mod Mallet's own repairs of those meshes, read with its plugins of
+    // paths, to tell whether each holds.
+    facts.navmeshes.repaired =
+        paths_between::read_repaired(game, &game_dir, options.local_dir.as_deref(), &facts);
 
     progress.step(ScanStep::Checking);
     let started = Instant::now();

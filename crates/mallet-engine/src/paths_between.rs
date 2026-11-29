@@ -15,7 +15,9 @@ use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{BetweenMods, NavmeshShape, NearHidden, PlacedDestination};
 use mallet_core::facts::objects::PlacedObject;
 use mallet_core::paths_between::{
-    DoorAfter, PathFix, PathFixCheck, PathFixChoice, PathFixRefusal, PathLocation,
+    DoorAfter, PATHFIX_PREFIX, PathConflict, PathFix, PathFixCheck, PathFixChoice, PathFixRefusal,
+    PathLocation, PathRepairDecision, PathRepairKind, PathRepairOffer, PathRepairPlace,
+    PathRepairSafety, PathState, SafePathRepairs,
 };
 use mallet_core::reach::ReachChange;
 use mallet_game_bethesda::navmesh_records::{AddedDoor, KeptFlags, NavmeshRecord, Repaired};
@@ -68,34 +70,13 @@ pub(crate) fn read_between(
         return None;
     }
     let started = std::time::Instant::now();
-    let cells: BTreeMap<String, &RecordId> = facts
-        .objects
-        .place_names
-        .iter()
-        .map(|place| (place.editor_id.to_lowercase(), &place.id))
-        .collect();
-    let mut around = Around::default();
-    let reach = contested
-        .iter()
-        .map(|place| (place, 1))
-        .chain(stacked.iter().map(|place| (place, 0)));
-    for (place, reach) in reach {
-        match place {
-            PathLocation::Exterior { world, x, y } => {
-                let read = around.worlds.entry(world.clone()).or_default();
-                for dx in -reach..=reach {
-                    for dy in -reach..=reach {
-                        read.insert((x.saturating_add(dx), y.saturating_add(dy)));
-                    }
-                }
-            }
-            PathLocation::Interior { cell } => {
-                if let Some(id) = cells.get(&cell.to_lowercase()) {
-                    around.interiors.insert((*id).clone());
-                }
-            }
-        }
-    }
+    let around = cells_around(
+        facts,
+        contested
+            .iter()
+            .map(|place| (place, 1))
+            .chain(stacked.iter().map(|place| (place, 0))),
+    );
     let (near, destinations) = mallet_game_bethesda::walkways::read_without_paths_with_destinations(
         game, game_dir, local_dir, &around,
     );
@@ -120,6 +101,82 @@ pub(crate) fn read_between(
         destinations,
         official,
     })
+}
+
+/// The paths around every mesh between mods whose version the game uses is
+/// one of Mod Mallet's plugins of paths, read with every plugin, those
+/// included: to diagnose each repair as any winner is diagnosed (the losers'
+/// versions against the plugin's). `None` where there is no such mesh or
+/// the game's meshes are not read.
+pub(crate) fn read_repaired(
+    game: mallet_game_bethesda::Game,
+    game_dir: &std::path::Path,
+    local_dir: Option<&std::path::Path>,
+    facts: &mallet_core::Facts,
+) -> Option<BetweenMods> {
+    if !game.reads_walkways() {
+        return None;
+    }
+    let places = mallet_analysis::navmeshes::repaired_places_to_read(facts);
+    if places.is_empty() {
+        return None;
+    }
+    let started = std::time::Instant::now();
+    let around = cells_around(facts, places.iter().map(|place| (place, 1)));
+    let (near, destinations) =
+        mallet_game_bethesda::walkways::read_with_destinations(game, game_dir, local_dir, &around);
+    let mut official: Vec<String> = near
+        .navmeshes
+        .iter()
+        .filter(|shape| game.is_official(&shape.plugin))
+        .map(|shape| shape.plugin.clone())
+        .collect();
+    official.sort_unstable();
+    official.dedup();
+    tracing::info!(
+        meshes = places.len(),
+        navmeshes = near.navmeshes.len(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "read the paths around the meshes Mod Mallet repairs"
+    );
+    Some(BetweenMods {
+        near,
+        destinations,
+        official,
+    })
+}
+
+/// The cells of `places` and, outside, those within each place's reach in
+/// cells around it.
+fn cells_around<'a>(
+    facts: &mallet_core::Facts,
+    places: impl Iterator<Item = (&'a PathLocation, i32)>,
+) -> Around {
+    let cells: BTreeMap<String, &RecordId> = facts
+        .objects
+        .place_names
+        .iter()
+        .map(|place| (place.editor_id.to_lowercase(), &place.id))
+        .collect();
+    let mut around = Around::default();
+    for (place, reach) in places {
+        match place {
+            PathLocation::Exterior { world, x, y } => {
+                let read = around.worlds.entry(world.clone()).or_default();
+                for dx in -reach..=reach {
+                    for dy in -reach..=reach {
+                        read.insert((x.saturating_add(dx), y.saturating_add(dy)));
+                    }
+                }
+            }
+            PathLocation::Interior { cell } => {
+                if let Some(id) = cells.get(&cell.to_lowercase()) {
+                    around.interiors.insert((*id).clone());
+                }
+            }
+        }
+    }
+    around
 }
 
 /// One mesh between mods, read and checked.
@@ -308,11 +365,65 @@ pub(crate) fn check(
                             neighbours_after: Vec::new(),
                             ..without
                         },
-                        _ => without,
+                        // Doors are what is left: if they fail too, the
+                        // graft's reason is the one to give.
+                        _ => Plan {
+                            refused_before: Some(reason),
+                            ..without
+                        },
                     };
                 }
             }
         }
+    }
+    // Doors count only where characters walk through them, and a version
+    // taken back is proved too: it may not cost a place reached today.
+    let game_now: Vec<NavmeshShape> = near
+        .navmeshes
+        .iter()
+        .filter(|shape| shape.used)
+        .cloned()
+        .collect();
+    match &plan.fix {
+        Fix::Doors { .. } => {
+            let (doors, found) = paths_lost::prove_doors(
+                plan,
+                &shapes,
+                &neighbours,
+                &game_now,
+                &destinations,
+                location,
+                &plugins,
+            );
+            plan = doors;
+            proof = found;
+        }
+        Fix::TakeBack { loser, .. } => {
+            if let (Some(loser), Some(after)) = (shapes.get(*loser), &plan.after) {
+                let repaired = paths_lost::with_changed(&game_now, after, &plan.neighbours_after);
+                let found = paths_lost::prove(
+                    loser,
+                    &neighbours,
+                    &game_now,
+                    &repaired,
+                    &destinations,
+                    &plan.lost_doors,
+                    location,
+                    &plugins,
+                );
+                if found.newly_lost.is_empty() {
+                    proof = Some(found);
+                } else {
+                    let count = u32::try_from(found.newly_lost.len()).unwrap_or(u32::MAX);
+                    plan = Plan::refused(
+                        plan.winner,
+                        PathFixRefusal::WouldLose { count },
+                        plan.lost_doors,
+                    );
+                }
+            }
+        }
+        Fix::Graft { .. } | Fix::Refused(_) => {}
     }
     drop(shapes);
     drop(neighbours);
@@ -405,8 +516,9 @@ fn graft_objects(
 
 /// What repairing the mesh `navmesh` at `location`, a mesh between mods
 /// (ADR 0093), would do, or why it is not repaired, with the doors the
-/// losers connected and the places whose way changes. `None` if the setup
-/// cannot be read.
+/// losers connected, the places whose way changes, what it restores and
+/// which meshes it writes. `None` if the setup cannot be read.
+#[allow(clippy::too_many_lines)]
 pub fn path_fix(
     options: &ScanOptions,
     navmesh: &str,
@@ -455,10 +567,20 @@ pub fn path_fix(
                 ),
             }
         }
-        (Fix::Doors { loser, doors }, true) => PathFix::Doors {
-            loser: name_of(*loser),
-            doors: doors.iter().map(|(_, _, door)| object(door)).collect(),
-        },
+        (Fix::Doors { loser, doors }, true) => {
+            let mut objects: Vec<ObjectRef> = Vec::new();
+            for attach in doors {
+                let door = object(&attach.door);
+                if !objects.contains(&door) {
+                    objects.push(door);
+                }
+            }
+            PathFix::Doors {
+                loser: name_of(*loser),
+                doors: objects,
+                moved: count(doors.iter().filter(|attach| !attach.same).count()),
+            }
+        }
     };
     // A repair is offered only where its records can be copied, as writing
     // the plugin of paths will copy them.
@@ -477,8 +599,21 @@ pub fn path_fix(
     let repaired = !matches!(fix, PathFix::Refused { .. });
     let (removed, added) = match (winner, &checked.plan.after, &checked.plan.fix) {
         (Some(_), Some(after), Fix::Doors { doors, .. }) => {
-            let numbers: Vec<u32> = doors.iter().map(|(at, _, _)| *at).collect();
-            (Vec::new(), paths_between::triangles_of(after, &numbers))
+            let mut added = Vec::new();
+            for attach in doors {
+                let shape = match &attach.mesh {
+                    None => Some(after),
+                    Some(mesh) => checked
+                        .plan
+                        .neighbours_after
+                        .iter()
+                        .find(|shape| shape.id == *mesh),
+                };
+                if let Some(shape) = shape {
+                    added.extend(paths_between::triangles_of(shape, &[attach.at]));
+                }
+            }
+            (Vec::new(), added)
         }
         (Some(winner), Some(after), _) => (
             paths_between::triangles_not_in(winner, after),
@@ -488,11 +623,22 @@ pub fn path_fix(
     };
 
     let (doors, reach) = consequences(&checked, repaired);
+    let (restores, still_lost) = match (&checked.proof, repaired) {
+        (Some(proof), true) => (proof.restored.clone(), proof.still_lost.clone()),
+        _ => (Vec::new(), Vec::new()),
+    };
+    let written = if repaired {
+        written_meshes(navmesh, &checked.plan)
+    } else {
+        Vec::new()
+    };
     tracing::info!(
         navmesh,
         fix = ?fix,
         removed = removed.len(),
         added = added.len(),
+        restores = restores.len(),
+        still_lost = still_lost.len(),
         counts = ?match &checked.plan.fix {
             Fix::Graft { graft, .. } => Some(&graft.counts),
             _ => None,
@@ -508,7 +654,128 @@ pub fn path_fix(
         added,
         doors,
         reach,
+        restores,
+        still_lost,
+        writes: written,
     })
+}
+
+/// **Repair all safe**: checks every broken place among `conflicts` in full,
+/// as the page of paths checks one place ([`path_fix`]: the objects around
+/// read, the repair proved on the paths around), and lists the repairs that
+/// can be made safely, ready to tick and keep as patch choices.
+///
+/// This is the one function behind the page's *Repair all safe* and the
+/// automatic mode of Step by step. Each offer names its kind, the places it
+/// is for, its safety, what it restores and what stays lost, the meshes it
+/// writes and the patch choice that keeps it (`pathfix:<navmesh>`). Offers
+/// come in the order the plugin of paths takes their meshes (by mesh); one
+/// that writes a mesh an earlier safe offer writes too is marked
+/// [`PathRepairSafety::SharesMesh`], so that ticking every safe offer never
+/// asks the plugin for one mesh twice. An offer that restores nothing the
+/// proof could name is [`PathRepairSafety::LookFirst`]. Places that are not
+/// broken, and places the check refuses, get a check but no offer.
+///
+/// Only reads. On the reference setup it takes about 25 seconds for 40
+/// places, once the models are read.
+pub fn safe_path_repairs(options: &ScanOptions, conflicts: &[PathConflict]) -> SafePathRepairs {
+    let started = std::time::Instant::now();
+    let mut found = SafePathRepairs::default();
+    let mut broken: Vec<&PathConflict> = conflicts
+        .iter()
+        .filter(|conflict| matches!(conflict.state, PathState::Broken { .. }))
+        .collect();
+    broken.sort_by_key(|conflict| conflict.navmesh.to_lowercase());
+    broken.dedup_by_key(|conflict| conflict.navmesh.to_lowercase());
+    // Each mesh written by a safe offer, with the mesh that offer is named
+    // after.
+    let mut claimed: BTreeMap<String, String> = BTreeMap::new();
+    for conflict in broken {
+        let Some(check) = path_fix(options, &conflict.navmesh, &conflict.location) else {
+            continue;
+        };
+        let (kind, loser) = match &check.fix {
+            PathFix::TakeBack { loser, .. } => (PathRepairKind::TakeBack, loser),
+            PathFix::Graft { loser, .. } => (PathRepairKind::Graft, loser),
+            PathFix::Doors { loser, .. } => (PathRepairKind::Doors, loser),
+            PathFix::Refused { .. } => {
+                found.checks.push(check);
+                continue;
+            }
+        };
+        let choice = PathFixChoice {
+            navmesh: conflict.navmesh.clone(),
+            location: conflict.location.clone(),
+            loser: loser.clone(),
+        };
+        let Ok(value) = serde_json::to_string(&choice) else {
+            found.checks.push(check);
+            continue;
+        };
+        let shared = check
+            .writes
+            .iter()
+            .find_map(|mesh| claimed.get(&mesh.to_lowercase()));
+        let safety = match shared {
+            Some(with) => PathRepairSafety::SharesMesh { with: with.clone() },
+            None if check.restores.is_empty() => PathRepairSafety::LookFirst,
+            None => PathRepairSafety::Safe,
+        };
+        if safety == PathRepairSafety::Safe {
+            for mesh in &check.writes {
+                claimed.insert(mesh.to_lowercase(), conflict.navmesh.clone());
+            }
+        }
+        found.offers.push(PathRepairOffer {
+            kind,
+            places: vec![PathRepairPlace {
+                navmesh: conflict.navmesh.clone(),
+                place: conflict.place.clone(),
+                location: conflict.location.clone(),
+            }],
+            safety,
+            restores: check.restores.clone(),
+            still_lost: check.still_lost.clone(),
+            writes: check.writes.clone(),
+            decision: PathRepairDecision {
+                key: format!("{PATHFIX_PREFIX}{}", conflict.navmesh.to_lowercase()),
+                value,
+            },
+        });
+        found.checks.push(check);
+    }
+    tracing::info!(
+        checked = found.checks.len(),
+        offered = found.offers.len(),
+        safe = found
+            .offers
+            .iter()
+            .filter(|offer| offer.safety == PathRepairSafety::Safe)
+            .count(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "checked every broken place between mods"
+    );
+    found
+}
+
+/// The meshes a planned repair of `navmesh` writes: the mesh, unless it
+/// only attaches doors to neighbouring meshes, then the neighbouring meshes
+/// it changes.
+fn written_meshes(navmesh: &str, plan: &Plan) -> Vec<String> {
+    let itself = match &plan.fix {
+        Fix::Doors { doors, .. } => doors.iter().any(|attach| attach.mesh.is_none()),
+        Fix::Refused(_) => false,
+        Fix::TakeBack { .. } | Fix::Graft { .. } => true,
+    };
+    itself
+        .then(|| navmesh.to_owned())
+        .into_iter()
+        .chain(
+            plan.neighbours_after
+                .iter()
+                .map(|shape| shape.id.to_string()),
+        )
+        .collect()
 }
 
 /// Where characters get to with the repair, or as the game has it where
@@ -552,12 +819,15 @@ fn consequences(checked: &Checked, repaired: bool) -> (Vec<DoorAfter>, Vec<Reach
 }
 
 /// The records that carry the repair `choice` into the plugin of paths,
-/// the mesh first and, for a graft, the neighbouring meshes after it,
-/// checked again on the setup as it is now; or why it is not written.
+/// the mesh first (unless only neighbouring meshes get doors) and the
+/// neighbouring meshes after it, checked again on the setup as it is now,
+/// each with the mesh as planned, to compare with what is written; or why
+/// it is not written.
+#[allow(clippy::too_many_lines)]
 pub(crate) fn record_for(
     options: &ScanOptions,
     choice: &PathFixChoice,
-) -> Result<Vec<NavmeshRecord>, PathFixRefusal> {
+) -> Result<Vec<(NavmeshRecord, NavmeshShape)>, PathFixRefusal> {
     let checked =
         check(options, &choice.navmesh, &choice.location).ok_or(PathFixRefusal::NotRead)?;
     let reader = reader(options).ok_or(PathFixRefusal::NotRead)?;
@@ -592,6 +862,16 @@ pub(crate) fn record_for(
             .and_then(|index| checked.version(index))
             .ok_or(PathFixRefusal::NotRead)
     };
+    let after = || checked.plan.after.as_ref().ok_or(PathFixRefusal::NotRead);
+    // The version the game uses of a neighbouring mesh the repair changes.
+    let used = |id: &RecordId| {
+        checked
+            .near
+            .navmeshes
+            .iter()
+            .find(|shape| shape.used && shape.id == *id)
+            .ok_or(PathFixRefusal::NotRead)
+    };
     match &checked.plan.fix {
         Fix::Refused(reason) => Err(reason.clone()),
         Fix::TakeBack { loser, doors_out } => {
@@ -601,23 +881,58 @@ pub(crate) fn record_for(
                 .iter()
                 .filter_map(|(triangle, door)| Some((u16::try_from(*triangle).ok()?, door.clone())))
                 .collect();
-            Ok(vec![record])
+            Ok(vec![(record, after()?.clone())])
         }
         Fix::Doors { loser, doors } => {
-            let entries = copy(loser_of(*loser)?, loser_of(*loser)?)
-                .ok_or(PathFixRefusal::NotCopied)?
-                .door_entries();
-            let winner = winner()?;
-            let mut record = copy(winner, winner).ok_or(PathFixRefusal::NotCopied)?;
-            record.doors_in = added_doors(&entries, doors)?;
-            Ok(vec![record])
+            loser_of(*loser)?;
+            // The door entries of each loser whose doors come back.
+            let mut entries: BTreeMap<usize, Vec<(u16, u32, RecordId)>> = BTreeMap::new();
+            for attach in doors {
+                if let std::collections::btree_map::Entry::Vacant(slot) =
+                    entries.entry(attach.loser)
+                {
+                    let shape = checked
+                        .version(attach.loser)
+                        .ok_or(PathFixRefusal::NotRead)?;
+                    slot.insert(
+                        copy(shape, shape)
+                            .ok_or(PathFixRefusal::NotCopied)?
+                            .door_entries(),
+                    );
+                }
+            }
+            let added = |mesh: Option<&RecordId>| -> Result<Vec<AddedDoor>, PathFixRefusal> {
+                let mut out = Vec::new();
+                for attach in doors.iter().filter(|attach| attach.mesh.as_ref() == mesh) {
+                    let known = entries.get(&attach.loser).map_or(&[][..], Vec::as_slice);
+                    out.extend(added_doors(
+                        known,
+                        &[(attach.at, attach.from, attach.door.clone())],
+                    )?);
+                }
+                Ok(out)
+            };
+            let mut records = Vec::new();
+            if doors.iter().any(|attach| attach.mesh.is_none()) {
+                let winner = winner()?;
+                let mut record = copy(winner, winner).ok_or(PathFixRefusal::NotCopied)?;
+                record.doors_in = added(None)?;
+                records.push((record, after()?.clone()));
+            }
+            for changed in &checked.plan.neighbours_after {
+                let before = used(&changed.id)?;
+                let mut record = copy(before, before).ok_or(PathFixRefusal::NotCopied)?;
+                record.doors_in = added(Some(&changed.id))?;
+                records.push((record, changed.clone()));
+            }
+            Ok(records)
         }
         Fix::Graft { loser, graft } => {
             let loser_shape = loser_of(*loser)?;
             let loser_record = copy(loser_shape, loser_shape).ok_or(PathFixRefusal::NotCopied)?;
             let winner = winner()?;
             let winner_record = copy(winner, winner).ok_or(PathFixRefusal::NotCopied)?;
-            let after = checked.plan.after.as_ref().ok_or(PathFixRefusal::NotRead)?;
+            let after = after()?;
             let mut record = copy(winner, after).ok_or(PathFixRefusal::NotCopied)?;
             record.doors_in = added_doors(&loser_record.door_entries(), &graft.doors)?;
             // Grafted triangles keep the loser's flags, pieces of a split
@@ -646,15 +961,13 @@ pub(crate) fn record_for(
                     record.kept_flags.push(KeptFlags { triangle, flags });
                 }
             }
-            let mut records = vec![record];
+            let mut records = vec![(record, after.clone())];
             for changed in &checked.plan.neighbours_after {
-                let before = checked
-                    .near
-                    .navmeshes
-                    .iter()
-                    .find(|shape| shape.used && shape.id == changed.id)
-                    .ok_or(PathFixRefusal::NotRead)?;
-                records.push(copy(before, changed).ok_or(PathFixRefusal::NotCopied)?);
+                let before = used(&changed.id)?;
+                records.push((
+                    copy(before, changed).ok_or(PathFixRefusal::NotCopied)?,
+                    changed.clone(),
+                ));
             }
             Ok(records)
         }

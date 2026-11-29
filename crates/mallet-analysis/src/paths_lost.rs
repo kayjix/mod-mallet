@@ -17,10 +17,13 @@ use mallet_core::ObjectRef;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{BetweenMods, NavmeshShape, PlacedDestination};
 use mallet_core::facts::objects::Place;
-use mallet_core::paths_between::{LostHow, LostPlace, PathLocation, PathState};
+use mallet_core::paths_between::{LostHow, LostPlace, PathFixRefusal, PathLocation, PathState};
 use mallet_core::reach::Destination;
+use mallet_core::walkway_repair::is_paths_plugin;
 
-use crate::paths_between::{Fix, Plugins, losers, plan, unchanged};
+use crate::paths_between::{
+    DoorAttach, Fix, Plan, Plugins, doors_plan, losers, lost_doors, plan, unchanged,
+};
 use crate::reachability::{Outcome, SpotState, door_check, reach_spots, reachability};
 
 /// Game units per cell side.
@@ -179,6 +182,19 @@ impl<'a> Around<'a> {
             );
             repairable = !proof.restored.is_empty() && proof.newly_lost.is_empty();
         }
+        // Doors count only where characters then walk through them.
+        if matches!(checked.fix, Fix::Doors { .. }) {
+            let (doors, _) = prove_doors(
+                checked.clone(),
+                &versions,
+                &neighbours,
+                &game,
+                &destination_list,
+                location,
+                &plugins,
+            );
+            repairable = !matches!(doors.fix, Fix::Refused(_));
+        }
 
         let losers: Vec<&NavmeshShape> = losers(&versions, &plugins)
             .into_iter()
@@ -226,6 +242,98 @@ impl<'a> Around<'a> {
                 .map(|version| version.plugin.clone())
                 .collect(),
         }
+    }
+
+    /// What still is lost at the mesh `navmesh`, whose version the game uses
+    /// is Mod Mallet's plugin of paths `own`, read with that plugin: the
+    /// places a loser's version leads to that characters do not reach with
+    /// the repair, as the diagnosis counts them. Empty where the repair
+    /// holds; `None` where the mesh or that version was not read.
+    pub fn still_lost(
+        &self,
+        navmesh: &RecordId,
+        location: &PathLocation,
+        own: &str,
+        builds_on: &dyn Fn(&str, &str) -> bool,
+    ) -> Option<Vec<LostPlace>> {
+        let shapes = &self.between.near.navmeshes;
+        let all: Vec<&NavmeshShape> = self
+            .near(location)
+            .iter()
+            .filter_map(|index| shapes.get(*index))
+            .collect();
+        let repaired = all.iter().copied().find(|shape| {
+            shape.id == *navmesh && shape.used && shape.plugin.eq_ignore_ascii_case(own)
+        })?;
+        // The mesh's versions and the paths around as the mods make them.
+        let versions: Vec<&NavmeshShape> = all
+            .iter()
+            .copied()
+            .filter(|shape| shape.id == *navmesh && !is_paths_plugin(&shape.plugin))
+            .collect();
+        let mut theirs: BTreeMap<&RecordId, &NavmeshShape> = BTreeMap::new();
+        for shape in all
+            .iter()
+            .filter(|shape| shape.id != *navmesh && !is_paths_plugin(&shape.plugin))
+        {
+            theirs.insert(&shape.id, shape);
+        }
+        let around: Vec<NavmeshShape> = theirs
+            .values()
+            .map(|shape| NavmeshShape {
+                used: true,
+                ..(*shape).clone()
+            })
+            .collect();
+        let neighbours: Vec<&NavmeshShape> = around.iter().collect();
+        // The paths the game uses, with the plugin of paths.
+        let game: Vec<NavmeshShape> = all
+            .iter()
+            .filter(|shape| shape.used)
+            .map(|shape| (*shape).clone())
+            .collect();
+        let official = |plugin: &str| {
+            self.between
+                .official
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(plugin))
+        };
+        let plugins = Plugins {
+            builds_on,
+            official: &official,
+        };
+        let connected = |door: &RecordId| {
+            game.iter()
+                .filter(|shape| shape.id != *navmesh)
+                .any(|shape| shape.doors.iter().any(|(_, known)| known == door))
+        };
+        let losers = losers(&versions, &plugins);
+        let doors = lost_doors(&versions, &losers, &connected);
+        let destinations: Vec<PlacedDestination> = self
+            .destinations_near(repaired, location)
+            .iter()
+            .filter_map(|index| self.between.destinations.get(*index).cloned())
+            .collect();
+        let mut lost: Vec<LostPlace> = Vec::new();
+        for loser in losers.iter().filter_map(|index| versions.get(*index)) {
+            for place in lost_with(
+                loser,
+                &neighbours,
+                &game,
+                &destinations,
+                &doors,
+                location,
+                &plugins,
+            ) {
+                if !lost
+                    .iter()
+                    .any(|known| known.destination.object == place.destination.object)
+                {
+                    lost.push(place);
+                }
+            }
+        }
+        Some(lost)
     }
 
     /// The versions in the cell of `location` and, outside, the cells
@@ -358,6 +466,135 @@ pub fn prove(
         restored,
         still_lost: lost_after,
         newly_lost,
+    }
+}
+
+/// Proves a plan that re-attaches doors (its other plans pass through
+/// unchanged, without a proof). A door put on the triangle that now lies
+/// where the loser's door triangle lay counts only where characters then
+/// reach it and step through it; the others are left out. Then, as for a
+/// graft, at least one lost place must be reached again and no place
+/// characters reach today lost, else the plan is refused with the reason
+/// the fuller repairs were refused for (or that it restores nothing).
+/// `versions` are every version of the mesh in load order, `neighbours`
+/// and `game` the versions the game uses around it, the latter with the
+/// mesh itself.
+// The plan's two sides and what is known about the plugins.
+#[allow(clippy::too_many_arguments)]
+pub fn prove_doors(
+    plan: Plan,
+    versions: &[&NavmeshShape],
+    neighbours: &[&NavmeshShape],
+    game: &[NavmeshShape],
+    destinations: &[PlacedDestination],
+    location: &PathLocation,
+    plugins: &Plugins<'_>,
+) -> (Plan, Option<Proof>) {
+    let (Fix::Doors { doors, .. }, Some(after), Some(winner)) =
+        (&plan.fix, &plan.after, versions.last().copied())
+    else {
+        return (plan, None);
+    };
+    let before = plan
+        .refused_before
+        .clone()
+        .unwrap_or(PathFixRefusal::RestoresNothing);
+    let repaired = with_changed(game, after, &plan.neighbours_after);
+    let kept: Vec<DoorAttach> = doors
+        .iter()
+        .filter(|attach| {
+            attach.same || {
+                let check = door_check(&repaired, destinations, &attach.door);
+                check.reached && check.through
+            }
+        })
+        .cloned()
+        .collect();
+    let plan = if kept.len() == doors.len() {
+        plan
+    } else if kept.is_empty() {
+        return (
+            Plan::refused(plan.winner, before, plan.lost_doors.clone()),
+            None,
+        );
+    } else {
+        let mut fewer = doors_plan(
+            plan.winner,
+            winner,
+            neighbours,
+            kept,
+            plan.lost_doors.clone(),
+        );
+        fewer.refused_before.clone_from(&plan.refused_before);
+        fewer
+    };
+    let (Fix::Doors { doors, .. }, Some(after)) = (&plan.fix, &plan.after) else {
+        return (plan, None);
+    };
+    let repaired = with_changed(game, after, &plan.neighbours_after);
+    let mut losers: Vec<usize> = doors.iter().map(|attach| attach.loser).collect();
+    losers.sort_unstable();
+    losers.dedup();
+    let mut proof = Proof::default();
+    for at in losers {
+        let Some(loser) = versions.get(at) else {
+            continue;
+        };
+        let found = prove(
+            loser,
+            neighbours,
+            game,
+            &repaired,
+            destinations,
+            &plan.lost_doors,
+            location,
+            plugins,
+        );
+        proof.merge(found);
+    }
+    if !proof.newly_lost.is_empty() {
+        let count = u32::try_from(proof.newly_lost.len()).unwrap_or(u32::MAX);
+        return (
+            Plan::refused(
+                plan.winner,
+                PathFixRefusal::WouldLose { count },
+                plan.lost_doors,
+            ),
+            None,
+        );
+    }
+    if proof.restored.is_empty() {
+        return (Plan::refused(plan.winner, before, plan.lost_doors), None);
+    }
+    (plan, Some(proof))
+}
+
+impl Proof {
+    /// Adds what another proof of the same repair found, each place once.
+    pub fn merge(&mut self, other: Self) {
+        let add = |list: &mut Vec<LostPlace>, place: LostPlace| {
+            if !list
+                .iter()
+                .any(|known| known.destination.object == place.destination.object)
+            {
+                list.push(place);
+            }
+        };
+        for place in other.restored {
+            add(&mut self.restored, place);
+        }
+        for place in other.still_lost {
+            add(&mut self.still_lost, place);
+        }
+        self.still_lost.retain(|place| {
+            !self
+                .restored
+                .iter()
+                .any(|known| known.destination.object == place.destination.object)
+        });
+        self.newly_lost.extend(other.newly_lost);
+        self.newly_lost.sort();
+        self.newly_lost.dedup();
     }
 }
 

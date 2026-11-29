@@ -27,6 +27,11 @@ pub struct NavmeshFacts {
     /// anything there. `None` where they were not read, as in games whose
     /// navigation meshes Mod Mallet does not read.
     pub between: Option<BetweenMods>,
+    /// The paths around the meshes whose version the game uses is one of
+    /// Mod Mallet's plugins of paths, read with every plugin, those
+    /// included: to tell whether each repair holds. `None` where there
+    /// are none or they were not read.
+    pub repaired: Option<BetweenMods>,
 }
 
 /// The paths around the meshes that mods replace for each other, every

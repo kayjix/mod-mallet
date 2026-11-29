@@ -396,6 +396,9 @@ pub struct CreatedPatch {
     /// How many triangles of the paths its plugin of paths carries along
     /// with the objects it moves (ADR 0096).
     pub carried: usize,
+    /// What reading its plugin of paths back showed, one per repair
+    /// between mods it was asked for (ADR 0093).
+    pub path_proofs: Vec<mallet_core::paths_between::PathProof>,
 }
 
 /// Whether a patch would do anything: hide, move or repair.
@@ -450,20 +453,25 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     let mut relinked = 0;
     let mut edited = 0;
     let mut carried = 0;
-    let repairs = patch.repairs.clone().unwrap_or_default();
+    let mut path_proofs = Vec::new();
+    let mut repairs = patch.repairs.clone().unwrap_or_default();
     if repairs.wanted() || !carried_moves.is_empty() {
-        let repairs = &repairs;
         let scan = options.setup.as_ref().ok_or(EngineError::SetupUnknown)?;
         let own = swap::paths_plugin_name(&patch.name);
-        let crate::paths::BuiltPaths {
-            plugin: built,
-            refused,
-            relinked: made,
-            not_relinked,
-            edited: edits_made,
-            not_edited,
-            carried: moved_paths,
-        } = crate::paths::paths_plugin(scan, repairs, &own, &carried_moves)?;
+        let (
+            crate::paths::BuiltPaths {
+                plugin: built,
+                refused,
+                relinked: made,
+                not_relinked,
+                edited: edits_made,
+                not_edited,
+                carried: moved_paths,
+                planned: _,
+            },
+            proofs,
+        ) = proved_paths(scan, &mut repairs, &own, &carried_moves)?;
+        path_proofs = proofs;
         relinked = made.len();
         edited = edits_made.len();
         for refused in &not_edited {
@@ -514,7 +522,55 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
         relinked,
         edited,
         carried,
+        path_proofs,
     })
+}
+
+/// Builds the plugin of paths, named `own`, for `repairs` and `moved`, and
+/// reads the repairs between mods it carries back (ADR 0093): a repair
+/// whose meshes read back otherwise than planned is taken out of `repairs`
+/// and the plugin built again without it, so that only what reads back as
+/// planned is installed. Returns the plugin and what the read-back showed.
+fn proved_paths(
+    scan: &crate::ScanOptions,
+    repairs: &mut mallet_core::walkway_repair::PathRepairs,
+    own: &str,
+    moved: &[(ObjectMove, MovedAt)],
+) -> Result<
+    (
+        crate::paths::BuiltPaths,
+        Vec<mallet_core::paths_between::PathProof>,
+    ),
+    EngineError,
+> {
+    let asked = repairs.between.clone();
+    loop {
+        let built = crate::paths::paths_plugin(scan, repairs, own, moved)?;
+        let proofs = match &built.plugin.bytes {
+            Some(bytes) if !asked.is_empty() => {
+                crate::paths_proof::read_back(scan, own, bytes, &built.planned, &asked)
+            }
+            _ => Vec::new(),
+        };
+        let differ: Vec<&mallet_core::paths_between::PathProof> = proofs
+            .iter()
+            .filter(|proof| proof.written && !proof.as_planned)
+            .collect();
+        if differ.is_empty() {
+            return Ok((built, proofs));
+        }
+        for proof in &differ {
+            tracing::warn!(
+                navmesh = proof.navmesh,
+                "repair of paths reads back otherwise than planned; left out"
+            );
+        }
+        repairs.between.retain(|choice| {
+            !differ
+                .iter()
+                .any(|proof| proof.navmesh == choice.navmesh && proof.loser == choice.loser)
+        });
+    }
 }
 
 /// The moves of `moves` that `built` makes, with where each lies, for the

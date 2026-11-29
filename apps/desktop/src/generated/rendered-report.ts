@@ -2696,6 +2696,17 @@ export interface PathConflict {
       }
     | {
         /**
+         * Whether the scan read the repair back with the paths around it
+         * and compared it with the losers' versions, as a winner's is.
+         */
+        checked?: boolean;
+        /**
+         * What characters still do not reach with the repair that a
+         * loser's version leads them to; empty where the repair is
+         * proven.
+         */
+        lost?: LostPlace[];
+        /**
          * The plugin of paths.
          */
         plugin: string;

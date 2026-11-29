@@ -2770,6 +2770,19 @@
           "description": "The version the game uses is Mod Mallet's plugin of paths, made with\nthe losers' versions: a repair in the game.",
           "type": "object",
           "properties": {
+            "checked": {
+              "description": "Whether the scan read the repair back with the paths around it\nand compared it with the losers' versions, as a winner's is.",
+              "type": "boolean",
+              "default": false
+            },
+            "lost": {
+              "description": "What characters still do not reach with the repair that a\nloser's version leads them to; empty where the repair is\nproven.",
+              "type": "array",
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/LostPlace"
+              }
+            },
             "plugin": {
               "description": "The plugin of paths.",
               "type": "string"

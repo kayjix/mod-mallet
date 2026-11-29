@@ -66,9 +66,15 @@ export interface PathFixCheck {
          */
         doors: ObjectRef1[];
         /**
-         * The plugin whose doors are re-attached.
+         * The plugin of the first door re-attached.
          */
         loser: string;
+        /**
+         * How many of them go onto the triangle that now lies there rather
+         * than one with the loser's corners: each is walked through after
+         * the repair, or it is left out.
+         */
+        moved?: number;
         type: "doors";
       }
     | {
@@ -153,9 +159,24 @@ export interface PathFixCheck {
    */
   removed: [[number, number, number], [number, number, number], [number, number, number]][];
   /**
+   * The lost places characters reach again with the repair, proved on
+   * the paths around; empty where there is no repair.
+   */
+  restores?: LostPlace[];
+  /**
+   * The lost places that stay lost with the repair.
+   */
+  stillLost?: LostPlace[];
+  /**
    * The plugin whose version the game uses.
    */
   winner: string;
+  /**
+   * The meshes the repair writes, as in [`PathConflict::navmesh`]: the
+   * mesh, then the neighbouring meshes it changes too. Two repairs that
+   * write one mesh cannot both go into a patch.
+   */
+  writes?: string[];
 }
 /**
  * A door the losers' paths connected, before and after the repair.
@@ -287,6 +308,48 @@ export interface ObjectRef2 {
  * A place characters walk to.
  */
 export interface Destination1 {
+  /**
+   * Where it lies, for people: an interior cell's internal name, or the
+   * worldspace and the cell's grid position.
+   */
+  cell?: string | null;
+  /**
+   * What kind of place it is.
+   */
+  kind: "door" | "furniture" | "idle-marker" | "map-marker" | "used";
+  /**
+   * Its name: the one players see where known, else the internal one.
+   */
+  name?: string | null;
+  object: ObjectRef2;
+  /**
+   * Where it stands, in whole game units.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  position: [number, number, number];
+  /**
+   * For an object a quest or routine uses: that quest or routine, by its
+   * internal name.
+   */
+  usedBy?: string | null;
+}
+/**
+ * A place characters walk to that a loser's version leads to and the
+ * version the game uses does not.
+ */
+export interface LostPlace {
+  destination: Destination2;
+  /**
+   * How it is lost.
+   */
+  how: "door-unused" | "cut-off" | "gone";
+}
+/**
+ * A place characters walk to.
+ */
+export interface Destination2 {
   /**
    * Where it lies, for people: an interior cell's internal name, or the
    * worldspace and the cell's grid position.

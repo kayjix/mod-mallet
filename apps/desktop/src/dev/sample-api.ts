@@ -18,6 +18,7 @@ import type { AnchorOther, ObjectAnchors } from "../generated/object-anchors";
 import type { PatchBook } from "../generated/patch-book";
 import type { PathDoors } from "../generated/path-doors";
 import type { PathEdit, PathEditCheck } from "../generated/path-edit-check";
+import type { PathFixCheck } from "../generated/path-fix-check";
 import type { PatchPreferences } from "../generated/preferences";
 import type { RenderedOutcome } from "../generated/rendered-outcome";
 import type { RenderedPlaces } from "../generated/rendered-places";
@@ -37,6 +38,8 @@ import type {
   RenderedReport,
 } from "../generated/rendered-report";
 import type { RenderedTool, RenderedToolbox, Tool } from "../generated/rendered-toolbox";
+import type { SafePathRepairs } from "../generated/safe-path-repairs";
+import type { PathProof } from "../generated/written-patch";
 import type { Lang } from "../i18n";
 import { heavyMesh, heavyObjects, heavyTexture, SAMPLE_HEAVY } from "./sample-heavy";
 import {
@@ -795,7 +798,12 @@ function report(lang: Lang): RenderedReport {
         losers: ["Patch Hub.esp"],
         doorsCutOff: 0,
         finding: "navmeshes.changes-undone:Old Town.esp/Busy Streets.esp",
-        state: { type: "repaired", plugin: "Mod Mallet Patch - Mod Mallet Paths.esp" },
+        state: {
+          type: "repaired",
+          plugin: "Mod Mallet Patch - Mod Mallet Paths.esp",
+          checked: true,
+          lost: [],
+        },
         repairable: false,
       },
     ],
@@ -2066,8 +2074,11 @@ export const sampleApi: Api = {
   setupFingerprint: () => later("unchanged"),
   setupChangedSince: () => later(false),
   openPage: async () => {},
-  createPatch: () =>
-    later("C:\\Users\\you\\AppData\\Local\\mod-mallet\\patches\\Mod Mallet Patch.zip"),
+  createPatch: (patch) =>
+    later({
+      path: "C:\\Users\\you\\AppData\\Local\\mod-mallet\\patches\\Mod Mallet Patch.zip",
+      pathProofs: sampleProofs(patch),
+    }),
   savePatchReport: () =>
     later("C:\\Users\\you\\AppData\\Local\\mod-mallet\\patches\\Mod Mallet Patch - report.txt"),
   openFolder: async () => {},
@@ -2393,6 +2404,44 @@ export const sampleApi: Api = {
       doors: [],
       reach: [],
     });
+  },
+  // Every broken place checked as `pathFix` checks one, and the safe
+  // repairs among them (made up as `pathFix` is).
+  safePathRepairs: async (conflicts) => {
+    const checks: PathFixCheck[] = [];
+    const offers: SafePathRepairs["offers"] = [];
+    for (const conflict of conflicts) {
+      const check = await sampleApi.pathFix(conflict.navmesh, conflict.location);
+      if (check === null) {
+        continue;
+      }
+      const lost = conflict.state?.type === "broken" ? conflict.state.lost : [];
+      const fix = check.fix;
+      const restores = fix.type === "refused" ? [] : lost.slice(0, Math.max(1, lost.length - 1));
+      const full = { ...check, restores, stillLost: lost.slice(restores.length), writes: [] };
+      checks.push(full);
+      if (fix.type !== "refused") {
+        offers.push({
+          kind: fix.type,
+          places: [
+            { navmesh: conflict.navmesh, place: conflict.place, location: conflict.location },
+          ],
+          safety: { type: "safe" },
+          restores,
+          stillLost: full.stillLost,
+          writes: [conflict.navmesh],
+          decision: {
+            key: `pathfix:${conflict.navmesh.toLowerCase()}`,
+            value: JSON.stringify({
+              navmesh: conflict.navmesh,
+              location: conflict.location,
+              loser: fix.loser,
+            }),
+          },
+        });
+      }
+    }
+    return later({ checks, offers });
   },
   // Edits of the paths by hand (made up, ADR 0098), on the paths last read.
   pathEdit: (edit) => later(sampleEdit(edit)),
@@ -3795,4 +3844,23 @@ function sampleDoors(): PathDoors {
       },
     ],
   };
+}
+
+/** What reading a sample patch's plugin of paths back shows (made up): every repair proven. */
+function sampleProofs(patch: Parameters<Api["createPatch"]>[0]): PathProof[] {
+  const conflicts = report("en").pathConflicts ?? [];
+  return (patch.repairs?.between ?? []).map((choice) => {
+    const conflict = conflicts.find((known) => known.navmesh === choice.navmesh);
+    const lost = conflict?.state?.type === "broken" ? conflict.state.lost : [];
+    return {
+      navmesh: choice.navmesh,
+      location: choice.location,
+      loser: choice.loser,
+      written: true,
+      asPlanned: true,
+      restored: lost.slice(0, Math.max(1, lost.length - 1)),
+      stillLost: lost.slice(Math.max(1, lost.length - 1)),
+      newlyLost: 0,
+    };
+  });
 }

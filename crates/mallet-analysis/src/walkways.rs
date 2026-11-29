@@ -1255,6 +1255,7 @@ mod tests {
                 },
                 destinations: Vec::new(),
                 between: None,
+                repaired: None,
             },
             ..Facts::default()
         }
