@@ -68,6 +68,46 @@ export type Action =
     }
   | {
       type: "deploy";
+    }
+  | {
+      /**
+       * The plugins by file name.
+       */
+      plugins: string[];
+      type: "enable-plugins";
+    }
+  | {
+      type: "sort-plugins";
+    }
+  | {
+      /**
+       * Plugins that stay later all the same: those a tool such as
+       * DynDOLOD made from the whole load order.
+       */
+      except?: string[];
+      /**
+       * The patch's plugins of moves and paths, by file name.
+       */
+      plugins: string[];
+      type: "load-last";
+    }
+  | {
+      /**
+       * The patch's plugins of moves and paths, by file name.
+       */
+      plugins: string[];
+      type: "stop-load-last";
+    }
+  | {
+      /**
+       * The plugin it was to load after.
+       */
+      after: string;
+      /**
+       * The plugin the rule was about.
+       */
+      plugin: string;
+      type: "remove-load-after";
     };
 
 /**

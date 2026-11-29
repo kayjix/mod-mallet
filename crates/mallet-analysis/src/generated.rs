@@ -22,7 +22,7 @@ use crate::{Analysis, Context, examples};
 const EXAMPLE_LIMIT: usize = 5;
 
 /// The tool that made a plugin, known by the plugin's file name.
-fn generator(plugin: &str) -> Option<&'static str> {
+pub fn generator(plugin: &str) -> Option<&'static str> {
     let name = plugin.to_lowercase();
     match name.as_str() {
         "dyndolod.esp" => Some("DynDOLOD"),

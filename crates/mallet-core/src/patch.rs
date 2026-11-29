@@ -145,6 +145,10 @@ pub struct PatchBook {
     /// is hidden.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub hidden_with: BTreeMap<String, HiddenWith>,
+    /// The runs of Step by step's automatic mode, the latest last (ADR
+    /// 0116): the journal its *Undo this run* reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<StepRun>,
 }
 
 /// How an object hidden on its own came to be hidden (ADR 0102).
@@ -218,6 +222,103 @@ pub struct BookPatch {
     /// and not written.
     #[serde(default)]
     pub unticked: Vec<String>,
+    /// What it was written against when it was last installed, to tell
+    /// when it should be written again (ADR 0116); `None` before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written: Option<PatchWritten>,
+}
+
+/// What a patch was written against: the setup as it was when the user
+/// last installed it (ADR 0116). Its plugins of moves and paths copy the
+/// winning versions of what they change, so a later change of the load
+/// order or of a mod it is about can make them undo another mod's change.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PatchWritten {
+    /// When, in Unix seconds.
+    pub at: u64,
+    /// The plugins switched on then, in load order, without Mod Mallet's
+    /// own.
+    #[serde(default)]
+    pub load_order: Vec<String>,
+    /// The mods its decisions are about, with their versions then.
+    #[serde(default)]
+    pub mods: Vec<WrittenMod>,
+    /// Whether it brought plugins of its own: only then does the load
+    /// order matter.
+    #[serde(default)]
+    pub plugins: bool,
+}
+
+/// A mod a patch is about, with its version when the patch was written.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WrittenMod {
+    /// The mod's name as the mod manager shows it.
+    pub name: String,
+    /// Its version, as its author numbers it, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+/// One run of Step by step's automatic mode, kept so that one button takes
+/// it back (ADR 0116): every decision it changed, and every request it
+/// handed to the mod manager with the request that takes it back.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StepRun {
+    /// Its identity.
+    pub id: String,
+    /// When it started, in Unix seconds.
+    pub at: u64,
+    /// The patch its decisions went into, by identity.
+    pub patch: String,
+    /// The decisions it changed.
+    #[serde(default)]
+    pub decisions: Vec<RunDecision>,
+    /// The requests it handed to the mod manager, in order.
+    #[serde(default)]
+    pub requests: Vec<RunRequest>,
+    /// The health score before it, out of 100, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score_before: Option<u32>,
+    /// The health score after it, out of 100, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score_after: Option<u32>,
+    /// Whether it was taken back.
+    #[serde(default)]
+    pub undone: bool,
+}
+
+/// A decision a run changed: its key, and its value before and after.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RunDecision {
+    /// The decision's key, as in [`BookPatch::decisions`].
+    pub key: String,
+    /// Whether the patch held the key before.
+    #[serde(default)]
+    pub had: bool,
+    /// Its value before, where it held it.
+    #[serde(default)]
+    pub before: Option<String>,
+    /// Its value after the run.
+    #[serde(default)]
+    pub after: Option<String>,
+}
+
+/// A request a run handed to the mod manager, with what became of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RunRequest {
+    /// The request.
+    pub action: crate::action::Action,
+    /// The request that takes it back; `None` where there is none, as for
+    /// a sort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<crate::action::Action>,
+    /// What became of it.
+    pub status: crate::action::ActionStatus,
 }
 
 /// A patch read from an archive: its manifest if it has one, and what its

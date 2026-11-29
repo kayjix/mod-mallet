@@ -34,8 +34,108 @@ fn action_source(action: &Action) -> Option<&str> {
         Action::HideObjects { .. }
         | Action::LoadAfter { .. }
         | Action::DisablePlugins { .. }
-        | Action::Deploy => None,
+        | Action::Deploy
+        | Action::EnablePlugins { .. }
+        | Action::SortPlugins
+        | Action::LoadLast { .. }
+        | Action::StopLoadLast { .. }
+        | Action::RemoveLoadAfter { .. } => None,
     }
+}
+
+/// The message of an action, its arguments, and the installer options it
+/// names to tick.
+fn action_message(
+    action: &Action,
+) -> (&'static str, Vec<(&'static str, ArgValue)>, &[OptionToTick]) {
+    match action {
+        Action::ReinstallMod {
+            mod_ref,
+            tick,
+            untick,
+        } if !untick.is_empty() => (
+            "action-reinstall-mod-leave-out",
+            vec![
+                ("mod", ArgValue::from(mod_ref.name.as_str())),
+                (
+                    "count",
+                    ArgValue::Number(i64::try_from(untick.len()).unwrap_or(i64::MAX)),
+                ),
+                (
+                    "tickCount",
+                    ArgValue::Number(i64::try_from(tick.len()).unwrap_or(i64::MAX)),
+                ),
+            ],
+            tick,
+        ),
+        Action::ReinstallMod { mod_ref, tick, .. } => (
+            "action-reinstall-mod",
+            vec![("mod", ArgValue::from(mod_ref.name.as_str()))],
+            tick,
+        ),
+        Action::HideObjects { patch } => ("action-hide-objects", patch_args(patch), &[]),
+        Action::LoadAfter { plugin, after } => (
+            "action-load-after",
+            vec![
+                ("plugin", ArgValue::from(plugin.as_str())),
+                ("after", ArgValue::from(after.as_str())),
+            ],
+            &[],
+        ),
+        Action::DisableMod { mod_ref } => (
+            "action-disable-mod",
+            vec![("mod", ArgValue::from(mod_ref.name.as_str()))],
+            &[],
+        ),
+        Action::DisablePlugins { plugins } => {
+            ("action-disable-plugins", disable_plugins_args(plugins), &[])
+        }
+        Action::EnableMod { mod_ref } => (
+            "action-enable-mod",
+            vec![("mod", ArgValue::from(mod_ref.name.as_str()))],
+            &[],
+        ),
+        Action::FileOverrides {
+            files,
+            leave_out,
+            provide,
+        } => {
+            let (id, args) = file_overrides_args(files, leave_out, provide);
+            (id, args, &[])
+        }
+        Action::Deploy => ("action-deploy", Vec::new(), &[]),
+        Action::EnablePlugins { plugins } => {
+            ("action-enable-plugins", disable_plugins_args(plugins), &[])
+        }
+        Action::SortPlugins => ("action-sort-plugins", Vec::new(), &[]),
+        Action::LoadLast { plugins, .. } => ("action-load-last", own_plugins_args(plugins), &[]),
+        Action::StopLoadLast { plugins } => {
+            ("action-stop-load-last", own_plugins_args(plugins), &[])
+        }
+        Action::RemoveLoadAfter { plugin, after } => (
+            "action-remove-load-after",
+            vec![
+                ("plugin", ArgValue::from(plugin.as_str())),
+                ("after", ArgValue::from(after.as_str())),
+            ],
+            &[],
+        ),
+    }
+}
+
+/// The arguments of keeping a patch's own plugins last (ADR 0116): the
+/// first of them, and how many.
+fn own_plugins_args(plugins: &[String]) -> Vec<(&'static str, ArgValue)> {
+    vec![
+        (
+            "plugin",
+            ArgValue::from(plugins.first().map_or("", String::as_str)),
+        ),
+        (
+            "count",
+            ArgValue::Number(i64::try_from(plugins.len()).unwrap_or(i64::MAX)),
+        ),
+    ]
 }
 
 /// The arguments of switching plugins off: the plugin the action is about,
@@ -505,66 +605,7 @@ impl Messages {
     pub fn render_action_for(&self, action: &Action, manager: Option<&str>) -> RenderedAction {
         let by_hand = manager == Some(mallet_core::managers::MOD_ORGANIZER)
             || action_source(action) == Some(mallet_core::managers::MOD_ORGANIZER);
-        let no_ticks = Vec::new();
-        let (id, args, ticks) = match action {
-            Action::ReinstallMod {
-                mod_ref,
-                tick,
-                untick,
-            } if !untick.is_empty() => (
-                "action-reinstall-mod-leave-out",
-                vec![
-                    ("mod", ArgValue::from(mod_ref.name.as_str())),
-                    (
-                        "count",
-                        ArgValue::Number(i64::try_from(untick.len()).unwrap_or(i64::MAX)),
-                    ),
-                    (
-                        "tickCount",
-                        ArgValue::Number(i64::try_from(tick.len()).unwrap_or(i64::MAX)),
-                    ),
-                ],
-                tick,
-            ),
-            Action::ReinstallMod { mod_ref, tick, .. } => (
-                "action-reinstall-mod",
-                vec![("mod", ArgValue::from(mod_ref.name.as_str()))],
-                tick,
-            ),
-            Action::HideObjects { patch } => ("action-hide-objects", patch_args(patch), &no_ticks),
-            Action::LoadAfter { plugin, after } => (
-                "action-load-after",
-                vec![
-                    ("plugin", ArgValue::from(plugin.as_str())),
-                    ("after", ArgValue::from(after.as_str())),
-                ],
-                &no_ticks,
-            ),
-            Action::DisableMod { mod_ref } => (
-                "action-disable-mod",
-                vec![("mod", ArgValue::from(mod_ref.name.as_str()))],
-                &no_ticks,
-            ),
-            Action::DisablePlugins { plugins } => (
-                "action-disable-plugins",
-                disable_plugins_args(plugins),
-                &no_ticks,
-            ),
-            Action::EnableMod { mod_ref } => (
-                "action-enable-mod",
-                vec![("mod", ArgValue::from(mod_ref.name.as_str()))],
-                &no_ticks,
-            ),
-            Action::FileOverrides {
-                files,
-                leave_out,
-                provide,
-            } => {
-                let (id, args) = file_overrides_args(files, leave_out, provide);
-                (id, args, &no_ticks)
-            }
-            Action::Deploy => ("action-deploy", Vec::new(), &no_ticks),
-        };
+        let (id, args, ticks) = action_message(action);
         let args: Vec<_> = args.iter().map(|(name, value)| (*name, value)).collect();
         let id = if by_hand {
             format!("{id}-mo2")
@@ -1520,6 +1561,45 @@ mod tests {
             assert!(outcome.message.contains("Vortex"), "{outcome:?}");
             let old = messages.render_outcome(&ActionOutcome::new(ActionStatus::Unsupported));
             assert!(old.message.contains("Vortex"), "{old:?}");
+        }
+    }
+
+    #[test]
+    fn patch_housekeeping_is_said_in_every_language() {
+        let own = vec!["My Patch - Mod Mallet Paths.esp".to_owned()];
+        let actions = [
+            Action::EnablePlugins {
+                plugins: vec!["Citizens.esp".to_owned()],
+            },
+            Action::SortPlugins,
+            Action::LoadLast {
+                plugins: own.clone(),
+                except: vec!["DynDOLOD.esp".to_owned()],
+            },
+            Action::StopLoadLast {
+                plugins: own.clone(),
+            },
+            Action::RemoveLoadAfter {
+                plugin: "Faces.esp".to_owned(),
+                after: "College.esp".to_owned(),
+            },
+        ];
+        for locale in Locale::ALL {
+            let messages = Messages::new(locale);
+            for action in &actions {
+                for manager in [None, Some("mo2")] {
+                    let rendered = messages.render_action_for(action, manager);
+                    assert!(!rendered.label.is_empty(), "{rendered:?}");
+                    assert!(!rendered.description.is_empty(), "{rendered:?}");
+                    assert!(!rendered.label.contains('{'), "{rendered:?}");
+                    assert!(!rendered.description.contains('{'), "{rendered:?}");
+                }
+            }
+            let last = messages.render_action(&actions[2]);
+            assert!(
+                last.label.contains("My Patch - Mod Mallet Paths.esp"),
+                "{last:?}"
+            );
         }
     }
 }

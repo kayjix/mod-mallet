@@ -734,6 +734,29 @@ mod tests {
         assert!(text.contains("\"suffers\""), "{text}");
     }
 
+    /// A run of the automatic mode, as the journal keeps it (ADR 0116).
+    fn a_run() -> mallet_core::StepRun {
+        mallet_core::StepRun {
+            id: "run-1".to_owned(),
+            at: 1_800_000_000,
+            patch: "own".to_owned(),
+            decisions: vec![mallet_core::RunDecision {
+                key: "object:a.esp|1".to_owned(),
+                had: false,
+                before: None,
+                after: Some("a.esp".to_owned()),
+            }],
+            requests: vec![mallet_core::RunRequest {
+                action: mallet_core::Action::SortPlugins,
+                undo: None,
+                status: mallet_core::ActionStatus::Applied,
+            }],
+            score_before: Some(40),
+            score_after: Some(70),
+            undone: false,
+        }
+    }
+
     #[test]
     fn settings_come_back_as_they_were_saved() {
         let directory = tempfile::tempdir().unwrap();
@@ -797,6 +820,7 @@ mod tests {
                         at: Some([1, 2, 3]),
                     },
                 )]),
+                runs: vec![a_run()],
             }),
             preferences: Some(mallet_core::PatchPreferences {
                 rules: vec![mallet_core::PreferenceRule {

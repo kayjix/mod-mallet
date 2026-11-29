@@ -114,6 +114,10 @@ struct Request<'a> {
     provide: &'a [&'a str],
     #[serde(skip_serializing_if = "<[&str]>::is_empty")]
     plugins: &'a [&'a str],
+    #[serde(skip_serializing_if = "<[&str]>::is_empty")]
+    except: &'a [&'a str],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enable: Option<bool>,
     created_at: u64,
 }
 
@@ -153,6 +157,8 @@ struct Subject<'a> {
     leave_out: &'a [&'a str],
     provide: &'a [&'a str],
     plugins: &'a [&'a str],
+    except: &'a [&'a str],
+    enable: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -222,19 +228,81 @@ impl Link {
 
     /// Asks Vortex to install the archive at `path` as a mod, as if it had
     /// been dropped onto Vortex, and waits up to `timeout` for the reply.
-    /// The archive has to lie in [`Link::patches_dir`].
+    /// The archive has to lie in [`Link::patches_dir`]. With `switch_on`,
+    /// the extension switches the mod on once it is installed, deploys and
+    /// switches on the plugins named there, Mod Mallet's own only (since
+    /// extension 0.12.0, ADR 0116; an older one installs and ignores it).
     pub fn install_archive(
         &self,
         game: &str,
         path: &Path,
+        switch_on: Option<&[&str]>,
         timeout: Duration,
     ) -> Result<Reply, LinkError> {
         let path = path.to_string_lossy();
         let subject = Subject {
             path: Some(&path),
+            enable: switch_on.map(|_| true),
+            plugins: switch_on.unwrap_or_default(),
             ..Subject::default()
         };
         self.ask("install-archive", game, &subject, timeout)
+    }
+
+    /// Asks Vortex to keep Mod Mallet's own `plugins` after every other
+    /// plugin switched on but `except`, through rules in its plugin list,
+    /// and to sort (ADR 0116). Since extension 0.12.0.
+    pub fn load_last(
+        &self,
+        game: &str,
+        plugins: &[&str],
+        except: &[&str],
+        timeout: Duration,
+    ) -> Result<Reply, LinkError> {
+        let subject = Subject {
+            plugins,
+            except,
+            ..Subject::default()
+        };
+        self.ask("load-last", game, &subject, timeout)
+    }
+
+    /// Asks Vortex to take back every rule that keeps Mod Mallet's own
+    /// `plugins` after others, and to sort. Since extension 0.12.0.
+    pub fn stop_load_last(
+        &self,
+        game: &str,
+        plugins: &[&str],
+        timeout: Duration,
+    ) -> Result<Reply, LinkError> {
+        let subject = Subject {
+            plugins,
+            ..Subject::default()
+        };
+        self.ask("stop-load-last", game, &subject, timeout)
+    }
+
+    /// Asks Vortex to take back the rule that loads `plugin` after
+    /// `after`, and to sort. Since extension 0.12.0.
+    pub fn remove_load_after(
+        &self,
+        game: &str,
+        plugin: &str,
+        after: &str,
+        timeout: Duration,
+    ) -> Result<Reply, LinkError> {
+        let subject = Subject {
+            plugin: Some(plugin),
+            after: Some(after),
+            ..Subject::default()
+        };
+        self.ask("remove-load-after", game, &subject, timeout)
+    }
+
+    /// Asks Vortex to sort the plugins, as its own "Sort now" does with
+    /// LOOT (ADR 0116). Since extension 0.12.0.
+    pub fn sort_plugins(&self, game: &str, timeout: Duration) -> Result<Reply, LinkError> {
+        self.ask("sort-plugins", game, &Subject::default(), timeout)
     }
 
     /// Asks Vortex to load `plugin` after `after`, through a rule in its
@@ -372,6 +440,8 @@ impl Link {
             leave_out: subject.leave_out,
             provide: subject.provide,
             plugins: subject.plugins,
+            except: subject.except,
+            enable: subject.enable,
             created_at: now_ms(),
         };
 
@@ -466,6 +536,16 @@ const TICKS_SINCE: [u64; 3] = [0, 6, 0];
 /// of a reinstall (`untick`).
 const LEAVES_OUT_SINCE: [u64; 3] = [0, 10, 0];
 
+/// The first version of the extension that switches an installed patch
+/// on, keeps plugins last, takes rules back and sorts (ADR 0116).
+pub const HOUSEKEEPING_SINCE: [u64; 3] = [0, 12, 0];
+
+/// Whether the extension in version `running` is at least `since`. A
+/// version that cannot be read counts as too old.
+pub fn at_least(running: &str, since: [u64; 3]) -> bool {
+    version_parts(running).is_some_and(|version| version >= since)
+}
+
 /// Whether the extension in version `running` carries out a reinstall with
 /// these options as asked. An older one takes the request and ignores
 /// what it does not know, so a reinstall meant to leave an option out
@@ -511,6 +591,15 @@ mod tests {
             index: 0,
             description: String::new(),
         }
+    }
+
+    #[test]
+    fn housekeeping_needs_extension_0_12() {
+        assert!(!at_least("0.11.0", HOUSEKEEPING_SINCE));
+        assert!(at_least("0.12.0", HOUSEKEEPING_SINCE));
+        assert!(at_least("0.12.0-dev", HOUSEKEEPING_SINCE));
+        assert!(at_least("1.0", HOUSEKEEPING_SINCE));
+        assert!(!at_least("new", HOUSEKEEPING_SINCE));
     }
 
     #[test]
@@ -664,6 +753,56 @@ mod tests {
             0
         );
         assert_eq!(fs::read_dir(dir.path().join("results")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_patch_to_switch_on_and_plugins_to_load_last_are_named_in_the_requests() {
+        let (dir, link) = shared_folder();
+        write_status(dir.path(), now_ms());
+        let own = ["My Patch - Mod Mallet Paths.esp"];
+
+        let extension = answer_next_request(
+            dir.path().to_path_buf(),
+            r#"{"id":"x","ok":true,"code":"installing"}"#,
+        );
+        let archive = dir.path().join("My Patch.zip");
+        link.install_archive("skyrimse", &archive, Some(&own), Duration::from_secs(5))
+            .unwrap();
+        let request: serde_json::Value = serde_json::from_str(&extension.join().unwrap()).unwrap();
+        assert_eq!(request["action"], "install-archive");
+        assert_eq!(request["enable"], true);
+        assert_eq!(request["plugins"], serde_json::json!(own));
+
+        // Without switching on, neither is sent: every version understands it.
+        let extension = answer_next_request(
+            dir.path().to_path_buf(),
+            r#"{"id":"x","ok":true,"code":"installing"}"#,
+        );
+        link.install_archive("skyrimse", &archive, None, Duration::from_secs(5))
+            .unwrap();
+        let request: serde_json::Value = serde_json::from_str(&extension.join().unwrap()).unwrap();
+        assert!(request.get("enable").is_none());
+        assert!(request.get("plugins").is_none());
+
+        let extension = answer_next_request(
+            dir.path().to_path_buf(),
+            r#"{"id":"x","ok":true,"code":"applied"}"#,
+        );
+        link.load_last("skyrimse", &own, &["DynDOLOD.esp"], Duration::from_secs(5))
+            .unwrap();
+        let request: serde_json::Value = serde_json::from_str(&extension.join().unwrap()).unwrap();
+        assert_eq!(request["action"], "load-last");
+        assert_eq!(request["plugins"], serde_json::json!(own));
+        assert_eq!(request["except"], serde_json::json!(["DynDOLOD.esp"]));
+
+        let extension = answer_next_request(
+            dir.path().to_path_buf(),
+            r#"{"id":"x","ok":true,"code":"applied"}"#,
+        );
+        link.sort_plugins("skyrimse", Duration::from_secs(5))
+            .unwrap();
+        let request: serde_json::Value = serde_json::from_str(&extension.join().unwrap()).unwrap();
+        assert_eq!(request["action"], "sort-plugins");
     }
 
     #[test]

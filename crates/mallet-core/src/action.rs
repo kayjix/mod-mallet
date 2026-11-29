@@ -95,6 +95,40 @@ pub enum Action {
     /// rules take effect (ADR 0115). A mod manager that shows the game its
     /// mods while it runs, as Mod Organizer 2, has nothing to deploy.
     Deploy,
+    /// Switch plugins on in the mod manager's list of plugins: what takes
+    /// [`Action::DisablePlugins`] back (ADR 0116).
+    EnablePlugins {
+        /// The plugins by file name.
+        plugins: Vec<String>,
+    },
+    /// Have the mod manager sort the plugins, as its own "Sort now" does
+    /// with LOOT, keeping the rules it has (ADR 0116). A sort is not taken
+    /// back: the mod manager sorts the same way whenever it is asked.
+    SortPlugins,
+    /// Keep Mod Mallet's own plugins of a patch after every other plugin
+    /// that is switched on, through rules in the mod manager's plugin
+    /// list, so that no plugin loaded later undoes what they carry (ADR
+    /// 0116). [`Action::StopLoadLast`] takes the rules back.
+    LoadLast {
+        /// The patch's plugins of moves and paths, by file name.
+        plugins: Vec<String>,
+        /// Plugins that stay later all the same: those a tool such as
+        /// DynDOLOD made from the whole load order.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        except: Vec<String>,
+    },
+    /// Take back the rules that keep Mod Mallet's own plugins last.
+    StopLoadLast {
+        /// The patch's plugins of moves and paths, by file name.
+        plugins: Vec<String>,
+    },
+    /// Take back a rule of [`Action::LoadAfter`].
+    RemoveLoadAfter {
+        /// The plugin the rule was about.
+        plugin: String,
+        /// The plugin it was to load after.
+        after: String,
+    },
 }
 
 /// A placed object, by the plugin that placed it first and its number in

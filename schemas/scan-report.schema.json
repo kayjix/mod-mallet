@@ -384,6 +384,112 @@
           "required": [
             "type"
           ]
+        },
+        {
+          "description": "Switch plugins on in the mod manager's list of plugins: what takes\n[`Action::DisablePlugins`] back (ADR 0116).",
+          "type": "object",
+          "properties": {
+            "plugins": {
+              "description": "The plugins by file name.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "enable-plugins"
+            }
+          },
+          "required": [
+            "type",
+            "plugins"
+          ]
+        },
+        {
+          "description": "Have the mod manager sort the plugins, as its own \"Sort now\" does\nwith LOOT, keeping the rules it has (ADR 0116). A sort is not taken\nback: the mod manager sorts the same way whenever it is asked.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "sort-plugins"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Keep Mod Mallet's own plugins of a patch after every other plugin\nthat is switched on, through rules in the mod manager's plugin\nlist, so that no plugin loaded later undoes what they carry (ADR\n0116). [`Action::StopLoadLast`] takes the rules back.",
+          "type": "object",
+          "properties": {
+            "except": {
+              "description": "Plugins that stay later all the same: those a tool such as\nDynDOLOD made from the whole load order.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "plugins": {
+              "description": "The patch's plugins of moves and paths, by file name.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "load-last"
+            }
+          },
+          "required": [
+            "type",
+            "plugins"
+          ]
+        },
+        {
+          "description": "Take back the rules that keep Mod Mallet's own plugins last.",
+          "type": "object",
+          "properties": {
+            "plugins": {
+              "description": "The patch's plugins of moves and paths, by file name.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "stop-load-last"
+            }
+          },
+          "required": [
+            "type",
+            "plugins"
+          ]
+        },
+        {
+          "description": "Take back a rule of [`Action::LoadAfter`].",
+          "type": "object",
+          "properties": {
+            "after": {
+              "description": "The plugin it was to load after.",
+              "type": "string"
+            },
+            "plugin": {
+              "description": "The plugin the rule was about.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "remove-load-after"
+            }
+          },
+          "required": [
+            "type",
+            "plugin",
+            "after"
+          ]
         }
       ]
     },
@@ -1094,6 +1200,13 @@
       "description": "An active plugin, at its place in the load order, and the plugins it\nneeds to be loaded before it, its masters.",
       "type": "object",
       "properties": {
+        "generatedBy": {
+          "description": "The tool that made it from the whole load order, such as DynDOLOD,\nwhere its name says so; such a plugin stays after Mod Mallet's own\n(ADR 0116).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "masters": {
           "description": "File names of the plugins it needs, as it names them. One that is\nnot in the load order is not loaded.",
           "type": "array",

@@ -84,8 +84,12 @@ impl Vortex {
                     )
                     .unwrap();
                     let request: serde_json::Value = serde_json::from_str(&text).unwrap();
-                    // What was asked for: a mod, or the archive to install.
-                    let asked = request["modId"].as_str().or(request["path"].as_str());
+                    // What was asked for: a mod, or the archive to install,
+                    // else the action.
+                    let asked = request["modId"]
+                        .as_str()
+                        .or(request["path"].as_str())
+                        .or(request["action"].as_str());
                     return asked.unwrap().to_owned();
                 }
                 std::thread::sleep(Duration::from_millis(10));
@@ -590,4 +594,50 @@ fn an_older_link_still_running_is_not_asked_to_deploy() {
     }
     // Nothing was written for the old link to misread.
     assert!(first_json(&vortex.link_dir().join("requests")).is_none());
+}
+
+#[test]
+fn an_older_link_is_not_asked_to_keep_plugins_last_or_sort() {
+    let vortex = Vortex::new();
+    install_manager_link(&vortex.options()).unwrap();
+    vortex.start_extension_of_version("0.11.0");
+    let own = vec!["My Patch - Mod Mallet Paths.esp".to_owned()];
+    for action in [
+        Action::SortPlugins,
+        Action::LoadLast {
+            plugins: own.clone(),
+            except: Vec::new(),
+        },
+        Action::StopLoadLast { plugins: own },
+        Action::RemoveLoadAfter {
+            plugin: "Faces.esp".to_owned(),
+            after: "College.esp".to_owned(),
+        },
+    ] {
+        let outcome = run_action(&action, &vortex.options());
+        assert_eq!(outcome.status, ActionStatus::Unsupported, "{action:?}");
+    }
+    assert!(first_json(&vortex.link_dir().join("requests")).is_none());
+}
+
+#[test]
+fn a_current_link_is_asked_to_keep_plugins_last_and_to_sort() {
+    let vortex = Vortex::new();
+    install_manager_link(&vortex.options()).unwrap();
+    vortex.start_extension();
+    let extension = vortex.answer_next_request(r#"{"id":"x","ok":true,"code":"applied"}"#);
+    let outcome = run_action(
+        &Action::LoadLast {
+            plugins: vec!["My Patch - Mod Mallet Paths.esp".to_owned()],
+            except: vec!["DynDOLOD.esp".to_owned()],
+        },
+        &vortex.options(),
+    );
+    assert_eq!(outcome.status, ActionStatus::Applied);
+    assert_eq!(extension.join().unwrap(), "load-last");
+
+    let extension = vortex.answer_next_request(r#"{"id":"x","ok":true,"code":"applied"}"#);
+    let outcome = run_action(&Action::SortPlugins, &vortex.options());
+    assert_eq!(outcome.status, ActionStatus::Applied);
+    assert_eq!(extension.join().unwrap(), "sort-plugins");
 }

@@ -173,6 +173,40 @@ pub fn run_action(action: &Action, options: &ManagerOptions) -> ActionOutcome {
                 link.deploy(options.vortex_game(), timeout)
             })
         }
+        Action::EnablePlugins { plugins } => {
+            let plugins: Vec<&str> = plugins.iter().map(String::as_str).collect();
+            in_vortex(options, |link, timeout| {
+                tracing::info!(?plugins, "asking Vortex to switch plugins on");
+                link.set_plugins_enabled(options.vortex_game(), &plugins, true, timeout)
+            })
+        }
+        Action::SortPlugins => housekeeping(options, |link, timeout| {
+            tracing::info!("asking Vortex to sort the plugins");
+            link.sort_plugins(options.vortex_game(), timeout)
+        }),
+        Action::LoadLast { plugins, except } => {
+            let plugins: Vec<&str> = plugins.iter().map(String::as_str).collect();
+            let except: Vec<&str> = except.iter().map(String::as_str).collect();
+            housekeeping(options, |link, timeout| {
+                tracing::info!(
+                    ?plugins,
+                    except = except.len(),
+                    "asking Vortex to load plugins last"
+                );
+                link.load_last(options.vortex_game(), &plugins, &except, timeout)
+            })
+        }
+        Action::StopLoadLast { plugins } => {
+            let plugins: Vec<&str> = plugins.iter().map(String::as_str).collect();
+            housekeeping(options, |link, timeout| {
+                tracing::info!(?plugins, "asking Vortex to stop loading plugins last");
+                link.stop_load_last(options.vortex_game(), &plugins, timeout)
+            })
+        }
+        Action::RemoveLoadAfter { plugin, after } => housekeeping(options, |link, timeout| {
+            tracing::info!(plugin, after, "asking Vortex to take a plugin rule back");
+            link.remove_load_after(options.vortex_game(), plugin, after, timeout)
+        }),
         Action::ReinstallMod { mod_ref, .. }
         | Action::DisableMod { mod_ref }
         | Action::EnableMod { mod_ref } => ActionOutcome {
@@ -307,6 +341,38 @@ fn older_extension(options: &ManagerOptions) -> Option<ActionOutcome> {
     })
 }
 
+/// The version of the link Vortex runs, if it is answering.
+fn running_extension(options: &ManagerOptions) -> Option<String> {
+    options
+        .link_dir()
+        .and_then(|dir| Link::new(dir).running_extension())
+}
+
+/// `Unsupported` if Vortex runs a link older than 0.12.0, which does not
+/// know the requests of patch housekeeping (ADR 0116): it would refuse
+/// them anyway, and this says why in Mod Mallet's words.
+fn older_than_housekeeping(options: &ManagerOptions) -> Option<ActionOutcome> {
+    let running = running_extension(options)?;
+    (!link::at_least(&running, link::HOUSEKEEPING_SINCE)).then(|| ActionOutcome {
+        status: ActionStatus::Unsupported,
+        detail: Some(format!(
+            "Vortex runs Mod Mallet link {running}, which cannot do this; 0.12.0 can"
+        )),
+    })
+}
+
+/// Hands a request of patch housekeeping to Vortex (ADR 0116), unless the
+/// link it runs is too old for it.
+fn housekeeping(
+    options: &ManagerOptions,
+    request: impl FnOnce(&Link, Duration) -> Result<link::Reply, LinkError>,
+) -> ActionOutcome {
+    if let Some(old) = older_extension(options).or_else(|| older_than_housekeeping(options)) {
+        return old;
+    }
+    in_vortex(options, request)
+}
+
 /// Asks Vortex to list Mod Mallet among its tools for the game in use, or
 /// to take it off the list (ADR 0063). Only to be called because the user
 /// pressed the button.
@@ -399,6 +465,9 @@ pub struct CreatedPatch {
     /// What reading its plugin of paths back showed, one per repair
     /// between mods it was asked for (ADR 0093).
     pub path_proofs: Vec<mallet_core::paths_between::PathProof>,
+    /// The file names of the plugins it brings: its plugins of moves and
+    /// paths, where it has them.
+    pub plugins: Vec<String>,
 }
 
 /// Whether a patch would do anything: hide, move or repair.
@@ -523,6 +592,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
         edited,
         carried,
         path_proofs,
+        plugins: plugins.iter().map(|(name, _)| name.clone()).collect(),
     })
 }
 
@@ -658,8 +728,23 @@ fn hide_objects(patch: &Patch, options: &ManagerOptions) -> ActionOutcome {
         }
     };
     let timeout = options.timeout.unwrap_or(DEFAULT_TIMEOUT);
-    tracing::info!(archive = %created.path.display(), "asking Vortex to install the patch");
-    outcome_of(Link::new(link_dir).install_archive(options.vortex_game(), &created.path, timeout))
+    // A link of 0.12.0 or later switches the patch on once it is installed
+    // (ADR 0116); an older one only installs it, and the patch page offers
+    // to switch it on.
+    let switches_on = running_extension(options)
+        .is_some_and(|running| link::at_least(&running, link::HOUSEKEEPING_SINCE));
+    let plugins: Vec<&str> = created.plugins.iter().map(String::as_str).collect();
+    tracing::info!(
+        archive = %created.path.display(),
+        switches_on,
+        "asking Vortex to install the patch"
+    );
+    outcome_of(Link::new(link_dir).install_archive(
+        options.vortex_game(),
+        &created.path,
+        switches_on.then_some(plugins.as_slice()),
+        timeout,
+    ))
 }
 
 fn reinstall_in_vortex(

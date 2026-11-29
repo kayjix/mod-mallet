@@ -270,6 +270,7 @@ fn report_of_alice() -> mallet_core::ScanReport {
             masters: Vec::new(),
             provider: None,
             option: None,
+            generated_by: None,
         },
         LoadedPlugin {
             name: "OldMod.esp".to_owned(),
@@ -277,6 +278,7 @@ fn report_of_alice() -> mallet_core::ScanReport {
             masters: vec!["Skyrim.esm".to_owned()],
             provider: Some(old_mod),
             option: None,
+            generated_by: None,
         },
     ];
     report

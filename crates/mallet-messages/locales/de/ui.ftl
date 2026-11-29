@@ -180,6 +180,31 @@ action-file-overrides-reset = Wahl zurücknehmen
 action-deploy = Jetzt in Vortex bereitstellen
     .description = Vortex stellt bereit, wie mit seinem eigenen Knopf „Deploy“: Was sich dort geändert hat, kommt in den Data-Ordner des Spiels, und die Dateien abgeschalteter Mods verschwinden daraus. Mod Mallet prüft danach erneut.
 
+action-enable-plugins = { $plugin } einschalten
+    .description = Vortex schaltet { $plugin } in seiner Plugin-Liste ein{ $otherCount ->
+        [0] {""}
+        [one] , zusammen mit { $others }
+       *[other] , zusammen mit { $otherCount } weiteren ({ $others })
+    }. Das Spiel lädt { $plugin } dann wieder. Nimm den Haken in Vortex' Plugin-Liste wieder heraus, um es rückgängig zu machen.
+
+action-sort-plugins = Plugins mit LOOT sortieren
+    .description = Vortex sortiert deine Plugins wie mit seinem eigenen „Sort now“: LOOT bringt sie in eine Reihenfolge, die funktioniert, und hält sich an die Regeln, die du oder Mod Mallet ihm gegeben habt. Ein Sortieren wird nicht rückgängig gemacht; Vortex sortiert jedes Mal genauso.
+
+action-load-last = { $plugin } zuletzt laden
+    .description = Vortex bekommt Regeln, { $count ->
+        [one] { $plugin }
+       *[other] die { $count } Plugins des Patches
+    } nach jedem anderen eingeschalteten Plugin zu laden, außer denen, die Werkzeuge wie DynDOLOD aus der ganzen Ladereihenfolge gemacht haben, und sortiert neu. Kein später geladenes Plugin kann dann rückgängig machen, was der Patch ändert. Die Regeln findest du in Vortex' Plugin-Liste und kannst sie dort entfernen.
+
+action-stop-load-last = { $plugin } nicht mehr zuletzt laden
+    .description = Vortex entfernt die Regeln, die { $count ->
+        [one] { $plugin }
+       *[other] die { $count } Plugins des Patches
+    } nach den anderen gehalten haben, und sortiert neu.
+
+action-remove-load-after = Regel für { $plugin } zurücknehmen
+    .description = Vortex entfernt die Regel, { $plugin } nach { $after } zu laden, und sortiert deine Plugins neu.
+
 ## Dieselben Aktionen für Mod Organizer 2, der keine Anfragen von außen
 ## annimmt: Sie sagen, was dort von Hand zu tun ist (ADR 0064).
 
@@ -233,6 +258,30 @@ action-file-overrides-reset-mo2 = Wahl zurücknehmen
 
 action-deploy-mo2 = Nichts bereitzustellen
     .description = Mod Organizer zeigt dem Spiel seine Mods, während es läuft; bereitstellen musst du dort nichts. Prüfe einfach erneut.
+
+action-enable-plugins-mo2 = { $plugin } in Mod Organizer anhaken
+    .description = Mod Mallet kann Mod Organizer nicht darum bitten. Setz in Mod Organizers Plugin-Liste rechts den Haken bei { $plugin }{ $otherCount ->
+        [0] {""}
+       *[other] , ebenso bei { $others }
+    }. Nimm ihn wieder heraus, um es rückgängig zu machen.
+
+action-sort-plugins-mo2 = In Mod Organizer mit LOOT sortieren
+    .description = Mod Mallet kann Mod Organizer nicht darum bitten. Klick über Mod Organizers Plugin-Liste rechts auf „Sortieren“; LOOT sortiert und hält sich an deine Regeln.
+
+action-load-last-mo2 = { $plugin } ans Ende schieben
+    .description = Mod Mallet kann Mod Organizer nicht darum bitten. Zieh in Mod Organizers Plugin-Liste rechts { $count ->
+        [one] { $plugin }
+       *[other] die { $count } Plugins des Patches
+    } ans Ende, nur vor die Plugins, die Werkzeuge wie DynDOLOD gemacht haben. Sortieren mit LOOT kann { $count ->
+        [one] es
+       *[other] sie
+    } zurückschieben; gib LOOT dann eine Regel.
+
+action-stop-load-last-mo2 = { $plugin } wieder von LOOT einordnen lassen
+    .description = Mod Mallet kann Mod Organizer nicht darum bitten. Entferne die Regeln, die du LOOT für { $plugin } gegeben hast, und sortiere neu.
+
+action-remove-load-after-mo2 = Regel für { $plugin } zurücknehmen
+    .description = Mod Mallet kann Mod Organizer nicht darum bitten. Entferne die Regel, die du LOOT gegeben hast, { $plugin } nach { $after } zu laden, und sortiere neu.
 
 ## Duelle: alles, worin zwei Mods sich uneins sind.
 

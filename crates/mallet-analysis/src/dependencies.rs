@@ -33,6 +33,7 @@ pub fn load_order(
             option: removal
                 .origin(&plugin.name)
                 .and_then(|origin| origin.options.first().cloned()),
+            generated_by: crate::generated::generator(&plugin.name).map(str::to_owned),
         })
         .collect()
 }

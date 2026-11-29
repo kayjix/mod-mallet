@@ -37,6 +37,13 @@
       "items": {
         "type": "string"
       }
+    },
+    "runs": {
+      "description": "The runs of Step by step's automatic mode, the latest last (ADR\n0116): the journal its *Undo this run* reads.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/StepRun"
+      }
     }
   },
   "required": [
@@ -44,6 +51,365 @@
     "active"
   ],
   "$defs": {
+    "Action": {
+      "description": "Something that can be done about a finding.",
+      "oneOf": [
+        {
+          "description": "Run a mod's installer again in the mod manager, so that the user can\nchoose options that were not offered or not chosen before.",
+          "type": "object",
+          "properties": {
+            "mod": {
+              "description": "The mod to reinstall.",
+              "$ref": "#/$defs/ModRef"
+            },
+            "tick": {
+              "description": "The options to tick in the installer, in the order the installer\nshows them. Empty if the reinstall is not about particular\noptions.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OptionToTick"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "reinstall-mod"
+            },
+            "untick": {
+              "description": "The options chosen last time that are to be left out this time,\nsuch as a patch for a mod that is gone. Empty if every earlier\nchoice still fits.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OptionToTick"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "mod"
+          ]
+        },
+        {
+          "description": "Hide placed objects in the game, through a patch that the mod\nmanager installs: each object is swapped for an invisible marker\nwhile the game runs. Removing the patch brings them back. Its parts\ncan be left out in its installer (ADR 0053). The patch is a mod of\nits own and also brings its moves and repaired paths (ADR 0070).",
+          "type": "object",
+          "properties": {
+            "patch": {
+              "description": "The patch, with the objects to hide in its parts.",
+              "$ref": "#/$defs/Patch"
+            },
+            "type": {
+              "type": "string",
+              "const": "hide-objects"
+            }
+          },
+          "required": [
+            "type",
+            "patch"
+          ]
+        },
+        {
+          "description": "Load a plugin after another one, through a rule in the mod\nmanager's plugin list, so that its version of what both change wins.\nThe rule can be removed there again.",
+          "type": "object",
+          "properties": {
+            "after": {
+              "description": "The plugin it is to load after.",
+              "type": "string"
+            },
+            "plugin": {
+              "description": "The plugin that is to win.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "load-after"
+            }
+          },
+          "required": [
+            "type",
+            "plugin",
+            "after"
+          ]
+        },
+        {
+          "description": "Switch a mod off in the mod manager's profile in use. Switching it on\nagain there undoes it.",
+          "type": "object",
+          "properties": {
+            "mod": {
+              "description": "The mod to switch off.",
+              "$ref": "#/$defs/ModRef"
+            },
+            "type": {
+              "type": "string",
+              "const": "disable-mod"
+            }
+          },
+          "required": [
+            "type",
+            "mod"
+          ]
+        },
+        {
+          "description": "Switch plugins off in the mod manager's list of plugins, so that the\ngame no longer loads them, nor the archives of their names (ADR\n0073). The list holds every plugin in the data directory, also those\nthe mod manager did not install, such as a copy left behind by a mod\nthat is switched off. Nothing is deleted; switching them on there\nagain undoes it.",
+          "type": "object",
+          "properties": {
+            "plugins": {
+              "description": "The plugins by file name: the one the finding is about first,\nthen those that build on it and would lose their master.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "disable-plugins"
+            }
+          },
+          "required": [
+            "type",
+            "plugins"
+          ]
+        },
+        {
+          "description": "Switch a mod on that is installed in the mod manager but switched\noff in the profile in use. Switching it off again there undoes it.",
+          "type": "object",
+          "properties": {
+            "mod": {
+              "description": "The mod to switch on.",
+              "$ref": "#/$defs/ModRef"
+            },
+            "type": {
+              "type": "string",
+              "const": "enable-mod"
+            }
+          },
+          "required": [
+            "type",
+            "mod"
+          ]
+        },
+        {
+          "description": "Decide whose copies of some loose files reach the game, through the\nmod manager's file overrides (ADR 0054): the mods in `leave_out` no\nlonger deploy the files, those in `provide` deploy them again. With\nevery mod in `leave_out` but one, that one's copies win; with every\nmod in `leave_out`, the copies in the archives show. Removing the\noverrides in the mod manager undoes it.",
+          "type": "object",
+          "properties": {
+            "files": {
+              "description": "The files, below the data directory (`meshes/...`).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "leave_out": {
+              "description": "The mods that are to leave the files out.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ModRef"
+              }
+            },
+            "provide": {
+              "description": "The mods that are to deploy the files again.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ModRef"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "file-overrides"
+            }
+          },
+          "required": [
+            "type",
+            "files"
+          ]
+        },
+        {
+          "description": "Have the mod manager deploy, so that the changes waiting in it reach\nthe game's folder: a switched-off mod's files go, overrides and\nrules take effect (ADR 0115). A mod manager that shows the game its\nmods while it runs, as Mod Organizer 2, has nothing to deploy.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "deploy"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Switch plugins on in the mod manager's list of plugins: what takes\n[`Action::DisablePlugins`] back (ADR 0116).",
+          "type": "object",
+          "properties": {
+            "plugins": {
+              "description": "The plugins by file name.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "enable-plugins"
+            }
+          },
+          "required": [
+            "type",
+            "plugins"
+          ]
+        },
+        {
+          "description": "Have the mod manager sort the plugins, as its own \"Sort now\" does\nwith LOOT, keeping the rules it has (ADR 0116). A sort is not taken\nback: the mod manager sorts the same way whenever it is asked.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "sort-plugins"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Keep Mod Mallet's own plugins of a patch after every other plugin\nthat is switched on, through rules in the mod manager's plugin\nlist, so that no plugin loaded later undoes what they carry (ADR\n0116). [`Action::StopLoadLast`] takes the rules back.",
+          "type": "object",
+          "properties": {
+            "except": {
+              "description": "Plugins that stay later all the same: those a tool such as\nDynDOLOD made from the whole load order.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "plugins": {
+              "description": "The patch's plugins of moves and paths, by file name.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "load-last"
+            }
+          },
+          "required": [
+            "type",
+            "plugins"
+          ]
+        },
+        {
+          "description": "Take back the rules that keep Mod Mallet's own plugins last.",
+          "type": "object",
+          "properties": {
+            "plugins": {
+              "description": "The patch's plugins of moves and paths, by file name.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "stop-load-last"
+            }
+          },
+          "required": [
+            "type",
+            "plugins"
+          ]
+        },
+        {
+          "description": "Take back a rule of [`Action::LoadAfter`].",
+          "type": "object",
+          "properties": {
+            "after": {
+              "description": "The plugin it was to load after.",
+              "type": "string"
+            },
+            "plugin": {
+              "description": "The plugin the rule was about.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "remove-load-after"
+            }
+          },
+          "required": [
+            "type",
+            "plugin",
+            "after"
+          ]
+        }
+      ]
+    },
+    "ActionStatus": {
+      "description": "What became of an action.\n\nAn action that was *started* is in the hands of the mod manager from\nthen on: the user may still have to go through a dialog there, and may\ncancel it. Mod Mallet learns the result from the next scan.",
+      "oneOf": [
+        {
+          "description": "The mod manager took the request and has begun.",
+          "type": "string",
+          "const": "started"
+        },
+        {
+          "description": "The mod manager is installing the patch Mod Mallet wrote.",
+          "type": "string",
+          "const": "installing"
+        },
+        {
+          "description": "The mod manager has made the change; it may still ask to deploy.",
+          "type": "string",
+          "const": "applied"
+        },
+        {
+          "description": "The mod manager has begun to deploy; the game's folder changes when\nit is done (ADR 0115).",
+          "type": "string",
+          "const": "deploying"
+        },
+        {
+          "description": "The link between Mod Mallet and the mod manager is not installed.",
+          "type": "string",
+          "const": "link-missing"
+        },
+        {
+          "description": "The mod manager is not running, or the link in it is not answering.",
+          "type": "string",
+          "const": "manager-not-running"
+        },
+        {
+          "description": "The mod manager took too long to answer.",
+          "type": "string",
+          "const": "no-answer"
+        },
+        {
+          "description": "The mod manager is managing a different game at the moment.",
+          "type": "string",
+          "const": "wrong-game"
+        },
+        {
+          "description": "The mod manager does not know the mod.",
+          "type": "string",
+          "const": "unknown-mod"
+        },
+        {
+          "description": "The archive the mod was installed from is no longer there.",
+          "type": "string",
+          "const": "archive-missing"
+        },
+        {
+          "description": "The mod manager's link is of a version that does not know this\nrequest.",
+          "type": "string",
+          "const": "unsupported"
+        },
+        {
+          "description": "Something else went wrong; see [`ActionOutcome::detail`].",
+          "type": "string",
+          "const": "failed"
+        },
+        {
+          "description": "The mod manager cannot be asked from outside, Mod Organizer 2: the\nuser makes the change there by hand, as the action's description\nsays (ADR 0064).",
+          "type": "string",
+          "const": "by-hand"
+        }
+      ]
+    },
     "BookPatch": {
       "description": "One patch of the [`PatchBook`].",
       "type": "object",
@@ -111,12 +477,133 @@
             "string",
             "null"
           ]
+        },
+        "written": {
+          "description": "What it was written against when it was last installed, to tell\nwhen it should be written again (ADR 0116); `None` before.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchWritten"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "id",
         "name",
         "decisions"
+      ]
+    },
+    "ConnectTo": {
+      "description": "Where a strip of [`PathTool::Connect`] leads.",
+      "oneOf": [
+        {
+          "description": "Another open edge of the paths.",
+          "type": "object",
+          "properties": {
+            "edge": {
+              "description": "The edge.",
+              "$ref": "#/$defs/PathEdge"
+            },
+            "type": {
+              "type": "string",
+              "const": "edge"
+            }
+          },
+          "required": [
+            "type",
+            "edge"
+          ]
+        },
+        {
+          "description": "A placed door: the strip ends in front of it and characters step\nthrough it there.",
+          "type": "object",
+          "properties": {
+            "door": {
+              "description": "The door.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "type": {
+              "type": "string",
+              "const": "door"
+            }
+          },
+          "required": [
+            "type",
+            "door"
+          ]
+        }
+      ]
+    },
+    "DoorRelink": {
+      "description": "A door triangle of a navigation mesh that is to name another door: a\npath of the characters re-attached from a hidden door to the door kept\nin its place (ADR 0088).",
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "The door it names now: the one the patch hides.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "navmesh": {
+          "description": "The navigation mesh, by the plugin that first defined it.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "to": {
+          "description": "The door it is to name: the one that stays.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "triangle": {
+          "description": "The triangle, by its number in the mesh.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "navmesh",
+        "triangle",
+        "from",
+        "to"
+      ]
+    },
+    "DoorTarget": {
+      "description": "Where a door is to lead: the door on the other side, and where the\nplayer arrives there (ADR 0067).",
+      "type": "object",
+      "properties": {
+        "arrival": {
+          "description": "Where the player arrives, in whole game units; `None` keeps the\npoint the door has.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "door": {
+          "description": "The door on the other side.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "facing": {
+          "description": "Which way the player faces there, in thousandths of a radian;\n`None` keeps it.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "required": [
+        "door"
       ]
     },
     "HiddenHow": {
@@ -184,6 +671,891 @@
       "required": [
         "by",
         "key"
+      ]
+    },
+    "ModRef": {
+      "description": "A mod as a mod manager knows it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The manager's own identifier of the mod.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name to show to people.",
+          "type": "string"
+        },
+        "source": {
+          "description": "The manager that knows this mod, for example `vortex`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "id",
+        "name"
+      ]
+    },
+    "Moves": {
+      "description": "The moves to carry into the game, as one plugin.",
+      "type": "object",
+      "properties": {
+        "moves": {
+          "description": "The moves, one per object.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectMove"
+          }
+        }
+      },
+      "required": [
+        "moves"
+      ]
+    },
+    "ObjectMove": {
+      "description": "One placed object moved: by how much, and where it was found.",
+      "type": "object",
+      "properties": {
+        "cell": {
+          "description": "The interior cell it stands in, by its editor ID; `None` outside.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "description": "Where it stood when it was moved, in whole game units. Only a hint\nfor finding it: the plugin starts from where the game has it.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "object": {
+          "description": "The object.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "offset": {
+          "description": "How far it goes east, north and up, in game units (about 1.4 cm\neach).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "teleport": {
+          "description": "For a door: where its teleport is to lead instead, when stacked\ndoors are merged into one (ADR 0067).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DoorTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn": {
+          "description": "How far it turns about the upright axis through its own origin, in\ndegrees, the way the game counts (clockwise seen from above).",
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "object",
+        "from",
+        "offset",
+        "turn"
+      ]
+    },
+    "ObjectRef": {
+      "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "description": "The object's number in that plugin.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugin": {
+          "description": "The plugin's file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "localId"
+      ]
+    },
+    "OptionToTick": {
+      "description": "An option of a mod's installer, with where to find it.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "What the installer says about the option, in the mod author's words.",
+          "type": "string"
+        },
+        "group": {
+          "description": "The title of the group of options on the page.",
+          "type": "string"
+        },
+        "index": {
+          "description": "The position of the option in its group, counting from 0, in the\norder the installer shows them.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "option": {
+          "description": "The title of the option.",
+          "type": "string"
+        },
+        "page": {
+          "description": "The page of the installer the option is on, counting from 1, among\nthe pages the installer shows with the choices made so far.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pages": {
+          "description": "How many pages the installer shows.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "step": {
+          "description": "The title of the page.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "page",
+        "pages",
+        "step",
+        "group",
+        "option",
+        "description"
+      ]
+    },
+    "Patch": {
+      "description": "A patch as it is made and passed on: what it hides, in parts, and,\nsince patches are mods of their own (ADR 0070), what it moves and which\npaths it repairs, with the manifest that lets its decisions be read\nback.",
+      "type": "object",
+      "properties": {
+        "author": {
+          "description": "Who made it; `None` for the user's own. Plain text: nothing proves\nit yet.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "manifest": {
+          "description": "Its decisions, for reading it back into Mod Mallet (ADR 0070).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PatchManifest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "moves": {
+          "description": "What it moves, and the doors it merges (ADR 0060, 0067), written\nas its own plugin of moves.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Moves"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "description": "Its name. Patches with different names can be installed side by\nside; one with the same name replaces the one before.",
+          "type": "string"
+        },
+        "parts": {
+          "description": "Its parts.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PatchPart"
+          }
+        },
+        "repairs": {
+          "description": "The paths it repairs (ADR 0058), written as its own plugin of paths.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathRepairs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "description": "Its version, as its maker numbers it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "parts"
+      ]
+    },
+    "PatchManifest": {
+      "description": "Everything needed to rebuild a patch's decisions in Mod Mallet: carried\nin its archive, so that a patch can be loaded, changed and installed\nagain, by its maker or anybody else (ADR 0070).",
+      "type": "object",
+      "properties": {
+        "author": {
+          "description": "Who made it; `None` for a patch its maker kept for themselves.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decisions": {
+          "description": "The decisions, by the keys the desktop app makes for them: a\ncollision finding, a spot, an object, a move, a repaired navigation\nmesh, a duel, a version of a thing. The keys do not depend on the\nload order (ADR 0007).",
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "format": {
+          "description": "The format of the manifest, [`PATCH_MANIFEST_FORMAT`] when written.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "mods": {
+          "description": "The mods the decisions are about, by the names the maker's mod\nmanager showed for them.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "description": "The patch's name.",
+          "type": "string"
+        },
+        "plugins": {
+          "description": "The plugins the decisions are about, by file name.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "version": {
+          "description": "Its version, as its maker numbers it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "format",
+        "name",
+        "decisions"
+      ]
+    },
+    "PatchPart": {
+      "description": "One part of a patch: what it hides of one plugin, and the plugin that\nwas the reason, if any.",
+      "type": "object",
+      "properties": {
+        "against": {
+          "description": "The plugin the part was decided against, as in a collision; `None`\nfor objects hidden for their own sake. A part with one applies only\nwhere both plugins are active.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "objects": {
+          "description": "The objects it hides.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "plugin": {
+          "description": "The plugin whose objects the part hides, by its file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "objects"
+      ]
+    },
+    "PatchWritten": {
+      "description": "What a patch was written against: the setup as it was when the user\nlast installed it (ADR 0116). Its plugins of moves and paths copy the\nwinning versions of what they change, so a later change of the load\norder or of a mod it is about can make them undo another mod's change.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "When, in Unix seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "loadOrder": {
+          "description": "The plugins switched on then, in load order, without Mod Mallet's\nown.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "mods": {
+          "description": "The mods its decisions are about, with their versions then.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/WrittenMod"
+          }
+        },
+        "plugins": {
+          "description": "Whether it brought plugins of its own: only then does the load\norder matter.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "at"
+      ]
+    },
+    "PathEdge": {
+      "description": "An edge of a triangle of a navigation mesh, as the window picks it.",
+      "type": "object",
+      "properties": {
+        "corners": {
+          "description": "The edge's two corners in that order, in whole game units. The\nengine fills them in, as for [`PathTriangle::corners`].",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "edge": {
+          "description": "Which edge: 0 from the triangle's first corner to its second, 1\nfrom the second to the third, 2 from the third to the first.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "navmesh": {
+          "description": "The mesh, as in [`PathTriangle::navmesh`].",
+          "type": "string"
+        },
+        "triangle": {
+          "description": "The triangle, by its number in the version the game uses.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "navmesh",
+        "triangle",
+        "edge"
+      ]
+    },
+    "PathEdit": {
+      "description": "One edit of the paths, as the patch carries it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Names the edit among the patch's choices; unique within a patch.",
+          "type": "string"
+        },
+        "location": {
+          "description": "The cell it was made in: the meshes of that cell and those around\nare read.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "order": {
+          "description": "When it was made, as a number that grows: the edits of a patch are\nmade in this order, so that a later edit can build on the triangles\nan earlier one laid.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "tool": {
+          "description": "What it does.",
+          "$ref": "#/$defs/PathTool"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "location",
+        "tool"
+      ]
+    },
+    "PathFixChoice": {
+      "description": "The repair the user chose for one mesh, as the patch carries it.",
+      "type": "object",
+      "properties": {
+        "location": {
+          "description": "Where it lies.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "loser": {
+          "description": "The plugin whose paths are brought back. The repair is refused when\nthe plugin is written if the check then names another one.",
+          "type": "string"
+        },
+        "navmesh": {
+          "description": "The mesh, as in [`PathConflict::navmesh`].",
+          "type": "string"
+        }
+      },
+      "required": [
+        "navmesh",
+        "location",
+        "loser"
+      ]
+    },
+    "PathLocation": {
+      "description": "Where a mesh lies.",
+      "oneOf": [
+        {
+          "description": "In a cell of a worldspace.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "exterior"
+            },
+            "world": {
+              "description": "The worldspace's internal name.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The cell's column.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "description": "The cell's row.",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "required": [
+            "type",
+            "world",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "description": "In an interior cell.",
+          "type": "object",
+          "properties": {
+            "cell": {
+              "description": "The cell's internal name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "interior"
+            }
+          },
+          "required": [
+            "type",
+            "cell"
+          ]
+        }
+      ]
+    },
+    "PathRepairs": {
+      "description": "The repairs of paths to write into the plugin of paths: where, and the\nobjects the patch hides, whose paths are repaired.",
+      "type": "object",
+      "properties": {
+        "between": {
+          "description": "Meshes whose paths between mods the user chose to repair (ADR\n0093). Each is checked again when the plugin is written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathFixChoice"
+          }
+        },
+        "edits": {
+          "description": "Edits of the paths the user made by hand (ADR 0098), in the order\nthey were made. Each is checked again when the plugin is written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathEdit"
+          }
+        },
+        "hidden": {
+          "description": "Every object the patch hides. The repair of a place takes those\nthat stand there, so that it is the same whichever choice asked\nfor it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "places": {
+          "description": "Each place with meshes to repair.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RepairPlace"
+          }
+        }
+      },
+      "required": [
+        "places",
+        "hidden"
+      ]
+    },
+    "PathTool": {
+      "description": "What an edit of the paths does.",
+      "oneOf": [
+        {
+          "description": "Joins an open edge of the paths to another one, or to a door, with\na strip of triangles. Joined to a door, the strip's last triangle\nis where characters step through it.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "description": "The open edge the strip starts at.",
+              "$ref": "#/$defs/PathEdge"
+            },
+            "to": {
+              "description": "Where it leads.",
+              "$ref": "#/$defs/ConnectTo"
+            },
+            "type": {
+              "type": "string",
+              "const": "connect"
+            }
+          },
+          "required": [
+            "type",
+            "from",
+            "to"
+          ]
+        },
+        {
+          "description": "Takes triangles out of the paths: they keep their numbers but lead\nnowhere, and doors on them can no longer be stepped through.",
+          "type": "object",
+          "properties": {
+            "triangles": {
+              "description": "The triangles.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PathTriangle"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "block"
+            }
+          },
+          "required": [
+            "type",
+            "triangles"
+          ]
+        },
+        {
+          "description": "Lays triangles over an outlined area, joined to the open edges of\nthe paths along and inside it. Where the outline lies on the land,\nthe triangles follow the land; elsewhere, as on a deck or a floor,\nthey run between the outline's points.",
+          "type": "object",
+          "properties": {
+            "outline": {
+              "description": "The outline, three or more points in whole game units, in the\ncoordinates of the worldspace or the cell, in either direction.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "maxItems": 3,
+                "minItems": 3
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "fill"
+            }
+          },
+          "required": [
+            "type",
+            "outline"
+          ]
+        },
+        {
+          "description": "Makes a triangle the place where characters step through a door.",
+          "type": "object",
+          "properties": {
+            "door": {
+              "description": "The placed door.",
+              "$ref": "#/$defs/ObjectRef"
+            },
+            "triangle": {
+              "description": "The triangle; `None` for the nearest one on which one can\nstand.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PathTriangle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "attach-door"
+            }
+          },
+          "required": [
+            "type",
+            "door"
+          ]
+        }
+      ]
+    },
+    "PathTriangle": {
+      "description": "A triangle of a navigation mesh as the window picks it.",
+      "type": "object",
+      "properties": {
+        "corners": {
+          "description": "Its three corners, in whole game units. The engine fills them in;\na stored edit finds its triangle by them when the numbers changed.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "navmesh": {
+          "description": "The mesh, by the plugin that first defined it and its number there,\nsuch as `skyrim.esm:0F33C4`.",
+          "type": "string"
+        },
+        "triangle": {
+          "description": "The triangle, by its number in the version the game uses.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "navmesh",
+        "triangle"
+      ]
+    },
+    "RepairPlace": {
+      "description": "The meshes to repair in one place.",
+      "type": "object",
+      "properties": {
+        "centre": {
+          "description": "Outside, a point near the objects, in whole game units; inside,\n`None`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "doors": {
+          "description": "Door triangles there that are to name another door: those that\nnamed a door the patch hides because stacked doors were merged into\nthe kept one (ADR 0067, ADR 0088). They are written into the plugin\nof paths with the repairs, in the same copies of the meshes.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DoorRelink"
+          }
+        },
+        "every": {
+          "description": "Whether every mesh there whose path the game uses runs over a hidden\nobject is repaired, not only those chosen: a patch repairs the paths\nover what it hides by itself (ADR 0070).",
+          "type": "boolean"
+        },
+        "navmeshes": {
+          "description": "The meshes chosen for repair there, as in [`RepairedPaths::navmesh`].",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "place": {
+          "description": "The worldspace, or the interior cell by its editor ID.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "place",
+        "navmeshes"
+      ]
+    },
+    "RunDecision": {
+      "description": "A decision a run changed: its key, and its value before and after.",
+      "type": "object",
+      "properties": {
+        "after": {
+          "description": "Its value after the run.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "before": {
+          "description": "Its value before, where it held it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "had": {
+          "description": "Whether the patch held the key before.",
+          "type": "boolean",
+          "default": false
+        },
+        "key": {
+          "description": "The decision's key, as in [`BookPatch::decisions`].",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ]
+    },
+    "RunRequest": {
+      "description": "A request a run handed to the mod manager, with what became of it.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "The request.",
+          "$ref": "#/$defs/Action"
+        },
+        "status": {
+          "description": "What became of it.",
+          "$ref": "#/$defs/ActionStatus"
+        },
+        "undo": {
+          "description": "The request that takes it back; `None` where there is none, as for\na sort.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "action",
+        "status"
+      ]
+    },
+    "StepRun": {
+      "description": "One run of Step by step's automatic mode, kept so that one button takes\nit back (ADR 0116): every decision it changed, and every request it\nhanded to the mod manager with the request that takes it back.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "When it started, in Unix seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "decisions": {
+          "description": "The decisions it changed.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RunDecision"
+          }
+        },
+        "id": {
+          "description": "Its identity.",
+          "type": "string"
+        },
+        "patch": {
+          "description": "The patch its decisions went into, by identity.",
+          "type": "string"
+        },
+        "requests": {
+          "description": "The requests it handed to the mod manager, in order.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RunRequest"
+          }
+        },
+        "scoreAfter": {
+          "description": "The health score after it, out of 100, if known.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "scoreBefore": {
+          "description": "The health score before it, out of 100, if known.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "undone": {
+          "description": "Whether it was taken back.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "patch"
+      ]
+    },
+    "WrittenMod": {
+      "description": "A mod a patch is about, with its version when the patch was written.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The mod's name as the mod manager shows it.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Its version, as its author numbers it, if known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
       ]
     }
   }

@@ -348,6 +348,11 @@ pub struct LoadedPlugin {
     /// without the option.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub option: Option<String>,
+    /// The tool that made it from the whole load order, such as DynDOLOD,
+    /// where its name says so; such a plugin stays after Mod Mallet's own
+    /// (ADR 0116).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generated_by: Option<String>,
 }
 
 /// Every version of one file that the setup has, as pictures for the

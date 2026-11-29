@@ -189,6 +189,31 @@ action-file-overrides-reset = Take the choice back
 action-deploy = Deploy in Vortex now
     .description = Vortex deploys, as its own Deploy button does: what changed in it reaches the game's Data folder, and the files of mods you switched off go. Mod Mallet scans again afterwards.
 
+action-enable-plugins = Switch on { $plugin }
+    .description = Vortex switches { $plugin } on in its list of plugins{ $otherCount ->
+        [0] {""}
+        [one] , together with { $others }
+       *[other] , together with { $otherCount } more ({ $others })
+    }. The game loads { $plugin } again. Untick it in Vortex's list of plugins to undo it.
+
+action-sort-plugins = Sort the plugins with LOOT
+    .description = Vortex sorts your plugins, as its own "Sort now" does: LOOT puts them in an order that works and keeps the rules you or Mod Mallet gave it. A sort is not undone; Vortex sorts the same way whenever it is asked.
+
+action-load-last = Load { $plugin } last
+    .description = Vortex gets rules to load { $count ->
+        [one] { $plugin }
+       *[other] the patch's { $count } plugins
+    } after every other plugin that is switched on, except those that tools such as DynDOLOD made from the whole load order, and sorts again. No plugin loaded later can then undo what the patch changes. You find the rules, and can remove them, in Vortex's plugin list.
+
+action-stop-load-last = Stop loading { $plugin } last
+    .description = Vortex removes the rules that kept { $count ->
+        [one] { $plugin }
+       *[other] the patch's { $count } plugins
+    } after the others, and sorts again.
+
+action-remove-load-after = Take back the rule for { $plugin }
+    .description = Vortex removes the rule to load { $plugin } after { $after } and sorts your plugins again.
+
 ## The same actions for Mod Organizer 2, which takes no requests from
 ## outside: they say what to do there by hand (ADR 0064).
 
@@ -257,6 +282,30 @@ action-file-overrides-reset-mo2 = Take the choice back
 
 action-deploy-mo2 = Nothing to deploy
     .description = Mod Organizer shows the game its mods while it runs, so there is nothing to deploy. Scan again.
+
+action-enable-plugins-mo2 = Tick { $plugin } in Mod Organizer
+    .description = Mod Mallet cannot ask Mod Organizer for this. In Mod Organizer's list of plugins on the right, tick { $plugin }{ $otherCount ->
+        [0] {""}
+       *[other] , and also { $others }
+    }. Untick it again to undo it.
+
+action-sort-plugins-mo2 = Sort with LOOT in Mod Organizer
+    .description = Mod Mallet cannot ask Mod Organizer for this. Click "Sort" above Mod Organizer's list of plugins on the right; LOOT sorts and keeps your rules.
+
+action-load-last-mo2 = Move { $plugin } to the end
+    .description = Mod Mallet cannot ask Mod Organizer for this. In Mod Organizer's list of plugins on the right, drag { $count ->
+        [one] { $plugin }
+       *[other] the patch's { $count } plugins
+    } to the end, above only those that tools such as DynDOLOD made. Sorting with LOOT may move { $count ->
+        [one] it
+       *[other] them
+    } back; then give LOOT a rule.
+
+action-stop-load-last-mo2 = Let LOOT place { $plugin } again
+    .description = Mod Mallet cannot ask Mod Organizer for this. Remove the rules you gave LOOT for { $plugin } and sort again.
+
+action-remove-load-after-mo2 = Take back the rule for { $plugin }
+    .description = Mod Mallet cannot ask Mod Organizer for this. Remove the rule you gave LOOT to load { $plugin } after { $after }, and sort again.
 
 ## Duels: everything two mods disagree about.
 
