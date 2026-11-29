@@ -352,7 +352,10 @@ step's "Open in Map collisions"; each is a place in the window's history.
 Games whose world is not drawn (Unreal) see a note instead.
 
 **Head.** "N of M spots decided" with a bar (only the kinds switched on
-count), "Take suggestions (N)" (the open places with a clear suggestion,
+count; where kinds switched off have open spots, a line under it says
+"+ K open spots of kinds switched off (touch 600), counted in the
+sidebar", so the sidebar's number is the open spots of the head plus
+those), "Take suggestions (N)" (the open places with a clear suggestion,
 the same number as in Step by step) with an ⓘ that says what it hides and
 what it leaves, and "To the patch (N objects)". After taking them, a line
 under the head says how many places were decided and how many were left
@@ -677,3 +680,5 @@ collision on the map opens here.
   passage now asks where characters walk on its parts and leaves those
   standing, as the book already said; a spot whose choice would hide a
   part that stays is left open.
+- 2026-11-29: The head names the open spots of the kinds switched off,
+  which the sidebar's number counts and the head's did not.

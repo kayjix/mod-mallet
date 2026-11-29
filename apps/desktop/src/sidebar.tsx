@@ -28,7 +28,7 @@ interface NavEntry {
   icon: ReactNode;
   /** A number, or a dot for something waiting without a count. */
   badge?: number | "dot" | null;
-  /** What the badge means, for a dot. */
+  /** What the badge means: said for a dot, shown on the pointer for a number. */
   badgeLabel?: string;
 }
 
@@ -83,6 +83,7 @@ export function Sidebar({
       label: c.navMapCollisions,
       icon: <IconCollisions />,
       badge: health?.spots.open,
+      badgeLabel: health === null ? undefined : c.navMapCollisionsBadge(health.spots.open),
     },
     { name: "assets", label: c.navAssetCollisions, icon: <IconAssets />, badge: assets },
     ...(report !== null &&
@@ -130,7 +131,12 @@ export function Sidebar({
           title={item.badgeLabel}
         />
       ) : (
-        item.badge != null && item.badge > 0 && <span className="badge">{item.badge}</span>
+        item.badge != null &&
+        item.badge > 0 && (
+          <span className="badge" title={item.badgeLabel}>
+            {item.badge}
+          </span>
+        )
       )}
     </button>
   );

@@ -6,6 +6,8 @@ import type { Lang } from "./i18n";
 export interface CollisionsTexts {
   also: string;
   alsoNote: string;
+  /** Open spots of the kinds switched off, which the head's count leaves out. */
+  notShown: (count: number, kinds: string) => string;
   openThePair: string;
   showOnMap: string;
   compareFiles: string;
@@ -41,6 +43,8 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
   en: {
     also: "Also",
     alsoNote: "Collisions of these mods that name no spot to look at.",
+    notShown: (count, kinds) =>
+      `+ ${count} open ${count === 1 ? "spot" : "spots"} of kinds switched off (${kinds}), counted in the sidebar`,
     openThePair: "Decide this pair as a whole",
     showOnMap: "Show on the map",
     compareFiles: "Compare their files",
@@ -85,6 +89,8 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
   de: {
     also: "Außerdem",
     alsoNote: "Kollisionen dieser Mods, die keine Stelle zum Ansehen nennen.",
+    notShown: (count, kinds) =>
+      `+ ${count} offene ${count === 1 ? "Stelle" : "Stellen"} ausgeschalteter Arten (${kinds}), in der Seitenleiste mitgezählt`,
     openThePair: "Dieses Paar als Ganzes entscheiden",
     showOnMap: "Auf der Karte zeigen",
     compareFiles: "Ihre Dateien vergleichen",

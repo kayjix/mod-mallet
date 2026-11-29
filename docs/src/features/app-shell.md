@@ -43,7 +43,7 @@ The shell is a sidebar of 220 px and a page; below 760 px the sidebar stacks abo
 | Overview | none |
 | Step by step | none |
 | Tasks | open tasks (`counts.tasks`) |
-| Map collisions | open spots |
+| Map collisions | open spots of every kind, touches included (`health.spots.open`, the same number as the overview tile and the Tasks tile); the pointer on it says so. Map collisions' head counts only the kinds switched on and names the rest; Step by step counts places |
 | Asset collisions | duels about files with no side picked |
 | Paths | listed only when path conflicts exist; badge: broken meshes nobody decided or set aside |
 | Patch | a dot (not a number) when decided spots are not in the installed patch |
@@ -155,5 +155,6 @@ In the order they meet it: the first-run page with its places and Browse buttons
 - **2026-11-25**: preferences learned from decisions, offered by a small mallet that waits in a corner, named Mal ([0086](../adr/0086-preferences-learned-from-decisions.md)).
 - **2026-11-26**: the Browse button (amendment to 0018); a report to share without who and where the user is ([0091](../adr/0091-a-report-to-share.md)).
 - **2026-11-28**: the patch selector, which stood in the sidebar's foot on four pages, in the top right of the Paths page and nowhere on the others, is the shell's: one place on every page but the first run, with tests that fail when a page loses it or draws its own. Mal is always there by default, can be hidden, and speaks up for what is still open ([0107](../adr/0107-mal-is-always-there-and-speaks-up-for-what-is-open.md)). Small corrections after the books were written: Settings is disabled on the first run, failures say what failed, Share says when there is no scan, a setup changed while the app was closed is noticed at start, the places title and Cancel that nothing reached are gone, the switches of Settings, Compare and the map are `ToggleChip`s.
+- **2026-11-29**: The Map collisions badge says on the pointer what it counts (open spots of every kind); the other counts of collisions name their difference to it (see [Map collisions](map-collisions.md) and [Step by step](step-by-step.md)).
 
 Where a decision record and the code differ, this book follows the code: ADR 0014's masterlist update (nothing is downloaded); ADR 0018's "nothing is read before" (the registry, Steam's library list, the toolbox and the cached report are); ADR 0027's home page (two pages since 0048) and settings in tabs (five); ADR 0048's page list (Step by step, Paths, the catalogue and the new names are missing from it, and *Mod against mod* is gone); ADR 0057's "commit and its day" in the log; ADR 0077's "a switch is a `ToggleChip`" (not everywhere); ADR 0086's "Mal waits only while a favourite does" (changed by 0107); ADR 0091's "home page" (the Overview), its two data fields (a third, `image`) and its three shared folders (four); ADR 0107's "until it is worse" (any change of count).

@@ -644,6 +644,14 @@ export function Collisions({
   /** Every spot of the chosen kinds, in the order of the list. */
   const ordered = useMemo(() => groups.flatMap((entry) => entry.items), [groups]);
   const decidedCount = ordered.filter((item) => decision(item) !== undefined).length;
+  // The open spots of the kinds switched off: the sidebar counts them, the head says so.
+  const notShown = WORK_KINDS.filter((kind) => !kinds.has(kind))
+    .map((kind) => ({
+      kind,
+      open: items.filter((item) => item.kind === kind && decision(item) === undefined).length,
+    }))
+    .filter((entry) => entry.open > 0);
+  const notShownCount = notShown.reduce((sum, entry) => sum + entry.open, 0);
   // What the search looks for: places, mods, objects.
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
@@ -1424,6 +1432,14 @@ export function Collisions({
         status={
           <div className="work-progress" title={t.workProgress(decidedCount, ordered.length)}>
             <strong>{t.workProgress(decidedCount, ordered.length)}</strong>
+            {notShownCount > 0 && (
+              <span className="aside">
+                {own.notShown(
+                  notShownCount,
+                  notShown.map((entry) => `${t.spotKinds[entry.kind]} ${entry.open}`).join(", "),
+                )}
+              </span>
+            )}
             <span className="work-meter" aria-hidden="true">
               <span
                 style={{

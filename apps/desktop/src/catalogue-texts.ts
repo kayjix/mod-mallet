@@ -15,6 +15,8 @@ export interface CatalogueTexts {
   nav: string;
   /** The sidebar entries of the two kinds of collisions. */
   navMapCollisions: string;
+  /** What Map collisions' number in the sidebar counts. */
+  navMapCollisionsBadge: (count: number) => string;
   navAssetCollisions: string;
   loading: string;
   unreadable: string;
@@ -135,6 +137,8 @@ const MATERIALS_DE: Record<string, string> = {
 const en: CatalogueTexts = {
   nav: "Assets",
   navMapCollisions: "Map collisions",
+  navMapCollisionsBadge: (count) =>
+    `${count} ${count === 1 ? "spot" : "spots"} open, of every kind of collision (touches too)`,
   navAssetCollisions: "Asset collisions",
   loading: "Reading every plugin. The first time this takes a few seconds.",
   unreadable: "The game's plugins could not be read. Check the places under Settings.",
@@ -261,6 +265,8 @@ const en: CatalogueTexts = {
 const de: CatalogueTexts = {
   nav: "Assets",
   navMapCollisions: "Karten-Kollisionen",
+  navMapCollisionsBadge: (count) =>
+    `${count} ${count === 1 ? "Stelle" : "Stellen"} offen, jeder Art von Kollision (Berührungen auch)`,
   navAssetCollisions: "Asset-Kollisionen",
   loading: "Alle Plugins werden gelesen. Beim ersten Mal dauert das einige Sekunden.",
   unreadable: "Die Plugins des Spiels ließen sich nicht lesen. Prüfe die Orte unter Einstellungen.",

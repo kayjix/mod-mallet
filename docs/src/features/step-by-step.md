@@ -31,7 +31,8 @@ The page is `Review.tsx`; the steps other than collisions are in
   *Step by step* (*Schritt für Schritt*).
 - **What is open** per step: the installation counts its open findings; the
   assets the file duels without a decision; the collisions the places with
-  at least one open spot. The world map and the report have no count.
+  at least one open spot, said as "N places open" with a pointer text that
+  Map collisions and the sidebar count the spots, so their number is higher. The world map and the report have no count.
 - **A step is done** (✓, `review-progress.ts`) when its count is 0; the
   world map once the user left it with *Next step*; the report, which has
   no next step, once it was shown. A step with nothing open shows ✓ from
@@ -333,3 +334,5 @@ from the first step*.
   walked-on places to the user, keeps decisions made by hand, and says
   what it left and why. Keeping a side leaves a spot open where its choice
   would hide a part that stays.
+- 2026-11-29: The collisions step's count says "places", and why it is
+  lower than the spots counted in Map collisions and the sidebar.

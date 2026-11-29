@@ -256,7 +256,12 @@ export function Review({ report, game, onOpen }: ReviewProps) {
                   <span className="review-step-number">{done ? "✓" : at + 1}</span>
                   <span className="review-step-title">{r.step[step].title}</span>
                   {count !== null && count > 0 && (
-                    <span className="review-step-count">{r.open(count)}</span>
+                    <span
+                      className="review-step-count"
+                      title={step === "collisions" ? r.openPlacesTip : undefined}
+                    >
+                      {step === "collisions" ? r.openPlaces(count) : r.open(count)}
+                    </span>
                   )}
                 </button>
               </li>
