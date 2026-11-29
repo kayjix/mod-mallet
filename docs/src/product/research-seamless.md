@@ -1,6 +1,7 @@
 # Research: a seamless Skyrim
 
-Status: research, 2026-11-29. Nothing described here is built. This page
+Status: research, 2026-11-29; **paused** the same day (see
+[Decision](#decision-paused)). Nothing described here is built. This page
 records what exists, what it needs, and what Mod Mallet could do about it,
 so that a later decision starts from facts.
 
@@ -381,6 +382,37 @@ agree to read door lists from other mods. Leave (d) and (e).
 2. With the user's word, write to the author (a Nexus post or GitHub
    issue) asking whether a door list read from other mods' files would be
    welcome, and how they feel about AI-assisted contributions.
+
+## Decision: paused
+
+On 2026-11-29 the user decided not to pursue the topic for now. Nothing
+is built, SeamlessSkyrim was not tried in the game, and the author was
+not contacted.
+
+The circumstances at that point:
+
+- SeamlessSkyrim had been public for eight days (0.8.0, released almost
+  daily since 0.5.0) and was still changing fast; Seamless Studio was
+  unreleased.
+- Every useful option beyond a read-only check (a) depends on the author:
+  the door-file hook (c) before any door entries (b), and their agreement to
+  AI-assisted contributions.
+- A message to the author was drafted (asking about a
+  `SeamlessSkyrim_Doors_*.ini` hook and about AI-assisted contributions)
+  but not sent. The draft lived in the working notes of the session that
+  wrote this page, outside the repository; its content is summarised in
+  the first step below and can be written again from it.
+
+When the topic comes back:
+
+1. Check what changed since: SeamlessSkyrim's version, changelog and known
+   issues (does it read door files of other mods by now?), its Nexus
+   permissions, and whether Seamless Studio was released and under which
+   licence.
+2. Then take the [first step](#first-step) below: try it on the reference
+   setup, and with the user's word ask the author.
+3. A decision to build (a) or (b) goes into a feature book; (b) also needs
+   a decision record for the new kind of file.
 
 ## Sources
 
