@@ -22,6 +22,11 @@ use mallet_core::{ObjectRef, PassageGameObject, TakenBack};
 use super::super::{Owners, Solid, Vector};
 use super::{ATTACH_MARGIN, EMBEDDED, TOUCHING};
 
+/// An object of the game none of whose versions stands this close to a
+/// passage's box, in game units (four cells), is not looked at further:
+/// larger than any bridge or wall.
+const FAR: f64 = 16_384.0;
+
 /// An object of the game that mods change, with every version of it.
 pub(in crate::objects) struct Changed<'a> {
     /// The object as it stands now, or, where it is switched off, as the
@@ -94,6 +99,22 @@ pub(super) fn in_passage(
     let mut found = Vec::new();
     for changed in around.changed {
         if &changed.template.place != place {
+            continue;
+        }
+        // Far from the passage in every version: nothing to tell. A cheap
+        // look at the positions before any version is placed as a solid.
+        let far = |position: [i32; 3]| {
+            let [x, y, _] = position.map(f64::from);
+            x < low.x - FAR || x > high.x + FAR || y < low.y - FAR || y > high.y + FAR
+        };
+        if far(changed.template.position)
+            && changed.versions.iter().all(|version| {
+                version
+                    .placed
+                    .as_ref()
+                    .is_none_or(|placed| far(placed.pose.position))
+            })
+        {
             continue;
         }
         let versions = changed.versions;

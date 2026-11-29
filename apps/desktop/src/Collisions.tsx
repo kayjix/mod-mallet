@@ -1152,11 +1152,18 @@ export function Collisions({
     if (passage === undefined || keptAsTheGame(passage)) {
       return;
     }
-    const decided = shared.decisionOfPassage(passage);
-    if (decided.type !== "hidden") {
+    // The side kept: the other side's parts that may go are mostly hidden,
+    // its own are not (a decision with spots held open counts too).
+    const share = (side: 0 | 1) => {
+      const going = passage.parts[side].filter((part) => part.hideable && goesWithSide(part));
+      const hidden = going.filter((part) => shared.isHidden(part.object)).length;
+      return going.length === 0 ? 0 : hidden / going.length;
+    };
+    const side =
+      share(1) >= 0.5 && share(0) === 0 ? 0 : share(0) >= 0.5 && share(1) === 0 ? 1 : null;
+    if (side === null) {
       return;
     }
-    const side = decided.plugin.toLowerCase() === passage.plugins[1].toLowerCase() ? 0 : 1;
     setPatchChoices(
       on
         ? withRestores(choices, passageRestores(passage, side))
