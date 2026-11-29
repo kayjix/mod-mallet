@@ -165,6 +165,7 @@ fn moves() -> Vec<ObjectMove> {
         offset: [east, 0, 0],
         turn: 0,
         teleport: None,
+        restore: None,
     };
     vec![
         moved(0x800, [20_480 + 1000, 12_288 + 700], 600),

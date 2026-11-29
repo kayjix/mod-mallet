@@ -129,6 +129,9 @@ pub(crate) struct Source {
 pub(crate) struct Found {
     pub(crate) sources: HashMap<usize, Source>,
     objects: HashMap<RecordId, RecordVersion>,
+    /// Every version of the objects asked for, in load order, for those
+    /// whose placement is taken back from an earlier one (ADR 0117).
+    object_versions: HashMap<RecordId, Vec<RecordVersion>>,
     pub(crate) cells: HashMap<RecordId, RecordVersion>,
     pub(crate) worlds: HashMap<RecordId, RecordVersion>,
 }
@@ -145,6 +148,12 @@ impl Found {
             record,
             form_version,
         };
+        if &version.record.signature == b"REFR" {
+            self.object_versions
+                .entry(id.clone())
+                .or_default()
+                .push(version.clone());
+        }
         let list = match &version.record.signature {
             b"REFR" => &mut self.objects,
             b"CELL" => &mut self.cells,
@@ -163,6 +172,7 @@ impl Found {
 ///
 /// If the plugin cannot be written, for example with more masters than a
 /// plugin can name.
+#[allow(clippy::too_many_lines)]
 pub fn build(
     game: Game,
     plugins: &[(String, PathBuf)],
@@ -221,6 +231,23 @@ pub fn build(
                 continue;
             }
         };
+        if let Some(taken) = plan.taken {
+            match copy(taken) {
+                Ok(taken) => take_back(&mut object, &taken),
+                Err(reason) => {
+                    refused.push(RefusedMove {
+                        object: each.object.clone(),
+                        reason,
+                    });
+                    continue;
+                }
+            }
+        } else if each.restore.is_some() {
+            // Copied whole from the version taken back: a deletion becomes
+            // switched off.
+            let flags = object.flags;
+            take_back_switch(&mut object, flags);
+        }
         let placed =
             (each.offset == [0, 0, 0] && each.turn % 360 == 0) || move_data(&mut object, each);
         let led = each
@@ -336,6 +363,8 @@ fn planned<'a>(
 /// the object lies.
 struct Plan<'a> {
     object: &'a RecordVersion,
+    /// The version whose placement is taken back, where one is.
+    taken: Option<&'a RecordVersion>,
     cell: &'a RecordVersion,
     world: Option<&'a RecordVersion>,
     children: Children,
@@ -343,7 +372,7 @@ struct Plan<'a> {
 
 impl Plan<'_> {
     fn versions(&self) -> impl Iterator<Item = &RecordVersion> {
-        [Some(self.object), Some(self.cell), self.world]
+        [Some(self.object), self.taken, Some(self.cell), self.world]
             .into_iter()
             .flatten()
     }
@@ -359,10 +388,32 @@ fn plan<'a>(
         plugin: each.object.plugin.to_lowercase(),
         local_id: each.object.local_id,
     };
-    let object = found.objects.get(&id).ok_or(MoveRefusal::NotFound)?;
-    if object.record.flags & (FLAG_DELETED | FLAG_INITIALLY_DISABLED) != 0 {
+    let latest = found.objects.get(&id).ok_or(MoveRefusal::NotFound)?;
+    let taken = match &each.restore {
+        None => None,
+        Some(wanted) => Some(
+            found
+                .object_versions
+                .get(&id)
+                .and_then(|versions| {
+                    versions.iter().rev().find(|version| {
+                        plugins
+                            .get(version.plugin)
+                            .is_some_and(|(name, _)| name.eq_ignore_ascii_case(wanted))
+                    })
+                })
+                .ok_or(MoveRefusal::NotFound)?,
+        ),
+    };
+    if taken.is_none() && latest.record.flags & (FLAG_DELETED | FLAG_INITIALLY_DISABLED) != 0 {
         return Err(MoveRefusal::Gone);
     }
+    // A deleted version has no fields left: the one taken back is copied
+    // whole.
+    let object = match taken {
+        Some(taken) if latest.record.flags & FLAG_DELETED != 0 => taken,
+        _ => latest,
+    };
     let name = plugins
         .get(object.plugin)
         .map_or("", |(name, _)| name.as_str());
@@ -392,6 +443,7 @@ fn plan<'a>(
         .any(|group| group.group_type == group_type::CELL_PERSISTENT_CHILDREN);
     Ok(Plan {
         object,
+        taken: taken.filter(|taken| !std::ptr::eq(*taken, object)),
         cell,
         world,
         children: if persistent {
@@ -537,6 +589,65 @@ fn rooms_named(plugins: &[(String, PathBuf)], rooms: &[String]) -> Vec<(usize, u
         .filter(|(named, _)| *named)
         .flat_map(|(_, versions)| versions)
         .collect()
+}
+
+/// The fields of a placed object that say what it is, where it stands, how
+/// large it is and what switches it on: what taking back a version
+/// replaces (ADR 0117), in the order they are written before `DATA`.
+const PLACEMENT_FIELDS: [Signature; 4] = [*b"NAME", *b"XESP", *b"XSCL", *b"DATA"];
+
+/// Takes the placement of `taken`, a copy of an earlier version of the
+/// same object, into `object`, the copy of the version the game uses: its
+/// base, enable parent, size and position, and whether it is switched off.
+/// Everything else stays as the game has it, so that other plugins' changes
+/// to scripts, links or lighting are kept. A deleted version has no fields
+/// to take: the object keeps its own and is switched off instead.
+fn take_back(object: &mut WrittenRecord, taken: &WrittenRecord) {
+    let deleted = taken.flags & FLAG_DELETED != 0;
+    for signature in PLACEMENT_FIELDS {
+        let from = taken
+            .subrecords
+            .iter()
+            .find(|field| field.signature == signature)
+            .cloned();
+        let at = object
+            .subrecords
+            .iter()
+            .position(|field| field.signature == signature);
+        match (from, at) {
+            (Some(field), Some(at)) => {
+                if let Some(slot) = object.subrecords.get_mut(at) {
+                    *slot = field;
+                }
+            }
+            (Some(field), None) => {
+                let before = object
+                    .subrecords
+                    .iter()
+                    .position(|field| &field.signature == b"DATA")
+                    .unwrap_or(object.subrecords.len());
+                object.subrecords.insert(before, field);
+            }
+            // Taken back as missing: the size and the enable parent go;
+            // what is placed and where never do.
+            (None, Some(at)) if !deleted && !matches!(&signature, b"NAME" | b"DATA") => {
+                object.subrecords.remove(at);
+            }
+            (None, _) => {}
+        }
+    }
+    take_back_switch(object, taken.flags);
+}
+
+/// Sets whether `object` is switched off as `flags` say: switched off when
+/// they switch it off or delete it, else on. A version taken back never
+/// deletes: the game does not take that well.
+fn take_back_switch(object: &mut WrittenRecord, flags: u32) {
+    let off = flags & (FLAG_DELETED | FLAG_INITIALLY_DISABLED) != 0;
+    object.flags &= !(FLAG_DELETED | FLAG_INITIALLY_DISABLED);
+    if off {
+        object.flags |= FLAG_INITIALLY_DISABLED;
+    }
 }
 
 /// Changes the position and rotation of a copied object as `each` says.
@@ -1197,6 +1308,7 @@ mod tests {
             offset,
             turn,
             teleport: None,
+            restore: None,
         }
     }
 
@@ -1345,6 +1457,90 @@ mod tests {
             .find(|record| &record.signature == b"CELL")
             .unwrap();
         assert_eq!(cell.first(b"XCLR"), None);
+    }
+
+    #[test]
+    fn the_games_version_is_taken_back_over_the_winning_one() {
+        let (_dir, plugins) = setup(&[(MASTER, master()), ("Town.esp", town())]);
+        let mut restore = movement(MASTER, 0x812, None, [0, 0, 0], 0);
+        restore.restore = Some("skyrim.esm".to_owned());
+        assert!(!restore.is_still());
+        let built = build(Game::SkyrimSe, &plugins, &[restore], &names).unwrap();
+        assert_eq!(built.refused, []);
+        let plugin = everything(&built.bytes.unwrap());
+        let object = plugin
+            .records
+            .iter()
+            .find(|record| &record.signature == b"REFR")
+            .unwrap();
+        // The game's base and place, without the mod's enable parent ...
+        assert_eq!(object.first(b"NAME").unwrap(), ids(&[0x10]));
+        let data = crate::records::floats(object.first(b"DATA").unwrap());
+        assert_eq!(&data[..3], &[100.0, 200.0, 0.0]);
+        assert_eq!(object.first(b"XESP"), None);
+        // ... but the mod's links stay: only the placement is taken back.
+        assert_eq!(
+            object.first(b"XLKR").unwrap(),
+            ids(&[0x0000_0C00, 0x0100_0901])
+        );
+        assert_eq!(object.flags & FLAG_INITIALLY_DISABLED, 0);
+    }
+
+    #[test]
+    fn an_object_a_mod_switched_off_or_deleted_comes_back_switched_on() {
+        let world = RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+        let cell = RecordSpec::new(*b"CELL", 0x9001).with(*b"XCLC", fixture::cell_grid(0, 0));
+        let mut off = fixture::reference(0x813, 0x10, [300.0, 200.0, 0.0], [0.0; 3], None);
+        off.flags |= FLAG_INITIALLY_DISABLED;
+        let mut deleted = RecordSpec::new(*b"REFR", 0x812);
+        deleted.flags |= FLAG_DELETED;
+        let remover = fixture::plugin_with_raw_groups(
+            &[MASTER],
+            0,
+            &[fixture::worldspace(&world, &[(cell, vec![deleted, off])])],
+        );
+        let (_dir, plugins) = setup(&[(MASTER, master()), ("Remover.esp", remover)]);
+        let back = |local_id| {
+            let mut each = movement(MASTER, local_id, None, [0, 0, 0], 0);
+            each.from = [300, 200, 0];
+            each.restore = Some(MASTER.to_owned());
+            each
+        };
+        // Without a version to take back, a switched-off object stays gone.
+        let gone = build(
+            Game::SkyrimSe,
+            &plugins,
+            &[movement(MASTER, 0x813, None, [1, 0, 0], 0)],
+            &names,
+        )
+        .unwrap();
+        assert_eq!(
+            gone.refused
+                .iter()
+                .map(|refused| refused.reason.clone())
+                .collect::<Vec<_>>(),
+            [MoveRefusal::Gone]
+        );
+
+        let built = build(
+            Game::SkyrimSe,
+            &plugins,
+            &[back(0x812), back(0x813)],
+            &names,
+        )
+        .unwrap();
+        assert_eq!(built.refused, []);
+        let plugin = everything(&built.bytes.unwrap());
+        let objects: Vec<_> = plugin
+            .records
+            .iter()
+            .filter(|record| &record.signature == b"REFR")
+            .collect();
+        assert_eq!(objects.len(), 2);
+        for object in objects {
+            assert_eq!(object.flags & (FLAG_DELETED | FLAG_INITIALLY_DISABLED), 0);
+            assert_eq!(object.first(b"NAME").unwrap(), ids(&[0x10]));
+        }
     }
 
     #[test]

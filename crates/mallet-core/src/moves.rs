@@ -37,6 +37,12 @@ pub struct ObjectMove {
     /// doors are merged into one (ADR 0067).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub teleport: Option<DoorTarget>,
+    /// The plugin whose version of the object's placement is taken back
+    /// (ADR 0117): its base object, where it stands, its size, whether it
+    /// is switched off, and what switches it on. The offset and the turn
+    /// then apply to that version. `None` keeps the version the game uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restore: Option<String>,
 }
 
 /// Where a door is to lead: the door on the other side, and where the
@@ -59,7 +65,10 @@ pub struct DoorTarget {
 impl ObjectMove {
     /// Whether it changes nothing.
     pub fn is_still(&self) -> bool {
-        self.offset == [0, 0, 0] && self.turn % 360 == 0 && self.teleport.is_none()
+        self.offset == [0, 0, 0]
+            && self.turn % 360 == 0
+            && self.teleport.is_none()
+            && self.restore.is_none()
     }
 }
 
@@ -165,6 +174,7 @@ mod tests {
             offset: [0, 0, 0],
             turn: 360,
             teleport: None,
+            restore: None,
         };
         assert!(still.is_still());
         let json = serde_json::to_value(&still).unwrap();

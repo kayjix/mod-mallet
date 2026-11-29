@@ -409,6 +409,7 @@ fn lifted(local_id: u32) -> mallet_core::moves::Moves {
             offset: [0, 0, 10],
             turn: 0,
             teleport: None,
+            restore: None,
         }],
     }
 }

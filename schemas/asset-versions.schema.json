@@ -514,6 +514,13 @@
           "maxItems": 3,
           "minItems": 3
         },
+        "restore": {
+          "description": "The plugin whose version of the object's placement is taken back\n(ADR 0117): its base object, where it stands, its size, whether it\nis switched off, and what switches it on. The offset and the turn\nthen apply to that version. `None` keeps the version the game uses.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "teleport": {
           "description": "For a door: where its teleport is to lead instead, when stacked\ndoors are merged into one (ADR 0067).",
           "anyOf": [

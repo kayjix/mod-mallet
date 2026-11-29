@@ -594,7 +594,10 @@ fn made_moves(
         .zip(&built.places)
         .filter_map(|(object, at)| {
             let each = moves.moves.iter().find(|each| &each.object == object)?;
-            Some((each.clone(), at.clone()))
+            // A version taken back alone carries no paths: they are told
+            // about, not moved (ADR 0117).
+            let moves_it = each.offset != [0, 0, 0] || each.turn % 360 != 0;
+            moves_it.then(|| (each.clone(), at.clone()))
         })
         .collect()
 }

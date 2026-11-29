@@ -157,7 +157,7 @@ export type RecordChange =
        * The interior cell it stands in, by its editor ID; `None` outside.
        */
       cell?: string | null;
-      door: ObjectRef10;
+      door: ObjectRef11;
       /**
        * Which way the player is to face there, in thousandths of a
        * radian, if that changes.
@@ -174,17 +174,17 @@ export type RecordChange =
        * The plugin whose version of it the game uses.
        */
       plugin: string;
-      to: ObjectRef11;
+      to: ObjectRef12;
       type: "teleport";
     }
   | {
-      from: ObjectRef12;
-      navmesh: ObjectRef13;
+      from: ObjectRef13;
+      navmesh: ObjectRef14;
       /**
        * The plugin whose version of it the game uses.
        */
       plugin: string;
-      to: ObjectRef14;
+      to: ObjectRef15;
       /**
        * The triangle, by its number in the mesh.
        */
@@ -676,6 +676,13 @@ export interface ObjectMove {
    * @maxItems 3
    */
   offset: [number, number, number];
+  /**
+   * The plugin whose version of the object's placement is taken back
+   * (ADR 0117): its base object, where it stands, its size, whether it
+   * is switched off, and what switches it on. The offset and the turn
+   * then apply to that version. `None` keeps the version the game uses.
+   */
+  restore?: string | null;
   /**
    * For a door: where its teleport is to lead instead, when stacked
    * doors are merged into one (ADR 0067).
@@ -1901,6 +1908,12 @@ export interface MapPassage {
    */
   duplicates: number;
   /**
+   * The objects of the game in or under the passage that either side
+   * changed, with the version of each that keeping a side, or the
+   * game's version, takes back (ADR 0117).
+   */
+  game?: PassageGameObject[];
+  /**
    * How much of each side's room lies inside the other side's parts, in
    * thousandths.
    *
@@ -1983,6 +1996,121 @@ export interface MapPassage {
   volumes: [number, number];
 }
 /**
+ * An object of the game in or under a passage that either side, or what
+ * builds on it, changed: switched off, deleted, moved or swapped for
+ * another base object (ADR 0117).
+ */
+export interface PassageGameObject {
+  /**
+   * Whether each side, in the order of [`MapPassage::plugins`], changed
+   * it.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  changed: [boolean, boolean];
+  /**
+   * The version keeping each side's version takes back: the one the game
+   * would use without the other side. `None` where that is the version
+   * the game uses already.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  keep: [TakenBack | null, TakenBack | null];
+  /**
+   * The internal name of what the game shows there now, or, where it is
+   * switched off, of what the game has.
+   */
+  name: string;
+  /**
+   * Where it stands now, in game units; `None` where it is switched off
+   * or deleted.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  now?: [number, number, number] | null;
+  object: ObjectRef8;
+  /**
+   * The version keeping the game's takes back: the one the game would
+   * use without either side. `None` where that is the version the game
+   * uses already.
+   */
+  original?: TakenBack | null;
+  /**
+   * Whether each side's parts stand on it, are set into it or hang from
+   * it, as the game would have it without the other side.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  reliedOn: [boolean, boolean];
+  /**
+   * The plugin whose version the game uses, by file name.
+   */
+  winner: string;
+}
+/**
+ * A version of an object of the game that a decision takes back: the
+ * plugin whose version it is, and how that version places the object, so
+ * that the views can draw it and the plugin of moves can find it (ADR
+ * 0117).
+ */
+export interface TakenBack {
+  /**
+   * The model of its base object, below the data directory, where it
+   * has one.
+   */
+  model?: string | null;
+  /**
+   * The internal name of its base object.
+   */
+  name: string;
+  /**
+   * Whether that version switches the object off or deletes it.
+   */
+  off: boolean;
+  /**
+   * The plugin whose version it is, by file name.
+   */
+  plugin: string;
+  /**
+   * Where it stands, in game units.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  position: [number, number, number];
+  /**
+   * How it is turned about the x, y and z axes, in thousandths of a
+   * radian.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  rotation: [number, number, number];
+  /**
+   * Its size relative to the base object, in thousandths.
+   */
+  scale: number;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef8 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
  * One object of a collision.
  */
 export interface SpotPart {
@@ -1995,7 +2123,7 @@ export interface SpotPart {
    * The internal name of what it is.
    */
   name: string;
-  object: ObjectRef8;
+  object: ObjectRef9;
   /**
    * The plugin the part counts as, by file name: the one that placed
    * it or, for an object of the game that a mod moved or swapped, that
@@ -2013,7 +2141,7 @@ export interface SpotPart {
  * that plugin. Unlike a form ID as the game shows it, this does not
  * depend on the load order.
  */
-export interface ObjectRef8 {
+export interface ObjectRef9 {
   /**
    * The object's number in that plugin.
    */
@@ -2150,7 +2278,7 @@ export interface StackedDoor {
    * The internal name of the door's base object.
    */
   name: string;
-  object: ObjectRef9;
+  object: ObjectRef10;
   /**
    * How far it stands from the first door, in game units.
    */
@@ -2224,7 +2352,7 @@ export interface DoorDestination {
  * that plugin. Unlike a form ID as the game shows it, this does not
  * depend on the load order.
  */
-export interface ObjectRef9 {
+export interface ObjectRef10 {
   /**
    * The object's number in that plugin.
    */
@@ -2253,27 +2381,12 @@ export interface DoorMerge {
    * The doors the patch hides.
    */
   hide: ObjectRef[];
-  keep: ObjectRef15;
+  keep: ObjectRef16;
   /**
    * Places only a hidden door led to: they can no longer be entered
    * here.
    */
   lost: DoorDestination[];
-}
-/**
- * A placed object, by the plugin that placed it first and its number in
- * that plugin. Unlike a form ID as the game shows it, this does not
- * depend on the load order.
- */
-export interface ObjectRef10 {
-  /**
-   * The object's number in that plugin.
-   */
-  localId: number;
-  /**
-   * The plugin's file name.
-   */
-  plugin: string;
 }
 /**
  * A placed object, by the plugin that placed it first and its number in
@@ -2341,6 +2454,21 @@ export interface ObjectRef14 {
  * depend on the load order.
  */
 export interface ObjectRef15 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef16 {
   /**
    * The object's number in that plugin.
    */
@@ -2798,7 +2926,7 @@ export interface Destination {
    * Its name: the one players see where known, else the internal one.
    */
   name?: string | null;
-  object: ObjectRef16;
+  object: ObjectRef17;
   /**
    * Where it stands, in whole game units.
    *
@@ -2817,7 +2945,7 @@ export interface Destination {
  * that plugin. Unlike a form ID as the game shows it, this does not
  * depend on the load order.
  */
-export interface ObjectRef16 {
+export interface ObjectRef17 {
   /**
    * The object's number in that plugin.
    */

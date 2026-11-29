@@ -1431,6 +1431,14 @@
           "format": "uint32",
           "minimum": 0
         },
+        "game": {
+          "description": "The objects of the game in or under the passage that either side\nchanged, with the version of each that keeping a side, or the\ngame's version, takes back (ADR 0117).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PassageGameObject"
+          }
+        },
         "inside": {
           "description": "How much of each side's room lies inside the other side's parts, in\nthousandths.",
           "type": "array",
@@ -2007,6 +2015,13 @@
           "maxItems": 3,
           "minItems": 3
         },
+        "restore": {
+          "description": "The plugin whose version of the object's placement is taken back\n(ADR 0117): its base object, where it stands, its size, whether it\nis switched off, and what switches it on. The offset and the turn\nthen apply to that version. `None` keeps the version the game uses.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "teleport": {
           "description": "For a door: where its teleport is to lead instead, when stacked\ndoors are merged into one (ADR 0067).",
           "anyOf": [
@@ -2172,6 +2187,90 @@
             "type"
           ]
         }
+      ]
+    },
+    "PassageGameObject": {
+      "description": "An object of the game in or under a passage that either side, or what\nbuilds on it, changed: switched off, deleted, moved or swapped for\nanother base object (ADR 0117).",
+      "type": "object",
+      "properties": {
+        "changed": {
+          "description": "Whether each side, in the order of [`MapPassage::plugins`], changed\nit.",
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "keep": {
+          "description": "The version keeping each side's version takes back: the one the game\nwould use without the other side. `None` where that is the version\nthe game uses already.",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TakenBack"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "name": {
+          "description": "The internal name of what the game shows there now, or, where it is\nswitched off, of what the game has.",
+          "type": "string"
+        },
+        "now": {
+          "description": "Where it stands now, in game units; `None` where it is switched off\nor deleted.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "object": {
+          "description": "The record, under the game's plugin as the load order spells it.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "original": {
+          "description": "The version keeping the game's takes back: the one the game would\nuse without either side. `None` where that is the version the game\nuses already.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TakenBack"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reliedOn": {
+          "description": "Whether each side's parts stand on it, are set into it or hang from\nit, as the game would have it without the other side.",
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "winner": {
+          "description": "The plugin whose version the game uses, by file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "object",
+        "name",
+        "winner",
+        "changed",
+        "reliedOn",
+        "keep"
       ]
     },
     "PassageSeverity": {
@@ -4060,6 +4159,64 @@
         "plugin",
         "mod",
         "loaded"
+      ]
+    },
+    "TakenBack": {
+      "description": "A version of an object of the game that a decision takes back: the\nplugin whose version it is, and how that version places the object, so\nthat the views can draw it and the plugin of moves can find it (ADR\n0117).",
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "The model of its base object, below the data directory, where it\nhas one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The internal name of its base object.",
+          "type": "string"
+        },
+        "off": {
+          "description": "Whether that version switches the object off or deletes it.",
+          "type": "boolean"
+        },
+        "plugin": {
+          "description": "The plugin whose version it is, by file name.",
+          "type": "string"
+        },
+        "position": {
+          "description": "Where it stands, in game units.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "rotation": {
+          "description": "How it is turned about the x, y and z axes, in thousandths of a\nradian.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "scale": {
+          "description": "Its size relative to the base object, in thousandths.",
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "plugin",
+        "name",
+        "off",
+        "position",
+        "rotation",
+        "scale"
       ]
     },
     "Topic": {

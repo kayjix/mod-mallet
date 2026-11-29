@@ -448,6 +448,7 @@ fn objects_of_a_plugin_in_a_mods_folder_can_be_moved() {
             offset: [0, 0, 10],
             turn: 0,
             teleport: None,
+            restore: None,
         }],
     };
     let options = by_hand_options(&setup);

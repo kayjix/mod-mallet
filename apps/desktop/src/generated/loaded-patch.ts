@@ -127,6 +127,13 @@ export interface ObjectMove {
    */
   offset: [number, number, number];
   /**
+   * The plugin whose version of the object's placement is taken back
+   * (ADR 0117): its base object, where it stands, its size, whether it
+   * is switched off, and what switches it on. The offset and the turn
+   * then apply to that version. `None` keeps the version the game uses.
+   */
+  restore?: string | null;
+  /**
    * For a door: where its teleport is to lead instead, when stacked
    * doors are merged into one (ADR 0067).
    */
