@@ -1,8 +1,12 @@
 # 0093 Paths between mods are repaired where it is safe, on the user's word
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Paths characters walk](../features/paths.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; changed by [ADR 0097](0097-paths-between-mods-diagnosed-by-what-is-lost.md): the page is a diagnosis, and only places where characters lose something count; and by [ADR 0114](0114-an-earlier-mods-paths-grafted-into-the-winners.md): changed versions are joined where they do not overlap
 - Date: 2026-11-27
-- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0090](0090-the-vision-catches-up.md) and the non-goal "Not a
   navmesh generator" in [Vision and non-goals](../product/vision.md) (paths
   are also repaired where two mods' paths no longer meet);

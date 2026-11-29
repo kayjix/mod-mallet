@@ -1,8 +1,12 @@
 # 0048 One job per page, and a home for each thing
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Overview, health and tasks](../features/overview-and-tasks.md), [The app around it](../features/app-shell.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; changed by [ADR 0050](0050-a-guided-review-through-the-homes.md): a second exception, the guided review; [ADR 0054](0054-a-catalogue-of-the-games-things.md): the sidebar gets a catalogue page
 - Date: 2026-11-18
-- Read now: [Overview, health and tasks](../features/overview-and-tasks.md), [The app around it](../features/app-shell.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0027 (the home page), ADR 0026 (the toolbox in the
   sidebar), ADR 0029 and 0033 (where duels and the ranking are shown),
   ADR 0031 (which worldspaces the map lists), ADR 0040 (deciding a pair of

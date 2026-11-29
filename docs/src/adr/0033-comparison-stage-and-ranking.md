@@ -1,8 +1,12 @@
 # 0033 Mods are compared on a stage and decided by a ranking
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Asset collisions and the catalogue](../features/assets-and-catalogue.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; [ADR 0048](0048-one-job-per-page.md): the comparison stage is a page of its own, Assets
 - Date: 2026-11-16
-- Read now: [Asset collisions and the catalogue](../features/assets-and-catalogue.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0029 (duels and a 3D view of single things)
 
 ## Context

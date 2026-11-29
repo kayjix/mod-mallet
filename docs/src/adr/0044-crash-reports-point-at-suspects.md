@@ -1,8 +1,12 @@
 # 0044 Crash reports point at suspects, with honest confidence
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Versions, crashes, dependencies and the toolbox](../features/versions-crashes-and-toolbox.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-18
-- Read now: [Versions, crashes, dependencies and the toolbox](../features/versions-crashes-and-toolbox.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

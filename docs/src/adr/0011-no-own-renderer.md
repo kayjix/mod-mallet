@@ -1,8 +1,12 @@
 # 0011 No renderer of our own
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Map and the world in 3D](../features/map-and-world-view.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; changed by [ADR 0029](0029-duels-and-a-3d-view-of-single-things.md) for single objects and heads, by [ADR 0031](0031-places-on-the-map-and-a-3d-relief.md) for a relief of the land, by [ADR 0037](0037-the-map-draws-the-games-own-lod.md) for the game's own level of detail, and by [ADR 0038](0038-a-place-up-close.md) for a place up close
 - Date: 2026-11-15
-- Read now: [Map and the world in 3D](../features/map-and-world-view.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

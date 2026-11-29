@@ -1,8 +1,12 @@
 # 0104 One value per tool, the wheel in the ring, and every key in one list
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Working in the 3D views](../features/3d-interaction.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-28
-- Read now: [Working in the 3D views](../features/3d-interaction.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0095](0095-signs-keys-a-ring-of-tools-and-edit-targets-in-3d.md)
   (the wheel with the modifier turns a tool's level, not its strength; the
   ring takes the wheel over a tool; the gestures are named in plain words;

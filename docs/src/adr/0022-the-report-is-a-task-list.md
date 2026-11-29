@@ -1,8 +1,12 @@
 # 0022 The desktop app shows a report as a task list
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Overview, health and tasks](../features/overview-and-tasks.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; changed by [ADR 0045](0045-a-health-score-and-tasks-by-what-to-do.md): the report opens with a health score and tasks by what to do
 - Date: 2026-11-15
-- Read now: [Overview, health and tasks](../features/overview-and-tasks.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

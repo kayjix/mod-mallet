@@ -1,8 +1,12 @@
 # 0069 Places where characters do something can be seen, removed and moved
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Working in the 3D views](../features/3d-interaction.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-22
-- Read now: [Working in the 3D views](../features/3d-interaction.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0059](0059-where-characters-still-go.md) (a place that
   loses what it stood on can be moved onto the ground or hidden too, not
   only reported); [ADR 0060](0060-objects-moved-a-little-through-a-plugin.md)

@@ -1,8 +1,12 @@
 # 0055 A magic wand for what belongs together, and one column per mod
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Working in the 3D views](../features/3d-interaction.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted, amended 2026-11-25 (the levels take a structure and a building); changed by [ADR 0094](0094-picking-several-objects-and-moving-them-together.md): what the wand takes is a selection Shift and Ctrl change; changed by [ADR 0103](0103-the-wand-decides-what-goes-with-a-part.md): every level takes what the levels below it take
 - Date: 2026-11-19
-- Read now: [Working in the 3D views](../features/3d-interaction.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0040 (what the card of a picked object takes along, and how
   a spot's choices are laid out)
 

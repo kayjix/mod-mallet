@@ -1,8 +1,12 @@
 # 0091 A report to share, without who and where the user is
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [The app around it](../features/app-shell.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-26
-- Read now: [The app around it](../features/app-shell.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

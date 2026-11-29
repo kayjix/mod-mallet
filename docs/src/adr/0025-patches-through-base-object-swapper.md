@@ -1,8 +1,12 @@
 # 0025 Patches hide objects through Base Object Swapper
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Decisions, patches and the plugins Mod Mallet writes](../features/patches-and-written-plugins.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; changed by [ADR 0040](0040-collisions-as-a-worklist.md): a spot can have a choice of its own; [ADR 0046](0046-why-the-game-relies-on-an-object.md): which objects the game relies on; [ADR 0051](0051-paths-over-hidden-objects.md): the paths that run over hidden objects; [ADR 0052](0052-paths-over-hidden-objects-are-cut-out.md): a plugin that cuts paths over hidden objects out of the navigation meshes; [ADR 0053](0053-shareable-patches-in-parts.md): a patch has a name and parts, with an installer; [ADR 0060](0060-objects-moved-a-little-through-a-plugin.md): objects moved a little through a plugin of overrides; [ADR 0067](0067-stacked-doors-are-merged-into-one.md): what hiding a door leaves behind is said, and the changes it needs are planned
 - Date: 2026-11-15
-- Read now: [Decisions, patches and the plugins Mod Mallet writes](../features/patches-and-written-plugins.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

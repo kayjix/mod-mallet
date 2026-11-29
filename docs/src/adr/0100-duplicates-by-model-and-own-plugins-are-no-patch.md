@@ -1,8 +1,12 @@
 # 0100 Duplicates are found by their model, and Mod Mallet's own plugins are no patch
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Map collisions](../features/map-collisions.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-28
-- Read now: [Map collisions](../features/map-collisions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0023](0023-placed-objects-by-their-bounds.md) (what counts
   as built twice, and which plugins make a pair "known");
   [ADR 0072](0072-passages-where-two-mods-build-the-same.md) (twins of a

@@ -1,8 +1,12 @@
 # 0046 Why the game relies on an object, and when it may be hidden all the same
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Map collisions](../features/map-collisions.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted, amended 2026-11-25 (large objects are careful)
 - Date: 2026-11-18
-- Read now: [Map collisions](../features/map-collisions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0025 (patches hide objects through Base Object Swapper) and
   ADR 0040 (collisions as a worklist): which objects can be hidden on their own
 

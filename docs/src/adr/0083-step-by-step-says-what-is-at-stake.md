@@ -1,8 +1,12 @@
 # 0083 "Step by step" says what is at stake in every step
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Step by step](../features/step-by-step.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-25
-- Read now: [Step by step](../features/step-by-step.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0050 (a guided review through the homes): its name, its steps
   and what each says; ADR 0080 (the collisions step): how the sections of a
   place and their parts are laid out

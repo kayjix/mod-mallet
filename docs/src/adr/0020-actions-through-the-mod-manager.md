@@ -1,8 +1,12 @@
 # 0020 Actions are handed to the mod manager through a link
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Mod managers and actions](../features/mod-managers-and-actions.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-15
-- Read now: [Mod managers and actions](../features/mod-managers-and-actions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

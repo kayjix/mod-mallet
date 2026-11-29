@@ -1,8 +1,12 @@
 # 0103 The magic wand decides what goes with a part, with no hidden radius
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Working in the 3D views](../features/3d-interaction.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-28
-- Read now: [Working in the 3D views](../features/3d-interaction.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0055](0055-a-magic-wand-for-what-belongs-together.md)
   (every level takes what the levels below it take);
   [ADR 0094](0094-picking-several-objects-and-moving-them-together.md)

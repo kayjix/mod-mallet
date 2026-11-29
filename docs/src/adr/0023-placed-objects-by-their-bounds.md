@@ -1,8 +1,12 @@
 # 0023 Placed objects are compared by the boxes around their models
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Map collisions](../features/map-collisions.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; where the models are known, they decide since [0039](0039-collisions-checked-with-the-models.md); the order in which a placed object is turned corrected by [0040](0040-collisions-as-a-worklist.md); what counts as built twice, and which plugins make a pair known, changed by [0100](0100-duplicates-by-model-and-own-plugins-are-no-patch.md)
 - Date: 2026-11-15
-- Read now: [Map collisions](../features/map-collisions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

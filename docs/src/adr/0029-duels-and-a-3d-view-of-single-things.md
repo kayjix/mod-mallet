@@ -1,8 +1,12 @@
 # 0029 Mods are decided pair by pair; single things are shown in 3D
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Asset collisions and the catalogue](../features/assets-and-catalogue.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; changed by [ADR 0033](0033-comparison-stage-and-ranking.md) (comparison view, stage, ranking); [ADR 0031](0031-places-on-the-map-and-a-3d-relief.md): the land, drawn as a relief; [ADR 0048](0048-one-job-per-page.md): where duels and the ranking are shown
 - Date: 2026-11-16
-- Read now: [Asset collisions and the catalogue](../features/assets-and-catalogue.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0011 (no renderer of our own), for single objects and heads
 
 ## Context

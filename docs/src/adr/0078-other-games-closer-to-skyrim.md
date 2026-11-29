@@ -1,8 +1,12 @@
 # 0078 Other games closer to Skyrim: Enderal, Fallout 4's paths, and saying what does not apply
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Games](../features/games.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-22
-- Read now: [Games](../features/games.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0036 (the games of the family), ADR 0052 (navigation meshes
   read), ADR 0065 (pages that do not apply)
 

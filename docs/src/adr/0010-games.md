@@ -1,8 +1,12 @@
 # 0010 Games: the Bethesda family first
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Games](../features/games.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; the adapter per game was changed into one adapter for the family by [0036](0036-one-adapter-for-the-bethesda-family.md)
 - Date: 2026-11-15
-- Read now: [Games](../features/games.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

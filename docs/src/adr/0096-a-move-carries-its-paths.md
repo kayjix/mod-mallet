@@ -1,8 +1,12 @@
 # 0096 A move carries the paths characters walk on
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Paths characters walk](../features/paths.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-28
-- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0060](0060-objects-moved-a-little-through-a-plugin.md) (its
   first limit, "navigation meshes", is lifted: a move takes its paths along);
   [ADR 0058](0058-paths-repaired-on-the-ground-below.md) (the repair also

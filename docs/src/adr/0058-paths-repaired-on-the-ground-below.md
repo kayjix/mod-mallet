@@ -1,8 +1,12 @@
 # 0058 Paths over hidden objects are repaired on the ground below
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Paths characters walk](../features/paths.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; changed by [ADR 0070](0070-several-patches-that-say-what-they-decide.md): one plugin of paths beside one of moves; [ADR 0071](0071-the-paths-mode-of-the-3d-views.md): its layer of the repair also draws the paths mode; [ADR 0088](0088-door-paths-re-attached-to-the-kept-door.md): the plugin of paths also carries door triangles; [ADR 0093](0093-paths-between-mods-repaired-where-it-is-safe.md): it also carries another mod's version of a mesh and doors added to the winning one; [ADR 0098](0098-small-path-edits-by-hand.md): it also carries edits by hand; [ADR 0096](0096-a-move-carries-its-paths.md): it also lays paths where moved objects stood and anew around where they stand
 - Date: 2026-11-21
-- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0052](0052-paths-over-hidden-objects-are-cut-out.md) (its
   first rule, "a repair cuts out; it never adds", and its step of writing
   the meshes); [ADR 0051](0051-paths-over-hidden-objects.md) (its texts:

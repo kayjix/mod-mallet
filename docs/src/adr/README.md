@@ -1,6 +1,6 @@
 # Decisions
 
-> **Read the [feature books](../features/README.md) first.** They describe how each part of the app works now. The records below are the log of why things were decided at the time; since [ADR 0108](0108-feature-books-describe-the-app.md) a record is written only for decisions that shape the architecture, and each older record names the book that now describes its subject.
+> **Read the [feature books](../features/README.md) first.** They describe how each part of the app works now. The records below are the log of why things were decided at the time; since [ADR 0108](0108-feature-books-describe-the-app.md) a record is written only for decisions that shape the architecture. Every record up to 0107 opens with an **Archived** box that names the book now describing its subject: read the book, not the record, to learn how something works today.
 
 An architecture decision record (ADR) captures one decision that shapes the
 project: what was decided, why, and what follows from it. Someone who joins
@@ -23,7 +23,7 @@ rely on. A bug fix, a new finding, a page, a control or a threshold does not nee
 4. Open a pull request. The discussion happens there.
 
 An accepted ADR is not edited to say something else. To change a decision,
-write a new ADR and mark the old one `superseded by NNNN`. Two kinds of
+write a new ADR and mark the old one `superseded by NNNN`. Three kinds of
 edit are allowed to an accepted record, because they keep it true without
 rewriting what it decided:
 
@@ -36,6 +36,10 @@ rewriting what it decided:
   found on a real setup) is added as a section or note headed *Amended*
   with its date, and the status line says `amended <date>`. The original
   text stays as it was.
+- **The Archived box.** When a book takes over the subject of a record,
+  the record gets a box under its title, *Archived*, with a link to that
+  book. Records from 0109 on name their book in a `- Read now:` line
+  instead, for as long as they still describe the app as it is.
 
 A change that reverses a decision, or that a reader would have to look for
 in several places, is a new ADR.

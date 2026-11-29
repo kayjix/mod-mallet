@@ -1,8 +1,12 @@
 # 0065 Oblivion Remastered: the old game's data below the installation, Unreal mods beside it
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Games](../features/games.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; changed by [ADR 0078](0078-other-games-closer-to-skyrim.md): pages that do not apply are said so
 - Date: 2026-11-21
-- Read now: [Games](../features/games.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0036 (one adapter for the Bethesda family)
 
 ## Context

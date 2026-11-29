@@ -5,7 +5,9 @@ proposes reversible fixes. Rust engine, Tauri + React desktop app. Read
 `docs/src/product/vision.md` (especially the non-goals) and
 `docs/src/architecture/crates.md` before changing structure. Before changing
 a feature, read its book in `docs/src/features/`: it says how that part
-works now. The decision records in `docs/src/adr/` are the history.
+works now. The decision records in `docs/src/adr/` are the history; one
+marked *Archived* says why something was decided then, not how it works
+today, so do not build on it without its book.
 
 ## Commands
 

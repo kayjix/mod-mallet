@@ -1,5 +1,10 @@
 # 0003 Scope and non-goals
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Vision and non-goals](../product/vision.md). Where the two differ, that page is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted, changed by [ADR 0090](0090-the-vision-catches-up.md)
 - Date: 2026-11-15
 

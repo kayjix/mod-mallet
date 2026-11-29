@@ -1,8 +1,12 @@
 # 0092 Closing gaps in the games matrix: Fallout 4's catalogue, the older navigation meshes, LOOT and OBSE64 for Oblivion Remastered
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Games](../features/games.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-26
-- Read now: [Games](../features/games.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0054 (the catalogue), ADR 0065 (Oblivion Remastered),
   ADR 0078 (other games closer to Skyrim)
 

@@ -1,8 +1,12 @@
 # 0088 The paths of merged doors are re-attached to the kept door
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Paths characters walk](../features/paths.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-25
-- Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0067](0067-stacked-doors-are-merged-into-one.md) (its rule 9,
   "the door triangles wait for the navigation mesh writer", and the
   window's "(later)"); [ADR 0058](0058-paths-repaired-on-the-ground-below.md)

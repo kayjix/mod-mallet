@@ -1,8 +1,12 @@
 # 0085 Pictures of meshes are drawn in the engine; the relief reads its textures from an index
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Map and the world in 3D](../features/map-and-world-view.md), [Asset collisions and the catalogue](../features/assets-and-catalogue.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-25
-- Read now: [Map and the world in 3D](../features/map-and-world-view.md), [Asset collisions and the catalogue](../features/assets-and-catalogue.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 

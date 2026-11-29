@@ -1,8 +1,12 @@
 # 0070 Several patches, each its own mod, that say what they decide
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Decisions, patches and the plugins Mod Mallet writes](../features/patches-and-written-plugins.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted, amended 2026-11-22 (buttons moved into the sidebar; a patch is "being edited")
 - Date: 2026-11-22
-- Read now: [Decisions, patches and the plugins Mod Mallet writes](../features/patches-and-written-plugins.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0053](0053-shareable-patches-in-parts.md) (one patch with
   parts), [ADR 0060](0060-objects-moved-a-little-through-a-plugin.md) and
   [ADR 0058](0058-paths-repaired-on-the-ground-below.md) (one plugin of

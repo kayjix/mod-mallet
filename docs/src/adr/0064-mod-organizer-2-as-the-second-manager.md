@@ -1,8 +1,12 @@
 # 0064 Mod Organizer 2 as the second mod manager
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Mod managers and actions](../features/mod-managers-and-actions.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-21
-- Read now: [Mod managers and actions](../features/mod-managers-and-actions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Builds on: [ADR 0009](0009-mod-managers.md) (mod managers behind one
   trait), [ADR 0018](0018-ask-before-reading.md) (ask before reading),
   [ADR 0020](0020-actions-through-the-mod-manager.md) (actions through the

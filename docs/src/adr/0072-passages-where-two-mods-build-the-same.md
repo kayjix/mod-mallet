@@ -1,8 +1,12 @@
 # 0072 Passages: where two mods build the same thing, decided as one
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Map collisions](../features/map-collisions.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted, amended 2026-11-22 (Map collisions groups by passage instead of listing them)
 - Date: 2026-11-22
-- Read now: [Map collisions](../features/map-collisions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0040 (what a passage is), ADR 0050 (what the review's places
   are and in which order they come)
 

@@ -1,8 +1,12 @@
 # 0039 Collisions are checked with the models, and touches count
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Map collisions](../features/map-collisions.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted; changed by [ADR 0040](0040-collisions-as-a-worklist.md): the order in which a placed object is turned; [ADR 0067](0067-stacked-doors-are-merged-into-one.md): doors of one group are a spot of their own
 - Date: 2026-11-17
-- Read now: [Map collisions](../features/map-collisions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0023 (placed objects compared by their boxes)
 
 ## Context

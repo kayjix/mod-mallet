@@ -1,8 +1,12 @@
 # 0021 The link hands over the mod manager's current state
 
+> **Archived.** This record is history: it says why something was decided
+> on its date, not how the app works today, and parts of it may no longer
+> hold. How it works now: [Scan, findings and knowledge](../features/scan-and-findings.md), [Mod managers and actions](../features/mod-managers-and-actions.md). Where the two differ, the book is right
+> ([ADR 0108](0108-feature-books-describe-the-app.md)).
+
 - Status: accepted
 - Date: 2026-11-15
-- Read now: [Scan, findings and knowledge](../features/scan-and-findings.md), [Mod managers and actions](../features/mod-managers-and-actions.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 
 ## Context
 
