@@ -1030,34 +1030,173 @@ impl Gaps<'_> {
     /// border lies farther than [`GAP`], the gap does not hold together, or
     /// one of its triangles would lie where the loser had no paths, over
     /// the winner's, or on an object the loser's paths were not made with.
-    // One gap, from its outline to its triangles; a, b, c are corners.
-    #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
+    /// Each end of the line runs to a corner of the border across from it
+    /// (one nearer to it than to the line's other end) where there is one,
+    /// so that both ends do not run to one corner and leave the rest of the
+    /// gap open; else to the nearest. A corner of the border on the loser's
+    /// ramp or stairs beyond the seams ([`Self::on_slope`]) is tried after
+    /// one at the seam's height, and a way along the border through such
+    /// corners only where the way at that height gives no fill.
     fn fill(&self, line: &[Seam], corner: &dyn Fn(u32) -> Corner) -> Option<Vec<Part>> {
-        let (first, last) = (line.first()?, line.last()?);
+        let last = line.last()?;
         let mut ends: Vec<Corner> = line.iter().map(|seam| corner(seam.from)).collect();
         ends.push(corner(last.to));
-        let position = |at: Corner| match at {
+        let points: Vec<Point> = ends
+            .iter()
+            .map(|at| self.position(*at))
+            .collect::<Option<_>>()?;
+        // The loser's triangles just beyond the seams: where its paths went
+        // on, and at what height and slope.
+        let beyond: Vec<[Point; 3]> = line
+            .iter()
+            .filter_map(|seam| corners_of(self.loser, usize::try_from(seam.across).ok()?))
+            .collect();
+        // The border at the seam's height, as it always was; where the
+        // loser's ramp or stairs beyond the seams lead to it, after that.
+        let no_slope: &[[Point; 3]] = &[];
+        let slopes: Vec<&[[Point; 3]]> = if beyond.is_empty() {
+            vec![no_slope]
+        } else {
+            vec![no_slope, &beyond]
+        };
+        // For each end: the corners across from it, then the nearest; for
+        // each pair of ends, the way along the border at the seam's height
+        // first.
+        let (from, to) = (*points.first()?, *points.last()?);
+        let (first, last) = (*ends.first()?, *ends.last()?);
+        let choices: Vec<[[Option<u32>; 2]; 2]> = slopes
+            .iter()
+            .map(|slope| {
+                [
+                    self.ends_across(first, from, to, slope),
+                    self.ends_across(last, to, from, slope),
+                ]
+            })
+            .collect();
+        let mut starts: Vec<u32> = Vec::new();
+        let mut finishes: Vec<u32> = Vec::new();
+        for kind in 0..2 {
+            for [start, finish] in &choices {
+                for (found, vertex) in [(&mut starts, start), (&mut finishes, finish)] {
+                    if let Some(vertex) = vertex.get(kind).copied().flatten()
+                        && !found.contains(&vertex)
+                    {
+                        found.push(vertex);
+                    }
+                }
+            }
+        }
+        let mut tried: BTreeSet<(u32, u32, usize)> = BTreeSet::new();
+        for start in &starts {
+            for end in &finishes {
+                for (index, slope) in slopes.iter().enumerate() {
+                    if tried.insert((*start, *end, index))
+                        && let Some(parts) =
+                            self.fill_between(line, &ends, &points, slope, *start, *end)
+                    {
+                        return Some(parts);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Where a corner of a grafted triangle lies.
+    fn position(&self, at: Corner) -> Option<Point> {
+        match at {
             Corner::Winner(vertex) => loser_point(self.winner, vertex),
             Corner::Loser(vertex) => loser_point(self.loser, vertex),
-        };
-        let points: Vec<Point> = ends.iter().map(|at| position(*at)).collect::<Option<_>>()?;
+        }
+    }
+
+    /// Whether the loser's paths could have gone on from `from` to the
+    /// corner of the winner's at `at`: less than [`SNAP_HEIGHT`] apart in
+    /// height, or, on a slope or stairs, [`Self::on_slope`].
+    fn reaches(from: Point, at: Point, beyond: &[[Point; 3]]) -> bool {
+        (at[2] - from[2]).abs() <= SNAP_HEIGHT || Self::on_slope(at, beyond)
+    }
+
+    /// Whether `at` lies within [`SNAP_HEIGHT`] of the plane of one of the
+    /// loser's triangles `beyond` the seams, carried on: where its ramp or
+    /// stairs went. Not any of the loser's floors: one above or below,
+    /// which it shares with the winner, is not where these paths went.
+    fn on_slope(at: Point, beyond: &[[Point; 3]]) -> bool {
+        beyond.iter().any(|corners| {
+            plane_height(corners, [at[0], at[1]])
+                .is_some_and(|height| (height - at[2]).abs() <= SNAP_HEIGHT)
+        })
+    }
+
+    /// The corners of the winner's border the end at `point` of a line of
+    /// seams may run to: `at` itself where it is one; else, within [`GAP`]
+    /// seen from above and where the loser's paths reached
+    /// ([`Self::reaches`]), the nearest that lies nearer to `point` than to
+    /// the line's other end `other` (across from it), and the nearest.
+    fn ends_across(
+        &self,
+        at: Corner,
+        point: Point,
+        other: Point,
+        beyond: &[[Point; 3]],
+    ) -> [Option<u32>; 2] {
+        if let Corner::Winner(vertex) = at
+            && self.border.next.contains_key(&vertex)
+        {
+            return [Some(vertex); 2];
+        }
+        let flat = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]);
+        let mut near: Vec<(f64, f64, u32)> = self
+            .border
+            .next
+            .keys()
+            .filter_map(|vertex| {
+                let there = loser_point(self.winner, *vertex)?;
+                let distance = flat(there, point);
+                (distance <= GAP && Self::reaches(point, there, beyond)).then_some((
+                    distance,
+                    flat(there, other),
+                    *vertex,
+                ))
+            })
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+        let across = near
+            .iter()
+            .find(|(here, there, _)| here <= there)
+            .map(|(_, _, vertex)| *vertex);
+        [across, near.first().map(|(_, _, vertex)| *vertex)]
+    }
+
+    /// The triangles that fill the gap between the line of seams with
+    /// corners `ends` at `points` and the winner's border from `end` back
+    /// to `start`, or `None` as in [`Self::fill`].
+    // One gap, from its outline to its triangles; a, b, c are corners.
+    #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
+    fn fill_between(
+        &self,
+        line: &[Seam],
+        ends: &[Corner],
+        points: &[Point],
+        beyond: &[[Point; 3]],
+        start: u32,
+        end: u32,
+    ) -> Option<Vec<Part>> {
+        let first = line.first()?;
+        let position = |at: Corner| self.position(at);
+        // A corner of the border lies across from the line within GAP,
+        // where the loser's paths beyond it reached.
         let near_line = |point: Point| {
             points
                 .windows(2)
                 .any(|pair| match (pair.first(), pair.get(1)) {
                     (Some(a), Some(b)) => {
                         let (flat, height) = segment_distance(*a, *b, point);
-                        flat <= GAP && height <= SNAP_HEIGHT
+                        flat <= GAP && (height <= SNAP_HEIGHT || Self::on_slope(point, beyond))
                     }
                     _ => false,
                 })
         };
-        let border_corner = |at: Corner, point: Point| match at {
-            Corner::Winner(vertex) if self.border.next.contains_key(&vertex) => Some(vertex),
-            _ => self.border.nearest_within(self.winner, point, GAP),
-        };
-        let start = border_corner(*ends.first()?, *points.first()?)?;
-        let end = border_corner(*ends.last()?, *points.last()?)?;
         // The winner's border from across the line's end back to its start.
         let back = if start == end {
             vec![end]
@@ -1066,7 +1205,7 @@ impl Gaps<'_> {
             self.border
                 .way(self.winner, end, start, &near, MOST_ALONG_GAP)?
         };
-        let mut ring: Vec<Corner> = ends.clone();
+        let mut ring: Vec<Corner> = ends.to_vec();
         for vertex in &back {
             let at = Corner::Winner(*vertex);
             if ring.last() != Some(&at) && ring.first() != Some(&at) {
@@ -1088,9 +1227,12 @@ impl Gaps<'_> {
             }
         }
         tin.even_out();
-        let line_edges: Vec<(Corner, Corner, u32)> = line
-            .iter()
-            .map(|seam| (corner(seam.from), corner(seam.to), seam.triangle))
+        // The seams of a line follow each other: each ends where the next
+        // starts.
+        let line_edges: Vec<(Corner, Corner, u32)> = ends
+            .windows(2)
+            .zip(line)
+            .filter_map(|(pair, seam)| Some((*pair.first()?, *pair.get(1)?, seam.triangle)))
             .collect();
         let border_edges: BTreeSet<(u32, u32)> = back
             .windows(2)

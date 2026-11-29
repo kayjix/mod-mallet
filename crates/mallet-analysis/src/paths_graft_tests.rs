@@ -627,3 +627,133 @@ fn a_seam_along_one_long_edge_splits_it() {
     // The new corners lie on the old edge.
     assert!(after.vertices[4..].iter().take(2).all(|v| v[0] == 400));
 }
+
+/// A floor that rises with `slope` units per unit north (z = slope × y):
+/// the winner's paths end in a notched border, and the loser's go on north
+/// of it, up a ramp, from a seam a little north of that border. Seen from
+/// above, as in Windhelm's palace: the seam's west end lies 28 units from
+/// the border corner at (0, 0), its east end 138.5 units from that corner
+/// and 139.2 from the one at (242, −58) across from it. The loser's paths
+/// below the seam lie over the winner's (it laid the place again).
+fn notched(slope: i32) -> (NavmeshShape, NavmeshShape) {
+    let at = |x: i32, y: i32| [x, y, slope * y];
+    let mut winner = empty("Sewers.esp");
+    // Border corners 0 to 4 from west to east, then the floor's south
+    // corners 5 and 6.
+    winner.vertices = vec![
+        at(-50, 8),
+        at(0, 0),
+        at(3, -73),
+        at(242, -58),
+        at(300, -90),
+        at(-50, -300),
+        at(300, -300),
+    ];
+    winner.triangles = vec![[0, 5, 1], [1, 5, 2], [2, 5, 6], [2, 6, 3], [3, 6, 4]];
+    join(&mut winner);
+    let mut loser = empty("Palace.esp");
+    // The seam's ends (0, 1), the ramp's top (2, 3), and the floor below
+    // the seam, laid again over the winner's.
+    loser.vertices = vec![
+        at(-18, 22),
+        at(135, 31),
+        at(-18, 150),
+        at(135, 150),
+        at(-23, -123),
+        at(106, -119),
+        at(211, -116),
+        at(320, -120),
+        at(320, 31),
+        at(-60, 22),
+        at(-60, -123),
+    ];
+    loser.triangles = vec![
+        // Its own ramp, beyond the seam from 0 to 1.
+        [0, 1, 3],
+        [0, 3, 2],
+        // Below the seam.
+        [1, 0, 5],
+        [0, 4, 5],
+        [5, 6, 1],
+        [1, 6, 8],
+        [6, 7, 8],
+        [9, 10, 4],
+        [9, 4, 0],
+    ];
+    join(&mut loser);
+    (winner, loser)
+}
+
+/// Whether the winner's border edges from (0, 0) east to (242, −58) all
+/// lead onto grafted triangles, and those back.
+fn notch_closed(made: &Graft, winner: &NavmeshShape) -> bool {
+    let after = &made.after;
+    let first = u32::try_from(winner.triangles.len()).unwrap();
+    // Edge 1 -> 2 of triangle 1 ([1, 5, 2]: edge 2 runs 2 -> 1) and edge
+    // 2 -> 3 of triangle 3 ([2, 6, 3]: edge 2 runs 3 -> 2).
+    [(1usize, 2usize), (3, 2)].iter().all(|(theirs, edge)| {
+        matches!(after.edges[*theirs][*edge], Beyond::Triangle(ours)
+            if ours >= first
+                && after.edges[ours as usize]
+                    .contains(&Beyond::Triangle(u32::try_from(*theirs).unwrap())))
+    })
+}
+
+#[test]
+fn a_gap_whose_ends_are_nearest_one_corner_is_filled_across_its_whole_length() {
+    let (winner, loser) = notched(0);
+    let made = graft(&winner, &loser, &[], &[], &[], &[]).unwrap();
+    assert!(made.counts.filled >= 3, "{:?}", made.counts);
+    assert!(notch_closed(&made, &winner), "{:?}", made.after.edges);
+}
+
+#[test]
+fn a_gap_on_a_slope_is_filled_where_the_loser_had_paths() {
+    // At 45 degrees the border lies more than 64 units below the seam's
+    // east end, but on the loser's floor.
+    let (winner, loser) = notched(1);
+    let made = graft(&winner, &loser, &[], &[], &[], &[]).unwrap();
+    assert!(made.counts.filled >= 3, "{:?}", made.counts);
+    assert!(notch_closed(&made, &winner), "{:?}", made.after.edges);
+    // Every grafted corner lies on the slope.
+    for vertex in &made.after.vertices {
+        assert_eq!(vertex[2], vertex[1]);
+    }
+}
+
+#[test]
+fn a_gap_over_nothing_the_loser_laid_on_a_slope_is_not_filled() {
+    // The same slope, but the loser had no paths below the seam: its ramp
+    // only reaches it through a door.
+    let (winner, mut loser) = notched(1);
+    loser.triangles.truncate(2);
+    join(&mut loser);
+    loser.edges[0][0] = Beyond::Triangle(7);
+    loser.doors.push((1, id("palace.esp", 0x800)));
+    let made = graft(&winner, &loser, &[], &[], &[], &[]).unwrap();
+    assert_eq!(made.counts.filled, 0, "{:?}", made.counts);
+}
+
+#[test]
+fn a_floor_both_share_below_the_seam_is_not_where_the_gap_runs_to() {
+    // A floor 300 units down, in both versions, whose corner lies nearer
+    // the seam's east end than the border across from it.
+    let (mut winner, mut loser) = notched(0);
+    for shape in [&mut winner, &mut loser] {
+        let first = u32::try_from(shape.vertices.len()).unwrap();
+        shape
+            .vertices
+            .extend([[150, -60, -300], [100, -200, -300], [250, -200, -300]]);
+        shape.triangles.push([first, first + 1, first + 2]);
+        join(shape);
+    }
+    let made = graft(&winner, &loser, &[], &[], &[], &[]).unwrap();
+    assert!(notch_closed(&made, &winner), "{:?}", made.after.edges);
+    // No grafted triangle reaches down to it.
+    let first = winner.triangles.len();
+    for triangle in &made.after.triangles[first..] {
+        for corner in triangle {
+            assert!(made.after.vertices[*corner as usize][2] > -100);
+        }
+    }
+}
