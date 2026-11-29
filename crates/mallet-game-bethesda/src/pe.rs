@@ -21,6 +21,12 @@ const MAX_SECTIONS: usize = 96;
 const MAX_DEPTH: u32 = 6;
 /// The resource type of version information, `RT_VERSION`.
 const RT_VERSION: u32 = 16;
+/// The resource type of one picture of an icon, `RT_ICON`.
+const RT_ICON: u32 = 3;
+/// The resource type of an icon's list of pictures, `RT_GROUP_ICON`.
+const RT_GROUP_ICON: u32 = 14;
+/// The side of the icon picture wanted, in pixels: the closest is taken.
+const ICON_SIDE: u32 = 32;
 /// The signature at the start of the fixed version information.
 const FIXED_SIGNATURE: u32 = 0xFEEF_04BD;
 
@@ -209,6 +215,49 @@ impl<R: Read + Seek> PeFile<R> {
         let (file_version, product_version) = fixed_versions(&bytes).unzip();
         let product_name = string_value(&bytes, "ProductName");
         (file_version, product_version, product_name)
+    }
+
+    /// The program's own icon, the picture closest to 32 pixels of its
+    /// first icon, as the bytes of an `.ico` file holding that one picture
+    /// (which may itself be a PNG). `None` where it has none.
+    pub fn icon(&mut self) -> Option<Vec<u8>> {
+        let (root_rva, _) = self.resources?;
+        let group = self.first_resource(root_rva, RT_GROUP_ICON, None)?;
+        let count = usize::from(u16_at(&group, 4)?).min(64);
+        // Each entry: width, height, colours, reserved, planes (2), bits
+        // (2), size (4), and the number of its picture (2).
+        let entry = (0..count)
+            .filter_map(|index| group.get(6 + index * 14..6 + index * 14 + 14))
+            .min_by_key(|entry| {
+                let side = match entry.first() {
+                    Some(0) | None => 256,
+                    Some(side) => u32::from(*side),
+                };
+                (
+                    side.abs_diff(ICON_SIDE),
+                    u32::MAX - u32::from(u16_at(entry, 6).unwrap_or(0)),
+                )
+            })?;
+        let id = u32::from(u16_at(entry, 12)?);
+        let picture = self.first_resource(root_rva, RT_ICON, Some(id))?;
+        let mut ico = vec![0, 0, 1, 0, 1, 0];
+        ico.extend(entry.get(..8)?);
+        ico.extend(u32::try_from(picture.len()).ok()?.to_le_bytes());
+        ico.extend(22u32.to_le_bytes());
+        ico.extend(picture);
+        Some(ico)
+    }
+
+    /// The bytes of the resource of type `kind` with the name `id` (or the
+    /// first one), in its first language.
+    fn first_resource(&mut self, root_rva: u32, kind: u32, id: Option<u32>) -> Option<Vec<u8>> {
+        let name_dir = self.resource_entry(root_rva, 0, Some(kind))?;
+        let language_dir = self.resource_entry(root_rva, name_dir, id)?;
+        let data_entry = self.resource_entry(root_rva, language_dir, None)?;
+        let entry = self.read_rva(root_rva.checked_add(data_entry)?, 16)?;
+        let data_rva = u32_at(&entry, 0)?;
+        let size = usize::try_from(u32_at(&entry, 4)?).ok()?.min(MAX_PIECE);
+        self.read_rva(data_rva, size)
     }
 
     /// The bytes of the version information resource.
@@ -622,6 +671,7 @@ mod tests {
             if let Some(mut file) = PeFile::open(Cursor::new(bytes)) {
                 let _ = file.info();
                 let _ = file.export_rva("SKSEPlugin_Version");
+                let _ = file.icon();
             }
         }
 

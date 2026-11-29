@@ -276,6 +276,25 @@ pub fn area_texture(options: &ScanOptions, path: &str, max_side: u32) -> Option<
     picture_of(&bytes, max_side)
 }
 
+/// The game's own icon, read from its program on this machine, as a `data:`
+/// address: what the window shows on the choice that keeps the game's
+/// version of a place (ADR 0117). Nothing of it ships with Mod Mallet.
+/// `None` where the program or its icon cannot be read.
+pub fn game_icon(options: &ScanOptions) -> Option<String> {
+    let (game, game_dir) = options.known_game()?;
+    let file = std::fs::File::open(game_dir.join(game.executable())).ok()?;
+    let mut program = mallet_game_bethesda::pe::PeFile::open(std::io::BufReader::new(file))?;
+    let icon = program.icon()?;
+    // A picture stored as PNG inside the icon is shown as it is.
+    let png = icon
+        .get(22..)
+        .filter(|picture| picture.starts_with(&[0x89, b'P', b'N', b'G']));
+    Some(match png {
+        Some(picture) => format!("data:image/png;base64,{}", base64(picture)),
+        None => format!("data:image/x-icon;base64,{}", base64(&icon)),
+    })
+}
+
 /// The ground of the outside cells within `radius` game units (at most
 /// three cells) of `centre` in the worldspace `world`, in the version the
 /// game uses (ADR 0041); the same cells [`area_objects`] reads. `None` if

@@ -72,7 +72,9 @@ pub use actions::{
     patch_file, run_action, run_actions, save_patch_report, set_mallet_tool,
 };
 pub use anchors::object_anchors;
-pub use area::{area_land, area_mesh, area_objects, area_texture, interior_objects, world_land};
+pub use area::{
+    area_land, area_mesh, area_objects, area_texture, game_icon, interior_objects, world_land,
+};
 pub use area_paths::area_paths;
 pub use carry::moved_walkways;
 pub use catalogue::catalogue;

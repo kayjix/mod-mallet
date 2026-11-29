@@ -952,6 +952,12 @@ fn area_mesh(path: String) -> Result<Option<mallet_core::mesh::LodMesh>, String>
 }
 
 /// A texture of the setup as a PNG `data:` address.
+/// The game's own icon, read from its program, as a `data:` address (ADR 0117).
+#[tauri::command(async)]
+fn game_icon() -> Result<Option<String>, String> {
+    Ok(mallet_engine::game_icon(&settings()?.scan_options()))
+}
+
 #[tauri::command(async)]
 #[allow(clippy::needless_pass_by_value)]
 fn area_texture(path: String, max_side: u32) -> Result<Option<String>, String> {
@@ -1302,6 +1308,7 @@ pub fn run() -> tauri::Result<()> {
             area_paths,
             area_routes,
             area_mesh,
+            game_icon,
             area_texture,
             ranking,
             set_ranking,

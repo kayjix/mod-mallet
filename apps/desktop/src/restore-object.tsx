@@ -14,6 +14,7 @@ import "./restore-object.css";
 import { useEffect, useMemo, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import type { AreaLayer, PlacedBox } from "./area-layer";
+import { GameIcon } from "./game-icon";
 import { isGamePlugin } from "./game-plugins";
 import type { AreaObject } from "./generated/area-objects";
 import type { ObjectRef } from "./generated/rendered-report";
@@ -23,7 +24,6 @@ import { useRestoreTexts } from "./restore-texts";
 import { type Restore, restoresOf, withRestores } from "./restores";
 import type { PickHow } from "./selection";
 import { Note as NoteBox, UndoButton } from "./ui/kit";
-import { GameSignIcon } from "./ui/view-icons";
 import { RESTORE_LEVELS } from "./wand-chain";
 
 /** How deep a version brought back must stand in a kept object to name it, in game units (about 35 cm). */
@@ -212,7 +212,7 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
               setOpen(true);
             }}
           >
-            <GameSignIcon />
+            <GameIcon />
             {s.open}
           </button>
         )}
@@ -256,7 +256,7 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
   return (
     <div className="restore-object" data-open="true">
       <p className="restore-head">
-        <GameSignIcon />
+        <GameIcon />
         <strong>{s.title}</strong>
       </p>
       <fieldset className="segmented restore-levels" data-size="small" aria-label={s.levelsHint}>

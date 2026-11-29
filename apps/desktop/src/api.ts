@@ -196,6 +196,8 @@ export interface Api {
   areaMesh(path: string): Promise<LodMesh | null>;
   /** A texture of the setup, no larger than `maxSide`. */
   areaTexture(path: string, maxSide: number): Promise<string | null>;
+  /** The game's own icon, read from its program, as a `data:` address (ADR 0117). */
+  gameIcon(): Promise<string | null>;
   /**
    * Why the game relies on each placed object, and whether it can be hidden
    * (ADR 0046), in the same order. `worldOrCell` is the worldspace by internal
@@ -454,6 +456,7 @@ const tauriApi: Api = {
   areaLand: (world, x, y, radius) => invoke<AreaLand | null>("area_land", { world, x, y, radius }),
   areaMesh: (path) => invoke<LodMesh | null>("area_mesh", { path }),
   areaTexture: (path, maxSide) => invoke<string | null>("area_texture", { path, maxSide }),
+  gameIcon: () => invoke<string | null>("game_icon"),
   objectAnchors: (worldOrCell, objects) =>
     invoke<ObjectAnchors[] | null>("object_anchors", { worldOrCell, objects }),
   hiddenWalkways: (worldOrCell, x, y, objects) =>

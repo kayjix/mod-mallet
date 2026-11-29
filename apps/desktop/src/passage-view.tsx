@@ -21,9 +21,9 @@ import { useReviewTexts } from "./review-texts";
 import { findSegments, type StageSegment } from "./segments";
 import { Note, NoteRow } from "./spot-notes";
 import "./passage-view.css";
+import { GameIcon } from "./game-icon";
 import { type PassageKeep, passageRestores } from "./restores";
 import { Chip, Note as NoteBox, UndoButton } from "./ui/kit";
-import { GameSignIcon } from "./ui/view-icons";
 
 /** What the view shows of a passage: the place now, one side's version only, or the game's (ADR 0117). */
 export type PassageVersion = "now" | PassageKeep;
@@ -306,7 +306,7 @@ export function PassageHead({
             disabled={pending}
             onClick={() => onKeep("game")}
           >
-            <GameSignIcon />
+            <GameIcon />
           </button>
         </span>
       </div>
