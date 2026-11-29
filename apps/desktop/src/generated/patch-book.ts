@@ -341,6 +341,10 @@ export interface RunDecision {
    * The decision's key, as in [`BookPatch::decisions`].
    */
   key: string;
+  /**
+   * Whether the run took the key out of the patch.
+   */
+  removed?: boolean;
 }
 /**
  * A request a run handed to the mod manager, with what became of it.

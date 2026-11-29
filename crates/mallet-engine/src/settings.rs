@@ -745,6 +745,7 @@ mod tests {
                 had: false,
                 before: None,
                 after: Some("a.esp".to_owned()),
+                removed: false,
             }],
             requests: vec![mallet_core::RunRequest {
                 action: mallet_core::Action::SortPlugins,

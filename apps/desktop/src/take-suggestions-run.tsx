@@ -82,6 +82,12 @@ export async function takeEverySuggestion(
     clusters: readonly Cluster[];
     survey: ReadonlyMap<string, StageSegment[]>;
     worlds: RenderedReport["map"]["worlds"];
+    /**
+     * The side to keep where the user answered for the place, as a pair
+     * question does (ADR 0116): it stands in for the suggestion, and the
+     * same careful rule decides what of the other side goes.
+     */
+    keep?: (cluster: Cluster) => 0 | 1 | null;
   },
 ): Promise<TakeResult> {
   const places: PlaceToTake[] = [];
@@ -90,20 +96,21 @@ export async function takeEverySuggestion(
       continue;
     }
     const measured = input.survey.get(cluster.key);
-    const suggestion = placeSuggestion(cluster, measured);
+    const suggested = placeSuggestion(cluster, measured)?.side ?? null;
+    const side = input.keep === undefined ? suggested : input.keep(cluster);
     const parts = partsOfPlace(cluster, measured);
     const place: PlaceToTake = {
       key: cluster.key,
       plugins: cluster.plugins,
       spots: cluster.spots.map(({ key, item }) => ({ key, spot: item.spot })),
-      keep: suggestion?.side ?? null,
+      keep: side,
       parts: [parts[0].map((part) => part.id), parts[1].map((part) => part.id)],
       facts: { tie: () => undefined, hideable: () => undefined, walked: () => false },
     };
     const where = walkPlace(cluster, input.worlds);
     const location = cluster.spots[0]?.item.spot.location;
-    if (suggestion !== null && where !== null && location !== undefined) {
-      const losing = parts[suggestion.side === 0 ? 1 : 0].filter((part) => !isTheGamesOwn(part.id));
+    if (side !== null && where !== null && location !== undefined) {
+      const losing = parts[side === 0 ? 1 : 0].filter((part) => !isTheGamesOwn(part.id));
       const anchors =
         losing.length === 0
           ? []

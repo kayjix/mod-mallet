@@ -341,3 +341,8 @@ button.link:hover {
   border-color: var(--accent);
   font-weight: 600;
 }
+.patch-care {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}

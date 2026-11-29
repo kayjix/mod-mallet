@@ -305,6 +305,9 @@ pub struct RunDecision {
     /// Its value after the run.
     #[serde(default)]
     pub after: Option<String>,
+    /// Whether the run took the key out of the patch.
+    #[serde(default)]
+    pub removed: bool,
 }
 
 /// A request a run handed to the mod manager, with what became of it.

@@ -40,6 +40,7 @@ import {
   withTicked,
   writtenPatch,
 } from "./patch-book";
+import { PatchCare } from "./patch-care";
 import {
   type Entry,
   entriesOf,
@@ -49,6 +50,7 @@ import {
   type Target,
   type TouchedMod,
 } from "./patch-entries";
+import { writtenAgainst } from "./patch-housekeeping";
 import { type PatchTexts, patchTexts } from "./patch-texts";
 import { isProven, rememberProofs } from "./path-repairs";
 import { PathsPanel } from "./repair-paths";
@@ -498,6 +500,18 @@ function PatchDetail({
       void action.run(off ? { type: "disable-mod", mod: ref } : { type: "enable-mod", mod: ref });
     }
   };
+  // Writes and installs it, remembering what it is written against, so
+  // that a later change of the setup can say "write it again" (ADR 0116).
+  const install = () => {
+    const written = writtenAgainst(
+      report,
+      toWrite.manifest?.mods ?? [],
+      moved > 0 || paths > 0 || doorPaths > 0,
+      Date.now(),
+    );
+    change(withPatch(book, patch.id, (each) => ({ ...each, written })));
+    void action.run({ type: "hide-objects", patch: toWrite });
+  };
   const writeOnly = async () => {
     setWriteError(null);
     try {
@@ -581,6 +595,12 @@ function PatchDetail({
             <p>{p.differs(missing)}</p>
           </Note>
         )}
+        <PatchCare
+          report={report}
+          patch={patch}
+          busy={action.busy || !doesSomething}
+          onWriteAgain={install}
+        />
         <div className="patch-buttons">
           {patch.off !== true && (
             <button
@@ -588,7 +608,7 @@ function PatchDetail({
               className="primary"
               disabled={!doesSomething || action.busy}
               title={p.installHint}
-              onClick={() => void action.run({ type: "hide-objects", patch: toWrite })}
+              onClick={install}
             >
               {state === "not-installed" ? p.install : p.update}
             </button>

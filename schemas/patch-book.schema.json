@@ -1439,6 +1439,11 @@
         "key": {
           "description": "The decision's key, as in [`BookPatch::decisions`].",
           "type": "string"
+        },
+        "removed": {
+          "description": "Whether the run took the key out of the patch.",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
