@@ -109,9 +109,12 @@ from the latest report and choices, and marks each *running*, *done*,
    `automaticHooks.gameVersion` is the only way a passage could be decided
    for the game's version; nothing sets it yet.
 9. **Paths**: the patch repairs the paths over what it hides by itself;
-   paths between mods are repaired only through `automaticHooks.repairPaths`
-   (the Paths page's "repair all safe", once it exists), else counted and
-   left for the Paths page.
+   paths between mods are repaired only through `automaticHooks.repairPaths`,
+   which has the signature of the Paths page's "repair all safe"
+   (`repairAllSafe` in `path-repairs.ts`, from the paths-auto work, not in
+   this branch yet); with it the step keeps every safe repair as a
+   `pathfix:` decision and says how many, without it the paths between mods
+   are counted and left for the Paths page.
 10. **Write and install the patch**: as the patch page does it, with what
     it is written against recorded; then the run waits for the scan,
     switches the patch on where Vortex left it off, and keeps its plugins

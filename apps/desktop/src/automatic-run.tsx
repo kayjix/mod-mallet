@@ -345,9 +345,13 @@ export function AutomaticRun({
       const lines = [s.pathsOwn];
       const repair = automaticHooks.repairPaths;
       if (repair !== undefined) {
-        const repaired = await repair(api, latest.current.session.patchChoices);
-        latest.current.session.setPatchChoices(repaired.choices);
-        await settle();
+        const { session: current, report: scanned } = latest.current;
+        const repaired = await repair(api, scanned, current.patchChoices).catch(() => null);
+        if (repaired !== null) {
+          current.setPatchChoices(repaired.choices);
+          await settle();
+          lines.push(s.pathsRepaired(repaired.kept.length));
+        }
       } else {
         const open = latest.current.report.findings.filter(
           (rendered) => PATH_KINDS.has(rendered.finding.kind) && !ignored.has(rendered.finding.id),

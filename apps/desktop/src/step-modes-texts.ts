@@ -74,6 +74,7 @@ export interface StepModesTexts {
   placesLeft: (count: number) => string;
   pathsOwn: string;
   pathsLeft: (count: number) => string;
+  pathsRepaired: (count: number) => string;
   patchWritten: (name: string) => string;
   patchNothing: string;
   loadedLast: string;
@@ -193,6 +194,10 @@ const en: StepModesTexts = {
     count === 1
       ? "1 finding about paths between mods is left for the Paths page."
       : `${count} findings about paths between mods are left for the Paths page.`,
+  pathsRepaired: (count) =>
+    count === 1
+      ? "1 place where paths between mods broke gets a repair the check proved safe; the rest is left for the Paths page."
+      : `${count} places where paths between mods broke get a repair the check proved safe; the rest is left for the Paths page.`,
   patchWritten: (name) => `“${name}” was written and handed to Vortex to install.`,
   patchNothing: "The patch has nothing to write.",
   loadedLast: "Its plugins are to load last.",
@@ -332,6 +337,10 @@ const de: StepModesTexts = {
     count === 1
       ? "1 Befund über Wege zwischen Mods bleibt für die Seite der Wege."
       : `${count} Befunde über Wege zwischen Mods bleiben für die Seite der Wege.`,
+  pathsRepaired: (count) =>
+    count === 1
+      ? "1 Ort, an dem Wege zwischen Mods gebrochen sind, bekommt eine Reparatur, die die Prüfung als sicher bewiesen hat; der Rest bleibt für die Seite der Wege."
+      : `${count} Orte, an denen Wege zwischen Mods gebrochen sind, bekommen eine Reparatur, die die Prüfung als sicher bewiesen hat; der Rest bleibt für die Seite der Wege.`,
   patchWritten: (name) => `„${name}“ wurde geschrieben und Vortex zum Installieren gegeben.`,
   patchNothing: "Der Patch hat nichts zu schreiben.",
   loadedLast: "Seine Plugins sollen zuletzt laden.",
