@@ -52,6 +52,21 @@
   align-items: center;
 }
 
+/* What a batch of suggestions taken did (`take-suggestions-run.tsx`). */
+.taken-note {
+  margin: 6px 0;
+}
+
+.taken-note > p {
+  margin: 0;
+}
+
+.taken-tied {
+  flex-wrap: wrap;
+  align-items: center;
+  border-left-color: var(--accent);
+}
+
 .stage3-walk {
   position: absolute;
   inset: 0;

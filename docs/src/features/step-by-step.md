@@ -135,8 +135,12 @@ The page is `Review.tsx`; the steps other than collisions are in
 - **Keeping a side** hides the other side's parts that *go*
   (`decisions.keepSide`: the kept side's parts are shown again, the others
   hidden on their own as `object:` choices, every spot of the place or
-  section set to the losing plugin, or to keep both). *Hide anyway* also
-  hides careful and walked-on parts. The game's own and locked parts are
+  section set to the losing plugin, or to keep both). A spot whose choice
+  would hide a part that stays (careful, walked on or needed: a spot's
+  choice hides every hideable part of that plugin there, `spotsHiding`) is
+  left as it was; the place then shows as partly decided, and the part is
+  named as a leftover. *Hide anyway* also hides careful and walked-on
+  parts. The game's own and locked parts are
   never hidden. There is no choice key for a place or a passage: it is
   decided through its spots and objects.
 - **Before deciding**, the step asks the game's ties of the parts
@@ -160,10 +164,20 @@ The page is `Review.tsx`; the steps other than collisions are in
   line goes, on this machine and any other.
 - **Measure open places** reads each open place not yet measured, one after
   another, with an `AreaLayer` of its own, waits up to 20 seconds for its
-  models and finds its sections. **Take suggestions** decides every open
-  place that has a suggestion, hiding only what may go; a place where
-  characters walk on what would go is left open and listed; one *Undo*
-  takes the whole batch back.
+  models and finds its sections. What it measured is kept for the window
+  (`measuredPlaces` in `take-suggestions-run.tsx`) and Map collisions uses
+  it too. **Take suggestions** is the same function as Map collisions'
+  (`takeSuggestions` in `take-suggestions.ts`, described in
+  [Map collisions](map-collisions.md)): every open place with a clear
+  suggestion (by size from its sections, a passage not measured yet from
+  the scan's sizes, or the scan's spare copy where every spot is the same
+  model twice) is decided, hiding only what may go; a place where
+  characters walk on what would go, or where only tied parts or nothing
+  could go, is left open; tied and needed parts stay with their spots
+  open; spots and parts decided by hand stay as they are; the game's own
+  objects never go. A line says what was decided and what was left and
+  why, and lists the places left to the user; one *Undo* takes the whole
+  batch back.
 - Pins and undo are tools in the view's bar; a pin is no decision (see
   [Map collisions](map-collisions.md)). When a pinned spot is decided
   anywhere, its pin goes and a short note says so.
@@ -269,8 +283,9 @@ from the first step*.
   - The report's "parts hidden" counts only spot parts and passages; it
     can differ from the collisions step. The full report groups places
     without passages (`clustersOf`), so its places differ from the step's.
-  - The list "Left open because characters walk …" stays until the next
-    *Take suggestions*, even after those places are decided.
+  - The line about the last *Take suggestions* and its lists of places
+    left open stay until the next one, even after those places are
+    decided.
 - The product journey's sketch of this page (`docs/src/product/journey.md`)
   still shows buttons that no longer exist (*skip*, a markings checkbox).
 
@@ -312,3 +327,9 @@ from the first step*.
   same function as a passage decided in Map collisions; *Take suggestions*
   also honours what the scan marks as not hideable among a passage's parts
   that no spot names.
+- 2026-11-29: *Take suggestions* became one function shared with Map
+  collisions (`take-suggestions.ts`), which a guided flow can call: it
+  also takes a passage not measured yet and spare copies, leaves tied and
+  walked-on places to the user, keeps decisions made by hand, and says
+  what it left and why. Keeping a side leaves a spot open where its choice
+  would hide a part that stays.

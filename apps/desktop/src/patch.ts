@@ -339,6 +339,38 @@ export function undecideSpot(choices: PatchChoices, key: string): PatchChoices {
   return next;
 }
 
+/**
+ * Of the spots `keys`, those where choosing `plugin` would hide one of
+ * `held` (by {@link matchKey}): a spot's choice hides every part of that
+ * plugin there that may be hidden, so a part that must stay keeps its
+ * spot from being decided.
+ */
+export function spotsHiding(
+  spots: Map<string, MapSpot[]>,
+  keys: readonly string[],
+  plugin: string,
+  held: ReadonlySet<string>,
+): Set<string> {
+  const found = new Set<string>();
+  if (held.size === 0) {
+    return found;
+  }
+  const wanted = new Set(keys);
+  for (const list of spots.values()) {
+    for (const spot of list) {
+      const key = spotKey(spot);
+      if (
+        key !== null &&
+        wanted.has(key) &&
+        hiddenAt(spot.parts ?? [], plugin).some((object) => held.has(matchKey(object)))
+      ) {
+        found.add(key);
+      }
+    }
+  }
+  return found;
+}
+
 /** The objects of a spot that hiding `plugin` there takes away. */
 export function hiddenAt(parts: SpotPart[], plugin: string | null): ObjectRef[] {
   const kept = keptBy(plugin);

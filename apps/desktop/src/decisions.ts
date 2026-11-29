@@ -56,6 +56,7 @@ import {
   pairsOf,
   revealObjects,
   spotKey,
+  spotsHiding,
   withoutMisspelt,
 } from "./patch.ts";
 import { type PathEdit, pathEditsOf, withoutPathEdit, withPathEdit } from "./path-edits.ts";
@@ -677,7 +678,8 @@ export interface SidePlan {
   /**
    * The parts of the side given up that stay, as tied ones: where one was
    * shown again on purpose, that goes, so it follows the decision again.
-   * A part hidden on its own stays hidden.
+   * A part hidden on its own stays hidden. A spot whose choice would hide
+   * one of them is not decided: it stays as it was, for the user.
    */
   stays?: ObjectRef[];
 }
@@ -699,8 +701,15 @@ export function keepSide(
   if (forgotten.length > 0) {
     next = forgetObjects(next, forgotten);
   }
+  // A spot whose choice would hide a part that stays is left as it is.
+  const holding =
+    plan.loser === null
+      ? new Set<string>()
+      : spotsHiding(spots, plan.spots, plan.loser, new Set((plan.stays ?? []).map(matchKey)));
   for (const key of plan.spots) {
-    next = chooseSpot(next, key, plan.loser);
+    if (!holding.has(key)) {
+      next = chooseSpot(next, key, plan.loser);
+    }
   }
   return next;
 }

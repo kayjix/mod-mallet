@@ -47,13 +47,6 @@ export interface ReviewTexts {
   ) => string;
   measuring: (done: number, total: number) => string;
   measureStop: string;
-  takeAllDone: (
-    taken: number,
-    doubtful: number,
-    stuck: number,
-    asking: number,
-    walked: number,
-  ) => string;
   pickHint: string;
   singlyHidden: (count: number) => string;
   withExceptions: (count: number) => string;
@@ -132,12 +125,6 @@ const en: ReviewTexts = {
     }. Keeping ${winner}'s is suggested.`,
   measuring: (done, total) => `Measuring places… ${done} of ${total}`,
   measureStop: "Stop",
-  takeAllDone: (taken, doubtful, stuck, asking, walked) =>
-    `${taken} ${taken === 1 ? "place" : "places"} decided as suggested. Left to go through: ${doubtful} without a clear suggestion${
-      asking > 0
-        ? `, ${asking} where only parts tied into the game could go (you decide those)`
-        : ""
-    }${walked > 0 ? `, ${walked} where characters walk on what would go` : ""}${stuck > 0 ? `, ${stuck} where nothing can go` : ""}. Undo takes the whole batch back.`,
   pickHint: "click an object in the views to hide it or show it again",
   singlyHidden: (count) => (count === 1 ? "1 hidden on its own" : `${count} hidden on their own`),
   withExceptions: (count) => (count === 1 ? "(1 exception)" : `(${count} exceptions)`),
@@ -220,12 +207,6 @@ const de: ReviewTexts = {
     }. Vorschlag: ${winner} behalten.`,
   measuring: (done, total) => `Messe Bereiche … ${done} von ${total}`,
   measureStop: "Anhalten",
-  takeAllDone: (taken, doubtful, stuck, asking, walked) =>
-    `${taken} ${taken === 1 ? "Bereich" : "Bereiche"} nach Vorschlag entschieden. Zum Durchgehen bleiben ${doubtful} ohne klaren Vorschlag${
-      asking > 0
-        ? `, ${asking}, in denen nur ins Spiel Eingebundenes weg könnte (das entscheidest du)`
-        : ""
-    }${walked > 0 ? `, ${walked}, in denen Figuren auf dem laufen, was weg würde` : ""}${stuck > 0 ? `, ${stuck}, in denen nichts weg kann` : ""}. Rückgängig nimmt alle auf einmal zurück.`,
   pickHint: "ein Objekt in den Ansichten anklicken blendet es aus oder wieder ein",
   singlyHidden: (count) =>
     count === 1 ? "1 einzeln ausgeblendet" : `${count} einzeln ausgeblendet`,

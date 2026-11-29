@@ -14,6 +14,7 @@ import {
   matchKey,
   type PatchChoices,
   revealObjects,
+  spotsHiding,
 } from "./patch.ts";
 import type { StageSegment } from "./segments";
 
@@ -40,8 +41,10 @@ export function sideParts(
  * The choices with one side's version of the passage kept (`side`), or
  * both (`null`): the other side's parts hidden where the patch may hide
  * them, every spot of the passage decided alike, and the kept parts shown
- * again however they were hidden. `held` are parts the game ties in (ADR
- * 0046), by {@link matchKey}: they stay, to be decided one by one.
+ * again however they were hidden. `held` are parts that stay (the game
+ * ties them in or needs them, ADR 0046, or characters walk on them, ADR
+ * 0051), by {@link matchKey}: they are decided one by one, and a spot whose
+ * choice would hide one of them is left as it was.
  */
 export function keepPassage(
   choices: PatchChoices,
@@ -82,8 +85,17 @@ export function keepPassage(
       next = chooseObject(next, object, true);
     }
   }
+  // A spot whose choice would hide a part held stays as it was.
+  const holding = spotsHiding(
+    spots,
+    cluster.spots.map(({ key }) => key),
+    loser,
+    held,
+  );
   for (const { key } of cluster.spots) {
-    next = chooseSpot(next, key, loser);
+    if (!holding.has(key)) {
+      next = chooseSpot(next, key, loser);
+    }
   }
   return next;
 }
@@ -156,10 +168,15 @@ export function fateOf(object: ObjectRef, facts: PartFacts): PartFate {
   return tie?.verdict === "careful" ? "careful" : "go";
 }
 
-/** The facts of a passage's parts: the scan's word on each, and the ties found. */
+/**
+ * The facts of a passage's parts: the scan's word on each, the ties found,
+ * and the pieces of path characters walk on each (by {@link matchKey}),
+ * where they were asked.
+ */
 export function passageFacts(
   passage: MapPassage,
   ties: ReadonlyMap<string, ObjectAnchors> | null,
+  walked: ReadonlyMap<string, number> | null = null,
 ): PartFacts {
   const hideable = new Map(
     passage.parts.flat().map((part) => [matchKey(part.object), part.hideable] as const),
@@ -167,6 +184,7 @@ export function passageFacts(
   return {
     tie: (object) => ties?.get(matchKey(object)),
     hideable: (object) => hideable.get(matchKey(object)),
+    walked: (object) => (walked?.get(matchKey(object)) ?? 0) > 0,
   };
 }
 

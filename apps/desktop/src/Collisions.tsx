@@ -19,6 +19,7 @@ import { CopyButton, useDecisions, useSession } from "./Actions";
 import { ActionPlaceInfo } from "./action-places";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
 import { isCollision } from "./arrange";
+import { useCollisionStepTexts } from "./collision-step-texts";
 import { collisionsTexts } from "./collisions-texts";
 import { modPairOf } from "./conflicts";
 import { type HiddenWithNotes, mergeDoors as mergeDoorChoices } from "./decisions";
@@ -38,6 +39,7 @@ import type {
 import { reportSpots } from "./health";
 import { InteriorView } from "./InteriorView";
 import type { Texts } from "./i18n";
+import { InfoTip } from "./info-tip";
 import { pageKeyOf } from "./key-bindings";
 import { currentBindings, spotKeysHint, useKeyBindings } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
@@ -64,7 +66,14 @@ import {
   whereaboutsOf,
 } from "./object-reason";
 import { useObjectReasonTexts } from "./object-reason-texts";
-import { type KeptVersion, keptVersion, passageFacts, sideParts, staying } from "./passage-choices";
+import {
+  fateOf,
+  type KeptVersion,
+  keptVersion,
+  passageFacts,
+  sideParts,
+  staying,
+} from "./passage-choices";
 import { usePassageTexts } from "./passage-texts";
 import {
   PassageHead,
@@ -101,6 +110,13 @@ import { spotNotesTexts } from "./spot-notes-texts";
 import { DisablePluginsButton, ShowFilesButton, STILL_LOADED, stillFiles } from "./still-loaded";
 import { switchedOffTexts } from "./switched-off-texts";
 import { TaskList } from "./Tasks";
+import { sameChoices, type TakeResult } from "./take-suggestions";
+import {
+  measuredPlaces,
+  suggestedPlaces,
+  TakenNote,
+  takeEverySuggestion,
+} from "./take-suggestions-run";
 import { IconBadge, IconButton } from "./ui/icon-badge";
 import {
   Chip,
@@ -114,7 +130,7 @@ import {
 } from "./ui/kit";
 import { ExtraViewTools, type ViewToolSpec } from "./view-tool-control";
 import { Eye, useMarkings } from "./view-tools";
-import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
+import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery, walkedOn } from "./walkways";
 import { useLayerArrivals, useWandLevel } from "./wand";
 import { takenWith } from "./wand-parts";
 import { WideAdvice, wideFindings } from "./wide-advice";
@@ -509,6 +525,7 @@ export function Collisions({
   // What is hidden and decided, the same on every page (ADR 0081).
   const { decisions: shared } = useDecisions();
   const own = collisionsTexts[lang];
+  const stepTexts = useCollisionStepTexts();
   const p = usePassageTexts();
   const passageTitle = usePassageTitle();
   const pinText = usePinTexts();
@@ -649,12 +666,14 @@ export function Collisions({
   }, [items]);
   // The passages (ADR 0072), each decided as a whole on a stage of its
   // own; the one opened, if any, instead of a spot.
-  const passageClusters = useMemo(
-    () =>
-      collisionClusters(reportSpots(report, ignored, choices), report.map.passages ?? []).filter(
-        (cluster) => cluster.passage !== undefined,
-      ),
+  // Every place, as Step by step goes through them: passages first.
+  const places = useMemo(
+    () => collisionClusters(reportSpots(report, ignored, choices), report.map.passages ?? []),
     [report, ignored, choices],
+  );
+  const passageClusters = useMemo(
+    () => places.filter((cluster) => cluster.passage !== undefined),
+    [places],
   );
   const [passageAt, setPassageAt] = useState<string | null>(null);
   // The passage framed in the one 3D view: what it shows, and its sections
@@ -903,7 +922,6 @@ export function Collisions({
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  const pairs = useMemo(() => pairsOf(report, ignored), [report, ignored]);
   const passageSegments = usePassageSegments(openedPassage, passageLayer, passageArea);
   // What the last decision of a whole passage did, with the choices before
   // it for the undo, and whether one waits for what the game ties in.
@@ -912,6 +930,10 @@ export function Collisions({
     before: PatchChoices;
   } | null>(null);
   const [deciding, setDeciding] = useState(false);
+  // What the last batch of suggestions taken did, with the choices before
+  // it for the undo, and whether one is being taken.
+  const [taken, setTaken] = useState<{ result: TakeResult; before: PatchChoices } | null>(null);
+  const [taking, setTaking] = useState(false);
   const choicesNow = useRef(choices);
   choicesNow.current = choices;
   // What the game ties in among the passage's parts, asked as soon as the
@@ -950,6 +972,36 @@ export function Collisions({
     });
   }, [tiesKey, openedPassage, passageItem]);
   const tiesNow = ties !== null && ties.key === tiesKey ? ties.tied : null;
+  // Where characters walk on the passage's parts (ADR 0051), asked as soon
+  // as it is open: a part they walk on stays when a version is kept, as in
+  // Step by step, and is offered with "Hide them anyway".
+  const passageWalk = useMemo(() => {
+    const passage = openedPassage?.passage?.passage;
+    const location = passageItem?.spot.location;
+    if (openedPassage === null || passage === undefined || location === undefined) {
+      return null;
+    }
+    const place =
+      location.type === "interior"
+        ? location.cell
+        : (report.map.worlds.find(
+            (world) =>
+              world.name === location.world || (world.children ?? []).includes(location.world),
+          )?.name ?? location.world);
+    const centre: [number, number] | null =
+      location.type === "interior" ? null : [openedPassage.centre[0], openedPassage.centre[1]];
+    const queries: WalkQuery[] = [
+      ...sideParts(passage, passageSegments, 0),
+      ...sideParts(passage, passageSegments, 1),
+    ].map((id) => ({ id }));
+    return { place, centre, queries };
+  }, [openedPassage, passageItem, passageSegments, report.map.worlds]);
+  const passageWalked = useWalkedOn(
+    tiesKey ?? "",
+    passageWalk?.place ?? null,
+    passageWalk?.centre ?? null,
+    passageWalk?.queries ?? [],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: another passage starts without a note.
   useEffect(() => {
     setOutcome(null);
@@ -960,6 +1012,7 @@ export function Collisions({
     cluster: Cluster,
     side: 0 | 1 | null,
     tied: ReadonlyMap<string, ObjectAnchors> | null,
+    walked: ReadonlyMap<string, number> | null,
     before: PatchChoices,
   ): KeptVersion | null => {
     const passage = cluster.passage?.passage;
@@ -972,7 +1025,7 @@ export function Collisions({
           segments: passageSegments,
           area: passageArea,
           side,
-          facts: passageFacts(passage, tied),
+          facts: passageFacts(passage, tied, walked),
           hiddenOf: (next) => shared.whatIf(next).hiddenKeys,
         });
   };
@@ -983,19 +1036,22 @@ export function Collisions({
     () =>
       openedPassage === null || version === "now"
         ? null
-        : versionOf(openedPassage, version, tiesNow, choices),
-    [openedPassage, version, tiesNow, choices, passageSegments, passageArea, shared],
+        : versionOf(openedPassage, version, tiesNow, passageWalked, choices),
+    [openedPassage, version, tiesNow, passageWalked, choices, passageSegments, passageArea, shared],
   );
   /**
    * Keeps one side's version of a whole passage, or both: what the game
-   * ties in stays, and the kept side's parts hidden by hand are shown
+   * ties in or characters walk on stays, and the kept side's parts hidden by hand are shown
    * again. The view then shows the place as decided, and the panel says
    * what was done.
    */
   const keepWhole = (cluster: Cluster, side: 0 | 1 | null) => {
-    const apply = (tied: ReadonlyMap<string, ObjectAnchors>) => {
+    const apply = (
+      tied: ReadonlyMap<string, ObjectAnchors>,
+      walked: ReadonlyMap<string, number>,
+    ) => {
       const before = choicesNow.current;
-      const kept = versionOf(cluster, side, tied, before);
+      const kept = versionOf(cluster, side, tied, walked, before);
       if (kept === null) {
         return;
       }
@@ -1014,14 +1070,23 @@ export function Collisions({
       });
     };
     if (side === null) {
-      apply(new Map());
-    } else if (tiesNow !== null) {
-      apply(tiesNow);
+      apply(new Map(), new Map());
+    } else if (tiesNow !== null && passageWalked !== null) {
+      apply(tiesNow, passageWalked);
     } else if (passageItem !== undefined) {
       setDeciding(true);
-      void tiedFor(cluster, passageItem).then((tied) => {
+      const walk = passageWalk;
+      void Promise.all([
+        tiesNow ?? tiedFor(cluster, passageItem),
+        passageWalked ??
+          (walk === null
+            ? Promise.resolve(new Map<string, number>())
+            : walkedOn(api, walk.place, walk.centre, walk.queries).catch(
+                () => new Map<string, number>(),
+              )),
+      ]).then(([tied, walked]) => {
         setDeciding(false);
-        apply(tied);
+        apply(tied, walked);
       });
     }
   };
@@ -1040,22 +1105,43 @@ export function Collisions({
     if (passage === undefined) {
       return [];
     }
+    // Decided against one side: wholly, or with spots left open around
+    // parts that stay (what they walk on, or what the game ties in).
     const decided = shared.decisionOfPassage(passage);
-    if (decided.type !== "hidden") {
-      return [];
-    }
-    const losing = passage.plugins.findIndex(
-      (plugin) => plugin.toLowerCase() === decided.plugin.toLowerCase(),
+    const against = new Set(
+      (openedPassage?.spots ?? []).flatMap(({ item }) => {
+        const value = shared.decisionOf(item.spot);
+        return value === undefined ? [] : [(value ?? "").toLowerCase()];
+      }),
     );
+    const [only] = [...against];
+    const facts = passageFacts(passage, tiesNow, passageWalked);
+    // Every spot still open holds a part of that side that stays.
+    const held = (plugin: string) =>
+      (openedPassage?.spots ?? [])
+        .filter(({ item }) => shared.decisionOf(item.spot) === undefined)
+        .every(({ item }) =>
+          (item.spot.parts ?? []).some(
+            (part) =>
+              part.object.plugin.toLowerCase() === plugin && fateOf(part.object, facts) !== "go",
+          ),
+        );
+    const loser =
+      decided.type === "hidden"
+        ? decided.plugin.toLowerCase()
+        : decided.type === "mixed" &&
+            decided.open > 0 &&
+            against.size === 1 &&
+            only !== undefined &&
+            held(only)
+          ? only
+          : undefined;
+    const losing = passage.plugins.findIndex((plugin) => plugin.toLowerCase() === loser);
     if (losing !== 0 && losing !== 1) {
       return [];
     }
-    return staying(
-      sideParts(passage, passageSegments, losing),
-      shared.hiddenKeys,
-      passageFacts(passage, tiesNow),
-    );
-  }, [openedPassage, shared, passageSegments, tiesNow]);
+    return staying(sideParts(passage, passageSegments, losing), shared.hiddenKeys, facts);
+  }, [openedPassage, shared, passageSegments, tiesNow, passageWalked]);
   const hiddenObjects = shared.hiddenObjects;
   // The suggestion about a mod that collides widely, when the list is
   // narrowed to that mod or to a pair with it (ADR 0043, 0061).
@@ -1119,21 +1205,86 @@ export function Collisions({
       {t.workToPatch(hiddenObjects.length)}
     </button>
   );
-  // Every pair's suggestion at once.
-  const suggested = pairs.filter((pair) => pair.suggested !== null);
-  const takeSuggestions = suggested.length > 0 && (
-    <button
-      type="button"
-      onClick={() => {
-        let next = choices;
-        for (const pair of suggested) {
-          next = chooseFinding(next, pair, pair.suggested);
-        }
-        setPatchChoices(next);
-      }}
-    >
-      {own.takeSuggestions(suggested.length)}
-    </button>
+  // Every place's suggestion at once, by the rule Step by step uses too
+  // (`take-suggestions.ts`), with what Step by step measured.
+  const survey = measuredPlaces.of(report);
+  const suggested = suggestedPlaces(places, survey);
+  const takeAll = async () => {
+    setTaking(true);
+    try {
+      const before = choicesNow.current;
+      const result = await takeEverySuggestion(api, {
+        choices: before,
+        clusters: places,
+        survey,
+        worlds: report.map.worlds,
+      });
+      if (result.choices !== before) {
+        setPatchChoices(result.choices);
+      }
+      setTaken({ result, before });
+    } finally {
+      setTaking(false);
+    }
+  };
+  const takeSuggestions = (suggested.length > 0 || taking) && (
+    <>
+      <button
+        type="button"
+        title={stepTexts.takeTip}
+        disabled={taking}
+        onClick={() => {
+          takeAll().catch(() => setTaking(false));
+        }}
+      >
+        {stepTexts.take(suggested.length)}
+      </button>
+      <InfoTip text={stepTexts.takeTip} />
+    </>
+  );
+  // Where a place the batch left open is: its passage, or its first open spot.
+  const placeLabel = (key: string) => {
+    const place = places.find((candidate) => candidate.key === key);
+    const first = place?.spots
+      .map((member) => byKey.get(member.key))
+      .find((item) => item !== undefined);
+    if (place === undefined || first === undefined) {
+      return null;
+    }
+    return `${first.region.label}: ${first.mods.label}`;
+  };
+  const goToPlace = (key: string) => {
+    const place = places.find((candidate) => candidate.key === key);
+    const items = (place?.spots ?? []).flatMap((member) => {
+      const item = byKey.get(member.key);
+      return item === undefined ? [] : [item];
+    });
+    const item = items.find((one) => decision(one) === undefined) ?? items[0];
+    if (place === undefined || item === undefined) {
+      return;
+    }
+    reveal(item);
+    if (place.passage !== undefined) {
+      setCurrentKey(item.key);
+      openPassage(place.key);
+    } else {
+      go(item);
+    }
+  };
+  const takenNote = taken !== null && (
+    <TakenNote
+      result={taken.result}
+      labelOf={placeLabel}
+      onGo={goToPlace}
+      onUndo={
+        sameChoices(choices, taken.result.choices) && taken.result.choices !== taken.before
+          ? () => {
+              setPatchChoices(taken.before);
+              setTaken(null);
+            }
+          : null
+      }
+    />
   );
   // Collisions that name no spot to look at, listed apart.
   const withSpots = new Set(items.map((item) => item.spot.finding));
@@ -1289,6 +1440,7 @@ export function Collisions({
           </>
         }
       />
+      {takenNote}
       <div className="work-bench">
         <div className="work-left">
           <Toolbar stacked className="work-filters">

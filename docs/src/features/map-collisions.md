@@ -294,18 +294,43 @@ and installed on the patch page.
   side's parts are shown again; the other side's parts are hidden on their
   own where their fate (`fateOf`, the same as in Step by step) is *go*:
   not the game's own, not needed (`locked`, or not hideable in the scan
-  with no tie known) and not tied in (`careful`); every spot of the
-  passage gets the losing plugin as its choice. Objects of the kept side
+  with no tie known), not walked on (`walked`: the paths over the
+  passage's parts are asked with `useWalkedOn` as soon as it is open, and
+  deciding waits for them as for the ties) and not tied in (`careful`);
+  every spot of the passage gets the losing plugin as its choice, except a
+  spot whose choice would hide a part that stays (`spotsHiding` in
+  `patch.ts`: a spot's choice hides every hideable part of that plugin
+  there), which is left as it was, open for the user. Objects of the kept side
   that the user had hidden by hand within the passage's box plus 210 units
   (3 m) are shown again, with an offer to hide them again. What of the
   other side stays is listed with its fate and ties (`staying`), from the
   result, so the list is what the patch really leaves.
 - **What stays is named** (`passageStays` in `Collisions.tsx`): while a
-  passage is decided against one side, the parts of that side the patch
-  does not hide are listed under its head, grouped by name and reason,
+  passage is decided against one side (wholly, or with every spot still
+  open holding a part of that side that stays), the parts of that side the
+  patch does not hide are listed under its head, grouped by name and reason,
   with *Hide them anyway* for the careful and walked-on ones. Picked in
   the view, such a part says it stays with the passage (provenance
   `held`), with *Hide anyway* and *Move…* on its card.
+- **Taking every suggestion** (`takeSuggestions` in
+  `take-suggestions.ts`, the same function as Step by step's): place by
+  place, as Step by step goes through them (`collisionClusters`: passages,
+  then spots of the same two mods close together). A place has a
+  suggestion by size (`suggest.ts`: from its sections where Step by step
+  measured it in this window, `measuredPlaces`, else from the scan's
+  passage), or, where every spot is the same model placed twice, the side
+  whose copies the scan does not suggest hiding. Before deciding, the game
+  is asked what ties in the parts of the side given up and where characters
+  walk on them (`takeEverySuggestion` in `take-suggestions-run.tsx`).
+  Then, per place with an open spot: no suggestion, a part walked on, only
+  tied parts or nothing that could go leave it open; otherwise the parts
+  whose fate is *go* are hidden on their own and its open spots get the
+  losing plugin, except a spot that holds a part that stays. Spots already
+  decided keep their decision and their parts are left alone, so are
+  parts hidden or shown again by hand; the game's own objects never go;
+  the kept side's parts are not shown again. The result names the places
+  decided and those left open by why; one *Undo* takes the batch back
+  while nothing else has changed since (`sameChoices`).
 - **Provenance** (`provenance.ts`, `provenanceOf`): for any object, whether
   the patch hides, moves or keeps it, and why: `spot`, `pair`, `door`,
   `passage`, `around`, `together`, `decision`, `hand`, `own`, `orphan`,
@@ -327,7 +352,13 @@ step's "Open in Map collisions"; each is a place in the window's history.
 Games whose world is not drawn (Unreal) see a note instead.
 
 **Head.** "N of M spots decided" with a bar (only the kinds switched on
-count), "Take every suggestion (N)" and "To the patch (N objects)".
+count), "Take suggestions (N)" (the open places with a clear suggestion,
+the same number as in Step by step) with an ⓘ that says what it hides and
+what it leaves, and "To the patch (N objects)". After taking them, a line
+under the head says how many places were decided and how many were left
+for the user and why, with *Undo*, the places left open because
+characters walk on what would go, and the places where parts tied into the
+game were left standing, each a button that goes there.
 
 **Left: the worklist.**
 
@@ -502,11 +533,11 @@ collision on the map opens here.
   one by one with the warning "Part of the game itself". Keeping a
   passage's version, or a side in Step by step, never hides an object of
   the game, whether or not a mod moved it (`isTheGamesOwn`). Keeping a
-  passage's version leaves careful parts standing and names them, with
-  *Hide them anyway*; hiding with the wand lets careful parts go (counted
-  "with care"). A part of the spot that is careful but hideable in the
-  scan still goes with its spot's choice; only parts the scan marks as not
-  hideable, and tied parts no spot names, stay.
+  passage's version leaves careful and walked-on parts standing and names
+  them, with *Hide them anyway*; hiding with the wand lets careful parts go
+  (counted "with care"). A spot holding such a part is not decided with
+  the passage (its choice would hide the part), so the passage then shows
+  as partly decided until the user decides that spot or hides the part.
 - Hiding never removes an object: Base Object Swapper swaps its look for an
   invisible marker while the game runs; its links, quest roles and scripts
   stay. What goes is its look, its collision and what its base does.
@@ -638,3 +669,11 @@ collision on the map opens here.
   wings and a door behind a door stay no group, with tests); a plugin
   choice that leaves one door merges, and doors can be merged by hand from
   the object card.
+- 2026-11-29: *Take every suggestion* decided whole collision findings by
+  the scan's suggested parts, without asking the game's ties or the paths,
+  and dropped every spot decision made by hand of the pairs it touched.
+  It is now *Take suggestions (N)*, the same function as Step by step's,
+  place by place (see *Taking every suggestion*), with one undo. Deciding a
+  passage now asks where characters walk on its parts and leaves those
+  standing, as the book already said; a spot whose choice would hide a
+  part that stays is left open.
