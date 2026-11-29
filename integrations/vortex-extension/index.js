@@ -25,7 +25,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const PROTOCOL = 1;
-const VERSION = "0.11.0";
+const VERSION = "0.12.0";
 
 /** How often status.json is refreshed. */
 const HEARTBEAT_MS = 5000;
@@ -64,6 +64,10 @@ const ACTIONS = [
   "remove-from-tools",
   "set-plugins-enabled",
   "deploy",
+  "load-last",
+  "stop-load-last",
+  "remove-load-after",
+  "sort-plugins",
 ];
 
 /**
@@ -78,6 +82,20 @@ const PLUGIN_FILE = /^[^\\/:*?"<>|]{1,200}\.(esp|esm|esl)$/i;
 
 /** How many plugins one request to switch plugins on or off may name. */
 const MAX_PLUGINS = 50;
+
+/**
+ * A plugin Mod Mallet wrote: a patch's plugin of moves or of paths
+ * (`is_own_plugin` in `crates/mallet-core/src/patch.rs`). Only such
+ * plugins are switched on after an install, kept last, or freed again:
+ * no request may move anybody else's plugin to the end (ADR 0116).
+ */
+const OWN_PLUGIN = /^[^\\/:*?"<>|]{1,200} - Mod Mallet (Moves|Paths)\.esp$/i;
+
+/** How many plugins one request may name as staying after Mod Mallet's own. */
+const MAX_EXCEPT = 200;
+
+/** How many rules one request to keep plugins last may add. */
+const MAX_LAST_RULES = 2000;
 
 /** The profile Vortex is currently using. */
 function activeProfile(state) {
@@ -126,7 +144,20 @@ function plan(state, request, now, env = process.env) {
     return planMalletTool(state, request, env);
   }
   if (request.action === "install-archive") {
-    return planArchive(request.path, env);
+    return planInstall(request, env);
+  }
+  if (request.action === "load-last") {
+    return planLoadLast(state, request);
+  }
+  if (request.action === "stop-load-last") {
+    return planStopLoadLast(state, request);
+  }
+  if (request.action === "remove-load-after") {
+    return planRemoveLoadAfter(state, request);
+  }
+  if (request.action === "sort-plugins") {
+    // What Vortex's own "Sort now" in the plugin list does: LOOT sorts.
+    return { code: "applied", sort: true };
   }
   if (request.action === "load-after") {
     return planLoadAfter(state, request);
@@ -280,7 +311,137 @@ function planLoadAfter(state, request) {
   const known = (existing?.after ?? []).some(
     (entry) => (typeof entry === "string" ? entry : entry?.name)?.toLowerCase() === reference,
   );
-  return { code: "applied", rule: known ? undefined : { pluginId, reference } };
+  return { code: "applied", rule: known ? undefined : { pluginId, reference }, sort: true };
+}
+
+/** The names of the `after` rules of a plugin in the plugin list, lower case. */
+function rulesAfter(state, pluginId) {
+  const entry = (state?.userlist?.plugins ?? []).find((each) => each?.name === pluginId);
+  return (Array.isArray(entry?.after) ? entry.after : [])
+    .map((each) => (typeof each === "string" ? each : each?.name))
+    .filter((each) => typeof each === "string")
+    .map((each) => each.toLowerCase());
+}
+
+/** Whether a list names Mod Mallet's own plugins only, at least one and not too many. */
+function ownPlugins(plugins) {
+  return (
+    Array.isArray(plugins) &&
+    plugins.length > 0 &&
+    plugins.length <= MAX_PLUGINS &&
+    plugins.every((plugin) => typeof plugin === "string" && OWN_PLUGIN.test(plugin))
+  );
+}
+
+/**
+ * Keeps Mod Mallet's own plugins after every other plugin that is switched
+ * on (ADR 0116): for each, a rule "load after" every plugin that the
+ * plugin list loads after it now, but for those in `except` (plugins a
+ * tool such as DynDOLOD made from the whole load order, which stay later)
+ * and Mod Mallet's other plugins. LOOT then sorts. Vortex keeps the load
+ * order in `loadOrder`, by plugin in lower case, with a number each.
+ */
+function planLoadLast(state, request) {
+  const { plugins } = request;
+  const except = request.except ?? [];
+  if (
+    !ownPlugins(plugins) ||
+    !Array.isArray(except) ||
+    except.length > MAX_EXCEPT ||
+    !except.every((plugin) => typeof plugin === "string" && PLUGIN_FILE.test(plugin))
+  ) {
+    return {
+      code: "failed",
+      detail: "plugins are not Mod Mallet's own, or except is not a list of plugin names",
+    };
+  }
+  const named = new Set(plugins.map((plugin) => plugin.toLowerCase()));
+  const staying = new Set(except.map((plugin) => plugin.toLowerCase()));
+  const order = Object.entries(state?.loadOrder ?? {})
+    .filter(([, entry]) => entry?.enabled === true && typeof entry?.loadOrder === "number")
+    .map(([id, entry]) => ({ id: id.toLowerCase(), at: entry.loadOrder }));
+  const rules = [];
+  let found = 0;
+  for (const pluginId of named) {
+    const own = order.find((entry) => entry.id === pluginId);
+    if (own === undefined) {
+      continue;
+    }
+    found += 1;
+    const known = new Set(rulesAfter(state, pluginId));
+    for (const other of order) {
+      if (
+        other.at > own.at &&
+        !named.has(other.id) &&
+        !staying.has(other.id) &&
+        !OWN_PLUGIN.test(other.id) &&
+        !known.has(other.id)
+      ) {
+        rules.push({ pluginId, reference: other.id });
+      }
+    }
+  }
+  if (found === 0) {
+    return { code: "failed", detail: "none of the plugins is switched on in the plugin list" };
+  }
+  if (rules.length > MAX_LAST_RULES) {
+    return { code: "failed", detail: `${rules.length} rules would be needed` };
+  }
+  return { code: "applied", rules, sort: true, detail: `${rules.length} rules` };
+}
+
+/**
+ * Takes back what keeping Mod Mallet's own plugins last added: every
+ * "load after" rule of those plugins in the plugin list. LOOT then sorts.
+ */
+function planStopLoadLast(state, request) {
+  if (!ownPlugins(request.plugins)) {
+    return { code: "failed", detail: "plugins are not Mod Mallet's own" };
+  }
+  const removeRules = request.plugins.flatMap((plugin) => {
+    const pluginId = plugin.toLowerCase();
+    return rulesAfter(state, pluginId).map((reference) => ({ pluginId, reference }));
+  });
+  return { code: "applied", removeRules, sort: true, detail: `${removeRules.length} rules` };
+}
+
+/** Takes back one rule of `load-after`, and LOOT sorts again. */
+function planRemoveLoadAfter(state, request) {
+  const { plugin, after } = request;
+  if (
+    typeof plugin !== "string" ||
+    typeof after !== "string" ||
+    !PLUGIN_FILE.test(plugin) ||
+    !PLUGIN_FILE.test(after)
+  ) {
+    return { code: "failed", detail: "plugin or after missing, or not plugin names" };
+  }
+  const pluginId = plugin.toLowerCase();
+  const reference = after.toLowerCase();
+  const known = rulesAfter(state, pluginId).includes(reference);
+  return { code: "applied", removeRules: known ? [{ pluginId, reference }] : [], sort: true };
+}
+
+/**
+ * Installs a patch (see `planArchive`) and, if the request says `enable`,
+ * switches it on once Vortex installed it: the mod in the profile in use,
+ * a deployment, then its `plugins` in the plugin list (ADR 0116). Only
+ * Mod Mallet's own plugins may be named.
+ */
+function planInstall(request, env) {
+  const planned = planArchive(request.path, env);
+  if (planned.code !== "installing" || request.enable === undefined) {
+    return planned;
+  }
+  const plugins = request.plugins ?? [];
+  if (
+    request.enable !== true ||
+    !Array.isArray(plugins) ||
+    (plugins.length > 0 && !ownPlugins(plugins))
+  ) {
+    return { code: "failed", detail: "enable is not true, or plugins are not Mod Mallet's own" };
+  }
+  return { ...planned, switchOn: { plugins } };
 }
 
 /**
@@ -434,6 +595,46 @@ function appendLog(dir, level, message, detail, now = Date.now()) {
   }
 }
 
+/**
+ * Switches a patch on that Vortex has just installed as `modId` (ADR
+ * 0116): the mod in the profile in use, as the switch in the mod list
+ * does, then a deployment, after which its plugins are in the game's
+ * folder and are switched on in the plugin list. Vortex keeps that list
+ * by plugin name in lower case. Never throws.
+ */
+function switchOnInstalled(api, game, modId, plugins, log) {
+  try {
+    const profileId = api.getState()?.settings?.profiles?.activeProfileId;
+    if (typeof modId !== "string" || profileId === undefined) {
+      log("warn", "installed patch not switched on", { modId, profile: profileId });
+      return;
+    }
+    api.store?.dispatch({
+      type: "SET_MOD_ENABLED",
+      payload: { profileId, modId, enable: true },
+    });
+    api.events.emit("mods-enabled", [modId], true, game);
+    api.events.emit("deploy-mods", (error) => {
+      if (error) {
+        log("warn", "deployment after the install failed", {
+          modId,
+          error: String(error?.message ?? error),
+        });
+        return;
+      }
+      for (const plugin of plugins) {
+        api.store?.dispatch({
+          type: "SET_PLUGIN_ENABLED",
+          payload: { pluginName: plugin.toLowerCase(), enabled: true },
+        });
+      }
+      log("info", "patch switched on", { modId, plugins: plugins.length });
+    });
+  } catch (error) {
+    log("warn", "switching the patch on failed", { error: String(error?.message ?? error) });
+  }
+}
+
 /** Carries out a request and returns the result to write. */
 function handle(
   api,
@@ -450,7 +651,7 @@ function handle(
   });
   if (planned.archive !== undefined) {
     // What Vortex does when a file is dropped on it: install it as a mod.
-    api.events.emit("start-install", planned.archive, (error) => {
+    api.events.emit("start-install", planned.archive, (error, modId) => {
       if (error && error.name !== "UserCanceled") {
         log("warn", "install failed", {
           archive: planned.archive,
@@ -461,6 +662,9 @@ function handle(
         });
       } else {
         log("info", error ? "install cancelled" : "installed", { archive: planned.archive });
+        if (!error && planned.switchOn !== undefined) {
+          switchOnInstalled(api, request?.game, modId, planned.switchOn.plugins, log);
+        }
       }
     });
     api.sendNotification?.({
@@ -480,8 +684,34 @@ function handle(
       },
     });
   }
-  if (request?.action === "load-after" && planned.code === "applied") {
+  for (const { pluginId, reference } of planned.rules ?? []) {
+    api.store?.dispatch({
+      type: "ADD_USERLIST_RULE",
+      payload: { pluginId, reference, type: "after" },
+    });
+  }
+  for (const { pluginId, reference } of planned.removeRules ?? []) {
+    // What Vortex's plugin list does when the user removes a rule there.
+    api.store?.dispatch({
+      type: "REMOVE_USERLIST_RULE",
+      payload: { pluginId, reference, type: "after" },
+    });
+  }
+  if (planned.sort === true && planned.code === "applied") {
+    // What "Sort now" in Vortex's plugin list does: LOOT sorts, keeping the rules.
     api.events.emit("autosort-plugins", true);
+    if (request?.action !== "load-after") {
+      api.sendNotification?.({
+        type: "info",
+        message:
+          request?.action === "load-last"
+            ? "Mod Mallet asked to load its patch's plugins last."
+            : request?.action === "sort-plugins"
+              ? "Mod Mallet asked to sort the plugins."
+              : "Mod Mallet asked to take back plugin rules it had added.",
+        displayMS: 5000,
+      });
+    }
   }
   if (planned.plugins !== undefined) {
     const { names, enabled } = planned.plugins;

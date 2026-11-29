@@ -789,3 +789,172 @@ test("a failed deployment is logged, a finished one too", () => {
   done(undefined);
   assert.deepEqual(lines.slice(1), ["warn deployment failed", "info deployed"]);
 });
+
+/** A state whose plugin list loads the patch's plugins before others, with rules. */
+function orderState(userlist = []) {
+  return {
+    ...state(),
+    loadOrder: {
+      "skyrim.esm": { enabled: true, loadOrder: 0 },
+      "lux via.esp": { enabled: true, loadOrder: 1 },
+      "my patch - mod mallet moves.esp": { enabled: true, loadOrder: 2 },
+      "jk's whiterun.esp": { enabled: true, loadOrder: 3 },
+      "switched off.esp": { enabled: false, loadOrder: 4 },
+      "other - mod mallet paths.esp": { enabled: true, loadOrder: 5 },
+      "my patch - mod mallet paths.esp": { enabled: true, loadOrder: 6 },
+      "citizens.esp": { enabled: true, loadOrder: 7 },
+      "dyndolod.esp": { enabled: true, loadOrder: 8 },
+    },
+    userlist: { plugins: userlist },
+  };
+}
+
+const MOVES = "My Patch - Mod Mallet Moves.esp";
+const PATHS = "My Patch - Mod Mallet Paths.esp";
+
+test("a patch's plugins are kept after every plugin switched on but generated ones", () => {
+  const ask = (current, fields) =>
+    link.plan(current, { ...request(), action: "load-last", ...fields }, NOW);
+  const planned = ask(orderState(), { plugins: [MOVES, PATHS], except: ["DynDOLOD.esp"] });
+  assert.equal(planned.code, "applied");
+  assert.equal(planned.sort, true);
+  assert.deepEqual(planned.rules, [
+    { pluginId: "my patch - mod mallet moves.esp", reference: "jk's whiterun.esp" },
+    { pluginId: "my patch - mod mallet moves.esp", reference: "citizens.esp" },
+    { pluginId: "my patch - mod mallet paths.esp", reference: "citizens.esp" },
+  ]);
+
+  // A rule that is there already is not added again.
+  const known = orderState([{ name: "my patch - mod mallet paths.esp", after: ["Citizens.esp"] }]);
+  assert.equal(ask(known, { plugins: [PATHS], except: ["DynDOLOD.esp"] }).rules.length, 0);
+  // Without `except`, a generated plugin is passed too.
+  assert.equal(ask(orderState(), { plugins: [PATHS] }).rules.length, 2);
+});
+
+test("only Mod Mallet's own plugins can be kept last or freed", () => {
+  const ask = (action, fields) =>
+    link.plan(orderState(), { ...request(), action, ...fields }, NOW).code;
+  assert.equal(ask("load-last", { plugins: ["Citizens.esp"] }), "failed");
+  assert.equal(ask("load-last", { plugins: [] }), "failed");
+  assert.equal(ask("load-last", { plugins: [MOVES], except: ["..evil.dll"] }), "failed");
+  assert.equal(ask("load-last", { plugins: ["Missing - Mod Mallet Moves.esp"] }), "failed");
+  assert.equal(ask("stop-load-last", { plugins: ["Citizens.esp"] }), "failed");
+});
+
+test("keeping plugins last adds Vortex's own rules and sorts once", () => {
+  const api = fakeApi(orderState());
+  const dispatched = [];
+  api.store = { dispatch: (action) => dispatched.push(action) };
+  const result = link.handle(
+    api,
+    { ...request(), action: "load-last", plugins: [PATHS], except: ["DynDOLOD.esp"] },
+    NOW,
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.code, "applied");
+  assert.deepEqual(dispatched, [
+    {
+      type: "ADD_USERLIST_RULE",
+      payload: {
+        pluginId: "my patch - mod mallet paths.esp",
+        reference: "citizens.esp",
+        type: "after",
+      },
+    },
+  ]);
+  assert.deepEqual(api.emitted, [["autosort-plugins", true]]);
+  assert.equal(api.notifications.length, 1);
+});
+
+test("keeping plugins last is taken back by removing their rules", () => {
+  const api = fakeApi(
+    orderState([
+      { name: "my patch - mod mallet paths.esp", after: ["citizens.esp", { name: "JK.esp" }] },
+      { name: "citizens.esp", after: ["lux via.esp"] },
+    ]),
+  );
+  const dispatched = [];
+  api.store = { dispatch: (action) => dispatched.push(action) };
+  const result = link.handle(
+    api,
+    { ...request(), action: "stop-load-last", plugins: [PATHS] },
+    NOW,
+  );
+  assert.equal(result.code, "applied");
+  assert.deepEqual(
+    dispatched.map((action) => [action.type, action.payload.pluginId, action.payload.reference]),
+    [
+      ["REMOVE_USERLIST_RULE", "my patch - mod mallet paths.esp", "citizens.esp"],
+      ["REMOVE_USERLIST_RULE", "my patch - mod mallet paths.esp", "jk.esp"],
+    ],
+  );
+  assert.deepEqual(api.emitted, [["autosort-plugins", true]]);
+});
+
+test("a rule of load-after can be taken back, and only one that is there", () => {
+  const current = orderState([{ name: "faces.esp", after: ["College.esp"] }]);
+  const ask = (plugin, after) =>
+    link.plan(current, { ...request(), action: "remove-load-after", plugin, after }, NOW);
+  assert.deepEqual(ask("Faces.esp", "College.esp").removeRules, [
+    { pluginId: "faces.esp", reference: "college.esp" },
+  ]);
+  assert.deepEqual(ask("Faces.esp", "Other.esp").removeRules, []);
+  assert.equal(ask("Faces.esp", "evil.dll").code, "failed");
+});
+
+test("sorting the plugins is what Vortex's Sort now does", () => {
+  const api = fakeApi();
+  const result = link.handle(api, request({ action: "sort-plugins", modId: undefined }), NOW);
+  assert.equal(result.ok, true);
+  assert.deepEqual(api.emitted, [["autosort-plugins", true]]);
+});
+
+test("a patch installed with enable is switched on, deployed, then its plugins", (t) => {
+  const local = fs.mkdtempSync(path.join(os.tmpdir(), "mallet-local-"));
+  const before = process.env.LOCALAPPDATA;
+  process.env.LOCALAPPDATA = local;
+  t.after(() => {
+    process.env.LOCALAPPDATA = before;
+    fs.rmSync(local, { recursive: true, force: true });
+  });
+  const patches = link.patchesDir(process.env);
+  fs.mkdirSync(patches, { recursive: true });
+  const patch = path.join(patches, "My Patch.zip");
+  fs.writeFileSync(patch, "zip");
+
+  const api = fakeApi();
+  const dispatched = [];
+  api.store = { dispatch: (action) => dispatched.push(action) };
+  const ask = { action: "install-archive", path: patch, enable: true, plugins: [MOVES, PATHS] };
+  const result = link.handle(api, request(ask), NOW, () => {});
+  assert.equal(result.code, "installing");
+  assert.deepEqual(dispatched, []);
+
+  const installed = api.emitted[0][2];
+  installed(undefined, "my-patch-id");
+  assert.deepEqual(dispatched, [
+    { type: "SET_MOD_ENABLED", payload: { profileId: "p1", modId: "my-patch-id", enable: true } },
+  ]);
+  assert.deepEqual(api.emitted[1], ["mods-enabled", ["my-patch-id"], true, "skyrimse"]);
+  assert.equal(api.emitted[2][0], "deploy-mods");
+  api.emitted[2][1](undefined);
+  assert.deepEqual(dispatched.slice(1), [
+    { type: "SET_PLUGIN_ENABLED", payload: { pluginName: MOVES.toLowerCase(), enabled: true } },
+    { type: "SET_PLUGIN_ENABLED", payload: { pluginName: PATHS.toLowerCase(), enabled: true } },
+  ]);
+
+  // A cancelled install switches nothing on; without `enable` nothing is either.
+  const other = fakeApi();
+  other.store = { dispatch: (action) => dispatched.push(action) };
+  link.handle(other, request(ask), NOW, () => {});
+  other.emitted[0][2]({ name: "UserCanceled" });
+  const plain = fakeApi();
+  plain.store = { dispatch: (action) => dispatched.push(action) };
+  link.handle(plain, request({ action: "install-archive", path: patch }), NOW, () => {});
+  plain.emitted[0][2](undefined, "my-patch-id");
+  assert.equal(dispatched.length, 3);
+
+  // Only Mod Mallet's own plugins are switched on.
+  const refused = link.plan(state(), request({ ...ask, plugins: ["Citizens.esp"] }), NOW);
+  assert.equal(refused.code, "failed");
+});
