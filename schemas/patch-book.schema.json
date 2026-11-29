@@ -747,6 +747,13 @@
           "maxItems": 3,
           "minItems": 3
         },
+        "restore": {
+          "description": "The plugin whose version of the object's placement is taken back\n(ADR 0117): its base object, where it stands, its size, whether it\nis switched off, and what switches it on. The offset and the turn\nthen apply to that version. `None` keeps the version the game uses.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "teleport": {
           "description": "For a door: where its teleport is to lead instead, when stacked\ndoors are merged into one (ADR 0067).",
           "anyOf": [
@@ -1033,6 +1040,32 @@
         "at"
       ]
     },
+    "PathBuild": {
+      "description": "Paths to build for the objects one mod placed in one place without\npaths (ADR 0118): the value of a `pathbuild:` choice.",
+      "type": "object",
+      "properties": {
+        "location": {
+          "description": "Where.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "objects": {
+          "description": "Its objects there, as the scan found them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "plugin": {
+          "description": "The mod that placed the objects.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "location",
+        "plugin",
+        "objects"
+      ]
+    },
     "PathEdge": {
       "description": "An edge of a triangle of a navigation mesh, as the window picks it.",
       "type": "object",
@@ -1194,6 +1227,13 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/PathFixChoice"
+          }
+        },
+        "builds": {
+          "description": "Paths to build where a mod placed objects without any (ADR 0118),\nan experimental repair the user chose place by place. Each is\nbuilt again when the plugin is written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathBuild"
           }
         },
         "edits": {
