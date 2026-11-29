@@ -150,7 +150,8 @@ export function useViewSelection(
   const [previewLevel, setPreviewLevel] = useState<number | null>(null);
   const [selection, setSelection] = useState<AreaObject[]>([]);
   const [preview, setPreview] = useState<WandPreview | null>(null);
-  const take = (at: number) => (object: AreaObject) => layer.current?.wand(object, at) ?? [object];
+  const take = (at: number) => (object: AreaObject) =>
+    layer.current?.pickWand(object, at) ?? [object];
   const redrawNow = useRef(redraw);
   redrawNow.current = redraw;
   // Models still arriving make the wand take more: what is picked is made

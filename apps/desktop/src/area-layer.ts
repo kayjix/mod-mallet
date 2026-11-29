@@ -1028,9 +1028,6 @@ export class AreaLayer {
    * read count.
    */
   wand(object: AreaObject, level: number): AreaObject[] {
-    if (this.restoreWand !== null) {
-      return this.restoreWand.frozen ?? this.restoreTake(object, level);
-    }
     if (level <= 0) {
       return [object];
     }
@@ -1104,6 +1101,19 @@ export class AreaLayer {
       parts.push(part);
     }
     return { objects, parts };
+  }
+
+  /**
+   * What a click in the view picks with `object` at `level`: what the magic
+   * wand takes along, or, while an object is being put back as the game had
+   * it, what goes back with it (ADR 0117). Only the view's own picking asks
+   * this; everything else counts with {@link wand}.
+   */
+  pickWand(object: AreaObject, level: number): AreaObject[] {
+    if (this.restoreWand !== null) {
+      return this.restoreWand.frozen ?? this.restoreTake(object, level);
+    }
+    return this.wand(object, level);
   }
 
   /** What goes back to the game's version with `object` at `level` (see {@link restoreChain}). */

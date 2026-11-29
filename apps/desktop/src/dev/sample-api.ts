@@ -2972,6 +2972,15 @@ function sampleArea(world: string, cx: number, cy: number, radius: number): Area
       position: [cx, cy, ground + 68],
       rotation: [0, 0, 0],
       scale: 1,
+      // The game had it on the floor beside the shelf (ADR 0117).
+      game: {
+        plugin: "Skyrim.esm",
+        swapped: false,
+        moved: true,
+        position: [cx - 160, cy, ground],
+        rotation: [0, 0, 0],
+        scale: 1,
+      },
     });
     place("Patch Hub.esp", 0xb24, "sample\\book.nif", [cx + 20, cy, ground + 68], 0, "Book");
     return { world, centre: [cx, cy], radius, objects };
