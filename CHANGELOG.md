@@ -6,6 +6,22 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+### Added
+
+- Step by step first asks which patch to work on, the current one or a new
+  one, and then how: Guided or Automatic. Guided asks one question per pair
+  of mods and area, such as "Lux Via or JK's around Whiterun?", instead of
+  one per place. Automatic, after a warning you tick, runs every step in
+  order and takes only what is safe: plugins of mods you switched off, what
+  the game already does, a sort with LOOT, face fixes, files of a mod made
+  for another, places where one mod clearly builds more, and the patch. It
+  lists what it left, shows the health score before and after, and one
+  button takes the whole run back.
+- Installing a patch switches it and its plugins on in Vortex. The patch
+  page says when plugins load after the patch's own (*Load the patch last*)
+  and when your setup changed since the patch was written (*Write it
+  again*). Needs Vortex extension 0.12.0.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added

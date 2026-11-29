@@ -142,6 +142,7 @@
   - [0113 What a removed mod leaves behind](adr/0113-what-a-removed-mod-leaves-behind.md)
   - [0114 An earlier mod's paths grafted into the winner's](adr/0114-an-earlier-mods-paths-grafted-into-the-winners.md)
   - [0115 A decided duel reaches the game](adr/0115-a-decided-duel-reaches-the-game.md)
+  - [0116 Automatic decisions the user chose, and a patch that keeps working](adr/0116-automatic-decisions-and-patch-housekeeping.md)
   - [0117 Objects of the game brought back](adr/0117-objects-of-the-game-brought-back.md)
   - [0118 Paths built for things placed without any](adr/0118-paths-built-for-things-placed-without-any.md)
   - [Template](adr/template.md)

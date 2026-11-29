@@ -1,8 +1,8 @@
 # Step by step
 
-Scope: The guided review through installation, assets, world map, collisions and report, what each step says is at stake, how collisions are decided by side with pictures, and the world map step.
+Scope: The start (which patch, which mode), the guided review through installation, assets, world map, collisions and report with its questions per pair of mods and area, the automatic run and its journal, what each step says is at stake, how collisions are decided by side with pictures, and the world map step.
 
-Decisions this book replaces as the place to read: [0050](../adr/0050-a-guided-review-through-the-homes.md), [0080](../adr/0080-collisions-decided-by-side-with-the-pictures.md), [0083](../adr/0083-step-by-step-says-what-is-at-stake.md).
+Decisions this book replaces as the place to read: [0050](../adr/0050-a-guided-review-through-the-homes.md), [0080](../adr/0080-collisions-decided-by-side-with-the-pictures.md), [0083](../adr/0083-step-by-step-says-what-is-at-stake.md), [0116](../adr/0116-automatic-decisions-and-patch-housekeeping.md).
 
 Related books: [Map collisions](map-collisions.md) (what a spot, a passage and a decision are), [Working in the 3D views](3d-interaction.md), [Overview, health and tasks](overview-and-tasks.md), [Asset collisions and the catalogue](assets-and-catalogue.md), [Decisions, patches and the plugins Mod Mallet writes](patches-and-written-plugins.md).
 
@@ -17,11 +17,129 @@ on later. The review owns nothing: it shows the rows of the other pages and
 writes the same decisions, so what is decided here shows everywhere else,
 and the other way round.
 
+For the user this page is "fix my Skyrim". It asks first which patch the
+work goes into and how to go through it: *Guided*, where the user decides
+every question, grouped per pair of mods and area so that a large setup
+asks a few dozen questions instead of hundreds of spots, or *Automatic*,
+where Mod Mallet runs every step in order and takes what is safe, after a
+warning the user accepts, and one button takes the whole run back.
+
 ## How it works now
 
 The page is `Review.tsx`; the steps other than collisions are in
 `review-steps.tsx`, the report in `review-report.tsx`. Texts are in
-`review-texts.ts`, `review-step-texts.ts` and `collision-step-texts.ts`.
+`review-texts.ts`, `review-step-texts.ts` and `collision-step-texts.ts`;
+those of the start, the pair questions and the automatic run in
+`step-modes-texts.ts`.
+
+### The start: which patch, which mode (ADR 0116)
+
+- **Which patch** (`PatchChoice`, `review-start.tsx`): the patch being
+  edited by name, what it holds counted by its keys (spots decided, objects
+  hidden by hand, objects moved, paths repaired, file choices;
+  `holdingsOf`), whether it is in the game, switched off or not installed,
+  and the notes of [patch housekeeping](patches-and-written-plugins.md)
+  (plugins after it, a setup changed since it was written; *Write it again*
+  opens the patch page). *Work on «name»* keeps it; *Start a new patch*
+  makes an empty one, "Fix my Skyrim", the one being edited.
+- **Which mode** (`ModeChoice`): *Guided* ("Go through it with me") and
+  *Automatic*. Automatic says what it takes and shows a warning: (1) the
+  game may not look the way you want, (2) decisions taken for you may cause
+  problems, that nothing Mod Mallet writes has been tried in the game yet,
+  and that the run can be taken back while a sort stays. *Start the
+  automatic run* is enabled only once "I understand, and I choose to let
+  Mod Mallet decide" is ticked; that click starts the run.
+- The start is asked once per game per window (`startedIn`): coming back
+  from another page goes straight on. The mode is remembered with the step
+  (`mode` in `mallet.review.<game>`); an automatic run never starts on its
+  own when the page opens. A line above the steps, "‹patch› · Guided",
+  has *Change*, which asks again.
+
+### Guided: one question per pair of mods and area
+
+- **Groups** (`pairAreas`, `pair-areas.ts`): the open places of the
+  collisions step by the two mods that build there (by the mod manager's
+  names, so a mod's several plugins are one side; a mod's plugins against
+  each other are no question) and the area: around the nearest city or
+  town marker of the place's world (`areaOf`), in a world without one the
+  world, and all interiors together as "inside". Only groups of at least
+  two places are asked about; the largest first, six shown, then *Show N
+  more*.
+- **The panel** sits above the collisions step (`PairQuestions`,
+  `pair-questions.tsx`): "Lux Via ⟷ JK's Whiterun Outskirts around
+  Whiterun · 23 places, 11 where both build the same", with *Prefer A
+  here*, *Prefer B here*, *Decide place by place* (opens the largest place
+  of the group) and *Keep both*. *Hide the questions* closes it for the
+  visit.
+- **An answer** for a mod runs `takeEverySuggestion` over the group's
+  places with the user's side as the side to keep (`keep`, `sideOfMod`):
+  the same careful rule as *Take suggestions*, so only what may go is
+  hidden, and places where characters walk, only tied parts could go,
+  nothing may go or stacked doors are open stay open and are listed. The
+  result line (`TakenNote`) has one *Undo*. *Keep both* sets every open
+  spot of the group to keep both (`keepBothAt`).
+
+### Automatic (`automatic-run.tsx`, `automatic-plan.ts`)
+
+The run goes through eleven steps in the order the analysis set out, each
+from the latest report and choices, and marks each *running*, *done*,
+*nothing to do* or *left for you* with a line or two:
+
+1. **Ready check**: the Vortex link installed, answering and current
+   (`managerLink`), not Mod Organizer; Base Object Swapper. Without the
+   link the run decides only what goes into the patch and lists every
+   request it would have made ("Vortex is to be asked, and the link is not
+   running").
+2. **What must be solved first**: `versions.*`, `crashes.*` and an
+   extender plugin that does not fit the game, listed.
+3. **Clean up what is gone**: a switched-off mod still in the game (its
+   `Deploy`, or `DisablePlugins` where no other plugin builds on it), and a
+   load order the game rewrote (its `DisablePlugins`: Vortex agrees with the
+   game). Handed over in one call, one deployment if any asked for it,
+   then the run waits for the next scan.
+4. **Installers** and 5. **Whole mods**: never taken; listed ("Vortex's
+   installer asks you", "Keep or remove a whole mod: your call").
+6. **Load order**: one `SortPlugins`. 7. **Files**: duels about faces
+   alone where every finding's rule loads the same face plugin after the
+   record's winner, and duels whose suggestion is "built on", each through
+   `resolveDuel` without deploying, then one deployment; then the run waits
+   for the scan. Other duels are listed as a matter of taste.
+8. **Places**: `takeEverySuggestion` over every open place, with what was
+   measured in this window; the rest is "left for you in Guided".
+   `automaticHooks.gameVersion` is the only way a passage could be decided
+   for the game's version; nothing sets it yet.
+9. **Paths**: the patch repairs the paths over what it hides by itself;
+   paths between mods are repaired only through `automaticHooks.repairPaths`
+   (the Paths page's "repair all safe", once it exists), else counted and
+   left for the Paths page.
+10. **Write and install the patch**: as the patch page does it, with what
+    it is written against recorded; then the run waits for the scan,
+    switches the patch on where Vortex left it off, and keeps its plugins
+    last where others load after them. Without the link or Base Object
+    Swapper (where it hides something) the patch is not installed and the
+    step says so.
+11. **Check**: the health score before and after, kept with the run.
+
+Waiting for Vortex is 3 s, then a scan, then up to 3 minutes for the
+scan's result. The report under the steps shows the score "Health 47 →
+71", how many requests were not carried out, and what was left, grouped
+by why, with *Go on in Guided*.
+
+### The journal (`run-journal.ts`)
+
+Each run is kept in the patch book (`runs`, the last ten): the decisions
+it changed in its patch, with `had`, `before`, `after` and `removed`
+(`decisionsDiff` of the patch before and after), and every request with
+its outcome and the request that takes it back (`undoOf`:
+`DisablePlugins` ↔ `EnablePlugins`, `LoadAfter` → `RemoveLoadAfter`,
+`LoadLast` → `StopLoadLast`, `FileOverrides` with the lists swapped; a
+patch installed for the first time is switched off, its mod found by name
+when the undo runs). *Undo this run* puts back every decision the patch
+still holds as the run left it, keeps those the user changed since (and
+says how many), and hands the way back of every request Vortex took to it,
+the last first. A sort and a deployment have no way back, and the line
+says so; where the run updated a patch that was already installed, it
+says to write the patch again. The run is marked undone.
 
 ### Steps and progress
 
@@ -208,6 +326,20 @@ The page is `Review.tsx`; the steps other than collisions are in
 
 ## What the user sees
 
+**Opening the page** the first time in a window: "Which patch do you want
+to work on?" with the current patch and *Start a new patch*, then "How do
+you want to go through it?" with the two cards, Automatic's warning and its
+tick. Afterwards the line "‹patch› · Guided  Change" sits above the steps.
+
+**Guided** is the page described below, with the questions per pair of
+mods above the collisions step.
+
+**Automatic** shows the eleven steps as a numbered list with their state
+and lines, "Waiting for Vortex and the next scan…" while it waits, then
+"Before and after", what is left, *Go on in Guided*, and a note "Last
+automatic run: ‹date› · Health 47 → 71" with *Undo this run*.
+
+
 **The row of steps** across the top: a number or ✓ per step and "N open"
 where something is open. On its right, in the collisions step, *Measure
 open places (N)* and *Take suggestions (N)* with one ⓘ. Under each step,
@@ -254,6 +386,22 @@ from the first step*.
 
 ## Rules and limits
 
+- **Automatic never starts by itself.** Only its start button, after the
+  warning is ticked, starts a run, and that click covers that run only. It
+  never runs a Vortex installer, never decides a whole mod, never repairs
+  paths between mods or chooses the game's version of a passage unless the
+  part that owns that choice says what is safe (the hooks), and never
+  downloads anything.
+- **Automatic uses the buttons' own functions**: the findings' actions,
+  `resolveDuel`, `takeEverySuggestion` and the patch page's install. What
+  counts as safe is one list (`automatic-plan.ts`), tested.
+- **Places not measured** are decided only where the scan's passage sizes
+  or spare copies suggest a side; *Measure open places* in Guided finds
+  more.
+- **A pair question** groups by the nearest city or town; places between
+  two towns go to the nearer one, and all interiors of a pair are one
+  group.
+
 - The review is a path through the homes, not a home: it never decides
   anything another page cannot, and shows their rows.
 - A place is found by distance alone; two unrelated buildings of the same
@@ -277,6 +425,22 @@ from the first step*.
   game the other side changed, as Map collisions does (ADR 0117), and
   there is no *Original game* choice here yet. A decision made without
   asking must never keep the game's version (`mayKeepWithoutAsking`).
+- **Nothing of the automatic run has met a real Vortex** (extension
+  0.12.0, see [Mod managers and actions](mod-managers-and-actions.md)); it
+  was run in the browser against the sample setup without a link. How long
+  a run takes on a real setup, and whether 3 minutes are enough to wait for
+  Vortex and the scan, is not known. Asking the game about every place one
+  after another, as *Take suggestions* does, shows no progress within the
+  step.
+- An answer to a pair question is not kept as a rule with a region (the
+  analysis' idea); answering again after a new scan is a click per pair.
+- The pair questions show no pictures yet (the analysis proposed the
+  largest passage in three views).
+- The run's journal keeps the request of an install by the patch's name,
+  not its contents; undoing a run that updated an installed patch leaves
+  writing it again to the user.
+- Its line after a pair answer says "decided as suggested", the words of
+  *Take suggestions*, though the side was the user's.
 
 - The world map step's real map pictures were checked only with the
   game's pictures by a test in Rust and with sample data in the browser; a
@@ -342,3 +506,7 @@ from the first step*.
   would hide a part that stays.
 - 2026-11-29: The collisions step's count says "places", and why it is
   lower than the spots counted in Map collisions and the sidebar.
+- 2026-11-29: Step by step asks which patch and which mode; Guided asks
+  one question per pair of mods and area; Automatic runs every step after a
+  warning, takes only what is safe through the buttons' functions, and
+  keeps a journal that *Undo this run* takes back ([0116](../adr/0116-automatic-decisions-and-patch-housekeeping.md)).

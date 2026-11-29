@@ -159,5 +159,6 @@ used; no record with these numbers was ever committed.
 | [0113](0113-what-a-removed-mod-leaves-behind.md) | A reinstall can untick options that no longer fit, and the report carries what a removed mod left behind | accepted |
 | [0114](0114-an-earlier-mods-paths-grafted-into-the-winners.md) | Where both mods changed a mesh, the earlier mod's own paths are grafted into the winner's, its neighbours renumbered, and proved before it is offered | accepted |
 | [0115](0115-a-decided-duel-reaches-the-game.md) | A decided duel about files reaches the game: file overrides or a plugin rule, one deployment, a choice in Assets kept, extension 0.11.0 | accepted |
+| [0116](0116-automatic-decisions-and-patch-housekeeping.md) | Step by step asks which patch and which mode; Automatic, chosen after a warning, takes only what is safe and keeps a journal; a patch is switched on, loaded last and marked when it should be written again; extension 0.12.0 | accepted |
 | [0117](0117-objects-of-the-game-brought-back.md) | Objects of the game brought back as an earlier version had them: per passage and per object, written by the plugin of moves | accepted |
 | [0118](0118-paths-built-for-things-placed-without-any.md) | Paths are built, as an experiment on the user's click, for things a mod placed without any; the scan finds such places | accepted |

@@ -129,12 +129,14 @@ tool's program if `app.json` names another one (Mod Mallet moved).
 |---|---|
 | `protocol` | Version of this format. The extension refuses other versions. |
 | `id` | The name of the file without `.json`. |
-| `action` | `reinstall-mod`, `install-archive`, `load-after`, `set-mod-enabled`, `file-overrides`, `add-to-tools`, `remove-from-tools` (these two since extension 0.8.0, without further fields) `set-plugins-enabled` (since extension 0.9.0) or `deploy` (since extension 0.11.0, without further fields). |
+| `action` | `reinstall-mod`, `install-archive`, `load-after`, `set-mod-enabled`, `file-overrides`, `add-to-tools`, `remove-from-tools` (these two since extension 0.8.0, without further fields) `set-plugins-enabled` (since extension 0.9.0), `deploy` (since extension 0.11.0, without further fields), `load-last`, `stop-load-last`, `remove-load-after` or `sort-plugins` (since extension 0.12.0; `sort-plugins` without further fields). |
 | `game` | Vortex's identifier of the game. The request is refused if Vortex is managing another game. |
 | `modId` | For `reinstall-mod` and `set-mod-enabled`: the mod's folder in Vortex's staging directory, or Vortex's own id of the mod. |
-| `plugin`, `after` | For `load-after`: two plugin file names (`.esp`, `.esm`, `.esl`). |
+| `plugin`, `after` | For `load-after` and `remove-load-after`: two plugin file names (`.esp`, `.esm`, `.esl`). |
 | `enabled` | For `set-mod-enabled` and `set-plugins-enabled`: `true` or `false`. |
-| `plugins` | For `set-plugins-enabled`: one to 50 plugin file names (`.esp`, `.esm`, `.esl`), the one the request is about first. Since extension 0.9.0. |
+| `plugins` | For `set-plugins-enabled`: one to 50 plugin file names (`.esp`, `.esm`, `.esl`), the one the request is about first. Since extension 0.9.0. For `install-archive` with `enable`, `load-last` and `stop-load-last`: one to 50 of Mod Mallet's own plugins (names ending in ` - Mod Mallet Moves.esp` or ` - Mod Mallet Paths.esp`); any other name is refused (`failed`). Since extension 0.12.0. |
+| `except` | For `load-last`, optional: up to 200 plugin file names that stay after Mod Mallet's own, such as the plugins DynDOLOD made. Since extension 0.12.0. |
+| `enable` | For `install-archive`, optional: `true` to switch the patch on once it is installed. Since extension 0.12.0; an older one ignores it. |
 | `tick` | For `reinstall-mod`, optional: installer options to tick in advance, each `{ "step", "group", "option", "index" }`, with `index` the option's position in its group, counting from 0, in the order the installer shows them. Since extension 0.6.0. |
 | `untick` | For `reinstall-mod`, optional: installer options chosen last time to leave out, in the same shape as `tick`. Since extension 0.10.0; an older one ignores it. |
 | `files`, `leaveOut`, `provide` | For `file-overrides`: files below the data directory (at most 2000 since extension 0.11.0, 200 before; relative, without `..`), and the mods (folder or Vortex's id) that are to leave them out and to deploy them again. Since extension 0.7.0. |
@@ -189,6 +191,14 @@ to every other program. Mod Mallet started from inside such an app would
 otherwise write its patch where Vortex cannot see it, and the extension
 would answer `not-allowed` with `missing: …`.
 
+With `"enable": true` (since extension 0.12.0), once Vortex has installed
+the archive and handed back the new mod's id, the extension switches the
+mod on in the profile in use (`SET_MOD_ENABLED`, `mods-enabled`), asks
+Vortex to deploy (`deploy-mods`) and, when that is done, switches the
+named `plugins` on in the plugin list (`SET_PLUGIN_ENABLED`, by name in
+lower case). A cancelled or failed install switches nothing on. What
+happened is logged in `extension.log`.
+
 ### load-after
 
 The extension adds a rule to Vortex's plugin list, as the user would there:
@@ -196,6 +206,36 @@ The extension adds a rule to Vortex's plugin list, as the user would there:
 exists already is not added twice. Then it asks Vortex to sort the plugins
 (`autosort-plugins`) and answers `applied`. The rule is visible in Vortex's
 plugin list and can be removed there.
+
+### load-last
+
+Keeps Mod Mallet's own `plugins` after every other plugin that is switched
+on ([ADR 0116](../adr/0116-automatic-decisions-and-patch-housekeeping.md)).
+The extension reads Vortex's load order (`loadOrder`, by plugin name in
+lower case, with a number each) and, for each named plugin, adds a rule
+"load after" (`ADD_USERLIST_RULE`) for every plugin switched on that loads
+after it now, except those in `except` and Mod Mallet's other plugins. A
+rule that exists already is not added again. Then it asks Vortex to sort
+(`autosort-plugins`) and answers `applied`, with the number of rules in
+`detail`. If none of the plugins is switched on in the list, it answers
+`failed`; more than 2000 rules are refused too.
+
+### stop-load-last
+
+Removes every "load after" rule of Mod Mallet's own `plugins`
+(`REMOVE_USERLIST_RULE`), sorts and answers `applied`. This takes
+`load-last` back.
+
+### remove-load-after
+
+Removes the rule `plugin` after `after`, if it is there, sorts and answers
+`applied`. This takes `load-after` back.
+
+### sort-plugins
+
+Asks Vortex to sort the plugins, as *Sort now* in its plugin list does
+(`autosort-plugins`), and answers `applied`. LOOT keeps the rules in the
+list.
 
 ### set-mod-enabled
 
@@ -252,7 +292,7 @@ It logs the end or the failure of the deployment in `extension.log`
 | `unsupported` | Another protocol version or an unknown action: usually an older extension still running in a Vortex that was not restarted. |
 | `expired` | The request was older than a minute. |
 | `installing` | Vortex was handed the archive (`install-archive`). |
-| `applied` | Vortex made the change (`load-after`, `set-mod-enabled`, `set-plugins-enabled`, `file-overrides`). |
+| `applied` | Vortex made the change (`load-after`, `set-mod-enabled`, `set-plugins-enabled`, `file-overrides`, `load-last`, `stop-load-last`, `remove-load-after`, `sort-plugins`). |
 | `deploying` | Vortex has begun to deploy (`deploy`). |
 | `not-allowed` | The archive is not a zip in the patches folder, or not there; `detail` says which. |
 | `failed` | Something else; `detail` says what. |

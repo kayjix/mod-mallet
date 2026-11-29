@@ -35,7 +35,10 @@ useful to them, but it is designed around Vortex first.
 - **Recommend with stated confidence.** A finding is *certain* (a fact read
   from the setup), *likely* (a heuristic) or a *hint* (knowledge that may not
   apply). Suggestions are offered, never taken silently: nothing is changed
-  in a setup without the user's click.
+  in a setup without the user's click. Step by step's automatic mode is such
+  a click: the user starts one run knowingly, after a warning, and it takes
+  only what is safe, lists the rest and can be taken back as a whole (ADR
+  0116).
 - **Reuse before building.** Vortex installs, LOOT knows compatibility,
   Base Object Swapper hides objects, xEdit and the Creation Kit edit
   anything. Mod Mallet connects them, and builds something of its own only
@@ -63,7 +66,8 @@ not where it would merely be inconvenient.
 
 - **Not a mod manager.** Mod Mallet does not download, install, enable or
   order mods itself. It asks the mod manager to: switch a mod or plugin on
-  or off, load one after another, install Mod Mallet's own patch. Under a
+  or off, load one after another, sort the plugins with LOOT, install Mod
+  Mallet's own patch, switch it on and keep its plugins last. Under a
   mod manager it cannot talk to, these become instructions for the user.
 - **Not a plugin editor.** Mod Mallet writes only plugins of its own, each
   for one narrow purpose that follows from a decision made in its views:
