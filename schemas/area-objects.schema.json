@@ -189,6 +189,17 @@
           "type": "boolean",
           "default": false
         },
+        "game": {
+          "description": "For an object of the game that a mod moved, turned, resized or\nswapped for another base object: how the game itself has it. Absent\nfor every other object.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GameVersion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "description": "The reference: the plugin that placed it first and its number there.",
           "$ref": "#/$defs/ObjectRef"
@@ -238,6 +249,59 @@
         "id",
         "plugin",
         "model",
+        "position",
+        "rotation",
+        "scale"
+      ]
+    },
+    "GameVersion": {
+      "description": "How the game itself has an object that a mod changed: what the card\nsays, and what can be drawn beside the mod's version.",
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "The game's model, below the data directory, where the mod swapped\nit and the game's base object has one to draw.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "moved": {
+          "description": "Whether the mod moved, turned or resized it.",
+          "type": "boolean"
+        },
+        "position": {
+          "description": "Where the game puts it, in game units.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "rotation": {
+          "description": "How the game turns it about the x, y and z axes, in radians.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "scale": {
+          "description": "Its size in the game, relative to the base object.",
+          "type": "number",
+          "format": "float"
+        },
+        "swapped": {
+          "description": "Whether the mod swapped it for another base object, with another\nmodel.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "swapped",
+        "moved",
         "position",
         "rotation",
         "scale"

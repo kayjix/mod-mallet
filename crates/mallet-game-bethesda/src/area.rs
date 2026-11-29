@@ -22,7 +22,7 @@ use crate::game::Game;
 use crate::ingest;
 use crate::records::{
     FLAG_DELETED, FLAG_INITIALLY_DISABLED, FLAG_PERSISTENT, FLAG_VISIBLE_WHEN_DISTANT, editor_id,
-    floats, model_path, record_id, spelt_name,
+    floats, model_path, record_id, spelt_name, whole,
 };
 use crate::terrain;
 
@@ -69,6 +69,25 @@ pub struct AreaObject {
     /// The worldspace it stands in, which may be a city on the land of
     /// the one asked for; `None` inside.
     pub world: Option<RecordId>,
+    /// For an object of the game that a mod moved, turned, resized or
+    /// swapped for another base object: how the game itself has it.
+    pub game: Option<GameVersion>,
+}
+
+/// How the game itself has an object that a mod changed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameVersion {
+    /// The game's base object, where the mod swapped it for another one.
+    pub base: Option<RecordId>,
+    /// Whether the mod moved, turned or resized it, by the measures of
+    /// the scan (see [`crate::objects`]).
+    pub moved: bool,
+    /// Where the game puts it, in game units.
+    pub position: [f32; 3],
+    /// How the game turns it about the x, y and z axes, in radians.
+    pub rotation: [f32; 3],
+    /// Its size in the game, relative to the base object.
+    pub scale: f32,
 }
 
 /// The ground of one outside cell near the point, in the version the game
@@ -118,6 +137,8 @@ struct Pass {
 /// The plugins of a setup, for reading areas of its worldspaces.
 #[derive(Debug, Default)]
 pub struct AreaReader {
+    /// The game, to tell its own plugins.
+    game: Game,
     /// The active plugins in load order: name and file.
     plugins: Vec<(String, PathBuf)>,
     /// The models of base objects, once read.
@@ -182,6 +203,7 @@ impl AreaReader {
     pub fn open(game: Game, game_dir: &Path, local_dir: Option<&Path>) -> Self {
         let plugins = ingest::active_plugin_files(game, game_dir, local_dir);
         Self {
+            game,
             plugins,
             models: None,
             last: None,
@@ -395,6 +417,7 @@ impl AreaReader {
         let mut children: HashSet<RecordId> = HashSet::new();
         let mut found: HashMap<RecordId, Option<AreaObject>> = HashMap::new();
         let mut switches = Switches::default();
+        let mut game_versions = GameVersions::default();
         let mut land: HashMap<(i32, i32), CellLand> = HashMap::new();
         for (_, (name, path)) in self.placing_plugins() {
             let Ok(file) = File::open(path) else {
@@ -439,6 +462,7 @@ impl AreaReader {
                                 ..object
                             }
                         });
+                        game_versions.note(self.game, name, &id, object.as_ref());
                         found.insert(id, object);
                     }
                     b"CELL" => {
@@ -480,6 +504,7 @@ impl AreaReader {
             }
         }
         switches.leave_out_off(&mut found);
+        game_versions.mark(self.game, &mut found);
         Pass {
             world: world.to_owned(),
             cells,
@@ -618,6 +643,74 @@ struct Switch {
     /// The object it is switched on and off with (its enable parent), and
     /// whether the opposite way.
     parent: Option<(RecordId, bool)>,
+}
+
+/// The game's own versions of the objects read, to tell which of them a
+/// mod moved, turned, resized or swapped for another base object, as the
+/// scan does ([`crate::objects`]).
+#[derive(Debug, Default)]
+pub(super) struct GameVersions(HashMap<RecordId, AreaObject>);
+
+impl GameVersions {
+    /// Notes the version of the object `id` read from `plugin` if that is
+    /// one of the game's own plugins of `game`; a later one replaces it.
+    pub(super) fn note(
+        &mut self,
+        game: Game,
+        plugin: &str,
+        id: &RecordId,
+        object: Option<&AreaObject>,
+    ) {
+        if !game.is_official(plugin) {
+            return;
+        }
+        match object {
+            Some(object) => self.0.insert(id.clone(), object.clone()),
+            None => self.0.remove(id),
+        };
+    }
+
+    /// Marks each object in `found` whose version a mod's plugin made
+    /// differ from the game's own with how the game has it.
+    pub(super) fn mark(&self, game: Game, found: &mut HashMap<RecordId, Option<AreaObject>>) {
+        for object in found.values_mut().flatten() {
+            if game.is_official(&object.plugin) {
+                continue;
+            }
+            let Some(original) = self.0.get(&object.id) else {
+                continue;
+            };
+            let base = (original.base != object.base).then(|| original.base.clone());
+            let moved = match (pose_of(original), pose_of(object)) {
+                (Some(from), Some(now)) => crate::objects::pose_moves(&from, &now),
+                _ => false,
+            };
+            if base.is_some() || moved {
+                object.game = Some(GameVersion {
+                    base,
+                    moved,
+                    position: original.position,
+                    rotation: original.rotation,
+                    scale: original.scale,
+                });
+            }
+        }
+    }
+}
+
+/// Where and how an object stands, in the whole numbers the scan compares.
+fn pose_of(object: &AreaObject) -> Option<mallet_core::facts::objects::Pose> {
+    let [x, y, z] = object.position;
+    let [rx, ry, rz] = object.rotation;
+    Some(mallet_core::facts::objects::Pose {
+        position: [whole(x)?, whole(y)?, whole(z)?],
+        rotation: [
+            whole(rx * 1000.0)?,
+            whole(ry * 1000.0)?,
+            whole(rz * 1000.0)?,
+        ],
+        scale: whole(object.scale * 1000.0)?,
+    })
 }
 
 /// The switches of every placed object read, in the version the game uses.
@@ -764,6 +857,7 @@ fn area_object(
         scale,
         anchored: record.flags & (FLAG_PERSISTENT | FLAG_VISIBLE_WHEN_DISTANT) != 0,
         world: None,
+        game: None,
     })
 }
 
@@ -1054,6 +1148,36 @@ mod tests {
                 read(&mut reader),
                 [(0x212, 20.0), (0x214, 45.0), (0x215, 50.0)]
             );
+        }
+
+        #[test]
+        fn objects_of_the_game_a_mod_swapped_or_moved_say_how_the_game_has_them() {
+            // One mod makes the game's barn another building where it
+            // stands and moves another one 1500 units; a third it only
+            // nudges.
+            let swapped =
+                fixture::reference(0x215, 0x0100_0901, [4146.0, 4200.0, 10.0], [0.0; 3], None);
+            let changes = plugin(
+                &["Skyrim.esm"],
+                vec![swapped, placed(0x214, 1540.0), placed(0x212, 25.0)],
+            );
+            let (_folder, mut reader) = reader(&[("Skyrim.esm", game()), ("Wooden.esp", changes)]);
+            let objects = reader.objects("Tamriel", [4200.0, 4200.0], 2048.0);
+            let game_of = |local_id: u32| {
+                objects
+                    .iter()
+                    .find(|object| object.id.local_id == local_id)
+                    .and_then(|object| object.game.clone())
+            };
+
+            let barn = game_of(0x215).unwrap();
+            assert_eq!(barn.base, Some(RecordId::new("skyrim.esm", 0x900)));
+            assert!(!barn.moved);
+            let moved = game_of(0x214).unwrap();
+            assert_eq!(moved.base, None);
+            assert!(moved.moved);
+            assert_eq!(moved.position, [4136.0, 4200.0, 10.0]);
+            assert_eq!(game_of(0x212), None);
         }
 
         #[test]

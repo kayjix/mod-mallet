@@ -89,6 +89,8 @@ import {
   chooseObject,
   chooseSpot,
   decisionAt,
+  goesWithSide,
+  isChangedGameObject,
   matchKey,
   type Pair,
   type PatchChoices,
@@ -264,10 +266,10 @@ function workKind(spot: MapSpot): WorkKind {
 function sidesOf(parts: SpotPart[]): Side[] {
   const sides = new Map<string, Side>();
   for (const part of parts) {
-    const { plugin } = part.object;
+    const { plugin } = part;
     const side = sides.get(plugin) ?? { plugin, parts: [], hideable: false, suggested: false };
     side.parts.push(part);
-    side.hideable ||= part.hideable;
+    side.hideable ||= goesWithSide(part);
     side.suggested ||= part.suggested;
     sides.set(plugin, side);
   }
@@ -434,7 +436,7 @@ function useItems(report: RenderedReport): Item[] {
           region.label,
           region.aside ?? "",
           spot.location.type === "interior" ? spot.location.cell : spot.location.world,
-          ...(spot.parts ?? []).flatMap((part) => [part.name, part.object.plugin]),
+          ...(spot.parts ?? []).flatMap((part) => [part.name, part.plugin]),
         ]
           .join(" ")
           .toLowerCase(),
@@ -2782,7 +2784,7 @@ function Stage({
   const ghosts = useMemo(() => {
     const keys = new Set(hiddenObjects.map((object) => objectKey(object.plugin, object.localId)));
     for (const part of parts) {
-      if (preview.has(part.object.plugin)) {
+      if (preview.has(part.plugin) && goesWithSide(part)) {
         keys.add(objectKey(part.object.plugin, part.object.localId));
       }
     }
@@ -2839,7 +2841,7 @@ function Stage({
       const interior = location.type === "interior";
       // Moving is offered for what is shown, beside hiding it, in the same row.
       const against = parts
-        .filter((other) => other.object.plugin !== part.object.plugin)
+        .filter((other) => other.plugin !== part.plugin)
         .map((other) => other.object);
       return (
         <>
@@ -2851,18 +2853,18 @@ function Stage({
             extra={
               hidden ? undefined : (
                 <>
-                  {part.hideable ? (
+                  {goesWithSide(part) ? (
                     <button
                       type="button"
                       className="small primary"
-                      onClick={() =>
-                        door ? onDoor(part.object, true) : onDecide(part.object.plugin)
-                      }
+                      onClick={() => (door ? onDoor(part.object, true) : onDecide(part.plugin))}
                     >
                       {t.workHideObject}
                     </button>
                   ) : (
-                    <span className="aside">{t.workCannotHide}</span>
+                    <span className="aside">
+                      {isChangedGameObject(part) ? t.workGameObjectStays : t.workCannotHide}
+                    </span>
                   )}
                   <MoveButtons object={object} tools={tools} against={against} />
                 </>

@@ -9,7 +9,7 @@ import { placeName } from "./doors";
 import type { BookPatch } from "./generated/patch-book";
 import type { MapSpot, ObjectRef, RenderedReport, SpotPart } from "./generated/rendered-report";
 import { CM_PER_UNIT, isMoveKey, movesOf } from "./moves";
-import { keptBy, matchKey, type Pair, type PatchChoices } from "./patch";
+import { goesWithSide, keptBy, matchKey, type Pair, type PatchChoices } from "./patch";
 import { DUEL, NO_REPAIR, pluginsOf } from "./patch-book";
 import type { PatchTexts } from "./patch-texts";
 import { PATHEDIT, readPathEdit } from "./path-edits";
@@ -181,7 +181,7 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
         continue;
       }
       const spotParts = spot.parts ?? [];
-      const plugins = [...new Set(spotParts.map((part) => part.object.plugin))];
+      const plugins = [...new Set(spotParts.map((part) => part.plugin))];
       // Stacked doors merged into one (ADR 0067): one door kept, the rest hidden.
       const keeps = keptBy(value);
       if (keeps !== null) {
@@ -201,7 +201,7 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
           : p.kept(
               otherMod(of, value),
               modOf(value),
-              namesOf(spotParts.filter((part) => part.hideable && part.object.plugin === value)) ||
+              namesOf(spotParts.filter((part) => goesWithSide(part) && part.plugin === value)) ||
                 p.theirObjects,
             );
       entries.push({

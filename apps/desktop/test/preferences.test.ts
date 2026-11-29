@@ -60,6 +60,7 @@ const FINDING = "objects.overlapping:city+road";
 function spot(id: number, suggestedHide: string | null = null, doors = false): MapSpot {
   const part = (plugin: string, localId: number) => ({
     object: { plugin, localId },
+    plugin,
     name: `Part${localId}`,
     hideable: true,
     suggested: plugin === suggestedHide,

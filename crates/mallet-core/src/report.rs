@@ -763,8 +763,14 @@ pub enum SpotKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SpotPart {
-    /// The object.
+    /// The object: its record, under the plugin that placed it first. For
+    /// an object of the game that a mod changed, that is the game's
+    /// plugin; hiding and naming the object go by this.
     pub object: ObjectRef,
+    /// The plugin the part counts as, by file name: the one that placed
+    /// it or, for an object of the game that a mod moved or swapped, that
+    /// mod's plugin. The spot's and the passage's sides go by this.
+    pub plugin: String,
     /// The internal name of what it is.
     pub name: String,
     /// Whether it can be hidden without harm: nothing refers to it from

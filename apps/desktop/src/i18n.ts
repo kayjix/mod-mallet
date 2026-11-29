@@ -221,6 +221,10 @@ export interface Texts {
   mapObjectPlacedBy: string;
   mapObjectId: string;
   mapObjectModel: string;
+  /** The card of an object of the game a mod changed: who changed it. */
+  mapObjectGameChanged: (plugin: string) => string;
+  /** What the mod changed and how the game has it; `model` is the game's, where the mod swapped it. */
+  mapObjectGameHow: (swapped: boolean, moved: boolean, model: string | null) => string;
   // The collisions as a worklist, decided spot by spot (ADR 0040).
   spotKinds: Record<"duplicate" | "door" | "overlap" | "deep" | "touch", string>;
   spotKindHints: Record<"duplicate" | "door" | "overlap" | "deep" | "touch", string>;
@@ -241,6 +245,7 @@ export interface Texts {
   workOpen: string;
   workSpotOf: (index: number, total: number) => string;
   workCannotHide: string;
+  workGameObjectStays: string;
   workReset: string;
   workPrevious: string;
   workNext: string;
@@ -602,6 +607,19 @@ export const texts: Record<Lang, Texts> = {
     mapObjectPlacedBy: "Placed by",
     mapObjectId: "Number in that plugin",
     mapObjectModel: "Model",
+    mapObjectGameChanged: (plugin) => `The game's own object, changed by ${plugin}`,
+    mapObjectGameHow: (swapped, moved, model) =>
+      [
+        swapped && moved
+          ? "This mod moved it and made it another object."
+          : swapped
+            ? "This mod made it another object where the game has it."
+            : "This mod moved, turned or resized it.",
+        swapped && model !== null ? `The game shows ${model} here.` : "",
+        "Hiding it would take it from the game, not from the mod, so choosing the other mod's version leaves it standing.",
+      ]
+        .filter((line) => line !== "")
+        .join(" "),
     spotKinds: {
       duplicate: "duplicate",
       door: "doors",
@@ -636,6 +654,8 @@ export const texts: Record<Lang, Texts> = {
     workOpen: "open",
     workSpotOf: (index, total) => `Spot ${index} of ${total}`,
     workCannotHide: "Other things refer to it, so it cannot be hidden safely.",
+    workGameObjectStays:
+      "The game's own object, changed by this mod. Choosing the other mod leaves it standing.",
     workReset: "Undecide",
     workPrevious: "Previous",
     workNext: "Next",
@@ -1060,6 +1080,19 @@ export const texts: Record<Lang, Texts> = {
     mapObjectPlacedBy: "Aufgestellt von",
     mapObjectId: "Nummer in diesem Plugin",
     mapObjectModel: "Modell",
+    mapObjectGameChanged: (plugin) => `Objekt des Spiels, verändert von ${plugin}`,
+    mapObjectGameHow: (swapped, moved, model) =>
+      [
+        swapped && moved
+          ? "Diese Mod hat es versetzt und zu einem anderen Objekt gemacht."
+          : swapped
+            ? "Diese Mod hat es dort, wo das Spiel es hat, zu einem anderen Objekt gemacht."
+            : "Diese Mod hat es versetzt, gedreht oder in der Größe verändert.",
+        swapped && model !== null ? `Das Spiel zeigt hier ${model}.` : "",
+        "Es auszublenden nähme es dem Spiel, nicht der Mod; wählst du die Version der anderen Mod, bleibt es stehen.",
+      ]
+        .filter((line) => line !== "")
+        .join(" "),
     spotKinds: {
       duplicate: "doppelt",
       door: "Türen",
@@ -1094,6 +1127,8 @@ export const texts: Record<Lang, Texts> = {
     workOpen: "offen",
     workSpotOf: (index, total) => `Stelle ${index} von ${total}`,
     workCannotHide: "Anderes verweist darauf; es lässt sich nicht gefahrlos ausblenden.",
+    workGameObjectStays:
+      "Objekt des Spiels, von dieser Mod verändert. Wählst du die andere Mod, bleibt es stehen.",
     workReset: "Zurücksetzen",
     workPrevious: "Zurück",
     workNext: "Weiter",

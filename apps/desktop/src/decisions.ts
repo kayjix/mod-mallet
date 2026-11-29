@@ -289,7 +289,7 @@ export function decidedOf(
   const free = new Set(freeObjects(choices).map(matchKey));
   const exception = passage.parts.flat().some((part) => {
     const key = matchKey(part.object);
-    const goes = going !== null && part.object.plugin.toLowerCase() === going;
+    const goes = going !== null && part.plugin.toLowerCase() === going;
     return goes ? again.has(key) : free.has(key);
   });
   return exception ? { type: "mixed", open: 0 } : decided;
@@ -813,7 +813,7 @@ export function leftoversOf<P extends PlacePart>(
           key,
           parts: (spot.parts ?? []).map((part) => ({
             key: matchKey(part.object),
-            plugin: part.object.plugin,
+            plugin: part.plugin,
           })),
         })),
         loser,

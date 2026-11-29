@@ -51,7 +51,7 @@ function placeKey(item: CollisionSpot): string {
 
 /** The two plugins of a spot, as it names them. */
 function pluginsOf(item: CollisionSpot): [string, string] {
-  const plugins = [...new Set((item.spot.parts ?? []).map((part) => part.object.plugin))];
+  const plugins = [...new Set((item.spot.parts ?? []).map((part) => part.plugin))];
   return [plugins[0] ?? "", plugins[1] ?? plugins[0] ?? ""];
 }
 

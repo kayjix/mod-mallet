@@ -10,6 +10,7 @@
 
 // With its ending, so that the tests of the patch logic run it in Node.
 import { isCollision } from "./arrange.ts";
+import { isGamePlugin, isTheGamesOwn } from "./game-plugins.ts";
 import type {
   MapSpot,
   ObjectRef,
@@ -178,8 +179,11 @@ export function pairFor(
       spots.push({ key, parts: spot.parts ?? [] });
     }
     for (const part of spot.parts ?? []) {
-      const { plugin } = part.object;
-      sides.set(plugin, [...(sides.get(plugin) ?? []), ...(part.hideable ? [part.object] : [])]);
+      const { plugin } = part;
+      sides.set(plugin, [
+        ...(sides.get(plugin) ?? []),
+        ...(goesWithSide(part) ? [part.object] : []),
+      ]);
       if (part.suggested) {
         votes.set(plugin, (votes.get(plugin) ?? 0) + 1);
       }
@@ -296,10 +300,10 @@ export function decisionAt(
     // All parts of one plugin hidden: that plugin goes here.
     if (
       first !== undefined &&
-      hidden.every((part) => part.object.plugin === first.object.plugin) &&
-      shown.every((part) => part.object.plugin !== first.object.plugin)
+      hidden.every((part) => part.plugin === first.plugin) &&
+      shown.every((part) => part.plugin !== first.plugin || !goesWithSide(part))
     ) {
-      return first.object.plugin;
+      return first.plugin;
     }
     // All parts but one hidden, of whichever plugins: that one is kept.
     const [kept] = shown;
@@ -380,8 +384,26 @@ export function hiddenAt(parts: SpotPart[], plugin: string | null): ObjectRef[] 
       .map((part) => part.object);
   }
   return parts
-    .filter((part) => part.hideable && plugin !== null && part.object.plugin === plugin)
+    .filter((part) => goesWithSide(part) && plugin !== null && part.plugin === plugin)
     .map((part) => part.object);
+}
+
+/**
+ * Whether a part is an object of the game that counts as a mod's because
+ * the mod moved or swapped it: its record is the game's, its side the mod's.
+ */
+export function isChangedGameObject(part: SpotPart): boolean {
+  return isTheGamesOwn(part.object) && !isGamePlugin(part.plugin);
+}
+
+/**
+ * Whether a part goes when its side is hidden at a spot, in a pair or a
+ * passage: the scan lets it be hidden, and it is not an object of the
+ * game that the side's mod moved or swapped. Hiding that would take it
+ * from the game, not from the mod.
+ */
+export function goesWithSide(part: SpotPart): boolean {
+  return part.hideable && !isChangedGameObject(part);
 }
 
 /**
@@ -423,7 +445,7 @@ export function choicesOf(
     }
     choices[pair.id] = whole;
     for (const spot of pair.spots) {
-      const plugins = [...new Set(spot.parts.map((part) => part.object.plugin))];
+      const plugins = [...new Set(spot.parts.map((part) => part.plugin))];
       const here = hiddenSide(
         plugins.map((plugin) => ({ plugin, objects: hiddenAt(spot.parts, plugin) })),
       );

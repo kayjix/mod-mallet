@@ -79,8 +79,8 @@ impl Analysis for WideCollisions {
             let [first, second] = spot.parts.as_slice() else {
                 continue;
             };
-            let first_owner = mods.owner(&first.object.plugin);
-            let second_owner = mods.owner(&second.object.plugin);
+            let first_owner = mods.owner(&first.plugin);
+            let second_owner = mods.owner(&second.plugin);
             if first_owner == second_owner
                 || duplicates.contains(&(first_owner.clone(), second_owner.clone()))
             {
@@ -169,8 +169,8 @@ impl Analysis for WideCollisions {
 }
 
 /// The room each placed object takes up, by its box, in cubic game units,
-/// as collision spots name them: by the plugin the object counts as, in
-/// lower case, and its number.
+/// as collision spots name them: by its record, the plugin in lower case
+/// and its number.
 fn rooms_of(context: &Context<'_>) -> HashMap<(String, u32), f64> {
     let bases: HashMap<&RecordId, &mallet_core::facts::objects::BaseObject> = context
         .facts
@@ -193,7 +193,7 @@ fn rooms_of(context: &Context<'_>) -> HashMap<(String, u32), f64> {
                 f64::from(max.saturating_sub(min).max(0)) * scale
             });
             Some((
-                (object.owner().to_lowercase(), object.id.local_id),
+                (object.id.plugin.to_lowercase(), object.id.local_id),
                 x * y * z,
             ))
         })
@@ -1017,6 +1017,7 @@ mod tests {
         Facts {
             plugins,
             objects: ObjectFacts {
+                removed_game_objects: Vec::new(),
                 placed,
                 bases: vec![BaseObject {
                     id: id("Skyrim.esm", HOUSE),

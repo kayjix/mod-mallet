@@ -496,8 +496,12 @@
           "type": "string"
         },
         "object": {
-          "description": "The object.",
+          "description": "The object: its record, under the plugin that placed it first. For\nan object of the game that a mod changed, that is the game's\nplugin; hiding and naming the object go by this.",
           "$ref": "#/$defs/ObjectRef"
+        },
+        "plugin": {
+          "description": "The plugin the part counts as, by file name: the one that placed\nit or, for an object of the game that a mod moved or swapped, that\nmod's plugin. The spot's and the passage's sides go by this.",
+          "type": "string"
         },
         "suggested": {
           "description": "Whether hiding this one rather than the other is suggested: of two\ncopies, the one from the plugin that places fewer objects.",
@@ -506,6 +510,7 @@
       },
       "required": [
         "object",
+        "plugin",
         "name",
         "hideable",
         "suggested"

@@ -1884,6 +1884,12 @@ export interface SpotPart {
   name: string;
   object: ObjectRef8;
   /**
+   * The plugin the part counts as, by file name: the one that placed
+   * it or, for an object of the game that a mod moved or swapped, that
+   * mod's plugin. The spot's and the passage's sides go by this.
+   */
+  plugin: string;
+  /**
    * Whether hiding this one rather than the other is suggested: of two
    * copies, the one from the plugin that places fewer objects.
    */

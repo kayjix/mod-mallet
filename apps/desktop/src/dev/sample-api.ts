@@ -1093,12 +1093,14 @@ function sampleMap(): RenderedReport["map"] {
     parts: [
       {
         object: { plugin: "Old Town.esp", localId: 0x800 + x * 16 + y },
+        plugin: "Old Town.esp",
         name: objects.split(" / ")[0] ?? objects,
         hideable: true,
         suggested: false,
       },
       {
         object: { plugin: "Texture Pack.esp", localId: 0x900 + x * 16 + y },
+        plugin: "Texture Pack.esp",
         name: objects.split(" / ")[1] ?? objects,
         hideable: true,
         suggested: true,
@@ -1124,12 +1126,14 @@ function sampleMap(): RenderedReport["map"] {
     parts: [
       {
         object: { plugin: "Old Town.esp", localId: id },
+        plugin: "Old Town.esp",
         name: objects,
         hideable: true,
         suggested: true,
       },
       {
         object: { plugin: "Water Mod.esp", localId: id + 1 },
+        plugin: "Water Mod.esp",
         name: objects,
         hideable: true,
         suggested: false,
@@ -1150,8 +1154,14 @@ function sampleMap(): RenderedReport["map"] {
       objects: "InnDoor01 / WaterInnDoor",
       console: `cow Tamriel ${x} ${y}`,
       parts: [
-        { object: town, name: "InnDoor01", hideable: true, suggested: false },
-        { object: water, name: "WaterInnDoor", hideable: true, suggested: true },
+        { object: town, plugin: town.plugin, name: "InnDoor01", hideable: true, suggested: false },
+        {
+          object: water,
+          plugin: water.plugin,
+          name: "WaterInnDoor",
+          hideable: true,
+          suggested: true,
+        },
       ],
       doors: {
         flicker: false,
@@ -1239,8 +1249,20 @@ function sampleMap(): RenderedReport["map"] {
       console: "coc OldTownInn",
       position: [0, 0, 0],
       parts: [
-        { object: inside, name: "InnDoor01", hideable: true, suggested: false },
-        { object: waterInside, name: "WaterInnDoor", hideable: true, suggested: true },
+        {
+          object: inside,
+          plugin: inside.plugin,
+          name: "InnDoor01",
+          hideable: true,
+          suggested: false,
+        },
+        {
+          object: waterInside,
+          plugin: waterInside.plugin,
+          name: "WaterInnDoor",
+          hideable: true,
+          suggested: true,
+        },
       ],
       doors: {
         flicker: true,
@@ -1364,6 +1386,7 @@ function sampleMap(): RenderedReport["map"] {
 function samplePassage(centre: [number, number, number]): MapPassage {
   const part = (plugin: string, localId: number, name: string) => ({
     object: { plugin, localId },
+    plugin,
     name,
     hideable: true,
     suggested: false,
@@ -2177,6 +2200,7 @@ export const sampleApi: Api = {
               destination: {
                 ...place(0x6201, "RailLeanMarker", [24_730, 5_120, -60]),
                 object: { plugin: "Water Mod.esp", localId: 0x6201 },
+                plugin: "Water Mod.esp",
               },
             },
             {
@@ -2184,6 +2208,7 @@ export const sampleApi: Api = {
               destination: {
                 ...place(0x6202, "WallLeanMarker", [24_420, 5_150, -60]),
                 object: { plugin: "Water Mod.esp", localId: 0x6202 },
+                plugin: "Water Mod.esp",
               },
             },
             {
@@ -2460,6 +2485,7 @@ export const sampleApi: Api = {
                 outcome: "cut-off" as const,
                 destination: {
                   object: { plugin: "Water Mod.esp", localId: 0xa30 },
+                  plugin: "Water Mod.esp",
                   kind: "door" as const,
                   name: "Boathouse door",
                   position: [25_050, 5_250, -60] as [number, number, number],
@@ -2485,6 +2511,7 @@ export const sampleApi: Api = {
               outcome: "gone" as const,
               destination: {
                 object: { plugin: "Water Mod.esp", localId: 0xa30 },
+                plugin: "Water Mod.esp",
                 kind: "door" as const,
                 name: "Boathouse door",
                 position: [25_050, 5_250, -60] as [number, number, number],
@@ -3682,6 +3709,7 @@ function sampleEdit(edit: PathEdit): PathEditCheck {
     outcome: "cut-off" as const,
     destination: {
       object: { plugin: "Old Bridges.esp", localId: 0x812 },
+      plugin: "Old Bridges.esp",
       kind: "door" as const,
       name: "Bridge keeper's door",
       position: [0, 0, 0] as SampleCorner,

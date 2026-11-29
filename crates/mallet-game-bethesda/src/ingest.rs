@@ -846,7 +846,7 @@ fn read_references(path: &Path) -> Result<plugin::Plugin, String> {
     let request = plugin::Request {
         flat: &[],
         nested: &objects::PLACE_GROUPS,
-        nested_records: &[*b"REFR"],
+        nested_records: &objects::GAME_VERSION_RECORDS,
         nested_overrides: &[],
     };
     plugin::read_request(&mut BufReader::new(file), &request).map_err(|error| error.to_string())

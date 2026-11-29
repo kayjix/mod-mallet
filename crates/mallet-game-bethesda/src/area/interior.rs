@@ -12,7 +12,7 @@ use std::io::BufReader;
 use mallet_core::facts::RecordId;
 use mallet_formats_bethesda::plugin::{self, GroupLabel, Record};
 
-use super::{AreaObject, AreaReader, Switches, area_object};
+use super::{AreaObject, AreaReader, GameVersions, Switches, area_object};
 use crate::cells::CHILDREN;
 use crate::records::{editor_id, record_id};
 
@@ -68,6 +68,7 @@ impl AreaReader {
         };
         let mut found: HashMap<RecordId, Option<AreaObject>> = HashMap::new();
         let mut switches = Switches::default();
+        let mut game_versions = GameVersions::default();
         for (index, form_id) in interior.versions {
             let Some((name, path)) = self.plugins.get(index) else {
                 continue;
@@ -94,12 +95,15 @@ impl AreaReader {
             {
                 let id = record_id(record.form_id, masters, name);
                 switches.note(record, masters, name, &id);
-                found.insert(id.clone(), area_object(record, masters, name, id));
+                let object = area_object(record, masters, name, id.clone());
+                game_versions.note(self.game, name, &id, object.as_ref());
+                found.insert(id, object);
             }
         }
         // Enable parents in other cells are not read; their children count
         // as switched on.
         switches.leave_out_off(&mut found);
+        game_versions.mark(self.game, &mut found);
         let mut objects: Vec<AreaObject> = found.into_values().flatten().collect();
         objects.sort_by(|a, b| a.id.cmp(&b.id));
         objects

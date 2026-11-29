@@ -40,6 +40,7 @@ const DOORS = "doors.stacked-doorway";
 
 const part = (plugin: string, localId: number, name: string) => ({
   object: { plugin, localId },
+  plugin,
   name,
   hideable: true,
   suggested: false,

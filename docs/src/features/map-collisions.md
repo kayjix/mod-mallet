@@ -27,16 +27,39 @@ objects), `objects/passages.rs` (passages), `doors.rs` (stacked doors) and
 - **What is read.** Of every placed object (`REFR`) whose base is a `STAT`,
   `MSTT`, `SCOL`, `TREE`, `FURN`, `CONT`, `DOOR` or `ACTI`, the version the
   game uses. Objects the winning version deletes or switches off are left
-  out. Objects the game itself places are left out, unless a mod moves them
-  (next point).
-- **Objects of the game that a mod moves** count as that mod's
+  out. Objects the game itself places are left out, unless a mod moves or
+  swaps them (next point). Objects of the game that the winning version
+  switches off or deletes are kept apart, with how the game has them
+  (`ObjectFacts::removed_game_objects`), for bringing them back later; no
+  analysis reads them yet.
+- **Objects of the game that a mod moves or swaps** count as that mod's
   (`PlacedObject::owner`). Moved means at least 32 units (about 45 cm) away,
   turned by at least 0.1 radian about one axis, resized by at least a tenth,
   or put into another cell (`MOVED_DISTANCE`, `MOVED_TURN`, `MOVED_SCALE`).
-  The game's own versions of those objects are read in a second pass. A
-  duplicate or an overlap with a moved object is reported only if the move
-  causes it (`caused_by_moving`); a touch only if the two did not already
-  touch where the game places them (`touched_as_placed_by_the_game`).
+  Swapped means the mod's version places another base object, another model,
+  where the game has it (`Moved::base`, Lux Via's wooden bridges at
+  Honningbrew). The game's own versions of those objects are read in a
+  second pass. A duplicate or an overlap with such an object is reported
+  only if the change causes it (`caused_by_moving`); a touch only if the two
+  did not already touch as the game has them (`touched_as_placed_by_the_game`).
+  Both compare the game's version: its base where the mod swapped it, at the
+  game's place; the game's model is read for that.
+- **Such an object keeps its record.** A spot or passage part names the
+  object by its record, under the game's plugin (`Skyrim.esm:03AC46`), and
+  the side it counts as separately (`SpotPart::plugin`, Lux Via). So hiding
+  it names a record that exists, the views find it, and the window's rule
+  for objects of the game holds: keeping the other side, a spot's or a
+  pair's choice, and the suggestion never hide it (`goesWithSide`,
+  `isChangedGameObject` in `patch.ts`). Before 2026-11-29 such a part was
+  named under the mover (`Lux Via.esp:3AC46`), a record that does not exist:
+  hiding it wrote a swap line that did nothing in the game, and the view did
+  not hide it either.
+- **Large references** of the game's worldspaces are read with the game's
+  versions of objects (`Collector::add_game_versions`), never from the first
+  reading of the game's plugins, which leaves the worldspaces out when the
+  land comes from the cache. So a fresh and a cached scan agree on which
+  moved objects of the game are large (not hideable); before 2026-11-29 a
+  cached scan took them as hideable.
 - **Solid.** A base object counts only if it has a model, and the model is
   not under `markers\`, does not lie in an `effects\`, `plants\` or `water\`
   folder, and its file name does not contain `marker` (`is_solid`).
@@ -529,7 +552,7 @@ collision on the map opens here.
   objects' bounds, the 3D views with the models' boxes; the two can differ
   a little.
 - Take-along by support sees only placed objects of mods (and the game's
-  objects a mod moved) and the land at 512 units: a part that rests on an
+  objects a mod moved or swapped) and the land at 512 units: a part that rests on an
   object of the game as shipped, or on land between two samples that rises
   more than about 1.4 m, may be taken as floating. It sees no models, only
   boxes: a thin part lying flat against another counts as set into it.
@@ -590,6 +613,14 @@ collision on the map opens here.
 - An object of the game that a mod moved stays where the mod put it when
   the other mod is kept; putting it back where the game had it would be a
   move, which no decision offers yet.
+- An object of the game that a mod swapped stays as the mod made it when
+  the other mod is kept, and the game's version is not drawn beside it: the
+  card only says so. Bringing back the game's version is a choice of its
+  own, not offered yet. Objects of the game a mod switched off are known to
+  the scan but not shown.
+- Decisions made before 2026-11-29 that hid an object of the game under
+  its mover's name (`object:lux via.esp|…`) name no part any more and hide
+  nothing; they show among the objects hidden without a conflict.
 - What still looks like bugs (2026-11-28):
   - *Hide it in this passage* sets only the spots' choices and leaves the
     passage's parts that no spot names.
@@ -684,3 +715,10 @@ collision on the map opens here.
   part that stays is left open.
 - 2026-11-29: The head names the open spots of the kinds switched off,
   which the sidebar's number counts and the head's did not.
+- 2026-11-29: An object of the game that a mod moved keeps its record in
+  spots and passages (`Skyrim.esm:03AC46`, no longer `Lux Via.esp:3AC46`),
+  with the side it counts as beside it; no side's choice hides it. A mod
+  that swaps an object's base counts as changing it, so Lux Via's wooden
+  bridge at Honningbrew joins its passage; the card says "The game's own
+  object, changed by …". Large references come from the game's worldspaces
+  whether or not its land is cached.

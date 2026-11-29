@@ -32,7 +32,13 @@ const spotOf = (world: string, doors: { plugin: string; localId: number }[]) => 
   position: [0, 0, 0] as [number, number, number],
   console: "",
   objects: "Gate",
-  parts: doors.map((door) => ({ object: door, name: "Gate", hideable: true, suggested: false })),
+  parts: doors.map((door) => ({
+    object: door,
+    plugin: door.plugin,
+    name: "Gate",
+    hideable: true,
+    suggested: false,
+  })),
   doors: {
     doors: doors.map((door) => ({
       object: door,

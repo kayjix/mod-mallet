@@ -61,7 +61,7 @@ export function spotName(spot: MapSpot): string {
   const seen = new Set<string>();
   const names: string[] = [];
   for (const part of spot.parts ?? []) {
-    const plugin = part.object.plugin.toLowerCase();
+    const plugin = part.plugin.toLowerCase();
     if (!seen.has(plugin)) {
       seen.add(plugin);
       names.push(part.name);
@@ -141,7 +141,7 @@ export function ObjectReason({
       r.unnamed(other.plugin, other.localId.toString(16).padStart(6, "0").toUpperCase())
     );
   };
-  const plugins = [...new Set((why.spot?.parts ?? []).map((part) => part.object.plugin))];
+  const plugins = [...new Set((why.spot?.parts ?? []).map((part) => part.plugin))];
   const text = (() => {
     switch (why.reason) {
       case "spot":

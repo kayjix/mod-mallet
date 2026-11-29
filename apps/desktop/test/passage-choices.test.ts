@@ -26,6 +26,7 @@ const TOWN = "Town Mod.esp";
 
 const part = (plugin: string, localId: number, name: string, hideable = true) => ({
   object: { plugin, localId },
+  plugin,
   name,
   hideable,
   suggested: false,
@@ -175,4 +176,38 @@ test("a part's fate: the game's own, needed, tied in, walked on, or free to go",
   assert.equal(fateOf(lantern.object, facts), "locked");
   assert.equal(fateOf({ plugin: "Skyrim.esm", localId: 1 }, facts), "game");
   assert.equal(fateOf(crate.object, { ...facts, walked: () => true }), "walked");
+});
+
+test("an object of the game a mod moved is named by its record and stays when that mod's version goes", () => {
+  // Town Mod turned the game's bridge: the part names the game's record and
+  // counts as Town Mod's.
+  const bridge = {
+    ...part(TOWN, 0x3ac46, "Bridge"),
+    object: { plugin: "Skyrim.esm", localId: 0x3ac46 },
+  };
+  const span = spotAt([roof, bridge]);
+  // biome-ignore lint/suspicious/noExplicitAny: made-up spots carry only what the code reads.
+  const withBridge = new Map<string, any[]>([["collision-house-town", [walls, span]]]);
+  const spanKey = spotKey(span as never) as string;
+  const bridged = {
+    plugins: passage.plugins,
+    spots: [{ key: keys[0] as string }, { key: spanKey }],
+    passage: {
+      passage: {
+        ...passage,
+        parts: [
+          [wall, roof],
+          [townWall, bridge],
+        ],
+      } as never,
+    },
+  };
+  const next = keepPassage({}, withBridge, bridged, null, 0);
+  const gone = hiddenKeysOf(withBridge, next);
+  assert.ok(gone.has(matchKey(townWall.object)));
+  // Hiding it would take the bridge from the game, not from Town Mod.
+  assert.ok(!gone.has(matchKey(bridge.object)));
+  assert.equal(decisionAt(next, span.finding, spanKey, span.parts as never), TOWN);
+  // Its record is the game's, never Town Mod's.
+  assert.ok(!gone.has(matchKey({ plugin: TOWN, localId: 0x3ac46 })));
 });

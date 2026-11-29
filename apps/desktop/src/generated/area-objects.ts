@@ -104,6 +104,12 @@ export interface AreaObject {
    * not offered for hiding.
    */
   anchored?: boolean;
+  /**
+   * For an object of the game that a mod moved, turned, resized or
+   * swapped for another base object: how the game itself has it. Absent
+   * for every other object.
+   */
+  game?: GameVersion | null;
   id: ObjectRef1;
   /**
    * Its model, below the data directory.
@@ -135,6 +141,44 @@ export interface AreaObject {
    * The size relative to the base object.
    */
   scale: number;
+}
+/**
+ * How the game itself has an object that a mod changed: what the card
+ * says, and what can be drawn beside the mod's version.
+ */
+export interface GameVersion {
+  /**
+   * The game's model, below the data directory, where the mod swapped
+   * it and the game's base object has one to draw.
+   */
+  model?: string | null;
+  /**
+   * Whether the mod moved, turned or resized it.
+   */
+  moved: boolean;
+  /**
+   * Where the game puts it, in game units.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  position: [number, number, number];
+  /**
+   * How the game turns it about the x, y and z axes, in radians.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  rotation: [number, number, number];
+  /**
+   * Its size in the game, relative to the base object.
+   */
+  scale: number;
+  /**
+   * Whether the mod swapped it for another base object, with another
+   * model.
+   */
+  swapped: boolean;
 }
 /**
  * The reference: the plugin that placed it first and its number there.

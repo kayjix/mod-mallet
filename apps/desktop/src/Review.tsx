@@ -627,7 +627,7 @@ export function CollisionsStep({
     return chosen.flatMap((segment) =>
       spotsOf(segment).flatMap(({ item }) =>
         (item.spot.parts ?? [])
-          .filter((part) => part.object.plugin === sides[side])
+          .filter((part) => part.plugin === sides[side])
           .map((part) => ({
             id: part.object,
             game: isTheGamesOwn(part.object),
@@ -1564,8 +1564,8 @@ export function groupsOf(cluster: Cluster): StageGroup[] {
     return {
       key,
       seeds: [
-        parts.filter((part) => part.object.plugin === sides[0]).map((part) => part.object),
-        parts.filter((part) => part.object.plugin === sides[1]).map((part) => part.object),
+        parts.filter((part) => part.plugin === sides[0]).map((part) => part.object),
+        parts.filter((part) => part.plugin === sides[1]).map((part) => part.object),
       ],
     };
   });

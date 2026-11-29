@@ -122,6 +122,21 @@ export function ObjectCardHead({ object, onClose }: { object: AreaObject; onClos
         </span>
         <MoreButton open={open} onToggle={() => setOpen(!open)} controls={id} />
       </p>
+      {object.game != null && (
+        <CardLine
+          more={
+            <p>
+              {t.mapObjectGameHow(
+                object.game.swapped,
+                object.game.moved,
+                object.game.model == null ? null : modelFile(object.game.model),
+              )}
+            </p>
+          }
+        >
+          {t.mapObjectGameChanged(object.plugin)}
+        </CardLine>
+      )}
       {open && (
         <div className="card-line-more" id={id}>
           <dl className="object-facts">

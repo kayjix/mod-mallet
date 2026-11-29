@@ -645,6 +645,7 @@ mod tests {
         let facts = Facts {
             plugins: vec![plugin("A.esp"), plugin("B.esp")],
             objects: ObjectFacts {
+                removed_game_objects: Vec::new(),
                 placed: vec![
                     placed("A.esp", 1, [100, 100, 0]),
                     placed("A.esp", 2, [200, 100, 0]),
@@ -714,6 +715,7 @@ mod tests {
                 ],
             },
             objects: ObjectFacts {
+                removed_game_objects: Vec::new(),
                 place_names: vec![PlaceName {
                     id: id("skyrim.esm", 0x3C),
                     editor_id: "Tamriel".to_owned(),
@@ -931,6 +933,7 @@ mod tests {
                 npcs: Vec::new(),
             }],
             objects: ObjectFacts {
+                removed_game_objects: Vec::new(),
                 placed: vec![object],
                 ..ObjectFacts::default()
             },

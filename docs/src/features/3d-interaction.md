@@ -265,6 +265,12 @@ with longer text behind a small ⓘ that opens below its line.
 1. **Head**: the name; the object's number in its plugin as a small ID in
    the corner; ✕; the plugin it comes from as one quiet line, with who
    placed it and the model behind its ⓘ.
+   An object of the game that a mod moved, turned, resized or swapped for
+   another object gets a line "The game's own object, changed by …", with
+   what changed, the game's model where it was swapped, and why keeping the
+   other mod leaves it standing behind its ⓘ (`AreaObject::game`, read with
+   the area: the last version of the game's own plugins against the one the
+   game uses, by the scan's measures).
 2. **Why it is as it is** (provenance, see
    [Map collisions](map-collisions.md)): a sign, the reason in a few words,
    the patch where it is not the one edited, and *Go to conflict*. A part
@@ -439,3 +445,5 @@ changed.
 - 2026-11-28: In interiors the paths are shown one floor at a time, with a
   control (▼, "Floor 2 of 3", ▲, *All floors*) in the bar and the keys
   `view.floorUp` and `view.floorDown`; see [Paths](paths.md).
+- 2026-11-29: The card of an object of the game that a mod moved or swapped
+  says so, and what the game has there instead.

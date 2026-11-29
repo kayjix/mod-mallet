@@ -14,16 +14,20 @@
 //! [`Collector`] goes through the plugins in load order, keeps the version
 //! of each reference and base object that the game will use, and leaves
 //! out the objects of the game itself: what the game places as shipped is
-//! not a mod's doing. An object of the game that a mod moves, turns or
-//! resizes is the exception: it then stands where the mod put it, and
-//! counts as that mod's. To tell, the game's own versions of those objects
-//! are read afterwards ([`Collector::add_game_versions`]).
+//! not a mod's doing. An object of the game that a mod moves, turns,
+//! resizes or swaps for another base object is the exception: it then
+//! stands where and as the mod put it, and counts as that mod's, while it
+//! keeps its own record. To tell, the game's own versions of those objects
+//! are read afterwards ([`Collector::add_game_versions`]). Objects of the
+//! game that a mod switches off or deletes are kept apart, with how the
+//! game has them.
 
 use std::collections::{HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::objects::{
     BaseKind, BaseObject, Bounds, Moved, ObjectFacts, Place, PlaceName, PlacedObject, Pose,
+    RemovedGameObject,
 };
 use mallet_formats_bethesda::plugin::{self, Plugin, Record, Signature, group_type};
 
@@ -59,6 +63,11 @@ pub const PLACE_RECORDS: [Signature; 4] = [*b"REFR", *b"CELL", *b"WRLD", *b"LAND
 /// land, and the cells and worldspaces it belongs to.
 pub const LAND_RECORDS: [Signature; 3] = [*b"CELL", *b"WRLD", *b"LAND"];
 
+/// The records read from the place groups of the game's own plugins for
+/// [`Collector::add_game_versions`]: placed objects, and the worldspaces
+/// for their large references.
+pub const GAME_VERSION_RECORDS: [Signature; 2] = [*b"REFR", *b"WRLD"];
+
 /// An object of the game counts as moved by a mod if the mod puts it at
 /// least this far, in game units, from where the game has it.
 const MOVED_DISTANCE: i64 = 32;
@@ -91,11 +100,24 @@ pub struct Collector {
     names: HashMap<RecordId, String>,
     /// The large references the worldspaces list.
     large: HashSet<RecordId>,
-    /// Objects of the game that mods change, in the version the game uses;
-    /// `None` where it deletes or switches them off.
-    game_objects: HashMap<RecordId, Option<PlacedObject>>,
+    /// Objects of the game that mods change, in the version the game uses.
+    game_objects: HashMap<RecordId, GameObjectChange>,
     /// The game's own versions of those objects.
     game_versions: HashMap<RecordId, Option<PlacedObject>>,
+}
+
+/// A mod's version of an object of the game.
+#[derive(Debug)]
+struct GameObjectChange {
+    /// The plugin of the version, as the load order spells it.
+    plugin: String,
+    /// The object as that version places it; `None` where it deletes or
+    /// switches it off, or does not say what or where.
+    object: Option<PlacedObject>,
+    /// Whether that version deletes the object.
+    deleted: bool,
+    /// Whether that version switches the object off.
+    switched_off: bool,
 }
 
 impl Collector {
@@ -136,9 +158,17 @@ impl Collector {
                     let id = id();
                     let placed = placed(plugin_name, masters, record, id.clone());
                     // Changes to the game's own objects are kept apart:
-                    // they count only if they move the object.
+                    // they count only if they move or swap the object.
                     if self.game.is_official(&id.plugin) {
-                        self.game_objects.insert(id, placed);
+                        self.game_objects.insert(
+                            id,
+                            GameObjectChange {
+                                plugin: plugin_name.to_owned(),
+                                object: placed,
+                                deleted: record.flags & FLAG_DELETED != 0,
+                                switched_off: record.flags & FLAG_INITIALLY_DISABLED != 0,
+                            },
+                        );
                     } else {
                         self.placed.insert(id, placed);
                     }
@@ -147,18 +177,11 @@ impl Collector {
                     if let Some(name) = editor_id(record) {
                         self.names.insert(id(), name);
                     }
-                    if &record.signature == b"WRLD" {
-                        for field in record
-                            .subrecords
-                            .iter()
-                            .filter(|field| &field.signature == b"RNAM")
-                        {
-                            self.large.extend(
-                                large_references(&field.data)
-                                    .into_iter()
-                                    .map(|form_id| record_id(form_id, masters, plugin_name)),
-                            );
-                        }
+                    // The game's own worldspaces are read for their large
+                    // references with its versions of objects, whether or
+                    // not this reading holds them.
+                    if &record.signature == b"WRLD" && !official {
+                        self.add_large(plugin_name, masters, record);
                     }
                 }
                 _ => {}
@@ -173,63 +196,126 @@ impl Collector {
     }
 
     /// Takes in the game's own versions of the objects that mods change,
-    /// from one of the game's plugins. The game's plugins have to be added
-    /// in load order, after all plugins went through [`Self::add`], and
-    /// with their placed objects read.
+    /// from one of the game's plugins, and the large references its
+    /// worldspaces list. The game's plugins have to be added in load
+    /// order, after all plugins went through [`Self::add`], and with their
+    /// placed objects and worldspaces read ([`GAME_VERSION_RECORDS`]).
+    ///
+    /// The large references are taken here, not from [`Self::add`]: a
+    /// scan that takes the game's land from the cache does not read its
+    /// worldspaces there, and the objects of the game that mods move must
+    /// count as large all the same.
     pub fn add_game_versions(&mut self, plugin_name: &str, plugin: &Plugin) {
         let masters = &plugin.header.masters;
-        for record in plugin
-            .records
-            .iter()
-            .filter(|record| &record.signature == b"REFR")
-        {
-            let id = record_id(record.form_id, masters, plugin_name);
-            if self.game_objects.contains_key(&id) {
-                let placed = placed(plugin_name, masters, record, id.clone());
-                self.game_versions.insert(id, placed);
+        for record in &plugin.records {
+            match &record.signature {
+                b"REFR" => {
+                    let id = record_id(record.form_id, masters, plugin_name);
+                    if self.game_objects.contains_key(&id) {
+                        let placed = placed(plugin_name, masters, record, id.clone());
+                        self.game_versions.insert(id, placed);
+                    }
+                }
+                b"WRLD" => self.add_large(plugin_name, masters, record),
+                _ => {}
             }
+        }
+    }
+
+    /// Takes in the large references a worldspace lists.
+    fn add_large(&mut self, plugin_name: &str, masters: &[String], record: &Record) {
+        for field in record
+            .subrecords
+            .iter()
+            .filter(|field| &field.signature == b"RNAM")
+        {
+            self.large.extend(
+                large_references(&field.data)
+                    .into_iter()
+                    .map(|form_id| record_id(form_id, masters, plugin_name)),
+            );
         }
     }
 
     /// The objects as the game will show them, with the base objects and
     /// places they refer to.
     pub fn finish(self) -> ObjectFacts {
-        let moved: Vec<PlacedObject> = self
-            .game_objects
-            .into_iter()
-            .filter_map(|(id, object)| {
-                let mut object = object?;
-                let from = match self.game_versions.get(&id)? {
-                    Some(original) if moves(original, &object) => Some(Pose {
-                        position: original.position,
-                        rotation: original.rotation,
-                        scale: original.scale,
-                    }),
-                    Some(_) => return None,
-                    // The game switches it off; the mod brings it in.
-                    None => None,
-                };
-                object.moved = Some(Moved {
-                    by: object.plugin.to_lowercase(),
-                    from,
-                });
-                Some(object)
-            })
-            .collect();
+        let mut moved: Vec<PlacedObject> = Vec::new();
+        let mut removed: Vec<RemovedGameObject> = Vec::new();
+        for (id, change) in self.game_objects {
+            let Some(original) = self.game_versions.get(&id) else {
+                continue;
+            };
+            match (change.object, original) {
+                (Some(mut object), Some(original)) => {
+                    let swapped = (original.base != object.base).then(|| original.base.clone());
+                    if swapped.is_none() && !moves(original, &object) {
+                        // Changed in other ways only: still the game's.
+                        continue;
+                    }
+                    object.moved = Some(Moved {
+                        by: object.plugin.to_lowercase(),
+                        from: Some(Pose {
+                            position: original.position,
+                            rotation: original.rotation,
+                            scale: original.scale,
+                        }),
+                        base: swapped,
+                    });
+                    moved.push(object);
+                }
+                // The game switches it off; the mod brings it in.
+                (Some(mut object), None) => {
+                    object.moved = Some(Moved {
+                        by: object.plugin.to_lowercase(),
+                        from: None,
+                        base: None,
+                    });
+                    moved.push(object);
+                }
+                (None, Some(original)) if change.deleted || change.switched_off => {
+                    removed.push(RemovedGameObject {
+                        by: change.plugin.to_lowercase(),
+                        deleted: change.deleted,
+                        game: original.clone(),
+                    });
+                }
+                (None, _) => {}
+            }
+        }
+        let large = |mut object: PlacedObject| {
+            object.large = self.large.contains(&object.id);
+            object
+        };
         let mut placed: Vec<PlacedObject> = self
             .placed
             .into_values()
             .flatten()
             .chain(moved)
             .filter(|object| self.bases.contains_key(&object.base))
-            .map(|mut object| {
-                object.large = self.large.contains(&object.id);
-                object
-            })
+            .map(large)
             .collect();
         placed.sort_by(|a, b| a.id.cmp(&b.id));
+        let mut removed: Vec<RemovedGameObject> = removed
+            .into_iter()
+            .filter(|object| self.bases.contains_key(&object.game.base))
+            .map(|object| RemovedGameObject {
+                game: large(object.game),
+                ..object
+            })
+            .collect();
+        removed.sort_by(|a, b| a.game.id.cmp(&b.game.id));
 
-        let used: HashSet<&RecordId> = placed.iter().map(|object| &object.base).collect();
+        // The game's own bases of objects mods swapped or removed are kept,
+        // so that how the game has them can be told.
+        let used: HashSet<&RecordId> = placed
+            .iter()
+            .flat_map(|object| {
+                std::iter::once(&object.base)
+                    .chain(object.moved.as_ref().and_then(|moved| moved.base.as_ref()))
+            })
+            .chain(removed.iter().map(|object| &object.game.base))
+            .collect();
         let mut bases: Vec<BaseObject> = self
             .bases
             .into_values()
@@ -246,6 +332,7 @@ impl Collector {
 
         ObjectFacts {
             placed,
+            removed_game_objects: removed,
             bases,
             place_names,
         }
@@ -255,6 +342,17 @@ impl Collector {
 /// Whether `changed` stands noticeably elsewhere than `original`: moved,
 /// turned or resized.
 fn moves(original: &PlacedObject, changed: &PlacedObject) -> bool {
+    let pose = |object: &PlacedObject| Pose {
+        position: object.position,
+        rotation: object.rotation,
+        scale: object.scale,
+    };
+    pose_moves(&pose(original), &pose(changed)) || original.place != changed.place
+}
+
+/// Whether `changed` stands noticeably elsewhere than `original` in the
+/// same place: moved, turned or resized.
+pub(crate) fn pose_moves(original: &Pose, changed: &Pose) -> bool {
     let distance_squared: i64 = original
         .position
         .iter()
@@ -272,7 +370,6 @@ fn moves(original: &PlacedObject, changed: &PlacedObject) -> bool {
     distance_squared >= MOVED_DISTANCE * MOVED_DISTANCE
         || turned
         || (original.scale - changed.scale).abs() >= MOVED_SCALE
-        || original.place != changed.place
 }
 
 pub(crate) fn base_kind(signature: Signature) -> Option<BaseKind> {
@@ -690,6 +787,150 @@ mod tests {
     fn without_the_games_own_versions_changes_to_its_objects_are_left_out() {
         let placed = game_and_mover([500.0; 3], [0.0; 3], false).finish().placed;
         assert_eq!(placed, Vec::new());
+    }
+
+    /// A wooden bridge of a mod's own, with another model than the house.
+    const BRIDGE: u32 = 0x0100_0002;
+
+    fn bridge() -> RecordSpec {
+        let mut obnd = Vec::new();
+        for value in [-300i16, -50, 0, 300, 50, 100] {
+            obnd.extend(value.to_le_bytes());
+        }
+        RecordSpec::new(*b"STAT", BRIDGE)
+            .with(*b"EDID", fixture::zstring("WoodBridge"))
+            .with(*b"OBND", obnd)
+            .with(*b"MODL", fixture::zstring(r"Architecture\WoodBridge.nif"))
+    }
+
+    /// The game with a house in a room, and a mod that changes it with
+    /// `reference` and brings a wooden bridge of its own. The game's own
+    /// versions are read afterwards, as the ingest does.
+    fn game_and_changer(reference: RecordSpec) -> ObjectFacts {
+        let game = fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[
+                fixture::group(*b"STAT", 0, &fixture::record(&house())),
+                fixture::interior_cells(&[(
+                    RecordSpec::new(*b"CELL", 0x10),
+                    vec![fixture::reference(0x20, HOUSE, [0.0; 3], [0.0; 3], None)],
+                )]),
+            ],
+        );
+        let a_mod = fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[
+                fixture::group(*b"STAT", 0, &fixture::record(&bridge())),
+                fixture::interior_cells(&[(RecordSpec::new(*b"CELL", 0x10), vec![reference])]),
+            ],
+        );
+        let mut collector = Collector::default();
+        collector.add("Skyrim.esm", &read(&game));
+        collector.add("Changer.esp", &read(&a_mod));
+        collector.add_game_versions("Skyrim.esm", &read(&game));
+        collector.finish()
+    }
+
+    #[test]
+    fn an_object_of_the_game_whose_base_a_mod_swaps_counts_as_the_mods() {
+        // Lux Via makes the game's stone bridge wooden where it stands.
+        let facts = game_and_changer(fixture::reference(0x20, BRIDGE, [0.0; 3], [0.0; 3], None));
+
+        let [object] = facts.placed.as_slice() else {
+            panic!("expected one object, got {:?}", facts.placed);
+        };
+        assert_eq!(object.id, RecordId::new("skyrim.esm", 0x20));
+        assert_eq!(object.base, RecordId::new("changer.esp", 2));
+        assert_eq!(object.owner(), "changer.esp");
+        let moved = object.moved.as_ref().unwrap();
+        assert_eq!(moved.base, Some(RecordId::new("skyrim.esm", HOUSE)));
+        assert_eq!(moved.from.map(|pose| pose.position), Some([0; 3]));
+        // The game's base is kept, so that how the game has it can be told.
+        let bases: Vec<_> = facts.bases.iter().map(|base| base.id.local_id).collect();
+        assert_eq!(bases, [2, HOUSE]);
+    }
+
+    #[test]
+    fn an_object_of_the_game_that_a_mod_switches_off_is_kept_apart() {
+        let mut off = fixture::reference(0x20, HOUSE, [0.0; 3], [0.0; 3], None);
+        off.flags |= FLAG_INITIALLY_DISABLED;
+        let facts = game_and_changer(off);
+
+        assert_eq!(facts.placed, Vec::new());
+        let [removed] = facts.removed_game_objects.as_slice() else {
+            panic!("expected one object, got {:?}", facts.removed_game_objects);
+        };
+        assert_eq!(removed.by, "changer.esp");
+        assert!(!removed.deleted);
+        assert_eq!(removed.game.id, RecordId::new("skyrim.esm", 0x20));
+        assert_eq!(removed.game.base, RecordId::new("skyrim.esm", HOUSE));
+        assert_eq!(removed.game.position, [0; 3]);
+    }
+
+    #[test]
+    fn a_large_object_of_the_game_stays_large_when_its_land_came_from_the_cache() {
+        // The worldspace lists the game's house as a large reference.
+        let mut rnam = Vec::new();
+        rnam.extend(0i16.to_le_bytes());
+        rnam.extend(0i16.to_le_bytes());
+        rnam.extend(1u32.to_le_bytes());
+        rnam.extend(0x20u32.to_le_bytes());
+        rnam.extend([0; 4]);
+        let world = RecordSpec::new(*b"WRLD", 0x3C)
+            .with(*b"EDID", fixture::zstring("Land"))
+            .with(*b"RNAM", rnam);
+        let game = fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[
+                fixture::group(*b"STAT", 0, &fixture::record(&house())),
+                fixture::worldspace(
+                    &world,
+                    &[(
+                        RecordSpec::new(*b"CELL", 0x11),
+                        vec![fixture::reference(0x20, HOUSE, [0.0; 3], [0.0; 3], None)],
+                    )],
+                ),
+            ],
+        );
+        let a_mod = fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[fixture::worldspace(
+                &RecordSpec::new(*b"WRLD", 0x3C),
+                &[(
+                    RecordSpec::new(*b"CELL", 0x11),
+                    vec![fixture::reference(0x20, HOUSE, [900.0; 3], [0.0; 3], None)],
+                )],
+            )],
+        );
+        // With the land cached, the game's plugin is read for its base
+        // objects only; a fresh scan reads its worldspaces too. Either
+        // way the moved house is large.
+        let bases_only: Vec<Signature> = wanted_base_types().collect();
+        let only_bases = plugin::read_request(
+            &mut Cursor::new(&game),
+            &Request {
+                flat: &bases_only,
+                nested: &[],
+                nested_records: &[],
+                nested_overrides: &[],
+            },
+        )
+        .unwrap();
+        for first_reading in [only_bases, read(&game)] {
+            let mut collector = Collector::default();
+            collector.add("Skyrim.esm", &first_reading);
+            collector.add("Mover.esp", &read(&a_mod));
+            collector.add_game_versions("Skyrim.esm", &read(&game));
+            let facts = collector.finish();
+            let [object] = facts.placed.as_slice() else {
+                panic!("expected one object, got {:?}", facts.placed);
+            };
+            assert!(object.large);
+        }
     }
 
     #[test]

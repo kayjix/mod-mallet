@@ -3,7 +3,7 @@
 // how much room they take. Shared by the three-way stage and by the check
 // of every place in the background.
 
-import { type AreaLayer, boxesTouch, objectKey } from "./area-layer";
+import { type AreaLayer, boxesTouch, isGamePlugin, objectKey } from "./area-layer";
 import type { AreaObject, AreaObjects, ObjectRef } from "./generated/area-objects";
 
 /** One spot of a place, with the parts its structures start from. */
@@ -118,6 +118,9 @@ export function findSegments(
         new Set(
           groups
             .flatMap((group) => group.seeds[side] ?? [])
+            // A seed of the game's a mod moved names the game's plugin, which
+            // tells no side; the object's version then does.
+            .filter((seed) => !isGamePlugin(seed.plugin))
             .map((seed) => seed.plugin.toLowerCase()),
         ),
     );

@@ -1455,7 +1455,7 @@ function Detail({ world, owners, owner, markers, spots, headlines, shown, onPick
         <ul className="map-list">
           {(spot.parts ?? []).map((part) => (
             <li key={`${part.object.plugin}/${part.object.localId}`}>
-              {part.name} <span className="aside">· {part.object.plugin}</span>
+              {part.name} <span className="aside">· {part.plugin}</span>
             </li>
           ))}
         </ul>

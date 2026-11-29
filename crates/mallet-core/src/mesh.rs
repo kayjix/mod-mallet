@@ -144,6 +144,33 @@ pub struct AreaObject {
     /// not offered for hiding.
     #[serde(default)]
     pub anchored: bool,
+    /// For an object of the game that a mod moved, turned, resized or
+    /// swapped for another base object: how the game itself has it. Absent
+    /// for every other object.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<GameVersion>,
+}
+
+/// How the game itself has an object that a mod changed: what the card
+/// says, and what can be drawn beside the mod's version.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GameVersion {
+    /// Whether the mod swapped it for another base object, with another
+    /// model.
+    pub swapped: bool,
+    /// The game's model, below the data directory, where the mod swapped
+    /// it and the game's base object has one to draw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Whether the mod moved, turned or resized it.
+    pub moved: bool,
+    /// Where the game puts it, in game units.
+    pub position: [f32; 3],
+    /// How the game turns it about the x, y and z axes, in radians.
+    pub rotation: [f32; 3],
+    /// Its size in the game, relative to the base object.
+    pub scale: f32,
 }
 
 /// The game's own ground around a point of a worldspace, cell by cell, for

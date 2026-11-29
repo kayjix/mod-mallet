@@ -160,7 +160,7 @@ pub(crate) fn compute(context: &Context<'_>) -> Collisions {
     let mut pairs: BTreeMap<(String, String, Clash), Vec<Found>> = BTreeMap::new();
 
     let mut kept: Vec<(usize, usize, Clash)> = Vec::new();
-    for (first, second, clash) in candidates(&solids, &mut owners) {
+    for (first, second, clash) in candidates(&solids, &mut owners, &bases) {
         let (Some(a), Some(b)) = (solids.get(first), solids.get(second)) else {
             continue;
         };
@@ -176,7 +176,7 @@ pub(crate) fn compute(context: &Context<'_>) -> Collisions {
             Clash::Overlap => crossing.is_none_or(|stretch| stretch > 0.0),
             Clash::Touch => {
                 crossing.is_some_and(|stretch| stretch >= MIN_TOUCH)
-                    && !touched_as_placed_by_the_game(a, b, &context.facts.models)
+                    && !touched_as_placed_by_the_game(a, b, &context.facts.models, &bases)
             }
         };
         if !keep {
@@ -190,8 +190,8 @@ pub(crate) fn compute(context: &Context<'_>) -> Collisions {
         };
         let mut found = found(a, b, clash, &names);
         found.depth = crossing.map(whole_units);
-        for (plugin, part) in &mut found.parts {
-            part.object.plugin = owners.file_name(plugin);
+        for (_, part) in &mut found.parts {
+            owners.spell(part);
         }
         pairs
             .entry((first.to_owned(), second.to_owned(), clash))
@@ -262,13 +262,19 @@ pub fn models_to_check(context: &Context<'_>) -> BTreeSet<String> {
     let solids = solids_of(context, &bases);
     let mut owners = Owners::new(context);
     let mut models = BTreeSet::new();
-    for (first, second, clash) in candidates(&solids, &mut owners) {
+    for (first, second, clash) in candidates(&solids, &mut owners, &bases) {
         let (Some(a), Some(b)) = (solids.get(first), solids.get(second)) else {
             continue;
         };
         if clash != Clash::Duplicate {
-            models.extend(a.base.model.iter().cloned());
-            models.extend(b.base.model.iter().cloned());
+            for solid in [a, b] {
+                models.extend(solid.base.model.iter().cloned());
+                // And the game's own model of what a mod swapped, to tell
+                // whether the two touched as the game has them.
+                if let Some(base) = GameVersion::of(solid, &bases).base() {
+                    models.extend(base.model.iter().cloned());
+                }
+            }
         }
     }
     models
@@ -297,7 +303,11 @@ fn solids_of<'a>(
 
 /// The pairs of solids of different plugins that do not know each other
 /// and whose boxes collide, with how.
-fn candidates(solids: &[Solid<'_>], owners: &mut Owners<'_>) -> Vec<(usize, usize, Clash)> {
+fn candidates(
+    solids: &[Solid<'_>],
+    owners: &mut Owners<'_>,
+    bases: &Bases<'_>,
+) -> Vec<(usize, usize, Clash)> {
     let mut found = Vec::new();
     for (first, second) in neighbours(solids) {
         let (Some(a), Some(b)) = (solids.get(first), solids.get(second)) else {
@@ -309,7 +319,7 @@ fn candidates(solids: &[Solid<'_>], owners: &mut Owners<'_>) -> Vec<(usize, usiz
         let Some(clash) = clash(a, b) else {
             continue;
         };
-        if clash != Clash::Touch && !caused_by_moving(a, b) {
+        if clash != Clash::Touch && !caused_by_moving(a, b, bases) {
             continue;
         }
         found.push((first, second, clash));
@@ -317,31 +327,92 @@ fn candidates(solids: &[Solid<'_>], owners: &mut Owners<'_>) -> Vec<(usize, usiz
     found
 }
 
+/// The base objects by their records.
+type Bases<'a> = HashMap<&'a RecordId, &'a BaseObject>;
+
+/// How the game itself has an object, to tell whether a clash is a mod's
+/// doing.
+enum GameVersion<'a> {
+    /// The object as it stands: one a mod placed, or one the game switches
+    /// off and a mod brings in.
+    AsItStands,
+    /// Nothing solid: the game's base is not solid, or not one whose
+    /// placement is compared. There the game has nothing to collide with.
+    Nothing,
+    /// An object of the game that a mod moved or swapped, where the game
+    /// puts it and as the game's base.
+    Placed(Box<PlacedObject>, &'a BaseObject),
+}
+
+impl<'a> GameVersion<'a> {
+    /// How the game has `solid`.
+    fn of(solid: &Solid<'a>, bases: &Bases<'a>) -> Self {
+        let Some(from) = solid.object.moved.as_ref().and_then(|moved| moved.from) else {
+            return Self::AsItStands;
+        };
+        let base = match solid
+            .object
+            .moved
+            .as_ref()
+            .and_then(|moved| moved.base.as_ref())
+        {
+            None => solid.base,
+            Some(id) => match bases.get(id) {
+                Some(base) if base.solid => *base,
+                _ => return Self::Nothing,
+            },
+        };
+        Self::Placed(
+            Box::new(PlacedObject {
+                base: base.id.clone(),
+                position: from.position,
+                rotation: from.rotation,
+                scale: from.scale,
+                ..solid.object.clone()
+            }),
+            base,
+        )
+    }
+
+    /// The game's version as a solid, where `now` is the object as it
+    /// stands; `None` where the game has nothing solid there.
+    fn solid<'s>(&'s self, now: &Solid<'s>) -> Option<Solid<'s>>
+    where
+        'a: 's,
+    {
+        match self {
+            Self::AsItStands => Some(now.clone()),
+            Self::Nothing => None,
+            Self::Placed(object, base) => Solid::new(object, base),
+        }
+    }
+
+    /// The game's base where it is not the one standing now.
+    fn base(&self) -> Option<&'a BaseObject> {
+        match self {
+            Self::Placed(_, base) => Some(base),
+            Self::AsItStands | Self::Nothing => None,
+        }
+    }
+}
+
 /// Whether two objects, at least one of them an object of the game that a
-/// mod moved, already touch where the game places them: then the touch is
-/// not the mods' doing.
-fn touched_as_placed_by_the_game(a: &Solid<'_>, b: &Solid<'_>, models: &ModelFacts) -> bool {
-    let original = |solid: &Solid<'_>| -> Option<PlacedObject> {
-        let from = solid.object.moved.as_ref()?.from?;
-        Some(PlacedObject {
-            position: from.position,
-            rotation: from.rotation,
-            scale: from.scale,
-            ..solid.object.clone()
-        })
-    };
-    let (first, second) = (original(a), original(b));
-    if first.is_none() && second.is_none() {
+/// mod moved or swapped, already touch as the game has them: then the
+/// touch is not the mods' doing.
+fn touched_as_placed_by_the_game(
+    a: &Solid<'_>,
+    b: &Solid<'_>,
+    models: &ModelFacts,
+    bases: &Bases<'_>,
+) -> bool {
+    let (first, second) = (GameVersion::of(a, bases), GameVersion::of(b, bases));
+    if matches!(
+        (&first, &second),
+        (GameVersion::AsItStands, GameVersion::AsItStands)
+    ) {
         return false;
     }
-    let (Some(a), Some(b)) = (
-        first
-            .as_ref()
-            .map_or(Some(a.clone()), |object| Solid::new(object, a.base)),
-        second
-            .as_ref()
-            .map_or(Some(b.clone()), |object| Solid::new(object, b.base)),
-    ) else {
+    let (Some(a), Some(b)) = (first.solid(a), second.solid(b)) else {
         return false;
     };
     mesh_crossing(&a, &b, models).is_some_and(|stretch| stretch >= MIN_TOUCH)
@@ -381,14 +452,16 @@ fn whole_units(length: f64) -> u32 {
 }
 
 /// Marks in each place the copy to hide: the one of `smaller` if it can
-/// be hidden, else any that can.
+/// be hidden, else any that can. An object of the game is never
+/// suggested: hiding it would take it from the game, not from the mod.
 fn suggest_hiding(found: &mut [Found], smaller: &str) {
     for found in found {
+        let can = |part: &SpotPart| part.hideable && part.object.plugin == part.plugin;
         let pick = found
             .parts
             .iter()
-            .position(|(plugin, part)| plugin == smaller && part.hideable)
-            .or_else(|| found.parts.iter().position(|(_, part)| part.hideable));
+            .position(|(plugin, part)| plugin == smaller && can(part))
+            .or_else(|| found.parts.iter().position(|(_, part)| can(part)));
         if let Some(part) = pick.and_then(|index| found.parts.get_mut(index)) {
             part.1.suggested = true;
         }
@@ -396,23 +469,17 @@ fn suggest_hiding(found: &mut [Found], smaller: &str) {
 }
 
 /// Whether a clash that involves an object of the game that a mod moved
-/// comes from the move: where the game has it, it would not clash. The
-/// game's objects as shipped are not compared, so a clash that was there
-/// before is not the mod's doing.
-fn caused_by_moving(a: &Solid<'_>, b: &Solid<'_>) -> bool {
-    [(a, b), (b, a)].into_iter().all(|(moved, other)| {
-        let Some(from) = moved.object.moved.as_ref().and_then(|moved| moved.from) else {
-            return true;
-        };
-        let original = PlacedObject {
-            position: from.position,
-            rotation: from.rotation,
-            scale: from.scale,
-            ..moved.object.clone()
-        };
-        Solid::new(&original, moved.base)
-            .is_none_or(|solid| clash(&solid, other).is_none_or(|clash| clash == Clash::Touch))
-    })
+/// or swapped comes from the change: as the game has it, it would not
+/// clash. The game's objects as shipped are not compared, so a clash that
+/// was there before is not the mod's doing.
+fn caused_by_moving(a: &Solid<'_>, b: &Solid<'_>, bases: &Bases<'_>) -> bool {
+    [(a, b), (b, a)]
+        .into_iter()
+        .all(|(changed, other)| match GameVersion::of(changed, bases) {
+            GameVersion::AsItStands | GameVersion::Nothing => true,
+            GameVersion::Placed(object, base) => Solid::new(&object, base)
+                .is_none_or(|solid| clash(&solid, other).is_none_or(|clash| clash == Clash::Touch)),
+        })
 }
 
 /// How two objects collide.
@@ -597,14 +664,18 @@ fn location_of(
     }
 }
 
-/// One object of a spot or a passage, under the plugin it counts as
-/// (its plugin's name is spelt as the load order spells it by the caller).
+/// One object of a spot or a passage: its record, and the plugin it counts
+/// as. An object of the game a mod moved or swapped keeps the game's
+/// record, so that hiding it names a record that exists. Both plugins'
+/// names are spelt as the load order spells them by the caller
+/// ([`Owners::spell`]).
 fn spot_part(solid: &Solid<'_>) -> SpotPart {
     SpotPart {
         object: ObjectRef {
-            plugin: solid.owner().to_owned(),
+            plugin: solid.object.id.plugin.clone(),
             local_id: solid.object.id.local_id,
         },
+        plugin: solid.owner().to_owned(),
         name: solid.name(),
         hideable: !solid.object.persistent && !solid.object.large,
         suggested: false,
@@ -807,6 +878,13 @@ impl<'a> Owners<'a> {
         self.plugins
             .get(plugin)
             .map_or_else(|| plugin.to_owned(), |facts| facts.name.clone())
+    }
+
+    /// Spells the plugins a part names, its record's and the one it
+    /// counts as, as the load order spells them.
+    pub(crate) fn spell(&self, part: &mut SpotPart) {
+        part.object.plugin = self.file_name(&part.object.plugin);
+        part.plugin = self.file_name(&part.plugin);
     }
 
     /// The mod a plugin belongs to.
@@ -1243,6 +1321,7 @@ mod tests {
         Facts {
             plugins,
             objects: ObjectFacts {
+                removed_game_objects: Vec::new(),
                 placed,
                 bases: bases(),
                 place_names: vec![PlaceName {
@@ -1302,6 +1381,7 @@ mod tests {
     fn a_house_of_the_game_that_one_mod_moves_onto_another_mods_house_is_reported() {
         let moved = PlacedObject {
             moved: Some(Moved {
+                base: None,
                 by: "village.esp".to_owned(),
                 from: Some(Pose {
                     position: [-5000, -5000, 0],
@@ -1328,9 +1408,111 @@ mod tests {
     }
 
     #[test]
+    fn a_moved_object_of_the_game_is_named_by_its_record_and_counts_as_the_movers() {
+        let moved = PlacedObject {
+            moved: Some(Moved {
+                base: None,
+                by: "village.esp".to_owned(),
+                from: Some(Pose {
+                    position: [-5000, -5000, 0],
+                    rotation: [0; 3],
+                    scale: 1000,
+                }),
+            }),
+            plugin: "Village.esp".to_owned(),
+            ..placed("Skyrim.esm", 0x99, HOUSE, [5000, 9000, 0], 0)
+        };
+        let facts = facts(
+            two_mods(),
+            vec![moved, placed("Hamlet.esp", 1, HOUSE, [5010, 9005, 2], 0)],
+        );
+        let context = Context::new(&facts, &NoModSource);
+        let [spot] = context.collisions().spots.as_slice() else {
+            panic!("expected one spot");
+        };
+        let parts: Vec<_> = spot
+            .parts
+            .iter()
+            .map(|part| {
+                (
+                    part.object.plugin.as_str(),
+                    part.object.local_id,
+                    part.plugin.as_str(),
+                    part.suggested,
+                )
+            })
+            .collect();
+        // Hiding it names the game's record, which exists; its side is the
+        // mover's. Hiding it would take it from the game, so the other copy
+        // is the one suggested, although Village places as few objects.
+        assert!(
+            parts.contains(&("Skyrim.esm", 0x99, "Village.esp", false)),
+            "{parts:?}"
+        );
+        assert!(
+            parts.contains(&("Hamlet.esp", 1, "Hamlet.esp", true)),
+            "{parts:?}"
+        );
+    }
+
+    /// An object of the game that Village swaps from `game_base` to
+    /// `base`, where it stands.
+    fn swapped(game_base: u32, base: u32, position: [i32; 3]) -> PlacedObject {
+        PlacedObject {
+            moved: Some(Moved {
+                base: Some(id("Skyrim.esm", game_base)),
+                by: "village.esp".to_owned(),
+                from: Some(Pose {
+                    position,
+                    rotation: [0; 3],
+                    scale: 1000,
+                }),
+            }),
+            plugin: "Village.esp".to_owned(),
+            ..placed("Skyrim.esm", 0x99, base, position, 0)
+        }
+    }
+
+    #[test]
+    fn an_object_of_the_game_a_mod_swapped_into_another_mods_tower_is_reported() {
+        // The game's barrel became a house, which now stands in Hamlet's
+        // tower; the barrel did not reach it.
+        let facts = facts(
+            two_mods(),
+            vec![
+                swapped(BARREL, HOUSE, [0, 0, 0]),
+                placed("Hamlet.esp", 1, TOWER, [300, 0, 0], 0),
+            ],
+        );
+        let context = Context::new(&facts, &NoModSource);
+        let [spot] = context.collisions().spots.as_slice() else {
+            panic!("expected one spot, got {:?}", context.collisions().spots);
+        };
+        assert!(
+            spot.parts
+                .iter()
+                .any(|part| part.object.plugin == "Skyrim.esm" && part.plugin == "Village.esp")
+        );
+    }
+
+    #[test]
+    fn a_clash_that_was_there_with_the_games_base_is_not_the_swappers() {
+        // The game's house already stood in Hamlet's house.
+        let facts = facts(
+            two_mods(),
+            vec![
+                swapped(HOUSE, TOWER, [5000, 9000, 0]),
+                placed("Hamlet.esp", 1, HOUSE, [5000, 9000, 0], 0),
+            ],
+        );
+        assert_eq!(findings(&facts), Vec::new());
+    }
+
+    #[test]
     fn a_clash_that_was_there_before_the_move_is_not_the_movers() {
         let nudged = PlacedObject {
             moved: Some(Moved {
+                base: None,
                 by: "village.esp".to_owned(),
                 from: Some(Pose {
                     position: [5000, 9040, 0],

@@ -145,9 +145,9 @@ function duelMods(duel: ModDuel, world: PreferenceWorld): [string, string] {
 function pluginsOf(spot: MapSpot): string[] {
   const found = new Map<string, string>();
   for (const part of spot.parts ?? []) {
-    const lower = part.object.plugin.toLowerCase();
+    const lower = part.plugin.toLowerCase();
     if (!found.has(lower)) {
-      found.set(lower, part.object.plugin);
+      found.set(lower, part.plugin);
     }
   }
   return [...found.values()];
@@ -160,7 +160,7 @@ function suggestsHiding(spots: readonly MapSpot[], plugin: string): boolean {
   let against = 0;
   for (const part of spots.flatMap((spot) => spot.parts ?? [])) {
     if (part.suggested) {
-      if (part.object.plugin.toLowerCase() === lower) {
+      if (part.plugin.toLowerCase() === lower) {
         votes += 1;
       } else {
         against += 1;

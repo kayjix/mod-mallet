@@ -9,7 +9,8 @@ use mallet_core::ObjectRef;
 use mallet_core::action_places::ActionPlace;
 use mallet_core::encoding::base64;
 use mallet_core::mesh::{
-    AreaLand, AreaObject, AreaObjects, LandCell, LandQuarter, LandTextureLayer, LodMesh,
+    AreaLand, AreaObject, AreaObjects, GameVersion, LandCell, LandQuarter, LandTextureLayer,
+    LodMesh,
 };
 use mallet_game_bethesda::area::AreaReader;
 use mallet_game_bethesda::files;
@@ -218,19 +219,33 @@ fn drawable(
     placed
         .into_iter()
         .filter_map(|object| {
-            let base = reader.base(&object.base)?;
+            let (model, name) = {
+                let base = reader.base(&object.base)?;
+                (base.model.clone(), base.name.clone())
+            };
+            let game = object.game.map(|game| GameVersion {
+                swapped: game.base.is_some(),
+                model: game
+                    .base
+                    .and_then(|base| reader.base(&base).map(|base| base.model.clone())),
+                moved: game.moved,
+                position: game.position,
+                rotation: game.rotation,
+                scale: game.scale,
+            });
             Some(AreaObject {
                 id: ObjectRef {
                     plugin: object.id.plugin,
                     local_id: object.id.local_id,
                 },
                 plugin: object.plugin,
-                model: base.model.clone(),
-                name: base.name.clone(),
+                model,
+                name,
                 position: object.position,
                 rotation: object.rotation,
                 scale: object.scale,
                 anchored: object.anchored,
+                game,
             })
         })
         .collect()

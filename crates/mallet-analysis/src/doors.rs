@@ -643,6 +643,7 @@ fn describe(
         .iter()
         .map(|door| SpotPart {
             object: door.object.clone(),
+            plugin: door.object.plugin.clone(),
             name: door.name.clone(),
             // A teleport is taken care of by the merge; what else needs
             // the door, the 3D view tells (ADR 0046).

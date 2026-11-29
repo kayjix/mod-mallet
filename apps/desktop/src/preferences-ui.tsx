@@ -12,7 +12,7 @@ import { chosenFiles, rankedSide, resolveDuel } from "./Duels";
 import { chooseDuel } from "./decisions";
 import type { PatchPreferences, PreferenceRule } from "./generated/preferences";
 import type { MapSpot, RenderedReport } from "./generated/rendered-report";
-import { spotKey } from "./patch";
+import { goesWithSide, spotKey } from "./patch";
 import { PreferenceOffer } from "./preference-offer";
 import { type PreferenceTexts, usePreferenceTexts } from "./preference-texts";
 import {
@@ -242,7 +242,7 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
         const { spot } = item.conflict;
         const going = (item.plugin ?? "").toLowerCase();
         const losing = (spot.parts ?? []).filter(
-          (part) => part.hideable && part.object.plugin.toLowerCase() === going,
+          (part) => goesWithSide(part) && part.plugin.toLowerCase() === going,
         );
         const inside = spot.location.type === "interior";
         const place = spot.location.type === "interior" ? spot.location.cell : spot.location.world;

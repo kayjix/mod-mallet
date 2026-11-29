@@ -12,10 +12,14 @@ use super::RecordId;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ObjectFacts {
     /// Objects placed by mods, in the version the game uses. Objects of the
-    /// game itself are included only where a mod moved, turned or resized
-    /// them. Objects that the winning version deletes or switches off are
-    /// not included.
+    /// game itself are included only where a mod moved, turned, resized
+    /// or swapped them for another base object. Objects that the winning
+    /// version deletes or switches off are not included.
     pub placed: Vec<PlacedObject>,
+    /// Objects of the game that a mod deletes or switches off in the
+    /// version the game uses, with how the game has them. Kept so that
+    /// what a mod took from the game can be told and brought back.
+    pub removed_game_objects: Vec<RemovedGameObject>,
     /// The base objects the placed objects refer to, in the version the
     /// game uses.
     pub bases: Vec<BaseObject>,
@@ -66,15 +70,17 @@ pub struct PlacedObject {
     /// Whether the object is a large reference, which the worldspace's
     /// distant view is built around.
     pub large: bool,
-    /// For an object of the game itself that a mod moved, turned or
-    /// resized: by which plugin, and from where. The object then counts as
-    /// that plugin's. `None` for the objects mods add.
+    /// For an object of the game itself that a mod moved, turned,
+    /// resized or swapped for another base object: by which plugin, and
+    /// how the game has it. The object then counts as that plugin's, while
+    /// its record stays [`Self::id`]. `None` for the objects mods add.
     pub moved: Option<Moved>,
 }
 
 impl PlacedObject {
     /// The plugin the object counts as, in lower case: the one that placed
-    /// it, or, for an object of the game, the one that moved it.
+    /// it, or, for an object of the game, the one that changed it. Hiding
+    /// or naming the object goes by [`Self::id`], never by this.
     pub fn owner(&self) -> &str {
         self.moved
             .as_ref()
@@ -82,14 +88,30 @@ impl PlacedObject {
     }
 }
 
-/// How a mod changed where an object of the game stands.
+/// How a mod changed an object of the game: where it stands, or what it
+/// is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Moved {
-    /// The plugin that moved it, in lower case.
+    /// The plugin whose version the game uses, in lower case.
     pub by: String,
     /// Where the game has it, or `None` if the game switches it off and
-    /// the mod brings it in.
+    /// the mod brings it in. Where the mod only swapped the base, about
+    /// where it stands now.
     pub from: Option<Pose>,
+    /// The game's base object, where the mod swapped it for another one,
+    /// with another model; `None` where the base is the game's.
+    pub base: Option<RecordId>,
+}
+
+/// An object of the game that a mod deletes or switches off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemovedGameObject {
+    /// The plugin whose version the game uses, in lower case.
+    pub by: String,
+    /// Whether that version deletes it rather than switching it off.
+    pub deleted: bool,
+    /// The object as the game itself has it.
+    pub game: PlacedObject,
 }
 
 /// Where and how an object stands.

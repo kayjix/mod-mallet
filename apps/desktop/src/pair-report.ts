@@ -9,7 +9,7 @@ import type { AreaObject } from "./generated/area-objects";
 import type { MapSpot, RenderedReport } from "./generated/rendered-report";
 import { reportSpots } from "./health";
 import { isGameObject } from "./object-actions";
-import { matchKey, type PatchChoices } from "./patch";
+import { goesWithSide, matchKey, type PatchChoices } from "./patch";
 import { type Cluster, clustersOf, type Decided, decidedOf } from "./review-clusters";
 
 /** What the window remembers of an object it once showed: name, plugin, worldspace, place. */
@@ -210,8 +210,8 @@ export function patchReport(
       exceptions =
         parts.filter(
           (part) =>
-            part.hideable &&
-            part.object.plugin.toLowerCase() === loser &&
+            goesWithSide(part) &&
+            part.plugin.toLowerCase() === loser &&
             !hidden.has(matchKey(part.object)),
         ).length + here.filter((key) => pluginOfKey(key) !== loser).length;
     } else if (decided.type === "kept") {
@@ -275,7 +275,7 @@ export function patchReport(
  */
 function leftoversOf(report: RenderedReport, hidden: Set<string>): Leftover[] {
   const plugins = new Set(
-    report.map.spots.flatMap((spot) => (spot.parts ?? []).map((part) => part.object.plugin)),
+    report.map.spots.flatMap((spot) => (spot.parts ?? []).map((part) => part.plugin)),
   );
   const found: Leftover[] = [];
   for (const { finding } of report.findings) {

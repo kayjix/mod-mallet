@@ -760,7 +760,7 @@ fn passage_of(
             .iter()
             .map(|solid| {
                 let mut part = spot_part(solid);
-                part.object.plugin = owners.file_name(solid.owner());
+                owners.spell(&mut part);
                 part
             })
             .collect();
@@ -1182,6 +1182,7 @@ mod tests {
     }
 
     /// The passages among `placed`, with `terrain` as the land.
+    #[allow(clippy::too_many_lines)]
     fn passages_on(placed: Vec<PlacedObject>, terrain: TerrainFacts) -> Vec<MapPassage> {
         let more = |id: u32, name: &str, min: [i32; 3], max: [i32; 3]| {
             sized(id, &format!("meshes/{name}.nif"), false, min, max)
@@ -1194,6 +1195,7 @@ mod tests {
                 plugin("Temple.esp"),
             ],
             objects: ObjectFacts {
+                removed_game_objects: Vec::new(),
                 placed,
                 bases: vec![
                     base(PLANK, "meshes/plank.nif", false),
