@@ -662,3 +662,154 @@
 .review-section-parts .part-list {
   margin-top: 6px;
 }
+
+/* The start of Step by step and its two modes (ADR 0116). */
+
+.review-start {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.review-start h2,
+.review-start h3 {
+  margin: 0;
+}
+
+.review-start-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-3);
+}
+
+.review-start-card {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.review-start-card > button {
+  justify-self: start;
+}
+
+.review-start-warning {
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.review-start-tick {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.review-mode-chip {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: var(--muted);
+}
+
+.pair-questions {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.pair-questions header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.pair-questions h3 {
+  margin: 0;
+}
+
+.pair-question-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pair-question {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+}
+
+.pair-question p {
+  margin: 0;
+}
+
+.pair-question-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.automatic-run {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.automatic-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 1.6em;
+}
+
+.automatic-steps li p {
+  margin: 2px 0 0;
+}
+
+.automatic-step-title {
+  font-weight: 600;
+}
+
+.automatic-step-state {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.automatic-steps li[data-state="running"] .automatic-step-state {
+  color: var(--accent);
+}
+
+.automatic-steps li[data-state="done"] .automatic-step-state {
+  color: var(--ok);
+}
+
+.automatic-report {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.automatic-report h3,
+.automatic-report h4 {
+  margin: 0;
+}
+
+.automatic-report > button {
+  justify-self: start;
+}
+
+.automatic-score {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.automatic-steps li[data-state="left"] .automatic-step-state {
+  color: var(--warning);
+}

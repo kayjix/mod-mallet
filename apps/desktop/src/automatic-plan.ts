@@ -58,6 +58,8 @@ export type LeftWhy =
   | "dependents"
   /** Two mods both make it look good: a matter of taste. */
   | "taste"
+  /** Vortex is to be asked, and it cannot be: the link is not running. */
+  | "no-link"
   /** Nothing automatic can do about it; the page that shows it says what to do. */
   | "by-page";
 
@@ -74,7 +76,11 @@ export interface LeftItem {
 
 /** Finding kinds that block: nothing else is worth much while they stand. */
 function isBlocker(kind: string): boolean {
-  return kind.startsWith("versions.") || kind.startsWith("crashes.");
+  return (
+    kind.startsWith("versions.") ||
+    kind.startsWith("crashes.") ||
+    kind === "extender.plugin-incompatible"
+  );
 }
 
 /** Finding kinds settled by an installer of Vortex, which asks the user. */

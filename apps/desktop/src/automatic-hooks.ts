@@ -1,0 +1,31 @@
+// Where other parts of the app plug into Step by step's automatic mode
+// (ADR 0116), so that it calls the same function their buttons call and
+// never a rule set of its own.
+//
+// - `repairPaths`: the Paths page's "repair all safe" for paths between
+//   mods, once it exists. Until then the automatic run repairs only what
+//   every patch repairs by itself (the paths over what it hides) and lists
+//   the paths between mods for the Paths page.
+// - `gameVersion`: whether a place may be decided for "the game's version"
+//   of a passage. Automatic mode never chooses that on its own unless the
+//   part that offers the choice defines a safe default here.
+
+import type { Api } from "./api";
+import type { PatchChoices } from "./patch";
+import type { Cluster } from "./review-clusters";
+
+/** What a repair of paths between mods did, for the run's report. */
+export interface PathsRepaired {
+  /** The choices with the repairs taken. */
+  choices: PatchChoices;
+  /** How many places were repaired. */
+  repaired: number;
+  /** How many were left for the Paths page. */
+  left: number;
+}
+
+/** The hooks; each is absent until the part that owns it sets it. */
+export const automaticHooks: {
+  repairPaths?: (api: Api, choices: PatchChoices) => Promise<PathsRepaired>;
+  gameVersion?: (cluster: Cluster) => boolean;
+} = {};

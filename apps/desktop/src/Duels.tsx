@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { type Session, useSession } from "./Actions";
 import { tallyOf, UNREACHABLE } from "./action-outcomes";
+import type { RenderedOutcome } from "./generated/rendered-outcome";
 import type {
   Action,
   DuelSide,
@@ -74,6 +75,8 @@ export interface Applied {
    * only when the caller said it asks for that itself, after a batch.
    */
   toDeploy: boolean;
+  /** Every request handed to the mod manager, with what became of it, for a journal (ADR 0116). */
+  sent: { action: Action; status: RenderedOutcome["outcome"]["status"] }[];
 }
 
 /** How a side of a duel is made to win. */
@@ -185,6 +188,7 @@ export async function resolveDuel(
   let unreachable = false;
   let restart = false;
   let overridden = false;
+  const sent: Applied["sent"] = [];
   for (const id of duel.findings) {
     const finding = byId.get(id);
     if (finding === undefined) {
@@ -220,6 +224,9 @@ export async function resolveDuel(
         // One outcome per action; the deployment's comes last.
         const planned = actions[at];
         const { status } = outcome.outcome;
+        if (planned !== undefined) {
+          sent.push({ action: planned.action, status });
+        }
         const tally = tallyOf(status);
         if (tally === "by-hand" && planned !== undefined) {
           // The answer says to do it "as described": the description is
@@ -254,6 +261,7 @@ export async function resolveDuel(
     unreachable,
     restart,
     toDeploy: !deploy && overridden,
+    sent,
   };
 }
 

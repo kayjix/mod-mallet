@@ -7,6 +7,8 @@ import { createPortal } from "react-dom";
 import { useDecisions, useSession } from "./Actions";
 import { AreaLayer, LOOK, objectKey } from "./area-layer";
 import { isCollision, stepOf } from "./arrange";
+import { AutomaticRun } from "./automatic-run";
+import { activePatch } from "./book";
 import {
   CompareStage3D,
   type StageGroup,
@@ -31,6 +33,7 @@ import { InfoTip } from "./info-tip";
 import { CELL, type WorkKind } from "./map-places";
 import { fileDuels } from "./Overview";
 import { AnchorReasons } from "./object-actions";
+import { PairQuestions } from "./pair-questions";
 import { counted, rememberObjects } from "./pair-report";
 import { partKind } from "./part-groups";
 import { type ListedPart, PartList, type PartNote } from "./part-list";
@@ -52,9 +55,11 @@ import {
 } from "./review-clusters";
 import { assetTally, isStepDone, seenOnShow } from "./review-progress";
 import { ReportStep } from "./review-report";
+import { ModeChoice, PatchChoice, type ReviewMode } from "./review-start";
 import { AssetsStep, InstallStep, MapStep } from "./review-steps";
 import { type ReviewStep, useReviewTexts } from "./review-texts";
 import { findSegments } from "./segments";
+import { useStepModesTexts } from "./step-modes-texts";
 import { type Suggestion, suggestionOf, suggestionOfPassage } from "./suggest";
 import { placeSuggestion, type TakeResult } from "./take-suggestions";
 import {
@@ -96,6 +101,8 @@ const ASSET_KINDS = new Set(["meshes.retexture-bypassed", "npcs.face-mismatch"])
 /** What the review remembers per game: the step the user is on, and the steps looked at. */
 interface Stored {
   step: ReviewStep;
+  /** How the user chose to go through it (ADR 0116); guided until chosen. */
+  mode?: ReviewMode;
   seen: ReviewStep[];
   /** The place the collisions step shows, so that coming back finds it again. */
   place?: string | null;
@@ -123,13 +130,16 @@ export function storedReview(game: string): Stored | null {
     const step = REVIEW_STEPS.find((candidate) => candidate === was);
     const seen = (value.seen ?? []).filter((candidate) => REVIEW_STEPS.includes(candidate));
     const place = typeof value.place === "string" ? value.place : null;
+    const mode = value.mode === "automatic" ? "automatic" : "guided";
     const accepted = Array.isArray(value.accepted)
       ? value.accepted.filter((key): key is string => typeof key === "string")
       : [];
     if (step === undefined) {
       return null;
     }
-    return accepted.length === 0 ? { step, seen, place } : { step, seen, place, accepted };
+    return accepted.length === 0
+      ? { step, seen, place, mode }
+      : { step, seen, place, mode, accepted };
   } catch {
     return null;
   }
@@ -160,6 +170,16 @@ function findingsOf(
     return ORDER_KINDS.has(rendered.finding.kind) === (group === "plugins");
   });
 }
+
+/**
+ * The games whose Step by step was started in this window: the start
+ * (which patch, which mode) is asked once per window, not on every return
+ * to the page (ADR 0116).
+ */
+const startedIn = new Set<string>();
+
+/** Where the start of Step by step is: the patch, the mode, or past both. */
+type Start = "patch" | "mode" | null;
 
 interface ReviewProps {
   report: RenderedReport;
@@ -203,6 +223,18 @@ export function Review({ report, game, onOpen }: ReviewProps) {
   // does not forget them.
   const [survey, setSurvey] = useState(() => measuredPlaces.of(report));
   useEffect(() => setSurvey(measuredPlaces.of(report)), [report]);
+  const s = useStepModesTexts();
+  const [start, setStart] = useState<Start>(() => (startedIn.has(game) ? null : "patch"));
+  // True only between the click on the automatic start and the run beginning.
+  const [autoStart, setAutoStart] = useState(false);
+  const mode: ReviewMode = stored.mode ?? "guided";
+  const chooseMode = (chosen: ReviewMode) => {
+    startedIn.add(game);
+    setStored((before) => ({ ...before, mode: chosen }));
+    setAutoStart(chosen === "automatic");
+    setStart(null);
+  };
+  const working = book === null ? undefined : activePatch(book);
   const index = REVIEW_STEPS.indexOf(stored.step);
   const previous = REVIEW_STEPS[index - 1];
   const following = REVIEW_STEPS[index + 1];
@@ -237,8 +269,52 @@ export function Review({ report, game, onOpen }: ReviewProps) {
     setStored({ ...stored, step: following ?? stored.step, seen });
   };
 
+  if (start === "patch") {
+    return (
+      <section className="review">
+        <article className="panel review-body">
+          <PatchChoice report={report} onChosen={() => setStart("mode")} />
+        </article>
+      </section>
+    );
+  }
+  if (start === "mode") {
+    return (
+      <section className="review">
+        <article className="panel review-body">
+          <ModeChoice onMode={chooseMode} />
+        </article>
+      </section>
+    );
+  }
+  const modeChip = (
+    <p className="review-mode-chip">
+      {s.working(working?.name ?? "", mode === "automatic" ? s.automatic : s.guided)}{" "}
+      <button type="button" className="quiet small" onClick={() => setStart("patch")}>
+        {s.change}
+      </button>
+    </p>
+  );
+  if (mode === "automatic") {
+    return (
+      <section className="review">
+        {modeChip}
+        <article className="panel review-body">
+          <AutomaticRun
+            report={report}
+            survey={survey}
+            start={autoStart}
+            onStarted={() => setAutoStart(false)}
+            onGuided={() => setStored((before) => ({ ...before, mode: "guided" }))}
+          />
+        </article>
+      </section>
+    );
+  }
+
   return (
     <section className="review">
+      {modeChip}
       <div className="review-steps-bar">
         <ol className="review-steps">
           {REVIEW_STEPS.map((step, at) => {
@@ -293,6 +369,20 @@ export function Review({ report, game, onOpen }: ReviewProps) {
               go("collisions");
             }}
             onMap={() => onOpen("map")}
+          />
+        )}
+        {stored.step === "collisions" && (
+          <PairQuestions
+            report={report}
+            clusters={clusters}
+            survey={survey}
+            onGo={setClusterAt}
+            labelOf={(key) => {
+              const cluster = clusters.find((each) => each.key === key);
+              return cluster === undefined
+                ? null
+                : `${short(cluster.plugins[0])} ⟷ ${short(cluster.plugins[1])}`;
+            }}
           />
         )}
         {stored.step === "collisions" && (
