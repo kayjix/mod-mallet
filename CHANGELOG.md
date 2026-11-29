@@ -6,6 +6,8 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
 ### Added
 
 - Step by step first asks which patch to work on, the current one or a new
@@ -21,6 +23,23 @@ in [Releases](docs/src/contributing/releases.md).
   page says when plugins load after the patch's own (*Load the patch last*)
   and when your setup changed since the patch was written (*Write it
   again*). Needs Vortex extension 0.12.0.
+- The game's version as a choice. A passage between two mods has a small
+  button with the game's icon that puts the place back as the game had
+  it. Keeping one mod's side also brings back the game's objects it stands
+  on that the other mod changed, such as the stone bridge at Honningbrew
+  under JK's towers where Lux Via made it wooden; a tick turns this off.
+  On a single changed object of the game, the wand puts it back as the
+  game had it, together with what of its mod stands on it or in it, and
+  warns of what would float or overlap.
+- Paths are checked in the background after every scan. Each broken place
+  says whether a repair is suggested, and *Repair all safe* takes every
+  safe repair at once. Doors whose path was lost are attached to the path
+  that lies there now. After the patch is written its paths are read back,
+  and the Paths page shows what is reachable before and after.
+- Mod Mallet finds places where a mod placed buildings or walls without
+  paths for characters, and can build paths there on your click. This is
+  an experiment: it is never ticked in advance and Automatic never does
+  it.
 
 ## [0.3.0] - 2026-11-29
 
@@ -323,7 +342,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/kayjix/mod-mallet/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/kayjix/mod-mallet/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/kayjix/mod-mallet/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/kayjix/mod-mallet/compare/v0.2.0...v0.2.1
