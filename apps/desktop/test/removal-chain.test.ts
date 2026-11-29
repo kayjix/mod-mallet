@@ -11,7 +11,7 @@ import type {
   RenderedAction,
   RenderedFinding,
 } from "../src/generated/rendered-report";
-import { actionKey, removalGroups, stepsToRun } from "../src/removal-chain.ts";
+import { actionKey, removalGroups, requestsToRun, withOutcome } from "../src/removal-chain.ts";
 
 let serial = 0;
 
@@ -131,10 +131,62 @@ test("taking every step merges the plugins to switch off into one request", () =
   );
   const [group] = removalGroups(findings, none);
   assert.ok(group !== undefined);
-  assert.deepEqual(stepsToRun(group), [
-    { type: "disable-mod", mod: patches },
-    { type: "disable-plugins", plugins: ["A.esp", "Shared.esp", "B.esp"] },
-  ]);
+  assert.deepEqual(
+    requestsToRun(group).map(({ action }) => action),
+    [
+      { type: "disable-mod", mod: patches },
+      { type: "disable-plugins", plugins: ["A.esp", "Shared.esp", "B.esp"] },
+    ],
+  );
+});
+
+test("each request of more than fifty plugins answers for the steps it switches off", () => {
+  // 60 plugins, one step each: the first request takes 50, the second 10.
+  const findings = Array.from({ length: 60 }, (_, place) =>
+    finding("plugins.master-missing", { plugin: `P${place}.esp`, wayOut: "plugin", gone: "Gone" }, [
+      { type: "disable-plugins", plugins: [`P${place}.esp`] },
+    ]),
+  );
+  const [group] = removalGroups(findings, none);
+  assert.ok(group !== undefined);
+  const requests = requestsToRun(group);
+  assert.deepEqual(
+    requests.map(({ keys }) => keys.length),
+    [50, 10],
+  );
+  // The first request fails, the second goes through: only the last ten count as handed on.
+  const spoilt = new Set<string>();
+  const failed = { outcome: { status: "failed" } };
+  const started = { outcome: { status: "started" } };
+  let known = withOutcome(new Map(), requests[0]?.keys ?? [], failed, spoilt);
+  known = withOutcome(known, requests[1]?.keys ?? [], started, spoilt);
+  const statuses = group.steps.map((step) => known.get(step.key)?.outcome.status);
+  assert.equal(statuses.filter((status) => status === "failed").length, 50);
+  assert.equal(statuses.filter((status) => status === "started").length, 10);
+});
+
+test("a step split over two requests is not handed on when one of them failed", () => {
+  const spoilt = new Set<string>();
+  let known = withOutcome(new Map(), ["split"], { outcome: { status: "no-answer" } }, spoilt);
+  known = withOutcome(known, ["split", "other"], { outcome: { status: "started" } }, spoilt);
+  assert.equal(known.get("split")?.outcome.status, "no-answer");
+  assert.equal(known.get("other")?.outcome.status, "started");
+  // A new run starts afresh.
+  known = withOutcome(known, ["split"], { outcome: { status: "started" } }, new Set());
+  assert.equal(known.get("split")?.outcome.status, "started");
+});
+
+test("an installer with patches for two mods that went is the same step in both groups", () => {
+  const twice: Action = { ...reinstallHub };
+  const findings = ["Immersive College", "Open Cities"].map((gone) =>
+    finding("installer.options-no-longer-fit", { mod: "Lighting Hub", plugins: "x.esp", gone }, [
+      twice,
+    ]),
+  );
+  const groups = removalGroups(findings, none);
+  assert.equal(groups.length, 2);
+  // One key: the window keeps one outcome for it, so it is taken once.
+  assert.equal(groups[0]?.steps[0]?.key, groups[1]?.steps[0]?.key);
 });
 
 test("the same action is the same key whatever the order of its fields", () => {

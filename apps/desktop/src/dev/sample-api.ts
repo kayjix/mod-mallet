@@ -643,10 +643,13 @@ function places(lang: Lang, confirmed: boolean, manager = "vortex"): RenderedPla
   };
 }
 
+// Each made-up scan a second after the one before, as real scans are apart.
+let scansSoFar = 0;
+
 function report(lang: Lang): RenderedReport {
   return {
     locale: lang,
-    scannedAt: 1794695581,
+    scannedAt: 1794695581 + scansSoFar,
     game: {
       id: "skyrimse",
       name: "Skyrim Special Edition",
@@ -1917,6 +1920,9 @@ function sampleThumbnail(path: string, colour = "#b07a4a"): Pick<MeshThumbnail, 
 let confirmed = false;
 let sampleManager = "vortex";
 let linkInstalled = false;
+// Whether Vortex runs the installed link; until it restarts it runs an
+// old one, which ignores the installer options to leave out.
+let linkLoaded = false;
 const ignoredIds = new Set<string>();
 let decided: Record<string, number> = {};
 let ranked: string[] = [];
@@ -1975,41 +1981,50 @@ export const sampleApi: Api = {
   // A scan takes a while and reports its steps, as a real one does.
   scan: async (lang) => {
     await simulateScan();
+    scansSoFar += 1;
     return report(lang);
   },
   onScanProgress: onSampleScanProgress,
   lastReport: () => later(null),
   runAction: (action, lang) =>
     later(
-      linkInstalled && action.type === "file-overrides"
+      action.type === "reinstall-mod" && (action.untick ?? []).length > 0 && !linkLoaded
         ? {
-            outcome: { status: "applied" as const },
+            outcome: { status: "unsupported" as const, detail: "0.9.0" },
             message:
               lang === "de"
-                ? "Vortex hat die Dateien umgestellt und stellt neu bereit."
-                : "Vortex has switched the files and is deploying.",
+                ? "Die Erweiterung, die in Vortex läuft, ist für diese Anfrage zu alt, deshalb ist nichts geschehen. Aktualisiere die Erweiterung und starte Vortex neu, dann versuche es noch einmal."
+                : "The extension Vortex is running is too old for this request, so nothing was done. Update the extension and restart Vortex, then try again.",
           }
-        : linkInstalled
+        : linkInstalled && action.type === "file-overrides"
           ? {
-              outcome: { status: "started" as const },
+              outcome: { status: "applied" as const },
               message:
                 lang === "de"
-                  ? "Vortex hat den Installer geöffnet. Mach dort weiter und scanne danach erneut."
-                  : "Vortex has opened the installer. Continue there, and scan again when you are done.",
+                  ? "Vortex hat die Dateien umgestellt und stellt neu bereit."
+                  : "Vortex has switched the files and is deploying.",
             }
-          : {
-              outcome: { status: "link-missing" as const },
-              message:
-                lang === "de"
-                  ? "Dafür braucht es eine kleine Erweiterung in Vortex, die noch nicht installiert ist."
-                  : "This needs a small extension in Vortex, which is not installed yet.",
-            },
+          : linkInstalled
+            ? {
+                outcome: { status: "started" as const },
+                message:
+                  lang === "de"
+                    ? "Vortex hat den Installer geöffnet. Mach dort weiter und scanne danach erneut."
+                    : "Vortex has opened the installer. Continue there, and scan again when you are done.",
+              }
+            : {
+                outcome: { status: "link-missing" as const },
+                message:
+                  lang === "de"
+                    ? "Dafür braucht es eine kleine Erweiterung in Vortex, die noch nicht installiert ist."
+                    : "This needs a small extension in Vortex, which is not installed yet.",
+              },
     ),
   managerLink: (lang) =>
     later({
       installed: linkInstalled,
       running: linkInstalled,
-      restartNeeded: false,
+      restartNeeded: linkInstalled && !linkLoaded,
       message: "",
       explanation:
         lang === "de"
@@ -2059,7 +2074,10 @@ export const sampleApi: Api = {
   openFolder: async () => {},
   showDataFile: async () => {},
   toolbox: (lang) => later(toolbox(lang)),
-  restartManager: () => later(undefined),
+  restartManager: () => {
+    linkLoaded = linkInstalled;
+    return later(undefined);
+  },
   // The sample has no pictures; the page shows its placeholder.
   gameArt: () => later(null),
   meshView: (path) => later(sampleCube(path)),

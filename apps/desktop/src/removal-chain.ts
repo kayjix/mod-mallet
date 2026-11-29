@@ -4,6 +4,7 @@
 // mod. The engine names the way out of each finding (its first action,
 // `wayOut`, `gone`); this only groups and merges.
 
+import { HANDED_ON } from "./action-outcomes.ts";
 import type { Action, RenderedAction, RenderedFinding } from "./generated/rendered-report";
 
 /** The kinds a removal leaves behind. */
@@ -145,13 +146,23 @@ export function removalGroups(findings: RenderedFinding[], ignored: Set<string>)
   return [...groups.values()].sort((a, b) => b.plugins - a.plugins || a.gone.localeCompare(b.gone));
 }
 
+/** One request of "take every step", with the steps it settles, by key. */
+export interface StepRequest {
+  /** The request to the mod manager. */
+  action: Action;
+  /** The keys of the steps whose outcome is this request's. */
+  keys: string[];
+}
+
 /**
  * The requests that take every step of a group, in order: reinstalls and
  * mods switched off one by one, the plugins to switch off merged into as
- * few requests as the mod manager takes.
+ * few requests as the mod manager takes. Each request names the steps it
+ * settles; a step whose plugins are split over two requests is named by
+ * both.
  */
-export function stepsToRun(group: RemovalGroup): Action[] {
-  const actions: Action[] = [];
+export function requestsToRun(group: RemovalGroup): StepRequest[] {
+  const requests: StepRequest[] = [];
   const plugins: string[] = [];
   for (const step of group.steps) {
     const { action } = step.action;
@@ -162,14 +173,47 @@ export function stepsToRun(group: RemovalGroup): Action[] {
         }
       }
     } else {
-      actions.push(action);
+      requests.push({ action, keys: [step.key] });
     }
   }
   for (let from = 0; from < plugins.length; from += PLUGINS_PER_REQUEST) {
-    actions.push({
-      type: "disable-plugins",
-      plugins: plugins.slice(from, from + PLUGINS_PER_REQUEST),
-    });
+    const chunk = plugins.slice(from, from + PLUGINS_PER_REQUEST);
+    const lower = new Set(chunk.map((plugin) => plugin.toLowerCase()));
+    const keys = group.steps
+      .filter(
+        ({ action: { action } }) =>
+          action.type === "disable-plugins" &&
+          action.plugins.some((plugin) => lower.has(plugin.toLowerCase())),
+      )
+      .map((step) => step.key);
+    requests.push({ action: { type: "disable-plugins", plugins: chunk }, keys });
   }
-  return actions;
+  return requests;
+}
+
+/**
+ * What became of each step after one more request: `result` for each of
+ * `keys`. A step that a request of the same run did not hand on keeps
+ * that outcome, even when another request for it went through: half its
+ * plugins switched off is not the step taken. `spoilt` holds those steps
+ * for the run, and is added to.
+ */
+export function withOutcome<T extends { outcome: { status: string } }>(
+  known: ReadonlyMap<string, T>,
+  keys: readonly string[],
+  result: T,
+  spoilt: Set<string>,
+): Map<string, T> {
+  const next = new Map(known);
+  const handed = HANDED_ON.has(result.outcome.status);
+  for (const key of keys) {
+    if (handed && spoilt.has(key)) {
+      continue;
+    }
+    if (!handed) {
+      spoilt.add(key);
+    }
+    next.set(key, result);
+  }
+  return next;
 }

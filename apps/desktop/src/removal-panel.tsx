@@ -5,7 +5,7 @@
 
 import { useMemo, useState } from "react";
 import "./removal.css";
-import { useSession } from "./Actions";
+import { LinkRepairButton, useSession } from "./Actions";
 import { HANDED_ON, UNREACHABLE } from "./action-outcomes";
 import {
   buildGraph,
@@ -15,48 +15,73 @@ import {
   pluginsOfMod,
 } from "./dependencies";
 import type { RenderedOutcome } from "./generated/rendered-outcome";
-import type { Action, LoadedPlugin, RenderedFinding } from "./generated/rendered-report";
-import { actionKey, type RemovalGroup, removalGroups, stepsToRun } from "./removal-chain";
+import type { LoadedPlugin, RenderedFinding } from "./generated/rendered-report";
+import {
+  type RemovalGroup,
+  removalGroups,
+  requestsToRun,
+  type StepRequest,
+  withOutcome,
+} from "./removal-chain";
 import { useRemovalTexts } from "./removal-texts";
 
 /** The groups of what removals left behind, at the top of the task page while any is open. */
 export function RemovalGroups({ findings }: { findings: RenderedFinding[] }) {
   const { ignored } = useSession();
   const groups = useMemo(() => removalGroups(findings, ignored), [findings, ignored]);
+  // One runner for every group: an installer with patches for two mods
+  // that went is one step in both groups, and is taken once.
+  const runner = useRunner();
   if (groups.length === 0) {
     return null;
   }
   return (
     <div className="removal-groups">
       {groups.map((group) => (
-        <RemovalPanel key={group.gone} group={group} />
+        <RemovalPanel key={group.gone} group={group} runner={runner} />
       ))}
     </div>
   );
 }
 
-/** Hands actions to the mod manager one after another and keeps what became of each. */
+/** What became of the steps, by key, as of one scan. */
+interface Outcomes {
+  scannedAt: number | null;
+  byKey: Map<string, RenderedOutcome>;
+}
+
+const NO_OUTCOMES: ReadonlyMap<string, RenderedOutcome> = new Map();
+
+/**
+ * Hands actions to the mod manager one after another and keeps what became
+ * of each until the next scan: a step handed on and then cancelled in the
+ * mod manager is offered again once a scan shows it is still to do.
+ */
 function useRunner() {
-  const { api, lang, linkChanged } = useSession();
-  const [outcomes, setOutcomes] = useState<Map<string, RenderedOutcome>>(new Map());
+  const { api, lang, linkChanged, scannedAt } = useSession();
+  const [kept, setKept] = useState<Outcomes>({ scannedAt, byKey: new Map() });
   const [busy, setBusy] = useState(false);
-  const runAll = async (actions: { keys: string[]; action: Action }[]) => {
+  const outcomes = kept.scannedAt === scannedAt ? kept.byKey : NO_OUTCOMES;
+  const runAll = async (requests: StepRequest[]) => {
     setBusy(true);
+    const spoilt = new Set<string>();
     try {
-      for (const { keys, action } of actions) {
+      for (const { keys, action } of requests) {
         let result: RenderedOutcome;
         try {
           result = await api.runAction(action, lang);
         } catch (error: unknown) {
           result = { outcome: { status: "failed" }, message: String(error) };
         }
-        setOutcomes((known) => {
-          const next = new Map(known);
-          for (const key of keys) {
-            next.set(key, result);
-          }
-          return next;
-        });
+        setKept((known) => ({
+          scannedAt,
+          byKey: withOutcome(
+            known.scannedAt === scannedAt ? known.byKey : NO_OUTCOMES,
+            keys,
+            result,
+            spoilt,
+          ),
+        }));
         // When the mod manager cannot be reached, the next step cannot succeed either.
         if (UNREACHABLE.has(result.outcome.status)) {
           break;
@@ -70,13 +95,22 @@ function useRunner() {
   return { outcomes, busy, runAll };
 }
 
+type Runner = ReturnType<typeof useRunner>;
+
 /** One group: what went, the steps for what it left behind, and the way back. */
-function RemovalPanel({ group }: { group: RemovalGroup }) {
+function RemovalPanel({ group, runner }: { group: RemovalGroup; runner: Runner }) {
   const { api, lang, linkChanged, mods, rescan, t } = useSession();
   const r = useRemovalTexts();
-  const { outcomes, busy, runAll } = useRunner();
+  const { outcomes: known, busy, runAll } = runner;
   const [asking, setAsking] = useState(false);
-  const all = stepsToRun(group);
+  const backKey = `back:${group.gone}`;
+  // Only this group's steps, and its way back.
+  const outcomes = new Map(
+    [...group.steps.map((step) => step.key), backKey].flatMap((key) => {
+      const outcome = known.get(key);
+      return outcome === undefined ? [] : [[key, outcome] as const];
+    }),
+  );
   const handed = (key: string) => {
     const status = outcomes.get(key)?.outcome.status;
     return status !== undefined && HANDED_ON.has(status);
@@ -85,6 +119,7 @@ function RemovalPanel({ group }: { group: RemovalGroup }) {
   const linkMissing = [...outcomes.values()].some(
     ({ outcome }) => outcome.status === "link-missing",
   );
+  const tooOld = [...outcomes.values()].find(({ outcome }) => outcome.status === "unsupported");
   const page = mods.get(group.gone)?.page ?? null;
   const reinstalls = group.steps.some((step) => step.way === "reinstall");
 
@@ -148,17 +183,7 @@ function RemovalPanel({ group }: { group: RemovalGroup }) {
                 setAsking(false);
                 // A request marks the steps it covers: its own, or every
                 // step whose plugins a merged request switches off.
-                const keyed = all.map((action) => ({
-                  keys: group.steps
-                    .filter((step) =>
-                      action.type === "disable-plugins"
-                        ? step.action.action.type === "disable-plugins"
-                        : step.key === actionKey(action),
-                    )
-                    .map((step) => step.key),
-                  action,
-                }));
-                void runAll(keyed);
+                void runAll(requestsToRun(group));
               }}
             >
               {r.confirmYes(group.steps.length)}
@@ -179,7 +204,7 @@ function RemovalPanel({ group }: { group: RemovalGroup }) {
               disabled={busy}
               title={group.back.description}
               onClick={() =>
-                group.back !== null && void runAll([{ keys: ["back"], action: group.back.action }])
+                group.back !== null && void runAll([{ keys: [backKey], action: group.back.action }])
               }
             >
               {r.bringBack(group.gone)}
@@ -204,6 +229,7 @@ function RemovalPanel({ group }: { group: RemovalGroup }) {
               {t.installLink}
             </button>
           )}
+          {tooOld !== undefined && <LinkRepairButton status={tooOld.outcome.status} busy={busy} />}
         </span>
       )}
     </section>
