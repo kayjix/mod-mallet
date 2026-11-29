@@ -90,9 +90,14 @@ export function checkOf(checks: PathChecks, navmesh: string): PathFixCheck | und
   );
 }
 
-/** Whether an offer is ticked in advance: checked, proved, and no other offer writes its paths. */
+/**
+ * Whether an offer is ticked in advance: checked, proved, and no other
+ * offer writes its paths. Paths built for things placed without any
+ * (ADR 0118) never are, whatever their safety says: they are an experiment
+ * the user starts, and Step by step's automatic mode never keeps them.
+ */
 export function tickedInAdvance(offer: PathRepairOffer): boolean {
-  return offer.safety.type === "safe";
+  return offer.kind !== "build" && offer.safety.type === "safe";
 }
 
 /** The offers for places nobody decided yet. */

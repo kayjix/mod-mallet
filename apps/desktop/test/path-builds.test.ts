@@ -10,7 +10,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PathBuild } from "../src/generated/path-build-check.ts";
 import {
+  buildOffers,
   isBuilt,
+  LISTED_BUILDS,
   pathBuildKey,
   pathBuildsOf,
   readPathBuild,
@@ -68,4 +70,35 @@ test("every refusal is said in both languages", () => {
       assert.ok(pathsUnlaidTexts[lang].refusal({ type }).length > 10);
     }
   }
+});
+
+test("repair all safe lists the largest places to build paths for, to look at first", () => {
+  const place = (name: string, blocked: number, finding: string) => ({
+    place: name,
+    location: { type: "interior" as const, cell: name },
+    plugin: "Walls.esp",
+    objects: [{ plugin: "walls.esp", localId: 0x800 }],
+    blocked: 1,
+    blockedSquareMetres: blocked,
+    groundSquareMetres: 0,
+    triangles: [],
+    finding,
+  });
+  const places = [
+    place("SmallCell", 3, "f:walls"),
+    place("LargeCell", 40, "f:walls"),
+    ...Array.from({ length: LISTED_BUILDS }, (_, index) => place(`Cell${index}`, 10, "f:walls")),
+  ];
+  const offers = buildOffers(places);
+  assert.equal(offers.length, LISTED_BUILDS);
+  assert.equal(offers[0]?.places[0]?.place, "LargeCell");
+  assert.ok(!offers.some((found) => found.places[0]?.place === "SmallCell"));
+  for (const found of offers) {
+    assert.equal(found.kind, "build");
+    assert.deepEqual(found.safety, { type: "look-first" });
+    assert.deepEqual(readPathBuild(found.decision.value)?.plugin, "Walls.esp");
+    assert.ok(found.decision.key.startsWith("pathbuild:walls.esp|"));
+  }
+  // A finding set aside lists none of its places.
+  assert.deepEqual(buildOffers(places, new Set(["f:walls"])), []);
 });

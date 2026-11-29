@@ -315,3 +315,13 @@ p.paths-legend .paths-legend-chosen {
 .paths-suggested {
   font-weight: 600;
 }
+
+/* Places to build paths for (ADR 0118): a folded group of the list, never ticked in advance. */
+.paths-all-builds {
+  margin-top: 0.75rem;
+}
+
+.paths-all-builds > summary {
+  cursor: pointer;
+  font-weight: 600;
+}

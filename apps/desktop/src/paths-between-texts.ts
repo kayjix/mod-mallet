@@ -178,7 +178,12 @@ export interface PathsBetweenTexts {
   allChecking: string;
   allHeading: string;
   allIntro: string;
-  allKind: Record<"take-back" | "graft" | "doors", string>;
+  allKind: Record<"take-back" | "graft" | "doors" | "build", string>;
+  /** The places to build paths for (ADR 0118), a group of the list of their own. */
+  allBuildHeading: (count: number) => string;
+  allBuildHint: string;
+  /** The button where nothing is safe to repair but places to build paths for are listed. */
+  allBuildButton: (count: number) => string;
   allRestores: (restored: number, lost: number) => string;
   /** An offer that writes the same paths as the one at `place`. */
   allShares: (place: string) => string;
@@ -425,7 +430,18 @@ const en: PathsBetweenTexts = {
     "take-back": "bring the paths back",
     graft: "graft the paths in",
     doors: "connect doors again",
+    build: "build paths (experimental)",
   },
+  allBuildHeading: (count) =>
+    count === 1
+      ? "Build paths (experimental): 1 place, not ticked"
+      : `Build paths (experimental): the ${count} largest places, not ticked`,
+  allBuildHint:
+    "Here mods placed things without paths. Building paths there is an experiment: it is not checked ahead, never ticked by itself, and Step by step never does it. Look at each place first; what you tick is built and checked when the patch is written.",
+  allBuildButton: (count) =>
+    count === 1
+      ? "Look at 1 place to build paths for (experimental)"
+      : `Look at ${count} places to build paths for (experimental)`,
   allRestores: (restored, lost) =>
     restored === lost
       ? restored === 1
@@ -686,7 +702,18 @@ const de: PathsBetweenTexts = {
     "take-back": "Wege zurückholen",
     graft: "Wege einfügen",
     doors: "Türen wieder anschließen",
+    build: "Wege bauen (Versuch)",
   },
+  allBuildHeading: (count) =>
+    count === 1
+      ? "Wege bauen (Versuch): 1 Ort, nicht angehakt"
+      : `Wege bauen (Versuch): die ${count} größten Orte, nicht angehakt`,
+  allBuildHint:
+    "Hier haben Mods Dinge ohne Wege aufgestellt. Dort Wege zu bauen ist ein Versuch: vorab nicht geprüft, nie von selbst angehakt, und Schritt für Schritt tut es nie. Sieh dir jeden Ort zuerst an; was du anhakst, wird beim Schreiben des Patches gebaut und geprüft.",
+  allBuildButton: (count) =>
+    count === 1
+      ? "1 Ort ansehen, um dort Wege zu bauen (Versuch)"
+      : `${count} Orte ansehen, um dort Wege zu bauen (Versuch)`,
   allRestores: (restored, lost) =>
     restored === lost
       ? restored === 1

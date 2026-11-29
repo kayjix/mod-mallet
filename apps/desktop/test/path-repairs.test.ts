@@ -121,3 +121,22 @@ test("a read-back proves a repair only when written as planned and nothing is lo
   assert.equal(isProven({ ...proof, restored: [] }), false);
   assert.equal(isProven({ ...proof, written: false }), false);
 });
+
+test("paths to build are never ticked in advance, and repair all safe never keeps them", async () => {
+  // Even marked safe by mistake, a build is an experiment the user starts.
+  const build: PathRepairOffer = {
+    ...offer("skyrim.esm:00A1B6", { type: "safe" }),
+    kind: "build",
+    decision: { key: "pathbuild:walls.esp|inncell", value: "{}" },
+  };
+  assert.equal(tickedInAdvance(build), false);
+  const api = {
+    safePathRepairs: async () => ({ checks: [], offers: [safe, build] }),
+  } as unknown as Api;
+  const report = {
+    pathConflicts: [conflict("skyrim.esm:00A1B3")],
+  } as unknown as RenderedReport;
+  const { choices, kept } = await repairAllSafe(api, report, {});
+  assert.deepEqual(kept, [safe]);
+  assert.equal(choices["pathbuild:walls.esp|inncell"], undefined);
+});

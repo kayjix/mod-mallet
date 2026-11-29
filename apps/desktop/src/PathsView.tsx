@@ -29,6 +29,7 @@ import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import type { Picked } from "./map-places";
 import { patchTexts } from "./patch-texts";
+import { buildOffers, pathBuildKey } from "./path-builds";
 import { offerDoors, offeredDoor } from "./path-edit-tools";
 import {
   checkOf,
@@ -57,7 +58,7 @@ import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { StackCard, stackKey, stackMiddle, stackOverlay } from "./paths-stacked";
 import { pathsStackedTexts } from "./paths-stacked-texts";
-import { UnlaidCard, unlaidKey, unlaidMiddle, unlaidOverlay } from "./paths-unlaid";
+import { buildOf, UnlaidCard, unlaidKey, unlaidMiddle, unlaidOverlay } from "./paths-unlaid";
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { reachTexts } from "./reach-texts";
 import { Chip, EmptyState, LoadingLine, Note, PageHeader, ToggleChip } from "./ui/kit";
@@ -233,11 +234,17 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       />
       <div className="paths-columns">
         <nav className="paths-lists" aria-label={t.listLabel}>
-          {groups.broken.length > 0 && (
+          {(groups.broken.length > 0 || unlaid.length > 0) && (
             <RepairAllSafe
               report={report}
               checks={background}
               onOpen={(navmesh) => setChosen(navmesh)}
+              onOpenBuild={(key) => {
+                const place = unlaid.find((known) => pathBuildKey(buildOf(known)) === key);
+                if (place !== undefined) {
+                  setChosen(unlaidKey(place));
+                }
+              }}
               t={t}
             />
           )}
@@ -1220,25 +1227,42 @@ function RepairAllSafe({
   report,
   checks,
   onOpen,
+  onOpenBuild,
   t,
 }: {
   report: RenderedReport;
   checks: PathChecks;
   onOpen: (navmesh: string) => void;
+  /** Opens the card of a place to build paths for, by the key of its choice. */
+  onOpenBuild: (key: string) => void;
   t: PathsBetweenTexts;
 }) {
   const { decisions, setChoices } = useDecisions();
-  const { book, openPatch, lang } = useSession();
+  const { book, openPatch, lang, ignored } = useSession();
   const [open, setOpen] = useState(false);
   // What the user changed against the ticks given in advance, by choice key.
   const [changed, setChanged] = useState<Map<string, boolean>>(new Map());
   const [kept, setKept] = useState<number | null>(null);
   const offers = openOffers(checks.result?.offers ?? [], decisions.choices);
+  // Places to build paths for (ADR 0118): offered, never ticked in advance.
+  const builds = openOffers(buildOffers(report.unlaidPaths ?? [], ignored), decisions.choices);
   const ticked = (offer: PathRepairOffer) =>
     changed.get(offer.decision.key) ?? tickedInAdvance(offer);
   const safe = offers.filter(tickedInAdvance).length;
   const patch = book === null ? undefined : activePatch(book);
   const conflicts = report.pathConflicts ?? [];
+  // A place to build paths for, by its name for people and its mod.
+  const buildPlaceOf = (offer: PathRepairOffer): string => {
+    const first = offer.places[0];
+    const place = (report.unlaidPaths ?? []).find(
+      (known) => pathBuildKey(buildOf(known)) === offer.decision.key,
+    );
+    if (first === undefined || place === undefined) {
+      return first?.place ?? offer.decision.key;
+    }
+    const readable = readablePlace(report, place);
+    return `${readable.near ? t.near(readable.name) : readable.name} · ${place.plugin}`;
+  };
   const placeOf = (navmesh: string): string => {
     const conflict = conflicts.find((known) => known.navmesh === navmesh);
     if (conflict === undefined) {
@@ -1278,7 +1302,7 @@ function RepairAllSafe({
       </Note>
     );
   }
-  if (checks.status === "failed" || offers.length === 0) {
+  if ((checks.status === "failed" || offers.length === 0) && builds.length === 0) {
     return null;
   }
   if (!open) {
@@ -1293,16 +1317,16 @@ function RepairAllSafe({
             setOpen(true);
           }}
         >
-          {t.allButton(safe)}
+          {safe === 0 && builds.length > 0 ? t.allBuildButton(builds.length) : t.allButton(safe)}
         </button>
       </div>
     );
   }
-  const chosen = offers.filter(ticked);
+  const chosen = [...offers, ...builds].filter(ticked);
   return (
     <section className="paths-all" aria-label={t.allHeading}>
       <h2 className="paths-group-head">{t.allHeading}</h2>
-      <p className="aside">{t.allIntro}</p>
+      {offers.length > 0 && <p className="aside">{t.allIntro}</p>}
       <ul className="paths-all-list">
         {offers.map((offer) => {
           const first = offer.places[0];
@@ -1336,6 +1360,39 @@ function RepairAllSafe({
           );
         })}
       </ul>
+      {builds.length > 0 && (
+        <details className="paths-all-builds" open={offers.length === 0 || undefined}>
+          <summary>{t.allBuildHeading(builds.length)}</summary>
+          <p className="aside">{t.allBuildHint}</p>
+          <ul className="paths-all-list">
+            {builds.map((offer) => (
+              <li key={offer.decision.key}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={ticked(offer)}
+                    onChange={(event) => {
+                      const next = new Map(changed);
+                      next.set(offer.decision.key, event.target.checked);
+                      setChanged(next);
+                    }}
+                  />
+                  <span>
+                    <strong>{buildPlaceOf(offer)}</strong> · {t.allKind[offer.kind]}
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  className="small quiet"
+                  onClick={() => onOpenBuild(offer.decision.key)}
+                >
+                  {t.allLook}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <div className="paths-decide">
         <button
           type="button"

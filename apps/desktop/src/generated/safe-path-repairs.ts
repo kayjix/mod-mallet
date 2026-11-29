@@ -405,7 +405,7 @@ export interface PathRepairOffer {
   /**
    * What kind of repair.
    */
-  kind: "take-back" | "graft" | "doors";
+  kind: "take-back" | "graft" | "doors" | "build";
   /**
    * The places it is for, the first the one it is named after.
    */

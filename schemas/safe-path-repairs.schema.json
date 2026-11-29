@@ -747,6 +747,11 @@
           "description": "Doors re-attached ([`PathFix::Doors`]).",
           "type": "string",
           "const": "doors"
+        },
+        {
+          "description": "Paths built, as an experiment, for things a mod placed without any\n(ADR 0118). Offered from the scan's places without a check ahead:\nalways to be looked at first, never ticked in advance, and never kept\nby Step by step's automatic mode.",
+          "type": "string",
+          "const": "build"
         }
       ]
     },

@@ -113,8 +113,9 @@ from the latest report and choices, and marks each *running*, *done*,
    which is the Paths page's *Repair all safe* (`repairAllSafe` in
    `path-repairs.ts`): the step keeps every repair ticked in advance there
    as a `pathfix:` decision and says how many. Paths built for things a
-   mod placed without any (ADR 0118) are not among them: the run never
-   builds them.
+   mod placed without any (ADR 0118) appear in that list as places to
+   build, but never ticked in advance (`tickedInAdvance` refuses every
+   `build`), so the run never keeps or builds them.
 10. **Write and install the patch**: as the patch page does it, with what
     it is written against recorded; then the run waits for the scan,
     switches the patch on where Vortex left it off, and keeps its plugins
@@ -513,3 +514,5 @@ from the first step*.
   one question per pair of mods and area; Automatic runs every step after a
   warning, takes only what is safe through the buttons' functions, and
   keeps a journal that *Undo this run* takes back ([0116](../adr/0116-automatic-decisions-and-patch-housekeeping.md)).
+- 2026-11-29: Places to build paths for (ADR 0118) join *Repair all safe*,
+  never ticked in advance; the automatic paths step still never keeps them.

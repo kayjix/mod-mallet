@@ -3,6 +3,8 @@
 // is the JSON of the build, carried into the patch's plugin of paths.
 
 import type { PathBuild } from "./generated/path-build-check";
+import type { UnlaidPaths } from "./generated/rendered-report";
+import type { PathRepairOffer } from "./generated/safe-path-repairs";
 
 /** Choices by key; `null` is a choice made and taken back. */
 type PatchChoices = Record<string, string | null>;
@@ -66,4 +68,41 @@ export function withPathBuild(
     delete next[key];
   }
   return next;
+}
+
+/** How many places without paths *Repair all safe* lists, the largest first. */
+export const LISTED_BUILDS = 20;
+
+/**
+ * The places of `report` where a mod placed things without paths, as
+ * offers for *Repair all safe* (ADR 0118): the largest {@link LISTED_BUILDS},
+ * each to be looked at first and never ticked in advance. They are not
+ * checked ahead (the check reads each place's models); the plugin of paths
+ * builds and checks them when the patch is written.
+ */
+export function buildOffers(
+  places: readonly UnlaidPaths[],
+  ignored: ReadonlySet<string> = new Set(),
+): PathRepairOffer[] {
+  return places
+    .filter((place) => !ignored.has(place.finding))
+    .map((place) => ({ place, area: place.blockedSquareMetres + place.groundSquareMetres }))
+    .sort((a, b) => b.area - a.area || a.place.place.localeCompare(b.place.place))
+    .slice(0, LISTED_BUILDS)
+    .map(({ place }) => {
+      const build: PathBuild = {
+        location: place.location,
+        plugin: place.plugin,
+        objects: place.objects,
+      };
+      return {
+        kind: "build",
+        places: [{ navmesh: "", place: place.place, location: place.location }],
+        safety: { type: "look-first" },
+        restores: [],
+        stillLost: [],
+        writes: [],
+        decision: { key: pathBuildKey(build), value: JSON.stringify(build) },
+      };
+    });
 }

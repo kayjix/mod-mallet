@@ -439,6 +439,11 @@ pub enum PathRepairKind {
     Graft,
     /// Doors re-attached ([`PathFix::Doors`]).
     Doors,
+    /// Paths built, as an experiment, for things a mod placed without any
+    /// (ADR 0118). Offered from the scan's places without a check ahead:
+    /// always to be looked at first, never ticked in advance, and never kept
+    /// by Step by step's automatic mode.
+    Build,
 }
 
 /// A place an offer is for.
