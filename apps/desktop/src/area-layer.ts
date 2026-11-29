@@ -9,7 +9,7 @@
 
 import { rememberActions } from "./action-places";
 import type { Api } from "./api";
-import { boxesTouch, occupancy, type PlacedBox, placedBox } from "./boxes.ts";
+import { boxesTouch, occupancy, overlapDepth, type PlacedBox, placedBox } from "./boxes.ts";
 import { isGamePlugin } from "./game-plugins";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { LodMesh } from "./generated/lod-mesh";
@@ -27,7 +27,10 @@ import {
   isFlora,
   isNature,
   kindOf,
+  restoreChain,
   sizeOf,
+  standingOn,
+  WAND_REACH,
   WAND_TOP,
   type WandPart,
   wandChain,
@@ -576,6 +579,14 @@ export class AreaLayer {
   private moves = new Map<string, Move>();
   /** The objects drawn as an earlier version had them, by key (ADR 0117). */
   private restores: ReadonlyMap<string, { object: ObjectRef; restore: Restore }> = new Map();
+  /**
+   * The magic wand picking what goes back to the game's version (ADR 0117),
+   * while it does: with what it took frozen while the game's version is
+   * shown in its place.
+   */
+  private restoreWand: { frozen: AreaObject[] | null } | null = null;
+  /** The objects drawn as ghosts whatever their look: what a preview takes away. */
+  private goneKeys = new Set<string>();
   /** The objects last shown as read, before the versions taken back, and how they looked. */
   private shownAs: { area: AreaObjects; look: (key: string) => Look } | null = null;
   /** What growing a structure asks of each object, until the objects change. */
@@ -671,6 +682,9 @@ export class AreaLayer {
   private lookOf(key: string, look: Look): Look {
     if (this.pulsing.has(key)) {
       return LOOK.pulse;
+    }
+    if (this.goneKeys.has(key)) {
+      return LOOK.chainedGhost;
     }
     if (this.selected.has(key)) {
       return LOOK.selected;
@@ -1014,6 +1028,9 @@ export class AreaLayer {
    * read count.
    */
   wand(object: AreaObject, level: number): AreaObject[] {
+    if (this.restoreWand !== null) {
+      return this.restoreWand.frozen ?? this.restoreTake(object, level);
+    }
     if (level <= 0) {
       return [object];
     }
@@ -1056,6 +1073,145 @@ export class AreaLayer {
     return wandChain(parts, start, level).flatMap((index) => {
       const found = objects[index];
       return found === undefined ? [] : [found];
+    });
+  }
+
+  /** The objects shown with what the wand knows of each, where their models are read. */
+  private wandPartsNow(): { objects: AreaObject[]; parts: WandPart[] } {
+    if (this.wandParts.version !== this.changes) {
+      this.wandParts = { version: this.changes, known: new Map() };
+    }
+    const objects: AreaObject[] = [];
+    const parts: WandPart[] = [];
+    for (const instance of this.instances) {
+      let part = this.wandParts.known.get(instance);
+      if (part === undefined) {
+        const model = this.models.get(instance.object.model);
+        if (model === undefined || !Array.isArray(model.surfaces)) {
+          continue;
+        }
+        part = {
+          model: instance.object.model,
+          owner: ownerOf(instance.object),
+          plugin: instance.object.plugin.toLowerCase(),
+          box: placedBox(model.box, instance.matrix),
+          size: sizeOf(model.box, instance.object.scale),
+          cells: model.cells,
+        };
+        this.wandParts.known.set(instance, part);
+      }
+      objects.push(instance.object);
+      parts.push(part);
+    }
+    return { objects, parts };
+  }
+
+  /** What goes back to the game's version with `object` at `level` (see {@link restoreChain}). */
+  private restoreTake(object: AreaObject, level: number): AreaObject[] {
+    const { objects, parts } = this.wandPartsNow();
+    const key = objectKey(object.id.plugin, object.id.localId);
+    const start = objects.findIndex(
+      (other) => objectKey(other.id.plugin, other.id.localId) === key,
+    );
+    if (start < 0) {
+      return [object];
+    }
+    return restoreChain(parts, start, Math.max(1, level)).flatMap((index) => {
+      const found = objects[index];
+      return found === undefined ? [] : [found];
+    });
+  }
+
+  /**
+   * Turns the magic wand to picking what goes back to the game's version
+   * (ADR 0117), or back to its usual way; what is picked is made anew.
+   */
+  setRestoreWand(on: boolean) {
+    if (on === (this.restoreWand !== null)) {
+      return;
+    }
+    this.restoreWand = on ? { frozen: null } : null;
+    this.tell();
+  }
+
+  /** Keeps what the restoring wand took as `objects` while the game's version is shown; null lets it pick again. */
+  freezeRestoreWand(objects: AreaObject[] | null) {
+    if (this.restoreWand !== null) {
+      this.restoreWand.frozen = objects;
+    }
+  }
+
+  /** Draws the objects of these keys as lit ghosts, whatever their look: what a preview takes away. */
+  setGone(keys: Iterable<string>) {
+    this.goneKeys = new Set(keys);
+    this.relook();
+  }
+
+  /**
+   * Of the objects shown near `changed`, those not among them that stand on
+   * one, are set into one or lie in one: what would float once those go back
+   * to another shape (ADR 0117).
+   */
+  standingOn(changed: AreaObject[]): AreaObject[] {
+    const { objects, parts } = this.wandPartsNow();
+    const keys = new Set(changed.map((object) => objectKey(object.id.plugin, object.id.localId)));
+    const members: number[] = [];
+    objects.forEach((object, index) => {
+      if (keys.has(objectKey(object.id.plugin, object.id.localId))) {
+        members.push(index);
+      }
+    });
+    const first = parts[members[0] ?? -1];
+    if (first === undefined) {
+      return [];
+    }
+    const [x, y, z] = first.box.centre;
+    const others = parts.flatMap((part, index) => {
+      const [ox, oy, oz] = part.box.centre;
+      return !members.includes(index) && Math.hypot(ox - x, oy - y, oz - z) <= WAND_REACH
+        ? [index]
+        : [];
+    });
+    return standingOn(parts, members, others).flatMap((index) => {
+      const found = objects[index];
+      return found === undefined ? [] : [found];
+    });
+  }
+
+  /**
+   * The box of a model placed as `object` places it; null until the model
+   * is read, whose reading it starts.
+   */
+  boxOfModel(object: AreaObject): PlacedBox | null {
+    const model = this.models.get(object.model);
+    if (model === undefined) {
+      if (object.model !== "" && !this.queue.includes(object.model)) {
+        this.queue.push(object.model);
+        this.pump();
+      }
+      return null;
+    }
+    return Array.isArray(model.surfaces) ? placedBox(model.box, placement(object)) : null;
+  }
+
+  /**
+   * Of the objects shown, not among `except`, those that stand at least
+   * `depth` game units inside one of `boxes` (versions brought back): what
+   * would stand in them (ADR 0117). The game's own objects, rocks and
+   * plants are left out: they stood there with the game's version.
+   */
+  overlapping(boxes: PlacedBox[], except: AreaObject[], depth: number): AreaObject[] {
+    const keys = new Set(except.map((object) => objectKey(object.id.plugin, object.id.localId)));
+    const { objects, parts } = this.wandPartsNow();
+    return objects.filter((object, index) => {
+      const part = parts[index];
+      return (
+        part !== undefined &&
+        !keys.has(objectKey(object.id.plugin, object.id.localId)) &&
+        !(isGamePlugin(object.id.plugin) && isGamePlugin(object.plugin)) &&
+        !isNature(object.model) &&
+        boxes.some((box) => overlapDepth(box, part.box) >= depth)
+      );
     });
   }
 

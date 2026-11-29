@@ -157,6 +157,11 @@ export interface GameVersion {
    */
   moved: boolean;
   /**
+   * The game's own plugin whose version this is, by file name: what
+   * bringing the game's version back takes back (ADR 0117).
+   */
+  plugin?: string;
+  /**
    * Where the game puts it, in game units.
    *
    * @minItems 3

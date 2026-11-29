@@ -57,6 +57,7 @@ import { matchKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { watchView } from "./render-stats";
+import { RestoreObject } from "./restore-object";
 import { type Restore, restoresOf } from "./restores";
 import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
@@ -965,6 +966,17 @@ export function InteriorView({
           <div className="relief-object" role="status">
             <ObjectCardHead object={picked} onClose={picking.clear} />
             {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
+            <RestoreObject
+              object={picked}
+              view={{
+                layer: layer.current,
+                selection: [picked, ...selection.filter((part) => part !== picked)],
+                level: picking.level,
+                setLevel: picking.setLevel,
+                pick: picking.pick,
+                cell,
+              }}
+            />
             {objectExtra?.(picked, {
               selection: [picked, ...selection.filter((part) => part !== picked)],
               level,

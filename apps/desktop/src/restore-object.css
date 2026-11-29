@@ -1,0 +1,47 @@
+/* Putting an object of the game back as the game had it, on its card
+   (ADR 0117). */
+
+.restore-object {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.restore-object[data-open="true"] {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.restore-open,
+.restore-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.restore-head {
+  margin: 0;
+}
+
+.restore-object .view-sign {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.restore-levels button {
+  white-space: nowrap;
+}
+
+.restore-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.restore-after {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+}

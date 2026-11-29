@@ -566,3 +566,108 @@ function contentsOf(
     );
   });
 }
+
+/** The levels of the magic wand while it picks what goes back to the game's version (ADR 0117). */
+export const RESTORE_LEVELS = {
+  /** The object alone. */
+  object: 1,
+  /** With what of its mod stands on it, hangs on it or lies inside it. */
+  standing: 2,
+  /** With its mod's other changes that touch it, and what stands on those. */
+  touching: 3,
+} as const;
+
+/** Whether `part` rests on `holder`, is set into it, or lies on or in it as its contents. */
+function standsOnOrIn(parts: readonly WandPart[], index: number, holder: number): boolean {
+  const part = parts[index];
+  const under = parts[holder];
+  if (part === undefined || under === undefined || dwarfs(part, under)) {
+    return false;
+  }
+  if (!boxesTouch(part.box, under.box, REST)) {
+    return false;
+  }
+  return (
+    restsOn(part, under) ||
+    shareIn(part, under) >= EMBEDDED ||
+    contentsOf(parts, [index], [holder]).length > 0
+  );
+}
+
+/**
+ * The parts that go back with `parts[start]` when it is put back as the game
+ * had it, by index, the start first (ADR 0117). The wand goes by structure,
+ * not by area, and only through the parts of the mod that changed it: from
+ * level 1 the part alone; from level 2 what of that mod stands on it, is set
+ * into it or lies inside it, and on those in turn (the cabinets in a tower,
+ * the plates on the cabinets); from level 3 that mod's other parts built
+ * together with those (see {@link builtTogether}), with what stands on them.
+ * A neighbour of the same mod that only stands beside it stays.
+ */
+export function restoreChain(parts: readonly WandPart[], start: number, level: number): number[] {
+  const first = parts[start];
+  if (first === undefined) {
+    return [];
+  }
+  const owner = first.owner;
+  const [x, y, z] = first.box.centre;
+  const own = parts.flatMap((part, index) => {
+    const [ox, oy, oz] = part.box.centre;
+    return index !== start &&
+      part.owner === owner &&
+      Math.hypot(ox - x, oy - y, oz - z) <= WAND_REACH
+      ? [index]
+      : [];
+  });
+  const chain = [start];
+  const known = new Set(chain);
+  // What stands on or in the chain, link by link, until nothing more does.
+  const standing = () => {
+    let grew = true;
+    while (grew && chain.length < WAND_MOST) {
+      grew = false;
+      for (const index of own) {
+        if (!known.has(index) && chain.some((holder) => standsOnOrIn(parts, index, holder))) {
+          known.add(index);
+          chain.push(index);
+          grew = true;
+        }
+      }
+    }
+  };
+  if (level >= RESTORE_LEVELS.standing) {
+    standing();
+  }
+  if (level >= RESTORE_LEVELS.touching) {
+    const ring = own.filter((index) => {
+      const part = parts[index];
+      return (
+        !known.has(index) &&
+        part !== undefined &&
+        chain.some((at) => {
+          const member = parts[at];
+          return member !== undefined && builtTogether(member, part);
+        })
+      );
+    });
+    for (const index of ring) {
+      known.add(index);
+      chain.push(index);
+    }
+    standing();
+  }
+  return chain;
+}
+
+/**
+ * Of the parts `others`, by index, those that stand on, are set into or lie
+ * in one of the parts `changed`: what would float or hang in the air once
+ * those go back to another shape (ADR 0117).
+ */
+export function standingOn(
+  parts: readonly WandPart[],
+  changed: readonly number[],
+  others: readonly number[],
+): number[] {
+  return others.filter((index) => changed.some((holder) => standsOnOrIn(parts, index, holder)));
+}

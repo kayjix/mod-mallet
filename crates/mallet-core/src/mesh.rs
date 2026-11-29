@@ -156,6 +156,10 @@ pub struct AreaObject {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GameVersion {
+    /// The game's own plugin whose version this is, by file name: what
+    /// bringing the game's version back takes back (ADR 0117).
+    #[serde(default)]
+    pub plugin: String,
     /// Whether the mod swapped it for another base object, with another
     /// model.
     pub swapped: bool,

@@ -73,6 +73,7 @@ import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { drawPin, PIN_COLOUR } from "./pins";
 import { RealTops } from "./real-tops";
 import { watchView } from "./render-stats";
+import { RestoreObject } from "./restore-object";
 import { type Restore, restoresOf } from "./restores";
 import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
@@ -2070,6 +2071,17 @@ export function MapView3D({
           <div className="relief-object" role="status">
             <ObjectCardHead object={pickedObject} onClose={picking.clear} />
             {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
+            <RestoreObject
+              object={pickedObject}
+              view={{
+                layer: area.current,
+                selection: [pickedObject, ...selection.filter((part) => part !== pickedObject)],
+                level,
+                setLevel,
+                pick: picking.pick,
+                cell: null,
+              }}
+            />
             {objectExtra?.(pickedObject, {
               selection: [pickedObject, ...selection.filter((part) => part !== pickedObject)],
               level,

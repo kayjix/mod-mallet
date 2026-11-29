@@ -269,6 +269,11 @@
           "description": "Whether the mod moved, turned or resized it.",
           "type": "boolean"
         },
+        "plugin": {
+          "description": "The game's own plugin whose version this is, by file name: what\nbringing the game's version back takes back (ADR 0117).",
+          "type": "string",
+          "default": ""
+        },
         "position": {
           "description": "Where the game puts it, in game units.",
           "type": "array",

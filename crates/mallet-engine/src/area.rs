@@ -224,6 +224,7 @@ fn drawable(
                 (base.model.clone(), base.name.clone())
             };
             let game = object.game.map(|game| GameVersion {
+                plugin: game.plugin,
                 swapped: game.base.is_some(),
                 model: game
                     .base

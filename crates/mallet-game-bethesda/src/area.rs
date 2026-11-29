@@ -77,6 +77,9 @@ pub struct AreaObject {
 /// How the game itself has an object that a mod changed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameVersion {
+    /// The game's own plugin whose version this is, as the load order
+    /// spells it: what bringing it back takes back (ADR 0117).
+    pub plugin: String,
     /// The game's base object, where the mod swapped it for another one.
     pub base: Option<RecordId>,
     /// Whether the mod moved, turned or resized it, by the measures of
@@ -745,6 +748,7 @@ impl GameVersions {
             };
             if base.is_some() || moved {
                 object.game = Some(GameVersion {
+                    plugin: original.plugin.clone(),
                     base,
                     moved,
                     position: original.position,
