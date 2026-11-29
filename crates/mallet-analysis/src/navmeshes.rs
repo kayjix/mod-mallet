@@ -523,6 +523,7 @@ mod tests {
                 })
                 .collect(),
             connected: Vec::new(),
+            added: Vec::new(),
         }
     }
 
@@ -638,6 +639,7 @@ mod tests {
                 doors: Some(doors),
             }],
             connected: Vec::new(),
+            added: Vec::new(),
         }
     }
 

@@ -56,6 +56,41 @@ pub struct PathConflict {
     pub repairable: bool,
 }
 
+/// A place where two plugins laid paths over each other: triangles of two
+/// different meshes lie on the same floor, one over the other, without a
+/// link between them. The game takes one of them at each spot, so
+/// characters there may walk oddly, get stuck or take detours. What the
+/// finding `navmeshes.paths-stacked` is about, one place and pair at a
+/// time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathStack {
+    /// Where it lies, for people, as in [`PathConflict::place`].
+    pub place: String,
+    /// Where it lies, for reading it again.
+    pub location: PathLocation,
+    /// One plugin that laid the paths, a mod; of two mods the first by
+    /// name, so that the pair does not depend on the load order.
+    pub first: String,
+    /// The other plugin: a mod, or one of the game's own plugins.
+    pub second: String,
+    /// Whether [`Self::second`] is one of the game's own plugins: a mod
+    /// laid paths over the game's.
+    pub game: bool,
+    /// The meshes whose triangles lie over each other, as in
+    /// [`PathConflict::navmesh`], sorted.
+    pub navmeshes: Vec<String>,
+    /// How much ground the two cover twice, in square metres, rounded up.
+    pub square_metres: u32,
+    /// The triangles of [`Self::first`] that lie over the other's, by
+    /// their corners, to draw (at most a few hundred).
+    pub first_triangles: Vec<[[i32; 3]; 3]>,
+    /// The triangles of [`Self::second`] that lie under or over them.
+    pub second_triangles: Vec<[[i32; 3]; 3]>,
+    /// The finding about the pair it belongs to.
+    pub finding: String,
+}
+
 /// What a mesh between mods does to the game (ADR 0097): most of them
 /// still work, only where characters demonstrably lose something does it
 /// need attention.

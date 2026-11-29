@@ -130,6 +130,10 @@ function kindWeight(rendered: RenderedFinding): Weight {
       return { impact: "broken", points: 6 };
     case "navmeshes.changes-undone":
       return { impact: "note", points: 0 };
+    // Paths two mods laid over each other: characters walk oddly or get
+    // stuck there, nothing is lost for good.
+    case "navmeshes.paths-stacked":
+      return { impact: "quality", points: 2 };
     case "plugins.needs-cleaning":
       // Deleted navigation meshes are a well-known cause of crashes.
       return numberArg(rendered, "navmeshes") > 0

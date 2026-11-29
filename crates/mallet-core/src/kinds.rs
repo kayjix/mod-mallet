@@ -444,6 +444,17 @@ pub const NAVMESHES_PATHS_BROKEN: KindInfo = KindInfo {
     args: &["winner", "loser", "count", "places"],
 };
 
+/// Two plugins laid paths over each other in one place: triangles of two
+/// different navigation meshes, both used, lie on the same floor one over
+/// the other without a link between them, so the game takes one of them
+/// at each spot. One of the two is a mod; the other may be the game.
+pub const NAVMESHES_PATHS_STACKED: KindInfo = KindInfo {
+    id: "navmeshes.paths-stacked",
+    severity: Severity::Warning,
+    confidence: Confidence::Likely,
+    args: &["first", "second", "game", "count", "places"],
+};
+
 /// The recent crash reports, summed up.
 pub const CRASHES_RECENT: KindInfo = KindInfo {
     id: "crashes.recent",
@@ -502,6 +513,7 @@ pub const ALL: &[KindInfo] = &[
     NAVMESHES_PATHS_BROKEN,
     NAVMESHES_DOOR_CUT_OFF,
     NAVMESHES_CHANGES_UNDONE,
+    NAVMESHES_PATHS_STACKED,
     MESHES_MADE_FOR_OTHER_GAME,
     MESHES_TEXTURE_MISSING,
     MESHES_RETEXTURE_BYPASSED,

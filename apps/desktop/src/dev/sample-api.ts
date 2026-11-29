@@ -347,6 +347,29 @@ const samples: Sample[] = [
     args: { winner: "Old Town", loser: "Patch Hub", count: 3, places: "OldTownInn, Tamriel 6,1" },
   },
   {
+    kind: "navmeshes.paths-stacked",
+    severity: "warning",
+    confidence: "likely",
+    key: "Busy Streets.esp/Old Town.esp",
+    mod: "Busy Streets",
+    title: two("Two mods laid paths over each other", "Zwei Mods haben Wege übereinander gelegt"),
+    headline: two(
+      "Busy Streets.esp and Old Town.esp laid paths over each other in 1 place",
+      "Busy Streets.esp und Old Town.esp haben Wege übereinander gelegt, an 1 Ort",
+    ),
+    summary: two(
+      "Busy Streets.esp and Old Town.esp each lay paths of their own in the same spots, on the same floor, without joining them (1 place).",
+      "Busy Streets.esp und Old Town.esp legen beide eigene Wege an dieselben Stellen, auf demselben Boden, ohne sie zu verbinden (1 Ort).",
+    ),
+    args: {
+      first: "Busy Streets.esp",
+      second: "Old Town.esp",
+      game: "no",
+      count: 1,
+      places: "Tamriel 6,1",
+    },
+  },
+  {
     kind: "plugins.loot-warning",
     severity: "warning",
     confidence: "hint",
@@ -769,6 +792,44 @@ function report(lang: Lang): RenderedReport {
         finding: "navmeshes.changes-undone:Old Town.esp/Busy Streets.esp",
         state: { type: "repaired", plugin: "Mod Mallet Patch - Mod Mallet Paths.esp" },
         repairable: false,
+      },
+    ],
+    // Paths two mods laid over each other, made up: a square of each mod's
+    // own paths on the same street.
+    pathStacks: [
+      {
+        place: "Tamriel 6,1",
+        location: { type: "exterior", world: "Tamriel", x: 6, y: 1 },
+        first: "Busy Streets.esp",
+        second: "Old Town.esp",
+        game: false,
+        navmeshes: ["busy streets.esp:000801", "old town.esp:000901"],
+        squareMetres: 33,
+        firstTriangles: [
+          [
+            [26_800, 5_000, 0],
+            [27_200, 5_000, 0],
+            [27_200, 5_400, 0],
+          ],
+          [
+            [26_800, 5_000, 0],
+            [27_200, 5_400, 0],
+            [26_800, 5_400, 0],
+          ],
+        ],
+        secondTriangles: [
+          [
+            [26_900, 5_100, 10],
+            [27_300, 5_100, 10],
+            [27_300, 5_500, 10],
+          ],
+          [
+            [26_900, 5_100, 10],
+            [27_300, 5_500, 10],
+            [26_900, 5_500, 10],
+          ],
+        ],
+        finding: "navmeshes.paths-stacked:Busy Streets.esp/Old Town.esp",
       },
     ],
     // Switched off in Vortex; the decisions about it wait (ADR 0061).

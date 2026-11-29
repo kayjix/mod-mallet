@@ -232,6 +232,10 @@ export interface RenderedReport {
    */
   pathConflicts?: PathConflict[];
   /**
+   * The places where two plugins laid paths over each other.
+   */
+  pathStacks?: PathStack[];
+  /**
    * How many active plugins were read.
    */
   pluginsChecked: number;
@@ -2661,6 +2665,82 @@ export interface ObjectRef16 {
    * The plugin's file name.
    */
   plugin: string;
+}
+/**
+ * A place where two plugins laid paths over each other: triangles of two
+ * different meshes lie on the same floor, one over the other, without a
+ * link between them. The game takes one of them at each spot, so
+ * characters there may walk oddly, get stuck or take detours. What the
+ * finding `navmeshes.paths-stacked` is about, one place and pair at a
+ * time.
+ */
+export interface PathStack {
+  /**
+   * The finding about the pair it belongs to.
+   */
+  finding: string;
+  /**
+   * One plugin that laid the paths, a mod; of two mods the first by
+   * name, so that the pair does not depend on the load order.
+   */
+  first: string;
+  /**
+   * The triangles of [`Self::first`] that lie over the other's, by
+   * their corners, to draw (at most a few hundred).
+   */
+  firstTriangles: [[number, number, number], [number, number, number], [number, number, number]][];
+  /**
+   * Whether [`Self::second`] is one of the game's own plugins: a mod
+   * laid paths over the game's.
+   */
+  game: boolean;
+  /**
+   * Where it lies, for reading it again.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * The meshes whose triangles lie over each other, as in
+   * [`PathConflict::navmesh`], sorted.
+   */
+  navmeshes: string[];
+  /**
+   * Where it lies, for people, as in [`PathConflict::place`].
+   */
+  place: string;
+  /**
+   * The other plugin: a mod, or one of the game's own plugins.
+   */
+  second: string;
+  /**
+   * The triangles of [`Self::second`] that lie under or over them.
+   */
+  secondTriangles: [[number, number, number], [number, number, number], [number, number, number]][];
+  /**
+   * How much ground the two cover twice, in square metres, rounded up.
+   */
+  squareMetres: number;
 }
 /**
  * A plugin of a mod the mod manager keeps switched off (ADR 0061).

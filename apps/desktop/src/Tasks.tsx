@@ -619,7 +619,8 @@ function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
   if (
     (finding.kind === "navmeshes.paths-broken" ||
       finding.kind === "navmeshes.door-cut-off" ||
-      finding.kind === "navmeshes.changes-undone") &&
+      finding.kind === "navmeshes.changes-undone" ||
+      finding.kind === "navmeshes.paths-stacked") &&
     showPaths !== undefined
   ) {
     ways.push({

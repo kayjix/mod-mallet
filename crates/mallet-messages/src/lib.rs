@@ -350,6 +350,9 @@ pub struct RenderedReport {
     /// (ADR 0093).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path_conflicts: Vec<mallet_core::paths_between::PathConflict>,
+    /// The places where two plugins laid paths over each other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path_stacks: Vec<mallet_core::paths_between::PathStack>,
     /// The plugins active plugins need that are not loaded, with the mod
     /// that has each: what removing or switching off a mod left behind.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -837,6 +840,7 @@ impl Messages {
             load_order: report.load_order.clone(),
             version_changes: report.version_changes.clone(),
             path_conflicts: report.path_conflicts.clone(),
+            path_stacks: report.path_stacks.clone(),
             missing_masters: report.missing_masters.clone(),
         }
     }

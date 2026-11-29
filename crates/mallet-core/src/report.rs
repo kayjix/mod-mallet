@@ -285,6 +285,10 @@ pub struct ScanReport {
     /// one by one, for the page that repairs them (ADR 0093).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path_conflicts: Vec<crate::paths_between::PathConflict>,
+    /// The places where two plugins laid paths over each other, behind
+    /// the finding `navmeshes.paths-stacked`, for the page of paths.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path_stacks: Vec<crate::paths_between::PathStack>,
     /// The plugins that active plugins need but that are not loaded, each
     /// with the mod that has it and the plugins that need it: what is left
     /// behind when a mod is removed or switched off.

@@ -46,6 +46,7 @@ pub mod paths_between;
 pub mod paths_graft;
 pub mod paths_lost;
 pub mod paths_origin;
+pub mod paths_stacked;
 mod places;
 pub mod reachability;
 pub mod recommendations;
@@ -78,6 +79,9 @@ pub struct Context<'a> {
     /// The meshes between mods and what they do, made when first asked
     /// for.
     between: OnceCell<navmeshes::Between>,
+    /// Where plugins laid paths over each other, made when first asked
+    /// for.
+    stacked: OnceCell<paths_stacked::Stacked>,
     /// What removing or switching off mods left behind, made when first
     /// asked for.
     removal: OnceCell<removal::Removal>,
@@ -93,6 +97,7 @@ impl<'a> Context<'a> {
             collisions: OnceCell::new(),
             doors: OnceCell::new(),
             between: OnceCell::new(),
+            stacked: OnceCell::new(),
             removal: OnceCell::new(),
         }
     }
@@ -110,6 +115,12 @@ impl<'a> Context<'a> {
     /// the page of paths: looking at them takes a moment.
     pub fn paths_between(&self) -> &navmeshes::Between {
         self.between.get_or_init(|| navmeshes::compute(self))
+    }
+
+    /// Where plugins laid paths over each other, shared by the analysis
+    /// that reports it and the page of paths.
+    pub fn paths_stacked(&self) -> &paths_stacked::Stacked {
+        self.stacked.get_or_init(|| paths_stacked::compute(self))
     }
 
     /// Where objects of different mods collide. The comparison takes a
@@ -154,6 +165,7 @@ pub fn all() -> Vec<Box<dyn Analysis>> {
         Box::new(objects::PlacedObjects),
         Box::new(doors::StackedDoors),
         Box::new(navmeshes::NavmeshConflicts),
+        Box::new(paths_stacked::StackedPaths),
         Box::new(assets::ArchiveOverrides),
         Box::new(crashes::RecentCrashes),
         Box::new(recommendations::WideCollisions),

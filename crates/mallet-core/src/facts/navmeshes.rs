@@ -15,7 +15,7 @@ use crate::reach::DestinationKind;
 pub struct NavmeshFacts {
     /// What each plugin that is not the game's own changes, in load order.
     /// Plugins that neither change a navigation mesh of another plugin nor
-    /// connect a door in one of their own are left out.
+    /// have one of their own are left out.
     pub changes: Vec<NavmeshChanges>,
     /// The navigation meshes under the objects Mod Mallet's patch hides.
     pub near_hidden: NearHidden,
@@ -53,6 +53,21 @@ pub struct NavmeshChanges {
     pub navmeshes: Vec<NavmeshChange>,
     /// The doors its own navigation meshes let characters walk through.
     pub connected: Vec<RecordId>,
+    /// The navigation meshes it adds of its own, where they lie: to find
+    /// places where they lie over another plugin's paths.
+    pub added: Vec<AddedNavmesh>,
+}
+
+/// One navigation mesh a plugin adds of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedNavmesh {
+    /// The navigation mesh.
+    pub id: RecordId,
+    /// Where it lies, as in [`NavmeshChange::place`].
+    pub place: Option<String>,
+    /// Whether its cell comes from another plugin, such as a cell of the
+    /// game: other plugins' paths may lie there too.
+    pub cell_of_other: bool,
 }
 
 /// One navigation mesh a plugin changes.

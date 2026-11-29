@@ -113,7 +113,7 @@ export function pathFixPlugin(value: string | null | undefined): string | null {
 export type PathStateOf = NonNullable<PathConflict["state"]>;
 
 /** The state of `conflict`, "unchecked" where the report does not say. */
-export function pathState(conflict: PathConflict): PathStateOf {
+export function pathState(conflict: Pick<PathConflict, "state">): PathStateOf {
   return conflict.state ?? { type: "unchecked" };
 }
 
@@ -128,7 +128,7 @@ export function isBroken(conflict: PathConflict): boolean {
 }
 
 /** The places in a mesh characters lose, the doors first; none where nothing is known. */
-export function lostOf(conflict: PathConflict): LostPlace[] {
+export function lostOf(conflict: Pick<PathConflict, "state">): LostPlace[] {
   const state = pathState(conflict);
   return state.type === "broken" ? state.lost : [];
 }
@@ -167,7 +167,7 @@ const CELL_UNITS = 4096;
  */
 export function readablePlace(
   report: RenderedReport,
-  conflict: PathConflict,
+  conflict: Pick<PathConflict, "location" | "place" | "state">,
 ): { name: string; near: boolean; aside: string | null } {
   const location = conflict.location;
   if (location.type === "interior") {

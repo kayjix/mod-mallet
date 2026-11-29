@@ -372,6 +372,26 @@ navmeshes-paths-broken = Figuren kommen nicht mehr zu Orten einer Mod
     .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Ein Navigationsnetz wird immer als Ganzes ersetzt. Ändern zwei Mods dasselbe, zählt nur die Fassung der späteren Mod. Meist fällt das nicht auf. Hier schon: Eine Tür, die die frühere Mod angebunden hat, führt für Figuren nirgendwohin, der Boden vor einem Bett oder einem Arbeitsplatz fehlt, oder kein Weg führt mehr zu einem Ort. Begleiter, Wachen und Bewohner bleiben dort stehen oder gehen nie hinein, und Quests, die jemanden dorthin schicken, können hängen bleiben.
     .remedy = Öffne die Seite Wege. Dort steht jeder Ort mit dem, was verloren ist. Wo die spätere Mod nur die alten Wege des Spiels mitbringt, kann Mod Mallet die Wege der früheren Mod mit deinem Patch zurückholen. Anderswo sieh auf den Seiten beider Mods nach einem Kompatibilitäts-Patch, oder entscheide, welche der beiden Mods du für diese Orte behalten willst.
 
+navmeshes-paths-stacked = Zwei Mods haben Wege übereinander gelegt
+    .headline =
+        { $game ->
+            [yes] { $first } hat Wege über die des Spiels gelegt
+           *[other] { $first } und { $second } haben Wege übereinander gelegt
+        }, an { $count ->
+            [one] 1 Ort
+           *[other] { $count } Orten
+        }
+    .summary =
+        { $game ->
+            [yes] { $first } legt eigene Wege dorthin, wo das Spiel schon Wege hat, auf demselben Boden, ohne beide zu verbinden
+           *[other] { $first } und { $second } legen beide eigene Wege an dieselben Stellen, auf demselben Boden, ohne sie zu verbinden
+        } ({ $count ->
+            [one] 1 Ort
+           *[other] { $count } Orte
+        }). Zum Beispiel in: { $places }. Angegeben ist ein Innenraum mit seinem internen Namen, draußen Weltraum und Zelle.
+    .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Eine Mod, die etwas baut, ändert meist das Netz, das schon da ist. Hier hat eine Mod ein zweites, eigenes Netz über ein anderes gelegt, auf demselben Boden, und die beiden sind nicht verbunden. An jeder Stelle nimmt das Spiel nur eines davon. Figuren laufen dort deshalb seltsam, bleiben an einer unsichtbaren Kante stehen, stecken fest oder nehmen einen Umweg.
+    .remedy = Öffne die Seite Wege: Dort steht jeder Ort mit beiden Netzen. Sieh auf den Seiten beider Mods nach einem Kompatibilitäts-Patch; genau dafür gibt es oft einen. Sonst entscheide, welche der beiden Mods du für diesen Ort behalten willst. Laufen die Figuren dort gut, ist nichts zu tun. Mod Mallet repariert das nicht selbst.
+
 meshes-made-for-other-game = Modelle einer Mod wurden für ein anderes Spiel gemacht
     .headline =
         { $count ->

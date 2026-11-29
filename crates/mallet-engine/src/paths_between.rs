@@ -34,8 +34,10 @@ const MOST_OBJECTS: usize = 600;
 
 /// The paths around every mesh that a later plugin replaces without an
 /// earlier mod's version, read once during the scan so that the analyses
-/// can tell where characters lose something (ADR 0097). `None` where the
-/// game's navigation meshes are not read, or no mesh is contested.
+/// can tell where characters lose something (ADR 0097), and the places
+/// where a mod lays a mesh of its own beside another plugin's, to tell
+/// where they lie over each other. `None` where the game's navigation
+/// meshes are not read, or there is no such place.
 pub(crate) fn read_between(
     game: mallet_game_bethesda::Game,
     game_dir: &std::path::Path,
@@ -49,11 +51,20 @@ pub(crate) fn read_between(
         .iter()
         .flat_map(|changes| &changes.navmeshes)
         .any(|navmesh| navmesh.doors.is_some());
-    if !geometry {
-        return None;
-    }
-    let places = mallet_analysis::navmeshes::places_to_read(facts);
-    if places.is_empty() {
+    // The contested meshes with the cells around them, the paths of the
+    // ways out; the places where mods lay meshes of their own beside
+    // others' on their own.
+    let contested = if geometry {
+        mallet_analysis::navmeshes::places_to_read(facts)
+    } else {
+        Vec::new()
+    };
+    let stacked = if game.reads_walkways() {
+        mallet_analysis::paths_stacked::places_to_read(facts)
+    } else {
+        Vec::new()
+    };
+    if contested.is_empty() && stacked.is_empty() {
         return None;
     }
     let started = std::time::Instant::now();
@@ -64,12 +75,16 @@ pub(crate) fn read_between(
         .map(|place| (place.editor_id.to_lowercase(), &place.id))
         .collect();
     let mut around = Around::default();
-    for place in &places {
+    let reach = contested
+        .iter()
+        .map(|place| (place, 1))
+        .chain(stacked.iter().map(|place| (place, 0)));
+    for (place, reach) in reach {
         match place {
             PathLocation::Exterior { world, x, y } => {
                 let read = around.worlds.entry(world.clone()).or_default();
-                for dx in -1..=1 {
-                    for dy in -1..=1 {
+                for dx in -reach..=reach {
+                    for dy in -reach..=reach {
                         read.insert((x.saturating_add(dx), y.saturating_add(dy)));
                     }
                 }
@@ -93,11 +108,12 @@ pub(crate) fn read_between(
     official.sort_unstable();
     official.dedup();
     tracing::info!(
-        meshes = places.len(),
+        meshes = contested.len(),
+        stacked = stacked.len(),
         navmeshes = near.navmeshes.len(),
         destinations = destinations.len(),
         elapsed_ms = started.elapsed().as_millis(),
-        "read the paths around the meshes mods replace for each other"
+        "read the paths around the meshes mods replace for each other or lay beside others"
     );
     Some(BetweenMods {
         near,

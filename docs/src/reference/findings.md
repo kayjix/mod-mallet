@@ -37,6 +37,7 @@ Every kind of finding Mod Mallet can report. `mallet explain <kind>` prints the 
 | `navmeshes.paths-broken` | Warning | likely | Characters can no longer get to places of a mod |
 | `navmeshes.door-cut-off` | Warning | likely | Characters can no longer walk through doors of a mod |
 | `navmeshes.changes-undone` | Note | likely | A mod undoes where another mod lets characters walk |
+| `navmeshes.paths-stacked` | Warning | likely | Two mods laid paths over each other |
 | `meshes.made-for-other-game` | Note | hint | Meshes of a mod were made for another game |
 | `meshes.texture-missing` | Warning | hint | Meshes of a mod use textures that are not in the game |
 | `meshes.retexture-bypassed` | Warning | likely | A texture mod does not reach replaced meshes |
@@ -426,6 +427,18 @@ The game keeps an invisible net on the ground of every place, which characters u
 The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A navigation mesh is replaced as a whole, so when two mods change the same one, only the later mod's version counts. That happens a lot between mods and mostly goes unnoticed. Where Mod Mallet could follow the paths, characters still reach every door, bed and place with the later version that they reached with the earlier one; at most they walk a little differently, or through a corner of the earlier mod's building.
 
 **What to do:** Nothing to do unless you notice characters getting stuck in these places. The Paths page lists them under "Changed, still works".
+
+## navmeshes.paths-stacked
+
+**Two mods laid paths over each other**
+
+- Severity: Warning
+- Confidence: likely
+- Message arguments: `first`, `second`, `game`, `count`, `places`
+
+The game keeps an invisible net on the ground of every place, which characters use to find their way: its navigation mesh. A mod that builds something usually changes the net that is already there. Here a mod laid a second net of its own on top of another one, on the same floor, and the two are not joined. At every spot the game uses only one of them, so characters there may walk oddly, stop at an edge nobody can see, get stuck, or take a long way round.
+
+**What to do:** Open the Paths page: it shows each place and both nets. Look on the pages of both mods for a compatibility patch; this is a common reason for one. Otherwise decide which of the two mods you want to keep for this place. Nothing needs doing if characters walk well there. Mod Mallet does not repair this itself.
 
 ## meshes.made-for-other-game
 

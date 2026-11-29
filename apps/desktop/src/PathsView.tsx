@@ -12,7 +12,13 @@ import { objectKey } from "./area-layer";
 import { useEditTarget } from "./edit-target";
 import type { AreaObjects } from "./generated/area-objects";
 import type { PathFixCheck } from "./generated/path-fix-check";
-import type { LostPlace, MapSpot, PathConflict, RenderedReport } from "./generated/rendered-report";
+import type {
+  LostPlace,
+  MapSpot,
+  PathConflict,
+  PathStack,
+  RenderedReport,
+} from "./generated/rendered-report";
 import { InteriorView } from "./InteriorView";
 import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
@@ -33,6 +39,8 @@ import {
 import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
+import { StackCard, stackKey, stackMiddle, stackOverlay } from "./paths-stacked";
+import { pathsStackedTexts } from "./paths-stacked-texts";
 import { reachTexts } from "./reach-texts";
 import { Chip, EmptyState, LoadingLine, Note, PageHeader, ToggleChip } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
@@ -62,6 +70,10 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     () => (report.pathConflicts ?? []).filter((conflict) => !ignored.has(conflict.finding)),
     [report, ignored],
   );
+  const stacks = useMemo(
+    () => (report.pathStacks ?? []).filter((stack) => !ignored.has(stack.finding)),
+    [report, ignored],
+  );
   const groups = useMemo(() => {
     const broken: PathConflict[] = [];
     const works: PathConflict[] = [];
@@ -81,14 +93,18 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     }
     return { broken, works, repaired, unchecked };
   }, [conflicts]);
-  const first =
+  const named =
     conflicts.find(
       (conflict) =>
         conflict.navmesh.toLowerCase() === start?.toLowerCase() || conflict.finding === start,
-    ) ??
-    groups.broken[0] ??
-    null;
-  const firstMesh = first?.navmesh ?? null;
+    ) ?? null;
+  // A finding about paths laid over each other opens its first place.
+  const firstStack =
+    named === null && start !== null
+      ? (stacks.find((stack) => stack.finding === start) ?? null)
+      : null;
+  const first = named ?? (firstStack === null ? (groups.broken[0] ?? null) : null);
+  const firstMesh = first?.navmesh ?? (firstStack === null ? null : stackKey(firstStack));
   const [chosen, setChosen] = useState<string | null>(firstMesh);
   // Opened again at another mesh or finding: show that one.
   useEffect(() => {
@@ -97,6 +113,8 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     }
   }, [start, firstMesh]);
   const shown = conflicts.find((conflict) => conflict.navmesh === chosen) ?? null;
+  const shownStack = stacks.find((stack) => stackKey(stack) === chosen) ?? null;
+  const s = pathsStackedTexts[lang];
   // What the repair of the open card would change, drawn in the view beside the list.
   const [checked, setChecked] = useState<{ mesh: string; check: PathFixCheck } | null>(null);
   const onCheck = useCallback(
@@ -108,7 +126,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   const shownGroup = (list: PathConflict[]) =>
     shown !== null && list.some((conflict) => conflict.navmesh === shown.navmesh);
 
-  if (conflicts.length === 0) {
+  if (conflicts.length === 0 && stacks.length === 0) {
     return <EmptyState>{t.empty}</EmptyState>;
   }
   const row = (conflict: PathConflict, quiet: boolean) => (
@@ -136,11 +154,16 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   return (
     <section className="paths-page">
       <PageHeader
-        status={t.status(groups.broken.length, groups.works.length, groups.repaired.length)}
+        status={[
+          ...(conflicts.length > 0
+            ? [t.status(groups.broken.length, groups.works.length, groups.repaired.length)]
+            : []),
+          ...(stacks.length > 0 ? [s.status(stacks.length)] : []),
+        ].join(" · ")}
       />
       <div className="paths-columns">
         <nav className="paths-lists" aria-label={t.listLabel}>
-          {groups.broken.length === 0 ? (
+          {conflicts.length === 0 ? null : groups.broken.length === 0 ? (
             <Note tone="ok">
               <p>{t.noneBroken}</p>
             </Note>
@@ -152,22 +175,57 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
               </ul>
             </section>
           )}
+          {stacks.length > 0 && (
+            <section className="paths-group">
+              <h2 className="paths-group-head">{s.heading(stacks.length)}</h2>
+              <p className="aside paths-fold-hint">{s.hint}</p>
+              <ul className="paths-list">
+                {stacks.map((stack) => {
+                  const key = stackKey(stack);
+                  return (
+                    <StackCard
+                      key={key}
+                      report={report}
+                      stack={stack}
+                      open={key === chosen}
+                      onToggle={() => setChosen(key === chosen ? null : key)}
+                      t={t}
+                    />
+                  );
+                })}
+              </ul>
+            </section>
+          )}
           {folded(t.repairedHeading(groups.repaired.length), groups.repaired, null)}
           {folded(t.uncheckedHeading(groups.unchecked.length), groups.unchecked, null)}
           {folded(t.worksHeading(groups.works.length), groups.works, t.worksHint)}
         </nav>
-        {shown === null ? (
-          <p className="aside paths-pick">{t.pick}</p>
-        ) : (
+        {shown !== null ? (
           <PathsStage
             key={shown.navmesh}
             report={report}
-            conflict={shown}
+            location={shown.location}
+            finding={shown.finding}
             lost={lostOf(shown)}
             check={check}
             decision={decisions.pathDecision(shown.navmesh)}
+            stack={null}
             t={t}
           />
+        ) : shownStack !== null ? (
+          <PathsStage
+            key={stackKey(shownStack)}
+            report={report}
+            location={shownStack.location}
+            finding={shownStack.finding}
+            lost={[]}
+            check={null}
+            decision={undefined}
+            stack={shownStack}
+            t={t}
+          />
+        ) : (
+          <p className="aside paths-pick">{t.pick}</p>
         )}
       </div>
     </section>
@@ -668,19 +726,26 @@ function rememberedNames(): boolean {
  */
 function PathsStage({
   report,
-  conflict,
+  location,
+  finding,
   lost,
   check,
   decision,
+  stack,
   t,
 }: {
   report: RenderedReport;
-  conflict: PathConflict;
+  location: PathConflict["location"];
+  finding: string;
   lost: LostPlace[];
   check: PathFixCheck | null;
   decision: PathDecision | undefined;
+  /** A place where paths lie over each other: both sides drawn instead of a repair. */
+  stack: PathStack | null;
   t: PathsBetweenTexts;
 }) {
+  const { lang } = useSession();
+  const s = pathsStackedTexts[lang];
   const [area, setArea] = useState<AreaObjects | null>(null);
   const onArea = useCallback((next: AreaObjects | null) => setArea(next), []);
   const { decisions } = useDecisions();
@@ -696,7 +761,6 @@ function PathsStage({
       // Only a convenience.
     }
   };
-  const location = conflict.location;
   const interior = location.type === "interior";
   const pathsMode = usePathsMode({
     area,
@@ -709,11 +773,13 @@ function PathsStage({
   const fix = check?.fix ?? null;
   const repair = useMemo<PathsOverlay | null>(
     () =>
-      // Accepted as it is: the repair offered is no longer drawn.
-      check === null || fix === null || fix.type === "refused" || decision?.type === "leave"
-        ? null
-        : { removed: check.removed, added: check.added },
-    [check, fix, decision],
+      stack !== null
+        ? stackOverlay(stack)
+        : // Accepted as it is: the repair offered is no longer drawn.
+          check === null || fix === null || fix.type === "refused" || decision?.type === "leave"
+          ? null
+          : { removed: check.removed, added: check.added },
+    [check, fix, decision, stack],
   );
   const rings = useMemo<PathMarks | null>(
     () =>
@@ -750,8 +816,11 @@ function PathsStage({
   );
   const centre = useMemo<[number, number, number] | null>(() => {
     const first = lost[0]?.destination.position;
-    return first === undefined ? middleOf(check) : [first[0], first[1], first[2]];
-  }, [lost, check]);
+    if (first !== undefined) {
+      return [first[0], first[1], first[2]];
+    }
+    return stack === null ? middleOf(check) : stackMiddle(stack);
+  }, [lost, check, stack]);
   const worldName = location.type === "exterior" ? location.world : undefined;
   const world = report.map.worlds.find(
     (candidate) =>
@@ -762,7 +831,7 @@ function PathsStage({
   const spotOf = useCallback(
     (position: [number, number, number] | null): MapSpot => ({
       console: "",
-      finding: conflict.finding,
+      finding,
       location:
         location.type === "exterior"
           ? { type: "exterior", world: location.world, x: location.x, y: location.y }
@@ -770,7 +839,7 @@ function PathsStage({
       objects: "",
       position,
     }),
-    [conflict.finding, location],
+    [finding, location],
   );
   const spot = useMemo(() => spotOf(centre), [spotOf, centre]);
   // A pin on every lost place outside, as the map pins collisions.
@@ -798,6 +867,12 @@ function PathsStage({
             <strong className="paths-legend-chosen">{t.legendChosen}</strong>
           )}
           {rings !== null && <span data-colour="lost">{t.legendLost}</span>}
+          {stack !== null && (
+            <>
+              <span data-colour="added">{s.legendFirst(stack.first)}</span>
+              <span data-colour="removed">{s.legendSecond(stack.second, stack.game)}</span>
+            </>
+          )}
           {repair !== null && fix !== null && fix.type === "doors" && (
             <span data-colour="added">{t.legendDoors}</span>
           )}

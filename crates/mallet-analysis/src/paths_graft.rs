@@ -1717,7 +1717,7 @@ impl Buckets {
 }
 
 /// The least and greatest corner of a triangle seen from above.
-fn flat_box(corners: &[Point; 3]) -> ([f64; 2], [f64; 2]) {
+pub(crate) fn flat_box(corners: &[Point; 3]) -> ([f64; 2], [f64; 2]) {
     let (mut west, mut south, mut east, mut north) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for [x, y, _] in corners {
         (west, east) = (west.min(*x), east.max(*x));
@@ -1745,7 +1745,7 @@ fn overlap(first: &[Point; 3], second: &[Point; 3]) -> bool {
 
 /// The part of `subject` that lies inside `clip_by`, seen from above, as a
 /// polygon (Sutherland and Hodgman).
-fn clip(subject: &[Point; 3], clip_by: &[Point; 3]) -> Vec<[f64; 2]> {
+pub(crate) fn clip(subject: &[Point; 3], clip_by: &[Point; 3]) -> Vec<[f64; 2]> {
     let mut polygon: Vec<[f64; 2]> = subject.iter().map(|p| [p[0], p[1]]).collect();
     let flat: [[f64; 2]; 3] = clip_by.map(|p| [p[0], p[1]]);
     // Anticlockwise or clockwise, inside is on the same side as the third
@@ -1796,7 +1796,7 @@ fn crossing(p: [f64; 2], q: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<[f64; 
 }
 
 /// The area of a polygon and its middle (the mean of its corners).
-fn area_and_middle(polygon: &[[f64; 2]]) -> Option<(f64, [f64; 2])> {
+pub(crate) fn area_and_middle(polygon: &[[f64; 2]]) -> Option<(f64, [f64; 2])> {
     if polygon.len() < 3 {
         return None;
     }
@@ -1830,7 +1830,7 @@ fn contains(corners: &[Point; 3], x: f64, y: f64) -> bool {
 
 /// The height of the plane of a triangle above `x`, `y`; `None` for a
 /// triangle standing on its edge.
-fn plane_height(corners: &[Point; 3], [x, y]: [f64; 2]) -> Option<f64> {
+pub(crate) fn plane_height(corners: &[Point; 3], [x, y]: [f64; 2]) -> Option<f64> {
     let [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] = *corners;
     let det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
     if det.abs() < 1e-9 {

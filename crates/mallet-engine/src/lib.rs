@@ -487,6 +487,7 @@ fn scan_with(
     let map = mallet_analysis::map::world_map(&context);
     let duels = mallet_analysis::duels::duels(&findings, &context);
     let path_conflicts = mallet_analysis::navmeshes::conflicts(&context);
+    let path_stacks = mallet_analysis::paths_stacked::stacks(&context);
     let shipped = mallet_game_bethesda::locate::shipped_plugins(game, &game_dir);
     let load_order = mallet_analysis::dependencies::load_order(&context, &|plugin| {
         mallet_game_bethesda::ingest::origin(game, &shipped, plugin)
@@ -534,6 +535,7 @@ fn scan_with(
         versions: snapshot,
         version_changes,
         path_conflicts,
+        path_stacks,
         missing_masters,
     })
 }
