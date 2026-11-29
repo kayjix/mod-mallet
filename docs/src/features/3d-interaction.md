@@ -282,7 +282,7 @@ with longer text behind a small ⓘ that opens below its line.
    other mod leaves it standing behind its ⓘ (`AreaObject::game`, read with
    the area: the last version of the game's own plugins against the one the
    game uses, by the scan's measures).
-   Below it a small button with the game's sign, *Back to the game's
+   Below it a small button with the game's icon, *Back to the game's
    version*, opens a panel (`restore-object.tsx`): the wand's three levels
    above; what it does ("Brings back 1 object as the game had it and hides
    3 objects JK's Whiterun put on it"); a check that names what would

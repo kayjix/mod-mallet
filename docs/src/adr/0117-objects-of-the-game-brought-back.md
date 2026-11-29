@@ -57,7 +57,7 @@ shows it.
    *Bring back what it stands on*, takes back the other side's change of
    the objects of the game the kept side stands on, and of those that are
    the other side's own parts there. Keeping the game's version (a small
-   button with the game's sign at the end of the row) hides both sides'
+   button with the game's icon at the end of the row) hides both sides'
    parts and takes every named object back to the version without both.
    A decision made without the user (Step by step's automatic mode) may
    keep a side, never the game's version (`mayKeepWithoutAsking`).

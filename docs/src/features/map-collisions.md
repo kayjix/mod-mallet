@@ -335,6 +335,10 @@ and installed on the patch page.
   (`objectsWithWand`, `wand-parts.ts` `takenWith`), not with a radius.
   Free objects go; tied objects go unless locked, and are counted "with
   care". The objects are hidden on their own with a note `around` the spot.
+- **The game's icon** on *Original game* and on the card's *Back to the game's version* is read from the game's program on
+  this machine (`game_icon`, the picture nearest 32 pixels of its first
+  icon in the program's resources, `pe.rs`); a drawn sign of the game
+  stands in where it cannot be read. Nothing of it ships with Mod Mallet.
 - **Objects of the game brought back** (`restores.ts`, ADR 0117): keeping
   one side's version also takes back, as the decision `restore:<plugin>|<id>`,
   the other side's change of the objects of the game the kept side relies
@@ -534,7 +538,7 @@ game were left standing, each a button that goes there.
   twice", "Inside each other", "Across each other") and place, the parts of
   each side, its spots and twins, *Why as a whole*, its state, *Keep A's
   version here*, *Keep B's version here*, *Keep both*, a small button with
-  the game's sign at the end of the row (*Original game*: the place as the
+  the game's icon at the end of the row (*Original game*: the place as the
   game had it), the tick *Bring back what it stands on* under the row where
   a version would bring something back, and its sections once measured. A
   switch in the view's bar shows *Now*, *A's version*, *B's version* or *The
@@ -636,6 +640,16 @@ collision on the map opens here.
 
 ## Not tried yet, and open
 
+- **Objects of the game brought back** (ADR 0117) were checked read-only on
+  the user's setup and in the dev preview with sample data, never in the
+  game: the plugin of moves taking back a version, an object a save already
+  holds switched off, and a deleted object coming back switched on are
+  untried. The provenance line of a card does not name a version taken
+  back yet ("Not changed by the patch"); the card's button reads *Use X's
+  version again* instead. The card's way takes back the game's own plugins'
+  version, a passage's *Original game* the version without both mods,
+  which keeps a third plugin's fix. The finding "a mod relies on an
+  object of the game another mod removed" outside passages is not built.
 - Take-along by support and naming what stays (2026-11-28) were measured
   read-only on the user's setup, not tried in the game. At Honningbrew
   Meadery (JK's Whiterun's Outskirts ⟷ Lux Via, `cow Tamriel 8 -4`) Lux
