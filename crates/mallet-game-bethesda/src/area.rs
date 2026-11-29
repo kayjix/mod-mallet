@@ -502,12 +502,7 @@ impl AreaReader {
                         if world_id.is_none() || world_of(record, masters, name) != world_id {
                             continue;
                         }
-                        let Some(position) = record
-                            .groups
-                            .iter()
-                            .find(|group| group.group_type == group_type::CELL_CHILDREN)
-                            .and_then(|group| positions.get(&record_id(group.label, masters, name)))
-                            .copied()
+                        let Some(position) = land_position(record, masters, name, &positions)
                             .filter(|position| inside(*position))
                         else {
                             continue;
@@ -561,6 +556,21 @@ fn world_rank(record: &Record) -> WorldRank {
         scene: flags & NO_FAST_TRAVEL != 0,
         smaller: -cells,
     }
+}
+
+/// The cell a land record belongs to, from the cells read before it.
+fn land_position(
+    record: &Record,
+    masters: &[String],
+    plugin_name: &str,
+    positions: &HashMap<RecordId, (i32, i32)>,
+) -> Option<(i32, i32)> {
+    record
+        .groups
+        .iter()
+        .find(|group| group.group_type == group_type::CELL_CHILDREN)
+        .and_then(|group| positions.get(&record_id(group.label, masters, plugin_name)))
+        .copied()
 }
 
 /// Whether `model` is a reduced model made to be seen from afar, by the
