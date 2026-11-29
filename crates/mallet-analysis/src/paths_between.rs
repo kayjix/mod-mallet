@@ -216,20 +216,35 @@ pub fn plan_with(
             let Some(loser) = versions.get(loser_at).copied() else {
                 continue;
             };
-            let objects: Vec<Hidden<'_>> = checks
-                .objects
-                .iter()
-                .filter(|(_, plugin)| {
-                    !plugin.eq_ignore_ascii_case(&loser.plugin)
-                        && !(plugins.builds_on)(&loser.plugin, plugin)
-                })
-                .map(|(object, _)| Hidden {
+            // The objects the loser's paths were made with: its own and those
+            // of the plugins it builds on.
+            let made_with = |plugin: &str| {
+                plugin.eq_ignore_ascii_case(&loser.plugin)
+                    || (plugins.builds_on)(&loser.plugin, plugin)
+            };
+            let (mut own, mut objects): (Vec<Hidden<'_>>, Vec<Hidden<'_>>) =
+                (Vec::new(), Vec::new());
+            for (object, plugin) in checks.objects {
+                let shape = Hidden {
                     object: object.object,
                     mesh: object.mesh,
                     bounds: object.bounds,
-                })
-                .collect();
-            match paths_graft::graft(winner, loser, &known, neighbours, &objects, &lost_doors) {
+                };
+                if made_with(plugin) {
+                    own.push(shape);
+                } else {
+                    objects.push(shape);
+                }
+            }
+            match paths_graft::graft(
+                winner,
+                loser,
+                &known,
+                neighbours,
+                &objects,
+                &lost_doors,
+                &own,
+            ) {
                 Ok(graft) => {
                     if best
                         .as_ref()

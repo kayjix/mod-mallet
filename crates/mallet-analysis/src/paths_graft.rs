@@ -88,6 +88,12 @@ const MOST_ALONG: usize = 16;
 /// wall or an opening a little.
 pub const GAP: f64 = 160.0;
 
+/// The steepest a gap between the two borders may rise or fall, in game
+/// units up per unit across: 45 degrees, about what characters walk up
+/// outside. Where the winner's ground lies higher or lower than the
+/// loser's, as where one mod levelled a yard.
+const STEEPEST: f64 = 1.0;
+
 /// The most corners of the winner's border one gap may run along.
 const MOST_ALONG_GAP: usize = 64;
 
@@ -184,9 +190,11 @@ pub struct Graft {
 /// winner was made with (what it took out of them is not brought back);
 /// `neighbours` the versions the game uses of the meshes around; `objects`
 /// the objects the loser's paths were not made with, which the grafted
-/// triangles must not lie on or run into; `lost_doors` the doors no mesh
-/// the game uses connects, which are re-attached on triangles both versions
-/// share.
+/// triangles must not lie on, run into or run through (a wall); `lost_doors`
+/// the doors no mesh the game uses connects, which are re-attached on
+/// triangles both versions share; `made_with` the objects the loser's paths
+/// were made with, which only the triangles laid in gaps, new ground the
+/// loser never laid, must not run through either.
 ///
 /// # Errors
 ///
@@ -200,6 +208,7 @@ pub fn graft(
     neighbours: &[&NavmeshShape],
     objects: &[Hidden<'_>],
     lost_doors: &[RecordId],
+    made_with: &[Hidden<'_>],
 ) -> Result<Graft, (GraftRefusal, GraftCounts)> {
     let mut counts = GraftCounts::default();
     let winner_keys = keys(winner);
@@ -258,13 +267,30 @@ pub fn graft(
         return Err((reason, counts));
     }
 
-    // 2. Leave out what lies on or runs into objects it was not made with.
+    // 2. Leave out what lies on, runs into or runs through objects it was
+    //    not made with.
     let surfaces: Vec<Surface> = objects.iter().filter_map(Surface::of).collect();
+    // Of the objects the loser's paths were made with, only those that
+    // cross none of its triangles count as walls for what is laid in gaps:
+    // where its paths run through one, its model is not what stops a
+    // character (a plant, an overhang, a gate).
+    let loser_corners: Vec<[Point; 3]> = (0..loser.triangles.len())
+        .filter_map(|index| corners_of(loser, index))
+        .collect();
+    let own_surfaces: Vec<Surface> = made_with
+        .iter()
+        .filter_map(Surface::of)
+        .filter(|surface| {
+            !loser_corners
+                .iter()
+                .any(|corners| surface.crosses(*corners))
+        })
+        .collect();
     own.retain(|number| {
         let blocked = usize::try_from(*number)
             .ok()
             .and_then(|index| corners_of(loser, index))
-            .is_some_and(|corners| surfaces.iter().any(|surface| surface.blocks_any(corners)));
+            .is_some_and(|corners| surfaces.iter().any(|surface| in_the_way(surface, corners)));
         if blocked {
             counts.blocked += 1;
         }
@@ -404,6 +430,7 @@ pub fn graft(
         occupied: &occupied,
         loser_floor: &loser_floor,
         surfaces: &surfaces,
+        own_surfaces: &own_surfaces,
     };
     let mut fills: Vec<Part> = Vec::new();
     for line in seam_lines(&seams_left) {
@@ -1011,6 +1038,41 @@ fn seam_lines(seams: &[Seam]) -> Vec<Vec<Seam>> {
     lines
 }
 
+/// How far in height a gap between the two borders may run from a seam.
+struct Reach<'a> {
+    /// The loser's triangles just beyond the seams: where its paths went
+    /// on, and at what height and slope.
+    beyond: &'a [[Point; 3]],
+    /// Whether the gap may run up or down a slope: no steeper than
+    /// [`STEEPEST`], or along the plane of the loser's triangles beyond
+    /// the seams, carried on (its ramp or stairs). Otherwise only within
+    /// [`SNAP_HEIGHT`] of the seam's height.
+    sloped: bool,
+}
+
+impl Reach<'_> {
+    /// Whether the loser's paths could have gone on from `from` to the
+    /// corner of the winner's at `at`.
+    fn reaches(&self, from: Point, at: Point) -> bool {
+        let flat = (at[0] - from[0]).hypot(at[1] - from[1]);
+        self.near(at, flat, (at[2] - from[2]).abs())
+    }
+
+    /// Whether a corner of the winner's at `at`, `flat` seen from above and
+    /// `height` in height from a seam, lies where the gap may run. Not
+    /// onto any floor of the loser's: one above or below, which it shares
+    /// with the winner, is not where these paths went.
+    fn near(&self, at: Point, flat: f64, height: f64) -> bool {
+        height <= SNAP_HEIGHT
+            || (self.sloped
+                && (height <= flat * STEEPEST
+                    || self.beyond.iter().any(|corners| {
+                        plane_height(corners, [at[0], at[1]])
+                            .is_some_and(|plane| (plane - at[2]).abs() <= SNAP_HEIGHT)
+                    })))
+    }
+}
+
 /// What filling a gap between the two borders looks at.
 struct Gaps<'a> {
     winner: &'a NavmeshShape,
@@ -1022,6 +1084,9 @@ struct Gaps<'a> {
     loser_floor: &'a Buckets,
     /// Objects the loser's paths were not made with.
     surfaces: &'a [Surface],
+    /// Objects they were made with: a fill is new ground and must not run
+    /// through them either.
+    own_surfaces: &'a [Surface],
 }
 
 impl Gaps<'_> {
@@ -1033,10 +1098,10 @@ impl Gaps<'_> {
     /// Each end of the line runs to a corner of the border across from it
     /// (one nearer to it than to the line's other end) where there is one,
     /// so that both ends do not run to one corner and leave the rest of the
-    /// gap open; else to the nearest. A corner of the border on the loser's
-    /// ramp or stairs beyond the seams ([`Self::on_slope`]) is tried after
-    /// one at the seam's height, and a way along the border through such
-    /// corners only where the way at that height gives no fill.
+    /// gap open; else to the nearest. A corner of the border up or down a
+    /// slope ([`Reach`]) is tried after one at the seam's height, and a way
+    /// along the border through such corners only where the way at that
+    /// height gives no fill.
     fn fill(&self, line: &[Seam], corner: &dyn Fn(u32) -> Corner) -> Option<Vec<Part>> {
         let last = line.last()?;
         let mut ends: Vec<Corner> = line.iter().map(|seam| corner(seam.from)).collect();
@@ -1051,14 +1116,12 @@ impl Gaps<'_> {
             .iter()
             .filter_map(|seam| corners_of(self.loser, usize::try_from(seam.across).ok()?))
             .collect();
-        // The border at the seam's height, as it always was; where the
-        // loser's ramp or stairs beyond the seams lead to it, after that.
-        let no_slope: &[[Point; 3]] = &[];
-        let slopes: Vec<&[[Point; 3]]> = if beyond.is_empty() {
-            vec![no_slope]
-        } else {
-            vec![no_slope, &beyond]
-        };
+        // The border at the seam's height, as it always was; up or down a
+        // slope, after that.
+        let slopes = [false, true].map(|sloped| Reach {
+            beyond: &beyond,
+            sloped,
+        });
         // For each end: the corners across from it, then the nearest; for
         // each pair of ends, the way along the border at the seam's height
         // first.
@@ -1110,24 +1173,6 @@ impl Gaps<'_> {
         }
     }
 
-    /// Whether the loser's paths could have gone on from `from` to the
-    /// corner of the winner's at `at`: less than [`SNAP_HEIGHT`] apart in
-    /// height, or, on a slope or stairs, [`Self::on_slope`].
-    fn reaches(from: Point, at: Point, beyond: &[[Point; 3]]) -> bool {
-        (at[2] - from[2]).abs() <= SNAP_HEIGHT || Self::on_slope(at, beyond)
-    }
-
-    /// Whether `at` lies within [`SNAP_HEIGHT`] of the plane of one of the
-    /// loser's triangles `beyond` the seams, carried on: where its ramp or
-    /// stairs went. Not any of the loser's floors: one above or below,
-    /// which it shares with the winner, is not where these paths went.
-    fn on_slope(at: Point, beyond: &[[Point; 3]]) -> bool {
-        beyond.iter().any(|corners| {
-            plane_height(corners, [at[0], at[1]])
-                .is_some_and(|height| (height - at[2]).abs() <= SNAP_HEIGHT)
-        })
-    }
-
     /// The corners of the winner's border the end at `point` of a line of
     /// seams may run to: `at` itself where it is one; else, within [`GAP`]
     /// seen from above and where the loser's paths reached
@@ -1138,7 +1183,7 @@ impl Gaps<'_> {
         at: Corner,
         point: Point,
         other: Point,
-        beyond: &[[Point; 3]],
+        reach: &Reach<'_>,
     ) -> [Option<u32>; 2] {
         if let Corner::Winner(vertex) = at
             && self.border.next.contains_key(&vertex)
@@ -1153,7 +1198,7 @@ impl Gaps<'_> {
             .filter_map(|vertex| {
                 let there = loser_point(self.winner, *vertex)?;
                 let distance = flat(there, point);
-                (distance <= GAP && Self::reaches(point, there, beyond)).then_some((
+                (distance <= GAP && reach.reaches(point, there)).then_some((
                     distance,
                     flat(there, other),
                     *vertex,
@@ -1178,7 +1223,7 @@ impl Gaps<'_> {
         line: &[Seam],
         ends: &[Corner],
         points: &[Point],
-        beyond: &[[Point; 3]],
+        reach: &Reach<'_>,
         start: u32,
         end: u32,
     ) -> Option<Vec<Part>> {
@@ -1192,7 +1237,7 @@ impl Gaps<'_> {
                 .any(|pair| match (pair.first(), pair.get(1)) {
                     (Some(a), Some(b)) => {
                         let (flat, height) = segment_distance(*a, *b, point);
-                        flat <= GAP && (height <= SNAP_HEIGHT || Self::on_slope(point, beyond))
+                        flat <= GAP && reach.near(point, flat, height)
                     }
                     _ => false,
                 })
@@ -1259,7 +1304,11 @@ impl Gaps<'_> {
                 && !self
                     .surfaces
                     .iter()
-                    .any(|surface| surface.blocks_any([a, b, c]));
+                    .any(|surface| in_the_way(surface, [a, b, c]))
+                && !self
+                    .own_surfaces
+                    .iter()
+                    .any(|surface| surface.crosses([a, b, c]));
             if !fits {
                 return None;
             }
@@ -1292,6 +1341,12 @@ impl Gaps<'_> {
         }
         (!parts.is_empty()).then_some(parts)
     }
+}
+
+/// Whether the object of `surface` stands on a triangle of the paths with
+/// `corners` or runs through it at a character's height, as a wall does.
+fn in_the_way(surface: &Surface, corners: [Point; 3]) -> bool {
+    surface.blocks_any(corners) || surface.crosses(corners)
 }
 
 /// Whether a closed outline crosses itself, seen from above.

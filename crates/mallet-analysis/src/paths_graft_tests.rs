@@ -108,7 +108,7 @@ fn graft_plain(
     loser: &NavmeshShape,
     known: &[&NavmeshShape],
 ) -> Result<Graft, (GraftRefusal, GraftCounts)> {
-    graft(winner, loser, known, &[], &[], &[])
+    graft(winner, loser, known, &[], &[], &[], &[])
 }
 
 #[test]
@@ -233,7 +233,7 @@ fn triangles_under_an_object_the_loser_did_not_know_are_left_out() {
         mesh: None::<&ModelMesh>,
         bounds: Some(&bounds),
     }];
-    let grafted = graft(&game, &loser, &[&game], &[], &objects, &[]).unwrap();
+    let grafted = graft(&game, &loser, &[&game], &[], &objects, &[], &[]).unwrap();
     assert!(grafted.counts.blocked >= 2, "{:?}", grafted.counts);
     assert!(grafted.counts.grafted < 6);
     // Over the whole floor, nothing is left.
@@ -246,7 +246,7 @@ fn triangles_under_an_object_the_loser_did_not_know_are_left_out() {
         mesh: None,
         bounds: Some(&bounds),
     }];
-    let (reason, _) = graft(&game, &loser, &[&game], &[], &objects, &[]).unwrap_err();
+    let (reason, _) = graft(&game, &loser, &[&game], &[], &objects, &[], &[]).unwrap_err();
     assert_eq!(reason, GraftRefusal::Blocked);
 }
 
@@ -284,7 +284,7 @@ fn links_to_neighbours_follow_the_new_numbers() {
     winner.vertices.push([50, 180, 0]);
     winner.triangles.push([1, 3, north]);
     join(&mut winner);
-    let made = graft(&winner, &loser, &[&game], &[&next], &[], &[]).unwrap();
+    let made = graft(&winner, &loser, &[&game], &[&next], &[], &[], &[]).unwrap();
     let new_number = made
         .grafted
         .iter()
@@ -332,7 +332,7 @@ fn a_neighbour_link_into_a_triangle_both_share_is_renumbered() {
         navmesh: id("skyrim.esm", 0x10),
         triangle: 1,
     };
-    let made = graft(&winner, &loser, &[&game], &[&west], &[], &[]).unwrap();
+    let made = graft(&winner, &loser, &[&game], &[&west], &[], &[], &[]).unwrap();
     let changed = made
         .neighbours
         .iter()
@@ -377,6 +377,7 @@ fn a_lost_door_on_a_shared_triangle_is_re_attached() {
         &[],
         &[],
         std::slice::from_ref(&door),
+        &[],
     )
     .unwrap();
     assert!(made.doors.contains(&(0, 0, door.clone())));
@@ -429,7 +430,7 @@ proptest! {
         mut next in arbitrary_shape("Skyrim.esm"),
     ) {
         next.id = id("skyrim.esm", 0x11);
-        if let Ok(graft) = graft(&winner, &loser, &[&game], &[&next], &[], &[]) {
+        if let Ok(graft) = graft(&winner, &loser, &[&game], &[&next], &[], &[], &[]) {
             let after = &graft.after;
             let cut_from: std::collections::BTreeSet<u32> = graft.cut.iter().map(|(_, from)| *from).collect();
             for (index, triangle) in winner.triangles.iter().enumerate() {
@@ -484,7 +485,7 @@ fn a_border_without_shared_corners_is_joined_by_moving_corners_and_a_fan() {
     let game = ground("Skyrim.esm");
     let winner = ground_with_middle_corner();
     let loser = shifted_with_upper_floor();
-    let made = graft(&winner, &loser, &[&game], &[], &[], &[]).unwrap();
+    let made = graft(&winner, &loser, &[&game], &[], &[], &[], &[]).unwrap();
     assert_eq!(made.counts.overlapping, 8);
     assert_eq!(made.counts.snapped, 2);
     // The ramp's triangle along the border is split in two.
@@ -532,7 +533,7 @@ fn a_gap_between_the_borders_is_filled_where_the_loser_had_paths() {
     for vertex in loser.vertices.iter_mut().take(10) {
         vertex[0] += 60;
     }
-    let made = graft(&winner, &loser, &[&game], &[], &[], &[]).unwrap();
+    let made = graft(&winner, &loser, &[&game], &[], &[], &[], &[]).unwrap();
     assert!(made.counts.filled >= 2, "{:?}", made.counts);
     assert!(made.counts.seams >= 2, "{:?}", made.counts);
     // Every new edge that leads somewhere in this mesh leads back.
@@ -566,7 +567,7 @@ fn a_gap_where_the_loser_had_no_paths_is_not_filled() {
     loser.triangles[9] = [foot, loser.triangles[9][1], foot + 1];
     join(&mut loser);
     loser.edges[9][2] = Beyond::Triangle(7);
-    let (reason, counts) = graft(&winner, &loser, &[&game], &[], &[], &[]).unwrap_err();
+    let (reason, counts) = graft(&winner, &loser, &[&game], &[], &[], &[], &[]).unwrap_err();
     assert_eq!(reason, GraftRefusal::NotJoined, "{counts:?}");
 }
 
@@ -606,7 +607,7 @@ fn a_seam_along_one_long_edge_splits_it() {
         [4, 7, 5],
     ];
     join(&mut loser);
-    let made = graft(&winner, &loser, &[&game], &[], &[], &[]).unwrap();
+    let made = graft(&winner, &loser, &[&game], &[], &[], &[], &[]).unwrap();
     assert_eq!(made.counts.split, 1, "{:?}", made.counts);
     assert_eq!(made.counts.grafted, 2);
     assert_eq!(made.cut.len(), 2);
@@ -702,7 +703,7 @@ fn notch_closed(made: &Graft, winner: &NavmeshShape) -> bool {
 #[test]
 fn a_gap_whose_ends_are_nearest_one_corner_is_filled_across_its_whole_length() {
     let (winner, loser) = notched(0);
-    let made = graft(&winner, &loser, &[], &[], &[], &[]).unwrap();
+    let made = graft(&winner, &loser, &[], &[], &[], &[], &[]).unwrap();
     assert!(made.counts.filled >= 3, "{:?}", made.counts);
     assert!(notch_closed(&made, &winner), "{:?}", made.after.edges);
 }
@@ -712,7 +713,7 @@ fn a_gap_on_a_slope_is_filled_where_the_loser_had_paths() {
     // At 45 degrees the border lies more than 64 units below the seam's
     // east end, but on the loser's floor.
     let (winner, loser) = notched(1);
-    let made = graft(&winner, &loser, &[], &[], &[], &[]).unwrap();
+    let made = graft(&winner, &loser, &[], &[], &[], &[], &[]).unwrap();
     assert!(made.counts.filled >= 3, "{:?}", made.counts);
     assert!(notch_closed(&made, &winner), "{:?}", made.after.edges);
     // Every grafted corner lies on the slope.
@@ -730,7 +731,7 @@ fn a_gap_over_nothing_the_loser_laid_on_a_slope_is_not_filled() {
     join(&mut loser);
     loser.edges[0][0] = Beyond::Triangle(7);
     loser.doors.push((1, id("palace.esp", 0x800)));
-    let made = graft(&winner, &loser, &[], &[], &[], &[]).unwrap();
+    let made = graft(&winner, &loser, &[], &[], &[], &[], &[]).unwrap();
     assert_eq!(made.counts.filled, 0, "{:?}", made.counts);
 }
 
@@ -747,7 +748,7 @@ fn a_floor_both_share_below_the_seam_is_not_where_the_gap_runs_to() {
         shape.triangles.push([first, first + 1, first + 2]);
         join(shape);
     }
-    let made = graft(&winner, &loser, &[], &[], &[], &[]).unwrap();
+    let made = graft(&winner, &loser, &[], &[], &[], &[], &[]).unwrap();
     assert!(notch_closed(&made, &winner), "{:?}", made.after.edges);
     // No grafted triangle reaches down to it.
     let first = winner.triangles.len();
@@ -756,4 +757,154 @@ fn a_floor_both_share_below_the_seam_is_not_where_the_gap_runs_to() {
             assert!(made.after.vertices[*corner as usize][2] > -100);
         }
     }
+}
+
+/// As [`notched`] on level ground, but the winner's ground south of
+/// (0, 0) lies 90 units lower than the yard the loser levelled: its border
+/// corners there are more than 64 units below the seam, at less than 45
+/// degrees from it.
+fn levelled() -> (NavmeshShape, NavmeshShape) {
+    let (mut winner, loser) = notched(0);
+    for vertex in winner.vertices.iter_mut().skip(2) {
+        vertex[2] = -90;
+    }
+    (winner, loser)
+}
+
+/// An upright wall without a top, one side of it seen from above from
+/// `from` to `to`, from height `low` to `high`, placed by `plugin`.
+fn wall(
+    plugin: &str,
+    from: [i32; 2],
+    to: [i32; 2],
+    low: i32,
+    high: i32,
+) -> (PlacedObject, ModelMesh) {
+    let (object, _) = chest();
+    let object = PlacedObject {
+        plugin: plugin.to_owned(),
+        position: [0, 0, 0],
+        ..object
+    };
+    let mesh = ModelMesh {
+        points: vec![
+            [from[0], from[1], low],
+            [to[0], to[1], low],
+            [to[0], to[1], high],
+            [from[0], from[1], high],
+        ],
+        triangles: vec![[0, 1, 2], [0, 2, 3]],
+    };
+    (object, mesh)
+}
+
+#[test]
+fn a_gap_down_to_lower_ground_is_filled_no_steeper_than_characters_walk() {
+    let (winner, loser) = levelled();
+    let made = graft(&winner, &loser, &[], &[], &[], &[], &[]).unwrap();
+    assert!(made.counts.filled >= 3, "{:?}", made.counts);
+    assert!(notch_closed(&made, &winner), "{:?}", made.after.edges);
+}
+
+#[test]
+fn a_gap_is_not_filled_through_a_wall() {
+    // A retaining wall along the yard's edge, between the seam and the
+    // winner's lower ground: its top lies below a character's knee on the
+    // yard, so the loser's own paths do not run through it.
+    let (winner, loser) = levelled();
+    let (object, mesh) = wall("Palace.esp", [20, -45], [230, -45], -90, 20);
+    let own = [Hidden {
+        object: &object,
+        mesh: Some(&mesh),
+        bounds: None,
+    }];
+    let closed = graft(&winner, &loser, &[], &[], &[], &[], &own)
+        .is_ok_and(|made| notch_closed(&made, &winner));
+    assert!(!closed);
+    // Another mod's wall in the same place stops it as well.
+    let others = [Hidden {
+        object: &object,
+        mesh: Some(&mesh),
+        bounds: None,
+    }];
+    let closed = graft(&winner, &loser, &[], &[], &others, &[], &[])
+        .is_ok_and(|made| notch_closed(&made, &winner));
+    assert!(!closed);
+}
+
+#[test]
+fn an_object_the_losers_paths_run_through_is_no_wall_to_a_gap() {
+    // The same wall, but reaching up through the loser's yard as well:
+    // its paths cross it, so its model is not what stops anybody there.
+    let (winner, loser) = levelled();
+    let (object, mesh) = wall("Palace.esp", [20, -45], [230, -45], -90, 200);
+    let own = [Hidden {
+        object: &object,
+        mesh: Some(&mesh),
+        bounds: None,
+    }];
+    let made = graft(&winner, &loser, &[], &[], &[], &[], &own).unwrap();
+    assert!(notch_closed(&made, &winner), "{:?}", made.counts);
+}
+
+#[test]
+fn a_thin_wall_of_another_mod_leaves_out_the_triangles_it_runs_through() {
+    let game = ground("Skyrim.esm");
+    let loser = with_upper_floor("Palace.esp");
+    // Across the upper floor's east square, ten units from its middle line,
+    // with no top: no point of the paths lies under it.
+    let (object, mesh) = wall("Other.esp", [737, -50], [737, 150], 280, 500);
+    let hidden = Hidden {
+        object: &object,
+        mesh: Some(&mesh),
+        bounds: None,
+    };
+    let surface = Surface::of(&hidden).unwrap();
+    let square = [
+        [700.0, 0.0, 300.0],
+        [800.0, 0.0, 300.0],
+        [800.0, 100.0, 300.0],
+    ];
+    assert!(!surface.blocks_any(square));
+    assert!(surface.crosses(square));
+    let made = graft(&game, &loser, &[&game], &[], &[hidden], &[], &[]).unwrap();
+    assert!(made.counts.blocked >= 2, "{:?}", made.counts);
+}
+
+#[test]
+fn ground_a_beam_overhead_and_a_wall_beside_do_not_cross() {
+    let triangle = [[0.0, 0.0, 0.0], [200.0, 0.0, 0.0], [0.0, 200.0, 0.0]];
+    let surface_of = |object: &PlacedObject, mesh: &ModelMesh| {
+        Surface::of(&Hidden {
+            object,
+            mesh: Some(mesh),
+            bounds: None,
+        })
+        .unwrap()
+    };
+    // A wall across it at a character's height.
+    let (object, mesh) = wall("Other.esp", [50, -50], [50, 250], -20, 150);
+    assert!(surface_of(&object, &mesh).crosses(triangle));
+    // The same wall above a character's head.
+    let (object, mesh) = wall("Other.esp", [50, -50], [50, 250], 150, 300);
+    assert!(!surface_of(&object, &mesh).crosses(triangle));
+    // Along its edge, outside it.
+    let (object, mesh) = wall("Other.esp", [-2, -50], [-2, 250], -20, 150);
+    assert!(!surface_of(&object, &mesh).crosses(triangle));
+    // A slope rising across it, as ground or a road ramp does: not steep.
+    let (object, _) = chest();
+    let object = PlacedObject {
+        position: [0, 0, 0],
+        ..object
+    };
+    let ramp = ModelMesh {
+        points: vec![
+            [-50, -50, -50],
+            [250, -50, 150],
+            [250, 250, 150],
+            [-50, 250, -50],
+        ],
+        triangles: vec![[0, 1, 2], [0, 2, 3]],
+    };
+    assert!(!surface_of(&object, &ramp).crosses(triangle));
 }

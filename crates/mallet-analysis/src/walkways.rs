@@ -57,6 +57,82 @@ const NEAR_POINT: f64 = 64.0;
 /// for an object standing on it, in game units.
 const SAMPLE: f64 = 32.0;
 
+/// The heights above a triangle of the paths, in game units, at which a
+/// wall or a fence that runs through it is looked for: about a knee and a
+/// chest. Lower than a knee a character steps over it or onto it.
+const CROSSING_HEIGHTS: [f64; 2] = [48.0, 96.0];
+
+/// The least steepness of a part of a model that stands in the way, as the
+/// share of its facing that is level: steeper than 60 degrees. Ground,
+/// roads and ramps lie flatter.
+const STEEP: f64 = 0.5;
+
+/// Whether a triangle of a model stands steeper than [`STEEP`].
+fn steep([a, b, c]: &[Point; 3]) -> bool {
+    let (one, other) = (
+        [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
+    );
+    let normal = [
+        one[1] * other[2] - one[2] * other[1],
+        one[2] * other[0] - one[0] * other[2],
+        one[0] * other[1] - one[1] * other[0],
+    ];
+    let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+    length > EPSILON && normal[2].abs() / length < STEEP
+}
+
+/// Whether two triangles meet: a side of one passes through the other.
+/// Triangles that lie in one plane do not.
+fn triangles_meet(first: &[Point; 3], second: &[Point; 3]) -> bool {
+    let sides = |corners: &[Point; 3]| {
+        let [a, b, c] = *corners;
+        [(a, b), (b, c), (c, a)]
+    };
+    sides(first)
+        .iter()
+        .any(|(from, to)| segment_meets(*from, *to, second))
+        || sides(second)
+            .iter()
+            .any(|(from, to)| segment_meets(*from, *to, first))
+}
+
+/// Whether the segment from `from` to `to` passes through a triangle
+/// (Möller and Trumbore).
+// a, b, c are the corners; u, v and t the measures of the method.
+#[allow(clippy::many_single_char_names)]
+fn segment_meets(from: Point, to: Point, corners: &[Point; 3]) -> bool {
+    let sub = |a: Point, b: Point| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let cross = |a: Point, b: Point| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let [a, b, c] = *corners;
+    let direction = sub(to, from);
+    let (edge1, edge2) = (sub(b, a), sub(c, a));
+    let normal = cross(direction, edge2);
+    let det = dot(edge1, normal);
+    if det.abs() < EPSILON {
+        return false;
+    }
+    let offset = sub(from, a);
+    let u = dot(offset, normal) / det;
+    if !(0.0..=1.0).contains(&u) {
+        return false;
+    }
+    let turned = cross(offset, edge1);
+    let v = dot(direction, turned) / det;
+    if v < 0.0 || u + v > 1.0 {
+        return false;
+    }
+    let t = dot(edge2, turned) / det;
+    (0.0..=1.0).contains(&t)
+}
+
 /// The most steps along a side a triangle of the paths is tried at.
 const MOST_SAMPLES: u32 = 64;
 
@@ -558,6 +634,67 @@ impl Surface {
         }
         let (low, high) = self.span_near(x, y, NEAR_POINT);
         low <= z + HEADROOM && high >= z + RAISED
+    }
+
+    /// Whether a steep part of this surface, such as a wall, a fence or a
+    /// rock face, runs through a triangle of the paths with `corners` at a
+    /// character's height: it meets the triangle raised by
+    /// [`CROSSING_HEIGHTS`], drawn a tenth towards its middle so that a wall
+    /// along an edge does not. A thin wall that the points of
+    /// [`Self::blocks_any`] fall beside, or one whose model has no top, is
+    /// found this way; ground, a road or a ramp the paths lie on is not
+    /// steep and is not.
+    pub(crate) fn crosses(&self, corners: [Point; 3]) -> bool {
+        let low = corners.iter().map(|c| c[2]).fold(f64::MAX, f64::min);
+        let high = corners.iter().map(|c| c[2]).fold(f64::MIN, f64::max);
+        let (lowest, highest) = CROSSING_HEIGHTS
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), h| (a.min(*h), b.max(*h)));
+        let west = corners.iter().map(|c| c[0]).fold(f64::MAX, f64::min);
+        let east = corners.iter().map(|c| c[0]).fold(f64::MIN, f64::max);
+        let south = corners.iter().map(|c| c[1]).fold(f64::MAX, f64::min);
+        let north = corners.iter().map(|c| c[1]).fold(f64::MIN, f64::max);
+        if east < self.min[0]
+            || west > self.max[0]
+            || north < self.min[1]
+            || south > self.max[1]
+            || self.max[2] < low + lowest
+            || self.min[2] > high + highest
+        {
+            return false;
+        }
+        let middle = triangle_middle(&corners);
+        let drawn = corners.map(|corner| {
+            [0, 1, 2].map(|axis| {
+                let (on, centre) = (
+                    corner.get(axis).copied().unwrap_or_default(),
+                    middle.get(axis).copied().unwrap_or_default(),
+                );
+                centre + (on - centre) * 0.9
+            })
+        });
+        let raised: Vec<[Point; 3]> = CROSSING_HEIGHTS
+            .iter()
+            .map(|height| drawn.map(|[x, y, z]| [x, y, z + height]))
+            .collect();
+        let (first, last) = (self.square_of(west, south), self.square_of(east, north));
+        let mut seen: HashSet<usize> = HashSet::new();
+        for column in first.0..=last.0 {
+            for row in first.1..=last.1 {
+                for &index in self.squares.get(&(column, row)).into_iter().flatten() {
+                    if !seen.insert(index) {
+                        continue;
+                    }
+                    let Some(part) = self.triangles.get(index) else {
+                        continue;
+                    };
+                    if steep(part) && raised.iter().any(|path| triangles_meet(part, path)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
     }
 
     /// Whether the object of this surface stands in the way anywhere on a
