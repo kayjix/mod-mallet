@@ -34,6 +34,7 @@ import { pathBuildsOf } from "./path-builds";
 import { pathEditsOf } from "./path-edits";
 import { PATHFIX, pathFixesOf, pathFixPlugin } from "./paths-between";
 import { repairsOf } from "./repair-paths";
+import { isRestoreKey, objectOfRestoreKey, restoreOf, withRestoreMoves } from "./restores";
 import { splitWaiting } from "./switched-off";
 
 export * from "./book";
@@ -64,6 +65,15 @@ export function pluginsOf(decisions: PatchChoices): Map<string, string> {
       const loser = pathFixPlugin(value);
       if (loser !== null && !found.has(loser.toLowerCase())) {
         found.set(loser.toLowerCase(), loser);
+      }
+      continue;
+    }
+    // A version taken back is about the mod whose change it takes back
+    // (ADR 0117), not the game's plugin that names the object.
+    if (isRestoreKey(key)) {
+      const by = restoreOf({ [key]: value }, objectOfRestoreKey(key))?.by ?? "";
+      if (by !== "" && !found.has(by.toLowerCase())) {
+        found.set(by.toLowerCase(), by);
       }
       continue;
     }
@@ -113,7 +123,9 @@ export function writtenPatch(
   for (const spot of report.map.spots) {
     spots.set(spot.finding, [...(spots.get(spot.finding) ?? []), spot]);
   }
-  const moves = withDoorMoves(objectMovesOf(active), active, spots);
+  // With the objects of the game brought back as an earlier version had
+  // them (ADR 0117).
+  const moves = withRestoreMoves(withDoorMoves(objectMovesOf(active), active, spots), active);
   // The paths over what it hides are repaired by itself, place by place,
   // unless the user turned that off for a place (ADR 0070).
   const repairs = repairsOf(active, hidden);

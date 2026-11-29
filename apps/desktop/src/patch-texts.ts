@@ -72,6 +72,8 @@ export interface PatchTexts {
   objectShown: (mod: string, name: string) => string;
   moved: (mod: string, name: string, centimetres: number, degrees: number) => string;
   doorMerged: (mod: string, name: string) => string;
+  /** An object of the game brought back as an earlier version had it, taking back a mod's change (ADR 0117). */
+  restored: (name: string, by: string) => string;
   pathsRepaired: (place: string) => string;
   /** Paths between mods brought back from a mod in a place (ADR 0093). */
   pathFixRepaired: (mod: string, place: string) => string;
@@ -257,6 +259,7 @@ const en: PatchTexts = {
   moved: (mod, name, centimetres, degrees) =>
     `${mod}’s ${name} moved by ${centimetres} cm${degrees === 0 ? "" : ` and turned by ${degrees}°`}`,
   doorMerged: (mod, name) => `${mod}’s ${name} merged with the doors stacked on it`,
+  restored: (name, by) => `The game's ${name} brought back, as it was before ${by}`,
   pathsRepaired: (place) => `Paths repaired in ${place}`,
   pathFixRepaired: (mod, place) => `${mod}’s paths brought back in ${place}`,
   pathFixLeft: (place) => `Paths between mods left as they are in ${place}`,
@@ -453,6 +456,7 @@ const de: PatchTexts = {
   moved: (mod, name, centimetres, degrees) =>
     `${name} von ${mod} um ${centimetres} cm verschoben${degrees === 0 ? "" : ` und um ${degrees}° gedreht`}`,
   doorMerged: (mod, name) => `${name} von ${mod} mit den Türen darüber zusammengelegt`,
+  restored: (name, by) => `${name} des Spiels zurückgeholt, wie vor ${by}`,
   pathsRepaired: (place) => `Wege repariert in ${place}`,
   pathFixRepaired: (mod, place) => `Wege von ${mod} zurückgeholt in ${place}`,
   pathFixLeft: (place) => `Wege zwischen Mods so gelassen in ${place}`,

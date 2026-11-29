@@ -33,6 +33,7 @@ import {
   samplesOfOverlay,
 } from "./floors";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
+import type { ObjectRef } from "./generated/rendered-report";
 import { colour, lookAt, type Mat4, multiply, perspective, project, type Vec3 } from "./gl";
 import { InfoTip } from "./info-tip";
 import { interiorTexts } from "./interior-texts";
@@ -56,6 +57,7 @@ import { matchKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { watchView } from "./render-stats";
+import { type Restore, restoresOf } from "./restores";
 import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
@@ -72,6 +74,11 @@ export interface InteriorViewProps {
   focus: Set<string>;
   /** The objects the patch would hide, by {@link objectKey}: drawn as ghosts. */
   hidden: Set<string>;
+  /**
+   * The versions taken back that the view draws (ADR 0117), while one is
+   * previewed; the decided ones where not given.
+   */
+  restores?: ReadonlyMap<string, { object: ObjectRef; restore: Restore }> | null;
   /**
    * Shows the objects as the game would: nothing tinted, and what is
    * hidden left out rather than drawn as a ghost.
@@ -134,6 +141,7 @@ export function InteriorView({
   centre,
   focus,
   hidden,
+  restores = null,
   plain,
   markingsLegend,
   objectExtra,
@@ -489,6 +497,7 @@ export function InteriorView({
     try {
       layer.current = new AreaLayer(gl, api, () => redrawNow.current());
       layer.current.setMoves(moveKeysOf(choicesNow.current));
+      layer.current.setRestores(restoresOf(choicesNow.current));
       toldLayer.current?.(layer.current);
     } catch {
       setFailed(true);
@@ -556,6 +565,12 @@ export function InteriorView({
     camera.current = framed(area);
     redraw();
   }, [area, framed, redraw]);
+
+  // The versions taken back are drawn as previewed, else as decided.
+  useEffect(() => {
+    layer.current?.setRestores(restores ?? restoresOf(patchChoices));
+    redraw();
+  }, [restores, patchChoices, redraw]);
 
   // The objects are drawn anew when what is looked at or hidden changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: these change how objects look.

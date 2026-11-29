@@ -65,3 +65,26 @@
   align-items: center;
   gap: 4px;
 }
+
+/* The small button that keeps the game's version (ADR 0117), and the tick
+   that brings back what a kept version stands on. */
+.passage-game {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 6px;
+}
+
+.passage-game .view-sign {
+  width: 16px;
+  height: 16px;
+}
+
+.passage-bring-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: end;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

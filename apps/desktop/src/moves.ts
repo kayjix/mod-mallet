@@ -12,6 +12,7 @@
 import type { AreaObject } from "./generated/area-objects";
 import type { ObjectMove, ObjectRef } from "./generated/rendered-report";
 import { matchKey, type PatchChoices } from "./patch.ts";
+import { withRestoreMoves } from "./restores.ts";
 
 /** The prefix of a move among the choices. */
 const MOVE = "move:";
@@ -141,7 +142,7 @@ export function objectMovesOf(choices: PatchChoices): ObjectMove[] {
 
 /** A text that is the same for the same moves, to tell whether a written plugin is up to date. */
 export function movesSignature(choices: PatchChoices): string {
-  return JSON.stringify(objectMovesOf(choices));
+  return JSON.stringify(withRestoreMoves(objectMovesOf(choices), choices));
 }
 
 /** A point turned about the upright axis through `pivot` by `degrees`, the way the game turns. */

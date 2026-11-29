@@ -11,7 +11,7 @@ import type { AreaObjects } from "./generated/area-objects";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { MapPassage, ObjectRef, RenderedReport } from "./generated/rendered-report";
 import { LocateButton } from "./locate";
-import type { StayingPart } from "./passage-choices";
+import type { PassageSide, RestoredObject, StayingPart } from "./passage-choices";
 import { type StayWhy, usePassageTexts } from "./passage-texts";
 import { usePassageTitle } from "./passages";
 import { matchKey } from "./patch";
@@ -21,10 +21,12 @@ import { useReviewTexts } from "./review-texts";
 import { findSegments, type StageSegment } from "./segments";
 import { Note, NoteRow } from "./spot-notes";
 import "./passage-view.css";
+import type { PassageKeep } from "./restores";
 import { Chip, Note as NoteBox, UndoButton } from "./ui/kit";
+import { GameSignIcon } from "./ui/view-icons";
 
-/** What the view shows of a passage: the place now, or one side's version only. */
-export type PassageVersion = "now" | 0 | 1;
+/** What the view shows of a passage: the place now, one side's version only, or the game's (ADR 0117). */
+export type PassageVersion = "now" | PassageKeep;
 
 /** A plugin's name without its extension. */
 const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
@@ -104,14 +106,16 @@ export async function tiedIn(
 export interface PassageOutcome {
   /** The passage, by key. */
   key: string;
-  /** The side kept, or null for both. */
-  side: 0 | 1 | null;
+  /** The side kept, null for both, or the game's version. */
+  side: PassageSide;
   /** How many parts of the other side it hid. */
   hidden: number;
   /** The parts of the other side that stay, as the game ties them in. */
   stays: StayingPart[];
   /** The kept side's parts hidden by hand that it showed again. */
   byHand: ObjectRef[];
+  /** The objects of the game it brought back (ADR 0117). */
+  restored: RestoredObject[];
 }
 
 /** The switch in the 3D view's bar: the place now, or with one side's version only. */
@@ -129,6 +133,7 @@ export function VersionSwitch({
     { value: "now", label: p.versionNow },
     { value: 0, label: p.version(short(plugins[0])) },
     { value: 1, label: p.version(short(plugins[1])) },
+    { value: "game", label: p.versionGame },
   ];
   return (
     <fieldset
@@ -165,6 +170,9 @@ export function PassageHead({
   pending,
   stays,
   previewed,
+  gameKept,
+  bringBack,
+  onBringBack,
   onHideAnyway,
   onKeep,
   onUndo,
@@ -180,12 +188,17 @@ export function PassageHead({
   pending: boolean;
   /** What of the side given up stays, as the passage is decided now. */
   stays: StayingPart[];
-  /** While one side's version is previewed: what keeping it would leave of the other. */
-  previewed: { side: 0 | 1; stays: StayingPart[] } | null;
+  /** While a version is previewed: what keeping it would leave of the other side, and bring back. */
+  previewed: { side: PassageKeep; stays: StayingPart[]; restored: RestoredObject[] } | null;
+  /** Whether the passage is kept as the game has it (ADR 0117). */
+  gameKept: boolean;
+  /** Whether keeping one version brings back what it stands on. */
+  bringBack: boolean;
+  onBringBack: (on: boolean) => void;
   /** Hides parts that stayed, as the user asks. */
   onHideAnyway: (objects: ObjectRef[]) => void;
-  /** Keeps one side's version (0 or 1), or both (null). */
-  onKeep: (side: 0 | 1 | null) => void;
+  /** Keeps one side's version (0 or 1), both (null), or the game's. */
+  onKeep: (side: PassageSide) => void;
   /** Takes the last decision back. */
   onUndo: () => void;
   /** Hides again the parts hidden by hand that the decision showed. */
@@ -199,21 +212,27 @@ export function PassageHead({
     return null;
   }
   const names = [short(passage.plugins[0]), short(passage.plugins[1])] as const;
-  const kept =
-    decided.type === "kept"
+  const kept: PassageSide | undefined = gameKept
+    ? "game"
+    : decided.type === "kept"
       ? null
       : decided.type === "hidden"
         ? decided.plugin.toLowerCase() === passage.plugins[1].toLowerCase()
           ? 0
           : 1
         : undefined;
+  const other = (side: PassageKeep) =>
+    side === "game" ? p.both(names[0], names[1]) : names[side === 0 ? 1 : 0];
+  // Whether a version would bring anything back: else the tick says nothing.
+  const canBringBack = (passage.game ?? []).some((game) => game.keep.some((back) => back !== null));
   const facts = [
     p.sides(names[0], passage.parts[0].length, names[1], passage.parts[1].length),
     p.spots(cluster.spots.length),
     ...(passage.duplicates > 0 ? [p.twins(passage.duplicates)] : []),
   ];
-  const state =
-    decided.type === "open"
+  const state = gameKept
+    ? p.stateGame
+    : decided.type === "open"
       ? r.stateOpen
       : decided.type === "kept"
         ? r.stateKept
@@ -278,16 +297,42 @@ export function PassageHead({
           >
             {r.keepBoth}
           </button>
+          <button
+            type="button"
+            className="small passage-game"
+            aria-pressed={kept === "game"}
+            aria-label={p.keepGame}
+            title={`${p.keepGame}: ${p.keepGameHint}`}
+            disabled={pending}
+            onClick={() => onKeep("game")}
+          >
+            <GameSignIcon />
+          </button>
         </span>
       </div>
+      {canBringBack && (
+        <label className="passage-bring-back" title={p.bringBackHint}>
+          <input
+            type="checkbox"
+            checked={bringBack}
+            onChange={(event) => onBringBack(event.target.checked)}
+          />
+          {p.bringBack}
+        </label>
+      )}
       {pending && (
         <NoteBox tone="neutral" role="status" compact>
           <p>{p.deciding}</p>
         </NoteBox>
       )}
+      {!pending && previewed !== null && previewed.restored.length > 0 && (
+        <NoteBox tone="neutral" role="status" compact>
+          <p>{bringsBackLine(p, previewed.restored)}</p>
+        </NoteBox>
+      )}
       {!pending && previewed !== null && previewed.stays.length > 0 && (
         <NoteBox tone="neutral" role="status" compact>
-          <p>{p.wouldStay(previewed.stays.length, names[previewed.side === 0 ? 1 : 0])}</p>
+          <p>{p.wouldStay(previewed.stays.length, other(previewed.side))}</p>
           <StayList stays={previewed.stays} passage={passage} segments={segments} />
         </NoteBox>
       )}
@@ -318,7 +363,7 @@ export function PassageHead({
               )
             }
           >
-            <p>{p.stays(stays.length, names[kept === 0 ? 1 : 0])}</p>
+            <p>{p.stays(stays.length, other(kept))}</p>
             <StayList stays={stays} passage={passage} segments={segments} />
           </NoteBox>
         )}
@@ -341,8 +386,16 @@ export function PassageHead({
           <p>
             {outcome.side === null
               ? p.keptBoth
-              : p.keptDone(names[outcome.side], outcome.hidden, names[outcome.side === 0 ? 1 : 0])}
+              : outcome.side === "game"
+                ? p.keptGame(outcome.hidden)
+                : p.keptDone(
+                    names[outcome.side],
+                    outcome.hidden,
+                    names[outcome.side === 0 ? 1 : 0],
+                  )}
+            {outcome.restored.length > 0 && ` ${p.broughtBack(outcome.restored.length)}`}
             {outcome.side !== null &&
+              outcome.side !== "game" &&
               outcome.byHand.length > 0 &&
               ` ${p.byHand(outcome.byHand.length, names[outcome.side])}`}
           </p>
@@ -373,6 +426,23 @@ export function PassageHead({
       </details>
     </div>
   );
+}
+
+/**
+ * The line that names the objects of the game a version brings back,
+ * grouped by name, and whose change of them goes.
+ */
+function bringsBackLine(p: ReturnType<typeof usePassageTexts>, restored: RestoredObject[]): string {
+  const counts = new Map<string, number>();
+  for (const { restore, game } of restored) {
+    const name = restore.name || game.name;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const names = [...counts]
+    .map(([name, count]) => (count > 1 ? `${name} ×${count}` : name))
+    .join(", ");
+  const by = [...new Set(restored.map(({ restore }) => short(restore.by)))].join(", ");
+  return p.bringsBack(restored.length, names, by);
 }
 
 /** Why a part of the side given up stays, as its line says it. */

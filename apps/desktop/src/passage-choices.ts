@@ -5,7 +5,12 @@
 import { isTheGamesOwn } from "./game-plugins.ts";
 import type { AreaObjects } from "./generated/area-objects";
 import type { Anchor, ObjectAnchors } from "./generated/object-anchors";
-import type { MapPassage, MapSpot, ObjectRef } from "./generated/rendered-report";
+import type {
+  MapPassage,
+  MapSpot,
+  ObjectRef,
+  PassageGameObject,
+} from "./generated/rendered-report";
 import {
   chooseObject,
   chooseSpot,
@@ -16,6 +21,13 @@ import {
   revealObjects,
   spotsHiding,
 } from "./patch.ts";
+import {
+  type PassageKeep,
+  passageRestores,
+  type Restore,
+  withoutPassageRestores,
+  withRestores,
+} from "./restores.ts";
 import type { StageSegment } from "./segments";
 
 /** What deciding a passage needs of it: its spots' keys, its two plugins, and the passage. */
@@ -45,19 +57,27 @@ export function sideParts(
  * ties them in or needs them, ADR 0046, or characters walk on them, ADR
  * 0051), by {@link matchKey}: they are decided one by one, and a spot whose
  * choice would hide one of them is left as it was.
+ *
+ * Keeping one side's version also brings back the objects of the game the
+ * other side changed, as the game would have them without it, unless
+ * `bringBack` is false; keeping the game's version (`"game"`) hides both
+ * sides' parts and brings back every object of the game either changed
+ * (ADR 0117). Keeping both takes nothing back.
  */
 export function keepPassage(
   choices: PatchChoices,
   spots: Map<string, MapSpot[]>,
   cluster: PassageToDecide,
   segments: StageSegment[] | null,
-  side: 0 | 1 | null,
+  side: PassageSide,
   held: Set<string> = new Set(),
+  bringBack = true,
 ): PatchChoices {
   const passage = cluster.passage?.passage;
   if (passage === undefined) {
     return choices;
   }
+  const before = withoutPassageRestores(choices, passage);
   // What the scan says may not go (referred to from elsewhere, or the
   // distant view), and what the game ties in.
   const needed = new Set([
@@ -68,7 +88,7 @@ export function keepPassage(
       .map((part) => matchKey(part.object)),
   ]);
   if (side === null) {
-    let next = revealObjects(choices, spots, [
+    let next = revealObjects(before, spots, [
       ...sideParts(passage, segments, 0),
       ...sideParts(passage, segments, 1),
     ]);
@@ -77,11 +97,42 @@ export function keepPassage(
     }
     return next;
   }
+  const goes = (object: ObjectRef) => !isTheGamesOwn(object) && !needed.has(matchKey(object));
+  if (side === "game") {
+    // Neither side's version: every spot hides the second side's parts,
+    // and the first side's go one by one.
+    let next = before;
+    for (const object of [...sideParts(passage, segments, 0), ...sideParts(passage, segments, 1)]) {
+      if (goes(object)) {
+        next = chooseObject(next, object, true);
+      }
+    }
+    const holding = new Set([
+      ...spotsHiding(
+        spots,
+        cluster.spots.map(({ key }) => key),
+        cluster.plugins[0],
+        held,
+      ),
+      ...spotsHiding(
+        spots,
+        cluster.spots.map(({ key }) => key),
+        cluster.plugins[1],
+        held,
+      ),
+    ]);
+    for (const { key } of cluster.spots) {
+      if (!holding.has(key)) {
+        next = chooseSpot(next, key, cluster.plugins[1]);
+      }
+    }
+    return withRestores(next, passageRestores(passage, "game"));
+  }
   const other = side === 0 ? 1 : 0;
   const loser = cluster.plugins[other];
-  let next = revealObjects(choices, spots, sideParts(passage, segments, side));
+  let next = revealObjects(before, spots, sideParts(passage, segments, side));
   for (const object of sideParts(passage, segments, other)) {
-    if (!isTheGamesOwn(object) && !needed.has(matchKey(object))) {
+    if (goes(object)) {
       next = chooseObject(next, object, true);
     }
   }
@@ -97,8 +148,11 @@ export function keepPassage(
       next = chooseSpot(next, key, loser);
     }
   }
-  return next;
+  return bringBack ? withRestores(next, passageRestores(passage, side)) : next;
 }
+
+/** Which version of a passage is kept: one side's, both (null), or the game's (ADR 0117). */
+export type PassageSide = PassageKeep | null;
 
 /** How far around a passage's box an object counts as part of the place, in game units (3 m). */
 const AROUND_BOX = 210;
@@ -209,6 +263,16 @@ export interface KeptVersion {
   stays: StayingPart[];
   /** The kept side's parts hidden by hand that are shown again with it. */
   byHand: ObjectRef[];
+  /** The objects of the game brought back as an earlier version had them (ADR 0117). */
+  restored: RestoredObject[];
+}
+
+/** An object of the game a decision brings back, and as which version. */
+export interface RestoredObject {
+  object: ObjectRef;
+  restore: Restore;
+  /** What the scan says of it in the passage. */
+  game: PassageGameObject;
 }
 
 /**
@@ -226,27 +290,41 @@ export function keptVersion(input: {
   cluster: PassageToDecide;
   segments: StageSegment[] | null;
   area: AreaObjects | null;
-  side: 0 | 1 | null;
+  side: PassageSide;
   facts: PartFacts;
   hiddenOf?: (choices: PatchChoices) => Set<string>;
+  /** Whether keeping one side brings back what it stands on (ADR 0117); yes where not given. */
+  bringBack?: boolean;
 }): KeptVersion {
   const { choices, spots, cluster, segments, area, side, facts } = input;
+  const bringBack = input.bringBack ?? true;
   const hiddenOf = input.hiddenOf ?? ((next: PatchChoices) => hiddenKeysOf(spots, next));
   const passage = cluster.passage?.passage;
   if (passage === undefined) {
-    return { choices, hidden: hiddenOf(choices), gone: [], stays: [], byHand: [] };
+    return { choices, hidden: hiddenOf(choices), gone: [], stays: [], byHand: [], restored: [] };
   }
   if (side === null) {
     const next = keepPassage(choices, spots, cluster, segments, null);
-    return { choices: next, hidden: hiddenOf(next), gone: [], stays: [], byHand: [] };
+    return {
+      choices: next,
+      hidden: hiddenOf(next),
+      gone: [],
+      stays: [],
+      byHand: [],
+      restored: [],
+    };
   }
-  const losing = sideParts(passage, segments, side === 0 ? 1 : 0);
+  const losing =
+    side === "game"
+      ? [...sideParts(passage, segments, 0), ...sideParts(passage, segments, 1)]
+      : sideParts(passage, segments, side === 0 ? 1 : 0);
+  const restored = side === "game" || bringBack ? passageRestores(passage, side) : [];
   const held = new Set(
     losing.filter((object) => fateOf(object, facts) !== "go").map((object) => matchKey(object)),
   );
-  const byHand = hiddenByHand(choices, passage, segments, area, side);
+  const byHand = side === "game" ? [] : hiddenByHand(choices, passage, segments, area, side);
   const next = revealObjects(
-    keepPassage(choices, spots, cluster, segments, side, held),
+    keepPassage(choices, spots, cluster, segments, side, held, bringBack),
     spots,
     byHand,
   );
@@ -257,6 +335,7 @@ export function keptVersion(input: {
     gone: losing.filter((object) => hidden.has(matchKey(object))),
     stays: staying(losing, hidden, facts),
     byHand,
+    restored,
   };
 }
 

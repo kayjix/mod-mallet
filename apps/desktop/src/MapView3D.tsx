@@ -19,7 +19,13 @@ import { AreaLayer, isFlora, LOOK, type Look, objectKey, type PartTools } from "
 import { withCarried } from "./carried-paths";
 import { EditTargetSwitch, usePathEditing, withPieces } from "./edit-target";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
-import type { MapMarker, MapSpot, MapTerrain, MapWorld } from "./generated/rendered-report";
+import type {
+  MapMarker,
+  MapSpot,
+  MapTerrain,
+  MapWorld,
+  ObjectRef,
+} from "./generated/rendered-report";
 import {
   colour,
   lookAt,
@@ -67,6 +73,7 @@ import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { drawPin, PIN_COLOUR } from "./pins";
 import { RealTops } from "./real-tops";
 import { watchView } from "./render-stats";
+import { type Restore, restoresOf } from "./restores";
 import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
@@ -98,6 +105,11 @@ interface MapView3DProps {
   focus?: Set<string>;
   /** The objects the patch would hide, by {@link objectKey}: drawn as ghosts. */
   hidden?: Set<string>;
+  /**
+   * The versions taken back that the view draws (ADR 0117), while one is
+   * previewed; the decided ones where not given.
+   */
+  restores?: ReadonlyMap<string, { object: ObjectRef; restore: Restore }> | null;
   /** More for the card of a picked object, such as what to do with it. */
   objectExtra?: (object: AreaObject, tools: PartTools) => ReactNode;
   /** Told about each object picked in the view, or none. */
@@ -525,6 +537,7 @@ export function MapView3D({
   onHover,
   focus = NO_KEYS,
   hidden = NO_KEYS,
+  restores = null,
   objectExtra,
   onObject,
   children,
@@ -1286,6 +1299,7 @@ export function MapView3D({
     try {
       area.current = new AreaLayer(gl, api, redraw);
       area.current.setMoves(moveKeysOf(choicesNow.current));
+      area.current.setRestores(restoresOf(choicesNow.current));
     } catch {
       area.current = null;
     }
@@ -1525,6 +1539,12 @@ export function MapView3D({
   useEffect(() => {
     redraw();
   }, [paint, redraw]);
+
+  // The versions taken back are drawn as previewed, else as decided.
+  useEffect(() => {
+    area.current?.setRestores(restores ?? restoresOf(patchChoices));
+    redraw();
+  }, [restores, patchChoices, redraw]);
 
   // The objects are drawn anew when what is looked at or hidden changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: these change how objects look.

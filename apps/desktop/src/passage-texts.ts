@@ -86,6 +86,24 @@ export interface PassageTexts {
   hideAgain: string;
   /** A passage decided as a whole, with some parts or spots decided otherwise. */
   withExceptions: string;
+  /** The small button that keeps the game's version of the passage (ADR 0117). */
+  keepGame: string;
+  keepGameHint: string;
+  /** The view's switch at the game's version. */
+  versionGame: string;
+  /** The passage kept as the game has it. */
+  stateGame: string;
+  /** The tick: keeping one version brings back what it stands on. */
+  bringBack: string;
+  bringBackHint: string;
+  /** Of a version previewed or kept: the game's objects it brings back, named, and whose change goes. */
+  bringsBack: (count: number, names: string, by: string) => string;
+  /** The objects a decision brought back. */
+  broughtBack: (count: number) => string;
+  /** What keeping the game's version did. */
+  keptGame: (hidden: number) => string;
+  /** The two mods, both given up. */
+  both: (first: string, second: string) => string;
 }
 
 const en: PassageTexts = {
@@ -171,6 +189,22 @@ const en: PassageTexts = {
       : `${count} parts of ${name} you had hidden yourself are shown again, as its whole version stays.`,
   hideAgain: "Hide them again",
   withExceptions: "decided, with exceptions",
+  keepGame: "Original game",
+  keepGameHint:
+    "Puts the place back as the game had it: both mods' parts here hidden, and the game's own objects either mod changed or switched off brought back.",
+  versionGame: "The game's",
+  stateGame: "the game's version",
+  bringBack: "Bring back what it stands on",
+  bringBackHint:
+    "Keeping one version also brings back the game's own objects the other mod changed or switched off here, as the game had them: the bridge its towers stand on, the wall its shields hang on. Untick to leave them as the other mod has them.",
+  bringsBack: (_count, names, by) => `Brings back the game's ${names}, which ${by} had changed.`,
+  broughtBack: (count) =>
+    count === 1
+      ? "1 object of the game is back as the game had it."
+      : `${count} objects of the game are back as the game had them.`,
+  keptGame: (hidden) =>
+    `Put the place back as the game had it: ${hidden} ${hidden === 1 ? "part" : "parts"} of both mods hidden.`,
+  both: (first, second) => `${first} and ${second}`,
 };
 
 const de: PassageTexts = {
@@ -256,6 +290,25 @@ const de: PassageTexts = {
       : `${count} Teile von ${name}, die du selbst ausgeblendet hattest, sind wieder zu sehen: Die ganze Fassung bleibt.`,
   hideAgain: "Wieder ausblenden",
   withExceptions: "entschieden, mit Ausnahmen",
+  keepGame: "Originalspiel",
+  keepGameHint:
+    "Setzt den Ort zurück, wie das Spiel ihn hatte: Die Teile beider Mods hier werden ausgeblendet, und die eigenen Objekte des Spiels, die eine der Mods verändert oder abgeschaltet hat, kommen zurück.",
+  versionGame: "Des Spiels",
+  stateGame: "Fassung des Spiels",
+  bringBack: "Zurückholen, worauf es steht",
+  bringBackHint:
+    "Wer eine Fassung behält, holt auch die eigenen Objekte des Spiels zurück, die die andere Mod hier verändert oder abgeschaltet hat, so wie das Spiel sie hatte: die Brücke, auf der die Türme stehen, die Mauer, an der die Schilde hängen. Abwählen lässt sie, wie die andere Mod sie hat.",
+  bringsBack: (count, names, by) =>
+    count === 1
+      ? `Holt das Objekt ${names} des Spiels zurück, das ${by} verändert hatte.`
+      : `Holt die Objekte ${names} des Spiels zurück, die ${by} verändert hatte.`,
+  broughtBack: (count) =>
+    count === 1
+      ? "1 Objekt des Spiels ist wieder, wie das Spiel es hatte."
+      : `${count} Objekte des Spiels sind wieder, wie das Spiel sie hatte.`,
+  keptGame: (hidden) =>
+    `Den Ort zurückgesetzt, wie das Spiel ihn hatte: ${hidden} ${hidden === 1 ? "Teil" : "Teile"} beider Mods ausgeblendet.`,
+  both: (first, second) => `${first} und ${second}`,
 };
 
 export const passageTexts: Record<Lang, PassageTexts> = { en, de };

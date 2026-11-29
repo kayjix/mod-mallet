@@ -302,3 +302,16 @@ export function MoveIcon() {
     </Sign>
   );
 }
+
+/**
+ * The game itself, where its own icon cannot be read: a shield with a
+ * crown of three points, the sign of the game as it shipped (ADR 0117).
+ */
+export function GameSignIcon() {
+  return (
+    <Sign>
+      <path d="M12 3.5 19 6v5.5c0 4.2-3 7.4-7 9-4-1.6-7-4.8-7-9V6l7-2.5Z" />
+      <path d="M8.5 10.5 10 13l2-3 2 3 1.5-2.5" />
+    </Sign>
+  );
+}

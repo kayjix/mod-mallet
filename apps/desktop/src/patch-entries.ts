@@ -17,6 +17,7 @@ import { PATHBUILD, readPathBuild } from "./path-builds";
 import { PATHEDIT, readPathEdit } from "./path-edits";
 import { PATHFIX, readPathDecision } from "./paths-between";
 import { REPAIR } from "./repair-paths";
+import { isRestoreKey, restoreOf } from "./restores";
 import { pluginsInKey } from "./switched-off";
 
 /** The groups of a patch's entries, in the order the page lists them. */
@@ -251,6 +252,22 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
         group: "moves",
         text: p.moved(mod, name, centimetres, move.rz),
         where: known === undefined ? move.cell : placeName(known.spot.location),
+        target: known === undefined ? null : { kind: "spot", spot: known.spot },
+      });
+      continue;
+    }
+    if (isRestoreKey(key)) {
+      const object = objectOfKey(key, "restore:");
+      const restore = object === null ? null : restoreOf(patch.decisions, object);
+      if (object === null || restore === null) {
+        continue;
+      }
+      const known = parts.get(matchKey(object));
+      entries.push({
+        ...base,
+        group: "moves",
+        text: p.restored(restore.name || nameOf(object, known?.part, p), modOf(restore.by)),
+        where: known === undefined ? restore.cell : placeName(known.spot.location),
         target: known === undefined ? null : { kind: "spot", spot: known.spot },
       });
       continue;

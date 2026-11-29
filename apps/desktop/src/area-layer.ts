@@ -21,6 +21,7 @@ import { MeshPool, normalsOf, POOL_LOCATIONS, Sight } from "./mesh-pool";
 import { glowPhase, reducedMotion } from "./motion";
 import { type Move, movedMatrix } from "./moves";
 import { noteMeshes } from "./render-stats";
+import { areaWithRestores, type Restore } from "./restores";
 import {
   isDecor,
   isFlora,
@@ -573,6 +574,10 @@ export class AreaLayer {
   private pulseTimer: ReturnType<typeof setInterval> | null = null;
   /** Where moved objects stand now, by key (ADR 0060). */
   private moves = new Map<string, Move>();
+  /** The objects drawn as an earlier version had them, by key (ADR 0117). */
+  private restores: ReadonlyMap<string, { object: ObjectRef; restore: Restore }> = new Map();
+  /** The objects last shown as read, before the versions taken back, and how they looked. */
+  private shownAs: { area: AreaObjects; look: (key: string) => Look } | null = null;
   /** What growing a structure asks of each object, until the objects change. */
   private facts: { version: number; known: Map<Instance, Facts> } = {
     version: -1,
@@ -683,7 +688,9 @@ export class AreaLayer {
    * Shows `area`, each object drawn as `look` says by its key (see
    * {@link objectKey}) in every view, until a view is restyled.
    */
-  show(area: AreaObjects, look: (key: string) => Look) {
+  show(read: AreaObjects, look: (key: string) => Look) {
+    this.shownAs = { area: read, look };
+    const area = areaWithRestores(read, this.restores);
     this.area = area;
     rememberActions(area);
     this.instances = area.objects.map((object) => {
@@ -715,6 +722,37 @@ export class AreaLayer {
     this.arrange();
     this.pump();
     this.tell();
+  }
+
+  /**
+   * Draws each object as the version taken back of it has it, by key (see
+   * {@link objectKey}): in that version's model and pose, left out where it
+   * is switched off there, and drawn where the game now leaves it switched
+   * off (ADR 0117). Shows the objects anew when that changes.
+   */
+  setRestores(restores: ReadonlyMap<string, { object: ObjectRef; restore: Restore }>) {
+    const signature = (map: ReadonlyMap<string, { restore: Restore }>) =>
+      JSON.stringify([...map].map(([key, { restore }]) => [key, restore]).sort());
+    if (signature(restores) === signature(this.restores)) {
+      return;
+    }
+    this.restores = restores;
+    if (this.shownAs === null) {
+      return;
+    }
+    // Each object keeps how each view draws it now.
+    const looks = new Map(this.instances.map((instance) => [instance.key, instance.looks]));
+    this.show(this.shownAs.area, this.shownAs.look);
+    for (const instance of this.instances) {
+      const kept = looks.get(instance.key);
+      if (kept !== undefined) {
+        instance.looks = [...kept];
+        instance.look = kept[0] ?? instance.look;
+        instance.marked = instance.look !== LOOK.plain;
+      }
+    }
+    this.shownNow = null;
+    this.relook();
   }
 
   /**

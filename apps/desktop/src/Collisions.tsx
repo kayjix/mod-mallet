@@ -30,6 +30,7 @@ import type { ObjectAnchors } from "./generated/object-anchors";
 import type {
   DoorGroup,
   DoorMerge,
+  MapPassage,
   MapSpot,
   ObjectRef,
   RenderedDuel,
@@ -70,6 +71,7 @@ import {
   fateOf,
   type KeptVersion,
   keptVersion,
+  type PassageSide,
   passageFacts,
   sideParts,
   staying,
@@ -106,6 +108,13 @@ import { PreferenceMark } from "./preferences-ui";
 import { aroundNotes, hiddenWithoutConflict } from "./provenance";
 import { ReachNote, usePaintReach, useReach } from "./reach";
 import { RepairPaths } from "./repair-paths";
+import {
+  passageRestores,
+  restoresOf,
+  takesBack,
+  withoutPassageRestores,
+  withRestores,
+} from "./restores";
 import { type Cluster, collisionClusters, passageKey, spotsInPassages } from "./review-clusters";
 import { Note, NoteRow, NotesInFull } from "./spot-notes";
 import { spotNotesTexts } from "./spot-notes-texts";
@@ -689,6 +698,10 @@ export function Collisions({
   // The passage framed in the one 3D view: what it shows, and its sections
   // as the view's layer of objects measures them.
   const [version, setVersion] = useState<PassageVersion>("now");
+  // Whether keeping one version brings back what it stands on (ADR 0117).
+  const [bringBack, setBringBack] = useState(() =>
+    remembered("mallet.bringBack", true, (value) => value !== "off"),
+  );
   const [passageLayer, setPassageLayer] = useState<AreaLayer | null>(null);
   const [passageArea, setPassageArea] = useState<AreaObjects | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another passage starts as it is now.
@@ -1020,7 +1033,7 @@ export function Collisions({
   /** One side's version of a passage kept, or both: the preview's and the decision's one rule. */
   const versionOf = (
     cluster: Cluster,
-    side: 0 | 1 | null,
+    side: PassageSide,
     tied: ReadonlyMap<string, ObjectAnchors> | null,
     walked: ReadonlyMap<string, number> | null,
     before: PatchChoices,
@@ -1037,6 +1050,7 @@ export function Collisions({
           side,
           facts: passageFacts(passage, tied, walked),
           hiddenOf: (next) => shared.whatIf(next).hiddenKeys,
+          bringBack,
         });
   };
   // What the view shows of one side's version: the place as keeping it
@@ -1047,7 +1061,17 @@ export function Collisions({
       openedPassage === null || version === "now"
         ? null
         : versionOf(openedPassage, version, tiesNow, passageWalked, choices),
-    [openedPassage, version, tiesNow, passageWalked, choices, passageSegments, passageArea, shared],
+    [
+      openedPassage,
+      version,
+      tiesNow,
+      passageWalked,
+      choices,
+      passageSegments,
+      passageArea,
+      shared,
+      bringBack,
+    ],
   );
   /**
    * Keeps one side's version of a whole passage, or both: what the game
@@ -1055,7 +1079,7 @@ export function Collisions({
    * again. The view then shows the place as decided, and the panel says
    * what was done.
    */
-  const keepWhole = (cluster: Cluster, side: 0 | 1 | null) => {
+  const keepWhole = (cluster: Cluster, side: PassageSide) => {
     const apply = (
       tied: ReadonlyMap<string, ObjectAnchors>,
       walked: ReadonlyMap<string, number>,
@@ -1076,6 +1100,7 @@ export function Collisions({
           hidden: kept.gone.length,
           stays: kept.stays,
           byHand: kept.byHand,
+          restored: kept.restored,
         },
       });
     };
@@ -1099,6 +1124,43 @@ export function Collisions({
         apply(tied, walked);
       });
     }
+  };
+  /**
+   * Whether a passage is kept as the game has it (ADR 0117): every part of
+   * both sides that may go is hidden, and what the game's version brings
+   * back is back.
+   */
+  const keptAsTheGame = (passage: MapPassage) => {
+    const gone = (side: 0 | 1) => {
+      const going = passage.parts[side].filter((part) => part.hideable && goesWithSide(part));
+      return going.length > 0 && going.every((part) => shared.isHidden(part.object));
+    };
+    const back =
+      passageRestores(passage, "game").length === 0 || takesBack(choices, passage, "game");
+    return gone(0) && gone(1) && back;
+  };
+  /**
+   * Turns bringing back what a kept version stands on on or off (ADR 0117),
+   * for the passages kept from now on, and for this one where one side's
+   * version is kept.
+   */
+  const changeBringBack = (cluster: Cluster, on: boolean) => {
+    setBringBack(on);
+    remember("mallet.bringBack", on ? "on" : "off");
+    const passage = cluster.passage?.passage;
+    if (passage === undefined || keptAsTheGame(passage)) {
+      return;
+    }
+    const decided = shared.decisionOfPassage(passage);
+    if (decided.type !== "hidden") {
+      return;
+    }
+    const side = decided.plugin.toLowerCase() === passage.plugins[1].toLowerCase() ? 0 : 1;
+    setPatchChoices(
+      on
+        ? withRestores(choices, passageRestores(passage, side))
+        : withoutPassageRestores(choices, passage),
+    );
   };
   /** Hides the parts of a passage's side given up that stayed, as the user asks. */
   const hideAnyway = (objects: ObjectRef[]) => {
@@ -1601,8 +1663,18 @@ export function Collisions({
                           previewed={
                             previewed === null || version === "now"
                               ? null
-                              : { side: version, stays: previewed.stays }
+                              : {
+                                  side: version,
+                                  stays: previewed.stays,
+                                  restored: previewed.restored,
+                                }
                           }
+                          gameKept={
+                            openedPassage.passage !== undefined &&
+                            keptAsTheGame(openedPassage.passage.passage)
+                          }
+                          bringBack={bringBack}
+                          onBringBack={(on) => changeBringBack(openedPassage, on)}
                           onHideAnyway={hideAnyway}
                           onKeep={(side) => keepWhole(openedPassage, side)}
                           onUndo={() => {
@@ -1631,6 +1703,7 @@ export function Collisions({
                       // decision's own rule, so that deciding hides exactly this.
                       hiddenObjects:
                         previewed === null ? null : shared.whatIf(previewed.choices).hiddenObjects,
+                      restores: previewed === null ? null : restoresOf(previewed.choices),
                       tool: (
                         <VersionSwitch
                           plugins={openedPassage.plugins}
@@ -2022,6 +2095,8 @@ interface SpotFrameProps {
     previewObjects: ObjectRef[];
     /** What the view shows hidden while one version is previewed, instead of what the patch hides now. */
     hiddenObjects: ObjectRef[] | null;
+    /** The versions taken back the view draws while one version is previewed (ADR 0117). */
+    restores: ReturnType<typeof restoresOf> | null;
     /** The switch between the place now and one mod's version. */
     tool: ReactNode;
   } | null;
@@ -2591,6 +2666,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
           onLayer={onLayer}
           previewObjects={passageView?.previewObjects ?? previewObjects}
           hiddenObjects={passageView?.hiddenObjects ?? props.hiddenObjects}
+          restores={passageView?.restores ?? null}
           tools={
             <>
               {pathsMode.tool}
@@ -2695,6 +2771,7 @@ function Stage({
   focusKeys = null,
   plain,
   onLayer,
+  restores = null,
 }: Pick<
   SpotProps,
   | "report"
@@ -2715,6 +2792,8 @@ function Stage({
   focusKeys?: Set<string> | null;
   /** Whether the place is shown as the game would. */
   plain: boolean;
+  /** The versions taken back the view draws, while a version is previewed (ADR 0117). */
+  restores?: ReturnType<typeof restoresOf> | null;
   /** Told about the view's layer of objects, to measure what it shows. */
   onLayer?: (layer: AreaLayer | null) => void;
   /** Objects left out to look at, without deciding. */
@@ -2906,6 +2985,7 @@ function Stage({
         centre={viewCentre ?? item.spot.position ?? null}
         focus={focus}
         hidden={ghosts}
+        restores={restores}
         plain={plain}
         markingsLegend={markingsLegend}
         objectExtra={withPage}
@@ -2952,6 +3032,7 @@ function Stage({
       onHover={setHover}
       focus={focus}
       hidden={ghosts}
+      restores={restores}
       objectExtra={withPage}
       onObject={openSpotOf}
       spotDistance={frame?.distance ?? CLOSE}
