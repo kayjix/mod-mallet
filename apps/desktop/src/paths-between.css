@@ -252,3 +252,17 @@ p.paths-legend [data-colour="lost"]::before {
   border-radius: 50%;
   background: transparent;
 }
+
+/* Said briefly beside the view when a repair is chosen. */
+.paths-toast {
+  margin: 0 0 var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--ok) 55%, var(--border));
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface));
+  font-weight: 600;
+}
+
+p.paths-legend .paths-legend-chosen {
+  font-weight: 600;
+}

@@ -40,6 +40,7 @@ import { LoadingMallet } from "./LoadingMallet";
 import { registerLocator } from "./locate";
 import { edgePointer, framing, LOCATE_MS, paintEdgePointer } from "./locate-frame";
 import { CELL } from "./map-places";
+import { flightShare, reducedMotion } from "./motion";
 import {
   MovePanel,
   RecordedNote,
@@ -118,6 +119,8 @@ const LEAST_HEIGHT = 280;
 const MIN_DISTANCE = 0.005;
 /** How far from the point the camera starts, in cells: about 1200 game units. */
 const START_DISTANCE = 0.3;
+/** How far from a door chosen among the doors without a path the camera comes at most, in cells: about 800 game units. */
+const DOOR_DISTANCE = 0.2;
 
 /** The point at the middle of the objects, in cells, at their average height. */
 function middle(area: AreaObjects): Vec3 {
@@ -334,6 +337,7 @@ export function InteriorView({
     gl.clearColor(0.05, 0.06, 0.07, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const view = camera.current;
+    editingNow.current.look([view.target[0] * CELL, view.target[1] * CELL, view.target[2] * CELL]);
     const level = Math.cos(view.pitch) * view.distance;
     const eye: Vec3 = [
       view.target[0] - Math.sin(view.yaw) * level,
@@ -401,6 +405,56 @@ export function InteriorView({
   };
   const stepFloorNow = useRef(stepFloor);
   stepFloorNow.current = stepFloor;
+
+  // A door chosen in the panel of the tools of paths: the camera flies to
+  // it, on its floor, unless every floor is shown.
+  const flight = editing.flight;
+  const flightSeq = flight?.seq ?? null;
+  const flightNow = useRef(flight);
+  flightNow.current = flight;
+  // A request made before the view opened is not flown.
+  const flown = useRef(flightSeq);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new request flies, not a new object.
+  useEffect(() => {
+    const goal = flightNow.current;
+    if (goal === null || flown.current === goal.seq) {
+      return;
+    }
+    flown.current = goal.seq;
+    const [x, y, z] = goal.position;
+    const now = floorNow.current;
+    if (now.count >= 2 && floorPick !== "all") {
+      setFloorPick(floorAt(now.levels, z));
+    }
+    const start = { ...camera.current, target: [...camera.current.target] as Vec3 };
+    const end: Camera = {
+      ...start,
+      target: [x / CELL, y / CELL, z / CELL],
+      distance: Math.min(start.distance, DOOR_DISTANCE),
+    };
+    const began = performance.now();
+    const still = reducedMotion();
+    let frame = 0;
+    const step = (time: number) => {
+      const ease = flightShare(time - began, still);
+      const mix = (a: number, b: number) => a + (b - a) * ease;
+      camera.current = {
+        ...end,
+        target: [
+          mix(start.target[0], end.target[0]),
+          mix(start.target[1], end.target[1]),
+          mix(start.target[2], end.target[2]),
+        ],
+        distance: mix(start.distance, end.distance),
+      };
+      redrawNow.current();
+      if (ease < 1) {
+        frame = requestAnimationFrame(step);
+      }
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [flightSeq]);
 
   // The canvas fills the width and the height the window leaves it.
   useEffect(() => {

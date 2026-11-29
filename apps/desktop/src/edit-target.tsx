@@ -6,7 +6,15 @@
 // tools of paths come from `tool-registry.ts`.
 
 import "./edit-target.css";
-import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useSession } from "./Actions";
 import type { Lang } from "./i18n";
 import { keysOf } from "./key-bindings";
@@ -172,7 +180,14 @@ export interface PathEditing {
   bar: (control: ToolControl) => ReactNode;
   /** The panel of the tools of paths: what an edit does, doors to choose, edits kept (ADR 0098). */
   panel: ReactNode;
+  /** Where the camera is to fly, in game units, with a number that changes with every request. */
+  flight: { position: [number, number, number]; seq: number } | null;
+  /** Tells where the camera looks, in game units, whenever the view is drawn. */
+  look: (point: [number, number, number]) => void;
 }
+
+/** How long the camera rests before the doors' distances follow it, in milliseconds. */
+const LOOK_SETTLES_MS = 300;
 
 /**
  * The edit target of a view and the pieces of path picked in it (ADR
@@ -217,15 +232,56 @@ export function usePathEditing({
     });
   }, [paths]);
 
-  const edits = usePathEditTools({ on: target === "paths", paths, pieces, place, interior });
+  // Where the view looks, once the camera has come to rest: what the doors'
+  // distances are measured from when nothing is picked.
+  const [looking, setLooking] = useState<[number, number, number] | null>(null);
+  const lookTimer = useRef<number | null>(null);
+  const targetNow = useRef(target);
+  targetNow.current = target;
+  const look = useCallback((point: [number, number, number]) => {
+    if (targetNow.current !== "paths") {
+      return;
+    }
+    if (lookTimer.current !== null) {
+      window.clearTimeout(lookTimer.current);
+    }
+    lookTimer.current = window.setTimeout(() => {
+      lookTimer.current = null;
+      // To the metre, so that a camera at rest does not draw the view anew.
+      const at = point.map((value) => Math.round(value / 70) * 70) as [number, number, number];
+      setLooking((before) => (before?.every((value, index) => value === at[index]) ? before : at));
+    }, LOOK_SETTLES_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (lookTimer.current !== null) {
+        window.clearTimeout(lookTimer.current);
+      }
+    },
+    [],
+  );
+
+  const edits = usePathEditTools({
+    on: target === "paths",
+    paths,
+    pieces,
+    place,
+    interior,
+    looking,
+    clear: () => setPieces([]),
+  });
   const editGroups = edits.groups;
+  const editMarks = edits.marks;
   const drawn = useMemo(() => {
     if (target !== "paths") {
       return { groups: [], marks: [] };
     }
     const picked = piecesOverlay(paths, pieces, pointed);
-    return { groups: [...editGroups, ...picked.groups], marks: picked.marks };
-  }, [target, paths, pieces, pointed, editGroups]);
+    return {
+      groups: [...editGroups, ...picked.groups],
+      marks: [...editMarks, ...picked.marks],
+    };
+  }, [target, paths, pieces, pointed, editGroups, editMarks]);
 
   const context: PathToolContext | null =
     paths === null ? null : { pieces, paths, place, interior, clear: () => setPieces([]) };
@@ -280,6 +336,8 @@ export function usePathEditing({
     drawn,
     tools,
     panel: edits.panel,
+    flight: edits.flight,
+    look,
     bar: (control) => (
       <PathPickTools
         pieces={pieces}

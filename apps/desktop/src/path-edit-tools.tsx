@@ -6,13 +6,18 @@
 // concerns before and after, and the places characters lose or reach
 // again, as badges. "Keep" makes it a decision of the patch being edited;
 // the edits kept in the place shown are listed with Undo.
+//
+// The doors no path leads to are listed too, nearest first: a click rings
+// one in the view, flies the camera to it, makes it glow, and offers the
+// next step, attaching it or leaving it as it is.
 
 import "./path-edit-tools.css";
-import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useDecisions, useSession } from "./Actions";
 import type { PathEditCheck } from "./generated/path-edit-check";
 import type { ObjectRef } from "./generated/rendered-report";
 import type { Lang } from "./i18n";
+import { locate } from "./locate";
 import type { PatchChoices } from "./patch";
 import { type PathEditTexts, pathEditTexts } from "./path-edit-texts";
 import {
@@ -21,21 +26,27 @@ import {
   type PathEdit,
   type PathEditApi,
   type PathEditLocation,
+  type PathTool,
 } from "./path-edits";
 import type { PathPiece } from "./path-picking";
 import {
-  doorsNear,
+  doorKey,
+  doorsEdited,
+  doorsToOffer,
+  doorWords,
   inPlace,
   locationOf,
+  metresBetween,
   middleOf,
   type OfferedDoor,
   type PathToolKind,
   type Point,
+  sameDoor,
   toolOf,
 } from "./path-tool-picks";
 import { pathToolTexts } from "./path-tool-texts";
 import { PATH_TOOL_ICONS, PATH_TOOL_IDS, type PathToolId } from "./path-tools";
-import type { PathGroup } from "./paths-layer";
+import type { PathGroup, PathMarks } from "./paths-layer";
 import { type PathToolContext, registerViewTool } from "./tool-registry";
 import { BadgeRow, IconBadge } from "./ui/icon-badge";
 import { DoorIcon, RoadIcon, TriangleIcon } from "./ui/view-icons";
@@ -65,9 +76,21 @@ export interface PathEditState {
   seen: Record<string, PathEditCheck>;
   /** The doors without a path read for each place, by {@link locationKey}. */
   doors: Record<string, OfferedDoor[] | "reading">;
+  /** Where the view is to fly, and a number that changes with every request. */
+  flight: { position: Point; seq: number } | null;
+  /** The doors the user left as they are while the window is open, by {@link doorKey}. */
+  left: string[];
 }
 
-let state: PathEditState = { pending: null, door: null, focus: null, seen: {}, doors: {} };
+let state: PathEditState = {
+  pending: null,
+  door: null,
+  focus: null,
+  seen: {},
+  doors: {},
+  flight: null,
+  left: [],
+};
 const listeners = new Set<() => void>();
 
 /** Changes the shared state of the tools of paths. */
@@ -100,6 +123,36 @@ export function offerDoors(location: PathEditLocation, doors: OfferedDoor[]) {
     door: doors[0] ?? null,
     pending: null,
   }));
+}
+
+/**
+ * Chooses `door` and shows it in the open view: ringed, the camera flown
+ * to it and the door glowing for a moment. Chosen again, it is chosen no more.
+ */
+export function showDoor(door: OfferedDoor) {
+  const again = sameDoor(state.door, door);
+  setPathEditState((before) => ({
+    ...before,
+    door: again ? null : door,
+    flight: again ? before.flight : { position: door.position, seq: (before.flight?.seq ?? 0) + 1 },
+  }));
+  if (!again) {
+    locate([door.door], door.position);
+  }
+}
+
+/** Leaves `door` as it is: no longer listed while the window is open. */
+export function leaveDoor(door: OfferedDoor) {
+  setPathEditState((before) => ({
+    ...before,
+    door: sameDoor(before.door, door) ? null : before.door,
+    left: [...before.left, doorKey(door.door)],
+  }));
+}
+
+/** Lists the doors left as they are again. */
+export function showLeftDoors() {
+  setPathEditState((before) => ({ ...before, left: [] }));
 }
 
 /** A place as a key. */
@@ -150,32 +203,34 @@ export function registerPathEditTools() {
       run: (context) => {
         const tool = toolOf(kind, context.paths, context.pieces, state.door?.door ?? null);
         const location = editLocation(context);
-        const window = bridge.current;
-        if (typeof tool === "string" || location === null || window === null) {
-          return undefined;
+        if (typeof tool !== "string" && location !== null) {
+          startEdit(tool, location, context.clear);
         }
-        const edit = newPathEdit(tool, location, window.choices);
-        const pending: PendingEdit = {
-          edit,
-          status: "checking",
-          check: null,
-          clear: context.clear,
-        };
-        setPathEditState((before) => ({ ...before, pending }));
-        const settle = (check: PathEditCheck | null) =>
-          setPathEditState((before) =>
-            before.pending?.edit.id !== edit.id
-              ? before
-              : {
-                  ...before,
-                  pending: { ...pending, status: check === null ? "failed" : "done", check },
-                },
-          );
-        checkPathEdit(window.api, edit, window.choices).then(settle, () => settle(null));
         return undefined;
       },
     });
   });
+}
+
+/** Makes an edit of `tool` at `location` and has the engine check it; `clear` picks no piece once it is kept. */
+function startEdit(tool: PathTool, location: PathEditLocation, clear: () => void) {
+  const window = bridge.current;
+  if (window === null) {
+    return;
+  }
+  const edit = newPathEdit(tool, location, window.choices);
+  const pending: PendingEdit = { edit, status: "checking", check: null, clear };
+  setPathEditState((before) => ({ ...before, pending }));
+  const settle = (check: PathEditCheck | null) =>
+    setPathEditState((before) =>
+      before.pending?.edit.id !== edit.id
+        ? before
+        : {
+            ...before,
+            pending: { ...pending, status: check === null ? "failed" : "done", check },
+          },
+    );
+  checkPathEdit(window.api, edit, window.choices).then(settle, () => settle(null));
 }
 
 function hintOf(kind: PathToolKind, lang: Lang): string {
@@ -224,10 +279,43 @@ export function editsOverlay(
   ];
 }
 
+/** The rings of the doors without a path: each door, and the one chosen larger. */
+const DOOR_RING: PathMarks["colour"] = [0, 0.45, 0.7, 1];
+
+/** What to mark over the paths: a ring on each door listed, a larger one on the door chosen. */
+export function doorMarks(
+  offered: readonly OfferedDoor[],
+  chosen: OfferedDoor | null,
+): PathMarks[] {
+  const others = offered.filter((door) => !sameDoor(door, chosen));
+  const marks: PathMarks[] = [];
+  if (others.length > 0) {
+    marks.push({
+      points: new Float32Array(others.flatMap((door) => door.position)),
+      colour: [DOOR_RING[0], DOOR_RING[1], DOOR_RING[2], 0.6],
+      shape: "ring",
+      size: 16,
+    });
+  }
+  if (chosen !== null) {
+    marks.push({
+      points: new Float32Array(chosen.position),
+      colour: DOOR_RING,
+      shape: "ring",
+      size: 32,
+    });
+  }
+  return marks;
+}
+
 /** What {@link usePathEditTools} gives a view. */
 export interface PathEditView {
   /** Drawn over the paths. */
   groups: PathGroup[];
+  /** Marked over the paths: the doors listed. */
+  marks: PathMarks[];
+  /** Where the view is to fly, with a number that changes with every request. */
+  flight: { position: Point; seq: number } | null;
   /** The panel, while there is anything to show. */
   panel: ReactNode;
 }
@@ -235,7 +323,8 @@ export interface PathEditView {
 /**
  * The tools of paths in one view: keeps the registered tools in touch with
  * the window, reads the doors of the place, and gives what to draw and the
- * panel. `on` while the view picks pieces of path.
+ * panel. `on` while the view picks pieces of path; `looking` where the
+ * view looks, in game units; `clear` picks no piece.
  */
 export function usePathEditTools({
   on,
@@ -243,12 +332,16 @@ export function usePathEditTools({
   pieces,
   place,
   interior,
+  looking = null,
+  clear = noop,
 }: {
   on: boolean;
   paths: PathToolContext["paths"] | null;
   pieces: PathPiece[];
   place: string | null;
   interior: boolean;
+  looking?: Point | null;
+  clear?: () => void;
 }): PathEditView {
   const { api } = useSession();
   const { decisions } = useDecisions();
@@ -283,16 +376,38 @@ export function usePathEditTools({
       () => read([]),
     );
   }, [api, on, key, location]);
-  const loaded = key === null ? undefined : shared.doors[key];
-  const offered = doorsNear(
-    [...(focus?.doors ?? []), ...(Array.isArray(loaded) ? loaded : [])],
-    middle ?? focus?.doors[0]?.position ?? null,
-  );
 
   const kept = useMemo(
     () => decisions.pathEdits().filter((edit) => inPlace(edit.location, place, interior)),
     [decisions, place, interior],
   );
+  // While a door is chosen, the list keeps the order and the distances it
+  // had, though the camera flies to the door.
+  const lookedFrom = useRef<Point | null>(looking);
+  if (shared.door === null) {
+    lookedFrom.current = looking;
+  }
+  const near = middle ?? focus?.doors[0]?.position ?? null;
+  const reference: DoorReference | null =
+    middle !== null
+      ? { point: middle, from: "pick" }
+      : focus === null && lookedFrom.current !== null
+        ? { point: lookedFrom.current, from: "view" }
+        : null;
+  const loaded = key === null ? undefined : shared.doors[key];
+  const hidden = useMemo(
+    () => new Set([...shared.left, ...doorsEdited(kept.map((edit) => edit.tool))]),
+    [shared.left, kept],
+  );
+  const offer = doorsToOffer(
+    [...(focus?.doors ?? []), ...(Array.isArray(loaded) ? loaded : [])],
+    near,
+    reference?.point ?? null,
+    hidden,
+  );
+  const offered = offer.shown;
+  const chosen = offered.some((door) => sameDoor(door, shared.door)) ? shared.door : null;
+
   const pending =
     shared.pending !== null && inPlace(shared.pending.edit.location, place, interior)
       ? shared.pending
@@ -308,42 +423,89 @@ export function usePathEditTools({
     });
     return editsOverlay(pending, keptChecks);
   }, [on, pending, kept, seen]);
-  const visible = on && (pending !== null || offered.length > 0 || kept.length > 0);
+  // The doors by their keys, so that a list made anew with the same doors marks nothing new.
+  const offeredKeys = offered.map((door) => doorKey(door.door)).join(",");
+  const offeredNow = useRef(offered);
+  offeredNow.current = offered;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `offeredKeys` stands for the doors.
+  const marks = useMemo(
+    () => (on ? doorMarks(offeredNow.current, chosen) : []),
+    [on, offeredKeys, chosen],
+  );
+  const attach = (door: OfferedDoor) => {
+    if (place === null) {
+      return;
+    }
+    const tool = toolOf("door", paths ?? { navmeshes: [] }, pieces, door.door);
+    const at = locationOf(place, interior, middle ?? door.position);
+    if (typeof tool !== "string" && at !== null) {
+      startEdit(tool, at, clear);
+    }
+  };
+  const visible =
+    on && (pending !== null || offered.length > 0 || kept.length > 0 || shared.left.length > 0);
   return {
     groups,
+    marks,
+    flight: shared.flight,
     panel: visible ? (
-      <PathEditPanel pending={pending} offered={offered} kept={kept} middle={middle} />
+      <PathEditPanel
+        pending={pending}
+        offered={offered}
+        total={offer.total}
+        chosen={chosen}
+        reference={reference}
+        left={shared.left.length}
+        kept={kept}
+        onAttach={attach}
+      />
     ) : null,
   };
+}
+
+function noop() {}
+
+/** What the distances of the doors are measured from. */
+export interface DoorReference {
+  point: Point;
+  from: "pick" | "view";
 }
 
 /** The panel of the tools of paths in a view. */
 function PathEditPanel({
   pending,
   offered,
+  total,
+  chosen,
+  reference,
+  left,
   kept,
-  middle,
+  onAttach,
 }: {
   pending: PendingEdit | null;
   offered: OfferedDoor[];
+  total: number;
+  chosen: OfferedDoor | null;
+  reference: DoorReference | null;
+  left: number;
   kept: PathEdit[];
-  middle: Point | null;
+  onAttach: (door: OfferedDoor) => void;
 }) {
   const p = usePathEditTexts();
   const { decisions, setChoices } = useDecisions();
-  const shared = usePathEditState();
-  const chosen = shared.door;
   const keep = (check: PathEditCheck) => {
     setChoices(decisions.editPaths(check.edit));
+    const attached = doorsEdited([check.edit.tool]);
     setPathEditState((before) => ({
       ...before,
       pending: null,
       seen: { ...before.seen, [check.edit.id]: check },
+      // A door now attached is no longer one to choose.
+      door: before.door !== null && attached.has(doorKey(before.door.door)) ? null : before.door,
     }));
     pending?.clear();
   };
   const discard = () => setPathEditState((before) => ({ ...before, pending: null }));
-  const doorName = (door: OfferedDoor) => door.name ?? p.aDoor;
   return (
     <section className="relief-object path-edit-panel" aria-label={p.panel}>
       <div className="relief-object-head">
@@ -353,36 +515,16 @@ function PathEditPanel({
         </strong>
       </div>
       {pending !== null && <PendingResult pending={pending} onKeep={keep} onDiscard={discard} />}
-      {offered.length > 0 && (
-        <fieldset className="path-edit-doors">
-          <legend>{p.doors}</legend>
-          {offered.map((door) => {
-            const on =
-              chosen !== null &&
-              chosen.door.plugin.toLowerCase() === door.door.plugin.toLowerCase() &&
-              chosen.door.localId === door.door.localId;
-            const metres =
-              middle === null
-                ? null
-                : Math.round(
-                    Math.hypot(door.position[0] - middle[0], door.position[1] - middle[1]) / 70,
-                  );
-            return (
-              <button
-                key={`${door.door.plugin}|${door.door.localId}`}
-                type="button"
-                className="small path-edit-door"
-                aria-pressed={on}
-                onClick={() =>
-                  setPathEditState((before) => ({ ...before, door: on ? null : door }))
-                }
-              >
-                <DoorIcon />
-                {metres === null ? doorName(door) : p.doorAway(doorName(door), metres)}
-              </button>
-            );
-          })}
-        </fieldset>
+      {(offered.length > 0 || left > 0) && (
+        <DoorList
+          offered={offered}
+          total={total}
+          chosen={chosen}
+          reference={reference}
+          left={left}
+          busy={pending?.status === "checking"}
+          onAttach={onAttach}
+        />
       )}
       {kept.length > 0 && (
         <div className="path-edit-kept">
@@ -408,6 +550,101 @@ function PathEditPanel({
             })}
           </ul>
         </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The doors no path leads to: what they are, each with its name and how
+ * far it is, and under the door chosen what to do about it.
+ */
+export function DoorList({
+  offered,
+  total,
+  chosen,
+  reference,
+  left,
+  busy,
+  onAttach,
+}: {
+  offered: OfferedDoor[];
+  total: number;
+  chosen: OfferedDoor | null;
+  reference: DoorReference | null;
+  left: number;
+  busy: boolean;
+  onAttach: (door: OfferedDoor) => void;
+}) {
+  const p = usePathEditTexts();
+  const measured =
+    reference === null ? undefined : reference.from === "pick" ? p.awayFromPick : p.awayFromView;
+  return (
+    <section className="path-edit-doors" aria-label={p.doors}>
+      <strong className="path-edit-doors-head">{p.doors}</strong>
+      {offered.length > 0 && <p className="aside path-edit-doors-intro">{p.doorsIntro}</p>}
+      <ul className="path-edit-door-list">
+        {offered.map((door) => {
+          const on = sameDoor(door, chosen);
+          const words = doorWords(door);
+          const aside = [
+            words.internal,
+            reference === null ? null : p.away(metresBetween(door.position, reference.point)),
+          ].filter((part): part is string => part !== null);
+          return (
+            <li key={doorKey(door.door)} data-chosen={on || undefined}>
+              <button
+                type="button"
+                className="path-edit-door"
+                aria-pressed={on}
+                title={measured}
+                onClick={() => showDoor(door)}
+              >
+                <DoorIcon />
+                <span className="path-edit-door-words">
+                  <span className="path-edit-door-name">{words.spoken ?? p.door}</span>
+                  {aside.length > 0 && (
+                    <span className="path-edit-door-aside">{aside.join(" · ")}</span>
+                  )}
+                </span>
+              </button>
+              {on && (
+                <div className="path-edit-door-next" role="status">
+                  <p>{p.doorShown}</p>
+                  <p className="aside">{p.doorWhat}</p>
+                  <div className="path-edit-actions">
+                    <button
+                      type="button"
+                      className="small primary"
+                      title={p.attachThisHint}
+                      disabled={busy}
+                      onClick={() => onAttach(door)}
+                    >
+                      {p.attachThis}
+                    </button>
+                    <button
+                      type="button"
+                      className="small"
+                      title={p.leaveItHint}
+                      onClick={() => leaveDoor(door)}
+                    >
+                      {p.leaveIt}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {total > offered.length && <p className="aside">{p.doorsNearest(offered.length, total)}</p>}
+      {left > 0 && (
+        <p className="aside path-edit-doors-left">
+          {p.doorsLeft(left)}{" "}
+          <button type="button" className="link-button" onClick={showLeftDoors}>
+            {p.showAgain}
+          </button>
+        </p>
       )}
     </section>
   );

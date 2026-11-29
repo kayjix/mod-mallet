@@ -117,8 +117,22 @@ export interface PathsBetweenTexts {
   leave: string;
   undecide: string;
   /** Said once decided. */
-  decidedRepair: string;
   decidedLeave: string;
+  /**
+   * Once the repair is chosen: where it is kept (`patch` the patch's name,
+   * null where none is known), that nothing changes in the game yet, and
+   * what the view keeps showing.
+   */
+  repairKept: (patch: string | null) => string;
+  repairNotYet: string;
+  repairShown: string;
+  /** Opens the patch page at this repair, to write and install the patch. */
+  writePatch: string;
+  writePatchHint: string;
+  /** Said briefly beside the view when the repair is chosen. */
+  repairToast: (patch: string | null) => string;
+  /** The legend of the view while the repair is chosen. */
+  legendChosen: string;
   /** The switch for the names of objects in the view. */
   names: string;
   namesHint: string;
@@ -282,9 +296,21 @@ const en: PathsBetweenTexts = {
   repair: "Repair",
   leave: "Accept as it is",
   undecide: "Decide again",
-  decidedRepair:
-    "Chosen: the patch you are editing brings these paths back when it is written and installed.",
   decidedLeave: "Accepted: left as the game has it.",
+  repairKept: (patch) =>
+    patch === null
+      ? "Repair chosen. It is kept in the patch you are editing."
+      : `Repair chosen. It is kept in the patch “${patch}”, the one you are editing.`,
+  repairNotYet:
+    "Nothing changes in the game yet: the paths come back when you write the patch and install it, on the patch page.",
+  repairShown: "The view keeps showing what the repair changes.",
+  writePatch: "Write the patch",
+  writePatchHint: "Opens the patch page at this repair, where the patch is written and installed.",
+  repairToast: (patch) =>
+    patch === null
+      ? "Repair kept in the patch. Write the patch to bring it into the game."
+      : `Repair kept in “${patch}”. Write the patch to bring it into the game.`,
+  legendChosen: "Repair chosen, not yet in the game:",
   names: "Names",
   namesHint: "Show the names of the objects in the view",
   inGame: "To see it in the game, open the console with ~ and enter:",
@@ -448,9 +474,22 @@ const de: PathsBetweenTexts = {
   repair: "Reparieren",
   leave: "So hinnehmen",
   undecide: "Neu entscheiden",
-  decidedRepair:
-    "Gewählt: Der Patch, den du bearbeitest, holt diese Wege zurück, wenn er geschrieben und installiert wird.",
   decidedLeave: "Hingenommen: so gelassen, wie das Spiel es hat.",
+  repairKept: (patch) =>
+    patch === null
+      ? "Reparatur gewählt. Sie steht in dem Patch, den du bearbeitest."
+      : `Reparatur gewählt. Sie steht im Patch „${patch}“, den du bearbeitest.`,
+  repairNotYet:
+    "Im Spiel ändert sich noch nichts: Die Wege kommen zurück, wenn du den Patch auf der Patch-Seite schreibst und installierst.",
+  repairShown: "Die Ansicht zeigt weiter, was die Reparatur ändert.",
+  writePatch: "Patch schreiben",
+  writePatchHint:
+    "Öffnet die Patch-Seite bei dieser Reparatur; dort wird der Patch geschrieben und installiert.",
+  repairToast: (patch) =>
+    patch === null
+      ? "Reparatur im Patch gespeichert. Schreibe den Patch, damit sie ins Spiel kommt."
+      : `Reparatur in „${patch}“ gespeichert. Schreibe den Patch, damit sie ins Spiel kommt.`,
+  legendChosen: "Reparatur gewählt, noch nicht im Spiel:",
   names: "Namen",
   namesHint: "Die Namen der Objekte in der Ansicht zeigen",
   inGame: "Um es im Spiel zu sehen, öffne die Konsole mit ^ und gib ein:",

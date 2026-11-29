@@ -807,6 +807,12 @@ export function MapView3D({
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const view = camera.current;
+    const lifted = Math.max(state.current.exaggeration, 1e-6);
+    editingNow.current.look([
+      view.target[0] * CELL,
+      view.target[1] * CELL,
+      (view.target[2] / lifted) * CELL,
+    ]);
     const level = Math.cos(view.pitch) * view.distance;
     const eye: Vec3 = [
       view.target[0] - Math.sin(view.yaw) * level,
@@ -1617,6 +1623,28 @@ export function MapView3D({
       distance: Math.min(camera.current.distance, picked.type === "spot" ? spotDistance : 28),
     });
   }, [picked, fly, spotDistance]);
+
+  // A door chosen in the panel of the tools of paths is flown to, up close.
+  // A request made before the view opened is not flown.
+  const flight = editing.flight;
+  const flightNow = useRef(flight);
+  flightNow.current = flight;
+  const flown = useRef(flight?.seq ?? null);
+  const flightSeq = flight?.seq ?? null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new request flies, not a new object.
+  useEffect(() => {
+    const goal = flightNow.current;
+    if (goal === null || flown.current === goal.seq) {
+      return;
+    }
+    flown.current = goal.seq;
+    const [x, y, z] = goal.position;
+    fly({
+      ...camera.current,
+      target: [x / CELL, y / CELL, (z / CELL) * state.current.exaggeration],
+      distance: Math.min(camera.current.distance, spotDistance),
+    });
+  }, [flightSeq, fly, spotDistance]);
 
   // Objects located from a card beside the view glow where they stand; the
   // camera stays where the user put it. Out of sight, an arrow at the edge

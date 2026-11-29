@@ -28,35 +28,86 @@
   padding-left: 1.2em;
 }
 
+/* The doors no path leads to: a list, the one chosen with its next step. */
 .path-edit-doors {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 4px;
   min-width: 0;
   margin: 6px 0;
-  padding: 0;
-  border: 0;
 }
 
-.path-edit-doors legend {
+.path-edit-doors-head {
+  font-weight: 600;
+}
+
+.path-edit-doors-intro,
+.path-edit-doors p {
+  margin: 0;
+}
+
+.path-edit-door-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
   padding: 0;
-  margin-bottom: 4px;
-  color: var(--muted);
+  list-style: none;
+}
+
+.path-edit-door-list li[data-chosen] {
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, #0072b2 10%, transparent);
 }
 
 .path-edit-door {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  text-align: left;
 }
 
 .path-edit-door[aria-pressed="true"] {
   border-color: #0072b2;
   background: color-mix(in srgb, #0072b2 18%, transparent);
-  text-decoration: underline;
+}
+
+.path-edit-door-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.path-edit-door-name {
+  font-weight: 600;
+}
+
+.path-edit-door-aside {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.85em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-edit-door-next {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 8px 8px 28px;
+}
+
+.path-edit-door-next p {
+  margin: 0;
 }
 
 .path-edit-door .view-sign {
+  flex: none;
   width: 16px;
   height: 16px;
 }

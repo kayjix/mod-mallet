@@ -40,9 +40,26 @@ export interface PathEditTexts {
   gainedLine: (name: string, outcome: "gone" | "cut-off" | "longer") => string;
   /** Earlier edits of the patch here that no longer work. */
   earlierRefused: (count: number) => string;
-  /** The doors offered, and one of them. */
+  /** The doors offered: the heading, what they are, and how many more there are. */
   doors: string;
-  doorAway: (name: string, metres: number) => string;
+  doorsIntro: string;
+  doorsNearest: (shown: number, total: number) => string;
+  /** A door without a name a player reads, as the first line of its row. */
+  door: string;
+  /** How far a door is, and from what. */
+  away: (metres: number) => string;
+  awayFromPick: string;
+  awayFromView: string;
+  /** The door chosen: where it is shown, what it means, and the next step. */
+  doorShown: string;
+  doorWhat: string;
+  attachThis: string;
+  attachThisHint: string;
+  leaveIt: string;
+  leaveItHint: string;
+  /** Doors left as they are in this window, and showing them again. */
+  doorsLeft: (count: number) => string;
+  showAgain: string;
   /** The edits kept in the place shown. */
   kept: string;
   /** Why a tool cannot work on what is picked. */
@@ -158,7 +175,25 @@ const en: PathEditTexts = {
       ? "1 earlier edit here no longer works on the paths as they are."
       : `${count} earlier edits here no longer work on the paths as they are.`,
   doors: "Doors without a path",
-  doorAway: (name, metres) => `${name}, ${metres} m away`,
+  doorsIntro:
+    "No path leads to these doors, so characters cannot walk through them. Click one to see it in the view.",
+  doorsNearest: (shown, total) => `The ${shown} nearest of ${total}.`,
+  door: "Door",
+  away: (metres) => `${metres} m away`,
+  awayFromPick: "Measured from what you picked.",
+  awayFromView: "Measured from the middle of the view.",
+  doorShown: "Ringed in blue in the view.",
+  doorWhat:
+    "Attach it to the nearest path and characters walk through it. Many doors are meant to stay shut, locked or only for show: leave those as they are.",
+  attachThis: "Attach this door",
+  attachThisHint:
+    "Lays a short piece of path from the nearest path, or from the triangle you picked, to the door. Mod Mallet checks it and shows it here before you keep it.",
+  leaveIt: "Leave it",
+  leaveItHint:
+    "Nothing changes in the game; the door is no longer listed here while the window is open.",
+  doorsLeft: (count) =>
+    count === 1 ? "1 door left as it is." : `${count} doors left as they are.`,
+  showAgain: "Show again",
   kept: "Edits kept here",
   notReady: {
     pickEdges: "Pick two open edges of the paths, or one and choose a door.",
@@ -270,7 +305,24 @@ const de: PathEditTexts = {
       ? "1 frühere Änderung hier passt nicht mehr zu den Wegen, wie sie jetzt sind."
       : `${count} frühere Änderungen hier passen nicht mehr zu den Wegen, wie sie jetzt sind.`,
   doors: "Türen ohne Weg",
-  doorAway: (name, metres) => `${name}, ${metres} m entfernt`,
+  doorsIntro:
+    "Zu diesen Türen führt kein Weg, also können Figuren nicht hindurchgehen. Klicke eine an, um sie in der Ansicht zu sehen.",
+  doorsNearest: (shown, total) => `Die ${shown} nächsten von ${total}.`,
+  door: "Tür",
+  away: (metres) => `${metres} m entfernt`,
+  awayFromPick: "Gemessen von dem, was du gewählt hast.",
+  awayFromView: "Gemessen von der Mitte der Ansicht.",
+  doorShown: "In der Ansicht blau eingekreist.",
+  doorWhat:
+    "Schließe sie an den nächsten Weg an, dann gehen Figuren hindurch. Viele Türen sollen zu bleiben, verschlossen oder nur zur Zierde: Lass sie, wie sie sind.",
+  attachThis: "Diese Tür anschließen",
+  attachThisHint:
+    "Legt ein kurzes Wegstück vom nächsten Weg oder vom gewählten Dreieck zur Tür. Mod Mallet prüft es und zeigt es hier, bevor du es behältst.",
+  leaveIt: "So lassen",
+  leaveItHint:
+    "Im Spiel ändert sich nichts; die Tür steht hier nicht mehr in der Liste, solange das Fenster offen ist.",
+  doorsLeft: (count) => (count === 1 ? "1 Tür so gelassen." : `${count} Türen so gelassen.`),
+  showAgain: "Wieder zeigen",
   kept: "Hier behaltene Änderungen",
   notReady: {
     pickEdges: "Wähle zwei offene Ränder der Wege, oder einen und eine Tür.",

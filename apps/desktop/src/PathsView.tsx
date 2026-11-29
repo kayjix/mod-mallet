@@ -17,6 +17,8 @@ import { InteriorView } from "./InteriorView";
 import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import type { Picked } from "./map-places";
+import { activePatch } from "./patch-book";
+import { patchTexts } from "./patch-texts";
 import { offerDoors, offeredDoor } from "./path-edit-tools";
 import {
   isBroken,
@@ -24,6 +26,7 @@ import {
   lostCounts,
   lostOf,
   type PathDecision,
+  pathFixKey,
   pathState,
   readablePlace,
 } from "./paths-between";
@@ -162,6 +165,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             conflict={shown}
             lost={lostOf(shown)}
             check={check}
+            decision={decisions.pathDecision(shown.navmesh)}
             t={t}
           />
         )}
@@ -405,10 +409,20 @@ function WhatToDo({
   const decision = decisions.pathDecision(conflict.navmesh);
   const decide = (next: PathDecision | null) =>
     setChoices(decisions.decidePath(conflict.navmesh, next));
+  if (decision?.type === "repair") {
+    return (
+      <RepairChosen
+        navmesh={conflict.navmesh}
+        shown={typeof check === "object" && check !== null}
+        onUndecide={() => decide(null)}
+        t={t}
+      />
+    );
+  }
   if (decision !== undefined) {
     return (
       <div className="paths-decide">
-        <p className="aside">{decision.type === "repair" ? t.decidedRepair : t.decidedLeave}</p>
+        <p className="aside">{t.decidedLeave}</p>
         <button type="button" className="small quiet" onClick={() => decide(null)}>
           {t.undecide}
         </button>
@@ -506,6 +520,61 @@ function WhatToDo({
   );
 }
 
+/**
+ * A repair chosen: where it is kept, that the game gets it only once the
+ * patch is written and installed, and the way to the patch page.
+ */
+export function RepairChosen({
+  navmesh,
+  shown,
+  onUndecide,
+  t,
+}: {
+  navmesh: string;
+  shown: boolean;
+  onUndecide: () => void;
+  t: PathsBetweenTexts;
+}) {
+  const { book, openPatch, lang } = useSession();
+  const patch = book === null ? undefined : activePatch(book);
+  const name = patch?.name ?? null;
+  return (
+    <Note
+      tone="ok"
+      className="paths-chosen"
+      actions={
+        <>
+          {patch !== undefined && (
+            <button
+              type="button"
+              className="small primary"
+              title={t.writePatchHint}
+              onClick={() =>
+                openPatch({
+                  patch: patch.id,
+                  entry: pathFixKey(navmesh),
+                  label: patchTexts[lang].patchLabel(patch.name),
+                })
+              }
+            >
+              {t.writePatch}
+            </button>
+          )}
+          <button type="button" className="small quiet" onClick={onUndecide}>
+            {t.undecide}
+          </button>
+        </>
+      }
+    >
+      <p>
+        <strong>{t.repairKept(name)}</strong>
+      </p>
+      <p>{t.repairNotYet}</p>
+      {shown && <p className="aside">{t.repairShown}</p>}
+    </Note>
+  );
+}
+
 /** What the repair changes for doors and the places characters walk to. */
 function Consequences({
   check,
@@ -555,6 +624,34 @@ function Consequences({
   );
 }
 
+/** How long the word that a repair is kept stays beside the view, in milliseconds. */
+const TOAST_MS = 6000;
+
+/**
+ * Whether to say briefly beside the view that the repair is kept: from the
+ * moment `chosen` turns on, for {@link TOAST_MS}; not for a repair chosen
+ * before the view opened.
+ */
+function useChosenToast(chosen: boolean): boolean {
+  const [shown, setShown] = useState(false);
+  const before = useRef(chosen);
+  useEffect(() => {
+    const was = before.current;
+    before.current = chosen;
+    if (chosen !== was) {
+      setShown(chosen);
+    }
+  }, [chosen]);
+  useEffect(() => {
+    if (!shown) {
+      return;
+    }
+    const timer = window.setTimeout(() => setShown(false), TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+  return shown;
+}
+
 /** Reads the remembered switch of names; only a convenience. */
 function rememberedNames(): boolean {
   try {
@@ -574,17 +671,22 @@ function PathsStage({
   conflict,
   lost,
   check,
+  decision,
   t,
 }: {
   report: RenderedReport;
   conflict: PathConflict;
   lost: LostPlace[];
   check: PathFixCheck | null;
+  decision: PathDecision | undefined;
   t: PathsBetweenTexts;
 }) {
   const [area, setArea] = useState<AreaObjects | null>(null);
   const onArea = useCallback((next: AreaObjects | null) => setArea(next), []);
   const { decisions } = useDecisions();
+  const { book } = useSession();
+  const chosen = decision?.type === "repair";
+  const toast = useChosenToast(chosen);
   const [names, setNamesNow] = useState(rememberedNames);
   const setNames = (on: boolean) => {
     setNamesNow(on);
@@ -607,10 +709,11 @@ function PathsStage({
   const fix = check?.fix ?? null;
   const repair = useMemo<PathsOverlay | null>(
     () =>
-      check === null || fix === null || fix.type === "refused"
+      // Accepted as it is: the repair offered is no longer drawn.
+      check === null || fix === null || fix.type === "refused" || decision?.type === "leave"
         ? null
         : { removed: check.removed, added: check.added },
-    [check, fix],
+    [check, fix, decision],
   );
   const rings = useMemo<PathMarks | null>(
     () =>
@@ -681,10 +784,19 @@ function PathsStage({
   );
   const picked = useMemo<Picked>(() => ({ type: "spot", spot }), [spot]);
   const [hover, setHover] = useState<Picked | null>(null);
+  const patchName = book === null ? null : (activePatch(book)?.name ?? null);
   const legendShown = (
     <>
+      {toast && (
+        <p className="paths-toast" role="status">
+          {t.repairToast(patchName)}
+        </p>
+      )}
       {(repair !== null || rings !== null) && (
         <p className="paths-legend">
+          {chosen && repair !== null && (
+            <strong className="paths-legend-chosen">{t.legendChosen}</strong>
+          )}
           {rings !== null && <span data-colour="lost">{t.legendLost}</span>}
           {repair !== null && fix !== null && fix.type === "doors" && (
             <span data-colour="added">{t.legendDoors}</span>

@@ -255,3 +255,76 @@ export function toolOf(
     }
   }
 }
+
+/** A door as a key: the plugin that placed it and its number there. */
+export function doorKey(door: ObjectRef): string {
+  return `${door.plugin.toLowerCase()}|${door.localId}`;
+}
+
+/** Whether two offered doors are the same placed door. */
+export function sameDoor(a: OfferedDoor | null, b: OfferedDoor | null): boolean {
+  return a !== null && b !== null && doorKey(a.door) === doorKey(b.door);
+}
+
+/**
+ * A door's name as a player reads it, and the internal name beside it:
+ * a name with a space is one a player reads ("Palace of the Kings"); one
+ * without is the editor's ("WHIntDoor01"), shown only as the second line.
+ */
+export function doorWords(door: OfferedDoor): { spoken: string | null; internal: string | null } {
+  const name = door.name?.trim() ?? "";
+  if (name === "") {
+    return { spoken: null, internal: null };
+  }
+  return /\s/u.test(name) ? { spoken: name, internal: null } : { spoken: null, internal: name };
+}
+
+/** Game units per metre. */
+const UNITS_PER_METRE = 70;
+
+/** How far apart two points are, in whole metres. */
+export function metresBetween(a: Point, b: Point): number {
+  return Math.round(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / UNITS_PER_METRE);
+}
+
+/** The doors that kept edits attach or lead a strip to, by {@link doorKey}. */
+export function doorsEdited(tools: readonly PathTool[]): Set<string> {
+  const keys = new Set<string>();
+  for (const tool of tools) {
+    if (tool.type === "attach-door") {
+      keys.add(doorKey(tool.door));
+    } else if (tool.type === "connect" && tool.to.type === "door") {
+      keys.add(doorKey(tool.to.door));
+    }
+  }
+  return keys;
+}
+
+/**
+ * The doors to list, and how many there are in all: those near `near`
+ * (what is picked, or where the page points) as {@link doorsNear} finds
+ * them, else every door, nearest to `looking` (where the view looks)
+ * first; without those `left` as they are or `edited` by a kept edit.
+ */
+export function doorsToOffer(
+  doors: readonly OfferedDoor[],
+  near: Point | null,
+  looking: Point | null,
+  hidden: ReadonlySet<string>,
+  most = 5,
+): { shown: OfferedDoor[]; total: number } {
+  const found = doorsNear(doors, near, Number.POSITIVE_INFINITY).filter(
+    (door) => !hidden.has(doorKey(door.door)),
+  );
+  const sorted =
+    near !== null || looking === null
+      ? found
+      : [...found].sort(
+          (a, b) => unitsBetween(a.position, looking) - unitsBetween(b.position, looking),
+        );
+  return { shown: sorted.slice(0, most), total: sorted.length };
+}
+
+function unitsBetween(a: Point, b: Point): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
