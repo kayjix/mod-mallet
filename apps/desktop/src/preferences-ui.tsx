@@ -6,8 +6,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSession } from "./Actions";
+import { tallyOf } from "./action-outcomes";
 import { activePatch } from "./book";
-import { rankedSide, resolveDuel } from "./Duels";
+import { chosenFiles, rankedSide, resolveDuel } from "./Duels";
 import { chooseDuel } from "./decisions";
 import type { PatchPreferences, PreferenceRule } from "./generated/preferences";
 import type { MapSpot, RenderedReport } from "./generated/rendered-report";
@@ -268,12 +269,22 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
       let decidedDuels = 0;
       let failed = 0;
       let stopped: string | null = null;
+      // Files chosen in Assets stay as chosen, and Vortex deploys once,
+      // after the last pair (ADR 0115).
+      const chosen = items.some((item) => item.conflict.type === "duel")
+        ? await chosenFiles(api)
+        : new Set<string>();
+      let toDeploy = false;
       for (const [index, item] of items.entries()) {
         if (item.conflict.type !== "duel") {
           continue;
         }
-        const applied = await resolveDuel(session, item.conflict.duel, findings, item.side, next);
+        const applied = await resolveDuel(session, item.conflict.duel, findings, item.side, next, {
+          deploy: false,
+          chosen,
+        });
         failed += applied.failed;
+        toDeploy ||= applied.toDeploy;
         if (applied.unreachable) {
           stopped = applied.messages[applied.messages.length - 1] ?? "";
           break;
@@ -281,6 +292,16 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
         next = chooseDuel(applied.choices, item.conflict.id, item.side);
         decidedDuels += 1;
         setProgress({ done: spots.length + index + 1, total: items.length });
+      }
+      if (toDeploy && stopped === null) {
+        try {
+          const outcome = await api.runAction({ type: "deploy" }, session.lang);
+          if (tallyOf(outcome.outcome.status) === "failed") {
+            failed += 1;
+          }
+        } catch {
+          failed += 1;
+        }
       }
       const keys = changedKeys(before, next);
       // What the user changed meanwhile stays; only the batch's keys change.

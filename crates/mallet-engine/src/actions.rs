@@ -163,27 +163,14 @@ pub fn run_action(action: &Action, options: &ManagerOptions) -> ActionOutcome {
             files,
             leave_out,
             provide,
-        } => {
-            fn ids(mods: &[mallet_core::ModRef]) -> Option<Vec<&str>> {
-                mods.iter()
-                    .map(|mod_ref| (mod_ref.source == SOURCE_ID).then_some(mod_ref.id.as_str()))
-                    .collect()
+        } => file_overrides(files, leave_out, provide, true, options),
+        Action::Deploy => {
+            if let Some(old) = older_extension(options) {
+                return old;
             }
-            let (Some(leave_out), Some(provide)) = (ids(leave_out), ids(provide)) else {
-                return ActionOutcome {
-                    status: ActionStatus::Unsupported,
-                    detail: Some("file overrides only through Vortex".to_owned()),
-                };
-            };
-            let files: Vec<&str> = files.iter().map(String::as_str).collect();
             in_vortex(options, |link, timeout| {
-                tracing::info!(
-                    files = files.len(),
-                    leave_out = leave_out.len(),
-                    provide = provide.len(),
-                    "asking Vortex for file overrides"
-                );
-                link.file_overrides(options.vortex_game(), &files, &leave_out, &provide, timeout)
+                tracing::info!("asking Vortex to deploy");
+                link.deploy(options.vortex_game(), timeout)
             })
         }
         Action::ReinstallMod { mod_ref, .. }
@@ -193,6 +180,131 @@ pub fn run_action(action: &Action, options: &ManagerOptions) -> ActionOutcome {
             detail: Some(format!("no link to the mod manager `{}`", mod_ref.source)),
         },
     }
+}
+
+/// Hands `actions` to the tool that carries them out, one after the other,
+/// and says what became of each (ADR 0115). File overrides are not
+/// deployed one by one: if `deploy` and any was applied, the mod manager is
+/// asked once at the end to deploy, and that outcome comes last. Stops
+/// after the first outcome that says no further request can succeed.
+///
+/// Only to be called because the user pressed a button.
+pub fn run_actions(
+    actions: &[Action],
+    deploy: bool,
+    options: &ManagerOptions,
+) -> Vec<ActionOutcome> {
+    let mut outcomes = Vec::new();
+    let mut to_deploy = false;
+    for action in actions {
+        let outcome = match action {
+            Action::FileOverrides {
+                files,
+                leave_out,
+                provide,
+            } if !options.by_hand => {
+                let outcome = file_overrides(files, leave_out, provide, false, options);
+                to_deploy |= outcome.status == ActionStatus::Applied;
+                outcome
+            }
+            _ => run_action(action, options),
+        };
+        let stop = cannot_go_on(outcome.status);
+        outcomes.push(outcome);
+        if stop {
+            return outcomes;
+        }
+    }
+    if deploy && to_deploy {
+        outcomes.push(run_action(&Action::Deploy, options));
+    }
+    outcomes
+}
+
+/// Whether after an outcome with `status` no further request to the mod
+/// manager can succeed either.
+fn cannot_go_on(status: ActionStatus) -> bool {
+    matches!(
+        status,
+        ActionStatus::LinkMissing
+            | ActionStatus::ManagerNotRunning
+            | ActionStatus::NoAnswer
+            | ActionStatus::WrongGame
+            | ActionStatus::Unsupported
+    )
+}
+
+/// Asks Vortex for file overrides (ADR 0054), in requests of at most
+/// [`link::MAX_OVERRIDE_FILES`] files, and to deploy after the last if
+/// `deploy`. Stops at the first request that is not applied.
+fn file_overrides(
+    files: &[String],
+    leave_out: &[mallet_core::ModRef],
+    provide: &[mallet_core::ModRef],
+    deploy: bool,
+    options: &ManagerOptions,
+) -> ActionOutcome {
+    fn ids(mods: &[mallet_core::ModRef]) -> Option<Vec<&str>> {
+        mods.iter()
+            .map(|mod_ref| (mod_ref.source == SOURCE_ID).then_some(mod_ref.id.as_str()))
+            .collect()
+    }
+    if options.by_hand {
+        return ActionOutcome::new(ActionStatus::ByHand);
+    }
+    let (Some(leave_out), Some(provide)) = (ids(leave_out), ids(provide)) else {
+        return ActionOutcome {
+            status: ActionStatus::Unsupported,
+            detail: Some("file overrides only through Vortex".to_owned()),
+        };
+    };
+    if let Some(old) = older_extension(options) {
+        return old;
+    }
+    if files.is_empty() {
+        return ActionOutcome {
+            status: ActionStatus::Failed,
+            detail: Some("no files named".to_owned()),
+        };
+    }
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let chunks: Vec<&[&str]> = files.chunks(link::MAX_OVERRIDE_FILES).collect();
+    let mut outcome = ActionOutcome::new(ActionStatus::Applied);
+    for (at, chunk) in chunks.iter().enumerate() {
+        let last = at + 1 == chunks.len();
+        outcome = in_vortex(options, |link, timeout| {
+            tracing::info!(
+                files = chunk.len(),
+                leave_out = leave_out.len(),
+                provide = provide.len(),
+                deploy = deploy && last,
+                "asking Vortex for file overrides"
+            );
+            link.file_overrides(
+                options.vortex_game(),
+                chunk,
+                &leave_out,
+                &provide,
+                deploy && last,
+                timeout,
+            )
+        });
+        if outcome.status != ActionStatus::Applied {
+            break;
+        }
+    }
+    outcome
+}
+
+/// `Unsupported` if Vortex still runs a link older than the one installed,
+/// which does not know the requests of extension 0.11.0 (ADR 0115): only a
+/// restart of Vortex loads the new one.
+fn older_extension(options: &ManagerOptions) -> Option<ActionOutcome> {
+    let state = manager_link(options);
+    (state.installed && state.restart_needed).then(|| ActionOutcome {
+        status: ActionStatus::Unsupported,
+        detail: Some("Vortex still runs an older Mod Mallet link".to_owned()),
+    })
 }
 
 /// Asks Vortex to list Mod Mallet among its tools for the game in use, or
@@ -559,6 +671,7 @@ fn outcome_of(reply: Result<link::Reply, LinkError>) -> ActionOutcome {
                 "started" => ActionStatus::Started,
                 "installing" => ActionStatus::Installing,
                 "applied" => ActionStatus::Applied,
+                "deploying" => ActionStatus::Deploying,
                 "unknown-mod" => ActionStatus::UnknownMod,
                 "archive-missing" => ActionStatus::ArchiveMissing,
                 "wrong-game" => ActionStatus::WrongGame,

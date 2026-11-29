@@ -92,10 +92,25 @@ export interface Api {
   assetView(path: string, version: string): Promise<MeshView | null>;
   /** The versions of things the user put into the game, by thing. */
   assetChoices(): Promise<Record<string, string>>;
-  /** Remembers the version of a thing put into the game, or forgets it with null. */
-  setAssetChoice(id: string, version: string | null): Promise<Record<string, string>>;
+  /**
+   * Remembers the version of a thing put into the game, with the files the
+   * choice covered, or forgets it with null.
+   */
+  setAssetChoice(
+    id: string,
+    version: string | null,
+    files?: string[],
+  ): Promise<Record<string, string>>;
+  /** The files each choice of a version put into the game, by thing (ADR 0115). */
+  assetChoiceFiles(): Promise<Record<string, string[]>>;
   /** Hands an action to the mod manager and says what became of it. */
   runAction(action: Action, lang: Lang): Promise<RenderedOutcome>;
+  /**
+   * Hands several actions to the mod manager in a row and says what became
+   * of each; with `deploy`, the mod manager deploys once at the end, whose
+   * outcome comes last (ADR 0115). Stops where the manager cannot be reached.
+   */
+  runActions(actions: Action[], deploy: boolean, lang: Lang): Promise<RenderedOutcome[]>;
   /** Whether the link to the mod manager is installed and answering. */
   managerLink(lang: Lang): Promise<RenderedLink>;
   /** Installs the link into the mod manager; resolves to a sentence about it. */
@@ -370,6 +385,8 @@ const tauriApi: Api = {
   },
   lastReport: (lang) => invoke<RenderedReport | null>("last_report", { lang }),
   runAction: (action, lang) => invoke<RenderedOutcome>("run_action", { action, lang }),
+  runActions: (actions, deploy, lang) =>
+    invoke<RenderedOutcome[]>("run_actions", { actions, deploy, lang }),
   managerLink: (lang) => invoke<RenderedLink>("manager_link", { lang }),
   installManagerLink: (lang) => invoke<string>("install_manager_link", { lang }),
   setVortexTool: (add, lang) => invoke<RenderedOutcome>("set_vortex_tool", { add, lang }),
@@ -410,8 +427,9 @@ const tauriApi: Api = {
   assetVersions: (models) => invoke<AssetVersions | null>("asset_versions", { models }),
   assetView: (path, version) => invoke<MeshView | null>("asset_view", { path, version }),
   assetChoices: () => invoke<Record<string, string>>("asset_choices"),
-  setAssetChoice: (id, version) =>
-    invoke<Record<string, string>>("set_asset_choice", { id, version }),
+  setAssetChoice: (id, version, files) =>
+    invoke<Record<string, string>>("set_asset_choice", { id, version, files: files ?? null }),
+  assetChoiceFiles: () => invoke<Record<string, string[]>>("asset_choice_files"),
   areaObjects: (world, x, y, radius) =>
     invoke<AreaObjects | null>("area_objects", { world, x, y, radius }),
   interiorObjects: (cell) => invoke<AreaObjects | null>("interior_objects", { cell }),

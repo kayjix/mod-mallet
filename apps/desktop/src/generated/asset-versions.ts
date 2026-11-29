@@ -65,6 +65,9 @@ export type Action =
        */
       provide?: ModRef3[];
       type: "file-overrides";
+    }
+  | {
+      type: "deploy";
     };
 
 /**

@@ -129,7 +129,7 @@ tool's program if `app.json` names another one (Mod Mallet moved).
 |---|---|
 | `protocol` | Version of this format. The extension refuses other versions. |
 | `id` | The name of the file without `.json`. |
-| `action` | `reinstall-mod`, `install-archive`, `load-after`, `set-mod-enabled`, `file-overrides`, `add-to-tools`, `remove-from-tools` (these two since extension 0.8.0, without further fields) or `set-plugins-enabled` (since extension 0.9.0). |
+| `action` | `reinstall-mod`, `install-archive`, `load-after`, `set-mod-enabled`, `file-overrides`, `add-to-tools`, `remove-from-tools` (these two since extension 0.8.0, without further fields) `set-plugins-enabled` (since extension 0.9.0) or `deploy` (since extension 0.11.0, without further fields). |
 | `game` | Vortex's identifier of the game. The request is refused if Vortex is managing another game. |
 | `modId` | For `reinstall-mod` and `set-mod-enabled`: the mod's folder in Vortex's staging directory, or Vortex's own id of the mod. |
 | `plugin`, `after` | For `load-after`: two plugin file names (`.esp`, `.esm`, `.esl`). |
@@ -137,7 +137,8 @@ tool's program if `app.json` names another one (Mod Mallet moved).
 | `plugins` | For `set-plugins-enabled`: one to 50 plugin file names (`.esp`, `.esm`, `.esl`), the one the request is about first. Since extension 0.9.0. |
 | `tick` | For `reinstall-mod`, optional: installer options to tick in advance, each `{ "step", "group", "option", "index" }`, with `index` the option's position in its group, counting from 0, in the order the installer shows them. Since extension 0.6.0. |
 | `untick` | For `reinstall-mod`, optional: installer options chosen last time to leave out, in the same shape as `tick`. Since extension 0.10.0; an older one ignores it. |
-| `files`, `leaveOut`, `provide` | For `file-overrides`: files below the data directory (at most 200, relative, without `..`), and the mods (folder or Vortex's id) that are to leave them out and to deploy them again. Since extension 0.7.0. |
+| `files`, `leaveOut`, `provide` | For `file-overrides`: files below the data directory (at most 2000 since extension 0.11.0, 200 before; relative, without `..`), and the mods (folder or Vortex's id) that are to leave them out and to deploy them again. Since extension 0.7.0. |
+| `deploy` | For `file-overrides`, optional: `false` to leave the deployment to a later request. Since extension 0.11.0; an older one always deploys. |
 | `path` | For `install-archive`: a zip archive in `%LOCALAPPDATA%\mod-mallet\patches`. Archives anywhere else are refused (`not-allowed`). |
 | `createdAt` | When the request was written. A request older than a minute is refused. |
 
@@ -223,9 +224,18 @@ The extension adds the files, as full paths into the game's `Data` folder
 `fileOverrides` of each mod in `leaveOut`, and takes them out of those of
 each mod in `provide`, with `SET_FILE_OVERRIDE`; a mod's other overrides
 stay. Vortex does not deploy a file that is in a mod's overrides. The
-extension then emits `deploy-mods`, as Vortex's *Deploy* button does. The
-user finds the overrides among the mods' file conflicts in Vortex and can
-change them there (ADR 0054).
+extension then emits `deploy-mods`, as Vortex's *Deploy* button does,
+unless the request says `"deploy": false`. The user finds the overrides
+among the mods' file conflicts in Vortex and can change them there (ADR
+0054). Mod Mallet sends a decided duel's overrides without deploying and
+asks for one deployment at the end (ADR 0115).
+
+### deploy
+
+The extension emits `deploy-mods`, as Vortex's *Deploy* button does, and
+answers `deploying` at once, without waiting for the deployment to end.
+It logs the end or the failure of the deployment in `extension.log`
+(ADR 0115).
 
 ## A result
 
@@ -239,10 +249,11 @@ change them there (ADR 0054).
 | `unknown-mod` | Vortex has no mod of that id for the game. |
 | `archive-missing` | The archive the mod was installed from is gone. |
 | `wrong-game` | Vortex is managing another game; `detail` names it. |
-| `unsupported` | Another protocol version or an unknown action. |
+| `unsupported` | Another protocol version or an unknown action: usually an older extension still running in a Vortex that was not restarted. |
 | `expired` | The request was older than a minute. |
 | `installing` | Vortex was handed the archive (`install-archive`). |
 | `applied` | Vortex made the change (`load-after`, `set-mod-enabled`, `set-plugins-enabled`, `file-overrides`). |
+| `deploying` | Vortex has begun to deploy (`deploy`). |
 | `not-allowed` | The archive is not a zip in the patches folder, or not there; `detail` says which. |
 | `failed` | Something else; `detail` says what. |
 

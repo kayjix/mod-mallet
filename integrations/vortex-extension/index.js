@@ -25,7 +25,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const PROTOCOL = 1;
-const VERSION = "0.10.0";
+const VERSION = "0.11.0";
 
 /** How often status.json is refreshed. */
 const HEARTBEAT_MS = 5000;
@@ -63,10 +63,15 @@ const ACTIONS = [
   "add-to-tools",
   "remove-from-tools",
   "set-plugins-enabled",
+  "deploy",
 ];
 
-/** How many files one request for file overrides may name. */
-const MAX_OVERRIDE_FILES = 200;
+/**
+ * How many files one request for file overrides may name. A decided duel
+ * can leave out every file a loose mod has over another mod's archive
+ * (ADR 0115); Mod Mallet sends more in several requests.
+ */
+const MAX_OVERRIDE_FILES = 2000;
 
 /** A plugin's file name, as a rule in the plugin list may name it. */
 const PLUGIN_FILE = /^[^\\/:*?"<>|]{1,200}\.(esp|esm|esl)$/i;
@@ -101,7 +106,8 @@ function findModId(state, game, modId) {
 /**
  * Decides what to do with a request, without doing it.
  *
- * Returns `{ code, detail }` and, if something is to be installed,
+ * Returns `{ code, detail }`, `deploy: true` if Vortex is to deploy
+ * afterwards, and, if something is to be installed,
  * `modName` and either `install: { archiveId, options, modId, game,
  * wasEnabled }` to reinstall a mod or `archive` to install a file.
  */
@@ -130,6 +136,10 @@ function plan(state, request, now, env = process.env) {
   }
   if (request.action === "set-plugins-enabled") {
     return planPluginsEnabled(request);
+  }
+  if (request.action === "deploy") {
+    // What Vortex's own "Deploy" button does (ADR 0115).
+    return { code: "deploying", deploy: true };
   }
   const modId = findModId(state, game, request.modId);
   if (modId === undefined) {
@@ -315,7 +325,9 @@ function isDataFile(value) {
  * that Vortex does not deploy their copies, and taken out of those of the
  * mods in `provide`, so that it deploys theirs again. Vortex keeps the
  * overrides as full paths into the folder it deploys to, as its own editor
- * of file conflicts does.
+ * of file conflicts does. Vortex deploys afterwards unless the request says
+ * `deploy: false`, which Mod Mallet sends for all but the last of several
+ * requests in a row (ADR 0115).
  */
 function planFileOverrides(state, request, game) {
   const { files } = request;
@@ -327,9 +339,13 @@ function planFileOverrides(state, request, game) {
     files.length > MAX_OVERRIDE_FILES ||
     !files.every(isDataFile) ||
     !Array.isArray(leaveOut) ||
-    !Array.isArray(provide)
+    !Array.isArray(provide) ||
+    (request.deploy !== undefined && typeof request.deploy !== "boolean")
   ) {
-    return { code: "failed", detail: "files, leaveOut or provide are not lists of names" };
+    return {
+      code: "failed",
+      detail: "files, leaveOut or provide are not lists of names, or deploy is not true or false",
+    };
   }
   const discovered = state?.settings?.gameMode?.discovered?.[game]?.path;
   if (typeof discovered !== "string" || discovered.length === 0) {
@@ -355,7 +371,7 @@ function planFileOverrides(state, request, game) {
       overrides.push({ modId, files: leave ? [...kept, ...full] : kept });
     }
   }
-  return { code: "applied", overrides };
+  return { code: "applied", overrides, deploy: request.deploy !== false };
 }
 
 /**
@@ -493,14 +509,27 @@ function handle(
         payload: { gameId: request.game, modId, files },
       });
     }
-    // What Vortex's own "Deploy" button does.
+  }
+  if (planned.deploy === true) {
+    // What Vortex's own "Deploy" button does. Vortex runs one deployment
+    // at a time and queues the next.
     api.events.emit("deploy-mods", (error) => {
       if (error) {
-        log("warn", "deployment after file overrides failed", {
+        log("warn", "deployment failed", {
+          action: request?.action,
           error: String(error?.message ?? error),
         });
+      } else {
+        log("info", "deployed", { action: request?.action });
       }
     });
+    if (request?.action === "deploy") {
+      api.sendNotification?.({
+        type: "info",
+        message: "Mod Mallet asked Vortex to deploy.",
+        displayMS: 5000,
+      });
+    }
   }
   if (planned.tool !== undefined) {
     // Only on the user's request: Mod Mallet's place among Vortex's tools.
@@ -583,7 +612,11 @@ function handle(
   }
   return {
     id: request?.id,
-    ok: planned.code === "started" || planned.code === "installing" || planned.code === "applied",
+    ok:
+      planned.code === "started" ||
+      planned.code === "installing" ||
+      planned.code === "applied" ||
+      planned.code === "deploying",
     code: planned.code,
     detail: planned.detail,
   };

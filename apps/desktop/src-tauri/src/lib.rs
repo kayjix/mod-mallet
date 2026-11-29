@@ -64,6 +64,20 @@ fn run_action(action: Action, lang: String) -> RenderedOutcome {
     messages(&lang).render_outcome(&outcome)
 }
 
+/// Hands several actions to the mod manager, one after the other, and says
+/// what became of each; if `deploy`, asks it once at the end to deploy
+/// what they changed (ADR 0115). Only ever called because the user pressed
+/// a button.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn run_actions(actions: Vec<Action>, deploy: bool, lang: String) -> Vec<RenderedOutcome> {
+    let messages = messages(&lang);
+    mallet_engine::run_actions(&actions, deploy, &manager_options())
+        .iter()
+        .map(|outcome| messages.render_outcome(outcome))
+        .collect()
+}
+
 /// Says whether the link to the mod manager is installed and answering.
 #[tauri::command(async)]
 #[allow(clippy::needless_pass_by_value)]
@@ -175,21 +189,37 @@ fn asset_choices() -> Result<BTreeMap<String, String>, String> {
     Ok(settings()?.asset_choices)
 }
 
-/// Remembers the version of a thing the user put into the game, or forgets
-/// it with `None`, and returns all such choices afterwards. Only ever
-/// called after the mod manager carried out the choice.
+/// Remembers the version of a thing the user put into the game, with the
+/// files the choice covered, or forgets it with `None`, and returns all
+/// such choices afterwards. Only ever called after the mod manager carried
+/// out the choice.
 #[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
 fn set_asset_choice(
     id: String,
     version: Option<String>,
+    files: Option<Vec<String>>,
 ) -> Result<BTreeMap<String, String>, String> {
     let settings = change_settings(|settings| {
-        match version {
-            Some(version) => settings.asset_choices.insert(id, version),
-            None => settings.asset_choices.remove(&id),
-        };
+        // The files of an earlier choice of the thing never outlive it.
+        settings.asset_choice_files.remove(&id);
+        if let Some(version) = version {
+            if let Some(files) = files {
+                settings.asset_choice_files.insert(id.clone(), files);
+            }
+            settings.asset_choices.insert(id, version);
+        } else {
+            settings.asset_choices.remove(&id);
+        }
     })?;
     Ok(settings.asset_choices)
+}
+
+/// Every file a choice of a thing's version put into the game, by thing
+/// (ADR 0115): a decided duel leaves them as chosen.
+#[tauri::command(async)]
+fn asset_choice_files() -> Result<BTreeMap<String, Vec<String>>, String> {
+    Ok(settings()?.asset_choice_files)
 }
 
 /// The sides the user picked in duels between mods, by duel, as kept
@@ -1178,6 +1208,7 @@ pub fn run() -> tauri::Result<()> {
             scan,
             last_report,
             run_action,
+            run_actions,
             manager_link,
             install_manager_link,
             set_vortex_tool,
@@ -1210,6 +1241,7 @@ pub fn run() -> tauri::Result<()> {
             asset_versions,
             asset_choices,
             set_asset_choice,
+            asset_choice_files,
             asset_view,
             lod_tiles,
             lod_mesh,

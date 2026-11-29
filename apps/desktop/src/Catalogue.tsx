@@ -170,8 +170,8 @@ export function CatalogueView({ scannedAt }: { scannedAt: number }) {
     api.assetChoices().then(setChoices, () => setChoices({}));
   }, [api]);
   const choose = useCallback(
-    (id: string, version: string | null) => {
-      api.setAssetChoice(id, version).then(setChoices, () => undefined);
+    (id: string, version: string | null, files?: string[]) => {
+      api.setAssetChoice(id, version, files).then(setChoices, () => undefined);
     },
     [api],
   );
@@ -543,7 +543,7 @@ function ItemView({
   id: string;
   onSelect: (selection: Selection) => void;
   choices: Record<string, string>;
-  onChoice: (id: string, version: string | null) => void;
+  onChoice: (id: string, version: string | null, files?: string[]) => void;
 }) {
   const c = useCatalogueTexts();
   const item = index.items.get(id);
@@ -587,26 +587,32 @@ function ItemPage({
   index: Index;
   onSelect: (selection: Selection) => void;
   choices: Record<string, string>;
-  onChoice: (id: string, version: string | null) => void;
+  onChoice: (id: string, version: string | null, files?: string[]) => void;
 }) {
   const c = useCatalogueTexts();
-  const { api } = useSession();
+  const { api, decisions } = useSession();
   const action = useAction();
   // The version being put into the game, or `null` while the choice is
-  // being taken back; remembered once the mod manager has done it.
-  const [pending, setPending] = useState<string | null | undefined>(undefined);
+  // being taken back; remembered once the mod manager has done it, with
+  // the files it covers, which a decided duel leaves as chosen (ADR 0115).
+  const [pending, setPending] = useState<
+    { version: string | null; files: string[] | undefined } | undefined
+  >(undefined);
   useEffect(() => {
     if (pending === undefined || action.busy || action.outcome === null) {
       return;
     }
     if (action.outcome.outcome.status === "applied") {
-      onChoice(item.id, pending);
-      setRefreshFor({ version: pending });
+      onChoice(item.id, pending.version, pending.files);
+      setRefreshFor({ version: pending.version });
     }
     setPending(undefined);
   }, [action.busy, action.outcome, pending, item.id, onChoice]);
   const choose = (version: string | null, choice: Action) => {
-    setPending(version);
+    setPending({
+      version,
+      files: choice.type === "file-overrides" ? choice.files : undefined,
+    });
     void action.run(choice);
   };
   const [versions, setVersions] = useState<AssetVersions | null | undefined>(undefined);
@@ -778,6 +784,14 @@ function ItemPage({
                         {c.take}
                       </button>
                     )}
+                    {version.choice &&
+                      duelsAgainst(version.id, version.choice, decisions).map(
+                        ({ winner, chosen }) => (
+                          <p key={winner} className="aside catalogue-version-against">
+                            {c.againstDuel(chosen, winner)}
+                          </p>
+                        ),
+                      )}
                   </li>
                 );
               })}
@@ -967,4 +981,33 @@ function SourceName({ plugin, index }: { plugin: string; index: Index }) {
       {name} <span className="catalogue-internal">{plugin}</span>
     </span>
   );
+}
+
+/**
+ * The duels decided against putting `version` into the game: pairs of the
+ * version's mod and a mod whose copies the choice leaves out, which the
+ * user decided for the other mod in Asset collisions (ADR 0115). The
+ * choice counts for this thing's files only; the page says so.
+ */
+function duelsAgainst(
+  version: string,
+  choice: Action,
+  decisions: Record<string, number>,
+): { winner: string; chosen: string }[] {
+  if (choice.type !== "file-overrides" || !version.startsWith("mod:")) {
+    return [];
+  }
+  const folder = version.slice("mod:".length);
+  const own = choice.provide?.[0];
+  const found: { winner: string; chosen: string }[] = [];
+  for (const other of choice.leave_out ?? []) {
+    const ownKey = `mod:${other.source}:${own?.id ?? folder}`;
+    const otherKey = `mod:${other.source}:${other.id}`;
+    const keys = [ownKey, otherKey].sort();
+    const decided = decisions[`duel:${keys[0]}|${keys[1]}`];
+    if (decided !== undefined && keys[decided] === otherKey) {
+      found.push({ winner: other.name, chosen: own?.name ?? folder });
+    }
+  }
+  return found;
 }

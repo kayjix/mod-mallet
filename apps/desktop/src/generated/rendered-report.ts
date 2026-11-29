@@ -77,6 +77,9 @@ export type Action =
        */
       provide?: ModRef3[];
       type: "file-overrides";
+    }
+  | {
+      type: "deploy";
     };
 /**
  * A value substituted into the text of a finding.
@@ -264,6 +267,20 @@ export interface RenderedReport {
 export interface RenderedDuel {
   duel: ModDuel;
   /**
+   * For each side whose pick hands nothing to the mod manager, why: it
+   * already wins in the game, or the decision can only be recorded.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  noStep?: [string | null, string | null];
+  /**
+   * What each of the duel's resolutions does in the game, in the same
+   * order as `duel.resolutions`, worded for the mod manager the report
+   * names: for Mod Organizer 2 the step to take there (ADR 0115).
+   */
+  resolutionSteps?: string[];
+  /**
    * Why the suggested side is suggested, if one is.
    */
   suggestion?: string | null;
@@ -401,6 +418,9 @@ export interface DuelResolution {
          */
         provide?: ModRef3[];
         type: "file-overrides";
+      }
+    | {
+        type: "deploy";
       };
   /**
    * The identity of a finding across scans.
@@ -1233,6 +1253,9 @@ export interface RenderedAction {
          */
         provide?: ModRef3[];
         type: "file-overrides";
+      }
+    | {
+        type: "deploy";
       };
   /**
    * What will happen, in a sentence or two.

@@ -8,6 +8,15 @@ in [Releases](docs/src/contributing/releases.md).
 
 ### Added
 
+- Picking a side in Asset collisions now changes the game, not only Mod
+  Mallet's notes. For textures and meshes, Vortex leaves the other mod's
+  loose copies out or loads the plugin of the chosen mod's archive later,
+  then deploys once. Before you pick, the page says what each side would
+  change, or that a pick can only be recorded. Deciding by your ranking or
+  by a favourite deploys once at the end. A version you put into the game
+  in Assets stays as you chose it. Needs Vortex extension 0.11.0.
+- "Deploy in Vortex now" where a mod you switched off is still in the game
+  because Vortex has not deployed since.
 - After removing or switching off a mod, the patches made for it are
   gathered in one place at the top of Tasks: "After removing ‹mod›", with
   one recommended step for each mod that is left behind (reinstall it
@@ -160,6 +169,11 @@ in [Releases](docs/src/contributing/releases.md).
 
 ### Fixed
 
+- When Vortex still runs an older Mod Mallet link, the answer now says to
+  restart Vortex and offers the button, instead of asking to install the
+  extension again.
+- The ranking's confirmation no longer says it changes the load order for
+  every pair: it counts the pairs the mod manager is asked to change.
 - The health score and the Tasks page now tell the same story: a note
   about recent crashes, a mod that is only near a crash and meshes of
   another game are no longer counted as things that can crash the game

@@ -19,8 +19,10 @@ import type { PatchBook } from "../generated/patch-book";
 import type { PathDoors } from "../generated/path-doors";
 import type { PathEdit, PathEditCheck } from "../generated/path-edit-check";
 import type { PatchPreferences } from "../generated/preferences";
+import type { RenderedOutcome } from "../generated/rendered-outcome";
 import type { RenderedPlaces } from "../generated/rendered-places";
 import type {
+  Action,
   Finding,
   LoadedPlugin,
   MapCell,
@@ -1986,40 +1988,14 @@ export const sampleApi: Api = {
   },
   onScanProgress: onSampleScanProgress,
   lastReport: () => later(null),
-  runAction: (action, lang) =>
-    later(
-      action.type === "reinstall-mod" && (action.untick ?? []).length > 0 && !linkLoaded
-        ? {
-            outcome: { status: "unsupported" as const, detail: "0.9.0" },
-            message:
-              lang === "de"
-                ? "Die Erweiterung, die in Vortex läuft, ist für diese Anfrage zu alt, deshalb ist nichts geschehen. Aktualisiere die Erweiterung und starte Vortex neu, dann versuche es noch einmal."
-                : "The extension Vortex is running is too old for this request, so nothing was done. Update the extension and restart Vortex, then try again.",
-          }
-        : linkInstalled && action.type === "file-overrides"
-          ? {
-              outcome: { status: "applied" as const },
-              message:
-                lang === "de"
-                  ? "Vortex hat die Dateien umgestellt und stellt neu bereit."
-                  : "Vortex has switched the files and is deploying.",
-            }
-          : linkInstalled
-            ? {
-                outcome: { status: "started" as const },
-                message:
-                  lang === "de"
-                    ? "Vortex hat den Installer geöffnet. Mach dort weiter und scanne danach erneut."
-                    : "Vortex has opened the installer. Continue there, and scan again when you are done.",
-              }
-            : {
-                outcome: { status: "link-missing" as const },
-                message:
-                  lang === "de"
-                    ? "Dafür braucht es eine kleine Erweiterung in Vortex, die noch nicht installiert ist."
-                    : "This needs a small extension in Vortex, which is not installed yet.",
-              },
-    ),
+  runAction: (action, lang) => later(sampleOutcome(action, lang)),
+  runActions: (actions, deploy, lang) =>
+    later([
+      ...actions.map((action) => sampleOutcome(action, lang)),
+      ...(deploy && linkInstalled && actions.some((action) => action.type === "file-overrides")
+        ? [sampleOutcome({ type: "deploy" }, lang)]
+        : []),
+    ]),
   managerLink: (lang) =>
     later({
       installed: linkInstalled,
@@ -2095,14 +2071,19 @@ export const sampleApi: Api = {
   assetVersions: (models) => later(withChoices(sampleVersions(models))),
   assetView: (path, version) => later(sampleCube(path, SAMPLE_COLOURS[version] ?? "#8a8a8a")),
   assetChoices: () => later({ ...assetChoices }),
-  setAssetChoice: (id, version) => {
+  setAssetChoice: (id, version, files) => {
     if (version === null) {
       delete assetChoices[id];
+      delete assetChoiceFiles[id];
     } else {
       assetChoices[id] = version;
+      if (files !== undefined) {
+        assetChoiceFiles[id] = files;
+      }
     }
     return later({ ...assetChoices });
   },
+  assetChoiceFiles: () => later({ ...assetChoiceFiles }),
   // Up close, made-up bridges at every collision spot; no level of detail.
   areaObjects: (world, x, y, radius) => later(sampleArea(world, x, y, radius)),
   areaLand: () => later(null),
@@ -3211,6 +3192,52 @@ const SAMPLE_COLOURS: Record<string, string> = {
 
 /** The versions of things put into the game in the sample, by thing. */
 const assetChoices: Record<string, string> = {};
+const assetChoiceFiles: Record<string, string[]> = {};
+
+/** What the made-up Vortex answers to an action. */
+function sampleOutcome(action: Action, lang: Lang): RenderedOutcome {
+  if (action.type === "reinstall-mod" && (action.untick ?? []).length > 0 && !linkLoaded) {
+    return {
+      outcome: { status: "unsupported", detail: "0.9.0" },
+      message:
+        lang === "de"
+          ? "Die Erweiterung, die in Vortex läuft, ist für diese Anfrage zu alt, deshalb ist nichts geschehen. Aktualisiere die Erweiterung und starte Vortex neu, dann versuche es noch einmal."
+          : "The extension Vortex is running is too old for this request, so nothing was done. Update the extension and restart Vortex, then try again.",
+    };
+  }
+  if (linkInstalled && action.type === "deploy") {
+    return {
+      outcome: { status: "deploying" },
+      message:
+        lang === "de"
+          ? "Vortex stellt bereit. Mod Mallet prüft erneut, sobald sich der Ordner des Spiels geändert hat."
+          : "Vortex is deploying. Mod Mallet scans again once the game's folder has changed.",
+    };
+  }
+  return linkInstalled && action.type === "file-overrides"
+    ? {
+        outcome: { status: "applied" as const },
+        message:
+          lang === "de"
+            ? "Vortex hat die Dateien umgestellt und stellt neu bereit."
+            : "Vortex has switched the files and is deploying.",
+      }
+    : linkInstalled
+      ? {
+          outcome: { status: "started" as const },
+          message:
+            lang === "de"
+              ? "Vortex hat den Installer geöffnet. Mach dort weiter und scanne danach erneut."
+              : "Vortex has opened the installer. Continue there, and scan again when you are done.",
+        }
+      : {
+          outcome: { status: "link-missing" as const },
+          message:
+            lang === "de"
+              ? "Dafür braucht es eine kleine Erweiterung in Vortex, die noch nicht installiert ist."
+              : "This needs a small extension in Vortex, which is not installed yet.",
+        };
+}
 
 /** The versions with what would put each into the game, and the way back. */
 function withChoices(versions: AssetVersions): AssetVersions {

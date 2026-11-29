@@ -735,3 +735,57 @@ test("file overrides are refused for paths out of the data folder, unknown mods 
   );
   assert.equal(link.plan(state(), overrides(), NOW).code, "failed");
 });
+
+test("file overrides can leave the deployment to a later request", () => {
+  const api = fakeApi(swordState());
+  api.store = { dispatch: () => {} };
+  assert.equal(link.plan(swordState(), overrides(), NOW).deploy, true);
+  const planned = link.plan(swordState(), overrides({ deploy: false }), NOW);
+  assert.equal(planned.code, "applied");
+  assert.equal(planned.deploy, false);
+  link.handle(api, overrides({ deploy: false }), NOW);
+  assert.deepEqual(api.emitted, []);
+  assert.equal(link.plan(swordState(), overrides({ deploy: "no" }), NOW).code, "failed");
+});
+
+test("a request for file overrides names at most 2000 files", () => {
+  const many = (count) => Array.from({ length: count }, (_, at) => `textures/x/${at}.dds`);
+  assert.equal(link.plan(swordState(), overrides({ files: many(2000) }), NOW).code, "applied");
+  assert.equal(link.plan(swordState(), overrides({ files: many(2001) }), NOW).code, "failed");
+});
+
+test("a deployment is asked of Vortex as its own Deploy button does", () => {
+  const api = fakeApi();
+  const result = link.handle(api, request({ action: "deploy", modId: undefined }), NOW);
+  assert.deepEqual(result, { id: "abc-123", ok: true, code: "deploying", detail: undefined });
+  assert.equal(api.emitted.length, 1);
+  assert.equal(api.emitted[0][0], "deploy-mods");
+  assert.equal(typeof api.emitted[0][1], "function");
+  assert.equal(api.notifications.length, 1);
+});
+
+test("a deployment is refused for another game, and when it is too old", () => {
+  assert.equal(
+    link.plan(state(), request({ action: "deploy", game: "fallout4" }), NOW).code,
+    "wrong-game",
+  );
+  assert.equal(
+    link.plan(state(), request({ action: "deploy", createdAt: NOW - 120000 }), NOW).code,
+    "expired",
+  );
+  const api = fakeApi();
+  link.handle(api, request({ action: "deploy", createdAt: NOW - 120000 }), NOW);
+  assert.deepEqual(api.emitted, []);
+});
+
+test("a failed deployment is logged, a finished one too", () => {
+  const api = fakeApi();
+  const lines = [];
+  link.handle(api, request({ action: "deploy" }), NOW, (level, message) =>
+    lines.push(`${level} ${message}`),
+  );
+  const done = api.emitted[0][1];
+  done(new Error("locked"));
+  done(undefined);
+  assert.deepEqual(lines.slice(1), ["warn deployment failed", "info deployed"]);
+});

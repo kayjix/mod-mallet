@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use mallet_core::{Action, ActionStatus, ModRef};
 use mallet_engine::{
     EngineError, ManagerLink, ManagerOptions, install_manager_link, manager_link, run_action,
+    run_actions,
 };
 
 /// A made-up Vortex: its data directory and the folder shared with its
@@ -456,4 +457,136 @@ fn a_patch_that_only_moves_writes_its_plugin_and_hands_it_to_vortex() {
         .map(|entry| entry.file_name())
         .collect();
     assert_eq!(data, ["Skyrim.esm"]);
+}
+
+/// Answers the next `replies.len()` requests in turn, as the extension
+/// would, and returns them.
+fn answer_requests(
+    vortex: &Vortex,
+    replies: &'static [&'static str],
+) -> std::thread::JoinHandle<Vec<serde_json::Value>> {
+    let dir = vortex.link_dir();
+    std::thread::spawn(move || {
+        let mut asked = Vec::new();
+        for reply in replies {
+            loop {
+                if let Some(request) = first_json(&dir.join("requests")) {
+                    let text = fs::read_to_string(&request).unwrap();
+                    fs::remove_file(&request).unwrap();
+                    fs::write(
+                        dir.join("results").join(request.file_name().unwrap()),
+                        reply,
+                    )
+                    .unwrap();
+                    asked.push(serde_json::from_str(&text).unwrap());
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        asked
+    })
+}
+
+fn leave_out(id: &str, files: &[&str]) -> Action {
+    Action::FileOverrides {
+        files: files.iter().map(|file| (*file).to_owned()).collect(),
+        leave_out: vec![ModRef {
+            source: "vortex".to_owned(),
+            id: id.to_owned(),
+            name: id.to_owned(),
+        }],
+        provide: Vec::new(),
+    }
+}
+
+#[test]
+fn decided_duels_are_deployed_once_after_the_last() {
+    let vortex = Vortex::new();
+    install_manager_link(&vortex.options()).unwrap();
+    vortex.start_extension();
+    let extension = answer_requests(
+        &vortex,
+        &[
+            r#"{"id":"x","ok":true,"code":"applied"}"#,
+            r#"{"id":"x","ok":true,"code":"applied"}"#,
+            r#"{"id":"x","ok":true,"code":"deploying"}"#,
+        ],
+    );
+    let outcomes = run_actions(
+        &[
+            leave_out("Flora", &["textures/a.dds"]),
+            leave_out("Trees", &["meshes/b.nif"]),
+        ],
+        true,
+        &vortex.options(),
+    );
+    let asked = extension.join().unwrap();
+    assert_eq!(
+        outcomes
+            .iter()
+            .map(|outcome| outcome.status)
+            .collect::<Vec<_>>(),
+        [
+            ActionStatus::Applied,
+            ActionStatus::Applied,
+            ActionStatus::Deploying
+        ]
+    );
+    assert_eq!(asked[0]["action"], "file-overrides");
+    assert_eq!(asked[0]["deploy"], false);
+    assert_eq!(asked[1]["deploy"], false);
+    assert_eq!(asked[2]["action"], "deploy");
+}
+
+#[test]
+fn a_batch_that_is_to_deploy_later_asks_for_no_deployment() {
+    let vortex = Vortex::new();
+    install_manager_link(&vortex.options()).unwrap();
+    vortex.start_extension();
+    let extension = answer_requests(&vortex, &[r#"{"id":"x","ok":true,"code":"applied"}"#]);
+    let outcomes = run_actions(
+        &[leave_out("Flora", &["textures/a.dds"])],
+        false,
+        &vortex.options(),
+    );
+    extension.join().unwrap();
+    assert_eq!(outcomes.len(), 1);
+}
+
+#[test]
+fn many_files_are_asked_for_in_several_requests_and_deployed_after_the_last() {
+    let vortex = Vortex::new();
+    install_manager_link(&vortex.options()).unwrap();
+    vortex.start_extension();
+    let extension = answer_requests(
+        &vortex,
+        &[
+            r#"{"id":"x","ok":true,"code":"applied"}"#,
+            r#"{"id":"x","ok":true,"code":"applied"}"#,
+        ],
+    );
+    let files: Vec<String> = (0..2500).map(|at| format!("textures/{at}.dds")).collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let outcome = run_action(&leave_out("Flora", &files), &vortex.options());
+    let asked = extension.join().unwrap();
+    assert_eq!(outcome.status, ActionStatus::Applied);
+    assert_eq!(asked[0]["files"].as_array().unwrap().len(), 2000);
+    assert_eq!(asked[0]["deploy"], false);
+    assert_eq!(asked[1]["files"].as_array().unwrap().len(), 500);
+    // The last one deploys, as every version of the extension does.
+    assert!(asked[1].get("deploy").is_none());
+}
+
+#[test]
+fn an_older_link_still_running_is_not_asked_to_deploy() {
+    let vortex = Vortex::new();
+    install_manager_link(&vortex.options()).unwrap();
+    vortex.start_extension_of_version("0.10.0");
+    for action in [Action::Deploy, leave_out("Flora", &["textures/a.dds"])] {
+        let outcome = run_action(&action, &vortex.options());
+        assert_eq!(outcome.status, ActionStatus::Unsupported, "{action:?}");
+    }
+    // Nothing was written for the old link to misread.
+    assert!(first_json(&vortex.link_dir().join("requests")).is_none());
 }

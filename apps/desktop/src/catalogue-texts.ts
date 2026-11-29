@@ -76,6 +76,8 @@ export interface CatalogueTexts {
   versionChosen: string;
   take: string;
   takeHint: string;
+  /** A duel decided the other way; this choice counts for the thing's files (ADR 0115). */
+  againstDuel: (chosen: string, winner: string) => string;
   reset: string;
   resetHint: string;
   originChosen: string;
@@ -251,6 +253,8 @@ const en: CatalogueTexts = {
   looseFiles: "Loose files without a mod",
   versionChosen: "your choice",
   take: "Put into the game",
+  againstDuel: (chosen, winner) =>
+    `In Asset collisions you decided that ${winner} wins over ${chosen}. Putting this version into the game counts for this thing's files only, and for them it counts before that decision.`,
   takeHint:
     "Vortex leaves these files out of the other mods that bring them and deploys again. Only this thing's files change; you can take it back here or among the file conflicts in Vortex.",
   reset: "Take the choice back",
@@ -379,6 +383,8 @@ const de: CatalogueTexts = {
   looseFiles: "Lose Dateien ohne Mod",
   versionChosen: "deine Wahl",
   take: "Ins Spiel nehmen",
+  againstDuel: (chosen, winner) =>
+    `Unter Asset-Kollisionen hast du entschieden, dass ${winner} gegen ${chosen} gewinnt. Diese Fassung ins Spiel zu nehmen gilt nur für die Dateien dieses Gegenstands, und für sie gilt sie vor jener Entscheidung.`,
   takeHint:
     "Vortex lässt diese Dateien bei den anderen Mods weg, die sie mitbringen, und stellt neu bereit. Nur die Dateien dieses Gegenstands wechseln; zurücknehmen kannst du es hier oder bei den Dateikonflikten in Vortex.",
   reset: "Wahl zurücknehmen",

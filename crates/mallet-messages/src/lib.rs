@@ -31,9 +31,10 @@ fn action_source(action: &Action) -> Option<&str> {
             .chain(provide)
             .next()
             .map(|mod_ref| mod_ref.source.as_str()),
-        Action::HideObjects { .. } | Action::LoadAfter { .. } | Action::DisablePlugins { .. } => {
-            None
-        }
+        Action::HideObjects { .. }
+        | Action::LoadAfter { .. }
+        | Action::DisablePlugins { .. }
+        | Action::Deploy => None,
     }
 }
 
@@ -238,6 +239,15 @@ pub struct RenderedDuel {
     pub topic_labels: Vec<String>,
     /// Why the suggested side is suggested, if one is.
     pub suggestion: Option<String>,
+    /// What each of the duel's resolutions does in the game, in the same
+    /// order as `duel.resolutions`, worded for the mod manager the report
+    /// names: for Mod Organizer 2 the step to take there (ADR 0115).
+    #[serde(default)]
+    pub resolution_steps: Vec<String>,
+    /// For each side whose pick hands nothing to the mod manager, why: it
+    /// already wins in the game, or the decision can only be recorded.
+    #[serde(default)]
+    pub no_step: [Option<String>; 2],
 }
 
 /// A program or file the setup needs, with its name and purpose in words.
@@ -547,6 +557,7 @@ impl Messages {
                 let (id, args) = file_overrides_args(files, leave_out, provide);
                 (id, args, &no_ticks)
             }
+            Action::Deploy => ("action-deploy", Vec::new(), &no_ticks),
         };
         let args: Vec<_> = args.iter().map(|(name, value)| (*name, value)).collect();
         let id = if by_hand {
@@ -587,6 +598,7 @@ impl Messages {
             ActionStatus::Started => "outcome-started",
             ActionStatus::Installing => "outcome-installing",
             ActionStatus::Applied => "outcome-applied",
+            ActionStatus::Deploying => "outcome-deploying",
             ActionStatus::LinkMissing => "outcome-link-missing",
             ActionStatus::ManagerNotRunning => "outcome-manager-not-running",
             ActionStatus::NoAnswer => "outcome-no-answer",
@@ -629,7 +641,7 @@ impl Messages {
     }
 
     /// Puts a duel between two mods into words.
-    pub fn render_duel(&self, duel: &ModDuel) -> RenderedDuel {
+    pub fn render_duel(&self, duel: &ModDuel, manager: Option<&str>) -> RenderedDuel {
         let topic_id = |topic: Topic| match topic {
             Topic::Faces => "faces",
             Topic::Textures => "textures",
@@ -677,10 +689,101 @@ impl Messages {
                 }
             }
         });
+        let resolution_steps = duel
+            .resolutions
+            .iter()
+            .map(|resolution| self.duel_step(duel, resolution, manager))
+            .collect();
+        let no_step = [0u8, 1].map(|side| {
+            if duel
+                .resolutions
+                .iter()
+                .any(|resolution| resolution.side == side)
+            {
+                return None;
+            }
+            let name = duel
+                .sides
+                .get(usize::from(side))
+                .map_or("", |found| found.name.as_str());
+            // Placed objects go into the patch, which the window says.
+            let about_files: Vec<_> = duel
+                .topics
+                .iter()
+                .filter(|topic| !matches!(topic.topic, Topic::Objects | Topic::Contained))
+                .collect();
+            if about_files.is_empty() {
+                return None;
+            }
+            let wins_already = about_files.iter().all(|topic| topic.winning == Some(side));
+            Some(self.text(
+                if wins_already {
+                    "duel-pick-wins-already"
+                } else {
+                    "duel-pick-recorded"
+                },
+                &[("name", ArgValue::from(name))],
+            ))
+        });
         RenderedDuel {
             duel: duel.clone(),
             topic_labels,
             suggestion,
+            resolution_steps,
+            no_step,
+        }
+    }
+
+    /// What one resolution of a duel does, in a sentence: in the words of
+    /// the duel where Mod Mallet knows them, else the action's own.
+    fn duel_step(
+        &self,
+        duel: &ModDuel,
+        resolution: &mallet_core::duel::DuelResolution,
+        manager: Option<&str>,
+    ) -> String {
+        let by_hand = manager == Some(mallet_core::managers::MOD_ORGANIZER)
+            || action_source(&resolution.action) == Some(mallet_core::managers::MOD_ORGANIZER);
+        let suffix = if by_hand { "-mo2" } else { "" };
+        let winner = duel
+            .sides
+            .get(usize::from(resolution.side))
+            .map_or("", |side| side.name.as_str());
+        match &resolution.action {
+            Action::FileOverrides {
+                files,
+                leave_out,
+                provide,
+            } if provide.is_empty() && !leave_out.is_empty() => {
+                let losers: Vec<&str> = leave_out
+                    .iter()
+                    .map(|mod_ref| {
+                        duel.sides
+                            .iter()
+                            .find(|side| side.mod_ref.as_ref() == Some(mod_ref))
+                            .map_or(mod_ref.name.as_str(), |side| side.name.as_str())
+                    })
+                    .collect();
+                self.text(
+                    &format!("duel-step-leave-out{suffix}"),
+                    &[
+                        ("winner", ArgValue::from(winner)),
+                        ("loser", ArgValue::from(losers.join(", ").as_str())),
+                        (
+                            "count",
+                            ArgValue::Number(i64::try_from(files.len()).unwrap_or(i64::MAX)),
+                        ),
+                    ],
+                )
+            }
+            Action::LoadAfter { plugin, after } => self.text(
+                &format!("duel-step-load-after{suffix}"),
+                &[
+                    ("plugin", ArgValue::from(plugin.as_str())),
+                    ("after", ArgValue::from(after.as_str())),
+                ],
+            ),
+            other => self.render_action_for(other, manager).description,
         }
     }
 
@@ -833,7 +936,7 @@ impl Messages {
                                 side.name = (*name).to_owned();
                             }
                         }
-                        self.render_duel(&duel)
+                        self.render_duel(&duel, report.manager.as_deref())
                     })
                     .collect()
             },
@@ -1290,5 +1393,125 @@ mod tests {
     fn a_report_serializes_with_its_locale_code() {
         let json = serde_json::to_value(Locale::De).unwrap();
         assert_eq!(json, "de");
+    }
+
+    /// A duel about the files of a loose mod over an archive mod, and of
+    /// an archive that wins by its plugin's place.
+    fn file_duel(source: &str) -> ModDuel {
+        let side = |name: &str| mallet_core::duel::DuelSide {
+            mod_ref: Some(mallet_core::ModRef {
+                source: source.to_owned(),
+                id: name.to_owned(),
+                name: name.to_owned(),
+            }),
+            name: name.to_owned(),
+            plugins: Vec::new(),
+        };
+        let flora = side("Flora Mod");
+        ModDuel {
+            id: "duel:a|b".to_owned(),
+            sides: [flora.clone(), side("Grass Mod")],
+            topics: vec![mallet_core::duel::DuelTopic {
+                topic: Topic::Textures,
+                count: 2,
+                winning: Some(0),
+            }],
+            findings: Vec::new(),
+            files: Vec::new(),
+            suggestion: None,
+            resolutions: vec![
+                mallet_core::duel::DuelResolution {
+                    side: 1,
+                    finding: mallet_core::FindingId::derive(
+                        "assets.x",
+                        &mallet_core::Subject::Setup,
+                    ),
+                    action: Action::FileOverrides {
+                        files: vec!["textures/a.dds".to_owned(), "textures/b.dds".to_owned()],
+                        leave_out: flora.mod_ref.into_iter().collect(),
+                        provide: Vec::new(),
+                    },
+                },
+                mallet_core::duel::DuelResolution {
+                    side: 1,
+                    finding: mallet_core::FindingId::derive(
+                        "assets.y",
+                        &mallet_core::Subject::Setup,
+                    ),
+                    action: Action::LoadAfter {
+                        plugin: "Grass.esp".to_owned(),
+                        after: "Flora.esp".to_owned(),
+                    },
+                },
+            ],
+        }
+    }
+
+    /// What a pick does is said before it is made, in the words of the
+    /// mod manager (ADR 0115).
+    #[test]
+    fn a_duel_says_what_each_pick_does_in_the_game() {
+        for locale in Locale::ALL {
+            let messages = Messages::new(locale);
+            let rendered = messages.render_duel(&file_duel("vortex"), Some("vortex"));
+            assert_eq!(rendered.resolution_steps.len(), 2);
+            assert!(
+                rendered.resolution_steps[0].contains("Vortex"),
+                "{rendered:?}"
+            );
+            assert!(
+                rendered.resolution_steps[0].contains("Flora Mod"),
+                "{rendered:?}"
+            );
+            assert!(
+                rendered.resolution_steps[0].contains("Grass Mod"),
+                "{rendered:?}"
+            );
+            assert!(
+                rendered.resolution_steps[1].contains("Grass.esp"),
+                "{rendered:?}"
+            );
+            // Flora wins already and has nothing to hand on; Grass has.
+            assert!(
+                rendered.no_step[0]
+                    .as_ref()
+                    .is_some_and(|text| text.contains("Flora Mod"))
+            );
+            assert_eq!(rendered.no_step[1], None);
+
+            let by_hand = messages.render_duel(&file_duel("mo2"), Some("mo2"));
+            for step in &by_hand.resolution_steps {
+                assert!(step.contains("Mod Organizer"), "{step}");
+                assert!(!step.contains("Vortex"), "{step}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_pick_that_nothing_can_carry_out_says_it_is_only_recorded() {
+        let mut duel = file_duel("vortex");
+        duel.resolutions.clear();
+        let rendered = Messages::new(Locale::En).render_duel(&duel, Some("vortex"));
+        assert!(
+            rendered.no_step[1]
+                .as_ref()
+                .is_some_and(|text| text.contains("only recorded")),
+            "{rendered:?}"
+        );
+    }
+
+    #[test]
+    fn deploying_is_offered_and_answered_in_every_language() {
+        for locale in Locale::ALL {
+            let messages = Messages::new(locale);
+            let action = messages.render_action(&Action::Deploy);
+            assert!(action.label.contains("Vortex"), "{action:?}");
+            let by_hand = messages.render_action_for(&Action::Deploy, Some("mo2"));
+            assert!(!by_hand.description.contains("Vortex"), "{by_hand:?}");
+            let outcome = messages.render_outcome(&ActionOutcome::new(ActionStatus::Deploying));
+            assert!(outcome.message.contains("Vortex"), "{outcome:?}");
+            let old = messages.render_outcome(&ActionOutcome::new(ActionStatus::Unsupported));
+            assert!(old.message.contains("Vortex"), "{old:?}");
+        }
     }
 }

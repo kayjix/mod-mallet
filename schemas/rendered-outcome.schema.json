@@ -57,6 +57,11 @@
           "const": "applied"
         },
         {
+          "description": "The mod manager has begun to deploy; the game's folder changes when\nit is done (ADR 0115).",
+          "type": "string",
+          "const": "deploying"
+        },
+        {
           "description": "The link between Mod Mallet and the mod manager is not installed.",
           "type": "string",
           "const": "link-missing"

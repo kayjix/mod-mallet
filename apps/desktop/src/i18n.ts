@@ -112,6 +112,14 @@ export interface Texts {
   /** A load-after rule a pick gave the mod manager, which deciding again leaves in place. */
   duelRuleStays: (plugin: string, after: string) => string;
   duelPatchChosen: (count: number) => string;
+  /** Files Vortex left out of a mod for a pick, which deciding again leaves out (ADR 0115). */
+  duelOverridesStay: (mod: string) => string;
+  /** Files of a duel left as a choice in Assets put them into the game (ADR 0115). */
+  duelKeptChosen: (count: number) => string;
+  /** The heading of what each pick changes in the game. */
+  duelWhatPicksDo: string;
+  /** Before the steps that picking one side takes. */
+  duelIfWins: (name: string) => string;
   duelNoPictures: string;
   duelOriginal: string;
   previewLoading: string;
@@ -142,7 +150,8 @@ export interface Texts {
   rankingUnplaced: string;
   rankingDuels: (count: number) => string;
   rankingApply: (count: number) => string;
-  rankingConfirm: (count: number) => string;
+  /** `handed`: how many of the pairs the mod manager is asked to change something for. */
+  rankingConfirm: (count: number, handed: number) => string;
   rankingRunning: (done: number, total: number) => string;
   rankingDone: (decided: number, hidden: number, failed: number) => string;
   rankingNothing: string;
@@ -441,6 +450,14 @@ export const texts: Record<Lang, Texts> = {
       count === 1
         ? "1 object of the other mod goes into the patch."
         : `${count} objects of the other mod go into the patch.`,
+    duelOverridesStay: (mod) =>
+      `The files Vortex left out of ${mod} for this pick stay left out: "Decide again" only forgets the choice here. To bring them back, take the overrides back among ${mod}'s file conflicts in Vortex, or pick the other side.`,
+    duelKeptChosen: (count) =>
+      count === 1
+        ? "1 file stays as you chose it in Assets: a choice for a thing counts before a choice for the pair."
+        : `${count} files stay as you chose them in Assets: a choice for a thing counts before a choice for the pair.`,
+    duelWhatPicksDo: "What each pick changes in the game",
+    duelIfWins: (name) => `If ${name} wins:`,
     duelNoPictures: "There is nothing to show as a picture for these two.",
     duelOriginal: "the game's original",
     previewLoading: "Loading the pictures…",
@@ -491,8 +508,18 @@ export const texts: Record<Lang, Texts> = {
       count === 1
         ? "Decide 1 open pair by the ranking"
         : `Decide ${count} open pairs by the ranking`,
-    rankingConfirm: (count) =>
-      `This asks Vortex to change the load order for ${count === 1 ? "1 pair" : `${count} pairs`}. Decisions you made yourself stay as they are, and every pair can be decided again later.`,
+    rankingConfirm: (count, handed) =>
+      [
+        count === 1
+          ? "This decides 1 open pair by your ranking."
+          : `This decides ${count} open pairs by your ranking.`,
+        handed === 0
+          ? "For none of them can Mod Mallet hand anything to your mod manager: the decisions are only recorded here."
+          : handed === count
+            ? "For each, your mod manager is asked to let the higher mod win: it leaves out the other mod's loose copies or loads its plugin later, and deploys once at the end. Mod Organizer cannot be asked: you get the steps to take there."
+            : `For ${handed} of them your mod manager is asked to let the higher mod win: it leaves out the other mod's loose copies or loads its plugin later, and deploys once at the end. Mod Organizer cannot be asked: you get the steps to take there. The others are only recorded here, or already win.`,
+        "Decisions you made yourself stay as they are, and every pair can be decided again later.",
+      ].join(" "),
     rankingRunning: (done, total) => `Deciding… ${done} of ${total}`,
     rankingDone: (decided, hidden, failed) =>
       [
@@ -884,6 +911,14 @@ export const texts: Record<Lang, Texts> = {
       count === 1
         ? "1 Objekt der anderen Mod kommt in den Patch."
         : `${count} Objekte der anderen Mod kommen in den Patch.`,
+    duelOverridesStay: (mod) =>
+      `Die Dateien, die Vortex für diese Wahl bei ${mod} weglässt, bleiben weggelassen: „Neu entscheiden“ vergisst nur die Wahl hier. Um sie zurückzuholen, nimm die Überschreibungen bei den Dateikonflikten von ${mod} in Vortex zurück, oder wähle die andere Seite.`,
+    duelKeptChosen: (count) =>
+      count === 1
+        ? "1 Datei bleibt, wie du sie unter Assets gewählt hast: Eine Wahl für einen Gegenstand zählt vor einer Wahl für das Paar."
+        : `${count} Dateien bleiben, wie du sie unter Assets gewählt hast: Eine Wahl für einen Gegenstand zählt vor einer Wahl für das Paar.`,
+    duelWhatPicksDo: "Was jede Wahl im Spiel ändert",
+    duelIfWins: (name) => `Wenn ${name} gewinnt:`,
     duelNoPictures: "Für diese beiden gibt es nichts als Bild zu zeigen.",
     duelOriginal: "Original des Spiels",
     previewLoading: "Bilder werden geladen …",
@@ -934,8 +969,18 @@ export const texts: Record<Lang, Texts> = {
       count === 1
         ? "1 offenes Paar nach Rangfolge entscheiden"
         : `${count} offene Paare nach Rangfolge entscheiden`,
-    rankingConfirm: (count) =>
-      `Das bittet Vortex, die Ladereihenfolge für ${count === 1 ? "1 Paar" : `${count} Paare`} zu ändern. Was du selbst entschieden hast, bleibt, und jedes Paar lässt sich später neu entscheiden.`,
+    rankingConfirm: (count, handed) =>
+      [
+        count === 1
+          ? "Das entscheidet 1 offenes Paar nach deiner Rangfolge."
+          : `Das entscheidet ${count} offene Paare nach deiner Rangfolge.`,
+        handed === 0
+          ? "Für keines davon kann Mod Mallet etwas an deinen Mod-Manager weitergeben: Die Entscheidungen werden nur hier festgehalten."
+          : handed === count
+            ? "Für jedes wird dein Mod-Manager gebeten, die höhere Mod gewinnen zu lassen: Er lässt die losen Kopien der anderen weg oder lädt ihr Plugin später und stellt am Ende einmal bereit. Mod Organizer lässt sich nicht bitten: Du bekommst die Schritte, die du dort machst."
+            : `Für ${handed} davon wird dein Mod-Manager gebeten, die höhere Mod gewinnen zu lassen: Er lässt die losen Kopien der anderen weg oder lädt ihr Plugin später und stellt am Ende einmal bereit. Mod Organizer lässt sich nicht bitten: Du bekommst die Schritte, die du dort machst. Die anderen werden nur hier festgehalten oder gewinnen schon.`,
+        "Was du selbst entschieden hast, bleibt, und jedes Paar lässt sich später neu entscheiden.",
+      ].join(" "),
     rankingRunning: (done, total) => `Wird entschieden … ${done} von ${total}`,
     rankingDone: (decided, hidden, failed) =>
       [

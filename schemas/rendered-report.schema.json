@@ -335,6 +335,19 @@
             "type",
             "files"
           ]
+        },
+        {
+          "description": "Have the mod manager deploy, so that the changes waiting in it reach\nthe game's folder: a switched-off mod's files go, overrides and\nrules take effect (ADR 0115). A mod manager that shows the game its\nmods while it runs, as Mod Organizer 2, has nothing to deploy.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "deploy"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },
@@ -3313,6 +3326,30 @@
         "duel": {
           "description": "The duel itself.",
           "$ref": "#/$defs/ModDuel"
+        },
+        "noStep": {
+          "description": "For each side whose pick hands nothing to the mod manager, why: it\nalready wins in the game, or the decision can only be recorded.",
+          "type": "array",
+          "default": [
+            null,
+            null
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "resolutionSteps": {
+          "description": "What each of the duel's resolutions does in the game, in the same\norder as `duel.resolutions`, worded for the mod manager the report\nnames: for Mod Organizer 2 the step to take there (ADR 0115).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
         },
         "suggestion": {
           "description": "Why the suggested side is suggested, if one is.",

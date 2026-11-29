@@ -186,6 +186,9 @@ action-file-overrides-reset = Take the choice back
        *[other] them
     } again; the order of the mods decides once more.
 
+action-deploy = Deploy in Vortex now
+    .description = Vortex deploys, as its own Deploy button does: what changed in it reaches the game's Data folder, and the files of mods you switched off go. Mod Mallet scans again afterwards.
+
 ## The same actions for Mod Organizer 2, which takes no requests from
 ## outside: they say what to do there by hand (ADR 0064).
 
@@ -252,6 +255,9 @@ action-file-overrides-reset-mo2 = Take the choice back
        *[other] them
     }; the order of the mods decides once more.
 
+action-deploy-mo2 = Nothing to deploy
+    .description = Mod Organizer shows the game its mods while it runs, so there is nothing to deploy. Scan again.
+
 ## Duels: everything two mods disagree about.
 
 duel-topic-faces = { $count ->
@@ -287,7 +293,32 @@ duel-subject-files = other files
 duel-suggest-built-on = { $winner } is built on { $other }: it was made to change it, so it should win.
 duel-suggest-specialist = { $winner } is about { $subject } above all, for { $other } they are a small part. The specialist usually does its own thing better.
 
+## What picking a side of a duel does in the game (ADR 0115).
+
+duel-step-leave-out = Vortex leaves { $count ->
+        [one] 1 file
+       *[other] { $count } files
+    } out of { $loser } and deploys, so that { $winner }'s { $count ->
+        [one] copy reaches
+       *[other] copies reach
+    } the game. Nothing else of { $loser } changes. You find this, and can take it back, among { $loser }'s file conflicts in Vortex.
+duel-step-leave-out-mo2 = In Mod Organizer, double-click { $loser }, open its "Conflicts" tab and hide { $count ->
+        [one] the file
+       *[other] the { $count } files
+    } listed here, so that { $winner }'s { $count ->
+        [one] copy shows
+       *[other] copies show
+    }. The order of the mods on the left does not help here: a loose file always beats a file in an archive. Unhide { $count ->
+        [one] it
+       *[other] them
+    } there to undo it.
+duel-step-load-after = Vortex gets a rule to load { $plugin } after { $after } and sorts your plugins again. What both bring then comes from { $plugin }: the files in its archives, and its changes where both plugins change the same thing. You find the rule, and can remove it, in Vortex's plugin list.
+duel-step-load-after-mo2 = In Mod Organizer's list of plugins on the right, drag { $plugin } below { $after }. What both bring then comes from { $plugin }: the files in its archives, and its changes where both plugins change the same thing. Sorting with LOOT may move it back; then give LOOT the same rule.
+duel-pick-wins-already = { $name } already wins in the game. Picking it records your decision; nothing has to change.
+duel-pick-recorded = Mod Mallet cannot hand this pick to your mod manager: it is only recorded here, and the game keeps showing what the load order and the mod manager's rules say.
+
 outcome-applied = Vortex has made the change. Deploy if Vortex asks for it; Mod Mallet scans again afterwards.
+outcome-deploying = Vortex is deploying. Mod Mallet scans again once the game's folder has changed.
 outcome-installing = Vortex is installing the patch. Deploy if Vortex does not do it by itself; Mod Mallet scans again afterwards.
 outcome-started = Vortex has opened the installer. Continue there, and scan again when you are done.
 outcome-link-missing = This needs a small extension in Vortex, which is not installed yet.

@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
+import { tallyOf } from "./action-outcomes";
 import { useAssetsTexts } from "./assets-texts";
 import { DuelSameness, OtherFileStage } from "./CompareOtherFile";
 import { isPictured, kindOf, sameOnBothSides, sideVersionIndex } from "./compare-files";
 import { useCompareFilesTexts } from "./compare-files-texts";
 import {
+  chosenFiles,
   duelNames,
   OTHERS,
   rankedSide,
   rankKey,
   resolveDuel,
+  sideActions,
   sideName,
   useFindings,
   usePick,
@@ -30,6 +33,7 @@ import { InfoTip } from "./info-tip";
 import { MeshThumb } from "./mesh-thumb";
 import { fileDuels } from "./Overview";
 import { PreferenceMark } from "./preferences-ui";
+import { RestartVortexButton } from "./restart-vortex";
 import { PageHeader, SearchField, Tabs, ToggleChip, Toolbar, UndoButton } from "./ui/kit";
 import { Stage, type StageItem } from "./Viewer3D";
 
@@ -724,24 +728,40 @@ function DuelDecision({
 }) {
   const { t, decisions, decide, showPatch, mods, ranking } = useSession();
   const { duel } = rendered;
-  const { busy, applied, pick } = usePick(duel, byId);
+  const { busy, applied, pick } = usePick(rendered, byId);
   const names = duelNames(duel, mods);
   const decided = decisions[duel.id];
   const suggested = duel.suggestion?.side;
   const ranked = rankedSide(duel, ranking);
-  // The load-after rules a pick hands the mod manager stay there when the
-  // pair is decided again; the user is told so, and where to remove them.
+  // The rules and overrides a pick hands the mod manager stay there when
+  // the pair is decided again; the user is told so, and where to undo them.
   const [rulesLeft, setRulesLeft] = useState<string[]>([]);
   const decideAgain = () => {
-    setRulesLeft(
-      duel.resolutions
-        .filter((resolution) => resolution.side === decided)
-        .flatMap(({ action }) =>
-          action.type === "load-after" ? [t.duelRuleStays(action.plugin, action.after)] : [],
-        ),
-    );
+    setRulesLeft([
+      ...new Set(
+        duel.resolutions
+          .filter((resolution) => resolution.side === decided)
+          .flatMap(({ action }) =>
+            action.type === "load-after"
+              ? [t.duelRuleStays(action.plugin, action.after)]
+              : action.type === "file-overrides"
+                ? (action.leave_out ?? []).map((mod) => t.duelOverridesStay(mod.name))
+                : [],
+          ),
+      ),
+    ]);
     decide(duel.id, null);
   };
+  // What each pick changes in the game, before it is made (ADR 0115).
+  const picksDo = ([0, 1] as const).map((index) => ({
+    index,
+    steps: duel.resolutions.flatMap((resolution, at) =>
+      resolution.side === index && rendered.resolutionSteps?.[at]
+        ? [rendered.resolutionSteps[at]]
+        : [],
+    ),
+    none: rendered.noStep?.[index] ?? null,
+  }));
 
   return (
     <div className="compare-decision">
@@ -767,6 +787,27 @@ function DuelDecision({
         <PreferenceMark duel={duel.id} named /> {rendered.suggestion}
       </p>
       <p className="aside">{rendered.topicLabels.join(" · ")}</p>
+      {picksDo.some(({ steps, none }) => steps.length > 0 || none !== null) && (
+        <details className="duel-picks-do">
+          <summary>{t.duelWhatPicksDo}</summary>
+          {picksDo.map(({ index, steps, none }) =>
+            steps.length === 0 && none === null ? null : (
+              <div key={index} className="duel-pick-does">
+                <p className="aside">
+                  <strong>{t.duelIfWins(names[index])}</strong> {none}
+                </p>
+                {steps.length > 0 && (
+                  <ul className="aside">
+                    {[...new Set(steps)].map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ),
+          )}
+        </details>
+      )}
       {decided !== undefined && <UndoButton label={t.duelUndo} onClick={decideAgain} />}
       {decided === undefined &&
         rulesLeft.map((rule) => (
@@ -784,6 +825,7 @@ function DuelDecision({
               {t.choiceToPatch}
             </button>
           )}
+          {applied.restart && <RestartVortexButton />}
         </div>
       )}
     </div>
@@ -812,6 +854,8 @@ function RankingPanel({
   const [result, setResult] = useState<string | null>(null);
   // What Mod Organizer leaves to the user, one step each (ADR 0064).
   const [steps, setSteps] = useState<string[]>([]);
+  // Whether Vortex runs an older link, which a restart replaces (ADR 0115).
+  const [restart, setRestart] = useState(false);
 
   // Every mod in a duel, with how many duels it is in.
   const everyMod = useMemo(() => {
@@ -856,25 +900,46 @@ function RankingPanel({
   const deciding = duels.filter(
     ({ duel }) => decisions[duel.id] === undefined && rankedSide(duel, list) !== null,
   );
+  // How many of them the mod manager is asked to change something for.
+  const handed = deciding.filter(({ duel }) => {
+    const side = rankedSide(duel, list);
+    return side !== null && sideActions(duel, side).actions.length > 0;
+  }).length;
   const apply = async () => {
     setConfirming(false);
     setResult(null);
     setSteps([]);
+    setRestart(false);
     let choices = session.patchChoices;
+    // Files chosen in Assets stay as chosen; read once for every pair.
+    const chosen = await chosenFiles(session.api);
+    // Vortex deploys once, after the last pair, not after each.
+    let toDeploy = false;
+    let kept = 0;
     let hidden = 0;
     let failed = 0;
     let decidedNow = 0;
     const byHand: string[] = [];
     let stopped: string | null = null;
     setProgress({ done: 0, total: deciding.length });
-    for (const [index, { duel }] of deciding.entries()) {
+    for (const [index, rendered] of deciding.entries()) {
+      const { duel } = rendered;
       const side = rankedSide(duel, list);
       if (side === null) {
         continue;
       }
-      const applied = await resolveDuel(session, duel, byId, side, choices);
+      const applied = await resolveDuel(session, duel, byId, side, choices, {
+        steps: rendered.resolutionSteps,
+        deploy: false,
+        chosen,
+      });
       failed += applied.failed;
       byHand.push(...applied.byHand);
+      toDeploy ||= applied.toDeploy;
+      kept += sideActions(duel, side, chosen).kept;
+      if (applied.restart) {
+        setRestart(true);
+      }
       if (applied.unreachable) {
         // Without the mod manager nothing more can happen; what was
         // decided so far stays decided.
@@ -887,15 +952,33 @@ function RankingPanel({
       decidedNow += 1;
       setProgress({ done: index + 1, total: deciding.length });
     }
+    let deployed: string | null = null;
+    if (toDeploy) {
+      try {
+        const outcome = await session.api.runAction({ type: "deploy" }, session.lang);
+        deployed = outcome.message;
+        if (tallyOf(outcome.outcome.status) === "failed") {
+          failed += 1;
+        }
+      } catch (error: unknown) {
+        deployed = String(error);
+        failed += 1;
+      }
+    }
     if (hidden > 0) {
       setPatchChoices(choices);
     }
     setSteps([...new Set(byHand)]);
     setProgress(null);
     setResult(
-      stopped === null
-        ? t.rankingDone(decidedNow, hidden, failed)
-        : `${t.rankingDone(decidedNow, hidden, failed)} ${stopped}`,
+      [
+        t.rankingDone(decidedNow, hidden, failed),
+        kept > 0 ? t.duelKeptChosen(kept) : null,
+        deployed,
+        stopped,
+      ]
+        .filter((part) => part !== null)
+        .join(" "),
     );
   };
 
@@ -965,7 +1048,7 @@ function RankingPanel({
           </p>
         ) : confirming ? (
           <>
-            <p className="ranking-apply-text">{t.rankingConfirm(deciding.length)}</p>
+            <p className="ranking-apply-text">{t.rankingConfirm(deciding.length, handed)}</p>
             <button type="button" className="primary" onClick={apply}>
               {t.rankingApply(deciding.length)}
             </button>
@@ -988,6 +1071,7 @@ function RankingPanel({
             {result}
           </p>
         )}
+        {restart && <RestartVortexButton />}
         {steps.length > 0 && (
           <ul className="ranking-steps">
             {steps.map((step) => (

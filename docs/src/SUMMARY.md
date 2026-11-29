@@ -141,6 +141,7 @@
   - [0108 Feature books describe the app; decision records are for architecture](adr/0108-feature-books-describe-the-app.md)
   - [0113 What a removed mod leaves behind](adr/0113-what-a-removed-mod-leaves-behind.md)
   - [0114 An earlier mod's paths grafted into the winner's](adr/0114-an-earlier-mods-paths-grafted-into-the-winners.md)
+  - [0115 A decided duel reaches the game](adr/0115-a-decided-duel-reaches-the-game.md)
   - [Template](adr/template.md)
 
 # Reference

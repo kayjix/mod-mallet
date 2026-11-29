@@ -1,9 +1,16 @@
 import { useMemo, useState } from "react";
 import { type Session, useSession } from "./Actions";
 import { tallyOf, UNREACHABLE } from "./action-outcomes";
-import type { DuelSide, ModDuel, RenderedFinding } from "./generated/rendered-report";
+import type {
+  Action,
+  DuelSide,
+  ModDuel,
+  RenderedDuel,
+  RenderedFinding,
+} from "./generated/rendered-report";
 import "./assets.css";
 import { chooseFinding, type PatchChoices, pairFor } from "./patch";
+import { needsRestart } from "./restart-vortex";
 
 /** Where the mods the user did not place stand in the ranking. */
 export const OTHERS = "*";
@@ -60,13 +67,39 @@ export interface Applied {
   byHand: string[];
   /** Whether the mod manager cannot be reached, so that trying more is no use. */
   unreachable: boolean;
+  /** Whether Vortex runs an older link, which a restart of Vortex replaces (ADR 0115). */
+  restart: boolean;
+  /**
+   * Whether files were left out that wait for the mod manager to deploy:
+   * only when the caller said it asks for that itself, after a batch.
+   */
+  toDeploy: boolean;
+}
+
+/** How a side of a duel is made to win. */
+export interface ResolveOptions {
+  /**
+   * What each of the duel's resolutions does, as the report words it
+   * (`resolutionSteps`), for the steps a mod manager leaves to the user.
+   */
+  steps?: string[];
+  /**
+   * Whether the mod manager deploys after this duel's actions (the
+   * default). A batch says no and asks once after the last duel.
+   */
+  deploy?: boolean;
+  /**
+   * Files that a choice of a version in Assets put into the game, in lower
+   * case: the duel leaves them as chosen (ADR 0115).
+   */
+  chosen?: ReadonlySet<string>;
 }
 
 /** The words a finding of `duel` gives `action`, for doing it by hand. */
 function describedAction(
   duel: ModDuel,
   byId: Map<string, RenderedFinding>,
-  action: ModDuel["resolutions"][number]["action"],
+  action: Action,
 ): string | undefined {
   const wanted = JSON.stringify(action);
   for (const id of duel.findings) {
@@ -81,9 +114,57 @@ function describedAction(
 }
 
 /**
+ * The files every choice of a version in Assets put into the game, in
+ * lower case, for a duel to leave as chosen (ADR 0115).
+ */
+export async function chosenFiles(api: Session["api"]): Promise<ReadonlySet<string>> {
+  try {
+    const byThing = await api.assetChoiceFiles();
+    return new Set(
+      Object.values(byThing)
+        .flat()
+        .map((file) => file.toLowerCase()),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * The actions that make `side` win, as the mod manager is to get them:
+ * file overrides without the files a choice in Assets decided, which are
+ * counted in `kept`. `index` is the resolution's place in the duel.
+ */
+export function sideActions(
+  duel: ModDuel,
+  side: 0 | 1,
+  chosen: ReadonlySet<string> = new Set(),
+): { actions: { action: Action; index: number }[]; kept: number } {
+  const actions: { action: Action; index: number }[] = [];
+  let kept = 0;
+  for (const [index, resolution] of duel.resolutions.entries()) {
+    if (resolution.side !== side) {
+      continue;
+    }
+    const { action } = resolution;
+    if (action.type !== "file-overrides" || chosen.size === 0) {
+      actions.push({ action, index });
+      continue;
+    }
+    const files = action.files.filter((file) => !chosen.has(file.toLowerCase()));
+    kept += action.files.length - files.length;
+    if (files.length > 0) {
+      actions.push({ action: { ...action, files }, index });
+    }
+  }
+  return { actions, kept };
+}
+
+/**
  * Makes one side of a duel win: the other side's objects go into the
- * patch, everything else is asked of the mod manager. Changes nothing
- * itself; the caller keeps the choices and the decision.
+ * patch, everything else is asked of the mod manager in one go, which
+ * then deploys (ADR 0115). Changes nothing itself; the caller keeps the
+ * choices and the decision.
  */
 export async function resolveDuel(
   session: Session,
@@ -91,8 +172,10 @@ export async function resolveDuel(
   byId: Map<string, RenderedFinding>,
   side: 0 | 1,
   choices: PatchChoices,
+  options: ResolveOptions = {},
 ): Promise<Applied> {
   const { t, api, lang, spots } = session;
+  const deploy = options.deploy ?? true;
   const messages: string[] = [];
   const loser = duel.sides[side === 0 ? 1 : 0];
   let next = { ...choices };
@@ -100,6 +183,8 @@ export async function resolveDuel(
   let failed = 0;
   const byHand: string[] = [];
   let unreachable = false;
+  let restart = false;
+  let overridden = false;
   for (const id of duel.findings) {
     const finding = byId.get(id);
     if (finding === undefined) {
@@ -119,25 +204,41 @@ export async function resolveDuel(
   if (hidden > 0) {
     messages.push(t.duelPatchChosen(hidden));
   }
-  for (const resolution of duel.resolutions.filter((candidate) => candidate.side === side)) {
+  const chosen = options.chosen ?? (await chosenFiles(api));
+  const { actions, kept } = sideActions(duel, side, chosen);
+  if (kept > 0) {
+    messages.push(t.duelKeptChosen(kept));
+  }
+  if (actions.length > 0) {
     try {
-      const outcome = await api.runAction(resolution.action, lang);
-      const tally = tallyOf(outcome.outcome.status);
-      if (tally === "by-hand") {
-        // The answer says to do it "as described": the description is the
-        // finding's, which this page does not show.
-        const step = describedAction(duel, byId, resolution.action);
-        if (step !== undefined) {
-          byHand.push(step);
-          messages.push(step);
+      const outcomes = await api.runActions(
+        actions.map(({ action }) => action),
+        deploy,
+        lang,
+      );
+      for (const [at, outcome] of outcomes.entries()) {
+        // One outcome per action; the deployment's comes last.
+        const planned = actions[at];
+        const { status } = outcome.outcome;
+        const tally = tallyOf(status);
+        if (tally === "by-hand" && planned !== undefined) {
+          // The answer says to do it "as described": the description is
+          // the duel's, which this answer does not repeat.
+          const step =
+            options.steps?.[planned.index] ?? describedAction(duel, byId, planned.action);
+          if (step !== undefined) {
+            byHand.push(step);
+            messages.push(step);
+          }
+        } else if (tally === "failed") {
+          failed += 1;
         }
-      } else if (tally === "failed") {
-        failed += 1;
-      }
-      messages.push(outcome.message);
-      if (UNREACHABLE.has(outcome.outcome.status)) {
-        unreachable = true;
-        break;
+        if (planned?.action.type === "file-overrides" && status === "applied") {
+          overridden = true;
+        }
+        messages.push(outcome.message);
+        unreachable ||= UNREACHABLE.has(status);
+        restart ||= needsRestart(status);
       }
     } catch (error: unknown) {
       messages.push(String(error));
@@ -151,17 +252,26 @@ export async function resolveDuel(
     failed,
     byHand: [...new Set(byHand)],
     unreachable,
+    restart,
+    toDeploy: !deploy && overridden,
   };
 }
 
 /** Picking a side of one duel, with what became of it. */
-export function usePick(duel: ModDuel, byId: Map<string, RenderedFinding>, onDecided?: () => void) {
+export function usePick(
+  rendered: RenderedDuel,
+  byId: Map<string, RenderedFinding>,
+  onDecided?: () => void,
+) {
   const session = useSession();
   const [busy, setBusy] = useState(false);
   const [applied, setApplied] = useState<Applied | null>(null);
+  const { duel } = rendered;
   const pick = async (side: 0 | 1) => {
     setBusy(true);
-    const result = await resolveDuel(session, duel, byId, side, session.patchChoices);
+    const result = await resolveDuel(session, duel, byId, side, session.patchChoices, {
+      steps: rendered.resolutionSteps,
+    });
     if (result.hidden > 0) {
       session.setPatchChoices(result.choices);
     }

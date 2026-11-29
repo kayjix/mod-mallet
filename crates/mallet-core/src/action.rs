@@ -90,6 +90,11 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         provide: Vec<ModRef>,
     },
+    /// Have the mod manager deploy, so that the changes waiting in it reach
+    /// the game's folder: a switched-off mod's files go, overrides and
+    /// rules take effect (ADR 0115). A mod manager that shows the game its
+    /// mods while it runs, as Mod Organizer 2, has nothing to deploy.
+    Deploy,
 }
 
 /// A placed object, by the plugin that placed it first and its number in
@@ -143,6 +148,9 @@ pub enum ActionStatus {
     Installing,
     /// The mod manager has made the change; it may still ask to deploy.
     Applied,
+    /// The mod manager has begun to deploy; the game's folder changes when
+    /// it is done (ADR 0115).
+    Deploying,
     /// The link between Mod Mallet and the mod manager is not installed.
     LinkMissing,
     /// The mod manager is not running, or the link in it is not answering.

@@ -40,46 +40,55 @@ impl Analysis for BypassedRetextures {
     }
 
     fn run(&self, context: &Context<'_>) -> Vec<Finding> {
-        // Meshes, grouped by the mod of the mesh and the texture mod.
-        let mut groups: BTreeMap<(Option<ModRef>, ModRef), Vec<&MeshOverride>> = BTreeMap::new();
-
-        for mesh in &context.facts.mesh_overrides {
-            let mesh_mod = context.mods.provider_of(&mesh.path);
-            let original_owner = context.mods.provider_of(&mesh.replaced_in);
-            let new: HashSet<&GamePath> = mesh.textures.iter().collect();
-            let old: HashSet<&GamePath> = mesh.replaced_textures.iter().collect();
-
-            let brings_own_textures = new
-                .difference(&old)
-                .any(|texture| provider(context, texture) == Some(mesh_mod.clone()));
-            if !brings_own_textures {
-                continue;
-            }
-
-            // Every texture mod whose work this mesh no longer shows.
-            let bypassed: HashSet<ModRef> = old
-                .difference(&new)
-                .filter_map(|texture| provider(context, texture).flatten())
-                .filter(|texture_mod| {
-                    Some(texture_mod) != mesh_mod.as_ref()
-                        && Some(texture_mod) != original_owner.as_ref()
-                })
-                .collect();
-            for texture_mod in bypassed {
-                groups
-                    .entry((mesh_mod.clone(), texture_mod))
-                    .or_default()
-                    .push(mesh);
-            }
-        }
-
-        groups
+        bypassed(context)
             .into_iter()
             .map(|((mesh_mod, texture_mod), meshes)| {
                 finding(mesh_mod.as_ref(), &texture_mod, &meshes)
             })
             .collect()
     }
+}
+
+/// The meshes a finding of this analysis is about, grouped by the mod of
+/// the mesh and the texture mod they slip out from under, all of them:
+/// a finding names only a few. A decided duel leaves them out (ADR 0115).
+pub(crate) type Bypassed<'a> = BTreeMap<(Option<ModRef>, ModRef), Vec<&'a MeshOverride>>;
+
+/// Every replacement mesh that no longer uses a texture mod's textures.
+pub(crate) fn bypassed<'a>(context: &Context<'a>) -> Bypassed<'a> {
+    let mut groups: Bypassed<'a> = BTreeMap::new();
+
+    for mesh in &context.facts.mesh_overrides {
+        let mesh_mod = context.mods.provider_of(&mesh.path);
+        let original_owner = context.mods.provider_of(&mesh.replaced_in);
+        let new: HashSet<&GamePath> = mesh.textures.iter().collect();
+        let old: HashSet<&GamePath> = mesh.replaced_textures.iter().collect();
+
+        let brings_own_textures = new
+            .difference(&old)
+            .any(|texture| provider(context, texture) == Some(mesh_mod.clone()));
+        if !brings_own_textures {
+            continue;
+        }
+
+        // Every texture mod whose work this mesh no longer shows.
+        let bypassed: HashSet<ModRef> = old
+            .difference(&new)
+            .filter_map(|texture| provider(context, texture).flatten())
+            .filter(|texture_mod| {
+                Some(texture_mod) != mesh_mod.as_ref()
+                    && Some(texture_mod) != original_owner.as_ref()
+            })
+            .collect();
+        for texture_mod in bypassed {
+            groups
+                .entry((mesh_mod.clone(), texture_mod))
+                .or_default()
+                .push(mesh);
+        }
+    }
+
+    groups
 }
 
 /// Who provides the texture the game uses under `path`: `Some(None)` for

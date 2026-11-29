@@ -154,8 +154,11 @@ impl Analysis for SwitchedOffButLoaded {
                 // game when it is switched off in the manager's list of
                 // plugins, together with what builds on it; on the user's
                 // click only (ADR 0020). Files the manager still has in the
-                // game go when it deploys, which is one click there.
-                if !found.deployed {
+                // game go when it deploys, which it is asked to do, also
+                // on a click (ADR 0115).
+                if found.deployed {
+                    finding = finding.with_action(Action::Deploy);
+                } else {
                     finding = finding.with_action(Action::DisablePlugins {
                         plugins: std::iter::once(found.plugin.plugin.clone())
                             .chain(dependents.iter().map(|name| (*name).to_owned()))
@@ -379,12 +382,13 @@ mod tests {
             .try_into()
             .unwrap();
         assert_eq!(finding.args.get("deployed"), Some(&1.into()));
-        // What the mod manager still has in the game goes when it deploys.
+        // What the mod manager still has in the game goes when it deploys,
+        // which the finding offers to ask for.
         assert_eq!(
             finding.args.get("files"),
             Some(&"Citizens.esp, citizens.bsa".into())
         );
-        assert_eq!(finding.actions, []);
+        assert_eq!(finding.actions, [Action::Deploy]);
     }
 
     #[test]

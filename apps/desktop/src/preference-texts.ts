@@ -126,11 +126,11 @@ const en: PreferenceTexts = {
   minimise: "Minimise",
   close: "Close",
   managerNote: (mod) =>
-    `For conflicts about files, the mod manager is asked to let ${mod}'s files win, as when you pick by hand.`,
+    `For conflicts about files, the mod manager is asked to let ${mod}'s files win where Mod Mallet can hand that on, as when you pick by hand: it leaves out the other mod's loose copies or loads its plugin later, and deploys once at the end.`,
   keepHint:
     "Parts the game needs stay, and places where characters walk on what would go are left for you. One undo takes it all back.",
   applyNote:
-    "When a preference is clear, Mal the Rubber Mallet, small in the corner of the window, counts how many wait; click Mal to see them. Applying one decides its open conflicts in the patch you are editing. Parts the game needs stay, and places where characters walk on what would go are left for you. For conflicts about files, the mod manager is asked to let the kept mod's files win, as when you pick by hand. One undo takes the decisions back in Mod Mallet.",
+    "When a preference is clear, Mal the Rubber Mallet, small in the corner of the window, counts how many wait; click Mal to see them. Applying one decides its open conflicts in the patch you are editing. Parts the game needs stay, and places where characters walk on what would go are left for you. For conflicts about files, the mod manager is asked to let the kept mod's files win where Mod Mallet can hand that on, as when you pick by hand, and deploys once at the end. One undo takes the decisions back in Mod Mallet.",
   open: "Open",
   duelRow: (winner, loser) => `${winner} wins over ${loser}`,
   spotRow: (loser, objects) => `${objects}: the part of ${loser} goes`,
@@ -151,7 +151,7 @@ const en: PreferenceTexts = {
   undoAll: "Undo all",
   undone: "Taken back.",
   undoNote:
-    "Undo takes the decisions back in Mod Mallet. What the mod manager was asked to do for files stays there, until you pick otherwise.",
+    "Undo takes the decisions back in Mod Mallet. What the mod manager was asked to do for files stays there: take it back among the mods' file conflicts and the plugin rules in Vortex.",
   mark: "suggested: your preference",
   markFor: (mod) => `suggested: ${mod}, your preference`,
   markFrom: "from your preference",
@@ -230,11 +230,11 @@ const de: PreferenceTexts = {
   minimise: "Minimieren",
   close: "Schließen",
   managerNote: (mod) =>
-    `Bei Konflikten um Dateien wird der Mod-Manager gebeten, die Dateien von ${mod} gewinnen zu lassen – wie bei einer Wahl von Hand.`,
+    `Bei Konflikten um Dateien wird der Mod-Manager gebeten, die Dateien von ${mod} gewinnen zu lassen, wo Mod Mallet das weitergeben kann – wie bei einer Wahl von Hand: Er lässt die losen Kopien der anderen Mod weg oder lädt ihr Plugin später und stellt am Ende einmal bereit.`,
   keepHint:
     "Teile, die das Spiel braucht, bleiben; Stellen, an denen Figuren über das laufen, was wegkäme, bleiben für dich offen. Ein Rückgängig nimmt alles zurück.",
   applyNote:
-    "Ist eine Vorliebe eindeutig, zählt Mal, der Gummihammer, klein in der Ecke des Fensters, wie viele warten; klick Mal an, um sie zu sehen. Anwenden entscheidet ihre offenen Konflikte im Patch, den du gerade bearbeitest. Teile, die das Spiel braucht, bleiben; Stellen, an denen Figuren über das laufen, was wegkäme, bleiben für dich offen. Bei Konflikten um Dateien wird der Mod-Manager gebeten, die Dateien der behaltenen Mod gewinnen zu lassen – wie bei einer Wahl von Hand. Ein Rückgängig nimmt die Entscheidungen in Mod Mallet zurück.",
+    "Ist eine Vorliebe eindeutig, zählt Mal, der Gummihammer, klein in der Ecke des Fensters, wie viele warten; klick Mal an, um sie zu sehen. Anwenden entscheidet ihre offenen Konflikte im Patch, den du gerade bearbeitest. Teile, die das Spiel braucht, bleiben; Stellen, an denen Figuren über das laufen, was wegkäme, bleiben für dich offen. Bei Konflikten um Dateien wird der Mod-Manager gebeten, die Dateien der behaltenen Mod gewinnen zu lassen, wo Mod Mallet das weitergeben kann – wie bei einer Wahl von Hand –, und stellt am Ende einmal bereit. Ein Rückgängig nimmt die Entscheidungen in Mod Mallet zurück.",
   open: "Öffnen",
   duelRow: (winner, loser) => `${winner} gewinnt gegen ${loser}`,
   spotRow: (loser, objects) => `${objects}: der Teil von ${loser} kommt weg`,
@@ -255,7 +255,7 @@ const de: PreferenceTexts = {
   undoAll: "Alles rückgängig",
   undone: "Zurückgenommen.",
   undoNote:
-    "Rückgängig nimmt die Entscheidungen in Mod Mallet zurück. Worum der Mod-Manager für Dateien gebeten wurde, bleibt dort, bis du anders wählst.",
+    "Rückgängig nimmt die Entscheidungen in Mod Mallet zurück. Worum der Mod-Manager für Dateien gebeten wurde, bleibt dort: Nimm es bei den Dateikonflikten der Mods und den Plugin-Regeln in Vortex zurück.",
   mark: "Vorschlag: deine Vorliebe",
   markFor: (mod) => `Vorschlag: ${mod}, deine Vorliebe`,
   markFrom: "nach deiner Vorliebe",

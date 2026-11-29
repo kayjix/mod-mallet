@@ -25,6 +25,7 @@ export interface ActionOutcome {
     | "started"
     | "installing"
     | "applied"
+    | "deploying"
     | "link-missing"
     | "manager-not-running"
     | "no-answer"

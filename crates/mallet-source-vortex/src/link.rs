@@ -44,6 +44,10 @@ const ALIVE_WITHIN: Duration = Duration::from_secs(15);
 /// How often the reply is looked for while waiting.
 const POLL_EVERY: Duration = Duration::from_millis(100);
 
+/// How many files one request for file overrides may name (extension
+/// 0.11.0; ADR 0115).
+pub const MAX_OVERRIDE_FILES: usize = 2000;
+
 /// Why Vortex could not be asked.
 #[derive(Debug, thiserror::Error)]
 pub enum LinkError {
@@ -69,7 +73,8 @@ pub struct Reply {
     #[serde(default)]
     pub ok: bool,
     /// What happened, as one of the extension's fixed words: `started`,
-    /// `unknown-mod`, `archive-missing`, `wrong-game`, `unsupported`,
+    /// `installing`, `applied`, `deploying`, `unknown-mod`,
+    /// `archive-missing`, `not-allowed`, `wrong-game`, `unsupported`,
     /// `expired` or `failed`.
     #[serde(default)]
     pub code: String,
@@ -95,6 +100,8 @@ struct Request<'a> {
     after: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    deploy: Option<bool>,
     #[serde(skip_serializing_if = "<[TickRequest<'a>]>::is_empty")]
     tick: Vec<TickRequest<'a>>,
     #[serde(skip_serializing_if = "<[TickRequest<'a>]>::is_empty")]
@@ -139,6 +146,7 @@ struct Subject<'a> {
     plugin: Option<&'a str>,
     after: Option<&'a str>,
     enabled: Option<bool>,
+    deploy: Option<bool>,
     tick: &'a [OptionToTick],
     untick: &'a [OptionToTick],
     files: &'a [&'a str],
@@ -301,23 +309,35 @@ impl Link {
 
     /// Asks Vortex to leave `files` (below the data directory) out of the
     /// mods `leave_out` and to deploy them again from the mods `provide`,
-    /// through its file overrides, and then to deploy. Mods are named by
-    /// their folder in the staging directory.
+    /// through its file overrides, and then, if `deploy`, to deploy. Mods
+    /// are named by their folder in the staging directory. At most
+    /// [`MAX_OVERRIDE_FILES`] files; an extension older than 0.11.0 takes
+    /// at most 200 and always deploys.
     pub fn file_overrides(
         &self,
         game: &str,
         files: &[&str],
         leave_out: &[&str],
         provide: &[&str],
+        deploy: bool,
         timeout: Duration,
     ) -> Result<Reply, LinkError> {
         let subject = Subject {
             files,
             leave_out,
             provide,
+            // Not sent when it is the default, which every version knows.
+            deploy: (!deploy).then_some(false),
             ..Subject::default()
         };
         self.ask("file-overrides", game, &subject, timeout)
+    }
+
+    /// Asks Vortex to deploy, as its own Deploy button does (ADR 0115).
+    /// A reply of `deploying` means Vortex has begun; it is not waited
+    /// for. Since extension 0.11.0.
+    pub fn deploy(&self, game: &str, timeout: Duration) -> Result<Reply, LinkError> {
+        self.ask("deploy", game, &Subject::default(), timeout)
     }
 
     fn ask(
@@ -345,6 +365,7 @@ impl Link {
             plugin: subject.plugin,
             after: subject.after,
             enabled: subject.enabled,
+            deploy: subject.deploy,
             tick: subject.tick.iter().map(TickRequest::of).collect(),
             untick: subject.untick.iter().map(TickRequest::of).collect(),
             files: subject.files,
@@ -670,6 +691,59 @@ mod tests {
         );
         assert_eq!(request["enabled"], false);
         assert!(request.get("modId").is_none());
+    }
+
+    #[test]
+    fn file_overrides_say_when_the_deployment_is_left_for_later() {
+        let (dir, link) = shared_folder();
+        write_status(dir.path(), now_ms());
+        for (deploy, sent) in [(false, Some(false)), (true, None)] {
+            let extension = answer_next_request(
+                dir.path().to_path_buf(),
+                r#"{"id":"x","ok":true,"code":"applied"}"#,
+            );
+            link.file_overrides(
+                "skyrimse",
+                &["textures/a.dds"],
+                &["Loose Mod"],
+                &[],
+                deploy,
+                Duration::from_secs(5),
+            )
+            .unwrap();
+            let request: serde_json::Value =
+                serde_json::from_str(&extension.join().unwrap()).unwrap();
+            assert_eq!(request["action"], "file-overrides");
+            assert_eq!(request["leaveOut"], serde_json::json!(["Loose Mod"]));
+            assert_eq!(
+                request.get("deploy").and_then(serde_json::Value::as_bool),
+                sent
+            );
+        }
+    }
+
+    #[test]
+    fn a_deployment_is_asked_for_with_nothing_but_the_game() {
+        let (dir, link) = shared_folder();
+        write_status(dir.path(), now_ms());
+        let extension = answer_next_request(
+            dir.path().to_path_buf(),
+            r#"{"id":"x","ok":true,"code":"deploying"}"#,
+        );
+        let reply = link.deploy("skyrimse", Duration::from_secs(5)).unwrap();
+        assert_eq!(reply.code, "deploying");
+        let request: serde_json::Value = serde_json::from_str(&extension.join().unwrap()).unwrap();
+        assert_eq!(request["action"], "deploy");
+        assert_eq!(request["game"], "skyrimse");
+        assert!(request.get("modId").is_none());
+        assert!(request.get("files").is_none());
+    }
+
+    #[test]
+    fn the_largest_request_for_overrides_matches_the_extension() {
+        assert!(
+            EXTENSION_INDEX.contains(&format!("const MAX_OVERRIDE_FILES = {MAX_OVERRIDE_FILES};"))
+        );
     }
 
     #[test]

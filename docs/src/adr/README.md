@@ -158,3 +158,4 @@ used; no record with these numbers was ever committed.
 | [0108](0108-feature-books-describe-the-app.md) | Feature books describe the app; decision records are for architecture | accepted |
 | [0113](0113-what-a-removed-mod-leaves-behind.md) | A reinstall can untick options that no longer fit, and the report carries what a removed mod left behind | accepted |
 | [0114](0114-an-earlier-mods-paths-grafted-into-the-winners.md) | Where both mods changed a mesh, the earlier mod's own paths are grafted into the winner's, its neighbours renumbered, and proved before it is offered | accepted |
+| [0115](0115-a-decided-duel-reaches-the-game.md) | A decided duel about files reaches the game: file overrides or a plugin rule, one deployment, a choice in Assets kept, extension 0.11.0 | accepted |

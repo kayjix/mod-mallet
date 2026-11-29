@@ -18,9 +18,11 @@ use std::collections::{BTreeMap, HashMap};
 use mallet_core::duel::{
     DuelFile, DuelResolution, DuelSide, DuelSuggestion, DuelTopic, ModDuel, SuggestionReason, Topic,
 };
-use mallet_core::{Action, Finding, GamePath, ModRef, Party, Subject};
+use mallet_core::facts::PluginFacts;
+use mallet_core::{Action, Facts, Finding, GamePath, ModRef, Party, Subject, kinds};
 
 use crate::Context;
+use crate::meshes::{Bypassed, bypassed};
 
 /// How much larger one side's share of a topic must be than the other's
 /// for it to count as the specialist.
@@ -126,6 +128,15 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
     // How many things each side disagrees about, per topic, with any mod.
     let mut footprint: HashMap<String, BTreeMap<Topic, u32>> = HashMap::new();
     let objects = objects_by_model(context);
+    // Every mesh of the findings about meshes, not only the few they name.
+    let meshes = if findings
+        .iter()
+        .any(|finding| finding.kind == kinds::MESHES_RETEXTURE_BYPASSED.id)
+    {
+        bypassed(context)
+    } else {
+        Bypassed::new()
+    };
 
     for finding in findings {
         let Some(topic) = topic_of(finding) else {
@@ -171,9 +182,10 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
         entry.findings.push(finding.id.clone());
         add_files(&mut entry.files, finding, topic, &objects);
 
-        // Actions that hand the win to one side.
-        let resolutions = resolutions_of(finding, &entry.keys[0], context);
-        entry.resolutions.extend(resolutions);
+        // Actions that hand the win to one side, each once.
+        let mut resolutions = resolutions_of(finding, &entry.keys[0], context);
+        resolutions.extend(file_resolutions(finding, &entry.keys[0], context, &meshes));
+        add_once(&mut entry.resolutions, resolutions);
     }
 
     let built_on = masters_by_side(context);
@@ -245,6 +257,206 @@ fn resolutions_of(
             })
         })
         .collect()
+}
+
+/// Adds each of `new` to `known` unless it is there already for its side.
+fn add_once(known: &mut Vec<DuelResolution>, new: Vec<DuelResolution>) {
+    for resolution in new {
+        if !known
+            .iter()
+            .any(|had| had.side == resolution.side && had.action == resolution.action)
+        {
+            known.push(resolution);
+        }
+    }
+}
+
+/// The key of a side that is a mod.
+fn mod_key(mod_ref: &ModRef) -> String {
+    format!("mod:{}:{}", mod_ref.source, mod_ref.id)
+}
+
+/// Whether `mod_ref` is the mod `party` stands for.
+fn is_party(mod_ref: &ModRef, party: &Party) -> bool {
+    matches!(party, Party::Mod { source, id } if *source == mod_ref.source && *id == mod_ref.id)
+}
+
+/// A file as the mod manager names it: below the data directory.
+fn in_data(path: &GamePath) -> String {
+    path.as_str()
+        .strip_prefix("data/")
+        .unwrap_or(path.as_str())
+        .to_owned()
+}
+
+/// The actions that make the side that loses a finding about files win it
+/// in the game (ADR 0115), with that side: 0 if it has the key
+/// `first_key`. The side that wins now needs none.
+///
+/// * Loose files over another mod's archive: the loose mod leaves those
+///   files out, so that the archive's copies show.
+/// * An archive over another mod's archive: the losing archive's plugin
+///   loads after the winning one's, which brings its archive later too.
+///   Only for a plain plugin the other does not build on, as for faces.
+/// * Replacement meshes that bypass a texture mod: the mesh mod leaves
+///   those meshes out, so that the meshes the textures were made for show.
+fn file_resolutions(
+    finding: &Finding,
+    first_key: &str,
+    context: &Context<'_>,
+    meshes: &Bypassed<'_>,
+) -> Vec<DuelResolution> {
+    let Subject::Override { winner, loser } = &finding.subject else {
+        return Vec::new();
+    };
+    let kind = finding.kind.as_str();
+    let found = if kind == kinds::ASSETS_LOOSE_OVER_ARCHIVE.id {
+        leave_out_loose(winner, loser, context)
+    } else if kind == kinds::ASSETS_ARCHIVE_OVER_ARCHIVE.id {
+        load_archive_later(winner, loser, context)
+    } else if kind == kinds::MESHES_RETEXTURE_BYPASSED.id {
+        leave_out_meshes(winner, loser, meshes)
+    } else {
+        None
+    };
+    found
+        .map(|(key, action)| DuelResolution {
+            side: u8::from(key != first_key),
+            finding: finding.id.clone(),
+            action,
+        })
+        .into_iter()
+        .collect()
+}
+
+/// Every file of the archive `loser` that the loose files of the mod
+/// `winner` replace, for that mod to leave out; with the key of the
+/// archive's side.
+fn leave_out_loose(
+    winner: &Party,
+    loser: &Party,
+    context: &Context<'_>,
+) -> Option<(String, Action)> {
+    let Party::File { path } = loser else {
+        return None;
+    };
+    let archive = context
+        .facts
+        .archives
+        .iter()
+        .find(|archive| archive.path == *path)?;
+    let owner = context.mods.provider_of(&archive.path)?;
+    let mut loose_mod = None;
+    let mut files = Vec::new();
+    for file in &archive.files {
+        if !context.assets.is_loose(file) {
+            continue;
+        }
+        let Some(provider) = context.mods.provider_of(file) else {
+            continue;
+        };
+        if is_party(&provider, winner) {
+            files.push(in_data(file));
+            loose_mod.get_or_insert(provider);
+        }
+    }
+    let loose_mod = loose_mod?;
+    Some((
+        mod_key(&owner),
+        Action::FileOverrides {
+            files,
+            leave_out: vec![loose_mod],
+            provide: Vec::new(),
+        },
+    ))
+}
+
+/// The rule that loads the plugin of the archive `loser` after the plugin
+/// of the archive `winner`, if it can be had; with the key of the losing
+/// archive's side.
+fn load_archive_later(
+    winner: &Party,
+    loser: &Party,
+    context: &Context<'_>,
+) -> Option<(String, Action)> {
+    let (Party::File { path: winning }, Party::File { path: losing }) = (winner, loser) else {
+        return None;
+    };
+    let owner = context.mods.provider_of(losing)?;
+    let plugin = plugin_of(context.facts, losing)?;
+    let after = plugin_of(context.facts, winning)?;
+    // Masters and light masters load before every plain plugin, and a
+    // plugin loads after its masters whatever a rule says.
+    let plain = std::path::Path::new(&plugin.name)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("esp"));
+    let movable = plain
+        && !plugin.name.eq_ignore_ascii_case(&after.name)
+        && !after
+            .masters
+            .iter()
+            .any(|master| master.eq_ignore_ascii_case(&plugin.name));
+    movable.then(|| {
+        (
+            mod_key(&owner),
+            Action::LoadAfter {
+                plugin: plugin.name.clone(),
+                after: after.name.clone(),
+            },
+        )
+    })
+}
+
+/// The active plugin that loads the archive at `archive`: the one its name
+/// begins with (`Name.bsa`, `Name - Textures.bsa`, `Name - Main.ba2`), the
+/// longest if several do.
+fn plugin_of<'a>(facts: &'a Facts, archive: &GamePath) -> Option<&'a PluginFacts> {
+    let name = archive.file_name().to_ascii_lowercase();
+    let base = name
+        .rsplit_once('.')
+        .map_or(name.as_str(), |(base, _)| base);
+    facts
+        .plugins
+        .iter()
+        .filter(|plugin| {
+            let lower = plugin.name.to_ascii_lowercase();
+            let stem = lower
+                .rsplit_once('.')
+                .map_or(lower.as_str(), |(stem, _)| stem);
+            base == stem
+                || base
+                    .strip_prefix(stem)
+                    .is_some_and(|rest| rest.starts_with(" - "))
+        })
+        .max_by_key(|plugin| plugin.name.len())
+}
+
+/// Every replacement mesh of the mod `winner` that bypasses the textures
+/// of the mod `loser`, for the mesh mod to leave out; with the key of the
+/// texture mod's side.
+fn leave_out_meshes(
+    winner: &Party,
+    loser: &Party,
+    meshes: &Bypassed<'_>,
+) -> Option<(String, Action)> {
+    let ((mesh_mod, texture_mod), found) = meshes.iter().find(|((mesh_mod, texture_mod), _)| {
+        mesh_mod
+            .as_ref()
+            .is_some_and(|mesh_mod| is_party(mesh_mod, winner))
+            && is_party(texture_mod, loser)
+    })?;
+    let mesh_mod = mesh_mod.as_ref()?;
+    let mut files: Vec<String> = found.iter().map(|mesh| in_data(&mesh.path)).collect();
+    files.sort();
+    files.dedup();
+    Some((
+        mod_key(texture_mod),
+        Action::FileOverrides {
+            files,
+            leave_out: vec![mesh_mod.clone()],
+            provide: Vec::new(),
+        },
+    ))
 }
 
 /// Which object uses which model, to name the files of a duel.
@@ -600,5 +812,173 @@ mod tests {
             },
         );
         assert_eq!(duels(&[single], &context), Vec::new());
+    }
+
+    /// The file-level tests below run the real analyses on made-up facts.
+    mod files {
+        use mallet_core::facts::{ArchiveFacts, MeshOverride};
+
+        use super::*;
+        use crate::assets::testing::{Mods, mod_ref};
+
+        fn paths(paths: &[&str]) -> Vec<GamePath> {
+            paths.iter().map(|path| GamePath::new(path)).collect()
+        }
+
+        fn archive(path: &str, files: &[&str]) -> ArchiveFacts {
+            ArchiveFacts {
+                path: GamePath::new(path),
+                files: paths(files),
+            }
+        }
+
+        fn duels_of(facts: &Facts, mods: &Mods) -> Vec<ModDuel> {
+            let context = Context::new(facts, mods);
+            duels(&crate::run_all(&context), &context)
+        }
+
+        #[test]
+        fn picking_an_archive_over_loose_files_leaves_every_loose_copy_out() {
+            let facts = Facts {
+                loose_files: paths(&["data/meshes/grass/fern.nif", "data/textures/grass/fern.dds"]),
+                archives: vec![archive(
+                    "data/grass.bsa",
+                    &[
+                        "data/meshes/grass/fern.nif",
+                        "data/textures/grass/fern.dds",
+                        "data/textures/grass/moss.dds",
+                    ],
+                )],
+                ..Facts::default()
+            };
+            let mods = Mods(vec![
+                ("data/grass.bsa", "Grass Mod"),
+                ("data/meshes/grass/fern.nif", "Flora Mod"),
+                ("data/textures/grass/fern.dds", "Flora Mod"),
+            ]);
+            let [duel] = duels_of(&facts, &mods).try_into().unwrap();
+            assert_eq!(duel.sides[0].name, "Flora Mod");
+            // Flora wins now and needs nothing; Grass wins once Flora's
+            // two loose files are left out.
+            assert_eq!(
+                duel.resolutions
+                    .iter()
+                    .map(|resolution| (resolution.side, &resolution.action))
+                    .collect::<Vec<_>>(),
+                [(
+                    1,
+                    &Action::FileOverrides {
+                        files: vec![
+                            "meshes/grass/fern.nif".to_owned(),
+                            "textures/grass/fern.dds".to_owned(),
+                        ],
+                        leave_out: vec![mod_ref("Flora Mod")],
+                        provide: Vec::new(),
+                    }
+                )]
+            );
+        }
+
+        /// An older mod's archive that wins over a province mod's,
+        /// because its plugin loads later.
+        fn two_archives(province_masters: &[&str], older_masters: &[&str]) -> (Facts, Mods) {
+            let facts = Facts {
+                archives: vec![
+                    archive("data/province - textures.bsa", &["data/textures/wall.dds"]),
+                    archive("data/older.bsa", &["data/textures/wall.dds"]),
+                ],
+                plugins: vec![
+                    plugin("Province.esp", province_masters),
+                    plugin("Older.esp", older_masters),
+                ],
+                ..Facts::default()
+            };
+            let mods = Mods(vec![
+                ("data/province - textures.bsa", "Province"),
+                ("data/province.esp", "Province"),
+                ("data/older.bsa", "Older Mod"),
+                ("data/older.esp", "Older Mod"),
+            ]);
+            (facts, mods)
+        }
+
+        #[test]
+        fn picking_the_earlier_archive_loads_its_plugin_later() {
+            let (facts, mods) = two_archives(&[], &[]);
+            let found = duels_of(&facts, &mods);
+            let duel = found
+                .iter()
+                .find(|duel| duel.sides[1].name == "Province")
+                .unwrap();
+            assert_eq!(
+                duel.resolutions
+                    .iter()
+                    .map(|resolution| (resolution.side, &resolution.action))
+                    .collect::<Vec<_>>(),
+                [(
+                    1,
+                    &Action::LoadAfter {
+                        plugin: "Province.esp".to_owned(),
+                        after: "Older.esp".to_owned(),
+                    }
+                )]
+            );
+        }
+
+        #[test]
+        fn a_plugin_the_winner_builds_on_cannot_load_later() {
+            let (facts, mods) = two_archives(&[], &["Province.esp"]);
+            for duel in duels_of(&facts, &mods) {
+                assert!(
+                    !duel
+                        .resolutions
+                        .iter()
+                        .any(|resolution| matches!(resolution.action, Action::LoadAfter { .. })),
+                    "{duel:?}"
+                );
+            }
+        }
+
+        #[test]
+        fn picking_the_texture_mod_leaves_out_the_meshes_that_bypass_it() {
+            const MESH: &str = "data/meshes/architecture/wall.nif";
+            const TEXTURE: &str = "data/textures/architecture/wall.dds";
+            const OWN: &str = "data/textures/meshmod/wall.dds";
+            let facts = Facts {
+                loose_files: paths(&[MESH, TEXTURE, OWN]),
+                archives: vec![archive("data/skyrim - meshes0.bsa", &[MESH])],
+                mesh_overrides: vec![MeshOverride {
+                    path: GamePath::new(MESH),
+                    textures: paths(&[OWN]),
+                    replaced_in: GamePath::new("data/skyrim - meshes0.bsa"),
+                    replaced_textures: paths(&[TEXTURE]),
+                }],
+                ..Facts::default()
+            };
+            let mods = Mods(vec![
+                (MESH, "Mesh Mod"),
+                (OWN, "Mesh Mod"),
+                (TEXTURE, "Texture Mod"),
+            ]);
+            let found = duels_of(&facts, &mods);
+            let duel = found
+                .iter()
+                .find(|duel| duel.sides[1].name == "Texture Mod")
+                .unwrap();
+            assert_eq!(
+                duel.resolutions
+                    .iter()
+                    .map(|resolution| (resolution.side, &resolution.action))
+                    .collect::<Vec<_>>(),
+                [(
+                    1,
+                    &Action::FileOverrides {
+                        files: vec!["meshes/architecture/wall.nif".to_owned()],
+                        leave_out: vec![mod_ref("Mesh Mod")],
+                        provide: Vec::new(),
+                    }
+                )]
+            );
+        }
     }
 }

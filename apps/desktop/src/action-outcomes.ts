@@ -4,7 +4,12 @@
 // the user (ADR 0064) is never counted as a failure.
 
 /** Outcomes after which the mod manager has the change in hand. */
-export const HANDED_ON: ReadonlySet<string> = new Set(["started", "installing", "applied"]);
+export const HANDED_ON: ReadonlySet<string> = new Set([
+  "started",
+  "installing",
+  "applied",
+  "deploying",
+]);
 
 /** Outcomes after which no further action can succeed either. */
 export const UNREACHABLE: ReadonlySet<string> = new Set([
@@ -12,6 +17,8 @@ export const UNREACHABLE: ReadonlySet<string> = new Set([
   "manager-not-running",
   "no-answer",
   "wrong-game",
+  // An older link still running in Vortex (ADR 0115): only a restart helps.
+  "unsupported",
 ]);
 
 /**

@@ -177,6 +177,9 @@ action-file-overrides-reset = Wahl zurücknehmen
        *[other] Dateien
     } dieses Gegenstands wieder von allen Mods bereit, die sie mitbringen; dann entscheidet wieder die Reihenfolge der Mods.
 
+action-deploy = Jetzt in Vortex bereitstellen
+    .description = Vortex stellt bereit, wie mit seinem eigenen Knopf „Deploy“: Was sich dort geändert hat, kommt in den Data-Ordner des Spiels, und die Dateien abgeschalteter Mods verschwinden daraus. Mod Mallet prüft danach erneut.
+
 ## Dieselben Aktionen für Mod Organizer 2, der keine Anfragen von außen
 ## annimmt: Sie sagen, was dort von Hand zu tun ist (ADR 0064).
 
@@ -228,6 +231,9 @@ action-file-overrides-reset-mo2 = Wahl zurücknehmen
        *[other] die { $count } Dateien
     } versteckt hast, per Doppelklick und hol sie im Reiter mit dem Dateibaum wieder hervor; dann entscheidet wieder die Reihenfolge der Mods.
 
+action-deploy-mo2 = Nichts bereitzustellen
+    .description = Mod Organizer zeigt dem Spiel seine Mods, während es läuft; bereitstellen musst du dort nichts. Prüfe einfach erneut.
+
 ## Duelle: alles, worin zwei Mods sich uneins sind.
 
 duel-topic-faces = { $count ->
@@ -263,7 +269,35 @@ duel-subject-files = andere Dateien
 duel-suggest-built-on = { $winner } baut auf { $other } auf: Es wurde gemacht, um es zu ändern, und sollte gewinnen.
 duel-suggest-specialist = Bei { $winner } dreht sich fast alles um { $subject }, bei { $other } sind sie nur ein kleiner Teil. Der Spezialist kann sein Thema meist besser.
 
+## Was die Wahl einer Seite im Spiel bewirkt (ADR 0115).
+
+duel-step-leave-out = Vortex lässt { $count ->
+        [one] 1 Datei
+       *[other] { $count } Dateien
+    } von { $loser } weg und stellt bereit, sodass { $count ->
+        [one] die Kopie
+       *[other] die Kopien
+    } von { $winner } ins Spiel { $count ->
+        [one] kommt
+       *[other] kommen
+    }. Sonst ändert sich nichts an { $loser }. Du findest das, und kannst es zurücknehmen, bei den Dateikonflikten von { $loser } in Vortex.
+duel-step-leave-out-mo2 = Öffne in Mod Organizer { $loser } per Doppelklick, geh in den Reiter „Conflicts“ und verstecke dort { $count ->
+        [one] die hier genannte Datei
+       *[other] die { $count } hier genannten Dateien
+    }, damit { $count ->
+        [one] die Kopie
+       *[other] die Kopien
+    } von { $winner } zu sehen { $count ->
+        [one] ist
+       *[other] sind
+    }. Die Reihenfolge der Mods links hilft hier nicht: Eine lose Datei schlägt immer eine Datei in einem Archiv. Hol sie dort wieder hervor, um es rückgängig zu machen.
+duel-step-load-after = Vortex bekommt eine Regel, { $plugin } nach { $after } zu laden, und sortiert deine Plugins neu. Was beide mitbringen, kommt dann von { $plugin }: die Dateien in seinen Archiven und seine Änderungen, wo beide Plugins dasselbe ändern. Du findest die Regel, und kannst sie entfernen, in der Plugin-Liste von Vortex.
+duel-step-load-after-mo2 = Zieh in der Plugin-Liste von Mod Organizer rechts { $plugin } unter { $after }. Was beide mitbringen, kommt dann von { $plugin }: die Dateien in seinen Archiven und seine Änderungen, wo beide Plugins dasselbe ändern. Sortieren mit LOOT kann das wieder verschieben; gib LOOT dann dieselbe Regel.
+duel-pick-wins-already = { $name } gewinnt im Spiel schon. Die Wahl hält deine Entscheidung fest; ändern muss sich nichts.
+duel-pick-recorded = Diese Wahl kann Mod Mallet nicht an deinen Mod-Manager weitergeben: Sie wird nur hier festgehalten, und das Spiel zeigt weiter, was die Ladereihenfolge und die Regeln des Mod-Managers sagen.
+
 outcome-applied = Vortex hat die Änderung vorgenommen. Stelle bereit, falls Vortex darum bittet; Mod Mallet scannt danach erneut.
+outcome-deploying = Vortex stellt bereit. Mod Mallet prüft erneut, sobald sich der Ordner des Spiels geändert hat.
 outcome-installing = Vortex installiert den Patch. Stelle bereit, falls Vortex das nicht von selbst tut; Mod Mallet scannt danach erneut.
 outcome-started = Vortex hat den Installer geöffnet. Mach dort weiter und scanne danach erneut.
 outcome-link-missing = Dafür braucht es eine kleine Erweiterung in Vortex, die noch nicht installiert ist.

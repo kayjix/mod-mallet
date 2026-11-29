@@ -71,6 +71,11 @@ pub struct Settings {
     /// identity (`mod:<folder>`, `game`, `archive:<name>`) (ADR 0054).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub asset_choices: BTreeMap<String, String>,
+    /// The files each choice of `asset_choices` put into the game, by the
+    /// thing's identity. A decided duel about the same mods leaves them as
+    /// chosen (ADR 0115). Choices made before this was kept have none.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub asset_choice_files: BTreeMap<String, Vec<String>>,
     /// The mod manager the user chose for this game, by its identifier
     /// (`vortex`, `mo2`). `None` while the user has chosen none; then the
     /// one found on the machine is suggested (ADR 0064).
@@ -753,6 +758,10 @@ mod tests {
             asset_choices: BTreeMap::from([(
                 "skyrim.esm/00013989".to_owned(),
                 "mod:Better Blades".to_owned(),
+            )]),
+            asset_choice_files: BTreeMap::from([(
+                "skyrim.esm/00013989".to_owned(),
+                vec!["meshes/weapons/steel/sword.nif".to_owned()],
             )]),
             door_merges: vec![[
                 mallet_core::ObjectRef {
