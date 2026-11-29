@@ -1132,8 +1132,7 @@ export function Collisions({
         .filter(({ item }) => shared.decisionOf(item.spot) === undefined)
         .every(({ item }) =>
           (item.spot.parts ?? []).some(
-            (part) =>
-              part.object.plugin.toLowerCase() === plugin && fateOf(part.object, facts) !== "go",
+            (part) => part.plugin.toLowerCase() === plugin && fateOf(part.object, facts) !== "go",
           ),
         );
     const loser =

@@ -14,6 +14,7 @@ import {
   chooseObject,
   chooseSpot,
   decisionAt,
+  goesWithSide,
   hiddenAt,
   matchKey,
   type PatchChoices,
@@ -73,8 +74,7 @@ export function placeSuggestion(
         .flatMap(({ item }) => item.spot.parts ?? [])
         .filter(
           (part) =>
-            part.suggested &&
-            part.object.plugin.toLowerCase() === place.plugins[side]?.toLowerCase(),
+            part.suggested && part.plugin.toLowerCase() === place.plugins[side]?.toLowerCase(),
         ).length,
   );
   const [first = 0, second = 0] = votes;
@@ -121,7 +121,7 @@ export function partsOfPlace(
     const plugin = place.plugins[side].toLowerCase();
     const found = new Map<string, PlacePart>();
     for (const part of place.spots.flatMap(({ item }) => item.spot.parts ?? [])) {
-      if (part.object.plugin.toLowerCase() === plugin && !found.has(matchKey(part.object))) {
+      if (part.plugin.toLowerCase() === plugin && !found.has(matchKey(part.object))) {
         found.set(matchKey(part.object), { id: part.object });
       }
     }
@@ -138,7 +138,10 @@ export function scanHideable(place: PlaceToRead): Map<string, boolean> {
     ...(place.passage?.passage.parts.flat() ?? []),
   ]) {
     // Not hideable anywhere wins.
-    found.set(matchKey(part.object), (found.get(matchKey(part.object)) ?? true) && part.hideable);
+    found.set(
+      matchKey(part.object),
+      (found.get(matchKey(part.object)) ?? true) && goesWithSide(part),
+    );
   }
   return found;
 }

@@ -36,6 +36,7 @@ const part = (
   suggested = false,
 ) => ({
   object: { plugin, localId },
+  plugin,
   name,
   hideable,
   suggested,
