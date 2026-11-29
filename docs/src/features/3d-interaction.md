@@ -108,6 +108,17 @@ for every view, the bar, the ring and the line over the view; it starts at
   hidden. Nothing is picked until a pip is clicked.
 - **A pick grows as the place is read**: while models arrive, what is
   picked is made anew from the same clicks, at most every 250 ms.
+- **Back to the game's version** (ADR 0117): while the card's panel for
+  putting an object of the game back is open, the wand picks by structure
+  (`setRestoreWand`, `restoreChain` in `wand-chain.ts`), through the parts
+  of the mod that changed the object only: 1 the object; 2 with what of
+  that mod stands on it, is set into it a quarter or more, or lies inside
+  it, link by link (a cabinet in a tower, the plates on the cabinet); 3 with
+  that mod's other parts built together with those (see the building
+  levels above), and what stands on them. A neighbour that only stands
+  beside it stays. Shift and Ctrl clicks take members in and out as usual.
+  The wand's level is set to 2 when the panel opens and back when it
+  closes.
 
 ### Picking several objects
 
@@ -271,6 +282,20 @@ with longer text behind a small ⓘ that opens below its line.
    other mod leaves it standing behind its ⓘ (`AreaObject::game`, read with
    the area: the last version of the game's own plugins against the one the
    game uses, by the scan's measures).
+   Below it a small button with the game's sign, *Back to the game's
+   version*, opens a panel (`restore-object.tsx`): the wand's three levels
+   above; what it does ("Brings back 1 object as the game had it and hides
+   3 objects JK's Whiterun put on it"); a check that names what would
+   float (objects not picked that stand on what changes, `standingOn`) and
+   what you keep that would stand at least 24 units inside a version brought
+   back (`overlapping`, by the boxes of the models; the game's own objects,
+   rocks and plants left out), each with *Add*; a note that paths stay as
+   they are; *Show the game's version* (the game's models drawn in place,
+   what goes as lit ghosts, the pick held still meanwhile); *Cancel* and
+   *Bring back*. Bringing back takes the game's own version back for every
+   picked object of the game a mod changed (`restore:` decisions, the
+   plugin `GameVersion::plugin` names) and hides the picked mod objects;
+   one *Undo* follows. Once back, the button reads *Use X's version again*.
 2. **Why it is as it is** (provenance, see
    [Map collisions](map-collisions.md)): a sign, the reason in a few words,
    the patch where it is not the one edited, and *Go to conflict*. A part
@@ -447,3 +472,7 @@ changed.
   `view.floorUp` and `view.floorDown`; see [Paths](paths.md).
 - 2026-11-29: The card of an object of the game that a mod moved or swapped
   says so, and what the game has there instead.
+- 2026-11-29: *Back to the game's version* on the card of an object of the
+  game a mod changed: the wand picks by structure while it is open, a check
+  names what would float or stand inside, and the game's version can be
+  shown in place before deciding (ADR 0117).

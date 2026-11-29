@@ -2,7 +2,7 @@
 
 Scope: How collisions between mods' placed objects are found (boxes, models, touches, duplicates by model, stacked doors, passages, objects the game relies on), how they are worked through as a list of places, spots and passages, and how every object explains its state.
 
-Decisions this book replaces as the place to read: [0023](../adr/0023-placed-objects-by-their-bounds.md), [0032](../adr/0032-objects-of-the-game-that-mods-move.md), [0039](../adr/0039-collisions-checked-with-the-models.md), [0040](../adr/0040-collisions-as-a-worklist.md), [0046](../adr/0046-why-the-game-relies-on-an-object.md), [0067](../adr/0067-stacked-doors-are-merged-into-one.md), [0072](../adr/0072-passages-where-two-mods-build-the-same.md), [0100](../adr/0100-duplicates-by-model-and-own-plugins-are-no-patch.md), [0102](../adr/0102-every-object-says-why.md).
+Decisions this book replaces as the place to read: [0023](../adr/0023-placed-objects-by-their-bounds.md), [0032](../adr/0032-objects-of-the-game-that-mods-move.md), [0039](../adr/0039-collisions-checked-with-the-models.md), [0040](../adr/0040-collisions-as-a-worklist.md), [0046](../adr/0046-why-the-game-relies-on-an-object.md), [0067](../adr/0067-stacked-doors-are-merged-into-one.md), [0072](../adr/0072-passages-where-two-mods-build-the-same.md), [0100](../adr/0100-duplicates-by-model-and-own-plugins-are-no-patch.md), [0102](../adr/0102-every-object-says-why.md), [0117](../adr/0117-objects-of-the-game-brought-back.md).
 
 Related books: [Working in the 3D views](3d-interaction.md) (the wand, picking, moving, the object card), [Step by step](step-by-step.md) (the same collisions decided place by place), [Decisions, patches and the plugins Mod Mallet writes](patches-and-written-plugins.md) (what a choice turns into), [Paths characters walk](paths.md) (walkways, reach and repairs that the spot panel shows).
 
@@ -30,8 +30,11 @@ objects), `objects/passages.rs` (passages), `doors.rs` (stacked doors) and
   out. Objects the game itself places are left out, unless a mod moves or
   swaps them (next point). Objects of the game that the winning version
   switches off or deletes are kept apart, with how the game has them
-  (`ObjectFacts::removed_game_objects`), for bringing them back later; no
-  analysis reads them yet.
+  (`ObjectFacts::removed_game_objects`). For every object of the game a mod
+  moves, swaps, switches off or deletes, every plugin's version is kept in
+  load order, the game's own first and the winner last (`Moved::versions`,
+  `RemovedGameObject::versions`, `ObjectVersion`): the version the game
+  would use without some plugins is the last one by none of them (ADR 0117).
 - **Objects of the game that a mod moves or swaps** count as that mod's
   (`PlacedObject::owner`). Moved means at least 32 units (about 45 cm) away,
   turned by at least 0.1 radian about one axis, resized by at least a tenth,
@@ -244,6 +247,18 @@ pair of plugins and worldspace or cell:
   other** (`Inside`: a quarter or more of the side with less room), else
   **across each other** (`Crossing`). Passages are sorted by severity, then
   by parts.
+- **Objects of the game in or under it** (`MapPassage::game`,
+  `objects/passages/game.rs`, ADR 0117): every object of the game that a
+  side (its plugin, or one naming it as master) changed, and that is one of
+  the passage's parts, that a side's parts are held up by as the game would
+  have it without the other side (the rule of support above, the ground
+  included: the game's `Bridge01` is a piece of landscape and still counts),
+  or whose game version stands inside the passage's box. For each: who wins,
+  where it stands now, which side changed it, which side's parts rely on it,
+  and the version keeping each side takes back (without the other side) and
+  the version keeping the game's takes back (without both), each with its
+  plugin, base, model, pose and whether it is switched off (`TakenBack`);
+  none where that is the version the game uses already.
 
 ### Why the game relies on an object
 
@@ -320,6 +335,21 @@ and installed on the patch page.
   (`objectsWithWand`, `wand-parts.ts` `takenWith`), not with a radius.
   Free objects go; tied objects go unless locked, and are counted "with
   care". The objects are hidden on their own with a note `around` the spot.
+- **Objects of the game brought back** (`restores.ts`, ADR 0117): keeping
+  one side's version also takes back, as the decision `restore:<plugin>|<id>`,
+  the other side's change of the objects of the game the kept side relies
+  on and of those that are the other side's own parts there
+  (`passageRestores`): the version the game would use without the other
+  side. A tick *Bring back what it stands on* turns this off (remembered,
+  `mallet.bringBack`); unticking it on a passage kept takes its versions
+  back out. Keeping **the game's version** (`keepPassage(..., "game")`)
+  hides every part of both sides whose fate is *go*, gives every spot the
+  second plugin, and takes every object of the game the passage names back
+  to the version without both. Keeping both takes nothing back. A passage
+  counts as kept as the game's when both sides' hideable parts are hidden
+  and its versions are back (`keptAsTheGame`, `Collisions.tsx`). A
+  decision made without asking may keep a side, never the game's version
+  (`mayKeepWithoutAsking`).
 - **Keeping a passage's version** (`keptVersion`, `passage-choices.ts`):
   one function makes both the view's preview of a version and the
   decision, so deciding hides exactly what the preview left out. The kept
@@ -503,9 +533,15 @@ game were left standing, each a button that goes there.
 - **A passage** replaces the spot panel with its head: its kind ("Built
   twice", "Inside each other", "Across each other") and place, the parts of
   each side, its spots and twins, *Why as a whole*, its state, *Keep A's
-  version here*, *Keep B's version here*, *Keep both*, and its sections
-  once measured. A switch in the view's bar shows *Now*, *A's version* or
-  *B's version*: the place exactly as keeping that version would leave it,
+  version here*, *Keep B's version here*, *Keep both*, a small button with
+  the game's sign at the end of the row (*Original game*: the place as the
+  game had it), the tick *Bring back what it stands on* under the row where
+  a version would bring something back, and its sections once measured. A
+  switch in the view's bar shows *Now*, *A's version*, *B's version* or *The
+  game's*: the place exactly as keeping that version would leave it, the
+  objects of the game it brings back drawn as that version has them (the
+  game's stone bridge in place of the wooden one), with a line "Brings back
+  the game's Bridge01, which Lux Via had changed.",
   with what would stay of the other side named above the view ("Keeping
   this version leaves 6 parts of Lux Via standing, as the game relies on
   them: LuxVia_WRJorvaskr01BackPorch01 ×2 · drawn from afar, …", each with
@@ -579,6 +615,15 @@ collision on the map opens here.
   (counted "with care"). A spot holding such a part is not decided with
   the passage (its choice would hide the part), so the passage then shows
   as partly decided until the user decides that spot or hides the part.
+- **Objects of the game brought back** (ADR 0117): a passage names only the
+  objects of the game that one of its two sides, or a plugin naming it as
+  master, changed; one a third mod changed is left as it is. Keeping a side
+  brings back what its parts are held up by and what was the other side's
+  own part there, not an object the other side switched off nearby that
+  nothing of the kept side needs: that comes back only with the game's
+  version. Paths are not repaired around what comes back. The distant view
+  keeps what generated level of detail drew. A version is written as it was
+  when the patch was written; another load order needs it written anew.
 - Hiding never removes an object: Base Object Swapper swaps its look for an
   invisible marker while the game runs; its links, quest roles and scripts
   stay. What goes is its look, its collision and what its base does.
@@ -740,3 +785,9 @@ collision on the map opens here.
   it, with *Take the merge apart* on its task. The worklist's mark and the
   patch page read a plugin choice that leaves one door as a merge, as the
   panel and the patch's plugins already did.
+- 2026-11-29: Objects of the game brought back (ADR 0117). A passage names
+  the objects of the game in or under it that either side changed, with the
+  version each choice takes back; keeping one side brings back what its
+  parts stand on (a tick turns it off), and a small *Original game* button
+  keeps the place as the game had it. The view's switch has *The game's*.
+  The views draw a version taken back, the patch writes it.

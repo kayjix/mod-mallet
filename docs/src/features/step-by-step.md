@@ -273,6 +273,11 @@ from the first step*.
 
 ## Not tried yet, and open
 
+- Keeping a side of a passage here does not bring back the objects of the
+  game the other side changed, as Map collisions does (ADR 0117), and
+  there is no *Original game* choice here yet. A decision made without
+  asking must never keep the game's version (`mayKeepWithoutAsking`).
+
 - The world map step's real map pictures were checked only with the
   game's pictures by a test in Rust and with sample data in the browser; a
   place is drawn at its first spot's position, not the middle of the place.

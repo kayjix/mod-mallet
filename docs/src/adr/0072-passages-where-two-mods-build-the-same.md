@@ -5,7 +5,7 @@
 > hold. How it works now: [Map collisions](../features/map-collisions.md). Where the two differ, the book is right
 > ([ADR 0108](0108-feature-books-describe-the-app.md)).
 
-- Status: accepted, amended 2026-11-22 (Map collisions groups by passage instead of listing them)
+- Status: accepted, amended 2026-11-22 (Map collisions groups by passage instead of listing them); changed by [ADR 0117](0117-objects-of-the-game-brought-back.md): a passage names the objects of the game in or under it and can keep the game's version
 - Date: 2026-11-22
 - Changes: ADR 0040 (what a passage is), ADR 0050 (what the review's places
   are and in which order they come)

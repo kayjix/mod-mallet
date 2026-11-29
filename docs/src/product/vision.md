@@ -67,7 +67,8 @@ not where it would merely be inconvenient.
   mod manager it cannot talk to, these become instructions for the user.
 - **Not a plugin editor.** Mod Mallet writes only plugins of its own, each
   for one narrow purpose that follows from a decision made in its views:
-  objects moved, paths repaired around what it hid or moved, doors merged.
+  objects moved, paths repaired around what it hid or moved, doors merged,
+  objects of the game brought back as an earlier version had them (ADR 0117).
   It never changes another mod's plugin and offers no free editing of
   records. Anything beyond that is xEdit's or the Creation Kit's work.
 - **Not a game viewer.** Mod Mallet draws a place to decide about it: the
