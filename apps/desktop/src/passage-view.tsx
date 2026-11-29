@@ -21,7 +21,7 @@ import { useReviewTexts } from "./review-texts";
 import { findSegments, type StageSegment } from "./segments";
 import { Note, NoteRow } from "./spot-notes";
 import "./passage-view.css";
-import type { PassageKeep } from "./restores";
+import { type PassageKeep, passageRestores } from "./restores";
 import { Chip, Note as NoteBox, UndoButton } from "./ui/kit";
 import { GameSignIcon } from "./ui/view-icons";
 
@@ -224,7 +224,7 @@ export function PassageHead({
   const other = (side: PassageKeep) =>
     side === "game" ? p.both(names[0], names[1]) : names[side === 0 ? 1 : 0];
   // Whether a version would bring anything back: else the tick says nothing.
-  const canBringBack = (passage.game ?? []).some((game) => game.keep.some((back) => back !== null));
+  const canBringBack = passageRestores(passage, 0).length + passageRestores(passage, 1).length > 0;
   const facts = [
     p.sides(names[0], passage.parts[0].length, names[1], passage.parts[1].length),
     p.spots(cluster.spots.length),

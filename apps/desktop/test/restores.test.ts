@@ -8,6 +8,7 @@ import { keepPassage, keptVersion, passageFacts } from "../src/passage-choices.t
 import { hiddenKeysOf, matchKey, type PatchChoices, spotKey } from "../src/patch.ts";
 import {
   areaWithRestores,
+  mayKeepWithoutAsking,
   passageRestores,
   type Restore,
   restoreOf,
@@ -223,4 +224,24 @@ test("the views draw the version taken back, leave out one switched off and add 
   );
   assert.equal(added.objects.length, 2);
   assert.equal(added.objects[1]?.plugin, GAME);
+});
+
+test("keeping one side leaves a nearby game object nothing of it needs; the game's version brings it back", () => {
+  const wall = { plugin: GAME, localId: 0x99 };
+  const lone = {
+    ...passage,
+    game: [
+      {
+        ...passage.game[0],
+        object: wall,
+        reliedOn: [false, false] as [boolean, boolean],
+        keep: [null, { ...stone, name: "Wall" }],
+        original: { ...stone, name: "Wall" },
+      },
+    ],
+  };
+  assert.equal(passageRestores(lone as never, 1).length, 0);
+  assert.equal(passageRestores(lone as never, "game").length, 1);
+  assert.ok(mayKeepWithoutAsking(1));
+  assert.ok(!mayKeepWithoutAsking("game"));
 });

@@ -181,11 +181,14 @@ export const cellOf = (passage: MapPassage) =>
   passage.location.type === "interior" ? passage.location.cell : null;
 
 /**
- * The versions that keeping `keep` of `passage` takes back: for one side,
- * the objects of the game the other side changed, as the game would have
- * them without it (what the kept side stands on comes back); for the
- * game's version, every object of the game either side changed, as the
- * game has it without both.
+ * The versions that keeping `keep` of `passage` takes back. For one side:
+ * the objects of the game the other side changed that the kept side's parts
+ * stand on, hang from or are set into, or that are the other side's parts
+ * themselves, as the game would have them without the other side. For the
+ * game's version: every object of the game either side changed, as the
+ * game has it without both. An object of the game the other side switched
+ * off nearby, that nothing of the kept side needs, stays as it is unless
+ * the game's version is kept.
  */
 export function passageRestores(
   passage: MapPassage,
@@ -198,7 +201,13 @@ export function passageRestores(
   const cell = cellOf(passage);
   return games.flatMap((game) => {
     const back = keep === "game" ? game.original : game.keep[keep];
-    return back === null || back === undefined
+    const needed =
+      keep === "game" ||
+      game.reliedOn[keep] ||
+      (passage.parts[keep === 0 ? 1 : 0] ?? []).some(
+        (part) => matchKey(part.object) === matchKey(game.object),
+      );
+    return back === null || back === undefined || !needed
       ? []
       : [{ object: game.object, restore: restoreFrom(game, back, cell), game }];
   });
@@ -310,4 +319,16 @@ export function areaWithRestores(
     );
   }
   return { ...area, objects };
+}
+
+/**
+ * Whether a decision made without asking, such as Step by step's
+ * automatic mode, may keep `keep` of a passage. Keeping one side's version
+ * may: it brings back only what that side stands on and the other side's
+ * own changes there ({@link passageRestores}), which is what keeping it
+ * means. The game's version is never chosen without the user: it gives up
+ * both mods' work at the place.
+ */
+export function mayKeepWithoutAsking(keep: PassageKeep | null): boolean {
+  return keep !== "game";
 }
