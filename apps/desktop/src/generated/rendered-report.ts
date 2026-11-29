@@ -2010,6 +2010,15 @@ export interface PassageGameObject {
    */
   changed: [boolean, boolean];
   /**
+   * Whether it stands, as the game has it now, a quarter or more inside
+   * each side's parts or they inside it: in the way of that side's
+   * version.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  inTheWay?: [boolean, boolean];
+  /**
    * The version keeping each side's version takes back: the one the game
    * would use without the other side. `None` where that is the version
    * the game uses already.

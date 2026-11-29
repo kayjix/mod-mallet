@@ -1816,6 +1816,65 @@ mod tests {
     }
 
     #[test]
+    fn a_game_object_the_other_side_put_in_the_way_goes_back_to_the_kept_sides_version() {
+        // The second mod sank the game's bridge to build its own deck; the
+        // first mod raised it again with boards of its own, now inside the
+        // second mod's deck (Markarth's bridge, mirrored).
+        let sunk = Pose {
+            position: [100, 0, -30000],
+            rotation: [0; 3],
+            scale: 1000,
+        };
+        let mut objects = bridge();
+        objects.push(PlacedObject {
+            plugin: "Forge.esp".to_owned(),
+            moved: Some(Moved {
+                by: "forge.esp".to_owned(),
+                from: game_version().placed.map(|placed| placed.pose),
+                base: Some(id("Skyrim.esm", BRIDGE)),
+                versions: vec![
+                    game_version(),
+                    ObjectVersion {
+                        plugin: "Temple.esp".to_owned(),
+                        placed: Some(Placement {
+                            pose: sunk,
+                            ..game_version().placed.unwrap()
+                        }),
+                    },
+                    ObjectVersion {
+                        plugin: "Forge.esp".to_owned(),
+                        placed: Some(Placement {
+                            base: id("Skyrim.esm", PLANK),
+                            pose: Pose {
+                                position: [100, 0, 205],
+                                ..sunk
+                            },
+                            ..game_version().placed.unwrap()
+                        }),
+                    },
+                ],
+            }),
+            ..placed("Skyrim.esm", GAME_BRIDGE, PLANK, [100, 0, 205])
+        });
+        let found = passages(objects);
+
+        let game = found
+            .iter()
+            .flat_map(|passage| &passage.game)
+            .find(|game| game.object.local_id == GAME_BRIDGE)
+            .unwrap_or_else(|| panic!("the game's bridge is not named: {found:?}"));
+        assert_eq!(game.changed, [true, true]);
+        assert!(game.in_the_way[1], "{game:?}");
+        let back = game.keep[1].as_ref().unwrap();
+        assert_eq!(back.plugin, "Temple.esp");
+        assert_eq!(back.position, [100, 0, -30000]);
+        assert_eq!(
+            game.original.as_ref().map(|back| back.plugin.as_str()),
+            Some("Skyrim.esm")
+        );
+    }
+
+    #[test]
     fn an_object_of_the_game_neither_side_changed_is_not_named() {
         // A third mod swapped the bridge: neither side's version takes
         // anything back.

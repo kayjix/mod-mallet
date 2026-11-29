@@ -856,6 +856,11 @@ pub struct PassageGameObject {
     /// Whether each side's parts stand on it, are set into it or hang from
     /// it, as the game would have it without the other side.
     pub relied_on: [bool; 2],
+    /// Whether it stands, as the game has it now, a quarter or more inside
+    /// each side's parts or they inside it: in the way of that side's
+    /// version.
+    #[serde(default)]
+    pub in_the_way: [bool; 2],
     /// The version keeping each side's version takes back: the one the game
     /// would use without the other side. `None` where that is the version
     /// the game uses already.

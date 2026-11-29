@@ -183,8 +183,8 @@ export const cellOf = (passage: MapPassage) =>
 /**
  * The versions that keeping `keep` of `passage` takes back. For one side:
  * the objects of the game the other side changed that the kept side's parts
- * stand on, hang from or are set into, or that are the other side's parts
- * themselves, as the game would have them without the other side. For the
+ * stand on, hang from or are set into, that stand in the kept side's way,
+ * or that are the other side's parts themselves, as the game would have them without the other side. For the
  * game's version: every object of the game either side changed, as the
  * game has it without both. An object of the game the other side switched
  * off nearby, that nothing of the kept side needs, stays as it is unless
@@ -204,6 +204,7 @@ export function passageRestores(
     const needed =
       keep === "game" ||
       game.reliedOn[keep] ||
+      (game.inTheWay?.[keep] ?? false) ||
       (passage.parts[keep === 0 ? 1 : 0] ?? []).some(
         (part) => matchKey(part.object) === matchKey(game.object),
       );

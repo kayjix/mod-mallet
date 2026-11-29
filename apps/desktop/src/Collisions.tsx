@@ -1126,14 +1126,15 @@ export function Collisions({
     }
   };
   /**
-   * Whether a passage is kept as the game has it (ADR 0117): every part of
-   * both sides that may go is hidden, and what the game's version brings
-   * back is back.
+   * Whether a passage is kept as the game has it (ADR 0117): most parts of
+   * both sides that may go are hidden (what the game ties in may stay), and
+   * what the game's version brings back is back.
    */
   const keptAsTheGame = (passage: MapPassage) => {
     const gone = (side: 0 | 1) => {
       const going = passage.parts[side].filter((part) => part.hideable && goesWithSide(part));
-      return going.length > 0 && going.every((part) => shared.isHidden(part.object));
+      const hidden = going.filter((part) => shared.isHidden(part.object)).length;
+      return hidden > 0 && hidden * 2 >= going.length;
     };
     const back =
       passageRestores(passage, "game").length === 0 || takesBack(choices, passage, "game");

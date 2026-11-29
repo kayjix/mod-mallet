@@ -1474,6 +1474,39 @@ function samplePassage(centre: [number, number, number]): MapPassage {
     inside: [870, 820],
     volumes: [4200, 4500],
     severity: "doubled",
+    // The game's stone wall under the docks, which the water mod switched
+    // off and the old town's planks stood on (ADR 0117).
+    game: [
+      {
+        object: { plugin: "Skyrim.esm", localId: 0x0a0b0c },
+        name: "StoneDockWall",
+        winner: "Water Mod.esp",
+        now: null,
+        changed: [false, true],
+        reliedOn: [true, false],
+        keep: [
+          {
+            plugin: "Skyrim.esm",
+            name: "StoneDockWall",
+            model: "meshes/architecture/stonedockwall.nif",
+            off: false,
+            position: [x, y - 60, z - 40],
+            rotation: [0, 0, 0],
+            scale: 1000,
+          },
+          null,
+        ],
+        original: {
+          plugin: "Skyrim.esm",
+          name: "StoneDockWall",
+          model: "meshes/architecture/stonedockwall.nif",
+          off: false,
+          position: [x, y - 60, z - 40],
+          rotation: [0, 0, 0],
+          scale: 1000,
+        },
+      },
+    ],
   };
 }
 

@@ -20,7 +20,7 @@ use mallet_core::facts::objects::{
 use mallet_core::{ObjectRef, PassageGameObject, TakenBack};
 
 use super::super::{Owners, Solid, Vector};
-use super::ATTACH_MARGIN;
+use super::{ATTACH_MARGIN, EMBEDDED, TOUCHING};
 
 /// An object of the game that mods change, with every version of it.
 pub(in crate::objects) struct Changed<'a> {
@@ -146,11 +146,28 @@ pub(super) fn in_passage(
                 })
             })
         });
+        // As it stands now, inside a side's parts or they inside it.
+        let now = changed
+            .standing
+            .then(|| solid_of(around.bases, Some(changed.template)))
+            .flatten();
+        let in_the_way = [0, 1].map(|side| {
+            now.as_ref().is_some_and(|now| {
+                parts.get(side).is_some_and(|parts| {
+                    parts.iter().any(|part| {
+                        part.object.id != changed.template.id
+                            && (part.share_in(now, TOUCHING) >= EMBEDDED
+                                || now.share_in(part, TOUCHING) >= EMBEDDED)
+                    })
+                })
+            })
+        });
         let inside = placed
             .get(2)
             .and_then(|(_, object)| solid_of(around.bases, object.as_ref()))
             .is_some_and(|solid| contains(low, high, solid.centre()));
-        if !is_part && !relied_on.iter().any(|on| *on) && !inside {
+        let any = |flags: [bool; 2]| flags.iter().any(|flag| *flag);
+        if !is_part && !any(relied_on) && !any(in_the_way) && !inside {
             continue;
         }
         let winner = versions.last();
@@ -189,6 +206,7 @@ pub(super) fn in_passage(
             now: changed.standing.then_some(changed.template.position),
             changed: by_side,
             relied_on,
+            in_the_way,
             keep,
             original,
         });
