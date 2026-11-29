@@ -132,6 +132,23 @@ struct Pass {
     host: Option<RecordId>,
     objects: Option<HashMap<RecordId, Option<AreaObject>>>,
     land: Option<Vec<CellLand>>,
+    /// What tells the worlds on the host's land apart, whatever area is
+    /// read: see [`WorldRank`].
+    ranks: HashMap<RecordId, WorldRank>,
+}
+
+/// How a world that stands on its host's land counts when it and others
+/// place the same object at the same spot: a world the player can travel
+/// to (a city) before one made for a scene of a quest, which the game
+/// flags as one the player cannot travel to, then the larger one by its
+/// corners. Neither depends on the area read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct WorldRank {
+    /// Whether the player cannot fast travel there: a world of a scene.
+    pub scene: bool,
+    /// How many cells its corners span, as a negative number, so that the
+    /// larger world sorts first; 0 where they are not known.
+    pub smaller: i64,
 }
 
 /// The plugins of a setup, for reading areas of its worldspaces.
@@ -255,17 +272,22 @@ impl AreaReader {
     /// objects are drawn ([`leave_out_stand_ins`]).
     pub fn objects(&mut self, world: &str, centre: [f32; 2], radius: f32) -> Vec<AreaObject> {
         let cells = cells_around(centre, radius);
-        let (host, found) = self.part(world, cells, |pass| {
-            pass.objects.take().map(|found| (pass.host.clone(), found))
+        let (host, ranks, found) = self.part(world, cells, |pass| {
+            pass.objects
+                .take()
+                .map(|found| (pass.host.clone(), pass.ranks.clone(), found))
         });
         let mut placed: Vec<AreaObject> = found.into_values().flatten().collect();
         if let Some(host) = host {
             let models = self
                 .models
                 .get_or_insert_with(|| read_models(&self.plugins));
-            placed = leave_out_stand_ins(placed, &host, |base| {
-                models.get(base).map(|base| base.model.as_str())
-            });
+            placed = leave_out_stand_ins(
+                placed,
+                &host,
+                |base| models.get(base).map(|base| base.model.as_str()),
+                |world| ranks.get(world).copied().unwrap_or_default(),
+            );
         }
         let within = |object: &AreaObject| {
             (object.position[0] - centre[0]).abs() <= radius
@@ -415,6 +437,7 @@ impl AreaReader {
         let mut world_id: Option<RecordId> = None;
         // The worldspaces that use this one's land, such as its cities.
         let mut children: HashSet<RecordId> = HashSet::new();
+        let mut ranks: HashMap<RecordId, WorldRank> = HashMap::new();
         let mut found: HashMap<RecordId, Option<AreaObject>> = HashMap::new();
         let mut switches = Switches::default();
         let mut game_versions = GameVersions::default();
@@ -442,7 +465,9 @@ impl AreaReader {
                         {
                             // A city inside its walls stands on this world's
                             // land; its objects are part of the place.
-                            children.insert(record_id(record.form_id, masters, name));
+                            let child = record_id(record.form_id, masters, name);
+                            ranks.insert(child.clone(), world_rank(record));
+                            children.insert(child);
                         }
                     }
                     b"REFR" => {
@@ -511,6 +536,7 @@ impl AreaReader {
             host: world_id,
             objects: Some(found),
             land: Some(land.into_values().collect()),
+            ranks,
         }
     }
 }
@@ -519,6 +545,23 @@ impl AreaReader {
 /// to its host's object with the same model for the two to be one thing
 /// seen from two worlds.
 const TWIN_DISTANCE: f32 = 16.0;
+
+/// What tells a world on its host's land apart (see [`WorldRank`]).
+fn world_rank(record: &Record) -> WorldRank {
+    // The world's flags: 0x02, the player cannot fast travel there.
+    const NO_FAST_TRAVEL: u8 = 0x02;
+    let flags = record
+        .first(b"DATA")
+        .and_then(|data| data.first().copied())
+        .unwrap_or_default();
+    let cells = terrain::corner_bounds(record).map_or(0, |[west, south, east, north]| {
+        (i64::from(east) - i64::from(west) + 1) * (i64::from(north) - i64::from(south) + 1)
+    });
+    WorldRank {
+        scene: flags & NO_FAST_TRAVEL != 0,
+        smaller: -cells,
+    }
+}
 
 /// Whether `model` is a reduced model made to be seen from afar, by the
 /// game's naming: its file name ends in `lod`, maybe followed by a number
@@ -555,12 +598,16 @@ pub fn is_reduced_model(model: &str) -> bool {
 /// So, in the cells where a child world places objects, an object of the
 /// host whose model is a reduced one ([`is_reduced_model`]) is left out.
 /// And where several of these worlds place an object with the same model
-/// at the same spot, one is kept: that of the world with the most objects
-/// read, the host's last. `model_of` gives a base object's model.
+/// at the same spot, one is kept: that of the first world by `world_rank_of`
+/// ([`WorldRank`]), of worlds alike the one with the most objects read,
+/// the host's last, so that which copy is drawn and picked does not
+/// depend on where the area is read. `model_of` gives a base object's
+/// model.
 pub fn leave_out_stand_ins<'a>(
     placed: Vec<AreaObject>,
     host: &RecordId,
     model_of: impl Fn(&RecordId) -> Option<&'a str>,
+    world_rank_of: impl Fn(&RecordId) -> WorldRank,
 ) -> Vec<AreaObject> {
     let cell = |object: &AreaObject| (cell_of(object.position[0]), cell_of(object.position[1]));
     let in_child = |object: &AreaObject| object.world.as_ref().is_some_and(|world| world != host);
@@ -572,8 +619,8 @@ pub fn leave_out_stand_ins<'a>(
     if child_cells.is_empty() {
         return placed;
     }
-    // Which world's copy is kept: the child worlds by how much they place,
-    // then the host.
+    // Which world's copy is kept: the child worlds by their rank, then by
+    // how much they place here, then the host.
     let mut counts: HashMap<&RecordId, usize> = HashMap::new();
     for world in placed.iter().filter_map(|object| object.world.as_ref()) {
         *counts.entry(world).or_default() += 1;
@@ -582,6 +629,7 @@ pub fn leave_out_stand_ins<'a>(
     worlds.sort_by(|(a, count_a), (b, count_b)| {
         (*a == host)
             .cmp(&(*b == host))
+            .then_with(|| world_rank_of(a).cmp(&world_rank_of(b)))
             .then(count_b.cmp(count_a))
             .then(a.cmp(b))
     });
@@ -1000,6 +1048,7 @@ mod tests {
             host: None,
             objects: Some(HashMap::new()),
             land: Some(Vec::new()),
+            ranks: HashMap::new(),
         });
         // Other cells or another world: read anew.
         assert!(
@@ -1336,5 +1385,54 @@ mod tests {
         ) {
             let _ = cell_land(&land(vec![(b"VHGT", vhgt), (b"VCLR", vclr)], flags), (0, 0));
         }
+    }
+}
+
+#[cfg(test)]
+mod copies_of_a_city {
+    use super::*;
+
+    fn object(world: u32, local_id: u32, x: f32) -> AreaObject {
+        AreaObject {
+            id: RecordId::new("skyrim.esm", local_id),
+            plugin: "Skyrim.esm".to_owned(),
+            base: RecordId::new("skyrim.esm", 0x100),
+            position: [x, 10.0, 0.0],
+            rotation: [0.0; 3],
+            scale: 1.0,
+            anchored: false,
+            world: Some(RecordId::new("skyrim.esm", world)),
+        }
+    }
+
+    #[test]
+    fn the_city_is_kept_where_a_scene_world_places_more_around() {
+        let (host, city, scene) = (0x3C, 0x1691D, 0xD45F0);
+        // Here the scene's copy places three objects, the city one.
+        let placed = vec![
+            object(city, 0x1, 0.0),
+            object(scene, 0x2, 0.0),
+            object(scene, 0x3, 900.0),
+            object(scene, 0x4, 1800.0),
+        ];
+        let rank = |world: &RecordId| match world.local_id {
+            0x1691D => WorldRank {
+                scene: false,
+                smaller: -1131,
+            },
+            0xD45F0 => WorldRank {
+                scene: true,
+                smaller: -518,
+            },
+            _ => WorldRank::default(),
+        };
+        let kept = leave_out_stand_ins(
+            placed,
+            &RecordId::new("skyrim.esm", host),
+            |_| Some("windhelm/house01.nif"),
+            rank,
+        );
+        let ids: Vec<u32> = kept.iter().map(|object| object.id.local_id).collect();
+        assert_eq!(ids, vec![0x1, 0x3, 0x4]);
     }
 }

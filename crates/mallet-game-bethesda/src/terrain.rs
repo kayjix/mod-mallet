@@ -435,7 +435,7 @@ fn map_bounds(record: &Record) -> Option<[i32; 4]> {
 
 /// The cells within a worldspace's corners (`NAM0`, `NAM9`): west, south,
 /// east, north.
-fn corner_bounds(record: &Record) -> Option<[i32; 4]> {
+pub(crate) fn corner_bounds(record: &Record) -> Option<[i32; 4]> {
     let corner = |signature: &[u8; 4]| -> Option<(f32, f32)> {
         let data = record.first(signature)?;
         let (x, y) = (float_at(data, 0)?, float_at(data, 4)?);
