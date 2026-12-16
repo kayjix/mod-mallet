@@ -154,7 +154,7 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         .collect();
     let columns = ((max[0] - min[0]) / 8.0) * ((max[1] - min[1]) / 8.0);
     let settings = Settings::skyrim(if columns <= FINE_COLUMNS { 8.0 } else { 16.0 });
-    let Some(regions) = navmesh_gen::generate(
+    let Some(generated) = navmesh_gen::generate(
         &settings,
         &Input {
             solids: &solids,
@@ -170,7 +170,8 @@ pub fn generate(generation: &Generation<'_>) -> Built {
             ..Built::default()
         };
     };
-    let mut created = assemble(generation, &regions);
+    let quality = rated(generated.stats);
+    let mut created = assemble(generation, &generated.meshes);
     if created.iter().any(|mesh| {
         mesh.shape.triangles.len() > MOST_IN_A_MESH || mesh.shape.vertices.len() > MOST_IN_A_MESH
     }) {
@@ -187,7 +188,44 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         columns: 0,
         too_large: false,
         created,
+        quality: Some(quality),
     }
+}
+
+/// How well the generated paths follow the ground they were made for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GeneratedQuality {
+    /// How much of the walkable ground (floors the character could stand on
+    /// after erosion) lies under a triangle, in percent.
+    pub coverage: u32,
+    /// How much of what the triangles cover is ground at about their height,
+    /// away from walls, in percent.
+    pub clearance: u32,
+}
+
+fn rated(stats: navmesh_gen::Stats) -> GeneratedQuality {
+    let percent = |part: usize, whole: usize| -> u32 {
+        if whole == 0 {
+            return 0;
+        }
+        u32::try_from((part.saturating_mul(100)) / whole)
+            .unwrap_or(100)
+            .min(100)
+    };
+    GeneratedQuality {
+        coverage: percent(stats.covered, stats.floors),
+        clearance: percent(stats.on_floor, stats.columns),
+    }
+}
+
+/// The outside cells in which the game's paths (the versions in use) have
+/// a mesh of `place`, each by the middle of its box.
+pub fn cells_with_meshes(near: &NearHidden, place: &Place) -> BTreeSet<(i32, i32)> {
+    near.navmeshes
+        .iter()
+        .filter(|shape| shape.used && &shape.place == place)
+        .filter_map(super::cell_of_mesh)
+        .collect()
 }
 
 /// The triangles of the land of the cells of `world` that touch the box.
@@ -350,10 +388,7 @@ fn new_id(
     while !used.insert(local) {
         local += 1;
     }
-    RecordId {
-        plugin: generation.own.to_owned(),
-        local_id: local,
-    }
+    RecordId::new(generation.own, local)
 }
 
 /// The two ends of an edge of a triangle of `shape`.

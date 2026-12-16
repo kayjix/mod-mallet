@@ -74,7 +74,7 @@ pub fn build(
     let found = find(plugins, records);
     let name_of = |plugin: usize| plugins.get(plugin).map_or("", |(name, _)| name.as_str());
     let mut refused = Vec::new();
-    let (planned, masters) = plan(&found, plugins, records, &mut refused);
+    let (planned, masters) = plan(&found, plugins, records, own, &mut refused);
 
     let mut builder = PluginBuilder::new(masters.clone())
         .author("Mod Mallet")
@@ -149,6 +149,7 @@ fn plan<'a>(
     found: &'a Found,
     plugins: &[(String, PathBuf)],
     records: &'a [NavmeshRecord],
+    own: &str,
     refused: &mut Vec<(RecordId, PathRefusal)>,
 ) -> (Vec<Planned<'a>>, Vec<String>) {
     let name_of = |plugin: usize| plugins.get(plugin).map_or("", |(name, _)| name.as_str());
@@ -185,6 +186,10 @@ fn plan<'a>(
         }
         wanted.extend(navmesh_plugins(record));
         for name in wanted {
+            // The plugin itself is no master of itself (a new mesh names it).
+            if name.eq_ignore_ascii_case(own) {
+                continue;
+            }
             // As the load order spells it.
             let name = plugins
                 .iter()

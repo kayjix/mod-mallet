@@ -440,3 +440,81 @@ fn ground_at(
         .map(|floor| field.z_of(floor.floor))
         .min_by(|a, b| (a - near).abs().total_cmp(&(b - near).abs()))
 }
+
+/// How well the triangles of `meshes` follow the floors of their regions:
+/// how many floors lie under a triangle, and how many of the columns a
+/// triangle covers have ground of its region at about its height.
+pub(crate) fn fidelity(
+    field: &Heightfield,
+    floors: &Floors,
+    meshes: &[RegionMesh],
+    settings: &Settings,
+) -> super::Stats {
+    let cell = settings.cell;
+    let mut stats = super::Stats::default();
+    let regions: std::collections::HashSet<usize> = meshes.iter().map(|mesh| mesh.region).collect();
+    stats.floors = floors
+        .all
+        .iter()
+        .filter(|floor| {
+            floors
+                .region_of_floor(floor)
+                .is_some_and(|region| regions.contains(&region))
+        })
+        .count();
+    let mut covered: std::collections::HashSet<(usize, i64, i64, i32)> =
+        std::collections::HashSet::new();
+    for mesh in meshes {
+        for triangle in &mesh.triangles {
+            let corners: Vec<[f64; 3]> = triangle
+                .iter()
+                .filter_map(|corner| mesh.vertices.get(*corner).copied())
+                .collect();
+            let [a, b, c] = corners.as_slice() else {
+                continue;
+            };
+            let total = crate::tin::orient(*a, *b, *c);
+            if total.abs() < 1e-9 {
+                continue;
+            }
+            let (first, last) = (
+                field.column_at(a[0].min(b[0]).min(c[0]), a[1].min(b[1]).min(c[1])),
+                field.column_at(a[0].max(b[0]).max(c[0]), a[1].max(b[1]).max(c[1])),
+            );
+            let (Some(first), Some(last)) = (first, last) else {
+                continue;
+            };
+            for row in first.1..=last.1 {
+                for column in first.0..=last.0 {
+                    let x = field.origin[0] + (to_f64(column) + 0.5) * cell;
+                    let y = field.origin[1] + (to_f64(row) + 0.5) * cell;
+                    let p = [x, y, 0.0];
+                    let (u, v) = (
+                        crate::tin::orient(*b, *c, p) / total,
+                        crate::tin::orient(*c, *a, p) / total,
+                    );
+                    let w = 1.0 - u - v;
+                    if u < 0.0 || v < 0.0 || w < 0.0 {
+                        continue;
+                    }
+                    stats.columns += 1;
+                    let here = u * a[2] + v * b[2] + w * c[2];
+                    let nearest = floors
+                        .column(column, row)
+                        .iter()
+                        .filter(|floor| floors.region_of_floor(floor) == Some(mesh.region))
+                        .map(|floor| (floor.floor, (field.z_of(floor.floor) - here).abs()))
+                        .min_by(|a, b| a.1.total_cmp(&b.1));
+                    if let Some((floor, off)) = nearest
+                        && off <= 2.0 * HEIGHT_ERROR_DEFAULT
+                    {
+                        stats.on_floor += 1;
+                        covered.insert((mesh.region, column, row, floor));
+                    }
+                }
+            }
+        }
+    }
+    stats.covered = covered.len();
+    stats
+}

@@ -68,6 +68,7 @@ fn run(solids: &[Tri], min: [f64; 2], max: [f64; 2], cell_side: Option<f64>) -> 
             rooted: false,
         },
     )
+    .map(|made| made.meshes)
     .unwrap_or_default()
 }
 
@@ -215,6 +216,7 @@ fn small_islands_are_dropped_unless_a_seed_stands_on_them() {
             },
         )
         .unwrap()
+        .meshes
     };
     assert_eq!(made(&[]).len(), 1);
     assert_eq!(made(&[[132.0, 132.0, 100.0]]).len(), 2);

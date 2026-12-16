@@ -137,6 +137,23 @@ pub(crate) struct Found {
 }
 
 impl Found {
+    /// The cell at the grid position `grid` of the worldspace `world`, by the
+    /// plugin that first defined it, among the cells read.
+    pub(crate) fn cell_at(
+        &self,
+        plugins: &[(String, PathBuf)],
+        world: &RecordId,
+        grid: (i32, i32),
+    ) -> Option<RecordId> {
+        self.cells.iter().find_map(|(id, version)| {
+            let source = self.sources.get(&version.plugin)?;
+            let name = plugins.get(version.plugin).map(|(name, _)| name.as_str())?;
+            let at = crate::cells::cell_position(&version.record)?;
+            let lies_in = crate::cells::world_of(&version.record, &source.masters, name)?;
+            (at == grid && &lies_in == world).then(|| id.clone())
+        })
+    }
+
     /// Keeps `record` of `plugin` as the latest version of what it is.
     fn add(&mut self, plugin: usize, name: &str, record: Record, form_version: u16) {
         let Some(source) = self.sources.get(&plugin) else {

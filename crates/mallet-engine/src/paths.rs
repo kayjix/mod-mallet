@@ -99,7 +99,7 @@ pub(crate) fn paths_plugin(
         }
     }
     let planned = between_records(scan, repairs, &mut records, &mut refused);
-    built_records(scan, repairs, &mut records, &mut refused, &mut origins);
+    built_records(scan, repairs, own, &mut records, &mut refused, &mut origins);
     for place in &repairs.places {
         for navmesh in &place.navmeshes {
             if !records.contains_key(navmesh)
@@ -352,13 +352,14 @@ fn between_records(
 fn built_records(
     scan: &ScanOptions,
     repairs: &PathRepairs,
+    own: &str,
     records: &mut BTreeMap<String, NavmeshRecord>,
     refused: &mut Vec<RefusedPath>,
     origins: &mut Vec<Origin>,
 ) {
     use mallet_core::path_build::PathBuildRefusal;
     for build in &repairs.builds {
-        let reason = match crate::path_build::build_records(scan, build) {
+        let reason = match crate::path_build::build_records(scan, build, own) {
             Ok(found)
                 if found.iter().any(|record| {
                     let id = record.navmesh.to_string();

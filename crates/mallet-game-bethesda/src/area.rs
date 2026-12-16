@@ -362,6 +362,17 @@ impl AreaReader {
         crate::navmesh_records::repaired_records(&self.without_own(), around, repaired)
     }
 
+    /// The records of the new navigation meshes `created` (ADR 0119), for the
+    /// plugin named `own`, in the cells the plugins other than Mod Mallet's
+    /// own have.
+    pub fn created_records(
+        &self,
+        created: &[crate::navmesh_created::Created<'_>],
+        own: &str,
+    ) -> Vec<crate::navmesh_records::NavmeshRecord> {
+        crate::navmesh_created::created_records(&self.without_own(), created, own)
+    }
+
     /// The navigation meshes and the ground of the cells `around`, every
     /// version but those of Mod Mallet's own plugins, and the places
     /// characters walk to there: what a repair between mods starts from

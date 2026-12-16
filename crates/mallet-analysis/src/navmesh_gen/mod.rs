@@ -112,7 +112,7 @@ const MARGIN: f64 = 64.0;
 /// Makes paths for the world of `input`: the triangles over every
 /// region whose cell the box reaches. `None` where the box is too large or
 /// empty.
-pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Vec<RegionMesh>> {
+pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generated> {
     let (mut low, mut high) = (f64::MAX, f64::MIN);
     for tri in input.solids {
         for corner in &tri.corners {
@@ -199,9 +199,31 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Vec<Reg
     if cells.is_some() {
         meshes.retain(|mesh| target(mesh.cell));
     }
-    Some(meshes)
+    let stats = triangulate::fidelity(&field, &floors, &meshes, settings);
+    Some(Generated { meshes, stats })
 }
 
+/// What the generator made.
+pub(crate) struct Generated {
+    /// The triangles of every region.
+    pub(crate) meshes: Vec<RegionMesh>,
+    /// How well they follow the floors.
+    pub(crate) stats: Stats,
+}
+
+/// How well the triangles follow the floors they were made for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Stats {
+    /// How many floors the regions with triangles have.
+    pub(crate) floors: usize,
+    /// How many of them lie under a triangle.
+    pub(crate) covered: usize,
+    /// How many columns the triangles cover.
+    pub(crate) columns: usize,
+    /// How many of those have a floor of the region at about the height of
+    /// the triangle: the triangle keeps to the ground and away from walls.
+    pub(crate) on_floor: usize,
+}
 #[allow(clippy::cast_possible_truncation)]
 fn units(value: f64) -> i32 {
     value.ceil().clamp(0.0, f64::from(i32::MAX / 4)) as i32

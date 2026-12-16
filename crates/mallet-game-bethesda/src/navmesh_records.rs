@@ -726,7 +726,7 @@ fn corners_moved(before: &NavmeshShape, after: &NavmeshShape, index: usize) -> b
 
 /// The three edges as written, and the flags that say which are links;
 /// links the field lacks are added.
-fn encode(
+pub(crate) fn encode(
     data: &mut NavmeshData,
     edges: &[Beyond; 3],
     form_id: &dyn Fn(&RecordId) -> Option<u32>,

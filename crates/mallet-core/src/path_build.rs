@@ -121,6 +121,72 @@ pub struct PathBuildCheck {
     pub removed_triangles: Vec<[[i32; 3]; 3]>,
     /// The new triangles, by their corners, to draw.
     pub added_triangles: Vec<[[i32; 3]; 3]>,
+    /// How many navigation meshes are made new, for cells that had none (ADR
+    /// 0119).
+    #[serde(default)]
+    pub new_meshes: u32,
+    /// How far the result can be trusted, where the generator made it
+    /// (ADR 0119); `None` where nothing is made by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<PathBuildQuality>,
+}
+
+/// How far paths the generator made can be trusted (ADR 0119): from the
+/// checks that need no reference. Automatic keeps only *good* results,
+/// asks about *okay* ones and never keeps *experimental* ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum PathQualityTier {
+    /// Covers the walkable ground, keeps its distance from walls and reaches
+    /// every door and map marker there.
+    Good,
+    /// Covers most of it and reaches most doors and markers.
+    Okay,
+    /// Anything else.
+    Experimental,
+}
+
+/// The checks behind a [`PathQualityTier`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathBuildQuality {
+    /// The tier the checks give.
+    pub tier: PathQualityTier,
+    /// How much of the walkable ground the new paths cover, in percent.
+    pub coverage: u32,
+    /// How much of what the new triangles cover is ground at their height,
+    /// away from walls, in percent.
+    pub clearance: u32,
+    /// The doors and map markers of the place that characters reach over the
+    /// paths with the new ones.
+    pub reached: u32,
+    /// The doors and map markers of the place the new paths are to reach.
+    pub of: u32,
+}
+
+impl PathBuildQuality {
+    /// The result of the checks: *good* where the paths cover at least 85 %
+    /// of the ground, at least 90 % of what they cover is ground away from
+    /// walls and every door and marker is reached; *okay* from 65 %, 80 % and
+    /// two thirds of the doors and markers; else *experimental*.
+    pub fn rate(coverage: u32, clearance: u32, reached: u32, of: u32) -> Self {
+        let all_reached = reached >= of;
+        let most_reached = reached.saturating_mul(3) >= of.saturating_mul(2);
+        let tier = if coverage >= 85 && clearance >= 90 && all_reached {
+            PathQualityTier::Good
+        } else if coverage >= 65 && clearance >= 80 && most_reached {
+            PathQualityTier::Okay
+        } else {
+            PathQualityTier::Experimental
+        };
+        Self {
+            tier,
+            coverage,
+            clearance,
+            reached,
+            of,
+        }
+    }
 }
 
 /// Why paths cannot be built for a place.
@@ -148,6 +214,35 @@ pub enum PathBuildRefusal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tiers_follow_the_checks() {
+        assert_eq!(
+            PathBuildQuality::rate(90, 95, 3, 3).tier,
+            PathQualityTier::Good
+        );
+        assert_eq!(
+            PathBuildQuality::rate(90, 95, 2, 3).tier,
+            PathQualityTier::Okay
+        );
+        assert_eq!(
+            PathBuildQuality::rate(70, 85, 3, 3).tier,
+            PathQualityTier::Okay
+        );
+        assert_eq!(
+            PathBuildQuality::rate(50, 95, 3, 3).tier,
+            PathQualityTier::Experimental
+        );
+        assert_eq!(
+            PathBuildQuality::rate(90, 95, 0, 3).tier,
+            PathQualityTier::Experimental
+        );
+        // Nothing to reach: the other checks decide.
+        assert_eq!(
+            PathBuildQuality::rate(90, 95, 0, 0).tier,
+            PathQualityTier::Good
+        );
+    }
 
     #[test]
     fn the_key_names_the_mod_and_the_place_in_lower_case() {
