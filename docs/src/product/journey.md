@@ -1,6 +1,6 @@
 # The journey through the app
 
-> **Snapshot of 2026-11-26.** Pages, panels and controls have changed since (Step by step, Tasks, Settings, Mal, the 3D tools). How each part works **now** is described in the [feature books](../features/README.md); this page keeps the reasoning behind one job per page and the order a user meets the pages.
+> **Snapshot of 2026-11-26, touched up 2026-12-16.** Pages, panels and controls have changed since (Step by step with its modes, the Tasks page and the old *Home* that became the Overview and the start page, Settings with five tabs, Mal, the 3D tools). The sketches below show the structure, not the exact labels. How each part works **now** is described in the [feature books](../features/README.md); this page keeps the reasoning behind one job per page and the order a user meets the pages.
 
 The desktop app grew one view at a time, each added for a problem found in
 a real setup. By November 2026 the same things were shown and decided in
@@ -287,8 +287,8 @@ of the game in use; the start page is one click away.
 │ │  blue + orange  │  blue           │  orange         │           │
 │ └─────────────────┴─────────────────┴─────────────────┘           │
 │ ☑ markings    Lux Via: 41 parts · JK's: 38 parts                  │
-│ [Keep Lux Via's] [Keep JK's] [Keep both]  [skip]  [undo]          │
-│ [◂ back]                                          [next step ▸]   │
+│ [Keep Lux Via's] [Keep JK's] [Keep both]  [undo]                  │
+│ [‹ Previous place] [Next place ›]  [‹ Step back] [Next step ›]    │
 └───────────────────────────────────────────────────────────────────┘
 ```
 
@@ -522,22 +522,25 @@ Vortex's tools, but only when the user asks.
 
 #### Settings
 
-Four tabs: *General* (language, theme, scanning again by itself), *Places*
-(where Mod Mallet reads, which the user confirms first), *Preferences*
-(the preferences learned from the decisions, ADR 0086, and which of them
-may be offered) and *About* (the version with its build, ADR 0057).
+Five tabs: *General* (language, theme, scanning again by itself, how
+present Mal is), *Places* (where Mod Mallet reads, which the user
+confirms first), *Keys* (the keys of the 3D views, which can be rebound),
+*Preferences* (the preferences learned from the decisions, ADR 0086, and
+which of them may be offered) and *About* (the version with its build,
+ADR 0057).
 
 #### Mal the Rubber Mallet
 
 A small helper in the corner of the window (ADR 0086): the logo's rubber
-mallet, called Mal. It is not a page and decides nothing. When Mod Mallet
-has learned a preference between two mods from the decisions made, Mal
-waits with the number of favourites on a badge and makes a short move now
-and then, never while a button is held or a key is typed, and not with
-reduced motion. Clicked, a panel slides up with one favourite at a time:
-the topic, how often it was kept, *Show list* and *Apply*; *Don't suggest
-this again* sits in a small menu. Closing puts the panel back into the
-mallet. The same mallet is the logo at the top of the sidebar, a toy that
+mallet, called Mal. It is not a page and decides nothing. Since ADR 0107
+Mal is always there (the user can send it away in Settings) and speaks up
+for whatever is still open: a learned preference between two mods, a
+rescan to make, what the scan found waiting. A number on it counts what
+it has to say, and it makes a short move now and then, never while a
+button is held or a key is typed, and not with reduced motion. Clicked, a
+panel slides up with one thing at a time and the button that deals with
+it; a small menu lets the user stop a kind of nudge. Closing puts the
+panel back into the mallet. The same mallet is the logo at the top of the sidebar, a toy that
 breaks the frame when clicked often enough.
 
 ## Fixes along the way
