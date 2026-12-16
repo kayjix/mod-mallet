@@ -26,6 +26,7 @@ pub mod bsa;
 pub mod dds;
 pub mod fixture;
 pub mod material;
+pub mod navi;
 pub mod navmesh;
 pub mod navmesh_write;
 pub mod nif;
