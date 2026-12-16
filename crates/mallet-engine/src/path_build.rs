@@ -469,6 +469,10 @@ fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
     }
 }
 
+/// How far (game units) a door or marker may lie from a corner of a new
+/// triangle and still count as one the new paths are to reach.
+const NEAR_NEW_PATHS: f64 = 512.0;
+
 /// How far the new meshes of `made` can be trusted: what the generator says
 /// of how well they follow the ground, and how many of the doors and map
 /// markers they are to reach characters reach over `after`.
@@ -476,7 +480,7 @@ fn rate(made: &Made, after: &[NavmeshShape], lost: usize) -> Option<PathBuildQua
     let generated = made.built.quality?;
     // Where the new triangles lie: the new meshes, and what is laid into the
     // meshes of the game.
-    let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
+    let mut points: Vec<[f64; 2]> = Vec::new();
     let mut place = None;
     let mut note = |shape: &NavmeshShape, numbers: &mut dyn Iterator<Item = u32>| {
         for number in numbers {
@@ -492,8 +496,7 @@ fn rate(made: &Made, after: &[NavmeshShape], lost: usize) -> Option<PathBuildQua
                     .and_then(|corner| shape.vertices.get(corner))
                 {
                     let (x, y) = (f64::from(*x), f64::from(*y));
-                    low = [low[0].min(x), low[1].min(y)];
-                    high = [high[0].max(x), high[1].max(y)];
+                    points.push([x, y]);
                     place.get_or_insert_with(|| shape.place.clone());
                 }
             }
@@ -519,7 +522,9 @@ fn rate(made: &Made, after: &[NavmeshShape], lost: usize) -> Option<PathBuildQua
         })
         .filter(|destination| {
             let [x, y, _] = destination.position.map(f64::from);
-            x >= low[0] && x <= high[0] && y >= low[1] && y <= high[1]
+            points
+                .iter()
+                .any(|[px, py]| (px - x).hypot(py - y) <= NEAR_NEW_PATHS)
         })
         .cloned()
         .collect();

@@ -174,10 +174,12 @@ impl PathBuildQuality {
     /// walls, every door and marker is reached and no place that characters
     /// reach today is lost; *okay* from 65 %, 80 % and two thirds of the doors
     /// and markers (a place lost is for the user to judge); else *experimental*.
+    /// With no door or marker near the new paths (`of` is 0) nothing proves
+    /// that characters get onto them, so the result is *okay* at best.
     pub fn rate(coverage: u32, clearance: u32, reached: u32, of: u32, lost: u32) -> Self {
         let all_reached = reached >= of;
         let most_reached = reached.saturating_mul(3) >= of.saturating_mul(2);
-        let tier = if coverage >= 85 && clearance >= 90 && all_reached && lost == 0 {
+        let tier = if coverage >= 85 && clearance >= 90 && all_reached && lost == 0 && of > 0 {
             PathQualityTier::Good
         } else if coverage >= 65 && clearance >= 80 && most_reached {
             PathQualityTier::Okay
@@ -247,10 +249,10 @@ mod tests {
             PathBuildQuality::rate(90, 95, 0, 3, 0).tier,
             PathQualityTier::Experimental
         );
-        // Nothing to reach: the other checks decide.
+        // Nothing to reach proves nothing: okay at best.
         assert_eq!(
             PathBuildQuality::rate(90, 95, 0, 0, 0).tier,
-            PathQualityTier::Good
+            PathQualityTier::Okay
         );
         // A place lost keeps the result from being good.
         assert_eq!(

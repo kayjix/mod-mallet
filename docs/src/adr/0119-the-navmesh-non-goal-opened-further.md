@@ -82,7 +82,7 @@ collision.
 - The collision formats not read yet (`bhkNiTriStripsShape`, planes,
   multi-spheres, convex lists, Fallout 4's physics) leave a model on its
   visible surface.
-- Nothing of it is tried in the game. `NAVI` needs research first; until
+- Nothing of it is tried in the game. New meshes have no `NAVI` entry, and the game may not use a mesh missing there for long ways at all (from memory, unchecked): an open risk. `NAVI` needs research first; until
   it is written, long ways may ignore what Mod Mallet changed (the books
   say so).
 
