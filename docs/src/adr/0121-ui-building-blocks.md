@@ -81,7 +81,9 @@ doing the work of a page's frame.
   with flex or grid, 3D views and maps take what is left, and only a list, a
   table or a side panel whose job is to show more scrolls inside itself.
   Secondary parts are collapsed, behind `OverflowMenu`, or in tabs. It has to
-  work at 1280x720 and at 1920x1080.
+  work at 1280x720 and at 1920x1080. `.page` keeps `overflow: auto` only as
+  a fallback so that an unfinished page is never clipped; a page that needs it
+  is a bug to fix by giving it an inner scroll region, not a design.
 
 ## Consequences
 
