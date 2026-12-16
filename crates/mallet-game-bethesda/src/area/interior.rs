@@ -19,6 +19,8 @@ use crate::records::{editor_id, record_id};
 /// An interior cell as the plugins have it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Interior {
+    /// Its editor ID as the version the game uses spells it.
+    name: String,
     /// The cell, by the plugin that made it and its number there.
     cell: RecordId,
     /// Each plugin with a version of the cell, by its place in the load
@@ -109,6 +111,22 @@ impl AreaReader {
         objects
     }
 
+    /// The editor IDs of every interior cell the plugins have, sorted, as
+    /// the version the game uses spells them. The first call lists the
+    /// interior cells of every plugin.
+    pub fn interior_names(&mut self) -> Vec<String> {
+        if self.interiors.is_none() {
+            self.interiors = Some(self.list_interiors());
+        }
+        let mut names: Vec<String> = self
+            .interiors
+            .iter()
+            .flat_map(|interiors| interiors.values().map(|interior| interior.name.clone()))
+            .collect();
+        names.sort_unstable_by_key(|name| name.to_ascii_lowercase());
+        names
+    }
+
     /// The interior cells of every plugin with an editor ID, by that ID in
     /// lower case as the version the game uses spells it.
     fn list_interiors(&self) -> HashMap<String, Interior> {
@@ -158,7 +176,11 @@ fn index_by_name(cells: HashMap<RecordId, Listed>) -> HashMap<String, Interior> 
         if let Some(name) = name.filter(|name| !name.is_empty()) {
             interiors
                 .entry(name.to_ascii_lowercase())
-                .or_insert(Interior { cell, versions });
+                .or_insert(Interior {
+                    name,
+                    cell,
+                    versions,
+                });
         }
     }
     interiors
@@ -194,6 +216,7 @@ mod tests {
         let interiors = index_by_name(cells);
         assert_eq!(interiors.len(), 1);
         let found = interiors.get("whiterunbanneredmare").unwrap();
+        assert_eq!(found.name, "WhiterunBanneredMare");
         assert_eq!(found.cell, RecordId::new("skyrim.esm", 0x10));
         assert_eq!(found.versions, vec![(0, 0x10), (3, 0x10)]);
     }

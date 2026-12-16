@@ -723,6 +723,12 @@ fn interior_objects(cell: String) -> Result<Option<mallet_core::mesh::AreaObject
     ))
 }
 
+/// The editor IDs of the setup's interior cells, to find a place by name.
+#[tauri::command(async)]
+fn interior_cells() -> Result<Option<Vec<String>>, String> {
+    Ok(mallet_engine::interior_cells(&settings()?.scan_options()))
+}
+
 /// The game's ground of every cell of a small worldspace, for a world that
 /// has no level of detail.
 #[tauri::command(async)]
@@ -1362,6 +1368,7 @@ pub fn run() -> tauri::Result<()> {
             area_land,
             world_land,
             interior_objects,
+            interior_cells,
             object_anchors,
             hidden_walkways,
             walkway_reach,

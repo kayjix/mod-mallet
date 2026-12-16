@@ -2210,6 +2210,8 @@ export const sampleApi: Api = {
   worldLand: () => later(null),
   // The inn is drawn with made-up objects, so that its three floors of paths can be looked at.
   interiorObjects: (cell) => later(cell === "OldTownInn" ? sampleArea(cell, 0, 0, 2048) : null),
+  interiorCells: () =>
+    later(["OldTownInn", "WhiterunBreezehome", "WhiterunDragonsreach", "RiftenRatway01"]),
   gameIcon: () => later(null),
   areaMesh: (name) => {
     const heavy = SAMPLE_HEAVY ? heavyMesh(name) : null;

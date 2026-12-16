@@ -75,7 +75,8 @@ pub use actions::{
 };
 pub use anchors::object_anchors;
 pub use area::{
-    area_land, area_mesh, area_objects, area_texture, game_icon, interior_objects, world_land,
+    area_land, area_mesh, area_objects, area_texture, game_icon, interior_cells, interior_objects,
+    world_land,
 };
 pub use area_paths::area_paths;
 pub use carry::moved_walkways;

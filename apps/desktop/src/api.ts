@@ -209,6 +209,8 @@ export interface Api {
   ): Promise<AreaLand | null>;
   /** Everything placed in an interior cell, by its editor ID. */
   interiorObjects(cell: string): Promise<AreaObjects | null>;
+  /** The editor IDs of the setup's interior cells, sorted, to find a place by name. */
+  interiorCells(): Promise<string[] | null>;
   /** A mesh of the setup in its own units, textures named by path. */
   areaMesh(path: string): Promise<LodMesh | null>;
   /** A texture of the setup, no larger than `maxSide`. */
@@ -473,6 +475,7 @@ const tauriApi: Api = {
   areaObjects: (world, x, y, radius) =>
     invoke<AreaObjects | null>("area_objects", { world, x, y, radius }),
   interiorObjects: (cell) => invoke<AreaObjects | null>("interior_objects", { cell }),
+  interiorCells: () => invoke<string[] | null>("interior_cells"),
   worldLand: (world, { west, south, east, north }) =>
     invoke<AreaLand | null>("world_land", { world, west, south, east, north }),
   areaLand: (world, x, y, radius) => invoke<AreaLand | null>("area_land", { world, x, y, radius }),

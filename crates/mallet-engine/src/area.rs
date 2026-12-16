@@ -158,6 +158,14 @@ pub fn interior_objects(options: &ScanOptions, cell: &str) -> Option<AreaObjects
     })
 }
 
+/// The editor IDs of the interior cells of the setup, sorted, for finding a
+/// place by name (package 6). `None` if the setup cannot be read.
+pub fn interior_cells(options: &ScanOptions) -> Option<Vec<String>> {
+    let reader = reader(options)?;
+    let mut reader = reader.lock().ok()?;
+    Some(reader.interior_names())
+}
+
 /// The middle of the objects, east and north, and how far they reach from
 /// it in either direction, in game units.
 fn frame(objects: &[AreaObject]) -> ([f32; 2], f32) {
