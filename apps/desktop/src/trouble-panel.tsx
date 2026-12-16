@@ -336,6 +336,25 @@ function PatchWay({
   );
 }
 
+/** The three ways out of a troublemaker: remove it, trim it, let it win. */
+export function TroubleWays({
+  report,
+  trouble,
+  clusters,
+}: {
+  report: RenderedReport;
+  trouble: ModTrouble;
+  clusters: readonly Cluster[];
+}) {
+  return (
+    <div className="trouble-way-grid">
+      <RemoveWay trouble={trouble} />
+      <PatchWay way="trim" trouble={trouble} report={report} clusters={clusters} />
+      <PatchWay way="win" trouble={trouble} report={report} clusters={clusters} />
+    </div>
+  );
+}
+
 /**
  * The trouble report of the mod `modId` and its three ways, in the
  * expanded mod. Nothing where the scan has nothing to report.
@@ -386,11 +405,7 @@ export function TroubleSection({
         <div className="trouble-ways">
           <h4>{x.waysTitle}</h4>
           <p className="aside">{x.waysIntro}</p>
-          <div className="trouble-way-grid">
-            <RemoveWay trouble={trouble} />
-            <PatchWay way="trim" trouble={trouble} report={report} clusters={clusters} />
-            <PatchWay way="win" trouble={trouble} report={report} clusters={clusters} />
-          </div>
+          <TroubleWays trouble={trouble} report={report} clusters={clusters} />
         </div>
       )}
     </div>

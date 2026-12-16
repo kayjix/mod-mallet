@@ -5,7 +5,7 @@
 // comparison of three views stays in the guided review.
 
 import { Check } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import type { Api } from "./api";
 import { type AreaLayer, isGamePlugin } from "./area-layer";
@@ -24,13 +24,13 @@ import { groupsOf } from "./Review";
 import type { Cluster, Decided } from "./review-clusters";
 import { useReviewTexts } from "./review-texts";
 import { findSegments, type StageSegment } from "./segments";
-import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
-import { Notice, NoticeRow } from "./ui/notice";
+import { Notice } from "./ui/notice";
+import { OverflowMenu } from "./ui/overflow-menu";
 import "./passage-view.css";
 import { GameIcon } from "./game-icon";
 import { type PassageKeep, passageRestores } from "./restores";
-import { Chip, UndoButton } from "./ui/kit";
+import { UndoButton } from "./ui/kit";
 
 /** What the view shows of a passage: the place now, one side's version only, or the game's (ADR 0117). */
 export type PassageVersion = "now" | PassageKeep;
@@ -186,6 +186,7 @@ export function PassageHead({
   onHideAgain,
   onUndecide,
   checkedDay,
+  up,
 }: {
   cluster: Cluster;
   worlds: RenderedReport["map"]["worlds"];
@@ -216,7 +217,10 @@ export function PassageHead({
   onUndecide: () => void;
   /** The day a visit in the game found the passage fine, if one did. */
   checkedDay: number | null;
+  /** The one line that escalates from the passage: its pair, or a troublemaker. */
+  up?: ReactNode;
 }) {
+  const [sectionsOpen, setSectionsOpen] = useState(false);
   const p = usePassageTexts();
   const r = useReviewTexts();
   const { t: r2, lang } = useSession();
@@ -257,208 +261,218 @@ export function PassageHead({
           : decided.open === 0
             ? p.withExceptions
             : r.stateMixed(decided.open);
+  const sideNames = (side: 0 | 1) => (
+    <div className="spot-side" data-side={side === 0 ? "a" : "b"}>
+      <div className="spot-side-head">
+        <strong title={passage.plugins[side]}>{names[side]}</strong>
+      </div>
+      <span className="aside">{p.partsOf(passage.parts[side].length)}</span>
+    </div>
+  );
   return (
     <div className="passage-head">
-      <div className="work-nav passage-nav">
-        <Chip colour={`var(--spot-${cluster.kind})`}>{p.kind[passage.severity]}</Chip>
-        <strong>{title(passage, worlds)}</strong>
-        <span className="aside">{facts.join(" · ")}</span>
-        <NoticeRow>
-          <Notice
-            tone="info"
-            badge={{ summary: p.whyShort, hint: `${p.why[passage.severity]} ${p.bounded}` }}
-          >
-            <Notice tone="info">
-              <p>
-                {p.why[passage.severity]} {p.bounded}
-              </p>
-            </Notice>
-          </Notice>
-          {stays.length > 0 && (
-            <Notice
-              tone="warning"
-              badge={{
-                summary: p.held(stays.length),
-                hint: `${p.held(stays.length)}. ${p.heldHint}`,
-              }}
+      <div className="spot-panel passage-panel" data-kind={cluster.kind}>
+        <div className="spot-strip">
+          <span
+            className="spot-kind-mark"
+            title={`${p.kind[passage.severity]}. ${p.why[passage.severity]} ${p.bounded}`}
+            role="img"
+            aria-label={p.kind[passage.severity]}
+          />
+          <OverflowMenu
+            align="start"
+            items={[
+              {
+                label: segments === null ? p.measuring : p.sections(segments.length),
+                icon: sectionsOpen ? <Icon of={Check} /> : undefined,
+                onClick: () => setSectionsOpen(!sectionsOpen),
+              },
+            ]}
+          />
+        </div>
+        {sideNames(0)}
+        <div className="spot-mid">
+          <div className="spot-title">
+            <strong
+              className="spot-title-text"
+              title={`${title(passage, worlds)} · ${facts.join(" · ")}`}
             >
-              <Notice tone="warning">
-                <p>
-                  {p.held(stays.length)}. {p.heldHint}
-                </p>
-              </Notice>
+              {title(passage, worlds)}
+            </strong>
+            {checkedDay !== null && (
+              <span className="work-checked" title={g.checkedBadge(dayOf(checkedDay, lang))}>
+                <Icon of={Check} />
+              </span>
+            )}
+            <span
+              className={`work-status ${decided.type === "open" ? "open" : decided.type === "kept" ? "kept" : "hidden"}`}
+            >
+              {state}
+            </span>
+          </div>
+          <DecisionBar
+            className="spot-decision"
+            label={p.keepGame}
+            choices={[
+              {
+                id: "keep-0",
+                label: collisionsBars.keep(names[0]),
+                hint: p.keepVersion(names[0]),
+                pressed: kept === 0,
+                disabled: pending,
+                onPick: () => onKeep(0),
+              },
+              {
+                id: "both",
+                label: collisionsBars.both,
+                hint: collisionsBars.bothTip,
+                pressed: kept === null,
+                disabled: pending,
+                onPick: () => onKeep(null),
+              },
+              {
+                id: "keep-1",
+                label: collisionsBars.keep(names[1]),
+                hint: p.keepVersion(names[1]),
+                pressed: kept === 1,
+                disabled: pending,
+                onPick: () => onKeep(1),
+              },
+              {
+                id: "game",
+                label: p.keepGame,
+                hint: `${p.keepGame}: ${p.keepGameHint}`,
+                icon: <GameIcon />,
+                pressed: kept === "game",
+                disabled: pending,
+                onPick: () => onKeep("game"),
+              },
+            ]}
+            undecide={
+              decided.type === "open" && !gameKept
+                ? null
+                : { label: r2.workReset, onClick: onUndecide }
+            }
+          />
+          {canBringBack && (
+            <label className="passage-bring-back" title={p.bringBackHint}>
+              <input
+                type="checkbox"
+                checked={bringBack}
+                onChange={(event) => onBringBack(event.target.checked)}
+              />
+              {p.bringBack}
+            </label>
+          )}
+        </div>
+        {sideNames(1)}
+        {up !== null && up !== undefined && <div className="spot-up">{up}</div>}
+        <div className="passage-notes">
+          {pending && (
+            <Notice tone="neutral" role="status" row>
+              <p>{p.deciding}</p>
             </Notice>
           )}
-        </NoticeRow>
-        <span className="spacer" />
-        {checkedDay !== null && (
-          <span className="work-checked">
-            <Icon of={Check} /> {g.checkedBadge(dayOf(checkedDay, lang))}
-          </span>
+          {!pending && previewed !== null && previewed.restored.length > 0 && (
+            <Notice tone="neutral" role="status" row>
+              <p>{bringsBackLine(p, previewed.restored)}</p>
+            </Notice>
+          )}
+          {!pending && previewed !== null && previewed.stays.length > 0 && (
+            <Notice tone="neutral" role="status" row>
+              <p>{p.wouldStay(previewed.stays.length, other(previewed.side))}</p>
+              <StayList stays={previewed.stays} passage={passage} segments={segments} />
+            </Notice>
+          )}
+          {!pending &&
+            previewed === null &&
+            stays.length > 0 &&
+            kept !== undefined &&
+            kept !== null && (
+              <Notice
+                tone="warning"
+                row
+                actions={
+                  stays.some((part) => part.fate === "careful" || part.fate === "walked") && (
+                    <button
+                      type="button"
+                      className="small"
+                      title={p.hideAnywayHint}
+                      onClick={() =>
+                        onHideAnyway(
+                          stays
+                            .filter((part) => part.fate === "careful" || part.fate === "walked")
+                            .map((part) => part.object),
+                        )
+                      }
+                    >
+                      {p.hideAnyway}
+                    </button>
+                  )
+                }
+              >
+                <p>{p.stays(stays.length, other(kept))}</p>
+                <StayList stays={stays} passage={passage} segments={segments} />
+              </Notice>
+            )}
+          {!pending && outcome !== null && (
+            <Notice
+              tone="ok"
+              role="status"
+              row
+              actions={
+                <>
+                  {outcome.side !== null && outcome.byHand.length > 0 && (
+                    <button type="button" className="small" onClick={onHideAgain}>
+                      {p.hideAgain}
+                    </button>
+                  )}
+                  <UndoButton onClick={onUndo} />
+                </>
+              }
+            >
+              <p>
+                {outcome.side === null
+                  ? p.keptBoth
+                  : outcome.side === "game"
+                    ? p.keptGame(outcome.hidden)
+                    : p.keptDone(
+                        names[outcome.side],
+                        outcome.hidden,
+                        names[outcome.side === 0 ? 1 : 0],
+                      )}
+                {outcome.restored.length > 0 && ` ${p.broughtBack(outcome.restored.length)}`}
+                {outcome.side !== null &&
+                  outcome.side !== "game" &&
+                  outcome.byHand.length > 0 &&
+                  ` ${p.byHand(outcome.byHand.length, names[outcome.side])}`}
+              </p>
+            </Notice>
+          )}
+        </div>
+        {sectionsOpen && segments !== null && (
+          <div className="spot-popover">
+            <ul className="passage-sections">
+              {segments.map((segment, index) => (
+                <li key={segment.groups.join("|") || index}>
+                  <span>
+                    {p.section(
+                      index + 1,
+                      names[0],
+                      segment.parts[0].length,
+                      names[1],
+                      segment.parts[1].length,
+                    )}
+                  </span>
+                  <LocateButton
+                    objects={[...segment.parts[0], ...segment.parts[1]].map((part) => part.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
-        <span
-          className={`work-status ${decided.type === "open" ? "open" : decided.type === "kept" ? "kept" : "hidden"}`}
-        >
-          {state}
-        </span>
       </div>
-      <DecisionBar
-        label={p.keepGame}
-        choices={[
-          {
-            id: "keep-0",
-            label: collisionsBars.keep(names[0]),
-            hint: p.keepVersion(names[0]),
-            pressed: kept === 0,
-            disabled: pending,
-            onPick: () => onKeep(0),
-          },
-          {
-            id: "both",
-            label: collisionsBars.both,
-            hint: collisionsBars.bothTip,
-            pressed: kept === null,
-            disabled: pending,
-            onPick: () => onKeep(null),
-          },
-          {
-            id: "keep-1",
-            label: collisionsBars.keep(names[1]),
-            hint: p.keepVersion(names[1]),
-            pressed: kept === 1,
-            disabled: pending,
-            onPick: () => onKeep(1),
-          },
-          {
-            id: "game",
-            label: p.keepGame,
-            hint: `${p.keepGame}: ${p.keepGameHint}`,
-            icon: <GameIcon />,
-            pressed: kept === "game",
-            disabled: pending,
-            onPick: () => onKeep("game"),
-          },
-        ]}
-        undecide={
-          decided.type === "open" && !gameKept ? null : { label: r2.workReset, onClick: onUndecide }
-        }
-      />
-      {canBringBack && (
-        <label className="passage-bring-back" title={p.bringBackHint}>
-          <input
-            type="checkbox"
-            checked={bringBack}
-            onChange={(event) => onBringBack(event.target.checked)}
-          />
-          {p.bringBack}
-        </label>
-      )}
-      {pending && (
-        <Notice tone="neutral" role="status" row>
-          <p>{p.deciding}</p>
-        </Notice>
-      )}
-      {!pending && previewed !== null && previewed.restored.length > 0 && (
-        <Notice tone="neutral" role="status" row>
-          <p>{bringsBackLine(p, previewed.restored)}</p>
-        </Notice>
-      )}
-      {!pending && previewed !== null && previewed.stays.length > 0 && (
-        <Notice tone="neutral" role="status" row>
-          <p>{p.wouldStay(previewed.stays.length, other(previewed.side))}</p>
-          <StayList stays={previewed.stays} passage={passage} segments={segments} />
-        </Notice>
-      )}
-      {!pending &&
-        previewed === null &&
-        stays.length > 0 &&
-        kept !== undefined &&
-        kept !== null && (
-          <Notice
-            tone="warning"
-            row
-            actions={
-              stays.some((part) => part.fate === "careful" || part.fate === "walked") && (
-                <button
-                  type="button"
-                  className="small"
-                  title={p.hideAnywayHint}
-                  onClick={() =>
-                    onHideAnyway(
-                      stays
-                        .filter((part) => part.fate === "careful" || part.fate === "walked")
-                        .map((part) => part.object),
-                    )
-                  }
-                >
-                  {p.hideAnyway}
-                </button>
-              )
-            }
-          >
-            <p>{p.stays(stays.length, other(kept))}</p>
-            <StayList stays={stays} passage={passage} segments={segments} />
-          </Notice>
-        )}
-      {!pending && outcome !== null && (
-        <Notice
-          tone="ok"
-          role="status"
-          row
-          actions={
-            <>
-              {outcome.side !== null && outcome.byHand.length > 0 && (
-                <button type="button" className="small" onClick={onHideAgain}>
-                  {p.hideAgain}
-                </button>
-              )}
-              <UndoButton onClick={onUndo} />
-            </>
-          }
-        >
-          <p>
-            {outcome.side === null
-              ? p.keptBoth
-              : outcome.side === "game"
-                ? p.keptGame(outcome.hidden)
-                : p.keptDone(
-                    names[outcome.side],
-                    outcome.hidden,
-                    names[outcome.side === 0 ? 1 : 0],
-                  )}
-            {outcome.restored.length > 0 && ` ${p.broughtBack(outcome.restored.length)}`}
-            {outcome.side !== null &&
-              outcome.side !== "game" &&
-              outcome.byHand.length > 0 &&
-              ` ${p.byHand(outcome.byHand.length, names[outcome.side])}`}
-          </p>
-        </Notice>
-      )}
-      <Disclosure
-        className="passage-sections"
-        title={segments === null ? p.measuring : p.sections(segments.length)}
-      >
-        {segments !== null && (
-          <ul>
-            {segments.map((segment, index) => (
-              <li key={segment.groups.join("|") || index}>
-                <span>
-                  {p.section(
-                    index + 1,
-                    names[0],
-                    segment.parts[0].length,
-                    names[1],
-                    segment.parts[1].length,
-                  )}
-                </span>
-                <LocateButton
-                  objects={[...segment.parts[0], ...segment.parts[1]].map((part) => part.id)}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Disclosure>
     </div>
   );
 }
