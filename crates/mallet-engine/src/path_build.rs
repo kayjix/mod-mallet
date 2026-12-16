@@ -279,7 +279,7 @@ fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
 
 /// The names of the destinations characters reach with the paths `before`
 /// and no longer with those `after`: gone or cut off.
-fn lost_between(
+pub(crate) fn lost_between(
     before: &[NavmeshShape],
     after: &[NavmeshShape],
     destinations: &[PlacedDestination],

@@ -465,6 +465,10 @@ pub struct CreatedPatch {
     /// What reading its plugin of paths back showed, one per repair
     /// between mods it was asked for (ADR 0093).
     pub path_proofs: Vec<mallet_core::paths_between::PathProof>,
+    /// What reading its plugin of paths back showed, one per repair of
+    /// another kind it carries: paths over hidden objects, paths built,
+    /// edits by hand and paths carried along with moves.
+    pub repair_proofs: Vec<mallet_core::repair_proof::RepairProof>,
     /// The file names of the plugins it brings: its plugins of moves and
     /// paths, where it has them.
     pub plugins: Vec<String>,
@@ -494,6 +498,7 @@ fn does_something(patch: &Patch) -> bool {
 /// If there is nothing to hide, move or repair, the setup is needed for
 /// moves or paths and not known, or a plugin or the archive cannot be
 /// written.
+#[allow(clippy::too_many_lines)]
 pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPatch, EngineError> {
     let mut patch = patch.clone();
     patch.parts.retain(|part| !part.objects.is_empty());
@@ -523,6 +528,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     let mut edited = 0;
     let mut carried = 0;
     let mut path_proofs = Vec::new();
+    let mut repair_proofs = Vec::new();
     let mut repairs = patch.repairs.clone().unwrap_or_default();
     if repairs.wanted() || !carried_moves.is_empty() {
         let scan = options.setup.as_ref().ok_or(EngineError::SetupUnknown)?;
@@ -537,10 +543,14 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
                 not_edited,
                 carried: moved_paths,
                 planned: _,
+                origins: _,
+                records: _,
             },
             proofs,
+            others,
         ) = proved_paths(scan, &mut repairs, &own, &carried_moves)?;
         path_proofs = proofs;
+        repair_proofs = others;
         relinked = made.len();
         edited = edits_made.len();
         for refused in &not_edited {
@@ -592,15 +602,21 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
         edited,
         carried,
         path_proofs,
+        repair_proofs,
         plugins: plugins.iter().map(|(name, _)| name.clone()).collect(),
     })
 }
 
 /// Builds the plugin of paths, named `own`, for `repairs` and `moved`, and
-/// reads the repairs between mods it carries back (ADR 0093): a repair
-/// whose meshes read back otherwise than planned is taken out of `repairs`
-/// and the plugin built again without it, so that only what reads back as
-/// planned is installed. Returns the plugin and what the read-back showed.
+/// reads the repairs it carries back: those between mods (ADR 0093) and
+/// those of every other kind (ADR 0118, 0098, 0096, 0051). A repair
+/// between mods, a build or an edit whose meshes read back otherwise than
+/// planned is taken out of `repairs` and the plugin built again without it,
+/// so that only what reads back as planned is installed; the paths over
+/// hidden objects and those carried along with moves are part of the
+/// patch's meaning and are reported, not left out. Returns the plugin and
+/// what the read-back showed, for the repairs between mods and for the
+/// others.
 fn proved_paths(
     scan: &crate::ScanOptions,
     repairs: &mut mallet_core::walkway_repair::PathRepairs,
@@ -610,24 +626,54 @@ fn proved_paths(
     (
         crate::paths::BuiltPaths,
         Vec<mallet_core::paths_between::PathProof>,
+        Vec<mallet_core::repair_proof::RepairProof>,
     ),
     EngineError,
 > {
+    use mallet_core::repair_proof::RepairKind;
     let asked = repairs.between.clone();
     loop {
         let built = crate::paths::paths_plugin(scan, repairs, own, moved)?;
-        let proofs = match &built.plugin.bytes {
-            Some(bytes) if !asked.is_empty() => {
-                crate::paths_proof::read_back(scan, own, bytes, &built.planned, &asked)
-            }
-            _ => Vec::new(),
+        let (proofs, others) = match &built.plugin.bytes {
+            Some(bytes) => (
+                if asked.is_empty() {
+                    Vec::new()
+                } else {
+                    crate::paths_proof::read_back(scan, own, bytes, &built.planned, &asked)
+                },
+                crate::paths_proof::read_back_repairs(scan, own, bytes, &built),
+            ),
+            None => (Vec::new(), Vec::new()),
         };
         let differ: Vec<&mallet_core::paths_between::PathProof> = proofs
             .iter()
             .filter(|proof| proof.written && !proof.as_planned)
             .collect();
-        if differ.is_empty() {
-            return Ok((built, proofs));
+        let off: Vec<&mallet_core::repair_proof::RepairProof> = others
+            .iter()
+            .filter(|proof| proof.written > 0 && !proof.as_planned)
+            .collect();
+        for proof in &off {
+            tracing::warn!(
+                kind = ?proof.kind,
+                key = proof.key,
+                "repair of paths reads back otherwise than planned"
+            );
+        }
+        // Builds and edits stand alone and can be left out; the others
+        // are reported.
+        let drop_builds: Vec<&str> = off
+            .iter()
+            .filter(|proof| proof.kind == RepairKind::Build)
+            .map(|proof| proof.key.as_str())
+            .collect();
+        let drop_edits: Vec<&str> = off
+            .iter()
+            .filter(|proof| proof.kind == RepairKind::Edit)
+            .map(|proof| proof.key.as_str())
+            .collect();
+        if differ.is_empty() && drop_builds.is_empty() && drop_edits.is_empty() {
+            return Ok((built, proofs, others));
         }
         for proof in &differ {
             tracing::warn!(
@@ -640,6 +686,12 @@ fn proved_paths(
                 .iter()
                 .any(|proof| proof.navmesh == choice.navmesh && proof.loser == choice.loser)
         });
+        repairs
+            .builds
+            .retain(|build| !drop_builds.contains(&build.key().as_str()));
+        repairs
+            .edits
+            .retain(|edit| !drop_edits.contains(&edit.id.as_str()));
     }
 }
 

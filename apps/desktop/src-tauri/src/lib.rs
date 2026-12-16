@@ -422,6 +422,7 @@ fn create_patch(
         .map(|created| mallet_core::paths_between::WrittenPatch {
             path: created.path.display().to_string(),
             path_proofs: created.path_proofs,
+            repair_proofs: created.repair_proofs,
         })
         .map_err(|error| {
             tracing::warn!(%error, "patch not written");

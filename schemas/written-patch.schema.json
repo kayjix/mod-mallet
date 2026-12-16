@@ -14,6 +14,14 @@
       "items": {
         "$ref": "#/$defs/PathProof"
       }
+    },
+    "repairProofs": {
+      "description": "One per repair of another kind the patch carries: paths over hidden\nobjects, paths built, edits by hand and paths carried along with\nmoved objects.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RepairProof"
+      }
     }
   },
   "required": [
@@ -266,6 +274,81 @@
         "restored",
         "stillLost",
         "newlyLost"
+      ]
+    },
+    "RepairKind": {
+      "description": "Which kind of repair a proof is of.",
+      "oneOf": [
+        {
+          "description": "The paths over objects the patch hides, cut out and laid anew.",
+          "type": "string",
+          "const": "over-hidden"
+        },
+        {
+          "description": "Paths built where a mod placed objects without any.",
+          "type": "string",
+          "const": "build"
+        },
+        {
+          "description": "An edit of the paths by hand.",
+          "type": "string",
+          "const": "edit"
+        },
+        {
+          "description": "The paths that went along with objects the patch moves.",
+          "type": "string",
+          "const": "carried"
+        }
+      ]
+    },
+    "RepairProof": {
+      "description": "What reading the plugin of paths back shows for one repair: whether\nevery mesh it writes is in the plugin as planned, and which places\ncharacters reached before no longer lead anywhere with it.",
+      "type": "object",
+      "properties": {
+        "asPlanned": {
+          "description": "Whether every mesh written reads back as planned: the same\ncorners, triangles, edges, links and doors.",
+          "type": "boolean"
+        },
+        "key": {
+          "description": "What names it: the place for paths over hidden objects and carried\npaths, the place and mod for paths built, the identity of an edit.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Which kind of repair it is.",
+          "$ref": "#/$defs/RepairKind"
+        },
+        "lost": {
+          "description": "The places characters reach without the plugin and not with it,\nnamed. Where the repair hides or moves what such a place stands\non, that is what it is for.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "meshes": {
+          "description": "How many meshes it writes.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "reachChecked": {
+          "description": "Whether the places characters walk to could be looked at: the\nsetup around the repair was read.",
+          "type": "boolean"
+        },
+        "written": {
+          "description": "How many of them the plugin carries.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "kind",
+        "key",
+        "meshes",
+        "written",
+        "asPlanned",
+        "reachChecked",
+        "lost"
       ]
     }
   }

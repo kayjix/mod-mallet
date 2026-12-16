@@ -243,6 +243,17 @@ fn a_build_is_written_into_the_plugin_of_paths() {
         ..mallet_engine::ManagerOptions::default()
     };
     let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    // The build is read back and proved as planned.
+    assert_eq!(created.repair_proofs.len(), 1);
+    assert_eq!(
+        created.repair_proofs[0].kind,
+        mallet_core::repair_proof::RepairKind::Build
+    );
+    assert!(
+        created.repair_proofs[0].proven(),
+        "{:?}",
+        created.repair_proofs
+    );
     let files = unzip(&fs::read(&created.path).unwrap());
     let (_, bytes) = files
         .iter()

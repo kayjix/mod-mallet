@@ -12,6 +12,7 @@ use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{NavmeshShape, PlacedDestination};
 use mallet_core::facts::objects::Place;
 use mallet_core::paths_between::{PathFixChoice, PathLocation, PathProof};
+use mallet_core::repair_proof::RepairProof;
 use mallet_core::walkway_repair::is_paths_plugin;
 use mallet_game_bethesda::walkways::Around;
 
@@ -139,6 +140,183 @@ fn read_with(
         ancestry,
         game,
     })
+}
+
+/// Reads the plugin of paths `bytes`, named `own`, back for every repair
+/// of the kinds other than between mods that `built` carries (ADR 0118, ADR
+/// 0098, ADR 0096, ADR 0051): each mesh it writes is looked for in the
+/// plugin and compared with the paths the record is planned to carry, and,
+/// where the setup around can be read, the places characters walk to are
+/// compared with and without the plugin. Empty if the plugin has none of
+/// these repairs; nothing is written anywhere but into a folder of its own
+/// in the system's temporary folder, removed again.
+pub(crate) fn read_back_repairs(
+    scan: &ScanOptions,
+    own: &str,
+    bytes: &[u8],
+    built: &crate::paths::BuiltPaths,
+) -> Vec<RepairProof> {
+    let origins: Vec<&crate::paths::Origin> = built
+        .origins
+        .iter()
+        .filter(|origin| !origin.meshes.is_empty())
+        .collect();
+    if origins.is_empty() {
+        return Vec::new();
+    }
+    let started = std::time::Instant::now();
+    let folder = std::env::temp_dir().join(format!(
+        "mod-mallet-read-back-repairs-{}",
+        std::process::id()
+    ));
+    let file = folder.join(own);
+    let written_ok =
+        std::fs::create_dir_all(&folder).is_ok() && std::fs::write(&file, bytes).is_ok();
+    let (written, reach) = if written_ok {
+        (
+            mallet_game_bethesda::walkways::read_written(own, &file),
+            read_around(scan, own, &file, &origins),
+        )
+    } else {
+        (Vec::new(), None)
+    };
+    // Gone again, whatever happened.
+    let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_dir(&folder);
+
+    let masters = &built.plugin.masters;
+    let proofs: Vec<RepairProof> = origins
+        .iter()
+        .map(|origin| {
+            let mut as_planned = true;
+            let mut found = 0u32;
+            for mesh in &origin.meshes {
+                let planned = built
+                    .records
+                    .iter()
+                    .find(|record| record.navmesh.to_string() == *mesh)
+                    .and_then(|record| record.planned_shape(masters, own));
+                let there = written.iter().find(|shape| shape.id.to_string() == *mesh);
+                if there.is_some() {
+                    found += 1;
+                }
+                as_planned &= matches!((&planned, there), (Some(a), Some(b)) if same_paths(a, b));
+            }
+            let lost = reach
+                .as_ref()
+                .map(|read| lost_with(read, own, &origin.meshes));
+            RepairProof {
+                kind: origin.kind,
+                key: origin.key.clone(),
+                meshes: u32::try_from(origin.meshes.len()).unwrap_or(u32::MAX),
+                written: found,
+                as_planned,
+                reach_checked: lost.is_some(),
+                lost: lost.unwrap_or_default(),
+            }
+        })
+        .collect();
+    tracing::info!(
+        plugin = own,
+        repairs = proofs.len(),
+        proven = proofs.iter().filter(|proof| proof.proven()).count(),
+        reach_kept = proofs.iter().filter(|proof| proof.reach_kept()).count(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "plugin of paths read back for its other repairs"
+    );
+    proofs
+}
+
+/// The paths and the places characters walk to around the repairs of
+/// `origins`, with the plugin `own` at `file` after every other plugin.
+fn read_around(
+    scan: &ScanOptions,
+    own: &str,
+    file: &std::path::Path,
+    origins: &[&crate::paths::Origin],
+) -> Option<Read> {
+    let game = scan.game().ok()?;
+    let reader = reader(scan)?;
+    let (mut plugins, ancestry, around) = {
+        let mut reader = reader.lock().ok()?;
+        let mut around = Around::default();
+        for (place, centre) in origins.iter().flat_map(|origin| &origin.at) {
+            match centre {
+                Some([x, y]) => {
+                    let (column, row) = (
+                        mallet_core::grid::cell_of(*x),
+                        mallet_core::grid::cell_of(*y),
+                    );
+                    let cells = around.worlds.entry(place.clone()).or_default();
+                    for dx in -1..=1 {
+                        for dy in -1..=1 {
+                            cells.insert((column.saturating_add(dx), row.saturating_add(dy)));
+                        }
+                    }
+                }
+                None => {
+                    if let Some(id) = reader.interior_cell(place) {
+                        around.interiors.insert(id);
+                    }
+                }
+            }
+        }
+        (reader.without_own(), reader.ancestry().clone(), around)
+    };
+    if around.is_empty() {
+        return None;
+    }
+    plugins.push((own.to_owned(), file.to_path_buf()));
+    let (near, destinations) =
+        mallet_game_bethesda::walkways::read_plugins_with_destinations(&plugins, &around);
+    Some(Read {
+        navmeshes: near.navmeshes,
+        destinations,
+        ancestry,
+        game,
+    })
+}
+
+/// The places characters reach with the paths of the mods and no longer
+/// with the plugin `own`'s versions of `meshes`, named.
+fn lost_with(read: &Read, own: &str, meshes: &[String]) -> Vec<String> {
+    let mut theirs: BTreeMap<&RecordId, &NavmeshShape> = BTreeMap::new();
+    for shape in read
+        .navmeshes
+        .iter()
+        .filter(|shape| !is_paths_plugin(&shape.plugin))
+    {
+        theirs.insert(&shape.id, shape);
+    }
+    let before: Vec<NavmeshShape> = theirs
+        .values()
+        .map(|shape| NavmeshShape {
+            used: true,
+            ..(*shape).clone()
+        })
+        .collect();
+    let after: Vec<NavmeshShape> = before
+        .iter()
+        .map(|shape| {
+            let ours = meshes
+                .iter()
+                .any(|mesh| *mesh == shape.id.to_string())
+                .then(|| {
+                    read.navmeshes.iter().find(|written| {
+                        written.id == shape.id && written.plugin.eq_ignore_ascii_case(own)
+                    })
+                })
+                .flatten();
+            ours.map_or_else(
+                || shape.clone(),
+                |written| NavmeshShape {
+                    used: true,
+                    ..written.clone()
+                },
+            )
+        })
+        .collect();
+    crate::path_build::lost_between(&before, &after, &read.destinations)
 }
 
 /// What the paths as written do for one repair.

@@ -398,45 +398,85 @@ fn version(
     let shape = (record.flags & FLAG_DELETED == 0)
         .then(|| navmesh::record_geometry(record))
         .flatten()
-        .map(|geometry| NavmeshShape {
-            id: id.clone(),
-            plugin: plugin_name.to_owned(),
-            used: false,
-            place,
-            place_name,
-            vertices: geometry
-                .vertices
-                .iter()
-                .map(|vertex| vertex.map(whole))
-                .collect(),
-            triangles: geometry
-                .triangles
-                .iter()
-                .map(|triangle| triangle.map(u32::from))
-                .collect(),
-            edges: geometry
-                .edges
-                .iter()
-                .map(|edges| {
-                    edges.map(|beyond| match beyond {
-                        navmesh::Beyond::Nothing => Beyond::Nothing,
-                        navmesh::Beyond::Triangle(triangle) => Beyond::Triangle(triangle.into()),
-                        navmesh::Beyond::Link { navmesh, triangle } => Beyond::Link {
-                            navmesh: record_id(navmesh, masters, plugin_name),
-                            triangle: triangle.into(),
-                        },
-                    })
-                })
-                .collect(),
-            doors: geometry
-                .doors
-                .iter()
-                .map(|(triangle, door)| {
-                    (u32::from(*triangle), record_id(*door, masters, plugin_name))
-                })
-                .collect(),
-        });
+        .map(|geometry| shape_of(&geometry, &id, masters, plugin_name, place, place_name));
     (id, shape)
+}
+
+/// The mesh `id` of the plugin `plugin_name` with the masters `masters`,
+/// from its geometry.
+pub(crate) fn shape_of(
+    geometry: &navmesh::Geometry,
+    id: &RecordId,
+    masters: &[String],
+    plugin_name: &str,
+    place: Place,
+    place_name: Option<String>,
+) -> NavmeshShape {
+    NavmeshShape {
+        id: id.clone(),
+        plugin: plugin_name.to_owned(),
+        used: false,
+        place,
+        place_name,
+        vertices: geometry
+            .vertices
+            .iter()
+            .map(|vertex| vertex.map(whole))
+            .collect(),
+        triangles: geometry
+            .triangles
+            .iter()
+            .map(|triangle| triangle.map(u32::from))
+            .collect(),
+        edges: geometry
+            .edges
+            .iter()
+            .map(|edges| {
+                edges.map(|beyond| match beyond {
+                    navmesh::Beyond::Nothing => Beyond::Nothing,
+                    navmesh::Beyond::Triangle(triangle) => Beyond::Triangle(triangle.into()),
+                    navmesh::Beyond::Link { navmesh, triangle } => Beyond::Link {
+                        navmesh: record_id(navmesh, masters, plugin_name),
+                        triangle: triangle.into(),
+                    },
+                })
+            })
+            .collect(),
+        doors: geometry
+            .doors
+            .iter()
+            .map(|(triangle, door)| (u32::from(*triangle), record_id(*door, masters, plugin_name)))
+            .collect(),
+    }
+}
+
+/// Every navigation mesh the plugin `name` at `path` carries, whatever
+/// cell it lies in: what a plugin written by Mod Mallet holds, read as the
+/// game reads it. Each mesh's place is its cell, inside or outside. Empty
+/// if the plugin cannot be read.
+pub fn read_written(name: &str, path: &Path) -> Vec<NavmeshShape> {
+    let request = plugin::Request {
+        flat: &[],
+        nested: &[*b"WRLD", *b"CELL"],
+        nested_records: &[NAVMESH],
+        nested_overrides: &[],
+    };
+    let Some(read) = read_where(path, &request, &|_| true) else {
+        return Vec::new();
+    };
+    let masters = &read.header.masters;
+    read.records
+        .iter()
+        .filter(|record| record.signature == NAVMESH)
+        .filter_map(|record| {
+            let cell = record
+                .groups
+                .iter()
+                .find(|group| group.group_type == group_type::CELL_CHILDREN)
+                .map(|group| record_id(group.label, masters, name))?;
+            version(record, masters, name, Place::Interior { cell }, None).1
+        })
+        .collect()
 }
 
 /// The chosen cell a record is placed in, by its worldspace and position.

@@ -239,6 +239,11 @@ fn a_patch_that_moves_writes_the_carried_paths_and_they_read_back() {
     let created = mallet_engine::create_patch(&patch, &manager).unwrap();
     assert_eq!(created.moved, 2);
     assert_eq!(created.carried, 2);
+    // The carried paths are read back and proved like every other repair.
+    assert_eq!(created.repair_proofs.len(), 1);
+    let proof = &created.repair_proofs[0];
+    assert_eq!(proof.kind, mallet_core::repair_proof::RepairKind::Carried);
+    assert!(proof.proven(), "{proof:?}");
     let files = unzip(&fs::read(&created.path).unwrap());
     let (_, bytes) = files
         .iter()
@@ -391,6 +396,18 @@ fn a_patch_repairs_the_paths_over_a_hidden_object_known_by_its_box() {
     };
     let created = mallet_engine::create_patch(&patch, &manager).unwrap();
     assert_eq!(created.repaired, 1);
+    // The paths over the hidden object read back as planned.
+    assert_eq!(created.repair_proofs.len(), 1);
+    assert_eq!(
+        created.repair_proofs[0].kind,
+        mallet_core::repair_proof::RepairKind::OverHidden
+    );
+    assert!(
+        created.repair_proofs[0].proven(),
+        "{:?}",
+        created.repair_proofs
+    );
+    assert!(created.repair_proofs[0].reach_checked);
     let written = written_mesh(&created.path, "Box Test - Mod Mallet Paths.esp");
     // The deck over the pier is taken out: it leads nowhere, and the bank
     // no longer leads onto it.

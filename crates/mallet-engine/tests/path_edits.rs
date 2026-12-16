@@ -317,6 +317,14 @@ fn edits_are_written_into_the_plugin_of_paths_and_read_back() {
     let created = mallet_engine::create_patch(&patch, &manager).unwrap();
     assert_eq!(created.repaired, 2);
     assert_eq!(created.edited, 2);
+    // Each edit is read back and proved as planned.
+    let edits: Vec<_> = created
+        .repair_proofs
+        .iter()
+        .filter(|proof| proof.kind == mallet_core::repair_proof::RepairKind::Edit)
+        .collect();
+    assert_eq!(edits.len(), 2);
+    assert!(edits.iter().all(|proof| proof.proven()), "{edits:?}");
     let files = unzip(&fs::read(&created.path).unwrap());
     let (_, bytes) = files
         .iter()
