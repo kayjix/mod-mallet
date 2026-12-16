@@ -730,10 +730,8 @@ mod cover_probe {
                 let kinds = [0usize, 1, 2].map(|edge| {
                     if triangle.is_link(edge) {
                         2u8
-                    } else if triangle.edges[edge] == NONE {
-                        0
                     } else {
-                        1
+                        u8::from(triangle.edges[edge] != NONE)
                     }
                 });
                 *by_edges.entry((triangle.cover, kinds)).or_default() += 1;

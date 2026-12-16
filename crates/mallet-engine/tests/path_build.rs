@@ -776,7 +776,10 @@ fn a_region_laid_anew_replaces_the_repair_over_what_the_patch_hides() {
                 .iter()
                 .map(|proof| proof.kind)
                 .collect::<Vec<_>>(),
-            created.repair_proofs.iter().all(|proof| proof.proven()),
+            created
+                .repair_proofs
+                .iter()
+                .all(mallet_core::repair_proof::RepairProof::proven),
         )
     };
     // The repair over the hidden deck alone.

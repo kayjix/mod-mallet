@@ -8,6 +8,13 @@ in [Releases](docs/src/contributing/releases.md).
 
 ### Added
 
+- Paths: where two mods' paths cannot be stitched together (two nets over
+  each other, a place both changed), the button *Lay the paths of this place
+  anew* works out new paths for a region from the world as your patch leaves it
+  (winners, hidden things gone, moved things where they stand), joins them to
+  the paths around, rates them *Good*, *Okay* or *Experimental*, proves them by
+  reading the written patch back, and keeps them only when you say so. On the
+  Paths page and in the place file.
 - Map collisions: where two mods' objects stand inside each other, a third
   way beside hiding and keeping: *Move one side apart*. Mod Mallet takes the
   smaller side with what stands on it, looks for a free place around it (on
