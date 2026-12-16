@@ -1,4 +1,4 @@
-import { Hammer, Search } from "lucide-react";
+import { ArrowRight, Hammer, Search } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { useGameArt } from "./AllGames";
@@ -15,6 +15,7 @@ import { storedReview } from "./Review";
 import { askForAutomatic } from "./review-start";
 import { useReviewTexts } from "./review-texts";
 import { NextUp, OpenWork, TaskAside } from "./Tasks";
+import { IconButton } from "./ui/controls";
 import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { useNextUpTexts, useOverviewHomeTexts } from "./use-home-texts";
@@ -320,7 +321,14 @@ function HealthPanel({ health, onOpen }: { health: Health; onOpen: (view: Target
                 <span className="impact-chip" data-impact={reason.impact}>
                   {o.impact[reason.impact]}
                 </span>
-                <span className="health-reason-text">
+                <span
+                  className="health-reason-text"
+                  title={
+                    reason.kind === "open-spots" || reason.kind === "waiting-spots"
+                      ? undefined
+                      : o.reasonFindings(reason.title, reason.count)
+                  }
+                >
                   {reason.kind === "open-spots"
                     ? o.reasonOpenSpots
                     : reason.kind === "waiting-spots"
@@ -328,9 +336,11 @@ function HealthPanel({ health, onOpen }: { health: Health; onOpen: (view: Target
                       : o.reasonFindings(reason.title, reason.count)}
                 </span>
                 <span className="health-points">{o.points(Math.round(reason.points))}</span>
-                <button type="button" className="small" onClick={() => onOpen(reason.target)}>
-                  {o.go[reason.target]}
-                </button>
+                <IconButton
+                  icon={ArrowRight}
+                  label={o.go[reason.target]}
+                  onClick={() => onOpen(reason.target)}
+                />
               </li>
             ))}
           </ul>

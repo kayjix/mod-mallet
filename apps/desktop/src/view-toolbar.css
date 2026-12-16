@@ -23,7 +23,7 @@
   flex-shrink: 0;
   align-self: stretch;
   align-items: center;
-  gap: 8px 16px;
+  gap: 4px 10px;
   min-height: 42px;
   padding: 5px 10px;
   border-bottom: 1px solid var(--border);
@@ -35,7 +35,7 @@
   display: flex;
   flex: 1 1 auto;
   align-items: center;
-  gap: 4px 8px;
+  gap: 4px 4px;
   flex-wrap: wrap;
   min-width: 0;
 }

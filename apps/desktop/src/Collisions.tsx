@@ -5,7 +5,7 @@
 // out, decides which of them the patch hides (spot by spot, for a passage
 // of spots close together, or for a pair of mods at once) and goes on.
 
-import { Check, MapPin, Minus, Plus, WandSparkles, X } from "lucide-react";
+import { Check, MapPin, Minus, Plus, Sparkles, WandSparkles, X } from "lucide-react";
 import {
   type ComponentProps,
   Fragment,
@@ -51,7 +51,6 @@ import type {
 import { reportSpots } from "./health";
 import { InteriorView } from "./InteriorView";
 import type { Texts } from "./i18n";
-import { InfoTip } from "./info-tip";
 import type { KeyAction } from "./key-bindings";
 import { pageKeyOf } from "./key-bindings";
 import { currentBindings, firstKey, spotKeysHint, useKeyBindings } from "./key-settings";
@@ -1355,8 +1354,15 @@ export function Collisions({
     </Notice>
   );
   const toPatch = (
-    <button type="button" className="primary small" onClick={showPatch}>
-      {t.workToPatch(hiddenObjects.length)}
+    <button
+      type="button"
+      className="primary small work-action"
+      title={t.workToPatch(hiddenObjects.length)}
+      aria-label={t.workToPatch(hiddenObjects.length)}
+      onClick={showPatch}
+    >
+      {t.viewPatch}
+      <span className="work-action-count">{hiddenObjects.length}</span>
     </button>
   );
   // Every place's suggestion at once, by the rule Step by step uses too
@@ -1382,20 +1388,19 @@ export function Collisions({
     }
   };
   const takeSuggestions = (suggested.length > 0 || taking) && (
-    <>
-      <button
-        type="button"
-        className="small"
-        title={stepTexts.takeTip}
-        disabled={taking}
-        onClick={() => {
-          takeAll().catch(() => setTaking(false));
-        }}
-      >
-        {stepTexts.take(suggested.length)}
-      </button>
-      <InfoTip text={stepTexts.takeTip} />
-    </>
+    <button
+      type="button"
+      className="small work-action"
+      title={`${stepTexts.take(suggested.length)}. ${stepTexts.takeTip}`}
+      aria-label={stepTexts.take(suggested.length)}
+      disabled={taking}
+      onClick={() => {
+        takeAll().catch(() => setTaking(false));
+      }}
+    >
+      <Icon of={Sparkles} />
+      <span className="work-action-count">{suggested.length}</span>
+    </button>
   );
   // Where a place the batch left open is: its passage, or its first open spot.
   const placeLabel = (key: string) => {
@@ -2549,7 +2554,6 @@ function Spot(props: SpotProps & SpotFrameProps) {
         <div className="spot-side-head">
           <strong title={side.plugin}>{shortName(side.plugin)}</strong>
           <PreferenceMark spots={[spot]} plugin={side.plugin} />
-          <LocateButton objects={side.parts.map((part) => part.object)} at={spot.position} />
           {passage.length > 1 && (
             <OverflowMenu
               align={at === 0 ? "start" : "end"}
@@ -2583,6 +2587,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
               </>
             )}
           </span>
+          <LocateButton objects={side.parts.map((part) => part.object)} at={spot.position} />
         </div>
         <div className="spot-side-wand" title={wandLevelSay(wt, wandLevel)}>
           <IconButton

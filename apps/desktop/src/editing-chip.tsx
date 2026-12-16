@@ -2,10 +2,12 @@
 // page where something is decided, with a quick switch to another of the
 // user's own patches or to a new one.
 
+import { Layers } from "lucide-react";
 import { useSession } from "./Actions";
 import { activePatch, isForeign, withNewPatch } from "./patch-book";
 import { patchTexts } from "./patch-texts";
 import { Select } from "./ui/controls";
+import { Icon } from "./ui/icon";
 import "./editing-chip.css";
 
 /** The value of the choice that starts a new patch. */
@@ -21,15 +23,16 @@ export function EditingChip() {
   }
   const own = book.patches.filter((patch) => !isForeign(patch));
   return (
-    <div className="editing-chip" title={p.chipHint}>
+    <div className="editing-chip" title={`${p.chipLabel}. ${p.chipHint}`}>
       <button
         type="button"
         className="editing-chip-label"
+        aria-label={p.chipLabel}
         onClick={() =>
           openPatch({ patch: edited.id, entry: null, label: p.patchLabel(edited.name) })
         }
       >
-        {p.chipLabel}
+        <Icon of={Layers} />
       </button>
       <Select
         aria-label={p.chipLabel}

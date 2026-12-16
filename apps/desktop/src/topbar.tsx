@@ -129,16 +129,32 @@ export function ManagerStatus({ toolbox, link, disabled, onOpen, t }: ManagerSta
       type="button"
       className="manager-status"
       data-tone={tone}
-      title={[link?.message, linkLine].filter((line) => line != null && line !== "").join("\n")}
+      title={[`${manager.name}: ${state}`, link?.message, linkLine]
+        .filter((line) => line != null && line !== "")
+        .join("\n")}
       disabled={disabled}
       onClick={onOpen}
     >
       <span className="manager-dot" aria-hidden="true" />
       <span className="manager-text">
-        <strong>{manager.name}</strong> · {state}
+        <strong>{manager.name}</strong>
       </span>
     </button>
   );
+}
+
+/** How long ago, in the user's language: "5 min ago"; the exact time is in a tooltip. */
+function relativeTime(at: number, lang: string): string {
+  const minutes = Math.round((at - Date.now()) / 60_000);
+  const format = new Intl.RelativeTimeFormat(lang, { numeric: "auto", style: "short" });
+  if (Math.abs(minutes) < 60) {
+    return format.format(Math.min(minutes, 0), "minute");
+  }
+  const hours = Math.round(minutes / 60);
+  if (Math.abs(hours) < 48) {
+    return format.format(hours, "hour");
+  }
+  return format.format(Math.round(hours / 24), "day");
 }
 
 /** Where the scan stands: running, or when the last one was, and whether Mod Mallet scans by itself. */
@@ -163,18 +179,22 @@ export function ScanStatus({
       ) : scannedAt === null ? (
         w.neverScanned
       ) : (
-        <span title={new Date(scannedAt * 1000).toLocaleString(lang)}>
-          {w.lastScan}:{" "}
-          {new Date(scannedAt * 1000).toLocaleString(lang, {
+        <span
+          title={`${w.lastScan}: ${new Date(scannedAt * 1000).toLocaleString(lang, {
             dateStyle: "short",
             timeStyle: "short",
-          })}
+          })}`}
+        >
+          {relativeTime(scannedAt * 1000, lang)}
         </span>
       )}
       {live && (
-        <span className="live-dot" title={t.liveNote}>
-          {t.liveShort}
-        </span>
+        <span
+          className="live-dot"
+          role="img"
+          title={`${t.liveShort}. ${t.liveNote}`}
+          aria-label={t.liveShort}
+        />
       )}
     </span>
   );

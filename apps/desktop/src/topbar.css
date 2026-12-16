@@ -19,6 +19,7 @@
 }
 
 .breadcrumb {
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -63,14 +64,14 @@
 /* The room the global search will take; it only grows. */
 .topbar-search {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: 200px;
 }
 
 .topbar-end {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
 }
 

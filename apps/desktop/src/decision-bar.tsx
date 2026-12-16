@@ -77,7 +77,14 @@ export function DecisionBar({
             >
               {choice.icon}
               <span className="decision-label">{choice.label}</span>
-              {choice.mark !== undefined && <span className="decision-mark">{choice.mark}</span>}
+              {choice.mark !== undefined && (
+                <span
+                  className="decision-mark"
+                  title={typeof choice.mark === "string" ? choice.mark : undefined}
+                >
+                  {choice.mark}
+                </span>
+              )}
               {choice.keycap !== undefined && choice.keycap !== "" && <kbd>{choice.keycap}</kbd>}
             </button>
           ))}

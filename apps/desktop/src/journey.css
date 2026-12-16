@@ -211,6 +211,8 @@
 
 .overview-tiles {
   display: grid;
+  /* The mascot sits in the corner, over the page: keep its room free. */
+  padding-right: 64px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
 }

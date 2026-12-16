@@ -586,6 +586,23 @@
   gap: 6px;
 }
 
+.work-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.work-action-count {
+  min-width: 1.2em;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
 .work-actions .spacer {
   flex: 1;
 }
@@ -600,7 +617,7 @@
 .spot-panel {
   --kind: var(--spot-focus);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 2.3fr) minmax(0, 1fr);
+  grid-template-columns: auto minmax(7.5rem, 1fr) minmax(0, 2.4fr) minmax(7.5rem, 1fr);
   align-items: stretch;
   min-width: 0;
 }
@@ -626,8 +643,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 6px 4px;
+  gap: 2px;
+  padding: 6px 1px;
   border-right: 1px solid var(--border);
 }
 
@@ -664,7 +681,7 @@
 .spot-side-objects,
 .spot-side-wand {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 4px 6px;
   min-width: 0;
@@ -674,6 +691,23 @@
 .spot-side[data-side="b"] .spot-side-objects,
 .spot-side[data-side="b"] .spot-side-wand {
   flex-direction: row-reverse;
+}
+
+.spot-side-head strong {
+  flex: 1 1 0;
+}
+
+.spot-side[data-side="a"] .spot-side-head strong {
+  text-align: left;
+}
+
+.spot-side[data-side="b"] .spot-side-head strong {
+  text-align: right;
+}
+
+.spot-side-head > :not(strong),
+.spot-side-objects > .work-eye {
+  flex: none;
 }
 
 .spot-side-head strong,
@@ -738,7 +772,9 @@
 }
 
 .spot-decision .segmented {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
   justify-content: center;
 }
 
@@ -748,6 +784,9 @@
 }
 
 .spot-decision .decision-bar-row {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
   justify-content: center;
   gap: 2px 8px;
 }
@@ -761,8 +800,24 @@
   display: none;
 }
 
+.spot-decision .decision-segments button {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+/* The suggestion shrinks to a dot; its words stay in the tooltip. */
+.spot-decision .decision-mark {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--orange-light);
+  font-size: 0;
+}
+
 .spot-decision .decision-label {
-  max-width: 8rem;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -843,7 +898,7 @@
 
 @media (max-width: 1500px) {
   .work-spots > .work-bench {
-    grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+    grid-template-columns: minmax(230px, 270px) minmax(0, 1fr);
   }
 }
 
@@ -885,7 +940,7 @@
 }
 
 .passage-head > .spot-panel {
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 2.3fr) minmax(0, 1fr);
+  grid-template-columns: auto minmax(7.5rem, 1fr) minmax(0, 2.4fr) minmax(7.5rem, 1fr);
 }
 
 .passage-notes {
