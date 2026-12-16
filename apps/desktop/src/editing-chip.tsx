@@ -1,4 +1,4 @@
-// Which patch the decisions go to (ADR 0070), shown at the sidebar's foot on every
+// Which patch the decisions go to (ADR 0070), in the shell's top bar on every
 // page where something is decided, with a quick switch to another of the
 // user's own patches or to a new one.
 
@@ -11,7 +11,7 @@ import "./editing-chip.css";
 /** The value of the choice that starts a new patch. */
 const NEW = "\u0000new";
 
-/** "Decisions go to: Patch X ▾", with the patch page one click away. */
+/** "Decisions go to: Patch X", with the patch page one click away. */
 export function EditingChip() {
   const { book, setBook, lang, openPatch } = useSession();
   const p = patchTexts[lang];
@@ -21,7 +21,7 @@ export function EditingChip() {
   }
   const own = book.patches.filter((patch) => !isForeign(patch));
   return (
-    <div className="editing-chip side-card" title={p.chipHint}>
+    <div className="editing-chip" title={p.chipHint}>
       <button
         type="button"
         className="editing-chip-label"

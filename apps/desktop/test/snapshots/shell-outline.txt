@@ -12,10 +12,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## overview
 aside.sidebar
@@ -29,10 +25,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## review
 aside.sidebar
@@ -46,10 +38,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## tasks
 aside.sidebar
@@ -63,10 +51,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## collisions
 aside.sidebar
@@ -80,10 +64,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## patch
 aside.sidebar
@@ -97,10 +77,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## map
 aside.sidebar
@@ -114,10 +90,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## assets
 aside.sidebar
@@ -131,10 +103,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## paths
 aside.sidebar
@@ -148,10 +116,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## catalogue
 aside.sidebar
@@ -165,10 +129,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## mods
 aside.sidebar
@@ -182,10 +142,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## toolbox
 aside.sidebar
@@ -199,10 +155,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## settings
 aside.sidebar
@@ -216,10 +168,6 @@ button.primary.scan-button
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-div.editing-chip.side-card
-button.editing-chip-label
-button.manager-status.side-card
 
 ## places (first run)
 aside.sidebar
@@ -231,5 +179,3 @@ button.side-game-head
 nav
 div.nav-bottom
 nav
-div.sidebar-foot
-button.manager-status.side-card

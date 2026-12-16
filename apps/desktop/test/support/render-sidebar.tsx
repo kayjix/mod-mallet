@@ -1,15 +1,17 @@
-// Renders the shell's sidebar for a page, as the test of the shell needs it:
-// the real component with the real texts, on a small stand-in session. Loaded
-// through Vite (`shell.test.ts`), because Node cannot read JSX by itself.
+// Renders the shell's sidebar and top bar for a page, as the test of the shell
+// needs them: the real components with the real texts, on a small stand-in
+// session. Loaded through Vite (`shell.test.ts`), because Node cannot read JSX
+// by itself.
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { SessionContext } from "../../src/Actions";
 import { texts } from "../../src/i18n";
 import { journeyTexts } from "../../src/journey-texts";
 import { GameCard, ScanBox, Sidebar } from "../../src/sidebar";
+import { TopBar } from "../../src/topbar";
 import type { ViewName } from "../../src/views";
 
-/** The state around the sidebar that a test may change. */
+/** The state around the shell that a test may change. */
 export interface Setup {
   /** The first run: nothing is read yet and the sidebar is switched off. */
   askFirst: boolean;
@@ -21,13 +23,15 @@ export interface Setup {
 
 const noop = () => {};
 
-/** One page's sidebar, as markup. */
-export function renderSidebar(view: ViewName, setup: Setup): string {
-  const lang = "en";
-  const t = texts[lang];
-  const j = journeyTexts[lang];
-  const session = {
+const lang = "en";
+const t = texts[lang];
+const j = journeyTexts[lang];
+
+/** The stand-in session of the tests. */
+function sessionOf(setup: Setup) {
+  return {
     lang,
+    t,
     api: { gameArt: async () => null },
     decisions: {},
     decided: { choices: {} },
@@ -41,7 +45,11 @@ export function renderSidebar(view: ViewName, setup: Setup): string {
     setBook: noop,
     openPatch: noop,
   };
-  const toolbox = setup.manager
+}
+
+/** The toolbox of the tests: a mod manager with its link, or none. */
+function toolboxOf(setup: Setup) {
+  return setup.manager
     ? {
         attention: 0,
         tools: [
@@ -62,10 +70,14 @@ export function renderSidebar(view: ViewName, setup: Setup): string {
         ],
       }
     : null;
+}
+
+/** One page's sidebar, as markup. */
+export function renderSidebar(view: ViewName, setup: Setup): string {
   const games = { choice: { active: "skyrim-se" }, active: null, select: async () => {} };
   return renderToStaticMarkup(
     // biome-ignore lint/suspicious/noExplicitAny: a stand-in session
-    <SessionContext value={session as any}>
+    <SessionContext value={sessionOf(setup) as any}>
       <Sidebar
         view={view}
         onView={noop}
@@ -73,12 +85,10 @@ export function renderSidebar(view: ViewName, setup: Setup): string {
         counts={null}
         health={null}
         report={null}
-        link={null}
         // biome-ignore lint/suspicious/noExplicitAny: a stand-in toolbox
-        toolbox={toolbox as any}
+        toolbox={toolboxOf(setup) as any}
         t={t}
         j={j}
-        steps={null}
         gameCard={
           <GameCard
             // biome-ignore lint/suspicious/noExplicitAny: a stand-in game list
@@ -91,18 +101,35 @@ export function renderSidebar(view: ViewName, setup: Setup): string {
             lang={lang}
           >
             {!setup.askFirst && (
-              <ScanBox
-                scannedAt={null}
-                live={true}
-                scanning={false}
-                progress={null}
-                onScan={noop}
-                lang={lang}
-                t={t}
-              />
+              <ScanBox scanning={false} progress={null} onScan={noop} lang={lang} t={t} />
             )}
           </GameCard>
         }
+      />
+    </SessionContext>,
+  );
+}
+
+/** One page's top bar, as markup. */
+export function renderTopBar(view: ViewName, setup: Setup): string {
+  return renderToStaticMarkup(
+    // biome-ignore lint/suspicious/noExplicitAny: a stand-in session
+    <SessionContext value={sessionOf(setup) as any}>
+      <TopBar
+        place={{ view }}
+        canBack={true}
+        canForward={false}
+        onBack={noop}
+        onForward={noop}
+        from={null}
+        onReturn={noop}
+        // biome-ignore lint/suspicious/noExplicitAny: a stand-in toolbox
+        toolbox={toolboxOf(setup) as any}
+        link={null}
+        onOpenToolbox={noop}
+        scannedAt={1_700_000_000}
+        scanning={false}
+        live={true}
       />
     </SessionContext>,
   );

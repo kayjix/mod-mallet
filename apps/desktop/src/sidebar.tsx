@@ -17,9 +17,7 @@ import { useSession } from "./Actions";
 import { useGameArt } from "./AllGames";
 import type { Counts } from "./arrange";
 import { catalogueTexts } from "./catalogue-texts";
-import { EditingChip } from "./editing-chip";
 import type { Games } from "./games";
-import type { RenderedLink } from "./generated/rendered-link";
 import type { RenderedReport } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
 import type { ScanProgress } from "./generated/scan-progress";
@@ -36,7 +34,7 @@ import { ScanProgressView } from "./scan-progress";
 import { scanTexts } from "./scan-texts";
 import { Count } from "./ui/controls";
 import { Icon } from "./ui/icon";
-import { sidebarFootParts, type ViewName } from "./views";
+import type { ViewName } from "./views";
 
 interface NavEntry {
   name: ViewName;
@@ -55,14 +53,11 @@ interface SidebarProps {
   counts: Counts | null;
   health: Health | null;
   report: RenderedReport | null;
-  link: RenderedLink | null;
   toolbox: RenderedToolbox | null;
   t: Texts;
   j: JourneyTexts;
   /** The game in use, with scanning. */
   gameCard: ReactNode;
-  /** Back and forward (ADR 0070), above the toolbox. */
-  steps: ReactNode;
 }
 
 /**
@@ -77,12 +72,10 @@ export function Sidebar({
   counts,
   health,
   report,
-  link,
   toolbox,
   t,
   j,
   gameCard,
-  steps,
 }: SidebarProps) {
   const reviewTexts = useReviewTexts();
   const { decisions, decided, ignored, lang } = useSession();
@@ -154,7 +147,6 @@ export function Sidebar({
     </button>
   );
 
-  const foot = sidebarFootParts(view, disabled);
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -174,22 +166,7 @@ export function Sidebar({
       {gameCard}
       <nav>{game.map(navButton)}</nav>
       <div className="nav-bottom">
-        {steps}
         <nav>{beside.map(navButton)}</nav>
-      </div>
-      {/* The foot is the shell's, the same on every page: the patch that decisions go to
-          (ADR 0070) above the mod manager's line. Pages do not draw their own. */}
-      <div className="sidebar-foot">
-        {foot.includes("patch") && <EditingChip />}
-        {foot.includes("manager") && (
-          <ManagerStatus
-            toolbox={toolbox}
-            link={link}
-            disabled={disabled}
-            onOpen={() => onView("toolbox")}
-            t={t}
-          />
-        )}
       </div>
     </aside>
   );
@@ -253,8 +230,6 @@ export function GameCard({
 }
 
 interface ScanBoxProps {
-  scannedAt: number | null;
-  live: boolean;
   scanning: boolean;
   /** Where the running scan stands, if it has said. */
   progress: ScanProgress | null;
@@ -263,8 +238,8 @@ interface ScanBoxProps {
   t: Texts;
 }
 
-/** The scan button, where a running scan stands, when the last scan was, and whether Mod Mallet scans by itself. */
-export function ScanBox({ scannedAt, live, scanning, progress, onScan, lang, t }: ScanBoxProps) {
+/** The scan button and where a running scan stands; the top bar says when the last one was. */
+export function ScanBox({ scanning, progress, onScan, lang, t }: ScanBoxProps) {
   return (
     <div className="scan-box">
       <button type="button" className="primary scan-button" onClick={onScan} disabled={scanning}>
@@ -272,86 +247,7 @@ export function ScanBox({ scannedAt, live, scanning, progress, onScan, lang, t }
         {scanning ? t.scanning : t.scan}
       </button>
       {scanning && progress !== null && <ScanProgressView progress={progress} lang={lang} />}
-      {scannedAt !== null && !(scanning && progress !== null) && (
-        <span className="scan-when" title={new Date(scannedAt * 1000).toLocaleString(lang)}>
-          {t.lastScan}:{" "}
-          {new Date(scannedAt * 1000).toLocaleString(lang, {
-            dateStyle: "short",
-            timeStyle: "short",
-          })}
-        </span>
-      )}
-      {live && (
-        <span className="live-dot" title={t.liveNote}>
-          {t.liveShort}
-        </span>
-      )}
     </div>
-  );
-}
-
-interface ManagerStatusProps {
-  toolbox: RenderedToolbox | null;
-  link: RenderedLink | null;
-  disabled: boolean;
-  onOpen: () => void;
-  t: Texts;
-}
-
-/**
- * The mod manager at a glance: whether it runs, and how Mod Mallet's link
- * into it stands. Whichever tool of the toolbox is a mod manager is shown,
- * so another manager needs no change here.
- */
-function ManagerStatus({ toolbox, link, disabled, onOpen, t }: ManagerStatusProps) {
-  const manager = toolbox?.tools.find((tool) => tool.tool.group === "mod-manager");
-  if (manager === undefined) {
-    return null;
-  }
-  const bridge = toolbox?.tools.find((tool) => tool.tool.group === "manager-link");
-  const running = manager.tool.state === "ready";
-  const state =
-    manager.tool.state === "missing"
-      ? t.managerMissing
-      : running
-        ? t.managerRunning
-        : t.managerOffline;
-  let linkLine: string | null = null;
-  let tone: "ok" | "warning" | "muted" = running ? "ok" : "warning";
-  if (bridge !== undefined && manager.tool.state !== "missing") {
-    if (bridge.tool.state === "missing") {
-      linkLine = t.managerLinkMissing;
-      tone = "warning";
-    } else if (link?.restartNeeded) {
-      linkLine = t.managerLinkRestart;
-      tone = "warning";
-    } else if (bridge.tool.state === "outdated") {
-      linkLine = t.managerLinkOutdated;
-      tone = "warning";
-    } else if (running) {
-      linkLine = t.managerLinkReady(bridge.tool.version ?? null);
-    }
-  }
-  if (manager.tool.state === "missing") {
-    tone = "muted";
-  }
-  return (
-    <button
-      type="button"
-      className="manager-status side-card"
-      data-tone={tone}
-      title={link?.message}
-      disabled={disabled}
-      onClick={onOpen}
-    >
-      <span className="manager-dot" aria-hidden="true" />
-      <span className="manager-text">
-        <span>
-          <strong>{manager.name}</strong> · {state}
-        </span>
-        {linkLine !== null && <span className="manager-link">{linkLine}</span>}
-      </span>
-    </button>
   );
 }
 

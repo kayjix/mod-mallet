@@ -3,44 +3,6 @@
    solid, above the line and marked with triangles; what needs it is teal,
    dashed, below the line and marked with dots. */
 
-:root {
-  --dep-needs: #e0603c;
-  --dep-needed-by: #0b7f8f;
-  --dep-arc: rgb(82 102 108 / 26%);
-  --dep-focus: #12262c;
-  --dep-mark: #7048e8;
-  --dep-missing: #b3261e;
-  --dep-band-game: #3e5257;
-  --dep-band-cc: #8fa3a8;
-  --dep-band-mod: #c9d4d7;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --dep-needs: #ff8a72;
-    --dep-needed-by: #3bc9db;
-    --dep-arc: rgb(157 179 185 / 20%);
-    --dep-focus: #f8f9fa;
-    --dep-mark: #b197fc;
-    --dep-missing: #ff8a80;
-    --dep-band-game: #c3d3d7;
-    --dep-band-cc: #6f8a90;
-    --dep-band-mod: #2f4a51;
-  }
-}
-
-:root[data-theme="dark"] {
-  --dep-needs: #ff8a72;
-  --dep-needed-by: #3bc9db;
-  --dep-arc: rgb(157 179 185 / 20%);
-  --dep-focus: #f8f9fa;
-  --dep-mark: #b197fc;
-  --dep-missing: #ff8a80;
-  --dep-band-game: #c3d3d7;
-  --dep-band-cc: #6f8a90;
-  --dep-band-mod: #2f4a51;
-}
-
 /* ---- the diagram ------------------------------------------------------- */
 
 .dep-arcs {

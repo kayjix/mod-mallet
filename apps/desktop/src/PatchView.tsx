@@ -61,7 +61,7 @@ import { Select } from "./ui/controls";
 import { Icon } from "./ui/icon";
 import "./patches.css";
 import "./wide-advice.css";
-import { EmptyState, Notice, UndoButton } from "./ui/kit";
+import { EmptyState, Notice, PageHeader, UndoButton } from "./ui/kit";
 
 /** Base Object Swapper's page, for when it is missing. */
 const SWAPPER_PAGE = "https://www.nexusmods.com/skyrimspecialedition/mods/60805";
@@ -139,6 +139,7 @@ export function PatchView({ report }: { report: RenderedReport }) {
 
   return (
     <section className="patches">
+      <PageHeader />
       <TopNotes report={report} book={book} pairs={pairs} p={p} onTake={replace} />
       <div className="patches-columns">
         <aside className="patch-shelf" aria-label={p.shelf}>

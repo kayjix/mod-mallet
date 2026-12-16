@@ -118,7 +118,7 @@
 
 .door-eye[aria-pressed="true"] {
   background: var(--spot-door);
-  color: #fff;
+  color: var(--white);
 }
 
 .door-card[data-looking] {

@@ -74,7 +74,7 @@ import { Icon } from "./ui/icon";
 import { Eye } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
 import "./review.css";
-import { Chip, Notice, UndoButton } from "./ui/kit";
+import { Chip, Notice, PageHeader, UndoButton } from "./ui/kit";
 
 /** The places measured, per scan, while the window is open. */
 
@@ -317,6 +317,7 @@ export function Review({ report, game, onOpen }: ReviewProps) {
 
   return (
     <section className="review">
+      <PageHeader />
       {modeChip}
       <div className="review-steps-bar">
         <ol className="review-steps">

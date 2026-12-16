@@ -12,6 +12,7 @@ import { useOverviewTexts } from "./overview-texts";
 import { storedReview } from "./Review";
 import { useReviewTexts } from "./review-texts";
 import { Disclosure } from "./ui/disclosure";
+import { PageHeader } from "./ui/kit";
 import "./journey.css";
 import "./overview.css";
 import { LoadingScreen } from "./LoadingMallet";
@@ -94,6 +95,7 @@ export function Overview({
   if (report === null || health === null) {
     return (
       <div className="stack">
+        <PageHeader />
         {banner}
         {scanning ? (
           <LoadingScreen title={t.scanning} note={t.scanningNote} />
@@ -220,6 +222,7 @@ export function Overview({
 
   return (
     <div className="stack">
+      <PageHeader />
       {banner}
       <VersionChanges report={report} onTasks={() => onOpen("tasks")} />
       <HealthPanel health={health} onOpen={onOpen} />

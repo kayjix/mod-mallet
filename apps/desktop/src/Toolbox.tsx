@@ -4,7 +4,7 @@ import type { RenderedTool, RenderedToolbox } from "./generated/rendered-toolbox
 import { InfoTip } from "./info-tip";
 import { toolboxTexts } from "./toolbox-texts";
 import "./toolbox.css";
-import { LoadingScreen, Notice } from "./ui/kit";
+import { LoadingScreen, Notice, PageHeader } from "./ui/kit";
 
 interface ToolboxProps {
   toolbox: RenderedToolbox | null;
@@ -170,6 +170,7 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
 
   return (
     <section className="toolbox">
+      <PageHeader />
       {note !== null && (
         <Notice tone="ok" role="status">
           <p>{note}</p>

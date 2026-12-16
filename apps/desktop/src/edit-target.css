@@ -22,11 +22,11 @@
 .path-picked {
   gap: 8px;
   padding-left: 4px;
-  background: color-mix(in srgb, #f0e442 14%, transparent);
+  background: color-mix(in srgb, var(--cb-yellow) 14%, transparent);
 }
 
 .path-picked .icon-badge {
-  color: color-mix(in srgb, #f0e442 70%, var(--text));
+  color: color-mix(in srgb, var(--cb-yellow) 70%, var(--text));
 }
 
 .path-tools {

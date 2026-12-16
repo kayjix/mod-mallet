@@ -34,9 +34,9 @@
 }
 
 .repair-legend[data-kind="removed"] {
-  --repair-colour: #d55e00;
+  --repair-colour: var(--cb-vermilion);
 }
 
 .repair-legend[data-kind="added"] {
-  --repair-colour: #009e73;
+  --repair-colour: var(--cb-green);
 }

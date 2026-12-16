@@ -93,11 +93,11 @@
   width: 100%;
   padding: var(--space-5) var(--space-5) var(--space-4);
   background: linear-gradient(to top, rgb(7 19 23 / 92%), rgb(7 19 23 / 0%));
-  color: #f8f9fa;
+  color: var(--on-dark);
 }
 
 .home-hero-text .brand-tagline {
-  color: #c9dde0;
+  color: var(--on-dark-muted);
 }
 
 .home-hero-row {
@@ -130,7 +130,7 @@
 .home-hero-actions button:not(.primary) {
   border-color: rgb(255 255 255 / 35%);
   background: rgb(255 255 255 / 10%);
-  color: #f8f9fa;
+  color: var(--on-dark);
 }
 
 .home-stats {
@@ -192,7 +192,7 @@
   width: 100%;
   padding: var(--space-5) var(--space-5) var(--space-3);
   background: linear-gradient(to top, rgb(7 19 23 / 92%), rgb(7 19 23 / 0%));
-  color: #f8f9fa;
+  color: var(--on-dark);
 }
 
 .overview-banner-text h2 {

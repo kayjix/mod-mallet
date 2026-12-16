@@ -26,6 +26,13 @@
   border-bottom: 1px solid var(--border);
 }
 
+.page-head-title {
+  margin: 0;
+  padding-bottom: 2px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
 .page-head-status {
   display: flex;
   flex-wrap: wrap;
@@ -651,7 +658,7 @@
 .toggle-chip-mark .tick-icon {
   width: 12px;
   height: 12px;
-  color: #fff;
+  color: var(--white);
   stroke-width: 3.2;
   filter: drop-shadow(0 0 1px rgb(0 0 0 / 70%));
 }

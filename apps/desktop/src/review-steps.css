@@ -203,7 +203,7 @@ button.review-tile:hover {
   padding: 0 6px;
   border-radius: 999px;
   background: rgb(0 0 0 / 70%);
-  color: #f1f3f5;
+  color: var(--on-dark-soft);
   font-size: 0.72rem;
 }
 

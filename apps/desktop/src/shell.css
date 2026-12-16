@@ -138,55 +138,6 @@
   font-weight: 500;
 }
 
-/* A box at the sidebar's foot: which patch decisions go to, the mod manager. */
-.side-card {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: var(--radius-small);
-  background: rgb(255 255 255 / 4%);
-  color: var(--side-text);
-  font-size: 0.82rem;
-  text-align: left;
-}
-
-.manager-status {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  cursor: pointer;
-}
-
-.manager-status:hover:not(:disabled) {
-  background: rgb(255 255 255 / 8%);
-}
-
-.manager-dot {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  margin-top: 5px;
-  border-radius: 50%;
-  background: #2ec4b6;
-}
-
-.manager-status[data-tone="warning"] .manager-dot {
-  background: #ffa62b;
-}
-
-.manager-status[data-tone="muted"] .manager-dot {
-  background: var(--side-muted);
-}
-
-.manager-text {
-  display: grid;
-  gap: 2px;
-}
-
-.manager-link {
-  color: var(--side-muted);
-}
-
 .live-dot {
   color: var(--muted);
   font-size: 0.85rem;
@@ -270,26 +221,6 @@
   width: 100%;
 }
 
-.scan-when {
-  color: var(--side-muted);
-}
-
-.scan-box .live-dot {
-  color: var(--side-muted);
-  font-size: 0.8rem;
-}
-
-.sidebar-foot {
-  position: sticky;
-  bottom: 0;
-  display: grid;
-  gap: 8px;
-  margin: 0 -12px;
-  padding: 8px 20px 16px;
-  background: var(--side-bg);
-  font-size: 0.85rem;
-}
-
 @keyframes pulse {
   50% {
     opacity: 0.35;
@@ -306,6 +237,9 @@
 /* ---- narrow windows ---------------------------------------------------- */
 
 @media (max-width: 760px) {
+  .shell-main {
+    height: auto;
+  }
   .shell {
     grid-template-columns: 1fr;
     height: auto;
@@ -315,9 +249,6 @@
     position: static;
     height: auto;
     padding-bottom: 16px;
-  }
-  .sidebar-foot {
-    position: static;
   }
   .sidebar nav {
     grid-template-columns: repeat(4, 1fr);

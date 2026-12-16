@@ -6,6 +6,7 @@
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { useSession } from "../Actions";
 import { SearchIcon, SortIcon, TickIcon, ToneIcon, UndoIcon } from "./icons";
+import { usePageTitle } from "./page-title";
 import { type Tone, uiTexts } from "./ui-texts";
 
 export { LoadingLine, LoadingScreen } from "../LoadingMallet";
@@ -13,9 +14,9 @@ export { Notice, NoticeGroup, NoticeRow } from "./notice";
 export type { Tone } from "./ui-texts";
 
 /**
- * The head of a page: its tabs on the left, a short word on its state in
- * the middle and its main action on the right. The sidebar names the page,
- * so a head has no title. Nothing is drawn when it would be empty.
+ * The head of a page (ADR 0121), the same on every page: its name, then its
+ * tabs, a short word on its state in the middle and its main action on the
+ * right. The name is the page's own, as the sidebar and the top bar say it.
  */
 export function PageHeader({
   tabs,
@@ -29,11 +30,10 @@ export function PageHeader({
   /** The page's one main action, and at most one beside it. */
   actions?: ReactNode;
 }) {
-  if (!tabs && !status && !actions) {
-    return null;
-  }
+  const title = usePageTitle();
   return (
     <header className="page-head">
+      {title !== null && <h1 className="page-head-title">{title}</h1>}
       {tabs}
       {status && <div className="page-head-status">{status}</div>}
       {actions && <div className="page-head-actions">{actions}</div>}

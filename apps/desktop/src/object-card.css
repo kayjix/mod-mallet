@@ -121,7 +121,7 @@
 
 .card-line[data-tone="ok"] .card-line-sign,
 .card-line[data-tone="ok"] .card-line-text {
-  color: var(--ok, #009e73);
+  color: var(--ok);
 }
 
 /* The longer text: set in from the sign, a little smaller. */

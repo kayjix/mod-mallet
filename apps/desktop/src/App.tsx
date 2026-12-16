@@ -51,7 +51,6 @@ import { currentBindings } from "./key-settings";
 import { LoadingMallet, LoadingScreen } from "./LoadingMallet";
 import { MapView } from "./MapView";
 import { ModsView } from "./ModsView";
-import { NavSteps } from "./nav-bar";
 import { Overview } from "./Overview";
 import { reportFile } from "./PairReport";
 import { PatchView } from "./PatchView";
@@ -69,6 +68,7 @@ import { GameCard, ScanBox, Sidebar } from "./sidebar";
 import { withWaiting } from "./switched-off";
 import { TasksPage } from "./Tasks";
 import { ToolboxView } from "./Toolbox";
+import { PageTitled, TopBar } from "./topbar";
 import { NotDrawnHere, UnrealPaks } from "./Unreal";
 import { EmptyState, Notice } from "./ui/kit";
 import type { ViewName } from "./views";
@@ -781,21 +781,9 @@ export default function App({ api, startLang }: AppProps) {
           counts={counts}
           health={health}
           report={report}
-          link={link}
           toolbox={toolbox}
           t={t}
           j={j}
-          steps={
-            <NavSteps
-              lang={lang}
-              canBack={history.at > 0}
-              canForward={history.at < history.places.length - 1}
-              onBack={goBack}
-              onForward={goForward}
-              from={place.from ?? null}
-              onReturn={openPatch}
-            />
-          }
           gameCard={
             <GameCard
               games={games}
@@ -808,8 +796,6 @@ export default function App({ api, startLang }: AppProps) {
             >
               {!askFirst && (
                 <ScanBox
-                  scannedAt={report?.scannedAt ?? null}
-                  live={live}
                   scanning={scanning}
                   progress={scanProgress}
                   onScan={scan}
@@ -820,120 +806,141 @@ export default function App({ api, startLang }: AppProps) {
             </GameCard>
           }
         />
-        <main className="content" data-view={current}>
-          {/* The sidebar says where the user is; only the first run needs a title. */}
-          {current === "places" && (
-            <header className="pagehead">
-              <h1>{t.placesTitleFirst}</h1>
-            </header>
-          )}
-
-          {scanning && report !== null && (
-            <p className="progress" role="status">
-              <span className="bar" aria-hidden="true" />
-              <LoadingMallet size={34} />
-              {changed ? t.changedRescanning : t.scanningNote}
-            </p>
-          )}
-          {pinNote !== null && (
-            <Notice tone="ok" role="status">
-              <p>{pinTexts[lang].cleared(pinNote)}</p>
-            </Notice>
-          )}
-          {failure !== null && (
-            <Notice tone="danger" role="alert">
-              <p>
-                <strong>{failureTitle(t, failure.what)}:</strong> {failure.error}
-              </p>
-            </Notice>
-          )}
-
-          {current === "places" && places !== null ? (
-            <Places places={places} t={t} busy={scanning} onConfirm={confirmPlaces} />
-          ) : current === "games" ? (
-            <AllGames
-              games={games}
-              report={report}
-              health={health}
-              scanning={scanning}
-              onScan={scan}
-              onOpen={go}
-            />
-          ) : current === "overview" ? (
-            <Overview
-              games={games}
-              report={report}
-              health={health}
+        <div className="shell-main">
+          {!askFirst && (
+            <TopBar
+              place={place}
+              canBack={history.at > 0}
+              canForward={history.at < history.places.length - 1}
+              onBack={goBack}
+              onForward={goForward}
+              from={place.from ?? null}
+              onReturn={openPatch}
               toolbox={toolbox}
+              link={link}
+              onOpenToolbox={showToolbox}
+              scannedAt={report?.scannedAt ?? null}
               scanning={scanning}
-              onScan={scan}
-              onOpen={go}
+              live={live}
             />
-          ) : current === "toolbox" ? (
-            <ToolboxView toolbox={toolbox} refresh={refreshToolbox} />
-          ) : current === "settings" ? (
-            <SettingsView
-              places={places}
-              busy={scanning}
-              onConfirmPlaces={confirmPlaces}
-              onLang={setLang}
-              live={liveWanted}
-              onLive={changeLive}
-            />
-          ) : report === null && scanning ? (
-            // The first scan: nothing to show yet but that Mod Mallet works.
-            <LoadingScreen
-              title={t.scanning}
-              note={scanProgress === null ? t.scanningNote : scanStepLine(scanProgress, lang)}
-            />
-          ) : report === null ? (
-            places !== null && (
-              <EmptyState
-                action={
-                  <button type="button" className="primary" onClick={scan}>
-                    {t.scan}
-                  </button>
-                }
-              >
-                {t.noScanYet}
-              </EmptyState>
-            )
-          ) : current === "review" ? (
-            <Review report={report} game={games.choice?.active ?? ""} onOpen={go} />
-          ) : report.game.unrealVisuals &&
-            (current === "collisions" || current === "assets" || current === "catalogue") ? (
-            <NotDrawnHere page={current} />
-          ) : current === "collisions" ? (
-            <Collisions report={report} start={workSpot} startPassage={workPassage} />
-          ) : current === "assets" ? (
-            <CompareView report={report} start={compareAt} />
-          ) : current === "paths" ? (
-            <PathsView report={report} start={pathsAt} />
-          ) : current === "catalogue" && (report.game.lacks ?? []).includes("catalogue") ? (
-            <GameLacks lack="catalogue" />
-          ) : current === "catalogue" ? (
-            <CatalogueView scannedAt={report.scannedAt} />
-          ) : current === "patch" && (report.game.lacks ?? []).includes("patches") ? (
-            <GameLacks lack="patches" />
-          ) : current === "patch" ? (
-            <PatchView report={report} />
-          ) : current === "map" ? (
-            <MapView map={report.map} headlines={headlinesOf(report)} focus={focus} />
-          ) : current === "mods" ? (
-            <>
-              <UnrealPaks paks={report.unrealPaks ?? []} />
-              <ModsView
-                mods={report.mods}
-                findings={report.findings}
-                loadOrder={report.loadOrder}
-                missingMasters={report.missingMasters}
-                at={modsAt}
-              />
-            </>
-          ) : (
-            <TasksPage report={report} />
           )}
-        </main>
+          <main className="content" data-view={current}>
+            <PageTitled view={current}>
+              {/* The sidebar says where the user is; only the first run needs a title. */}
+              {current === "places" && (
+                <header className="pagehead">
+                  <h1>{t.placesTitleFirst}</h1>
+                </header>
+              )}
+
+              {scanning && report !== null && (
+                <p className="progress" role="status">
+                  <span className="bar" aria-hidden="true" />
+                  <LoadingMallet size={34} />
+                  {changed ? t.changedRescanning : t.scanningNote}
+                </p>
+              )}
+              {pinNote !== null && (
+                <Notice tone="ok" role="status">
+                  <p>{pinTexts[lang].cleared(pinNote)}</p>
+                </Notice>
+              )}
+              {failure !== null && (
+                <Notice tone="danger" role="alert">
+                  <p>
+                    <strong>{failureTitle(t, failure.what)}:</strong> {failure.error}
+                  </p>
+                </Notice>
+              )}
+
+              {current === "places" && places !== null ? (
+                <Places places={places} t={t} busy={scanning} onConfirm={confirmPlaces} />
+              ) : current === "games" ? (
+                <AllGames
+                  games={games}
+                  report={report}
+                  health={health}
+                  scanning={scanning}
+                  onScan={scan}
+                  onOpen={go}
+                />
+              ) : current === "overview" ? (
+                <Overview
+                  games={games}
+                  report={report}
+                  health={health}
+                  toolbox={toolbox}
+                  scanning={scanning}
+                  onScan={scan}
+                  onOpen={go}
+                />
+              ) : current === "toolbox" ? (
+                <ToolboxView toolbox={toolbox} refresh={refreshToolbox} />
+              ) : current === "settings" ? (
+                <SettingsView
+                  places={places}
+                  busy={scanning}
+                  onConfirmPlaces={confirmPlaces}
+                  onLang={setLang}
+                  live={liveWanted}
+                  onLive={changeLive}
+                />
+              ) : report === null && scanning ? (
+                // The first scan: nothing to show yet but that Mod Mallet works.
+                <LoadingScreen
+                  title={t.scanning}
+                  note={scanProgress === null ? t.scanningNote : scanStepLine(scanProgress, lang)}
+                />
+              ) : report === null ? (
+                places !== null && (
+                  <EmptyState
+                    action={
+                      <button type="button" className="primary" onClick={scan}>
+                        {t.scan}
+                      </button>
+                    }
+                  >
+                    {t.noScanYet}
+                  </EmptyState>
+                )
+              ) : current === "review" ? (
+                <Review report={report} game={games.choice?.active ?? ""} onOpen={go} />
+              ) : report.game.unrealVisuals &&
+                (current === "collisions" || current === "assets" || current === "catalogue") ? (
+                <NotDrawnHere page={current} />
+              ) : current === "collisions" ? (
+                <Collisions report={report} start={workSpot} startPassage={workPassage} />
+              ) : current === "assets" ? (
+                <CompareView report={report} start={compareAt} />
+              ) : current === "paths" ? (
+                <PathsView report={report} start={pathsAt} />
+              ) : current === "catalogue" && (report.game.lacks ?? []).includes("catalogue") ? (
+                <GameLacks lack="catalogue" />
+              ) : current === "catalogue" ? (
+                <CatalogueView scannedAt={report.scannedAt} />
+              ) : current === "patch" && (report.game.lacks ?? []).includes("patches") ? (
+                <GameLacks lack="patches" />
+              ) : current === "patch" ? (
+                <PatchView report={report} />
+              ) : current === "map" ? (
+                <MapView map={report.map} headlines={headlinesOf(report)} focus={focus} />
+              ) : current === "mods" ? (
+                <>
+                  <UnrealPaks paks={report.unrealPaks ?? []} />
+                  <ModsView
+                    mods={report.mods}
+                    findings={report.findings}
+                    loadOrder={report.loadOrder}
+                    missingMasters={report.missingMasters}
+                    at={modsAt}
+                  />
+                </>
+              ) : (
+                <TasksPage report={report} />
+              )}
+            </PageTitled>
+          </main>
+        </div>
       </div>
     </SessionContext>
   );

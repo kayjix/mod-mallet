@@ -292,7 +292,7 @@
 
 .swatch-spot[data-kind="deep"] {
   background: var(--spot-deep);
-  color: #1b2a2e;
+  color: var(--ink);
 }
 
 .work-in-passage .work-item {

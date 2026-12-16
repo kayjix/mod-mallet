@@ -3,7 +3,7 @@
 .action-place-info {
   margin: 6px 0;
   padding: 6px 8px;
-  border-left: 3px solid #0072b2;
+  border-left: 3px solid var(--cb-blue);
   border-radius: 4px;
   background: var(--surface);
   font-size: 0.88rem;
@@ -26,7 +26,7 @@
   width: 1.5em;
   height: 1.5em;
   border-radius: 50%;
-  background: #6b7280;
+  background: var(--cb-grey);
   font-size: 0.85em;
   line-height: 1;
 }
@@ -34,7 +34,7 @@
 .action-place-icon[data-kind="sit"],
 .action-place-icon[data-kind="lean"],
 .action-place-icon[data-kind="sleep"] {
-  background: #0072b2;
+  background: var(--cb-blue);
 }
 
 .action-place-icon[data-kind="chop-wood"],
@@ -43,11 +43,11 @@
 .action-place-icon[data-kind="craft"],
 .action-place-icon[data-kind="cook"],
 .action-place-icon[data-kind="work"] {
-  background: #e69f00;
+  background: var(--cb-orange);
 }
 
 .action-place-icon[data-kind="pray"] {
-  background: #cc79a7;
+  background: var(--cb-pink);
 }
 
 .action-place-info .action-place-head {
@@ -61,12 +61,12 @@
 }
 
 .action-place-reach[data-state="reached"] {
-  color: #009e73;
+  color: var(--cb-green);
 }
 
 .action-place-reach[data-state="cut-off"],
 .action-place-reach[data-state="off-paths"] {
-  color: #d55e00;
+  color: var(--cb-vermilion);
 }
 
 .action-toggle-icons {
@@ -76,7 +76,7 @@
 .follow-hiding {
   margin: 4px 0 6px;
   padding: 6px 10px;
-  border-left: 3px solid #0072b2;
+  border-left: 3px solid var(--cb-blue);
   border-radius: 4px;
   background: var(--surface);
   font-size: 0.9rem;

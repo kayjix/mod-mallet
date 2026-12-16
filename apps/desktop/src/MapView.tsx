@@ -55,7 +55,7 @@ import { usePathsMode, withPaths } from "./paths-mode";
 import { drawPin, PIN_COLOUR } from "./pins";
 import { Select } from "./ui/controls";
 import { Icon } from "./ui/icon";
-import { EmptyState, Segmented, ToggleChip, Toolbar } from "./ui/kit";
+import { EmptyState, PageHeader, Segmented, ToggleChip, Toolbar } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
 import { type WorldTexts, worldTexts } from "./world-texts";
 
@@ -167,11 +167,17 @@ export function MapView({ map, headlines, focus }: MapViewProps) {
   const shownPaths = useMemo(() => withPaths(pathsMode.overlay, null), [pathsMode.overlay]);
 
   if (world === undefined) {
-    return <EmptyState>{t.mapEmpty}</EmptyState>;
+    return (
+      <>
+        <PageHeader />
+        <EmptyState>{t.mapEmpty}</EmptyState>
+      </>
+    );
   }
   const ownMap = picture?.meta.world === world.name ? picture : null;
   return (
     <section className="map-view">
+      <PageHeader />
       <Toolbar className="controls">
         <label className="control">
           {t.mapWorld}

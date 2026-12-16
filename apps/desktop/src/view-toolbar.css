@@ -151,7 +151,7 @@
   gap: 2px;
   padding: 0 0 0 2px;
   border-radius: var(--radius-small);
-  background: color-mix(in srgb, #2ec4b6 16%, transparent);
+  background: color-mix(in srgb, var(--turquoise) 16%, transparent);
 }
 
 .picked-tool[data-empty] {
@@ -159,7 +159,7 @@
 }
 
 .picked-tool .icon-badge {
-  color: color-mix(in srgb, #2ec4b6 70%, var(--text));
+  color: color-mix(in srgb, var(--turquoise) 70%, var(--text));
 }
 
 .picked-clear {

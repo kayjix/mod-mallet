@@ -26,13 +26,3 @@ export const VIEWS = [
 
 /** One page of the window. */
 export type ViewName = (typeof VIEWS)[number];
-
-/**
- * What the sidebar's foot shows on a page, top to bottom. The shell owns the
- * foot: the patch that decisions go to, and the mod manager's line, on
- * every page alike. The only exception is the first run, where nothing is
- * decided yet and the whole sidebar is switched off.
- */
-export function sidebarFootParts(view: ViewName, askFirst: boolean): ("patch" | "manager")[] {
-  return askFirst || view === "places" ? ["manager"] : ["patch", "manager"];
-}

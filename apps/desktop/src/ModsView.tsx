@@ -18,7 +18,7 @@ import { type ModFilter, type ModSort, useOverviewTexts } from "./overview-texts
 import { LEFT_BEHIND, STILL_LOADED, StillLoadedHelp } from "./still-loaded";
 import { FindingRow } from "./Tasks";
 import { Select } from "./ui/controls";
-import { Chip, EmptyState, SearchField, Segmented, Toolbar } from "./ui/kit";
+import { Chip, EmptyState, PageHeader, SearchField, Segmented, Toolbar } from "./ui/kit";
 import { COLLIDES_WIDELY, toneOf, WideAdvice, WideTag } from "./wide-advice";
 import "./overview.css";
 
@@ -168,6 +168,7 @@ export function ModsView({
           }}
         />
       )}
+      {dependencies.graph === null && <PageHeader />}
       {tab === "dependencies" ? (
         <DependencyView />
       ) : (

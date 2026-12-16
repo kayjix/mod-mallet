@@ -37,15 +37,15 @@
   line-height: 1.5;
 }
 
-.note-badge[data-tone="warn"] {
-  --note-tone: #f0e442;
+.note-badge[data-tone="warning"] {
+  --note-tone: var(--cb-yellow);
 }
 
 .note-badge[data-tone="ok"] {
   --note-tone: var(--ok);
 }
 
-.note-badge[data-tone="bad"] {
+.note-badge[data-tone="danger"] {
   --note-tone: var(--warning);
 }
 
