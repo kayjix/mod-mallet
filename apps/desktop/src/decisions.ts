@@ -234,7 +234,7 @@ export function spotsOfPassage(passage: MapPassage, spots: Iterable<MapSpot>): M
 }
 
 /** The objects whose choice says they were shown again on purpose, by {@link matchKey}. */
-function shownAgainKeys(choices: PatchChoices): Set<string> {
+export function shownAgainKeys(choices: PatchChoices): Set<string> {
   const found = new Set<string>();
   for (const [key, value] of Object.entries(choices)) {
     if (value === null && key.startsWith("object:")) {

@@ -5,7 +5,7 @@
 // out, decides which of them the patch hides (spot by spot, for a passage
 // of spots close together, or for a pair of mods at once) and goes on.
 
-import { ChevronLeft, ChevronRight, ChevronsRight, X } from "lucide-react";
+import { Check, MapPin, X } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -15,7 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { IconButton } from "./ui/controls";
+import { IconButton, Select } from "./ui/controls";
 import { Icon } from "./ui/icon";
 import "./work-panel.css";
 import { CopyButton, useDecisions, useSession } from "./Actions";
@@ -23,12 +23,18 @@ import { ActionPlaceInfo } from "./action-places";
 import { MoveApartChoice, MoveApartPanel, useMoveApart } from "./apart-panel";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
 import { isCollision } from "./arrange";
+import { useCheckedInGame } from "./checked-marks";
 import { useCollisionStepTexts } from "./collision-step-texts";
+import { collisionsBarTexts } from "./collisions-bar-texts";
 import { collisionsTexts } from "./collisions-texts";
 import { modPairOf } from "./conflicts";
+import { DecisionBar, type DecisionChoice } from "./decision-bar";
 import { type HiddenWithNotes, mergeDoors as mergeDoorChoices } from "./decisions";
 import { doorTexts } from "./door-texts";
 import { DoorPanel, keptLabel } from "./doors";
+import { latestCheck } from "./game-check";
+import { dayOf, gameCheckTexts } from "./game-check-texts";
+import { GameIcon } from "./game-icon";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type {
@@ -45,8 +51,9 @@ import { reportSpots } from "./health";
 import { InteriorView } from "./InteriorView";
 import type { Texts } from "./i18n";
 import { InfoTip } from "./info-tip";
+import type { KeyAction } from "./key-bindings";
 import { pageKeyOf } from "./key-bindings";
-import { currentBindings, spotKeysHint, useKeyBindings } from "./key-settings";
+import { currentBindings, firstKey, spotKeysHint, useKeyBindings } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
 import { LocateButton, locate } from "./locate";
 import { framing } from "./locate-frame";
@@ -71,6 +78,7 @@ import {
   whereaboutsOf,
 } from "./object-reason";
 import { useObjectReasonTexts } from "./object-reason-texts";
+import { chooseOriginalGame, isOriginalGame, releaseOriginalGame } from "./original-game";
 import {
   fateOf,
   type KeptVersion,
@@ -79,6 +87,7 @@ import {
   passageFacts,
   sideParts,
   staying,
+  unnamedParts,
 } from "./passage-choices";
 import { usePassageTexts } from "./passage-texts";
 import {
@@ -89,12 +98,13 @@ import {
   usePassageSegments,
   VersionSwitch,
 } from "./passage-view";
-import { usePassageTitle } from "./passages";
+import { passagePlace, usePassageTitle } from "./passages";
 import {
   chooseFinding,
   chooseObject,
   chooseSpot,
   decisionAt,
+  forgetObjects,
   goesWithSide,
   isChangedGameObject,
   matchKey,
@@ -107,7 +117,7 @@ import {
 } from "./patch";
 import type { PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
-import { PinButton, PinIcon, usePinTexts } from "./pins";
+import { PinIcon, PinIconButton, usePinTexts } from "./pins";
 import { PreferenceMark } from "./preferences-ui";
 import { aroundNotes, hiddenWithoutConflict } from "./provenance";
 import { ReachNote, usePaintReach, useReach } from "./reach";
@@ -131,15 +141,18 @@ import {
   TakenNote,
   takeEverySuggestion,
 } from "./take-suggestions-run";
+import { FilterMenu } from "./ui/filter-menu";
 import { IconBadge, SignButton } from "./ui/icon-badge";
-import { Chip, EmptyState, PageHeader, SearchSort, Segmented, ToggleChip, Toolbar } from "./ui/kit";
+import { Chip, EmptyState, PageHeader, SearchSort, Toolbar } from "./ui/kit";
 import { NotesInFull, Notice, NoticeRow } from "./ui/notice";
+import { OverflowMenu } from "./ui/overflow-menu";
 import { ExtraViewTools, type ViewToolSpec } from "./view-tool-control";
 import { Eye, useMarkings } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery, walkedOn } from "./walkways";
 import { useLayerArrivals, useWandLevel } from "./wand";
 import { takenWith } from "./wand-parts";
 import { WideAdvice, wideFindings } from "./wide-advice";
+import { ListFooter, ListProgress } from "./work-list-bits";
 import { isListed, type Listing, rowsOf } from "./work-rows";
 
 /** One plugin's objects at a spot. */
@@ -531,10 +544,12 @@ export function Collisions({
   // What is hidden and decided, the same on every page (ADR 0081).
   const { decisions: shared } = useDecisions();
   const own = collisionsTexts[lang];
+  const bar = collisionsBarTexts[lang];
   const stepTexts = useCollisionStepTexts();
   const p = usePassageTexts();
-  const passageTitle = usePassageTitle();
   const pinText = usePinTexts();
+  // Where a visit in the game found a spot fine, by its decision key.
+  const checked = useCheckedInGame(report);
   // Spots pinned to solve later by hand (ADR 0050): a filter of their own.
   const pins = useMemo(() => pinsOf(choices), [choices]);
   const [pinnedOnly, setPinnedOnly] = useState(
@@ -808,8 +823,34 @@ export function Collisions({
     }
   };
 
+  /** Whether a spot is kept as the game had it: the "Original game" of its bar. */
+  const keptAsGame = (item: Item) => {
+    const [first, second] = item.sides;
+    return (
+      item.sides.length === 2 &&
+      first !== undefined &&
+      second !== undefined &&
+      isOriginalGame(decision(item), first.parts, second.plugin, shared.isHidden)
+    );
+  };
+  const decideGame = (item: Item) => {
+    const [first, second] = item.sides;
+    if (item.sides.length !== 2 || first === undefined || second === undefined) {
+      return;
+    }
+    const next = chooseOriginalGame(choices, item.key, first.parts, second.plugin);
+    setPatchChoices(next);
+    setPreview(new Set());
+    if (item === current) {
+      goOn(next);
+    }
+  };
   const decide = (item: Item, plugin: string | null) => {
-    const next = chooseSpot(choices, item.key, plugin);
+    // Leaving the original game takes back what hid the first mod's parts.
+    const first = item.sides[0];
+    const base =
+      first !== undefined && keptAsGame(item) ? releaseOriginalGame(choices, first.parts) : choices;
+    const next = chooseSpot(base, item.key, plugin);
     setPatchChoices(next);
     setPreview(new Set());
     if (item === current) {
@@ -826,7 +867,21 @@ export function Collisions({
     for (const item of passage) {
       next = chooseSpot(next, item.key, plugin);
     }
-    for (const object of extra) {
+    // The passage's parts of that mod that no spot names go with it.
+    const first = passage[0];
+    const whole =
+      first === undefined
+        ? undefined
+        : passageClusters.find((cluster) => cluster.key === first.passage)?.passage?.passage;
+    const unnamed =
+      whole === undefined
+        ? []
+        : unnamedParts(
+            whole,
+            passage.map((item) => item.spot),
+            plugin,
+          );
+    for (const object of [...unnamed, ...extra]) {
       next = chooseObject(next, object, true);
     }
     setPatchChoices(next, notes);
@@ -1165,6 +1220,26 @@ export function Collisions({
         : withoutPassageRestores(choices, passage),
     );
   };
+  /**
+   * Takes a whole passage's decision back: its spots are open again, and
+   * the parts decided on their own with it, and what it brought back, go.
+   */
+  const undecidePassage = (cluster: Cluster) => {
+    const passage = cluster.passage?.passage;
+    let next = choices;
+    for (const { key } of cluster.spots) {
+      next = undecideSpot(next, key);
+    }
+    if (passage !== undefined) {
+      next = forgetObjects(
+        withoutPassageRestores(next, passage),
+        passage.parts.flat().map((part) => part.object),
+      );
+    }
+    setPatchChoices(next);
+    setOutcome(null);
+    setVersion("now");
+  };
   /** Hides the parts of a passage's side given up that stayed, as the user asks. */
   const hideAnyway = (objects: ObjectRef[]) => {
     let next = choices;
@@ -1275,7 +1350,7 @@ export function Collisions({
     </Notice>
   );
   const toPatch = (
-    <button type="button" className="primary" onClick={showPatch}>
+    <button type="button" className="primary small" onClick={showPatch}>
       {t.workToPatch(hiddenObjects.length)}
     </button>
   );
@@ -1305,6 +1380,7 @@ export function Collisions({
     <>
       <button
         type="button"
+        className="small"
         title={stepTexts.takeTip}
         disabled={taking}
         onClick={() => {
@@ -1461,6 +1537,12 @@ export function Collisions({
     return found;
   }, [report, shared, passageArea, viewed, t]);
 
+  // What narrows the list: kinds switched off, decided spots left out, only the pinned.
+  const activeFilters =
+    WORK_KINDS.filter((kind) => !kinds.has(kind)).length +
+    (hideDecided ? 1 : 0) +
+    (pinnedOnly ? 1 : 0);
+
   if (items.length === 0) {
     return (
       <section className="work">
@@ -1495,26 +1577,6 @@ export function Collisions({
   return (
     <section className="work work-spots">
       <PageHeader
-        status={
-          <div className="work-progress" title={t.workProgress(decidedCount, ordered.length)}>
-            <strong>{t.workProgress(decidedCount, ordered.length)}</strong>
-            {notShownCount > 0 && (
-              <span className="aside">
-                {own.notShown(
-                  notShownCount,
-                  notShown.map((entry) => `${t.spotKinds[entry.kind]} ${entry.open}`).join(", "),
-                )}
-              </span>
-            )}
-            <span className="work-meter" aria-hidden="true">
-              <span
-                style={{
-                  width: `${ordered.length === 0 ? 0 : (decidedCount / ordered.length) * 100}%`,
-                }}
-              />
-            </span>
-          </div>
-        }
         actions={
           <>
             {takeSuggestions}
@@ -1526,62 +1588,93 @@ export function Collisions({
       <div className="work-bench">
         <div className="work-left">
           <Toolbar stacked className="work-filters">
-            {wideBanners}
-            <fieldset className="toggle-chips" aria-label={t.mapCollisions}>
-              {WORK_KINDS.map((kind) => (
-                <ToggleChip
-                  key={kind}
-                  on={kinds.has(kind)}
-                  colour={`var(--spot-${kind})`}
-                  label={t.spotKinds[kind]}
-                  count={counts[kind]}
-                  hint={t.spotKindHints[kind]}
-                  onChange={(on) => {
-                    const next = new Set(kinds);
-                    if (on) {
-                      next.add(kind);
-                    } else {
-                      next.delete(kind);
-                    }
-                    setKinds(next);
-                    remember("mallet.workKinds3", [...next].join(","));
-                  }}
-                />
-              ))}
-            </fieldset>
-            <div className="toggle-chips">
-              <ToggleChip
-                on={hideDecided}
-                label={t.workHideDecided}
-                onChange={(on) => {
-                  setHideDecided(on);
-                  remember("mallet.workHideDecided", on ? "on" : "off");
-                }}
-              />
-              {(pins.size > 0 || pinnedOnly) && (
-                <ToggleChip
-                  on={pinnedOnly}
-                  colour="var(--pin)"
-                  icon={<PinIcon />}
-                  label={pinText.filter(pins.size)}
-                  onChange={(on) => {
-                    setPinnedOnly(on);
-                    remember("mallet.workPinned", on ? "on" : "off");
-                  }}
-                />
-              )}
-            </div>
-            <Segmented
-              small
-              label={t.workGroupBy}
-              items={[
-                { id: "region", label: t.workByRegion },
-                { id: "mods", label: t.workByMods },
-                { id: "passage", label: p.groupBy, hint: p.groupByHint },
-              ]}
-              value={by}
-              onChange={changeBy}
+            <ListProgress
+              decided={decidedCount}
+              total={ordered.length}
+              aside={
+                notShownCount > 0
+                  ? own.notShown(
+                      notShownCount,
+                      notShown
+                        .map((entry) => `${t.spotKinds[entry.kind]} ${entry.open}`)
+                        .join(", "),
+                    )
+                  : null
+              }
             />
+            {wideBanners}
+            <div className="work-filter-row">
+              <FilterMenu
+                label={bar.filter}
+                active={activeFilters}
+                activeHint={bar.filterActive(activeFilters)}
+                groups={[
+                  WORK_KINDS.map((kind) => ({
+                    id: kind,
+                    on: kinds.has(kind),
+                    colour: `var(--spot-${kind})`,
+                    label: t.spotKinds[kind],
+                    count: counts[kind],
+                    hint: t.spotKindHints[kind],
+                    onChange: (on: boolean) => {
+                      const next = new Set(kinds);
+                      if (on) {
+                        next.add(kind);
+                      } else {
+                        next.delete(kind);
+                      }
+                      setKinds(next);
+                      remember("mallet.workKinds3", [...next].join(","));
+                    },
+                  })),
+                  [
+                    {
+                      id: "hide-decided",
+                      on: hideDecided,
+                      label: t.workHideDecided,
+                      onChange: (on: boolean) => {
+                        setHideDecided(on);
+                        remember("mallet.workHideDecided", on ? "on" : "off");
+                      },
+                    },
+                    ...(pins.size > 0 || pinnedOnly
+                      ? [
+                          {
+                            id: "pinned",
+                            on: pinnedOnly,
+                            icon: <PinIcon />,
+                            label: pinText.filter(pins.size),
+                            onChange: (on: boolean) => {
+                              setPinnedOnly(on);
+                              remember("mallet.workPinned", on ? "on" : "off");
+                            },
+                          },
+                        ]
+                      : []),
+                  ],
+                ]}
+              />
+              <label className="work-group-by">
+                <span className="aside">{t.workGroupBy}</span>
+                <Select
+                  className="small"
+                  value={by}
+                  title={bar.groupHint[by]}
+                  onChange={(event) => changeBy(event.target.value as Grouping)}
+                >
+                  <option value="region" title={bar.groupHint.region}>
+                    {t.workByRegion}
+                  </option>
+                  <option value="mods" title={bar.groupHint.mods}>
+                    {t.workByMods}
+                  </option>
+                  <option value="passage" title={bar.groupHint.passage}>
+                    {p.groupBy}
+                  </option>
+                </Select>
+              </label>
+            </div>
+            <p className="aside work-group-hint">{bar.groupHint[by]}</p>
             <SearchSort
               value={query}
               onChange={setQuery}
@@ -1603,37 +1696,22 @@ export function Collisions({
             searching={needle !== ""}
             decision={decision}
             pins={pins}
+            checked={checked}
             onPick={go}
             passageAt={openedPassage?.key ?? null}
             onPassage={openPassage}
             orphans={by === "region" ? orphans : new Map()}
             revealed={revealed}
           />
+          <ListFooter
+            onPrevious={() => go(step(-1, shown))}
+            onNext={() => go(step(1, shown))}
+            onNextOpen={() => go(step(1, (item) => decision(item) === undefined))}
+          />
           {also}
         </div>
         <div className="work-stage">
           {offNote}
-          {openedPassage === null &&
-            currentInPassage !== undefined &&
-            currentInPassage.passage !== undefined && (
-              <Notice
-                row
-                className="work-passage-note"
-                actions={
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() => openPassage(currentInPassage.key)}
-                  >
-                    {p.openPassage}
-                  </button>
-                }
-              >
-                <p>
-                  {p.inPassage(passageTitle(currentInPassage.passage.passage, report.map.worlds))}
-                </p>
-              </Notice>
-            )}
           {shownItem === null ? (
             <EmptyState>{t.workPickSpot}</EmptyState>
           ) : (
@@ -1680,6 +1758,11 @@ export function Collisions({
                           onBringBack={(on) => changeBringBack(openedPassage, on)}
                           onHideAnyway={hideAnyway}
                           onKeep={(side) => keepWhole(openedPassage, side)}
+                          onUndecide={() => undecidePassage(openedPassage)}
+                          checkedDay={latestCheck(
+                            checked,
+                            openedPassage.spots.map((member) => member.key),
+                          )}
                           onUndo={() => {
                             if (outcome !== null) {
                               setPatchChoices(outcome.before);
@@ -1718,8 +1801,22 @@ export function Collisions({
               }
               onArea={setPassageArea}
               onLayer={setPassageLayer}
-              index={ordered.indexOf(shownItem)}
-              total={ordered.length}
+              passageNote={
+                openedPassage === null &&
+                currentInPassage !== undefined &&
+                currentInPassage.passage !== undefined
+                  ? {
+                      name: passagePlace(currentInPassage.passage.passage, report.map.worlds),
+                      onOpen: () => openPassage(currentInPassage.key),
+                    }
+                  : null
+              }
+              checkedDay={latestCheck(
+                checked,
+                openedPassage === null
+                  ? [shownItem.key]
+                  : openedPassage.spots.map((member) => member.key),
+              )}
               ordered={ordered}
               passage={passage}
               decided={decision(shownItem)}
@@ -1737,6 +1834,8 @@ export function Collisions({
               }}
               onPreview={togglePreview}
               onDecide={(plugin) => decide(shownItem, plugin)}
+              keptAsGame={keptAsGame(shownItem)}
+              onGame={() => decideGame(shownItem)}
               onUndecide={() => undecide(shownItem)}
               onDecideMods={decideMods}
               onOpenPair={() => setOpenedPair(shownItem.mods.key)}
@@ -1750,9 +1849,6 @@ export function Collisions({
                 const key = spotKey(spot);
                 go(key === null ? null : (byKey.get(key) ?? null));
               }}
-              onPrevious={() => go(step(-1, shown))}
-              onNext={() => go(step(1, shown))}
-              onNextOpen={() => go(step(1, (item) => decision(item) === undefined))}
             />
           )}
         </div>
@@ -1840,6 +1936,8 @@ interface WorkListProps {
   decision: (item: Item) => string | null | undefined;
   /** The spots pinned to solve later, by key. */
   pins: Set<string>;
+  /** The spots a visit in the game found fine, by key, with the day. */
+  checked: ReadonlyMap<string, number>;
   onPick: (item: Item) => void;
   /** The passage framed in the view, by key. */
   passageAt: string | null;
@@ -1860,6 +1958,7 @@ function WorkList({
   searching,
   decision,
   pins,
+  checked,
   onPick,
   passageAt,
   onPassage,
@@ -1867,7 +1966,8 @@ function WorkList({
   revealed,
 }: WorkListProps) {
   const r = useObjectReasonTexts();
-  const { t } = useSession();
+  const { t, lang } = useSession();
+  const g = gameCheckTexts[lang];
   const pinText = usePinTexts();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const currentGroup = current === null ? null : groupOf(current, by).key;
@@ -2018,6 +2118,14 @@ function WorkList({
                           <PinIcon />
                         </span>
                       )}
+                      {checked.has(item.key) && (
+                        <span
+                          className="work-checked-mark"
+                          title={g.checkedBadge(dayOf(checked.get(item.key) ?? 0, lang))}
+                        >
+                          <Icon of={Check} />
+                        </span>
+                      )}
                       <Status decided={decision(item)} doors={item.spot.doors} />
                     </button>
                   </li>
@@ -2114,8 +2222,10 @@ interface SpotProps {
   /** What the object cards of the view tell and where they go to a conflict (ADR 0102). */
   reasonPage: ObjectReasonPage;
   item: Item;
-  index: number;
-  total: number;
+  /** The passage the spot is part of, named in its head with the way to decide it whole. */
+  passageNote: { name: string; onOpen: () => void } | null;
+  /** The day (Unix milliseconds) a visit in the game found the spot fine, if one did. */
+  checkedDay: number | null;
   /** The spots of the list, drawn as pins where they are in the same world. */
   ordered: Item[];
   /** The spots of its passage, itself among them. */
@@ -2134,6 +2244,10 @@ interface SpotProps {
   onNotesInFull: (inFull: boolean) => void;
   onPreview: (plugin: string) => void;
   onDecide: (plugin: string | null) => void;
+  /** Whether the spot is kept as the game had it: neither mod's part stays. */
+  keptAsGame: boolean;
+  /** Keeps the spot as the game had it. */
+  onGame: () => void;
   onUndecide: () => void;
   onDecideMods: (pairs: Pair[], plugin: string | null) => void;
   /** Opens the pair of this spot's two mods, to decide it as a whole. */
@@ -2155,9 +2269,6 @@ interface SpotProps {
   /** Hides a door of stacked doors, or shows it again, through the door decision. */
   onDoor: (object: ObjectRef, hide: boolean) => void;
   onPick: (spot: MapSpot) => void;
-  onPrevious: () => void;
-  onNext: () => void;
-  onNextOpen: () => void;
 }
 
 /** The spot looked at: what it is, what to do about it, and the place in 3D. */
@@ -2402,19 +2513,20 @@ function Spot(props: SpotProps & SpotFrameProps) {
     );
   };
 
-  /** One mod's column: hiding its part here, in the passage and around, and what ties it. */
-  const sideColumn = (side: Side, at: number) => {
+  const bar = collisionsBarTexts[lang];
+  const pa = usePassageTexts();
+  const g = gameCheckTexts[lang];
+  const keycap = (action: KeyAction) => firstKey(bindings, action, k);
+  /** A tooltip with the key that does the same, as the user bound it. */
+  const withKey = (words: string, key: string) => (key === "" ? words : `${words} (${key})`);
+  /** One mod's part here, as what the choices touch: its objects, what ties them, what could go instead. */
+  const sideCard = (side: Side) => {
     const name = side.parts.map((part) => part.name).join(", ");
     const left = preview.has(side.plugin) || decided === side.plugin;
-    const plugin = side.plugin.toLowerCase();
-    const taken = around.get(plugin) ?? null;
-    const objects = taken?.objects ?? [];
-    const careful = taken?.careful ?? 0;
     return (
-      <div className="work-column" key={side.plugin}>
+      <div className="work-affected-side" key={side.plugin}>
         <div className="work-column-head">
           <strong title={side.plugin}>{shortName(side.plugin)}</strong>
-          {side.suggested && <span className="suggested-mark">{t.patchSuggested}</span>}
           <PreferenceMark spots={[spot]} plugin={side.plugin} />
           <LocateButton objects={side.parts.map((part) => part.object)} at={spot.position} />
         </div>
@@ -2429,29 +2541,18 @@ function Spot(props: SpotProps & SpotFrameProps) {
           >
             <Eye open={!left} />
           </button>
-          <button
-            type="button"
-            className="work-choice"
-            aria-pressed={decided === side.plugin}
-            disabled={!side.hideable}
-            title={side.hideable ? undefined : t.workCannotHide}
-            onClick={() => props.onDecide(side.plugin)}
-          >
-            <kbd>{at + 1}</kbd>
-            <span className="work-choice-text">
-              <span className="work-choice-verb">
-                {side.hideable ? t.workHideVerb : t.workNeeded}
-                {side.hideable && walkedOf(side).parts.length > 0 && (
-                  <>
-                    {" "}
-                    <PathIcon />
-                  </>
-                )}
-              </span>
-              <strong className="work-choice-title">{name}</strong>
-              <span className="aside">{side.plugin}</span>
-            </span>
-          </button>
+          <span className="work-choice-text work-affected-names">
+            <strong className="work-choice-title">
+              {name}
+              {side.hideable && walkedOf(side).parts.length > 0 && (
+                <>
+                  {" "}
+                  <PathIcon />
+                </>
+              )}
+            </strong>
+            <span className="aside">{side.plugin}</span>
+          </span>
         </div>
         <NoticeRow>
           {sideNotes(side, side.parts)}
@@ -2470,6 +2571,18 @@ function Spot(props: SpotProps & SpotFrameProps) {
             ))}
           </div>
         )}
+      </div>
+    );
+  };
+  /** The ways around the choice for one mod: its part in the whole passage, and what the wand takes along. */
+  const sideMore = (side: Side) => {
+    const plugin = side.plugin.toLowerCase();
+    const taken = around.get(plugin) ?? null;
+    const objects = taken?.objects ?? [];
+    const careful = taken?.careful ?? 0;
+    return (
+      <div className="work-more-side" key={side.plugin}>
+        <span className="work-column-label">{bar.touched(shortName(side.plugin))}</span>
         {passage.length > 1 && (
           <button
             type="button"
@@ -2527,7 +2640,68 @@ function Spot(props: SpotProps & SpotFrameProps) {
       </div>
     );
   };
-  const [leftSide, ...rightSides] = item.sides;
+  // The one bar: keeping a mod's part hides the other's; two mods read as
+  // "Keep A, Both, Keep B", more than two as what to hide.
+  const [barFirst, barSecond] = item.sides;
+  const barChoices: DecisionChoice[] =
+    item.sides.length === 2 && barFirst !== undefined && barSecond !== undefined
+      ? (() => {
+          const keep = (kept: Side, gone: Side, key: string): DecisionChoice => ({
+            id: `keep:${kept.plugin}`,
+            label: bar.keep(shortName(kept.plugin)),
+            hint: gone.hideable
+              ? withKey(bar.keepTip(shortName(kept.plugin), shortName(gone.plugin)), key)
+              : t.workCannotHide,
+            pressed: decided === gone.plugin && !props.keptAsGame,
+            disabled: !gone.hideable,
+            mark: gone.suggested ? t.patchSuggested : undefined,
+            onPick: () => props.onDecide(gone.plugin),
+          });
+          const both: DecisionChoice = {
+            id: "both",
+            label: bar.both,
+            hint: withKey(bar.bothTip, keycap("spots.keepBoth")),
+            pressed: decided === null,
+            onPick: () => props.onDecide(null),
+          };
+          return [
+            keep(barFirst, barSecond, keycap("spots.hideSecond")),
+            both,
+            keep(barSecond, barFirst, keycap("spots.hideFirst")),
+            {
+              id: "game",
+              label: bar.originalGame,
+              hint: bar.originalGameTip,
+              icon: <GameIcon />,
+              pressed: props.keptAsGame,
+              disabled: !barFirst.hideable || !barSecond.hideable,
+              onPick: props.onGame,
+            },
+          ];
+        })()
+      : [
+          ...item.sides.map(
+            (side, at): DecisionChoice => ({
+              id: `hide:${side.plugin}`,
+              label: `${t.workHideVerb} ${shortName(side.plugin)}`,
+              hint: side.hideable ? undefined : t.workCannotHide,
+              pressed: decided === side.plugin,
+              disabled: !side.hideable,
+              keycap:
+                at === 0 ? keycap("spots.hideFirst") : at === 1 ? keycap("spots.hideSecond") : "",
+              mark: side.suggested ? t.patchSuggested : undefined,
+              onPick: () => props.onDecide(side.plugin),
+            }),
+          ),
+          {
+            id: "both",
+            label: bar.both,
+            hint: bar.bothTip,
+            pressed: decided === null,
+            keycap: keycap("spots.keepBoth"),
+            onPick: () => props.onDecide(null),
+          },
+        ];
   // The paths as a tool of the views' ring (ADR 0095). How far "around"
   // reaches is no tool any more: the magic wand's level says what a mod's
   // part takes along here (ADR 0103).
@@ -2550,42 +2724,54 @@ function Spot(props: SpotProps & SpotFrameProps) {
               {depth !== null && item.kind !== "duplicate" && (
                 <span className="aside">· {t.workDepth(depth / UNITS_PER_METRE)}</span>
               )}
+              {props.checkedDay !== null && (
+                <span className="work-checked">
+                  <Icon of={Check} /> {g.checkedBadge(dayOf(props.checkedDay, lang))}
+                </span>
+              )}
               <span className="spacer" />
-              <span className="aside" title={spotKeysHint(bindings, k)}>
-                {props.index >= 0 ? t.workSpotOf(props.index + 1, props.total) : ""}
-              </span>
-              <span className="work-nav-group">
-                <button type="button" className="small" onClick={props.onPrevious}>
-                  <Icon of={ChevronLeft} /> {t.workPrevious}
-                </button>
-                <button type="button" className="small" onClick={props.onNext}>
-                  {t.workNext} <Icon of={ChevronRight} />
-                </button>
-                <button type="button" className="small" onClick={props.onNextOpen}>
-                  {t.workNextOpen} <Icon of={ChevronsRight} />
-                </button>
-              </span>
               <span className="work-nav-more">
-                <ToggleChip
-                  on={props.advance}
-                  onChange={props.onAdvance}
-                  label={t.workAfterDecide}
-                  hint={t.workAfterDecideHint}
+                <PinIconButton keys={decided === undefined ? [item.key] : []} />
+                <OverflowMenu
+                  items={[
+                    ...(spot.location.type === "exterior"
+                      ? [
+                          {
+                            label: own.showOnMap,
+                            icon: <Icon of={MapPin} />,
+                            onClick: () => showOnMap(spot),
+                          },
+                        ]
+                      : []),
+                    {
+                      label: n.showNotes,
+                      icon: props.notesInFull ? <Icon of={Check} /> : undefined,
+                      why: n.showNotesHint,
+                      onClick: () => props.onNotesInFull(!props.notesInFull),
+                    },
+                    {
+                      label: t.workAfterDecide,
+                      icon: props.advance ? <Icon of={Check} /> : undefined,
+                      why: t.workAfterDecideHint,
+                      onClick: () => props.onAdvance(!props.advance),
+                    },
+                  ]}
                 />
-                <ToggleChip
-                  on={props.notesInFull}
-                  onChange={props.onNotesInFull}
-                  label={n.showNotes}
-                  hint={n.showNotesHint}
-                />
-                <PinButton keys={decided === undefined ? [item.key] : []} />
-                {spot.location.type === "exterior" && (
-                  <button type="button" className="small quiet" onClick={() => showOnMap(spot)}>
-                    {own.showOnMap}
-                  </button>
-                )}
               </span>
             </div>
+            {props.passageNote !== null && (
+              <Notice
+                row
+                className="work-passage-note"
+                actions={
+                  <button type="button" className="link-button" onClick={props.passageNote.onOpen}>
+                    {pa.openPassage}
+                  </button>
+                }
+              >
+                <p>{pa.inPassage(props.passageNote.name)}</p>
+              </Notice>
+            )}
             {spot.doors !== null && spot.doors !== undefined ? (
               <DoorPanel
                 group={spot.doors}
@@ -2614,65 +2800,45 @@ function Spot(props: SpotProps & SpotFrameProps) {
                 }}
               />
             ) : (
-              <div className="work-columns">
-                {leftSide !== undefined && sideColumn(leftSide, 0)}
-                <div className="work-column work-common">
-                  <div className="work-column-head">
-                    <strong>{own.common}</strong>
-                  </div>
-                  <div className="work-common-choices">
-                    <button
-                      type="button"
-                      className="work-choice"
-                      aria-pressed={decided === null}
-                      onClick={() => props.onDecide(null)}
-                    >
-                      <kbd>0</kbd>
-                      <span className="work-choice-text">
-                        <span className="work-choice-verb">{t.workKeepVerb}</span>
-                        <strong className="work-choice-title">{t.patchKeepBoth}</strong>
-                      </span>
-                    </button>
-                    {props.ownChoice && (
-                      <button type="button" className="small quiet" onClick={props.onUndecide}>
-                        {t.workReset}
-                      </button>
-                    )}
-                  </div>
-                  <MoveApartChoice apart={apart} />
-                  {item.sides.every((side) => !side.hideable) && (
-                    <Notice row>
-                      <p>{t.workBothNeeded}</p>
-                    </Notice>
-                  )}
-                  {first !== undefined && second !== undefined && pairSpots > 1 && (
-                    <Notice
-                      tone={pairSpots >= MANY ? "warning" : "info"}
-                      className="work-pair-note"
-                      actions={
-                        <button type="button" className="small" onClick={props.onOpenPair}>
-                          {own.openThePair}
-                        </button>
-                      }
-                    >
-                      <p>
-                        {pairSpots >= MANY
-                          ? t.workPairMany(first.plugin, second.plugin, pairSpots)
-                          : own.pairSpots(
-                              shortName(first.plugin),
-                              shortName(second.plugin),
-                              pairSpots,
-                            )}
-                      </p>
-                    </Notice>
-                  )}
-                </div>
-                {rightSides.length > 0 && (
-                  <div className="work-column-stack">
-                    {rightSides.map((side, at) => sideColumn(side, at + 1))}
-                  </div>
+              <>
+                <DecisionBar
+                  label={bar.bar}
+                  hint={spotKeysHint(bindings, k)}
+                  choices={barChoices}
+                  undecide={
+                    props.ownChoice ? { label: t.workReset, onClick: props.onUndecide } : null
+                  }
+                  affected={item.sides.map(sideCard)}
+                  more={item.sides.map(sideMore)}
+                />
+                <MoveApartChoice apart={apart} />
+                {item.sides.every((side) => !side.hideable) && (
+                  <Notice row>
+                    <p>{t.workBothNeeded}</p>
+                  </Notice>
                 )}
-              </div>
+                {first !== undefined && second !== undefined && pairSpots > 1 && (
+                  <Notice
+                    tone={pairSpots >= MANY ? "warning" : "info"}
+                    className="work-pair-note"
+                    actions={
+                      <button type="button" className="small" onClick={props.onOpenPair}>
+                        {own.openThePair}
+                      </button>
+                    }
+                  >
+                    <p>
+                      {pairSpots >= MANY
+                        ? t.workPairMany(first.plugin, second.plugin, pairSpots)
+                        : own.pairSpots(
+                            shortName(first.plugin),
+                            shortName(second.plugin),
+                            pairSpots,
+                          )}
+                    </p>
+                  </Notice>
+                )}
+              </>
             )}
             <MoveApartPanel apart={apart} />
           </>

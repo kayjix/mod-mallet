@@ -123,7 +123,7 @@ export function together(a: KeyGroup, b: KeyGroup): boolean {
 }
 
 /** How many keys one action can have. */
-export const KEYS_PER_ACTION = 2;
+export const KEYS_PER_ACTION = 3;
 
 /** The keys as they come: arrows and the number block alike. */
 export const DEFAULT_KEYS: Readonly<Record<KeyAction, readonly string[]>> = {
@@ -150,8 +150,8 @@ export const DEFAULT_KEYS: Readonly<Record<KeyAction, readonly string[]>> = {
   "view.floorUp": ["PageUp", "Numpad9"],
   "view.floorDown": ["PageDown", "Numpad3"],
   "view.names": ["T"],
-  "spots.previous": ["ArrowLeft", "ArrowUp"],
-  "spots.next": ["ArrowRight", "ArrowDown"],
+  "spots.previous": ["ArrowLeft", "ArrowUp", "K"],
+  "spots.next": ["ArrowRight", "ArrowDown", "J"],
   "spots.nextOpen": ["N"],
   "spots.keepBoth": ["0", "Numpad0"],
   "spots.hideFirst": ["1", "Numpad1"],

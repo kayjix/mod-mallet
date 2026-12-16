@@ -495,27 +495,43 @@ the map, Tasks, the overview, an object card's "Go to conflict" or Step by
 step's "Open in Map collisions"; each is a place in the window's history.
 Games whose world is not drawn (Unreal) see a note instead.
 
-**Head.** "N of M spots decided" with a bar (only the kinds switched on
-count; where kinds switched off have open spots, a line under it says
-"+ K open spots of kinds switched off (touch 600), counted in the
-sidebar", so the sidebar's number is the open spots of the head plus
-those), "Take suggestions (N)" (the open places with a clear suggestion,
-the same number as in Step by step) with an ⓘ that says what it hides and
-what it leaves, and "To the patch (N objects)". After taking them, a line
-under the head says how many places were decided and how many were left
-for the user and why, with *Undo*, the places left open because
-characters walk on what would go, and the places where parts tied into the
-game were left standing, each a button that goes there.
+**Head.** The page's own head holds the two actions, small: "Take
+suggestions (N)" (the open places with a clear suggestion, the same number
+as in Step by step) with an ⓘ that says what it hides and what it leaves,
+and "To the patch (N objects)". The figures "N of M spots decided" and
+"Spot i of n" are gone: they said what the list's own bar and the list
+already show. After taking suggestions, a line under the head says how many
+places were decided and how many were left for the user and why, with
+*Undo*, the places left open because characters walk on what would go, and
+the places where parts tied into the game were left standing, each a button
+that goes there.
 
 **Left: the worklist.**
 
-- Chips for the kinds, each with its colour and count: *duplicate* (red),
+- **Progress** is a thin bar at the head of the list (only the kinds
+  switched on count; its figures are its tooltip and its name for a screen
+  reader). Where kinds switched off have open spots, a line under it says
+  "+ K open spots of kinds switched off (touch 600), counted in the
+  sidebar", so the sidebar's number is the open spots of the bar plus those.
+- **One *Filter* button** (`ui/filter-menu.tsx`) opens a panel of
+  checkboxes: the kinds, each with its colour and count (*duplicate* (red),
   *doors* (violet), *inside each other* (orange), *cross deeply* (yellow),
   *touch* (grey). All but *touch* are on at first.
 - "Hide decided spots", "Pinned only (N)" (shown once something is
   pinned; the pins are also listed in the sidebar, the top bar and on the
   Overview, see [The app around it](app-shell.md)), the grouping switch, a search over places, mods and objects with
   the sort as one button (most open spots first by default).
+  *touch* (grey); all but *touch* are on at first), and below them "Hide
+  decided spots" and "Pinned only (N)" (shown once something is pinned). A
+  badge on the button counts what narrows the list: kinds switched off,
+  decided spots hidden, only the pinned.
+- **Group by** is a dropdown (*Region*, *Mod pair*, *Passage*) with one
+  sentence under it that says what the chosen way groups; then a search
+  over places, mods and objects with the sort as one button (most open
+  spots first by default).
+- **Below the list**, where the objects are: *‹ Previous*, *Next ›* and
+  *Next open »*, with the keys in their tooltips.
+- The current spot is the highlighted row of the list.
 - Groups come in this order: passages, groups with open spots, then by the
   sort, the worst kind, the spots that are not touches, all spots and the
   name. Inside a group: by kind, a passage's spots together, deepest first.
@@ -523,7 +539,8 @@ game were left standing, each a button that goes there.
   Clicking a passage's name frames the passage in the view and opens its
   head on the right.
 - A row: the kind's sign, the first part's name of each side, the plugins,
-  a pushpin when pinned, and its state ("open", "both kept", "X hidden",
+  a pushpin when pinned, a tick when a visit in the game found the place
+  fine (its tooltip says the day), and its state ("open", "both kept", "X hidden",
   for doors which one is kept).
 - Grouped by passage, a passage keeps all its rows while it is worked
   through: a decided row moves below the open ones and is drawn faint, with
@@ -538,42 +555,60 @@ game were left standing, each a button that goes there.
 
 **Right: the spot.**
 
-- A bar: the kind, where it is, how deep the models cross, "Spot i of n",
-  *‹ Previous*, *Next ›*, *Next open »*, the switches *Fast forward* (go on
-  to the next open spot after deciding, off at first) and *Show notes*
-  (notes as text instead of badges, off at first), *Pin to solve later*,
-  and *Show on the map* outside.
-- A column per mod and a middle column *Both*:
-  - each mod's column: its plugin, a suggestion mark, an eye that leaves
-    its part out of the view without deciding, the choice "Hide" with the
-    part's name (digit 1 or 2), or "Needed by the game" with *Why it is
-    needed* and what can be hidden anyway; notes where characters walk on
-    it, what the hiding does to the ways characters walk, and the places to
-    sit, lean or work that lose their footing (*Onto the ground*, *Hide
-    too*); a repair of the paths and moves for the spot; *Hide it in this
-    passage (N spots)*; and the wand's offer ("Hide it with the whole
-    building: 14 objects", with an eye to look first). With the wand off it
-    says to raise it; while the view does not hold the spot's parts it says
-    to come close first.
-  - *Both*: *Keep both* (digit 0), *Undecide* where the spot has a choice
-    of its own, and, where the pair collides at more than one spot, "A and
-    B collide at N spots" with *Decide this pair as a whole* (a warning
-    from 20 spots on). The pair's panel opens below: *Hide X everywhere*,
-    *Keep both everywhere*, *Compare their files* where their files duel
-    too.
-- **Doors** replace the columns with a card per door side by side: plugin
-  and number, *Suggested*, a locate mark (the door blinks and the view turns
-  to it), an eye (this door alone, the others as ghosts), where it leads and
-  whether the door there leads back, whether characters walk through it,
-  and *Merge into this one* (or *Keep only this one* where the doors lead
-  apart). What keeping it means is said in sentences, starting with where
+- **The head**: the kind, where it is, how deep the models cross, "checked
+  in the game on <date>" where the in-game check list holds a visit that
+  found the place fine ([the patch book](patches-and-written-plugins.md):
+  `checkedDecisions`, worked out only for a patch that has checks), a
+  pushpin as an icon button (*Pin to solve later*, a tooltip), and a ⋯ menu
+  with *Show on the map* (outside), *Show notes* (notes as text instead of
+  badges, off at first) and *Fast forward* (go on to the next open spot
+  after deciding, off at first). Where the spot is part of a passage, one
+  slim line under it: "Part of the passage Sky Haven Forge · Decide the
+  whole passage".
+- **The decision bar** (`decision-bar.tsx`, the one bar of every page that
+  asks a decision): *Keep A* · *Both* · *Keep B* · the game's icon with
+  *Original game* as one segmented row (for more than two mods *Hide X* for
+  each, then *Both*). *Original game* at a spot of two mods hides both
+  mods' parts: B's with the spot's choice, A's that may go one by one (as a
+  passage kept as the game has it does); any other choice takes the one by
+  one back. It is disabled where a part may not be hidden. *Keep A* hides B's
+  part, so it is the choice the digit that hides B makes: the keys are as
+  they were (0 keep both, 1 hides the left mod's part, 2 the right one's),
+  named in the tooltips and, over the whole bar, in the hint. The suggested
+  side's segment carries *Suggested*; a segment is disabled where the part
+  to hide is needed by the game ("Other things refer to it, …"). *Undecide*
+  is a small link beside it where the spot has a choice of its own. Under
+  it, the objects the choices touch, a card per mod: its plugin, an eye
+  that leaves its part out of the view without deciding, the part's name;
+  where the game needs it *Why it is needed* with what can be hidden anyway;
+  notes where characters walk on it, what the hiding does to the ways
+  characters walk, and the places to sit, lean or work that lose their
+  footing (*Onto the ground*, *Hide too*); a repair of the paths and the
+  note on moving a part aside. A second row holds the ways around the
+  choice, per mod: *Hide it in this passage (N spots)* and the wand's offer
+  ("Hide it with the whole building: 14 objects", with an eye to look
+  first). With the wand off it says to raise it; while the view does not
+  hold the spot's parts it says to come close first. Under the bar: a
+  note where both parts are needed, and, where the pair collides at more
+  than one spot, "A and B collide at N spots" with *Decide this pair as a
+  whole* (a warning from 20 spots on). The pair's panel opens below: *Hide
+  X everywhere*, *Keep both everywhere*, *Compare their files* where their
+  files duel too.
+- **Doors** replace the cards of the mods with the same decision bar,
+  *Keep <mod>* for each door of a mod, *Keep all of them* and *Original game*
+  (the merge into the game's own door; disabled where the game has none
+  there), and a card per door
+  side by side: plugin and number, *Suggested*, a locate mark (the door
+  blinks and the view turns to it), an eye (this door alone, the others as
+  ghosts), where it leads and whether the door there leads back, whether
+  characters walk through it. *Keep <mod>* merges the doors into that one
+  (or keeps only that one where the doors lead apart). What keeping it means is said in sentences, starting with where
   it then leads. The panel's first line says in short how many doors stand
   there and where the kept door leads ("Door of A kept: It leads to X and
-  back."); pointing at another card's button shows that door's line
+  back."); pointing at another door's segment shows that door's line
   instead. Every door's line is laid out in the same place and only one
   shows, so the line is as tall as the longest and pointing never moves the
-  buttons or the cards. Under the cards *Keep all
-  of them* and *Everything A and B collide at* (the pair of the spot's
+  bar or the cards. Under the cards *Everything A and B collide at* (the pair of the spot's
   finding: the plugins that placed the doors, also where a third plugin's
   version of a door wins), and whether characters
   reach the kept door (`doorReach`, with the paths re-attached).
@@ -613,10 +648,12 @@ game were left standing, each a button that goes there.
   door a quest names (ADR 0046) is refused with "A quest names it".
 - **A passage** replaces the spot panel with its head: its kind ("Built
   twice", "Inside each other", "Across each other") and place, the parts of
-  each side, its spots and twins, *Why as a whole*, its state, *Keep A's
-  version here*, *Keep B's version here*, *Keep both*, a small button with
-  the game's icon at the end of the row (*Original game*: the place as the
-  game had it), the tick *Bring back what it stands on* under the row where
+  each side, its spots and twins, *Why as a whole*, its state, the day of a
+  visit in the game that found it fine, and the decision bar: *Keep A* ·
+  *Both* · *Keep B* · the game's icon with *Original game* (the place as
+  the game had it), with *Undecide* beside it where something is decided
+  (it opens the passage's spots and the parts decided with it again, and
+  what it brought back goes), the tick *Bring back what it stands on* under the row where
   a version would bring something back, and its sections once measured. A
   switch in the view's bar shows *Now*, *A's version*, *B's version* or *The
   game's*: the place exactly as keeping that version would leave it, the
@@ -630,7 +667,11 @@ game were left standing, each a button that goes there.
   A's version here: N parts of B hidden" and, as long as the decision
   holds, the list of what stays with *Hide them anyway* (careful and
   walked-on parts only; what the game needs and its own stay). A spot that lies in a passage
-  says so in the other groupings, with *Decide the whole passage*.
+  says so in its head, with *Decide the whole passage*. *Hide it in this
+  passage* on a spot hides the mod's parts that no spot of the passage names
+  too (`unnamedParts`), as deciding the passage does; and keeping the other
+  version afterwards leaves no part of "shown again" behind, so the state
+  does not read "decided, with exceptions" (`forgetShown`).
 - **The 3D view** under it (map relief outside, interior inside) flies to
   the spot with its objects lit and what the patch would hide drawn red and
   see-through. *Markings* off shows the place as the game would. Its bar,
@@ -645,8 +686,8 @@ Below, one action undoes the hiding: *Show it again*, or *Show only this
 one* where a pair's or a passage's decision hid it (that decision is taken
 back for this object alone, the others stay hidden with `decision` notes).
 
-**Keys** (bound in the settings, group "Map collisions"): ← or ↑ previous
-spot, → or ↓ next, N next open, 0 keep both, 1 and 2 hide the left or the
+**Keys** (bound in the settings, group "Map collisions"; an action has up to
+three): ← ↑ or K previous spot, → ↓ or J next, N next open, 0 keep both, 1 and 2 hide the left or the
 right mod's part, V markings, F fast forward. They do nothing in a field,
 while a passage is open or while a move mode is open. Previous and next
 follow the filters; next open ignores the search and the pinned filter.
@@ -885,6 +926,8 @@ collision on the map opens here.
   The views draw a version taken back, the patch writes it.
 - 2026-12-16: Where both models of a pair have a Havok collision, the overlap and the touch are measured on it instead of on what is drawn ([0119](../adr/0119-the-navmesh-non-goal-opened-further.md)).
 - 2026-12-16: bug round: the note for an exterior spot whose land could not be read says so, instead of "inside a building or cave".
-- 2026-12-16: not examined in the bug round, and not known to be wrong: the card's origin line not naming a version taken back, ADR 0046's ties not being checked for objects brought back, and a city cell's console command naming the host world.
+- 2026-12-16: not examined in the bug round, and not known to be wrong: ADR 0046's ties not being checked for objects brought back, and a city cell's console command naming the host world.
+- 2026-12-16: The one bar has its fourth segment *Original game* on a spot, on stacked doors and in Step by step (it was only on a passage); with the game's icon.
+- 2026-12-16: Page redesign (plan 7.3 and 7.4). The passage banner is one slim line in the spot's head; "N of M spots decided" and "Spot i of n" are gone, progress is a thin bar in the list head and the current spot is highlighted; *Previous*, *Next*, *Next open* sit below the list (J, K, N); the pin is an icon button and *Show on the map*, *Show notes* and *Fast forward* are in a ⋯ menu; the six chips are one *Filter* button with a badge; *Group by* is a dropdown with a sentence; one decision bar (`decision-bar.tsx`) is used for spots, passages, stacked doors and Step by step; "checked in the game on <date>" shows on spots, rows and passages. Bugs: *Hide it in this passage* leaves no part that no spot names; switching a passage's version no longer ends in "decided, with exceptions"; the card of an object whose version is taken back names the version drawn. (The note for an exterior without land had been fixed before.)
 - 2026-12-16: Trimming a mod or letting it win (Mods page, see [Overview and tasks](overview-and-tasks.md)) write the same spot and object decisions as *Take suggestions*, through the same function with the side to keep given; the collisions list shows them like any other decision.
 - 2026-12-16: *Move one side apart*, a third way beside hiding and keeping for collisions inside each other or crossing deeply: the engine groups what belongs together (support, ADR 0117), searches free places in rings with turns, weighs them on boxes, models, ground (water or land, following the slope), doors and ways, and gives up to four variants as ordinary moves, shown in the view before they are recorded; the automatic mode only lists them as questions. Moves follow the ground now ([3D views](3d-interaction.md)).

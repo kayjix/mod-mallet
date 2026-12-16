@@ -387,8 +387,12 @@ from the first step*.
 4. **Sections**, each with its summary, the worst kind, *Show* (the rest
    dimmed, the camera framing it, from above beyond 24 parts), the
    recommended action, *Other choices* with a pin, and its parts.
-5. **A column per mod** in its colour: *Keep X's here* (or *Keep X's
-   version here* for a passage), "111 of 117 Lux Via parts go" with *Show
+5. **The decision bar** (`decision-bar.tsx`, the same bar as in Map
+   collisions): *Keep X* · *Both* · *Keep Y* · *Original game* (X kept and its own parts that may go hidden too), the tooltip of *Keep X* saying
+   "Keep X's here" (or "Keep X's version here" for a passage) or why it is
+   suggested; it is disabled while the game's needs are asked or where
+   keeping it would hide nothing it may.
+   **A column per mod** below it, in its colour: "111 of 117 Lux Via parts go" with *Show
    these*, badges that open with their reasons, *Show which* and *Hide …
    anyway* (tied in, walked on, stays, resting on it goes too or stays, the
    game's own), and *Hide single parts of X here*, which opens the part
@@ -440,7 +444,8 @@ from the first step*.
 
 - Keeping a side of a passage here does not bring back the objects of the
   game the other side changed, as Map collisions does (ADR 0117), and
-  there is no *Original game* choice here yet. A decision made without
+  *Original game* here hides parts one by one only for the first side and
+  does not bring back objects of the game. A decision made without
   asking must never keep the game's version (`mayKeepWithoutAsking`).
 - **Nothing of the automatic run has met a real Vortex** (extension
   0.12.0, see [Mod managers and actions](mod-managers-and-actions.md)); it
@@ -531,3 +536,5 @@ from the first step*.
   never ticked in advance; the automatic paths step still never keeps them.
 - 2026-12-16: bug round: the note after *Take suggestions* lists only the places still open; a pair's answer says "as you chose", not "as suggested".
 - 2026-12-16: Step by step became a wizard: a bar of steps with progress, the patch and the mode as two large cards each, pair questions as cards with a snapshot of the largest shared place and the trouble grade of each mod, progress inside *Take suggestions*, the pair rules and the run, and the automatic run applies the user's pair rules before the other places. *Fix my Skyrim* on the overview opens it in Automatic.
+- 2026-12-16: The bar has *Original game* as its fourth segment, as in Map collisions.
+- 2026-12-16: The per-column keep buttons and the separate *Keep both here* button are one decision bar above the columns, as in Map collisions (plan 7.4); the stacked doors use the same bar.

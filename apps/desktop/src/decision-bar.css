@@ -1,0 +1,78 @@
+/* The one decision bar (package 7.4): a segmented row, what it touches below it, the ways around it as a second row. */
+
+.decision-bar {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.decision-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.decision-segments button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  font-size: 0.9rem;
+}
+
+.decision-segments button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.decision-label {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.decision-mark {
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.decision-segments kbd {
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--sunken);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 400;
+  text-align: center;
+}
+
+.decision-affected {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.decision-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 14px;
+  min-width: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.decision-undecide {
+  margin-left: 2px;
+}
+
+.decision-segments .view-sign {
+  width: 16px;
+  height: 16px;
+}

@@ -17,8 +17,17 @@ import {
   type StageSegment,
 } from "./CompareStage3D";
 import { useCollisionStepTexts } from "./collision-step-texts";
-import { decidedOfParts, leftoversOf, mergeDoors, withLeftOnPurpose } from "./decisions";
+import { collisionsBarTexts } from "./collisions-bar-texts";
+import { DecisionBar, type DecisionChoice } from "./decision-bar";
+import {
+  decidedOfParts,
+  leftoversOf,
+  mergeDoors,
+  type SidePlan,
+  withLeftOnPurpose,
+} from "./decisions";
 import { DoorPanel } from "./doors";
+import { GameIcon } from "./game-icon";
 import { isTheGamesOwn } from "./game-plugins";
 import type { AreaObject } from "./generated/area-objects";
 import type { ObjectAnchors } from "./generated/object-anchors";
@@ -41,7 +50,7 @@ import { type ListedPart, PartList, type PartNote } from "./part-list";
 import { type PartFate, fateOf as partFate } from "./passage-choices";
 import { usePassageTexts } from "./passage-texts";
 import { PassageSummary } from "./passages";
-import { matchKey, type PatchChoices } from "./patch";
+import { chooseObject, forgetObjects, matchKey, type PatchChoices } from "./patch";
 import type { PathsOverlay } from "./paths-layer";
 import { PinButton } from "./pins";
 import { PreferenceMark } from "./preferences-ui";
@@ -823,29 +832,57 @@ export function CollisionsStep({
    * hidden, the careful ones and those characters walk on only when
    * `anyway`; what the game needs stays.
    */
-  const keep = (side: 0 | 1, chosen: StageSegment[], moveOn: boolean, anyway = false) => {
+  const keepPlan = (side: 0 | 1, chosen: StageSegment[], anyway: boolean): SidePlan => {
     const effect = effectOf(side, chosen);
     const gone = anyway ? [...effect.go, ...effect.careful, ...effect.walked] : effect.go;
     const stays = anyway ? effect.locked : [...effect.careful, ...effect.walked, ...effect.locked];
     // Every spot of the segments is decided, also where the losing side's
     // parts there are the game's own and stay.
-    const next = shared.keepSide({
+    return {
       kept: partsOf(chosen, side).map((part) => part.id),
       gone: gone.map((part) => part.id),
       spots: chosen.flatMap((segment) => spotsOf(segment).map(({ key }) => key)),
       loser: sides[side === 0 ? 1 : 0],
       stays: stays.map((part) => part.id),
-    });
+    };
+  };
+  /**
+   * The first side's parts that go when the place is kept as the game had
+   * it (the second side's go with the spots): what that choice hides on
+   * top of keeping the first side.
+   */
+  const gameParts = (chosen: StageSegment[]) => effectOf(1, chosen).go.map((part) => part.id);
+  /**
+   * The decisions to plan from: where the place is kept as the game had
+   * it, without what that hid part by part, so that the next choice is
+   * the only one.
+   */
+  const planFrom = (chosen: StageSegment[]) =>
+    keptAsGame ? shared.whatIf(forgetObjects(patchChoices, gameParts(chosen))) : shared;
+  const keep = (side: 0 | 1, chosen: StageSegment[], moveOn: boolean, anyway = false) => {
+    const next = planFrom(chosen).keepSide(keepPlan(side, chosen, anyway));
     apply(next, moveOn);
     return next;
   };
   const keepBoth = (chosen: StageSegment[], moveOn: boolean) => {
-    const next = shared.keepSide({
+    const next = planFrom(chosen).keepSide({
       kept: [...partsOf(chosen, 0), ...partsOf(chosen, 1)].map((part) => part.id),
       gone: [],
       spots: chosen.flatMap((segment) => spotsOf(segment).map(({ key }) => key)),
       loser: null,
     });
+    apply(next, moveOn);
+    return next;
+  };
+  /**
+   * Keeps the place as the game had it: the first side is kept as above,
+   * then its own parts that may go are hidden one by one.
+   */
+  const keepGame = (chosen: StageSegment[], moveOn: boolean) => {
+    let next = planFrom(chosen).keepSide(keepPlan(0, chosen, false));
+    for (const object of gameParts(chosen)) {
+      next = chooseObject(next, object, true);
+    }
     apply(next, moveOn);
     return next;
   };
@@ -867,6 +904,11 @@ export function CollisionsStep({
     );
   };
   const placeKept = keptSideOf(placeDecided);
+  // Kept as the game had it: the first side kept, its parts that go hidden.
+  const keptAsGame =
+    placeKept === 0 &&
+    gameParts(shownSegments).length > 0 &&
+    gameParts(shownSegments).every((object) => shared.isHidden(object));
   // The suggested side of this place, by size (ADR 0050): from the stage's
   // segments, else from the check of every place.
   const measured = segments.length > 0 ? segments : (survey.get(cluster.key) ?? []);
@@ -1175,6 +1217,44 @@ export function CollisionsStep({
     </div>
   );
 
+  // The one bar of the page decides the place: keep one mod, or both.
+  const barTexts = collisionsBarTexts[lang];
+  const keepChoice = (side: 0 | 1): DecisionChoice => {
+    const why =
+      suggested?.side === side
+        ? suggestReason(suggested)
+        : copies?.side === side
+          ? r.suggestCopies(names[side], names[side === 0 ? 1 : 0])
+          : null;
+    return {
+      id: `keep-${side}`,
+      label: barTexts.keep(names[side]),
+      hint:
+        why ??
+        (cluster.passage === undefined ? r.keepHere(names[side]) : p.keepVersion(names[side])),
+      pressed: placeKept === side && !keptAsGame,
+      disabled: !(asked && canGo(effects[side])),
+      mark: why === null ? undefined : r.suggestedTag,
+      onPick: () => keep(side, shownSegments, true),
+    };
+  };
+  const bothChoice: DecisionChoice = {
+    id: "both",
+    label: barTexts.both,
+    hint: barTexts.bothTip,
+    pressed: placeDecided.type === "kept",
+    onPick: () => keepBoth(shownSegments, true),
+  };
+  const gameChoice: DecisionChoice = {
+    id: "game",
+    label: barTexts.originalGame,
+    hint: barTexts.originalGameTip,
+    icon: <GameIcon />,
+    pressed: keptAsGame,
+    disabled: !(asked && canGo(effects[1])),
+    onPick: () => keepGame(shownSegments, true),
+  };
+
   return (
     <div className="review-collision">
       {bar !== null ? createPortal(barTools, bar) : barTools}
@@ -1326,6 +1406,11 @@ export function CollisionsStep({
           }
         />
       )}
+      <DecisionBar
+        className="review-bar"
+        label={barTexts.bar}
+        choices={[keepChoice(0), bothChoice, keepChoice(1), gameChoice]}
+      />
       <div className="review-sides">
         {([0, 1] as const).map((side) => (
           <SideColumn
@@ -1333,9 +1418,6 @@ export function CollisionsStep({
             side={side}
             name={names[side]}
             other={names[side === 0 ? 1 : 0]}
-            keepLabel={
-              cluster.passage === undefined ? r.keepHere(names[side]) : p.keepVersion(names[side])
-            }
             kept={placeKept === side}
             suggested={
               suggested?.side === side
@@ -1345,8 +1427,6 @@ export function CollisionsStep({
                   : null
             }
             asked={asked}
-            canKeep={asked && canGo(effects[side])}
-            onKeep={() => keep(side, shownSegments, true)}
             effect={effects[side]}
             anchors={anchors?.byPart ?? new Map()}
             walked={walked}
@@ -1372,14 +1452,6 @@ export function CollisionsStep({
         ))}
       </div>
       <div className="review-choices">
-        <button
-          type="button"
-          aria-pressed={placeDecided.type === "kept"}
-          onClick={() => keepBoth(shownSegments, true)}
-        >
-          {placeDecided.type === "kept" ? "✓ " : ""}
-          {r.keepBothHere}
-        </button>
         {leftovers !== null && (
           <Notice
             tone="warning"
@@ -1805,12 +1877,9 @@ function SideColumn({
   side,
   name,
   other,
-  keepLabel,
   kept,
   suggested,
   asked,
-  canKeep,
-  onKeep,
   effect,
   anchors,
   walked,
@@ -1830,14 +1899,11 @@ function SideColumn({
   name: string;
   /** The other mod, whose parts keeping this one hides. */
   other: string;
-  keepLabel: string;
   kept: boolean;
   /** Why keeping this side is suggested, if it is. */
   suggested: string | null;
   /** Whether what the game needs here is known. */
   asked: boolean;
-  canKeep: boolean;
-  onKeep: () => void;
   effect: Effect;
   anchors: Map<string, ObjectAnchors>;
   /** The pieces of path characters walk on, by part. */
@@ -1981,17 +2047,6 @@ function SideColumn({
           </Chip>
         )}
       </header>
-      <button
-        type="button"
-        className="primary review-side-keep"
-        aria-pressed={kept}
-        disabled={!canKeep}
-        title={suggested ?? undefined}
-        onClick={onKeep}
-      >
-        {kept ? "✓ " : ""}
-        {keepLabel}
-      </button>
       {!asked ? (
         <p className="aside">{r.checkingTies}</p>
       ) : (

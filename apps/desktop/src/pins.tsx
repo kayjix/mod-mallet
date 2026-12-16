@@ -88,6 +88,31 @@ export function PinButton({ keys, small = true }: { keys: string[]; small?: bool
   );
 }
 
+/**
+ * The pin as an icon button with a tooltip, for a head where room is short:
+ * it pins the spots `keys` or clears their pins, as {@link PinButton} does.
+ */
+export function PinIconButton({ keys }: { keys: string[] }) {
+  const { patchChoices, setPatchChoices } = useSession();
+  const p = usePinTexts();
+  const pins = pinsOf(patchChoices);
+  const pinned = keys.length > 0 && keys.every((key) => pins.has(key));
+  const label = pinned ? p.unpin : p.pin;
+  return (
+    <button
+      type="button"
+      className="small quiet icon-button pin-button"
+      aria-pressed={pinned}
+      aria-label={label}
+      title={`${label}. ${p.pinHint}`}
+      disabled={keys.length === 0}
+      onClick={() => setPatchChoices(setPins(patchChoices, keys, !pinned))}
+    >
+      <PinIcon filled={pinned} />
+    </button>
+  );
+}
+
 /** The colour of a pin's head: reddish purple (Okabe–Ito), with a dark rim. */
 export const PIN_COLOUR = "#cc79a7";
 

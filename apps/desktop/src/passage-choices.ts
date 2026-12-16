@@ -2,6 +2,7 @@
 // one side's version kept, or both, and the kept side's parts hidden by
 // hand. Pure, so that a script can test it without a window.
 
+import { shownAgainKeys } from "./decisions.ts";
 import { isTheGamesOwn } from "./game-plugins.ts";
 import type { AreaObjects } from "./generated/area-objects";
 import type { Anchor, ObjectAnchors } from "./generated/object-anchors";
@@ -14,7 +15,9 @@ import type {
 import {
   chooseObject,
   chooseSpot,
+  forgetObjects,
   freeObjects,
+  goesWithSide,
   hiddenKeysOf,
   matchKey,
   type PatchChoices,
@@ -35,6 +38,31 @@ export interface PassageToDecide {
   plugins: [string, string];
   spots: { key: string }[];
   passage?: { passage: MapPassage };
+}
+
+/**
+ * The parts of `plugin` in a passage that none of its `spots` names and
+ * that may go: what hiding that mod's part at every spot of the passage
+ * leaves standing unless they are hidden with it.
+ */
+export function unnamedParts(
+  passage: MapPassage,
+  spots: { parts?: { object: ObjectRef }[] | null }[],
+  plugin: string,
+): ObjectRef[] {
+  const named = new Set(
+    spots.flatMap((spot) => (spot.parts ?? []).map((part) => matchKey(part.object))),
+  );
+  const wanted = plugin.toLowerCase();
+  return passage.parts
+    .flat()
+    .filter(
+      (part) =>
+        part.plugin.toLowerCase() === wanted &&
+        goesWithSide(part) &&
+        !named.has(matchKey(part.object)),
+    )
+    .map((part) => part.object);
 }
 
 /** One side's parts in the passage: its sections' parts once measured, else the scan's. */
@@ -101,8 +129,12 @@ export function keepPassage(
   if (side === "game") {
     // Neither side's version: every spot hides the second side's parts,
     // and the first side's go one by one.
-    let next = before;
-    for (const object of [...sideParts(passage, segments, 0), ...sideParts(passage, segments, 1)]) {
+    const all = [...sideParts(passage, segments, 0), ...sideParts(passage, segments, 1)];
+    let next = forgetShown(
+      before,
+      all.filter((object) => !goes(object)),
+    );
+    for (const object of all) {
       if (goes(object)) {
         next = chooseObject(next, object, true);
       }
@@ -131,7 +163,14 @@ export function keepPassage(
   const other = side === 0 ? 1 : 0;
   const loser = cluster.plugins[other];
   let next = revealObjects(before, spots, sideParts(passage, segments, side));
-  for (const object of sideParts(passage, segments, other)) {
+  const given = sideParts(passage, segments, other);
+  // A part that stays was shown again by an earlier version kept: that is
+  // no exception of this decision.
+  next = forgetShown(
+    next,
+    given.filter((object) => !goes(object)),
+  );
+  for (const object of given) {
     if (goes(object)) {
       next = chooseObject(next, object, true);
     }
@@ -149,6 +188,17 @@ export function keepPassage(
     }
   }
   return bringBack ? withRestores(next, passageRestores(passage, side)) : next;
+}
+
+/**
+ * The choices without the "shown again" mark of `objects`: the mark an
+ * earlier version kept left on a part that stays now would read as an
+ * exception made by hand.
+ */
+function forgetShown(choices: PatchChoices, objects: ObjectRef[]): PatchChoices {
+  const again = shownAgainKeys(choices);
+  const marked = objects.filter((object) => again.has(matchKey(object)));
+  return marked.length === 0 ? choices : forgetObjects(choices, marked);
 }
 
 /** Which version of a passage is kept: one side's, both (null), or the game's (ADR 0117). */

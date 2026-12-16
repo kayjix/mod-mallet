@@ -4,9 +4,14 @@
 // keeps one version for the whole passage, or both. The side-by-side
 // comparison of three views stays in the guided review.
 
+import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useSession } from "./Actions";
 import type { Api } from "./api";
 import { type AreaLayer, isGamePlugin } from "./area-layer";
+import { collisionsBarTexts } from "./collisions-bar-texts";
+import { DecisionBar } from "./decision-bar";
+import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { AreaObjects } from "./generated/area-objects";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { MapPassage, ObjectRef, RenderedReport } from "./generated/rendered-report";
@@ -20,6 +25,7 @@ import type { Cluster, Decided } from "./review-clusters";
 import { useReviewTexts } from "./review-texts";
 import { findSegments, type StageSegment } from "./segments";
 import { Disclosure } from "./ui/disclosure";
+import { Icon } from "./ui/icon";
 import { Notice, NoticeRow } from "./ui/notice";
 import "./passage-view.css";
 import { GameIcon } from "./game-icon";
@@ -178,6 +184,8 @@ export function PassageHead({
   onKeep,
   onUndo,
   onHideAgain,
+  onUndecide,
+  checkedDay,
 }: {
   cluster: Cluster;
   worlds: RenderedReport["map"]["worlds"];
@@ -204,9 +212,16 @@ export function PassageHead({
   onUndo: () => void;
   /** Hides again the parts hidden by hand that the decision showed. */
   onHideAgain: () => void;
+  /** Takes the whole passage's decision back: its spots and parts are open again. */
+  onUndecide: () => void;
+  /** The day a visit in the game found the passage fine, if one did. */
+  checkedDay: number | null;
 }) {
   const p = usePassageTexts();
   const r = useReviewTexts();
+  const { t: r2, lang } = useSession();
+  const g = gameCheckTexts[lang];
+  const collisionsBars = collisionsBarTexts[lang];
   const title = usePassageTitle();
   const passage = cluster.passage?.passage;
   if (passage === undefined) {
@@ -276,46 +291,58 @@ export function PassageHead({
           )}
         </NoticeRow>
         <span className="spacer" />
+        {checkedDay !== null && (
+          <span className="work-checked">
+            <Icon of={Check} /> {g.checkedBadge(dayOf(checkedDay, lang))}
+          </span>
+        )}
         <span
           className={`work-status ${decided.type === "open" ? "open" : decided.type === "kept" ? "kept" : "hidden"}`}
         >
           {state}
         </span>
-        <span className="work-nav-group passage-keep">
-          {([0, 1] as const).map((side) => (
-            <button
-              type="button"
-              key={side}
-              className="small"
-              aria-pressed={kept === side}
-              disabled={pending}
-              onClick={() => onKeep(side)}
-            >
-              {p.keepVersion(names[side])}
-            </button>
-          ))}
-          <button
-            type="button"
-            className="small"
-            aria-pressed={kept === null}
-            disabled={pending}
-            onClick={() => onKeep(null)}
-          >
-            {r.keepBoth}
-          </button>
-          <button
-            type="button"
-            className="small passage-game"
-            aria-pressed={kept === "game"}
-            aria-label={p.keepGame}
-            title={`${p.keepGame}: ${p.keepGameHint}`}
-            disabled={pending}
-            onClick={() => onKeep("game")}
-          >
-            <GameIcon />
-          </button>
-        </span>
       </div>
+      <DecisionBar
+        label={p.keepGame}
+        choices={[
+          {
+            id: "keep-0",
+            label: collisionsBars.keep(names[0]),
+            hint: p.keepVersion(names[0]),
+            pressed: kept === 0,
+            disabled: pending,
+            onPick: () => onKeep(0),
+          },
+          {
+            id: "both",
+            label: collisionsBars.both,
+            hint: collisionsBars.bothTip,
+            pressed: kept === null,
+            disabled: pending,
+            onPick: () => onKeep(null),
+          },
+          {
+            id: "keep-1",
+            label: collisionsBars.keep(names[1]),
+            hint: p.keepVersion(names[1]),
+            pressed: kept === 1,
+            disabled: pending,
+            onPick: () => onKeep(1),
+          },
+          {
+            id: "game",
+            label: p.keepGame,
+            hint: `${p.keepGame}: ${p.keepGameHint}`,
+            icon: <GameIcon />,
+            pressed: kept === "game",
+            disabled: pending,
+            onPick: () => onKeep("game"),
+          },
+        ]}
+        undecide={
+          decided.type === "open" && !gameKept ? null : { label: r2.workReset, onClick: onUndecide }
+        }
+      />
       {canBringBack && (
         <label className="passage-bring-back" title={p.bringBackHint}>
           <input

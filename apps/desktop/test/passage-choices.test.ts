@@ -4,12 +4,14 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { decidedOf } from "../src/decisions.ts";
 import {
   fateOf,
   hiddenByHand,
   keepPassage,
   keptVersion,
   passageFacts,
+  unnamedParts,
 } from "../src/passage-choices.ts";
 import {
   chooseObject,
@@ -210,4 +212,35 @@ test("an object of the game a mod moved is named by its record and stays when th
   assert.equal(decisionAt(next, span.finding, spanKey, span.parts as never), TOWN);
   // Its record is the game's, never Town Mod's.
   assert.ok(!gone.has(matchKey({ plugin: TOWN, localId: 0x3ac46 })));
+});
+
+test("switching a passage's version leaves no exception behind for a part that stays", () => {
+  const decided = (choices: PatchChoices) =>
+    decidedOf(
+      [walls, top].map((spot) => ({ spot: spot as never, finding: spot.finding })),
+      choices,
+      passage as never,
+    );
+  // The crate is tied in, so it stays whichever version is kept.
+  const held = new Set([matchKey(crate.object)]);
+  const first = keepPassage({}, spots, cluster, null, 0, held);
+  const other = keepPassage(first, spots, cluster, null, 1);
+  const back = keepPassage(other, spots, cluster, null, 0, held);
+  assert.deepEqual(decided(first), { type: "hidden", plugin: TOWN });
+  assert.deepEqual(decided(other), { type: "hidden", plugin: HOUSE });
+  assert.deepEqual(decided(back), { type: "hidden", plugin: TOWN });
+});
+
+test("hiding a mod's part at every spot of a passage names the parts no spot names", () => {
+  const found = unnamedParts(passage as never, [walls, top] as never, TOWN);
+  assert.deepEqual(found.map(matchKey), [matchKey(crate.object)]);
+  assert.deepEqual(unnamedParts(passage as never, [walls, top] as never, HOUSE), []);
+  // A part the scan says may not go is not taken along.
+  const kept = {
+    ...passage,
+    parts: [passage.parts[0] ?? [], [...(passage.parts[1] ?? []), lantern]],
+  };
+  assert.deepEqual(unnamedParts(kept as never, [walls, top] as never, TOWN).map(matchKey), [
+    matchKey(crate.object),
+  ]);
 });

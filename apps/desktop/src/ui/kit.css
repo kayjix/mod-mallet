@@ -907,3 +907,59 @@
   gap: var(--space-2);
   text-align: left;
 }
+
+/* ---- the filter button and its panel (package 7.3) -------------------------- */
+
+.filter-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.filter-menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-menu-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 220px;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.filter-menu-group + .filter-menu-group {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border);
+}
+
+.filter-menu-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: var(--radius-small);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.filter-menu-option:hover {
+  background: var(--sunken);
+}
+
+.filter-menu-label {
+  flex: 1;
+}
+
+.filter-menu-count {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
