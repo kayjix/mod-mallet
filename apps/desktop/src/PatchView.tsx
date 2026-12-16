@@ -329,8 +329,8 @@ function PatchDetail({
   const hidden = objectsOf(pairs, ticked);
   // The decisions a visit in the game confirmed, with the day.
   const checked = useMemo(
-    () => checkedDecisions(checkListOf(report, toWrite, ticked), patch),
-    [report, toWrite, ticked, patch],
+    () => checkedDecisions(checkListOf(report, toWrite, ticked, modOf), patch),
+    [report, toWrite, ticked, patch, modOf],
   );
   const installed = new Set(installedObjectsOf(report, patch).map(matchKey));
   const missing =

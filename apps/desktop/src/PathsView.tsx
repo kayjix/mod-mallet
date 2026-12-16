@@ -6,12 +6,15 @@
 // next step. Changed paths that still work and those Mod Mallet repaired
 // are folded away below.
 
+import { Check } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
 import { activePatch } from "./book";
+import { useCheckedInGame } from "./checked-marks";
 import type { Decisions, PatchRef } from "./decisions";
 import { useEditTarget } from "./edit-target";
+import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { AreaObjects } from "./generated/area-objects";
 import type { PathBuildCheck } from "./generated/path-build-check";
 import type { PathFixCheck } from "./generated/path-fix-check";
@@ -63,6 +66,7 @@ import { buildOf, UnlaidCard, unlaidKey, unlaidMiddle, unlaidOverlay } from "./p
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { reachTexts } from "./reach-texts";
 import { Disclosure } from "./ui/disclosure";
+import { Icon } from "./ui/icon";
 import { Chip, EmptyState, LoadingLine, Notice, PageHeader } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
 import "./paths-between.css";
@@ -84,6 +88,11 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   const { lang, ignored } = useSession();
   const { decisions } = useDecisions();
   const t = pathsBetweenTexts[lang];
+  const checkedDays = useCheckedInGame(report);
+  const checkedTitle = (key: string): string | null => {
+    const day = checkedDays.get(key);
+    return day === undefined ? null : gameCheckTexts[lang].checkedBadge(dayOf(day, lang));
+  };
   const conflicts = useMemo(
     () => (report.pathConflicts ?? []).filter((conflict) => !isSetAside(conflict, ignored)),
     [report, ignored],
@@ -204,6 +213,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       quiet={quiet}
       open={conflict.navmesh === chosen}
       decision={decisions.pathDecision(conflict.navmesh)}
+      checkedTitle={checkedTitle(pathFixKey(conflict.navmesh))}
       verdict={verdictOf(conflict.navmesh)}
       known={checkOf(background, conflict.navmesh)}
       onToggle={() => setChosen(conflict.navmesh === chosen ? null : conflict.navmesh)}
@@ -388,6 +398,7 @@ function ConflictCard({
   quiet,
   open,
   decision,
+  checkedTitle,
   verdict,
   known,
   onToggle,
@@ -399,6 +410,8 @@ function ConflictCard({
   quiet: boolean;
   open: boolean;
   decision: PathDecision | undefined;
+  /** What says the repair was found fine in the game, if it was. */
+  checkedTitle: string | null;
   /** Whether the full check, once it ran for this place, offers a repair. */
   verdict: boolean | undefined;
   /** The full check the background check made of this place, if it did. */
@@ -435,6 +448,11 @@ function ConflictCard({
         </span>
         {!quiet && lost !== "" && <span className="paths-row-lost">{lost}</span>}
         <span className="paths-row-who">{t.over(conflict.winner, loser)}</span>
+        {checkedTitle !== null && (
+          <span className="work-checked" title={checkedTitle}>
+            <Icon of={Check} />
+          </span>
+        )}
         {!quiet && (
           <span className="paths-row-chips">
             {decision?.type === "repair" ? (

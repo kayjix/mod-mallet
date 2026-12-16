@@ -47,6 +47,14 @@ export interface GameCheckTexts {
   nothing: string;
   /** Shown beside a decision that was confirmed in the game. */
   checkedBadge: (date: string) => string;
+  /** What a row without a place says: no console command takes the player there. */
+  unplacedHint: string;
+  /** The overview's line: how many places wait to be looked at in the game. */
+  toCheck: (count: number) => string;
+  /** The overview's line for a place that was not fine. */
+  notFineLine: (place: string) => string;
+  /** Opens the list on the patch page. */
+  openList: string;
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -162,6 +170,11 @@ const en: GameCheckTexts = {
   hideList: "Hide the list",
   nothing: "Nothing to look at: the patch changes no place that can be visited.",
   checkedBadge: (date) => `checked in the game on ${date}`,
+  unplacedHint:
+    "These objects are hidden on their own and are not tied to a place, so no console command takes you there. Look at them in the 3D view of the place they stand in.",
+  toCheck: (count) => `${plural(count, "place", "places")} to check in the game`,
+  notFineLine: (place) => `Not fine in the game: ${place}`,
+  openList: "Open the list",
 };
 
 const de: GameCheckTexts = {
@@ -276,6 +289,11 @@ const de: GameCheckTexts = {
   hideList: "Liste verbergen",
   nothing: "Nichts anzusehen: der Patch ändert keinen Ort, den man besuchen kann.",
   checkedBadge: (date) => `am ${date} im Spiel geprüft`,
+  unplacedHint:
+    "Diese Objekte sind für sich versteckt und an keinen Ort gebunden, deshalb führt kein Konsolenbefehl dorthin. Sieh sie dir in der 3D-Ansicht des Ortes an, an dem sie stehen.",
+  toCheck: (count) => `${count === 1 ? "1 Ort" : `${count} Orte`} im Spiel zu prüfen`,
+  notFineLine: (place) => `Im Spiel passt es nicht: ${place}`,
+  openList: "Liste öffnen",
 };
 
 export const gameCheckTexts: Record<Lang, GameCheckTexts> = { en, de };
