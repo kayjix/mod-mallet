@@ -2,7 +2,14 @@
 // decided and asked of the mod manager, kept in the patch book, so that
 // one button takes it back. Pure, so that a script can test it.
 
-import type { PatchBook, RunDecision, RunRequest, StepRun } from "./generated/patch-book";
+import type {
+  PairRule,
+  PatchBook,
+  RunDecision,
+  RunRequest,
+  RunRule,
+  StepRun,
+} from "./generated/patch-book";
 import type { Action } from "./generated/rendered-report";
 
 /** How many runs the book keeps; older ones fall out. */
@@ -97,4 +104,48 @@ export function undoRequests(run: StepRun): { actions: Action[]; without: number
     }
   }
   return { actions, without };
+}
+
+/** The journal entries for `rules` written into `book`: each rule's identity and what it replaced. */
+export function ruleChanges(before: PatchBook, rules: readonly PairRule[]): RunRule[] {
+  const had = new Map((before.pairRules ?? []).map((rule) => [rule.id, rule]));
+  return rules.map((rule) => {
+    const was = had.get(rule.id);
+    const change: RunRule = { id: rule.id, after: rule };
+    if (was !== undefined) {
+      change.before = was;
+    }
+    return change;
+  });
+}
+
+/** Whether two rules answer the same way. */
+function sameRule(a: PairRule, b: PairRule | null | undefined): boolean {
+  return b != null && a.id === b.id && (a.prefer ?? null) === (b.prefer ?? null);
+}
+
+/**
+ * Takes a run's pair rules back: a rule goes, or the rule it replaced
+ * comes back. A rule the user changed since the run is left; it is counted
+ * in `kept`.
+ */
+export function undoRules(book: PatchBook, run: StepRun): { book: PatchBook; kept: number } {
+  let rules = [...(book.pairRules ?? [])];
+  let kept = 0;
+  for (const change of [...(run.rules ?? [])].reverse()) {
+    const at = rules.findIndex((rule) => rule.id === change.id);
+    const now = at < 0 ? undefined : rules[at];
+    if (now === undefined || !sameRule(now, change.after)) {
+      if (now !== undefined) {
+        kept += 1;
+      }
+      continue;
+    }
+    rules = rules.filter((rule) => rule.id !== change.id);
+    if (change.before != null) {
+      rules.push(change.before);
+    }
+  }
+  const { pairRules: _old, ...rest } = book;
+  return { book: rules.length === 0 ? rest : { ...rest, pairRules: rules }, kept };
 }

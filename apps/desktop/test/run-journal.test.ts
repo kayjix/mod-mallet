@@ -8,8 +8,10 @@ import type { PatchBook, StepRun } from "../src/generated/patch-book";
 import {
   decisionsDiff,
   KEPT_RUNS,
+  ruleChanges,
   undoDecisions,
   undoRequests,
+  undoRules,
   withRun,
 } from "../src/run-journal.ts";
 
@@ -82,4 +84,32 @@ test("the book keeps the last runs only", () => {
   }
   assert.equal(kept.runs?.length, KEPT_RUNS);
   assert.equal(kept.runs?.[0]?.id, "r3");
+});
+
+const rule = (prefer: string | null) => ({
+  id: "a|b|inside",
+  mods: ["A", "B"] as [string, string],
+  prefer,
+  area: "inside",
+});
+
+test("a run's pair rules go with the run, an older rule comes back", () => {
+  const older = { ...book({}), pairRules: [rule("A")] };
+  const changes = ruleChanges(older, [rule("B")]);
+  const ruled = { ...older, pairRules: [rule("B")] };
+  const { book: back, kept } = undoRules(ruled, { ...run(), rules: changes });
+  assert.equal(kept, 0);
+  assert.equal(back.pairRules?.[0]?.prefer, "A");
+
+  const fresh = ruleChanges(book({}), [rule("B")]);
+  const { book: gone } = undoRules(ruled, { ...run(), rules: fresh });
+  assert.equal(gone.pairRules, undefined);
+});
+
+test("a rule the user changed after the run is left", () => {
+  const changes = ruleChanges(book({}), [rule("B")]);
+  const since = { ...book({}), pairRules: [rule("A")] };
+  const { book: back, kept } = undoRules(since, { ...run(), rules: changes });
+  assert.equal(kept, 1);
+  assert.equal(back.pairRules?.[0]?.prefer, "A");
 });

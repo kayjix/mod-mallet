@@ -32,7 +32,7 @@ import { bytePicks } from "./automatic-technical.ts";
 import { activePatch, tickedOf, withPatch } from "./book";
 import { resolveDuel } from "./Duels";
 import { GameCheck } from "./game-check-list";
-import type { BookPatch, PatchBook, RunRequest, StepRun } from "./generated/patch-book";
+import type { BookPatch, PatchBook, RunRequest, RunRule, StepRun } from "./generated/patch-book";
 import type { Action, Patch, RenderedReport } from "./generated/rendered-report";
 import { healthOf, reportSpots } from "./health";
 import { proposeInBackground } from "./navmesh-automation";
@@ -45,7 +45,15 @@ import { patchMod, stateOf, writtenPatch } from "./patch-book";
 import { modNamer } from "./patch-entries";
 import { loadLastAction, writtenAgainst } from "./patch-housekeeping";
 import { collisionClusters, openIn } from "./review-clusters";
-import { decisionsDiff, handedOn, undoDecisions, undoRequests, withRun } from "./run-journal";
+import {
+  decisionsDiff,
+  handedOn,
+  ruleChanges,
+  undoDecisions,
+  undoRequests,
+  undoRules,
+  withRun,
+} from "./run-journal";
 import type { StageSegment } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
 import { takeEverySuggestion } from "./take-suggestions-run";
@@ -244,6 +252,7 @@ export function AutomaticRun({
     }
     const beforeDecisions = { ...patch.decisions };
     const requests: RunRequest[] = [];
+    let ruleLog: RunRule[] = [];
     let failed = 0;
     const scoreBefore = healthOf(atStart, ignored, first.patchChoices).score;
     update((before) => ({ ...before, scoreBefore }));
@@ -308,12 +317,15 @@ export function AutomaticRun({
         takeEvery: takeEverySuggestion,
       });
       first.setPatchChoices(applied.choices);
-      let nextBook = first.book ?? book;
+      const bookNow = latest.current.session.book ?? book;
+      let nextBook = bookNow;
       for (const rule of applied.rules) {
         nextBook = withRule(nextBook, rule);
       }
       if (applied.rules.length > 0) {
-        first.setBook(nextBook);
+        // Kept in the journal, so that the one button takes the rules back too.
+        ruleLog = ruleChanges(bookNow, applied.rules);
+        latest.current.session.setBook(nextBook);
       }
       await settle();
       if (applied.removes.length > 0) {
@@ -346,7 +358,10 @@ export function AutomaticRun({
     }
 
     // 1.–4. What the findings say: blockers, clean-up, installers, whole mods.
-    const findings = findingsPlan(atStart.findings, ignored);
+    // After answers that removed mods the scan is a new one: what follows
+    // reads it, never the report of the run's start.
+    const { report: afterAnswers, session: afterSession } = latest.current;
+    const findings = findingsPlan(afterAnswers.findings, afterSession.ignored);
     const leftOf = (step: AutoStep) => findings.left.filter((item) => item.step === step);
     for (const step of ["blockers", "installers", "mods"] as const) {
       mark(step, leftOf(step).length > 0 ? "left" : "skipped");
@@ -355,7 +370,9 @@ export function AutomaticRun({
     const unasked: LeftItem[] = vortex
       ? []
       : findings.requests.flatMap((request) => {
-          const rendered = atStart.findings.find((each) => each.finding.id === request.finding);
+          const rendered = afterAnswers.findings.find(
+            (each) => each.finding.id === request.finding,
+          );
           return rendered === undefined
             ? []
             : [
@@ -538,6 +555,7 @@ export function AutomaticRun({
       patch: patch.id,
       decisions: decisionsDiff(beforeDecisions, endPatch?.decisions ?? beforeDecisions),
       requests,
+      rules: ruleLog,
       scoreBefore: Math.round(scoreBefore),
       scoreAfter: Math.round(scoreAfter),
       undone: false,
@@ -557,7 +575,10 @@ export function AutomaticRun({
     if (book === null) {
       return;
     }
-    const { book: back, kept } = undoDecisions(book, journal);
+    const decided = undoDecisions(book, journal);
+    const ruled = undoRules(decided.book, journal);
+    const back = ruled.book;
+    const kept = decided.kept + ruled.kept;
     current.setBook(back);
     const { actions, without } = undoRequests(journal);
     // An install is taken back by switching off the patch's mod, found by its name.

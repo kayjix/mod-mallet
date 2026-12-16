@@ -383,6 +383,11 @@ export interface StepRun {
    */
   requests?: RunRequest[];
   /**
+   * The pair rules it wrote, with what each replaced, so that taking the
+   * run back takes the rules back too.
+   */
+  rules?: RunRule[];
+  /**
    * The health score after it, out of 100, if known.
    */
   scoreAfter?: number | null;
@@ -1266,4 +1271,21 @@ export interface ModRef3 {
    * The manager that knows this mod, for example `vortex`.
    */
   source: string;
+}
+/**
+ * A pair rule a run wrote: its identity and the rule it replaced, if any.
+ */
+export interface RunRule {
+  /**
+   * The rule the run left, to see whether the user changed it since.
+   */
+  after?: PairRule | null;
+  /**
+   * The rule of the same identity before the run; `None` if there was none.
+   */
+  before?: PairRule | null;
+  /**
+   * The rule's identity, as in [`PairRule::id`].
+   */
+  id: string;
 }

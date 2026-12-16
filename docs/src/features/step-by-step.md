@@ -607,3 +607,4 @@ from the first step*.
 - 2026-12-16: The bar has *Original game* as its fourth segment, as in Map collisions.
 - 2026-12-16: The per-column keep buttons and the separate *Keep both here* button are one decision bar above the columns, as in Map collisions (plan 7.4); the stacked doors use the same bar.
 - **2026-12-16**: the page has no head and fits the window: the steps' bar carries the mode chip, the step body scrolls inside itself and the way between steps stays in view; the purposes and intros of the steps are ⓘ ([0121](../adr/0121-ui-building-blocks.md)).
+- 2026-12-17: review fixes: a run's pair rules are kept in the journal and *Undo this run* takes them back too (an older rule of the pair comes back); after answers that remove mods through Vortex the run reads the new scan (findings, book, ignored), never the report of its start.

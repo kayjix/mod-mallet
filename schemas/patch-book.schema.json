@@ -1614,6 +1614,41 @@
         "status"
       ]
     },
+    "RunRule": {
+      "description": "A pair rule a run wrote: its identity and the rule it replaced, if any.",
+      "type": "object",
+      "properties": {
+        "after": {
+          "description": "The rule the run left, to see whether the user changed it since.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PairRule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "before": {
+          "description": "The rule of the same identity before the run; `None` if there was none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PairRule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "description": "The rule's identity, as in [`PairRule::id`].",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
     "StepRun": {
       "description": "One run of Step by step's automatic mode, kept so that one button takes\nit back (ADR 0116): every decision it changed, and every request it\nhanded to the mod manager with the request that takes it back.",
       "type": "object",
@@ -1646,6 +1681,13 @@
           "default": [],
           "items": {
             "$ref": "#/$defs/RunRequest"
+          }
+        },
+        "rules": {
+          "description": "The pair rules it wrote, with what each replaced, so that taking the\nrun back takes the rules back too.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunRule"
           }
         },
         "scoreAfter": {
