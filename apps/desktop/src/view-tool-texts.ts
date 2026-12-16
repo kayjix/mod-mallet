@@ -12,6 +12,9 @@ export interface ViewToolTexts {
   legendHidden: string;
   trees: string;
   treesHint: string;
+  /** The switch of the objects' names (the T of the views' toolbar), with its key as bound now. */
+  names: string;
+  namesHint: (key: string) => string;
   zoomIn: string;
   zoomOut: string;
   fromAbove: string;
@@ -28,6 +31,9 @@ export const viewToolTexts: Record<Lang, ViewToolTexts> = {
     trees: "Show trees",
     treesHint:
       "Trees, plants and grass placed near. Off, they are left out, so that they do not hide what mods built. The same in every 3D view.",
+    names: "Names",
+    namesHint: (key) =>
+      `Off: the name of an object shows while the pointer is on it. On: the names of all marked objects show. The same in every 3D view.${key === "" ? "" : ` Key ${key}.`}`,
     zoomIn: "Closer",
     zoomOut: "Farther",
     fromAbove: "From above",
@@ -42,6 +48,9 @@ export const viewToolTexts: Record<Lang, ViewToolTexts> = {
     trees: "Bäume zeigen",
     treesHint:
       "Bäume, Pflanzen und Gras in der Nähe. Aus, bleiben sie weg, damit sie nicht verdecken, was Mods gebaut haben. In jeder 3D-Ansicht gleich.",
+    names: "Namen",
+    namesHint: (key) =>
+      `Aus: der Name eines Objekts erscheint, solange der Zeiger darauf steht. An: die Namen aller markierten Objekte erscheinen. In jeder 3D-Ansicht gleich.${key === "" ? "" : ` Taste ${key}.`}`,
     zoomIn: "Näher",
     zoomOut: "Weiter weg",
     fromAbove: "Von oben",

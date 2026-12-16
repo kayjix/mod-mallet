@@ -63,7 +63,14 @@ import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
 import { useExtraViewTools, useToolControl, useViewPaths } from "./view-tool-control";
-import { ActionsTool, CameraTools, MarkingsTool, TreesTool, useTreesShown } from "./view-tools";
+import {
+  ActionsTool,
+  CameraTools,
+  MarkingsTool,
+  NamesTool,
+  TreesTool,
+  useTreesShown,
+} from "./view-tools";
 import { ViewToolbar, WandTool } from "./wand";
 
 export interface InteriorViewProps {
@@ -941,6 +948,7 @@ export function InteriorView({
               )}
               {tools}
               <TreesTool />
+              <NamesTool />
               <ActionsTool />
               <MarkingsTool legend={markingsLegend} />
             </>

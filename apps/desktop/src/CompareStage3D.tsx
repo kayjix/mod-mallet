@@ -30,6 +30,7 @@ import {
   ActionsTool,
   CameraTools,
   MarkingsTool,
+  NamesTool,
   TreesTool,
   useMarkings,
   useTreesShown,
@@ -831,6 +832,7 @@ export function CompareStage3D({
         tools={
           <>
             <TreesTool />
+            <NamesTool />
             <ActionsTool />
             <MarkingsTool legend={null} />
             {tools !== null && <span className="view-tool stage3-own-tools">{tools}</span>}

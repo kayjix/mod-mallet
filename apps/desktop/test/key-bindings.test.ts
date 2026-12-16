@@ -229,3 +229,11 @@ test("rebindings of the spots are kept and read back", () => {
     modifiers: {},
   });
 });
+
+test("T switches the names of the objects in every 3D view, and clashes with nothing (ADR 0121)", () => {
+  assert.equal(viewKeyOf(NO_CHANGES, press("t")), "view.names");
+  assert.equal(viewKeyOf(NO_CHANGES, press("T")), "view.names");
+  assert.deepEqual(keysOf(NO_CHANGES, "view.names"), ["T"]);
+  assert.equal(groupOf("view.names"), "view");
+  assert.equal(conflictsOf(NO_CHANGES).size, 0);
+});

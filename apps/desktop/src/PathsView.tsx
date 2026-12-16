@@ -62,7 +62,7 @@ import { buildOf, UnlaidCard, unlaidKey, unlaidMiddle, unlaidOverlay } from "./p
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { reachTexts } from "./reach-texts";
 import { Disclosure } from "./ui/disclosure";
-import { Chip, EmptyState, LoadingLine, Notice, PageHeader, ToggleChip } from "./ui/kit";
+import { Chip, EmptyState, LoadingLine, Notice, PageHeader } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
 import "./paths-between.css";
 
@@ -74,9 +74,6 @@ const CLOSE = 0.9;
 
 /** Where this page remembers the paths mode: on unless switched off here. */
 const PATHS_MODE = { name: "mod-mallet.paths-page.paths-mode", on: true };
-
-/** Where this page remembers whether objects are named in the view. */
-const NAMES = "mod-mallet.paths-page.names";
 
 /** The ring around a lost place: Okabe–Ito yellow, seen on paths of any colour. */
 const LOST_RING: [number, number, number, number] = [0.94, 0.89, 0.26, 1];
@@ -925,15 +922,6 @@ function useChosenToast(chosen: boolean): boolean {
   return shown;
 }
 
-/** Reads the remembered switch of names; only a convenience. */
-function rememberedNames(): boolean {
-  try {
-    return localStorage.getItem(NAMES) === "on";
-  } catch {
-    return false;
-  }
-}
-
 /**
  * The place in 3D, in the paths mode, with the lost places lit up, ringed
  * and, outside, pinned, and the repair drawn over it once checked. Objects
@@ -976,15 +964,6 @@ function PathsStage({
   const { decisions } = useDecisions();
   const chosen = decision?.type === "repair";
   const toast = useChosenToast(chosen);
-  const [names, setNamesNow] = useState(rememberedNames);
-  const setNames = (on: boolean) => {
-    setNamesNow(on);
-    try {
-      localStorage.setItem(NAMES, on ? "on" : "off");
-    } catch {
-      // Only a convenience.
-    }
-  };
   const interior = location.type === "interior";
   const pathsMode = usePathsMode({
     area,
@@ -1119,14 +1098,7 @@ function PathsStage({
       {pathsMode.legend}
     </>
   );
-  const tools = (
-    <>
-      {pathsMode.tool}
-      <span className="view-tool">
-        <ToggleChip on={names} onChange={setNames} label={t.names} hint={t.namesHint} />
-      </span>
-    </>
-  );
+  const tools = <>{pathsMode.tool}</>;
 
   if (location.type === "interior") {
     return (
@@ -1177,7 +1149,6 @@ function PathsStage({
           spotDistance={CLOSE}
           plain={false}
           focus={focus}
-          allNames={names}
           onArea={onArea}
           tools={tools}
           paths={paths}
