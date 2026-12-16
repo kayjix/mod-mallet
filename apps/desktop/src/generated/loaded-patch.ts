@@ -339,6 +339,37 @@ export interface PathBuild {
    * The mod that placed the objects.
    */
   plugin: string;
+  /**
+   * Set where the paths of the place are laid anew after the patch (package
+   * 2C) instead of built for a mod's objects: `objects` are then the
+   * objects in conflict, which say where the region lies, and `plugin`
+   * stays empty.
+   */
+  relay?: PathRelay | null;
+}
+/**
+ * The world a region is laid anew for: as it looks after the patch. When the
+ * patch is written, the objects it really hides and moves take the place
+ * of these; they are what the check before it was made with.
+ */
+export interface PathRelay {
+  /**
+   * The objects the patch hides: they stand nowhere in the new world.
+   */
+  hidden?: ObjectRef2[];
+  /**
+   * The objects the patch moves: they stand at their new place.
+   */
+  moves?: ObjectMove[];
+  /**
+   * A box that belongs to the region besides the objects' own (west,
+   * south, east, north, in game units): where two nets lie over each other
+   * or a mesh was replaced, there may be no object to say where.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  within?: [number, number, number, number] | null;
 }
 /**
  * One edit of the paths, as the patch carries it.

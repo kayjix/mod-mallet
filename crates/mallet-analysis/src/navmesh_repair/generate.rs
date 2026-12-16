@@ -21,7 +21,7 @@ use mallet_core::facts::objects::Place;
 use mallet_core::grid::cell_of;
 use mallet_core::reach::DestinationKind;
 
-use super::{Built, Laid, OpenEdge, PathsRepair, RepairedNavmesh, Work};
+use super::{Built, Laid, OpenEdge, PathsRepair, RepairedNavmesh, Work, centroid};
 use crate::contact::Point;
 use crate::geometry::mesh_vertex;
 use crate::navmesh_gen::{self, Input, Seams, Settings, Side, Tri};
@@ -235,7 +235,12 @@ pub fn cells_with_meshes(near: &NearHidden, place: &Place) -> BTreeSet<(i32, i32
 }
 
 /// The triangles of the land of the cells of `world` that touch the box.
-fn land(ground: &[GroundCell], world: &RecordId, min: [f64; 2], max: [f64; 2]) -> Vec<Tri> {
+pub(super) fn land(
+    ground: &[GroundCell],
+    world: &RecordId,
+    min: [f64; 2],
+    max: [f64; 2],
+) -> Vec<Tri> {
     let mut triangles = Vec::new();
     for cell in ground {
         if &cell.worldspace != world || cell.heights.len() != 33 * 33 {
@@ -881,22 +886,46 @@ pub fn join(near: &NearHidden, new: &[Hidden<'_>], around: &[Hidden<'_>]) -> Bui
         [low[0] - reach, low[1] - reach],
         [high[0] + reach, high[1] + reach],
     );
-    let (world, outside) = match place {
-        Place::Exterior { worldspace } => (Some(worldspace), true),
-        Place::Interior { .. } => (None, false),
-    };
-    let mut solids: Vec<Tri> = new
+    let solids: Vec<Tri> = new
         .iter()
         .chain(&around)
         .flat_map(|surface| surface.triangles().iter())
         .map(|corners| Tri { corners: *corners })
         .collect();
+    lay_over(work, near, place, (min, max), solids, &carved, &[])
+}
+
+/// Makes paths over the box `window` (west and south corner, east and north
+/// corner) of `place`, over the land, `solids` (the surfaces that stand
+/// there) and `ground_taken_out` (what the paths taken out said was ground), joined to
+/// the open edges of the paths of `work` that stay, and lays what joins them
+/// into the meshes. The door entries `work` took out go to the new triangles
+/// beside the doors of `doors`, where there are any.
+#[allow(clippy::too_many_lines)]
+pub(super) fn lay_over(
+    mut work: Work<'_>,
+    near: &NearHidden,
+    place: &Place,
+    window: ([f64; 2], [f64; 2]),
+    mut solids: Vec<Tri>,
+    ground_taken_out: &[[Point; 3]],
+    doors: &[PlacedDestination],
+) -> Built {
+    let (min, max) = window;
+    let (world, outside) = match place {
+        Place::Exterior { worldspace } => (Some(worldspace), true),
+        Place::Interior { .. } => (None, false),
+    };
     if let Some(world) = world {
         solids.extend(land(&near.ground, world, min, max));
     }
     // What the game's paths said was ground where objects stand now: the
     // floor where there is no land, as inside.
-    solids.extend(carved.iter().map(|corners| Tri { corners: *corners }));
+    solids.extend(
+        ground_taken_out
+            .iter()
+            .map(|corners| Tri { corners: *corners }),
+    );
     solids.retain(|tri| overlaps(tri, min, max));
     let still = remaining(&work, place, min, max);
     // The paths that stay are ground too, so that the ground beside them does
@@ -1009,13 +1038,68 @@ pub fn join(near: &NearHidden, new: &[Hidden<'_>], around: &[Hidden<'_>]) -> Bui
             joined,
         });
     }
+    let reattached = reattach_doors(&mut work, place, doors);
+    let mut repair = work.finish(laid, 0, Vec::new(), super::carry::Carry::default());
+    repair.doors_reattached = reattached;
     Built {
-        repair: work.finish(laid, 0, Vec::new(), super::carry::Carry::default()),
+        repair,
         columns: 0,
         too_large: false,
         created: Vec::new(),
         quality: Some(rated(generated.stats)),
     }
+}
+
+/// Gives the door entries that were taken out with their triangles the new
+/// triangle next to their door, as the Creation Kit does (within
+/// [`DOOR_REACH`] seen from above and [`DOOR_HEIGHT`] in height). A door
+/// without a new triangle beside it stays lost. Returns the doors given one.
+fn reattach_doors(
+    work: &mut Work<'_>,
+    place: &Place,
+    doors: &[PlacedDestination],
+) -> Vec<RecordId> {
+    let mut moved = Vec::new();
+    let lost: Vec<RecordId> = work.lost_doors.iter().cloned().collect();
+    for door in lost {
+        let Some(at) = doors
+            .iter()
+            .find(|each| {
+                each.id == door && each.kind == DestinationKind::Door && &each.place == place
+            })
+            .map(|each| each.position.map(f64::from))
+        else {
+            continue;
+        };
+        let mut best: Option<(f64, usize, u32)> = None;
+        for (owner, numbers) in &work.added {
+            let Some(shape) = work.shape(*owner) else {
+                continue;
+            };
+            for number in numbers {
+                let Some(corners) = triangle_of(shape, *number) else {
+                    continue;
+                };
+                let middle = centroid(&corners);
+                if (middle[2] - at[2]).abs() > DOOR_HEIGHT {
+                    continue;
+                }
+                let away = distance_to_triangle(&corners, at);
+                if away <= DOOR_REACH && best.is_none_or(|(known, _, _)| away < known) {
+                    best = Some((away, *owner, *number));
+                }
+            }
+        }
+        let Some((_, owner, number)) = best else {
+            continue;
+        };
+        if let Some(shape) = work.edit(owner) {
+            shape.doors.push((number, door.clone()));
+            work.lost_doors.remove(&door);
+            moved.push(door);
+        }
+    }
+    moved
 }
 
 /// How far apart in height two corners at the same spot may lie to be one.
@@ -1050,7 +1134,7 @@ fn nearest(
 }
 
 /// The corners of triangle `number` of `shape`.
-fn triangle_of(shape: &NavmeshShape, number: u32) -> Option<[Point; 3]> {
+pub(super) fn triangle_of(shape: &NavmeshShape, number: u32) -> Option<[Point; 3]> {
     let corners = shape.triangles.get(usize::try_from(number).ok()?)?;
     Some([
         mesh_vertex(shape, corners[0])?,

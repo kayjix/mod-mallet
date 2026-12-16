@@ -57,11 +57,13 @@ import {
 import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
+import { lostArea } from "./paths-relay";
 import { StackCard, stackKey, stackMiddle, stackOverlay } from "./paths-stacked";
 import { pathsStackedTexts } from "./paths-stacked-texts";
 import { buildOf, UnlaidCard, unlaidKey, unlaidMiddle, unlaidOverlay } from "./paths-unlaid";
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { reachTexts } from "./reach-texts";
+import { RelayPaths } from "./relay-paths";
 import { Disclosure } from "./ui/disclosure";
 import { Chip, EmptyState, LoadingLine, Notice, PageHeader } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
@@ -767,6 +769,7 @@ function WhatToDo({
         <li>{t.nextPatch(conflict.winner, loser)}</li>
         <li className="aside">{t.nextLater}</li>
       </ul>
+      <RelayPaths area={lostArea(conflict.location, lost)} />
       <div className="paths-decide">
         <button type="button" className="small primary" onClick={fixByHand}>
           {t.fixByHand}

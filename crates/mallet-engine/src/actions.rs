@@ -681,7 +681,7 @@ fn proved_paths(
         // are reported.
         let drop_builds: Vec<&str> = off
             .iter()
-            .filter(|proof| proof.kind == RepairKind::Build)
+            .filter(|proof| matches!(proof.kind, RepairKind::Build | RepairKind::Relay))
             .map(|proof| proof.key.as_str())
             .collect();
         let drop_edits: Vec<&str> = off

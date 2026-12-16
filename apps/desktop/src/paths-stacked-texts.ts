@@ -19,8 +19,6 @@ export interface PathsStackedTexts {
   nextPatch: (first: string, second: string, game: boolean) => string;
   nextKeep: (game: boolean) => string;
   nextNothing: string;
-  /** Why Mod Mallet does not repair it, and what a repair would need. */
-  noRepair: string;
   /** The colours of the view. */
   legendFirst: (first: string) => string;
   legendSecond: (second: string, game: boolean) => string;
@@ -45,8 +43,6 @@ const en: PathsStackedTexts = {
       ? "If characters get stuck here, report it to the mod’s author."
       : "Or decide which of the two mods you want to keep for this place.",
   nextNothing: "Nothing needs doing if characters walk well here.",
-  noRepair:
-    "Mod Mallet does not repair this itself: a repair would take one side’s paths out where the other’s lie and join the two along the seam, in both meshes at once. That is work for the Creation Kit.",
   legendFirst: (first) => `green: ${first}’s paths`,
   legendSecond: (second, game) =>
     game ? "red: the game’s paths in the same place" : `red: ${second}’s paths in the same place`,
@@ -71,8 +67,6 @@ const de: PathsStackedTexts = {
       ? "Bleiben Figuren hier hängen, melde es dem Autor der Mod."
       : "Oder entscheide, welche der beiden Mods du für diesen Ort behalten willst.",
   nextNothing: "Laufen die Figuren hier gut, ist nichts zu tun.",
-  noRepair:
-    "Mod Mallet repariert das nicht selbst: Dazu müssten die Wege der einen Seite dort heraus, wo die der anderen liegen, und beide entlang der Naht verbunden werden, in beiden Netzen zugleich. Das ist Arbeit für das Creation Kit.",
   legendFirst: (first) => `grün: Wege von ${first}`,
   legendSecond: (second, game) =>
     game

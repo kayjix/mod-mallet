@@ -99,7 +99,18 @@ pub(crate) fn paths_plugin(
         }
     }
     let planned = between_records(scan, repairs, &mut records, &mut refused);
-    built_records(scan, repairs, own, &mut records, &mut refused, &mut origins);
+    built_records(
+        scan,
+        repairs,
+        own,
+        &moved
+            .iter()
+            .map(|(each, _)| each.clone())
+            .collect::<Vec<_>>(),
+        &mut records,
+        &mut refused,
+        &mut origins,
+    );
     for place in &repairs.places {
         for navmesh in &place.navmeshes {
             if !records.contains_key(navmesh)
@@ -353,28 +364,50 @@ fn built_records(
     scan: &ScanOptions,
     repairs: &PathRepairs,
     own: &str,
+    moves: &[mallet_core::moves::ObjectMove],
     records: &mut BTreeMap<String, NavmeshRecord>,
     refused: &mut Vec<RefusedPath>,
     origins: &mut Vec<Origin>,
 ) {
     use mallet_core::path_build::PathBuildRefusal;
     for build in &repairs.builds {
-        let reason = match crate::path_build::build_records(scan, build, own) {
+        let reason = match crate::path_build::build_records(
+            scan,
+            build,
+            own,
+            Some((&repairs.hidden, moves)),
+        ) {
             Ok(found)
                 if found.iter().any(|record| {
                     let id = record.navmesh.to_string();
-                    records.contains_key(&id)
+                    let taken = records.contains_key(&id)
                         || records
                             .values()
-                            .any(|known| known.navmesh.to_string() == id)
+                            .any(|known| known.navmesh.to_string() == id);
+                    // A region laid anew takes the world as the patch leaves
+                    // it: it replaces the repair over what the patch hides and
+                    // the carried paths of the meshes it writes.
+                    let replaceable = build.relay.is_some()
+                        && origins.iter().any(|origin| {
+                            matches!(origin.kind, RepairKind::OverHidden | RepairKind::Carried)
+                                && origin.meshes.contains(&id)
+                        });
+                    taken && !replaceable
                 }) =>
             {
                 Some(PathBuildRefusal::MeshTaken)
             }
-            Ok(found) => {
+            Ok(mut found) => {
+                if build.relay.is_some() {
+                    replace_earlier(&mut found, records, origins);
+                }
                 let (place, centre) = build.location.place_and_centre();
                 origins.push(Origin {
-                    kind: RepairKind::Build,
+                    kind: if build.relay.is_some() {
+                        RepairKind::Relay
+                    } else {
+                        RepairKind::Build
+                    },
                     key: build.key(),
                     meshes: found
                         .iter()
@@ -400,6 +433,40 @@ fn built_records(
             });
         }
     }
+}
+
+/// Takes out of `records` and `origins` the repairs over hidden objects and
+/// the carried paths of the meshes `found` writes, which a region laid anew
+/// replaces: what they re-attached to merged doors goes into the new copies.
+fn replace_earlier(
+    found: &mut [NavmeshRecord],
+    records: &mut BTreeMap<String, NavmeshRecord>,
+    origins: &mut Vec<Origin>,
+) {
+    for record in found.iter_mut() {
+        let id = record.navmesh.to_string();
+        let keys: Vec<String> = records
+            .iter()
+            .filter(|(key, known)| **key == id || known.navmesh.to_string() == id)
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in keys {
+            if let Some(old) = records.remove(&key) {
+                for relink in old.relinked {
+                    if !record.relinked.contains(&relink) {
+                        record.relinked.push(relink);
+                    }
+                }
+            }
+        }
+        for origin in origins.iter_mut() {
+            origin.meshes.retain(|mesh| *mesh != id);
+        }
+    }
+    origins.retain(|origin| {
+        !origin.meshes.is_empty()
+            || !matches!(origin.kind, RepairKind::OverHidden | RepairKind::Carried)
+    });
 }
 
 /// The plugin of paths as built, with what it leaves out.

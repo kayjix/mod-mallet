@@ -1,0 +1,8 @@
+/* The row of "Lay the paths of this place anew": one slim line. */
+
+.relay-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

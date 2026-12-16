@@ -174,6 +174,7 @@ fn build() -> PathBuild {
             plugin: "walls.esp".to_owned(),
             local_id: 0x800,
         }],
+        relay: None,
     }
 }
 
@@ -448,4 +449,364 @@ fn things_the_game_starts_switched_off_are_refused_as_such() {
     .unwrap();
     let check = mallet_engine::path_build(&options, &build());
     assert_eq!(check.refusal, Some(PathBuildRefusal::SwitchedOff));
+}
+
+/// Like [`setup`], with the land of the cell too, flat at height 0.
+fn setup_with_land(root: &Path) -> mallet_engine::ScanOptions {
+    let options = setup(root);
+    let data = root.join("Game").join("Data");
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let mut heights = 0f32.to_le_bytes().to_vec();
+    heights.extend(vec![0u8; 33 * 33 + 3]);
+    let land = RecordSpec::new(*b"LAND", 0x300).with(*b"VHGT", heights);
+    let mesh = RecordSpec::new(*b"NAVM", 0x210)
+        .with(*b"NVNM", ground().write().unwrap())
+        .compressed();
+    fs::write(
+        data.join("Skyrim.esm"),
+        fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[fixture::worldspace(&world(), &[(cell(), vec![land, mesh])])],
+        ),
+    )
+    .unwrap();
+    options
+}
+
+/// The region of the wall laid anew (package 2C), the wall's own plugin
+/// being no part of the choice.
+fn relay_of(hidden: Vec<ObjectRef>, moves: Vec<mallet_core::moves::ObjectMove>) -> PathBuild {
+    PathBuild {
+        plugin: String::new(),
+        relay: Some(mallet_core::path_build::PathRelay {
+            hidden,
+            moves,
+            within: None,
+        }),
+        ..build()
+    }
+}
+
+fn the_wall() -> ObjectRef {
+    ObjectRef {
+        plugin: "walls.esp".to_owned(),
+        local_id: 0x800,
+    }
+}
+
+/// Whether a triangle covers the middle of a wall like the test's, standing
+/// `south_of_wall` units north of the cell's edge.
+fn covers_wall_at(corners: &[[i32; 3]; 3], south_of_wall: i32) -> bool {
+    let at = [WEST as i32 + 560, SOUTH as i32 + south_of_wall];
+    let side = |a: [i32; 3], b: [i32; 3]| {
+        i64::from(b[0] - a[0]) * i64::from(at[1] - a[1])
+            - i64::from(b[1] - a[1]) * i64::from(at[0] - a[0])
+    };
+    let signs = [
+        side(corners[0], corners[1]),
+        side(corners[1], corners[2]),
+        side(corners[2], corners[0]),
+    ];
+    signs.iter().all(|sign| *sign > 0) || signs.iter().all(|sign| *sign < 0)
+}
+
+#[test]
+fn a_region_is_laid_anew_around_the_wall_where_it_stands() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+
+    let check = mallet_engine::path_build(&options, &relay_of(Vec::new(), Vec::new()));
+
+    assert_eq!(check.refusal, None, "{check:?}");
+    assert!(check.taken_out > 0);
+    assert!(check.laid > 0);
+    assert!(check.joined > 0);
+    assert!(check.removed_triangles.iter().any(through_wall));
+    assert!(!check.added_triangles.iter().any(|t| covers_wall_at(t, 640)));
+    assert!(check.quality.is_some());
+}
+
+#[test]
+fn a_hidden_wall_leaves_the_region_open() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+
+    let check = mallet_engine::path_build(&options, &relay_of(vec![the_wall()], Vec::new()));
+
+    assert_eq!(check.refusal, None, "{check:?}");
+    assert!(check.laid > 0);
+    // Nothing stands there any more: the new paths run where the wall was.
+    assert!(
+        check.added_triangles.iter().any(|t| covers_wall_at(t, 640)),
+        "{check:?}"
+    );
+}
+
+#[test]
+fn a_moved_wall_is_walled_at_its_new_place() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+    let moves = vec![mallet_core::moves::ObjectMove {
+        object: the_wall(),
+        cell: None,
+        from: [0, 0, 0],
+        offset: [0, -300, 0],
+        turn: 0,
+        teleport: None,
+        restore: None,
+    }];
+
+    let check = mallet_engine::path_build(&options, &relay_of(Vec::new(), moves));
+
+    assert_eq!(check.refusal, None, "{check:?}");
+    assert!(check.laid > 0, "{check:?}");
+    assert!(!check.added_triangles.iter().any(|t| covers_wall_at(t, 340)));
+    assert!(check.added_triangles.iter().any(|t| covers_wall_at(t, 640)));
+}
+
+#[test]
+fn a_region_laid_anew_is_written_and_read_back() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+    let patch = mallet_core::Patch {
+        name: "Relay Test".to_owned(),
+        repairs: Some(PathRepairs {
+            hidden: Vec::new(),
+            builds: vec![relay_of(Vec::new(), Vec::new())],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert_eq!(created.repair_proofs.len(), 1);
+    assert_eq!(
+        created.repair_proofs[0].kind,
+        mallet_core::repair_proof::RepairKind::Relay
+    );
+    assert!(
+        created.repair_proofs[0].proven(),
+        "{:?}",
+        created.repair_proofs
+    );
+}
+
+/// Like [`setup_with_land`], and a mod lays a net of its own over the game's,
+/// ten units higher, without a link between them: two nets over one floor.
+fn setup_stacked(root: &Path) -> mallet_engine::ScanOptions {
+    let options = setup_with_land(root);
+    let data = root.join("Game").join("Data");
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let mut higher = ground();
+    for vertex in &mut higher.vertices {
+        vertex[2] += 10.0;
+    }
+    higher.grid.min[2] = 10.0;
+    higher.grid.max[2] = 10.0;
+    let mesh = RecordSpec::new(*b"NAVM", 0x0100_0A00)
+        .with(*b"NVNM", higher.write().unwrap())
+        .compressed();
+    fs::write(
+        data.join("Stack.esp"),
+        fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[fixture::worldspace(&world(), &[(cell(), vec![mesh])])],
+        ),
+    )
+    .unwrap();
+    fs::write(
+        root.join("Local").join("plugins.txt"),
+        "*Walls.esp\n*Stack.esp\n",
+    )
+    .unwrap();
+    options
+}
+
+fn stacked_region() -> PathBuild {
+    PathBuild {
+        plugin: String::new(),
+        objects: Vec::new(),
+        relay: Some(mallet_core::path_build::PathRelay {
+            hidden: Vec::new(),
+            moves: Vec::new(),
+            within: Some([
+                WEST as i32 + 256,
+                SOUTH as i32 + 256,
+                WEST as i32 + 768,
+                SOUTH as i32 + 768,
+            ]),
+        }),
+        ..build()
+    }
+}
+
+#[test]
+fn two_nets_over_each_other_are_laid_as_one_where_no_object_says_where() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_stacked(root.path());
+
+    let check = mallet_engine::path_build(&options, &stacked_region());
+
+    assert_eq!(check.refusal, None, "{check:?}");
+    // Both nets are cut in the box.
+    assert_eq!(check.navmeshes.len(), 2, "{:?}", check.navmeshes);
+    assert!(check.taken_out >= 16, "{check:?}");
+    assert!(check.laid > 0);
+    assert!(check.joined > 0);
+}
+
+#[test]
+fn a_box_alone_is_written_and_read_back() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_stacked(root.path());
+    let patch = mallet_core::Patch {
+        name: "Stack Test".to_owned(),
+        repairs: Some(PathRepairs {
+            builds: vec![stacked_region()],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert_eq!(created.repair_proofs.len(), 1);
+    assert!(
+        created.repair_proofs[0].proven(),
+        "{:?}",
+        created.repair_proofs
+    );
+    assert_eq!(created.repair_proofs[0].meshes, 2);
+}
+
+/// Like [`setup_with_land`], with the land 32 units below the game's paths and a
+/// deck of Walls.esp under them, which carries them.
+fn setup_with_deck(root: &Path) -> mallet_engine::ScanOptions {
+    let options = setup_with_land(root);
+    let data = root.join("Game").join("Data");
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let mut heights = (-4f32).to_le_bytes().to_vec();
+    heights.extend(vec![0u8; 33 * 33 + 3]);
+    let land = RecordSpec::new(*b"LAND", 0x300).with(*b"VHGT", heights);
+    let mesh = RecordSpec::new(*b"NAVM", 0x210)
+        .with(*b"NVNM", ground().write().unwrap())
+        .compressed();
+    fs::write(
+        data.join("Skyrim.esm"),
+        fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[fixture::worldspace(&world(), &[(cell(), vec![land, mesh])])],
+        ),
+    )
+    .unwrap();
+    let deck_base = RecordSpec::new(*b"STAT", 0x0100_0901)
+        .with(*b"EDID", fixture::zstring("TestDeck"))
+        .with(*b"OBND", bounds([-150, -150, -80], [150, 150, 0]))
+        .with(*b"MODL", fixture::zstring("test\\deck.nif"));
+    let deck = fixture::reference(
+        0x0100_0801,
+        0x0100_0901,
+        [WEST + 512.0, SOUTH + 300.0, 0.0],
+        [0.0; 3],
+        None,
+    );
+    fs::write(
+        data.join("Walls.esp"),
+        fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[
+                fixture::group(*b"STAT", 0, &fixture::record(&deck_base)),
+                fixture::worldspace(&world(), &[(cell(), vec![deck])]),
+            ],
+        ),
+    )
+    .unwrap();
+    options
+}
+
+#[test]
+fn a_region_laid_anew_replaces_the_repair_over_what_the_patch_hides() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_deck(root.path());
+    let deck = ObjectRef {
+        plugin: "walls.esp".to_owned(),
+        local_id: 0x801,
+    };
+    let place = mallet_core::walkway_repair::RepairPlace {
+        place: "Tamriel".to_owned(),
+        centre: Some([WEST as i32 + 512, SOUTH as i32 + 300]),
+        navmeshes: Vec::new(),
+        every: true,
+        doors: Vec::new(),
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let kinds_of = |name: &str, builds: Vec<PathBuild>| {
+        let patch = mallet_core::Patch {
+            name: name.to_owned(),
+            repairs: Some(PathRepairs {
+                hidden: vec![deck.clone()],
+                places: vec![place.clone()],
+                builds,
+                ..PathRepairs::default()
+            }),
+            ..mallet_core::Patch::default()
+        };
+        let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+        (
+            created
+                .repair_proofs
+                .iter()
+                .map(|proof| proof.kind)
+                .collect::<Vec<_>>(),
+            created
+                .repair_proofs
+                .iter()
+                .all(mallet_core::repair_proof::RepairProof::proven),
+        )
+    };
+    // The repair over the hidden deck alone.
+    let (alone, _) = kinds_of("Alone", Vec::new());
+    assert_eq!(
+        alone,
+        vec![mallet_core::repair_proof::RepairKind::OverHidden]
+    );
+    // With the region laid anew the repair gives way to it.
+    let relay = PathBuild {
+        objects: vec![deck.clone()],
+        ..relay_of(Vec::new(), Vec::new())
+    };
+    let checked = mallet_engine::path_build(
+        &options,
+        &PathBuild {
+            relay: Some(mallet_core::path_build::PathRelay {
+                hidden: vec![deck.clone()],
+                moves: Vec::new(),
+                within: None,
+            }),
+            ..relay.clone()
+        },
+    );
+    assert_eq!(checked.refusal, None);
+    assert!(checked.laid > 0);
+    let (both, proven) = kinds_of("Both", vec![relay]);
+    assert_eq!(both, vec![mallet_core::repair_proof::RepairKind::Relay]);
+    assert!(proven);
 }

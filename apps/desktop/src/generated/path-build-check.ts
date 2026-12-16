@@ -128,6 +128,13 @@ export interface PathBuild {
    * The mod that placed the objects.
    */
   plugin: string;
+  /**
+   * Set where the paths of the place are laid anew after the patch (package
+   * 2C) instead of built for a mod's objects: `objects` are then the
+   * objects in conflict, which say where the region lies, and `plugin`
+   * stays empty.
+   */
+  relay?: PathRelay | null;
 }
 /**
  * A placed object, by the plugin that placed it first and its number in
@@ -135,6 +142,126 @@ export interface PathBuild {
  * depend on the load order.
  */
 export interface ObjectRef {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * The world a region is laid anew for: as it looks after the patch. When the
+ * patch is written, the objects it really hides and moves take the place
+ * of these; they are what the check before it was made with.
+ */
+export interface PathRelay {
+  /**
+   * The objects the patch hides: they stand nowhere in the new world.
+   */
+  hidden?: ObjectRef[];
+  /**
+   * The objects the patch moves: they stand at their new place.
+   */
+  moves?: ObjectMove[];
+  /**
+   * A box that belongs to the region besides the objects' own (west,
+   * south, east, north, in game units): where two nets lie over each other
+   * or a mesh was replaced, there may be no object to say where.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  within?: [number, number, number, number] | null;
+}
+/**
+ * One placed object moved: by how much, and where it was found.
+ */
+export interface ObjectMove {
+  /**
+   * The interior cell it stands in, by its editor ID; `None` outside.
+   */
+  cell?: string | null;
+  /**
+   * Where it stood when it was moved, in whole game units. Only a hint
+   * for finding it: the plugin starts from where the game has it.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  from: [number, number, number];
+  object: ObjectRef1;
+  /**
+   * How far it goes east, north and up, in game units (about 1.4 cm
+   * each).
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  offset: [number, number, number];
+  /**
+   * The plugin whose version of the object's placement is taken back
+   * (ADR 0117): its base object, where it stands, its size, whether it
+   * is switched off, and what switches it on. The offset and the turn
+   * then apply to that version. `None` keeps the version the game uses.
+   */
+  restore?: string | null;
+  /**
+   * For a door: where its teleport is to lead instead, when stacked
+   * doors are merged into one (ADR 0067).
+   */
+  teleport?: DoorTarget | null;
+  /**
+   * How far it turns about the upright axis through its own origin, in
+   * degrees, the way the game counts (clockwise seen from above).
+   */
+  turn: number;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef1 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * Where a door is to lead: the door on the other side, and where the
+ * player arrives there (ADR 0067).
+ */
+export interface DoorTarget {
+  /**
+   * Where the player arrives, in whole game units; `None` keeps the
+   * point the door has.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  arrival?: [number, number, number] | null;
+  door: ObjectRef2;
+  /**
+   * Which way the player faces there, in thousandths of a radian;
+   * `None` keeps it.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  facing?: [number, number, number] | null;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef2 {
   /**
    * The object's number in that plugin.
    */
