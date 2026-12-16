@@ -36,6 +36,11 @@ export interface LandCell {
    */
   quarters?: LandQuarter[];
   /**
+   * The height of the water over the cell, in game units, where it has
+   * water.
+   */
+  water?: number | null;
+  /**
    * The cell's column.
    */
   x: number;

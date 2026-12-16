@@ -179,7 +179,7 @@ pub struct GameVersion {
 
 /// The game's own ground around a point of a worldspace, cell by cell, for
 /// drawing the land under the objects up close (ADR 0041).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AreaLand {
     /// The worldspace, by its internal name.
@@ -190,7 +190,7 @@ pub struct AreaLand {
 
 /// The ground of one outside cell. Numbers are little-endian and
 /// Base64-encoded, as in [`MeshShape`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LandCell {
     /// The cell's column.
@@ -204,6 +204,10 @@ pub struct LandCell {
     /// The colours of the same points, three bytes (red, green, blue)
     /// each, or empty.
     pub colours: String,
+    /// The height of the water over the cell, in game units, where it has
+    /// water.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub water: Option<f32>,
     /// The textures of its four quarters, south-west, south-east,
     /// north-west, north-east (ADR 0047); empty where the land names none.
     #[serde(default)]

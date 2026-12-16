@@ -367,6 +367,7 @@ fn land_within(
             y: cell.y,
             heights: base64(&floats(&cell.heights)),
             colours: cell.colours.as_deref().map_or_default(base64),
+            water: cell.water,
             quarters: textures
                 .as_deref()
                 .map_or_else(Vec::new, |textures| painted(textures, &cell.quarters)),

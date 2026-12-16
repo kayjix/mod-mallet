@@ -291,6 +291,8 @@ export class LandLayer {
   private drawn: Drawn[] = [];
   /** The heights of the cells last shown, by `column.row`, for what follows the ground. */
   private heights = new Map<string, Float32Array>();
+  /** The height of the water over each cell that has water, by `column.row`. */
+  private waters = new Map<string, number>();
   /** The cells (west, south, east, north edges) the ground covers. */
   private rect: [number, number, number, number] | null = null;
   private blocks: Promise<Block[]> | null = null;
@@ -374,6 +376,11 @@ export class LandLayer {
     return landHeightAt(this.heights, x, y);
   }
 
+  /** The height of the water's surface over a point, in game units; null where the cell has none or is not shown. */
+  waterAt(x: number, y: number): number | null {
+    return this.waters.get(`${Math.floor(x / 4096)}.${Math.floor(y / 4096)}`) ?? null;
+  }
+
   /** Fetches the ground within `radius` game units of `x`, `y`. */
   load(x: number, y: number, radius: number) {
     if (this.wholeWorld) {
@@ -394,7 +401,12 @@ export class LandLayer {
     this.free();
     const heights = new Map<string, Float32Array>();
     this.heights = heights;
+    const waters = new Map<string, number>();
+    this.waters = waters;
     for (const cell of land.cells) {
+      if (typeof cell.water === "number") {
+        waters.set(`${cell.x}.${cell.y}`, cell.water);
+      }
       const values = new Float32Array(bytesOf(cell.heights));
       if (values.length === GRID * GRID) {
         heights.set(`${cell.x}.${cell.y}`, values);

@@ -41,6 +41,14 @@
             "$ref": "#/$defs/LandQuarter"
           }
         },
+        "water": {
+          "description": "The height of the water over the cell, in game units, where it has\nwater.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "x": {
           "description": "The cell's column.",
           "type": "integer",

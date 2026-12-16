@@ -18,6 +18,14 @@ const GRID = 33;
 const STEP = 4096 / (GRID - 1);
 /** An object whose lowest point is this close above the land stands on it, in game units. */
 export const ON_GROUND = 96;
+/** Land this far below the water's surface is under water, in game units (as the engine's `DRAFT`). */
+const DRAFT = 15;
+/** The lowest point of what floats lies within this far below the surface, in game units. */
+const FLOAT_BELOW = 250;
+/** ... and within this far above it. */
+const FLOAT_ABOVE = 300;
+/** What floats clears the land by more than this; piles that reach the seabed do not. */
+const CLEARS = 8;
 
 /** Whether moved objects follow the ground: shared by every view's move mode, not kept beyond the window. */
 export const followGround = new SharedValue<boolean>(true);
@@ -62,14 +70,32 @@ export function lowestOf(box: {
 export interface GroundView {
   /** The height of the land at a point, null where it is not known. */
   heightAt: (x: number, y: number) => number | null;
+  /** The height of the water's surface over a point, null where there is none or it is not known. */
+  waterAt?: (x: number, y: number) => number | null;
   /** The lowest point of an object where it stands with `move`, null where its model is not read. */
   lowestOf: (object: AreaObject, move: Move | null) => number | null;
 }
 
 /**
+ * Whether something floats: water covers the land under it, and its lowest
+ * point lies near the surface and clear of the seabed. A boat or a dock
+ * piece afloat in shallow water floats; a pier on piles that reach the
+ * seabed does not (it stands on the land under the water).
+ */
+export function floatsAt(land: number, water: number | null, lowest: number): boolean {
+  return (
+    water !== null &&
+    land < water - DRAFT &&
+    lowest >= water - FLOAT_BELOW &&
+    lowest <= water + FLOAT_ABOVE &&
+    lowest > land + CLEARS
+  );
+}
+
+/**
  * How far up the land goes where the moved group is set down: the mean of
  * the rises of the land under those of `moving` that stand on it. None
- * stands on it (a boat on water, what hangs in the air): nothing.
+ * stands on it (a boat afloat, even in shallow water, what hangs in the air): nothing.
  */
 export function groundLift(
   changes: { object: ObjectRef; move: Move }[],
@@ -91,6 +117,9 @@ export function groundLift(
     const next = ground.heightAt(now[0] ?? 0, now[1] ?? 0);
     const lowest = ground.lowestOf(object, before);
     if (old === null || next === null || lowest === null || lowest > old + ON_GROUND) {
+      continue;
+    }
+    if (floatsAt(old, ground.waterAt?.(was[0] ?? 0, was[1] ?? 0) ?? null, lowest)) {
       continue;
     }
     rises.push(next - old);

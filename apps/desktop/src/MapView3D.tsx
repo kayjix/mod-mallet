@@ -1798,6 +1798,7 @@ export function MapView3D({
       objectAt: (clientX, clientY) => objectAt(clientX, clientY),
       yaw: () => camera.current.yaw,
       heightAt: (x, y) => land.current?.heightAt(x, y) ?? null,
+      waterAt: (x, y) => land.current?.waterAt(x, y) ?? null,
     },
   });
   // Moved objects stand where their moves put them (ADR 0060), and a move

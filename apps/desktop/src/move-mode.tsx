@@ -212,6 +212,8 @@ export interface MoveModeView {
   yaw: () => number;
   /** The height of the land at a point, null where it is not known: what moved objects follow. */
   heightAt?: (x: number, y: number) => number | null;
+  /** The height of the water's surface at a point, null where there is none: what floats keeps its height. */
+  waterAt?: (x: number, y: number) => number | null;
 }
 
 /** The move mode of a view, made by {@link useMoveMode}. */
@@ -379,6 +381,7 @@ export function useMoveMode({
     }
     return withGround(moved, moving, base, {
       heightAt,
+      waterAt: view.waterAt,
       lowestOf: (object, move) => {
         const box = layer.current?.boxOf(object, move);
         return box === null || box === undefined ? null : lowestOf(box);

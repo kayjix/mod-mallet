@@ -146,3 +146,31 @@ test("the lowest point of a box is the middle less the reach of its axes", () =>
 test("following the ground is on at first", () => {
   assert.equal(followGround.get(), true);
 });
+
+test("a boat afloat in shallow water keeps its height, a pier on piles follows the land", () => {
+  const land = slope();
+  // The land is 100 high at x = 1000; water lies 40 above it.
+  const water = (x: number) => (x < 2000 ? 140 : null);
+  const view = (lowest: number) => ({
+    heightAt: (x: number, y: number) => landHeightAt(land, x, y),
+    waterAt: water,
+    lowestOf: () => lowest,
+  });
+  const boat = object(3, [1000, 1000, 130]);
+  const changes = [{ object: boat.id, move: move(500, 0) }];
+  // Its keel is within the 96 units above the land, yet it floats.
+  assert.equal(
+    groundLift(changes, [boat], () => null, view(125)),
+    0,
+  );
+  // Piles that reach the seabed stand on the land under the water.
+  assert.ok(Math.abs(groundLift(changes, [boat], () => null, view(100)) - 50) < 0.01);
+  // Without water known, the old rule holds.
+  assert.ok(
+    Math.abs(groundLift(changes, [boat], () => null, { ...view(125), waterAt: undefined }) - 50) <
+      0.01,
+  );
+  // Dry land above the water's cell is not afloat: water lower than the land.
+  const dry = { ...view(100), waterAt: () => 60 };
+  assert.ok(Math.abs(groundLift(changes, [boat], () => null, dry) - 50) < 0.01);
+});
