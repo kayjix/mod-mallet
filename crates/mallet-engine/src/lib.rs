@@ -475,6 +475,7 @@ fn scan_with(
     tracing::info!(
         wanted = wanted.len(),
         read = facts.models.meshes.len(),
+        with_collision = facts.models.with_collision(),
         elapsed_ms = started.elapsed().as_millis(),
         "read the models of objects that may collide"
     );

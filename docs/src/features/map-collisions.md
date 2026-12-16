@@ -110,7 +110,11 @@ Each pair of objects of two plugins is at most one of these (`clash`):
   with more than 200,000 triangles is not read (`models.rs`), and more than
   60,000 triangles of one model in the shared space count as "not known"
   (`contact.rs`); then the boxes decide an overlap, and no touch is
-  reported.
+  reported. **Collision where both have one** (ADR 0119): where both
+  models have a Havok collision, its triangles are the ones tested (what
+  the game lets bump, `ModelMesh::solid`, `mesh_crossing` in `objects.rs`);
+  otherwise both are tested as drawn, so a model with a collision is not
+  weighed against one without.
 - **One finding per pair of plugins and kind**, with the number of spots and
   up to five examples, subject `Subject::Pair` with the parties in the order
   of their names (independent of the load order).
@@ -805,3 +809,4 @@ collision on the map opens here.
   parts stand on (a tick turns it off), and a small *Original game* button
   keeps the place as the game had it. The view's switch has *The game's*.
   The views draw a version taken back, the patch writes it.
+- 2026-12-16: Where both models of a pair have a Havok collision, the overlap and the touch are measured on it instead of on what is drawn ([0119](../adr/0119-the-navmesh-non-goal-opened-further.md)).

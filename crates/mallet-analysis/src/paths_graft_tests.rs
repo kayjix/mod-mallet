@@ -814,6 +814,7 @@ fn wall(
             [from[0], from[1], high],
         ],
         triangles: vec![[0, 1, 2], [0, 2, 3]],
+        collision: None,
     };
     (object, mesh)
 }
@@ -891,7 +892,11 @@ fn an_object_the_losers_paths_run_through_elsewhere_is_still_a_wall_here() {
         quad([x, -45], [x + 20, -45], -90, 20);
     }
     quad([300, -45], [310, -45], -90, 200);
-    let mesh = ModelMesh { points, triangles };
+    let mesh = ModelMesh {
+        points,
+        triangles,
+        collision: None,
+    };
     let own = [Hidden {
         object: &object,
         mesh: Some(&mesh),
@@ -960,6 +965,7 @@ fn ground_a_beam_overhead_and_a_wall_beside_do_not_cross() {
             [-50, 250, -50],
         ],
         triangles: vec![[0, 1, 2], [0, 2, 3]],
+        collision: None,
     };
     assert!(!surface_of(&object, &ramp).crosses(triangle));
 }

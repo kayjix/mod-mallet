@@ -424,12 +424,31 @@ fn touched_as_placed_by_the_game(
     mesh_crossing(&a, &b, models).is_some_and(|stretch| stretch >= MIN_TOUCH)
 }
 
+/// The points and triangles of `mesh` that [`mesh_crossing`] weighs: its
+/// collision, or what it draws.
+fn surface(mesh: &ModelMesh, by_collision: bool) -> (&[[i32; 3]], &[[u32; 3]]) {
+    if by_collision {
+        let (points, triangles, _) = mesh.solid();
+        (points, triangles)
+    } else {
+        (&mesh.points, &mesh.triangles)
+    }
+}
+
 /// How long the stretch is along which the models of `a` and `b` cross,
 /// in game units; `None` where a model is not known or too detailed.
+///
+/// Where both models have a collision, the collision decides: it is what
+/// the game lets bump. Otherwise both are taken as drawn, so that a model
+/// with a collision is not weighed against one without (ADR 0119).
 fn mesh_crossing(a: &Solid<'_>, b: &Solid<'_>, models: &ModelFacts) -> Option<f64> {
     let model = |solid: &Solid<'_>| models.meshes.get(solid.base.model.as_deref()?);
-    let placed = |solid: &Solid<'_>, mesh: &'_ ModelMesh| -> Vec<contact::Point> {
-        mesh.points
+    let (first, second) = (model(a)?, model(b)?);
+    let by_collision = (first.collision.is_some() && second.collision.is_some())
+        || !first.is_drawn()
+        || !second.is_drawn();
+    let placed = |solid: &Solid<'_>, points: &[[i32; 3]]| -> Vec<contact::Point> {
+        points
             .iter()
             .map(|&point| {
                 let world = solid.to_world(Vector::from(point).scaled(solid.scale));
@@ -437,15 +456,16 @@ fn mesh_crossing(a: &Solid<'_>, b: &Solid<'_>, models: &ModelFacts) -> Option<f6
             })
             .collect()
     };
-    let (first, second) = (model(a)?, model(b)?);
+    let ((first_points, first_triangles), (second_points, second_triangles)) =
+        (surface(first, by_collision), surface(second, by_collision));
     contact::crossing(
         &Placed {
-            points: placed(a, first),
-            triangles: &first.triangles,
+            points: placed(a, first_points),
+            triangles: first_triangles,
         },
         &Placed {
-            points: placed(b, second),
-            triangles: &second.triangles,
+            points: placed(b, second_points),
+            triangles: second_triangles,
         },
     )
 }
@@ -1252,6 +1272,7 @@ impl Matrix {
 #[cfg(test)]
 mod tests {
     use mallet_core::facts::PluginFacts;
+    use mallet_core::facts::models::CollisionMesh;
     use mallet_core::facts::objects::{BaseKind, Bounds, Moved, ObjectFacts, PlaceName, Pose};
     use mallet_core::{ArgValue, Confidence, Facts, NoModSource, Severity};
 
@@ -1937,6 +1958,7 @@ mod tests {
                 .iter()
                 .flat_map(|[a, b, c, d]| [[*a, *b, *c], [*a, *c, *d]])
                 .collect(),
+            collision: None,
         }
     }
 
@@ -1995,6 +2017,39 @@ mod tests {
         assert!(spot.depth.is_some_and(|depth| depth >= 100), "{spot:?}");
     }
 
+    #[test]
+    fn where_both_models_have_a_collision_it_decides_over_what_they_draw() {
+        let mut facts = facts_with_models(vec![
+            placed("Village.esp", 1, HOUSE, [0, 0, 0], 0),
+            placed("Hamlet.esp", 1, TOWER, [-500, 0, 0], 0),
+        ]);
+        let collision = |model: &ModelMesh| {
+            Some(CollisionMesh {
+                points: model.points.clone(),
+                triangles: model.triangles.clone(),
+            })
+        };
+        let house = format!("meshes/{HOUSE}.nif");
+        let tower = format!("meshes/{TOWER}.nif");
+        let drawn = |facts: &Facts| {
+            let context = Context::new(facts, &NoModSource);
+            context.collisions().findings.len()
+        };
+        // Drawn alike, the tower cuts into the house.
+        assert_eq!(drawn(&facts), 1);
+        // Its collision is a box high above everything: nothing bumps.
+        let high = box_model([-200, -200, 900], [200, 200, 1000]);
+        if let Some(model) = facts.models.meshes.get_mut(&tower) {
+            model.collision = collision(&high);
+        }
+        // The house has none: both are weighed as drawn.
+        assert_eq!(drawn(&facts), 1);
+        let walls = box_model([-400, -300, 0], [-300, 300, 600]);
+        if let Some(model) = facts.models.meshes.get_mut(&house) {
+            model.collision = collision(&walls);
+        }
+        assert_eq!(drawn(&facts), 0);
+    }
     #[test]
     fn touches_are_only_reported_where_the_models_tell() {
         let facts = facts(

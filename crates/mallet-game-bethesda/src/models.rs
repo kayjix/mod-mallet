@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use mallet_core::facts::models::{ModelFacts, ModelMesh};
+use mallet_core::facts::models::{CollisionMesh, ModelFacts, ModelMesh};
 use mallet_core::{Progress, ScanStep};
 
 use crate::files;
@@ -58,8 +58,9 @@ pub fn read_models_with(
     facts
 }
 
-/// The surface of the model in `bytes`, all its parts in one, or `None` if
-/// it has none that can be read.
+/// The shape of the model in `bytes`: what it draws, all its parts in one,
+/// and its Havok collision (ADR 0119). `None` if it has neither that can
+/// be read.
 pub fn model_mesh(bytes: &[u8]) -> Option<ModelMesh> {
     let mut mesh = ModelMesh::default();
     for shape in files::mesh_shapes(bytes) {
@@ -78,7 +79,27 @@ pub fn model_mesh(bytes: &[u8]) -> Option<ModelMesh> {
             return None;
         }
     }
-    (!mesh.triangles.is_empty()).then_some(mesh)
+    mesh.collision = model_collision(bytes);
+    (!mesh.triangles.is_empty() || mesh.collision.is_some()).then_some(mesh)
+}
+
+/// The Havok collision of the model in `bytes`, or `None` if it has none
+/// that can be read or it is too detailed.
+pub fn model_collision(bytes: &[u8]) -> Option<CollisionMesh> {
+    let found = files::mesh_collision(bytes);
+    if found.is_empty() || found.indices.len() / 3 > MAX_TRIANGLES {
+        return None;
+    }
+    Some(CollisionMesh {
+        points: found
+            .positions
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&[x, y, z]| [whole(x), whole(y), whole(z)])
+            .collect(),
+        triangles: found.indices.as_chunks::<3>().0.to_vec(),
+    })
 }
 
 /// A coordinate in whole game units.
@@ -96,6 +117,19 @@ fn whole(value: f32) -> i32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_model_that_only_has_a_collision_has_it_as_its_shape() {
+        use mallet_formats_bethesda::fixture::collision::box_mesh;
+        let mesh = model_mesh(&box_mesh([1.0, 2.0, 0.5], [10.0, 0.0, 0.0], 1)).unwrap();
+        assert!(!mesh.is_drawn());
+        let collision = mesh.collision.as_ref().unwrap();
+        assert_eq!(collision.triangles.len(), 12);
+        let (points, _, from_collision) = mesh.solid();
+        assert!(from_collision);
+        assert_eq!(points.iter().map(|p| p[2]).max(), Some(35));
+        // A box that stops nobody (a trigger) is no shape at all.
+        assert_eq!(model_mesh(&box_mesh([1.0; 3], [0.0; 3], 12)), None);
+    }
     #[test]
     fn something_that_is_not_a_mesh_has_no_shape() {
         assert_eq!(model_mesh(b"not a mesh"), None);

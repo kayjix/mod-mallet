@@ -145,6 +145,7 @@
   - [0116 Automatic decisions the user chose, and a patch that keeps working](adr/0116-automatic-decisions-and-patch-housekeeping.md)
   - [0117 Objects of the game brought back](adr/0117-objects-of-the-game-brought-back.md)
   - [0118 Paths built for things placed without any](adr/0118-paths-built-for-things-placed-without-any.md)
+  - [0119 The navmesh non-goal opened further](adr/0119-the-navmesh-non-goal-opened-further.md)
   - [Template](adr/template.md)
 
 # Reference

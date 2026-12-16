@@ -194,6 +194,12 @@ pub fn readable_mesh_shapes(
     mallet_formats_bethesda::nif_geometry::shapes(bytes).ok()
 }
 
+/// The Havok collision of a mesh as triangles in game units; empty if it
+/// has none or cannot be read.
+pub fn mesh_collision(bytes: &[u8]) -> mallet_formats_bethesda::nif_collision::Collision {
+    mallet_formats_bethesda::nif_collision::collision(bytes).unwrap_or_default()
+}
+
 /// The bones of a mesh, for drawing a skeleton as lines; empty if it has
 /// none or cannot be read.
 pub fn mesh_bones(bytes: &[u8]) -> Vec<mallet_formats_bethesda::nif_geometry::Bone> {

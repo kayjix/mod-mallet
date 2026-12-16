@@ -492,13 +492,14 @@ pub(crate) struct Surface {
 }
 
 impl Surface {
-    /// The surface of the model, or else the box, of `hidden`.
+    /// The surface of the model's collision, else of its visible model,
+    /// else the box, of `hidden` (ADR 0119).
     pub(crate) fn of(hidden: &Hidden<'_>) -> Option<Self> {
         let (points, triangles): (Vec<Point>, Vec<[u32; 3]>) = match (hidden.mesh, hidden.bounds) {
-            (Some(mesh), _) => (
-                placed_points(hidden.object, &mesh.points)?,
-                mesh.triangles.clone(),
-            ),
+            (Some(mesh), _) => {
+                let (points, triangles, _) = mesh.solid();
+                (placed_points(hidden.object, points)?, triangles.to_vec())
+            }
             (None, Some(bounds)) => (
                 placed_points(hidden.object, &box_points(bounds.min, bounds.max))?,
                 BOX_TRIANGLES.to_vec(),
@@ -1047,6 +1048,8 @@ mod tests {
     use mallet_core::facts::objects::{BaseKind, ObjectFacts};
     use mallet_core::{ArgValue, NoModSource, Severity};
 
+    use mallet_core::facts::models::CollisionMesh;
+
     use super::*;
 
     fn id(plugin: &str, local_id: u32) -> RecordId {
@@ -1233,6 +1236,7 @@ mod tests {
                 [-200, 100, 0],
             ],
             triangles: vec![[0, 1, 2], [0, 2, 3]],
+            collision: None,
         };
         let near = NearHidden {
             navmeshes: vec![
@@ -1251,6 +1255,47 @@ mod tests {
             .map(|carried| carried.navmesh)
             .collect();
         assert_eq!(found, vec![0]);
+    }
+
+    #[test]
+    fn a_model_s_collision_decides_over_what_it_draws() {
+        let (object, base) = pier(0x900, [1000, 1000, 0]);
+        // Drawn as a ramp, but the game stops characters at a flat deck
+        // of height 100 along the whole length (ADR 0119).
+        let near = || NearHidden {
+            navmeshes: vec![
+                square("Docks.esp", true, [1150, 1000], 90),
+                square("Docks.esp", true, [850, 1000], 90),
+            ],
+            ground: Vec::new(),
+        };
+        let mut model = ModelMesh {
+            points: vec![
+                [-200, -100, 0],
+                [200, -100, 100],
+                [200, 100, 100],
+                [-200, 100, 0],
+            ],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+            collision: None,
+        };
+        let found = |model: &ModelMesh| -> Vec<usize> {
+            let hidden = [Hidden {
+                object: &object,
+                mesh: Some(model),
+                bounds: Some(&base.bounds),
+            }];
+            carried(&hidden, &near())
+                .iter()
+                .map(|carried| carried.navmesh)
+                .collect()
+        };
+        assert_eq!(found(&model), vec![0]);
+        model.collision = Some(CollisionMesh {
+            points: box_points([-200, -100, 60], [200, 100, 100]),
+            triangles: BOX_TRIANGLES.to_vec(),
+        });
+        assert_eq!(found(&model), vec![0, 1]);
     }
 
     #[test]

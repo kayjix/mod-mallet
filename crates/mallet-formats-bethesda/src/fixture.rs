@@ -758,3 +758,125 @@ fn ba2_names(paths: &[&str]) -> Vec<u8> {
     }
     bytes
 }
+
+/// Builds meshes with a Havok collision, for tests of what reads it
+/// (ADR 0119). Everything is in the file's own units: Havok metres.
+pub mod collision {
+
+    /// Numbers as little-endian bytes.
+    pub fn f(values: &[f32]) -> Vec<u8> {
+        values.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+
+    /// Whole numbers as little-endian bytes.
+    pub fn u(values: &[u32]) -> Vec<u8> {
+        values.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+
+    /// A mesh of Skyrim Special Edition made of `blocks`, the first of
+    /// which is the root node.
+    pub fn nif(blocks: &[(&str, Vec<u8>)]) -> Vec<u8> {
+        let mut names: Vec<&str> = Vec::new();
+        for (kind, _) in blocks {
+            if !names.contains(kind) {
+                names.push(kind);
+            }
+        }
+        let mut data = b"Gamebryo File Format, Version 20.2.0.7\n".to_vec();
+        data.extend(0x1402_0007u32.to_le_bytes());
+        data.push(1);
+        data.extend(12u32.to_le_bytes());
+        data.extend(
+            u32::try_from(blocks.len())
+                .unwrap_or_default()
+                .to_le_bytes(),
+        );
+        data.extend(100u32.to_le_bytes());
+        data.extend([0u8; 3]);
+        data.extend(u16::try_from(names.len()).unwrap_or_default().to_le_bytes());
+        for name in &names {
+            data.extend(u32::try_from(name.len()).unwrap_or_default().to_le_bytes());
+            data.extend(name.as_bytes());
+        }
+        for (kind, _) in blocks {
+            let at = names
+                .iter()
+                .position(|name| name == kind)
+                .unwrap_or_default();
+            data.extend(u16::try_from(at).unwrap_or_default().to_le_bytes());
+        }
+        for (_, block) in blocks {
+            data.extend(u32::try_from(block.len()).unwrap_or_default().to_le_bytes());
+        }
+        data.extend(u32::to_le_bytes(0)); // strings
+        data.extend(u32::to_le_bytes(0));
+        data.extend(u32::to_le_bytes(0)); // groups
+        for (_, block) in blocks {
+            data.extend(block);
+        }
+        data
+    }
+
+    /// A node at `at`, with the collision `collision` and `children`.
+    /// A node at `at` with the collision object `collision` (or -1) and
+    /// `children`.
+    pub fn node(at: [f32; 3], collision: i32, children: &[i32]) -> Vec<u8> {
+        let mut block = u(&[0, 0, 0xffff_ffff, 0]); // name, extra, controller, flags
+        block.extend(f(&at));
+        block.extend(f(&[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0]));
+        block.extend(collision.to_le_bytes());
+        block.extend(u(&[u32::try_from(children.len()).unwrap_or_default()]));
+        for child in children {
+            block.extend(child.to_le_bytes());
+        }
+        block
+    }
+
+    /// A collision object that holds the body `body`.
+    pub fn collision_object(body: i32) -> Vec<u8> {
+        let mut block = u(&[0]);
+        block.extend(0u16.to_le_bytes());
+        block.extend(body.to_le_bytes());
+        block
+    }
+
+    /// A rigid body with `shape`, on `layer`, at `translation`.
+    pub fn body(shape: i32, layer: u8, translation: [f32; 3]) -> Vec<u8> {
+        let mut block = shape.to_le_bytes().to_vec();
+        block.extend([layer, 0, 0, 0]);
+        block.extend([0u8; 20]); // world object data
+        block.extend([0u8; 4]); // response
+        block.extend([0u8; 4]); // two shorts
+        block.extend([layer, 0, 0, 0]); // filter again
+        block.extend([0u8; 8]); // unused
+        block.extend([0u8; 4]); // response again
+        block.extend(f(&[translation[0], translation[1], translation[2], 0.0]));
+        block.extend(f(&[0.0, 0.0, 0.0, 1.0]));
+        block.extend([0u8; 200]);
+        block
+    }
+
+    /// A box shape with half its sides `half`.
+    pub fn box_shape(half: [f32; 3]) -> Vec<u8> {
+        let mut block = u(&[0]);
+        block.extend(f(&[0.0]));
+        block.extend([0u8; 8]);
+        block.extend(f(&half));
+        block.extend(f(&[0.0]));
+        block
+    }
+
+    /// A mesh whose root node is the first block and carries `shape`'s
+    /// collision at `at`, on `layer`; the shape is the box with `half` as
+    /// half its sides, with nothing to draw.
+    #[must_use]
+    pub fn box_mesh(half: [f32; 3], at: [f32; 3], layer: u8) -> Vec<u8> {
+        nif(&[
+            ("NiNode", node([0.0; 3], -1, &[1])),
+            ("NiNode", node(at, 2, &[])),
+            ("bhkCollisionObject", collision_object(3)),
+            ("bhkRigidBody", body(4, layer, [0.0; 3])),
+            ("bhkBoxShape", box_shape(half)),
+        ])
+    }
+}

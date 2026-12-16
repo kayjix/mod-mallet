@@ -81,22 +81,27 @@ not where it would merely be inconvenient.
   characters, effects, weather or the game's lighting. How a place really
   looks is seen in the game, reached by a console command or, later, an
   in-game bridge.
-- **Not a navmesh generator.** Paths are repaired where Mod Mallet's own
-  decisions broke them (cut around a hidden object, joined across the hole
-  it leaves, carried along with an object it moves, re-attached to a kept
-  door) and, each mesh checked on its own and kept on the user's word (one
-  place at a time or as a list the user confirms), where two mods' paths
+- **Not a navmesh generator in the Creation Kit's sense.** Paths are
+  repaired where Mod Mallet's own decisions broke them (cut around a
+  hidden object, joined across the hole it leaves, carried along with an
+  object it moves, re-attached to a kept door) and where two mods' paths
   no longer meet and a check shows the repair is safe: an earlier mod's
   paths taken back, grafted where the winner has no paths of its own
-  (ADR 0114), or its doors re-attached, also to the path that now lies
-  where its door was; and, one small checked edit at a
-  time, where the user mends them by hand: a strip to an edge or a door,
-  triangles taken out, an outlined area filled, a door attached. It does
-  not join two versions where both changed the same place, lay paths for
-  new land or a whole cell, or finalize navigation meshes the way the
-  Creation Kit does. For a building, a wall or a deck a mod placed without
-  any paths, it builds paths on the user's click, as an experiment, place
-  by place (ADR 0118).
+  (ADR 0114), or its doors re-attached. The user mends them by hand, one
+  small checked edit at a time: a strip to an edge or a door, triangles
+  taken out, an outlined area filled, a door attached. For a building, a
+  wall or a deck a mod placed without any paths, it builds paths (ADR
+  0118). ADR 0119 opens the line further, for what the checks rate
+  good: the paths of one conflict region made anew from the world as the
+  patch leaves it, new meshes for cells and mods that have none, and the
+  navigation info map (`NAVI`) for what it changed or laid. All of it is
+  made from the game's own collision where a model has one, checked
+  before it is kept, and kept in the patch's plugin of paths. Each is done
+  on the user's click, one place at a time or as a list the user
+  confirms; in Automatic, which the user chose knowingly, only results
+  rated good are kept, and what is only okay is asked about. What stays
+  out: cover, ledge and jump links, finalizing meshes the way the
+  Creation Kit does, and changing another mod's plugin.
 - **Not a universal modding platform.** The design targets the Bethesda
   family of games. Other games are not excluded, but nothing is built for
   them on speculation.
