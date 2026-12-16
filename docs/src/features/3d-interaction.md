@@ -409,14 +409,15 @@ changed.
   developer, and nothing of it in the game.
 - Step by step's three views have no wand, picking, move mode, ring, edit
   target or card.
-- What still looks like bugs (2026-11-28, still open on 2026-12-16):
-  - The ring's *hide or show what is picked* uses only the scan's flag of
-    what the game relies on, not the engine's answer the card uses.
-  - The wand button in the bar remembers its last level on its own; a level
-    set from the ring is not what its next click brings back.
-  - With Shift as the tools' modifier (as it comes), Shift and a drag
-    changes the level; if that modifier is rebound, Shift and a drag turns
-    the camera again (the views still list Shift as a way to turn).
+- Looked at on 2026-12-16 (originally three suspected bugs of 2026-11-28):
+  - The ring's *hide or show what is picked* now keeps out what the engine
+    says is locked (`useAnchorsOf`, as the card does); the scan's flag only
+    stands in while the answer is asked or cannot be told. Fixed.
+  - The wand button in the bar brings back the level last set anywhere, the
+    ring included (it follows the shared value). Fixed.
+  - Shift and a drag with the tools' modifier rebound turns the camera: not
+    a bug, as the views list Shift as a way to turn; with the default
+    modifier a Shift drag changes the level. Left as it is.
 
 ## How it came to be
 
@@ -473,3 +474,4 @@ changed.
   names what would float or stand inside, and the game's version can be
   shown in place before deciding (ADR 0117).
 - 2026-12-16: Bug round: a right click on a spot's pin in the map's 3D view picks nothing; the hints of Esc and P follow a rebound key; the placeholder comments of the path tools are gone.
+- 2026-12-16: Bug round: the ring hides by the engine's answer about what the game relies on; the wand button follows the shared level.

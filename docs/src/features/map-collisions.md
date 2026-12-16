@@ -693,7 +693,7 @@ collision on the map opens here.
 - Decisions made before 2026-11-29 that hid an object of the game under
   its mover's name (`object:lux via.esp|…`) name no part any more and hide
   nothing; they show among the objects hidden without a conflict.
-- What still looks like bugs (2026-11-28):
+- What still looks like bugs (2026-11-28, still open on 2026-12-16; not looked into in that bug round because they need the real setup at Honningbrew Meadery and the passage view is being reworked with the redesign of this page):
   - *Hide it in this passage* sets only the spots' choices and leaves the
     passage's parts that no spot names.
   - Switching a passage's decision from one version to the other can
@@ -804,3 +804,4 @@ collision on the map opens here.
   keeps the place as the game had it. The view's switch has *The game's*.
   The views draw a version taken back, the patch writes it.
 - 2026-12-16: bug round: the note for an exterior spot whose land could not be read says so, instead of "inside a building or cave".
+- 2026-12-16: not examined in the bug round, and not known to be wrong: the card's origin line not naming a version taken back, ADR 0046's ties not being checked for objects brought back, and a city cell's console command naming the host world.
