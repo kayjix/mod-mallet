@@ -1,0 +1,113 @@
+// The deciding steps of Step by step's automatic run, as functions of their
+// own so that a script can run them against a made-up setup (the window
+// carries them out and shows their progress): the places, with what the
+// user's rules answer, the clear suggestions, and the game's version where
+// the kept mod stands on a swapped object of the game; and the paths.
+
+import type { Api } from "./api";
+import { automaticHooks } from "./automatic-hooks.ts";
+import { withGameVersion } from "./game-version.ts";
+import type { PairRule } from "./generated/patch-book";
+import type { RenderedReport } from "./generated/rendered-report";
+import { pairAreas } from "./pair-areas.ts";
+import { hitsOf } from "./pair-rules.ts";
+import { applyPairRules } from "./pair-rules-run.ts";
+import type { PatchChoices } from "./patch.ts";
+import type { Cluster } from "./review-clusters";
+import type { StageSegment } from "./segments";
+import type { TakeResult } from "./take-suggestions.ts";
+
+/** `takeEverySuggestion`, handed in so that this file can be tested without the window; without `keep` it follows the suggestions. */
+export type TakeAll = (
+  api: Api,
+  input: {
+    choices: PatchChoices;
+    clusters: readonly Cluster[];
+    survey: ReadonlyMap<string, StageSegment[]>;
+    worlds: RenderedReport["map"]["worlds"];
+    keep?: (cluster: Cluster) => 0 | 1 | null;
+    onProgress?: (done: number, total: number) => void;
+  },
+) => Promise<TakeResult>;
+
+/** What the places step did. */
+export interface PlacesDone {
+  /** The choices after it. */
+  choices: PatchChoices;
+  /** Places the user's rules decided, and rules that kept both sides. */
+  byRules: { places: number; kept: number } | null;
+  /** Places decided by suggestion. */
+  taken: number;
+  /** Open places left for Guided. */
+  left: number;
+  /** Objects of the game brought back as the game had them. */
+  restored: number;
+}
+
+/**
+ * The places step: first the rules (`applyPairRules`, the function the
+ * questions use), then every open place with a clear suggestion the careful
+ * way, then, for each place decided with a passage, the game's version the
+ * hook calls safe. `clustersOf` reads the open places of a set of choices.
+ */
+export async function decidePlaces(
+  api: Api,
+  take: TakeAll,
+  input: {
+    report: RenderedReport;
+    choices: PatchChoices;
+    rules: readonly PairRule[];
+    clustersOf: (choices: PatchChoices) => readonly Cluster[];
+    survey: ReadonlyMap<string, StageSegment[]>;
+    modOf: (plugin: string) => string;
+    onProgress?: (done: number, total: number, rules: boolean) => void;
+  },
+): Promise<PlacesDone> {
+  let choices = input.choices;
+  const worlds = input.report.map.worlds;
+  let byRules: PlacesDone["byRules"] = null;
+  const hits = hitsOf(input.rules, pairAreas(input.clustersOf(choices), worlds, input.modOf));
+  if (hits.length > 0) {
+    const applied = await applyPairRules(api, take, {
+      choices,
+      hits,
+      survey: input.survey,
+      worlds,
+      modOf: input.modOf,
+      onProgress: (done, total) => input.onProgress?.(done, total, true),
+    });
+    choices = applied.choices;
+    byRules = { places: applied.places, kept: applied.kept };
+  }
+  const clusters = input.clustersOf(choices);
+  const result: TakeResult = await take(api, {
+    choices,
+    clusters,
+    survey: input.survey,
+    worlds,
+    onProgress: (done, total) => input.onProgress?.(done, total, false),
+  });
+  choices = result.choices;
+  let restored = 0;
+  const gameVersion = automaticHooks.gameVersion;
+  if (gameVersion !== undefined) {
+    for (const place of result.taken) {
+      const passage = clusters.find((cluster) => cluster.key === place.key)?.passage?.passage;
+      if (passage !== undefined) {
+        const back = gameVersion(passage, place.keep);
+        choices = withGameVersion(choices, back);
+        restored += back.length;
+      }
+    }
+  }
+  const open = clusters.filter((cluster) =>
+    cluster.spots.some(({ item }) => item.state === "open"),
+  ).length;
+  return {
+    choices,
+    byRules,
+    taken: result.taken.length,
+    left: Math.max(0, open - result.taken.length),
+    restored,
+  };
+}

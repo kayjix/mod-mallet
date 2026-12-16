@@ -304,7 +304,7 @@ export function PairQuestions({
 }
 
 /** One mod of a question: its name and its grade from the trouble report. */
-function PairMod({
+export function PairMod({
   name,
   trouble,
 }: {

@@ -95,6 +95,49 @@ The start is two pages of two large cards each (`wizard.tsx`), under a bar of th
 
 ### Automatic (`automatic-run.tsx`, `automatic-plan.ts`)
 
+**Fix my Skyrim, end to end.** The overview's button opens this page in
+Automatic; after the warning is ticked the run goes: the mod trouble report
+(a few questions, below), the run with its progress per step, the report
+before and after with the health score, and the in-game check list. Every
+answer is carried out inside the run, so the one *Undo this run* takes
+answers and decisions back together.
+
+**The questions before the run** (`automatic-questions.ts`, shown by
+`automatic-questions.tsx`): what Mod Mallet cannot decide alone and the
+user can in a moment, **at most ten on any setup** (`MAX_QUESTIONS`), by
+kind and in this order, each kind with a share (`QUOTA`: 3 mods, 4 pairs,
+1 game's version, 1 moving apart, 1 paths) and room a kind does not use
+going to the others, pairs first:
+
+- **Mods that make trouble** (the trouble report's grades *severe* and
+  *notable*, the worst first): *Remove* (the run asks Vortex to switch the
+  mod off, with the request that switches it on again as its undo; without
+  the Vortex link the mod is listed as left), *Slim down* (`takeWay` with
+  *trim*, the same careful function as the Mods page: its objects hidden
+  where it collides, its changes to paths taken back) or *Keep* (the
+  default).
+- **Hard pairs**: the pairs of mods and areas (as in Guided) with at least
+  two places that have no clear side, most such places first, as a card
+  with the snapshot of the largest shared place: *Prefer A*, *Prefer B*,
+  *Keep both*, *Decide later* (the default). An answer is kept as a pair
+  rule of its region (`ruleOf`) in the patch book; the places step applies
+  it with the same function Guided uses (`applyPairRules`). Pairs a rule
+  already answers are not asked.
+- **The game's version**: places with a suggested side where bringing back
+  the game's own version of every object either mod changed
+  (`passageRestores` for the game) goes beyond the safe default below.
+  *Bring back* or *Leave* (default).
+- **Moving apart**: for the largest open collisions outside that can be
+  moved (overlap or touch, `listApartQuestions`, six asked of the engine),
+  the best variant as a question only: *Move apart* records its moves,
+  *Leave* is the default. A move is never recorded without the answer.
+- **Paths rated okay** (below): *Build* or *Leave* (default).
+
+Nothing is asked where nothing is open; the run then starts at once. A
+question the user answered earlier is not asked again (`answered`).
+*Not now* closes the list without a run. The list scrolls inside; the
+buttons stay in view.
+
 The run goes through eleven steps in the order the analysis set out, each
 from the latest report and choices, and marks each *running*, *done*,
 *nothing to do* or *left for you* with a line or two:
@@ -119,26 +162,43 @@ from the latest report and choices, and marks each *running*, *done*,
    `resolveDuel` without deploying, then one deployment; then the run waits
    for the scan. Other duels are listed as a matter of taste.
 8. **Places**: first the user's pair rules whose pair and area have open places (`applyPairRules`; a rule is "said" by starting the run, so no separate click), then `takeEverySuggestion` over every open place left, with what was
-   measured in this window; the rest is "left for you in Guided".
-   `automaticHooks.gameVersion` is the only way a passage could be decided
-   for the game's version; nothing sets it yet.
+   measured in this window (kept on disk beside it, `measured-kept.ts`, so
+   a restart does not measure again); the rest is "left for you in Guided".
+   `decidePlaces` (`automatic-steps.ts`) does all of it, so that a script
+   can run it. **The game's version has a safe default**
+   (`automaticHooks.gameVersion` = `safeGameVersion`, `game-version.ts`):
+   where a place is decided for a side and that side's parts stand on, hang
+   from or are set into an object of the game that the other side changed
+   and swapped for another base object, that object comes back as the game
+   would have it without the other mod (a `restore:` choice, as ADR 0117).
+   A version that only moves the object, or switches it off, is never taken
+   without the question above.
 9. **Paths**: the patch repairs the paths over what it hides by itself;
    paths between mods are repaired through `automaticHooks.repairPaths`,
    which is the Paths page's *Repair all safe* (`repairAllSafe` in
    `path-repairs.ts`): the step keeps every repair ticked in advance there
-   as a `pathfix:` decision and says how many. Paths built for things a
-   mod placed without any (ADR 0118) appear in that list as places to
-   build, but never ticked in advance (`tickedInAdvance` refuses every
-   `build`), so the run never keeps or builds them.
+   as a `pathfix:` decision and says how many. **Generated paths** (ADR
+   0118, 0119; `navmesh-automation.ts`): after each scan, in the
+   background and after the check of the paths between mods, every place
+   without paths and, where something regenerates a conflict region (a small
+   interface, `region-regeneration.ts`, empty until another part sets it),
+   every broken region without a safe repair gets a proposal with the
+   generator's quality tier and its number of new meshes. The run takes the
+   ones rated *good* with nothing lost (the same choices *Repair all safe*
+   ticks in advance, `repairAllSafeAndGood`), asks about *okay* ones as a
+   question before the run, and never takes *experimental* ones.
 10. **Write and install the patch**: as the patch page does it, with what
     it is written against recorded; then the run waits for the scan,
     switches the patch on where Vortex left it off, and keeps its plugins
     last where others load after them. Without the link or Base Object
     Swapper (where it hides something) the patch is not installed and the
     step says so.
-11. **Check**: the health score before and after, kept with the run.
+11. **Check**: the health score before and after, kept with the run. Under
+    the report the in-game check list of the patch (`GameCheck`, as on the
+    patch page, offered open) says where to look in the game, with a
+    console command each.
 
-The run shows a progress bar over its steps ("4 of 11 steps") and, while it looks at the places, one for them as well. Waiting for Vortex is 3 s, then a scan, then up to 3 minutes for the
+The run shows a progress bar over its steps ("4 of 11 steps") and, while it looks at the places (the rules' places first, then the rest), one for them as well. Waiting for Vortex is 3 s, then a scan, then up to 3 minutes for the
 scan's result. The report under the steps shows the score "Health 47 →
 71", how many requests were not carried out, and what was left, grouped
 by why, with *Go on in Guided*.
@@ -454,13 +514,20 @@ from the first step*.
   Vortex and the scan, is not known. Asking the game about every place one
   after another, as *Take suggestions* does, shows no progress within the
   step.
-- A pair rule is offered again, never applied by itself: after a scan the
-  user clicks *Apply the rules*. Automatic mode does not apply them yet
-  (`applyRules` in `pair-questions.tsx` is the function to call); a rule
-  names mods by the names the load order gives, so a renamed mod loses its
-  rules.
-- The pair questions show no pictures yet (the analysis proposed the
-  largest passage in three views).
+- A pair rule names mods by the names the load order gives, so a renamed
+  mod loses its rules. Rules are not decisions: *Undo this run* leaves the
+  rules an answer made in the patch book.
+- **Not yet run on a real setup:** how many questions a big setup really
+  asks (the cap is ten), how long the proposals of generated paths take in
+  the background after a scan (each place without paths is a check of one to
+  four seconds, at most twenty places, once per scan, not kept between
+  scans), and whether the safe default of the game's version is right in
+  every case; nothing of it was tried in the game. A mod to remove is a
+  request to Vortex that has no `Deploy` of its own: the run waits for the
+  next scan, as for other requests.
+- A new mesh the generator makes is not yet listed among the neighbours'
+  entries of the navigation info map (`paths.md`); that is the engine's,
+  not this page's.
 - The run's journal keeps the request of an install by the patch's name,
   not its contents; undoing a run that updated an installed patch leaves
   writing it again to the user.
@@ -533,7 +600,8 @@ from the first step*.
 - 2026-12-16: Answers to pair questions are kept as rules with a region in
   the patch book and offered again after a scan.
 - 2026-11-29: Places to build paths for (ADR 0118) join *Repair all safe*,
-  never ticked in advance; the automatic paths step still never keeps them.
+  never ticked in advance; the automatic paths step still never keeps them (changed 2026-12-17: it keeps those rated good).
+- 2026-12-17: "Fix my Skyrim" end to end: at most ten questions before the run (mods that make trouble: remove, slim down or keep; hard pairs with pictures, kept as rules and applied by the run; the game's version; moving apart; paths rated okay), the safe default for the game's version, generated paths rated good in the run's paths step with *okay* asked and *experimental* never taken, the in-game check list under the report, and an end-to-end test of the run's decisions against a made-up setup (`test/automatic-run.test.ts`).
 - 2026-12-16: bug round: the note after *Take suggestions* lists only the places still open; a pair's answer says "as you chose", not "as suggested".
 - 2026-12-16: Step by step became a wizard: a bar of steps with progress, the patch and the mode as two large cards each, pair questions as cards with a snapshot of the largest shared place and the trouble grade of each mod, progress inside *Take suggestions*, the pair rules and the run, and the automatic run applies the user's pair rules before the other places. *Fix my Skyrim* on the overview opens it in Automatic.
 - 2026-12-16: The bar has *Original game* as its fourth segment, as in Map collisions.

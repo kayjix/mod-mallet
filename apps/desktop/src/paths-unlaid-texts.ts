@@ -5,6 +5,9 @@
 import type { PathBuildRefusal } from "./generated/path-build-check";
 import type { Lang } from "./i18n";
 
+/** How far a generated result can be trusted (`PathBuildQuality::tier`). */
+export type Tier = "good" | "okay" | "experimental";
+
 export interface PathsUnlaidTexts {
   /** Their part of the page's status line. */
   status: (count: number) => string;
@@ -25,7 +28,18 @@ export interface PathsUnlaidTexts {
   buildHint: string;
   checking: string;
   experimental: string;
-  built: (takenOut: number, laid: number, squareMetres: number, joined: number) => string;
+  built: (
+    takenOut: number,
+    laid: number,
+    squareMetres: number,
+    joined: number,
+    newMeshes: number,
+  ) => string;
+  /** How many new meshes a result makes, in a row of a list. */
+  newMeshes: (count: number) => string;
+  /** The tier of a result, as a chip, and what it means. */
+  tier: Record<Tier, string>;
+  tierHint: Record<Tier, string>;
   reached: (names: string) => string;
   lost: (names: string) => string;
   lostWarning: string;
@@ -64,8 +78,25 @@ const en: PathsUnlaidTexts = {
   checking: "Working out the paths…",
   experimental:
     "Experimental: the new paths follow the collision of the models (what stops characters in the game) and have not been tried in the game yet. Look at them in the view before you keep them.",
-  built: (takenOut, laid, squareMetres, joined) =>
-    `${takenOut} pieces of path taken out, ${laid} laid anew (about ${squareMetres} m²), joined to the paths around in ${joined} ${joined === 1 ? "place" : "places"}.`,
+  built: (takenOut, laid, squareMetres, joined, newMeshes) => {
+    const meshes =
+      newMeshes === 1
+        ? "1 new path mesh, for a cell that had none"
+        : `${newMeshes} new path meshes, for cells that had none`;
+    if (takenOut === 0 && joined === 0) {
+      return `${meshes}: ${laid} pieces of path (about ${squareMetres} m²).`;
+    }
+    const base = `${takenOut} pieces of path taken out, ${laid} laid anew (about ${squareMetres} m²), joined to the paths around in ${joined} ${joined === 1 ? "place" : "places"}.`;
+    return newMeshes > 0 ? `${base} Of the paths laid, ${meshes}.` : base;
+  },
+  newMeshes: (count) => (count === 1 ? "1 new mesh" : `${count} new meshes`),
+  tier: { good: "Good", okay: "Okay", experimental: "Experimental" },
+  tierHint: {
+    good: "Good: the new paths cover the ground well, keep away from walls, and reach every door and map marker there.",
+    okay: "Okay: the new paths cover most of the ground, but not every door or marker is reached. Look at them before you keep them.",
+    experimental:
+      "Experimental: the new paths do not pass the checks, or nothing shows that characters get onto them. They have not been tried in the game.",
+  },
   reached: (names) => `Characters then reach: ${names}.`,
   lost: (names) => `Characters then no longer reach: ${names}.`,
   lostWarning:
@@ -123,8 +154,25 @@ const de: PathsUnlaidTexts = {
   checking: "Die Wege werden berechnet …",
   experimental:
     "Ein Versuch: Die neuen Wege folgen der Kollision der Modelle (dem, was im Spiel Figuren aufhält) und sind im Spiel noch nicht ausprobiert. Sieh sie dir in der Ansicht an, bevor du sie behältst.",
-  built: (takenOut, laid, squareMetres, joined) =>
-    `${takenOut} Wegstücke herausgenommen, ${laid} neu gelegt (etwa ${squareMetres} m²), an ${joined} ${joined === 1 ? "Stelle" : "Stellen"} mit den Wegen ringsum verbunden.`,
+  built: (takenOut, laid, squareMetres, joined, newMeshes) => {
+    const meshes =
+      newMeshes === 1
+        ? "1 neues Wegenetz, für eine Zelle ohne eigenes"
+        : `${newMeshes} neue Wegenetze, für Zellen ohne eigenes`;
+    if (takenOut === 0 && joined === 0) {
+      return `${meshes}: ${laid} Wegstücke (etwa ${squareMetres} m²).`;
+    }
+    const base = `${takenOut} Wegstücke herausgenommen, ${laid} neu gelegt (etwa ${squareMetres} m²), an ${joined} ${joined === 1 ? "Stelle" : "Stellen"} mit den Wegen ringsum verbunden.`;
+    return newMeshes > 0 ? `${base} Von den gelegten Wegen: ${meshes}.` : base;
+  },
+  newMeshes: (count) => (count === 1 ? "1 neues Wegenetz" : `${count} neue Wegenetze`),
+  tier: { good: "Gut", okay: "Ordentlich", experimental: "Versuch" },
+  tierHint: {
+    good: "Gut: Die neuen Wege decken den Boden gut ab, halten Abstand zu Wänden und erreichen jede Tür und jede Kartenmarkierung dort.",
+    okay: "Ordentlich: Die neuen Wege decken das meiste des Bodens ab, aber nicht jede Tür oder Markierung wird erreicht. Sieh sie dir an, bevor du sie behältst.",
+    experimental:
+      "Versuch: Die neuen Wege bestehen die Prüfungen nicht, oder nichts zeigt, dass Figuren daraufkommen. Im Spiel sind sie nicht ausprobiert.",
+  },
   reached: (names) => `Figuren erreichen dann: ${names}.`,
   lost: (names) => `Figuren erreichen dann nicht mehr: ${names}.`,
   lostWarning:

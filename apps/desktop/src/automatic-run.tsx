@@ -6,8 +6,9 @@
 // something, and lists what it left. The run is kept in the patch book as
 // a journal; one button takes it back.
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type Session, useSession } from "./Actions";
+import { listApartQuestions } from "./apart";
 import { automaticHooks } from "./automatic-hooks";
 import {
   AUTO_STEPS,
@@ -17,16 +18,27 @@ import {
   type LeftItem,
   undoOf,
 } from "./automatic-plan";
+import {
+  type Answer,
+  type AutoQuestion,
+  apartSpotsOf,
+  applyAnswers,
+  planQuestions,
+} from "./automatic-questions";
+import { AutomaticQuestions } from "./automatic-questions.tsx";
+import { useAutomaticQuestionTexts } from "./automatic-questions-texts";
+import { decidePlaces } from "./automatic-steps";
 import { bytePicks } from "./automatic-technical.ts";
-import { activePatch, withPatch } from "./book";
+import { activePatch, tickedOf, withPatch } from "./book";
 import { resolveDuel } from "./Duels";
+import { GameCheck } from "./game-check-list";
 import type { BookPatch, PatchBook, RunRequest, StepRun } from "./generated/patch-book";
 import type { Action, Patch, RenderedReport } from "./generated/rendered-report";
 import { healthOf, reportSpots } from "./health";
+import { proposeInBackground } from "./navmesh-automation";
 import { fileDuels } from "./Overview";
 import { pairAreas } from "./pair-areas";
-import { hitsOf } from "./pair-rules";
-import { applyPairRules } from "./pair-rules-run";
+import { hitsOf, withRule } from "./pair-rules";
 import { usePairRuleTexts } from "./pair-rules-texts";
 import { pairsOf } from "./patch";
 import { patchMod, stateOf, writtenPatch } from "./patch-book";
@@ -37,7 +49,7 @@ import { decisionsDiff, handedOn, undoDecisions, undoRequests, withRun } from ".
 import type { StageSegment } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
 import { takeEverySuggestion } from "./take-suggestions-run";
-import { Notice } from "./ui/kit";
+import { LoadingLine, Notice } from "./ui/kit";
 import { useWizardTexts } from "./use-home-texts";
 import { BatchProgress } from "./wizard";
 
@@ -86,6 +98,9 @@ const PATH_KINDS = new Set([
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** How many collisions the engine is asked to propose moving apart for, before the questions. */
+const APART_LOOKED_AT = 6;
+
 /** How long the run waits for Vortex and the scan after it before it goes on. */
 const SCAN_WAIT_MS = 180_000;
 /** How long Vortex is given before the scan is asked for. */
@@ -127,15 +142,68 @@ export function AutomaticRun({
   const [running, setRunning] = useState(false);
   const [undone, setUndone] = useState<string | null>(null);
   const started = useRef(false);
+  const q = useAutomaticQuestionTexts();
+  // The questions before the run, and what the user answered.
+  const [preparing, setPreparing] = useState(false);
+  const [asking, setAsking] = useState<AutoQuestion[] | null>(null);
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: starts once, on the user's click.
   useEffect(() => {
     if (start && !started.current) {
       started.current = true;
       onStarted();
-      void run();
+      void prepare();
     }
   }, [start]);
+
+  /** Finds the few questions the run needs answered; none means it starts at once. */
+  const prepare = async () => {
+    setPreparing(true);
+    const { session: current, report: scanned } = latest.current;
+    const modOf = modNamer(scanned);
+    const clustersOf = (choices: typeof current.patchChoices) =>
+      collisionClusters(reportSpots(scanned, current.ignored, choices), scanned.map.passages ?? []);
+    const clusters = clustersOf(current.patchChoices).filter((cluster) => openIn(cluster) > 0);
+    const every = pairAreas(clusters, scanned.map.worlds, modOf);
+    const hits = hitsOf(current.book?.pairRules ?? [], every);
+    const proposals = await proposeInBackground(current.api, scanned, current.ignored).catch(
+      () => [],
+    );
+    const apart = await listApartQuestions(
+      current.api,
+      apartSpotsOf(
+        clusters,
+        (cluster) => {
+          const location = cluster.spots[0]?.item.spot.location;
+          if (location === undefined || location.type === "interior") {
+            return null;
+          }
+          const parent = scanned.map.worlds.find((world) =>
+            (world.children ?? []).includes(location.world),
+          );
+          return parent?.name ?? location.world;
+        },
+        APART_LOOKED_AT,
+      ),
+    ).catch(() => []);
+    const planned = planQuestions({
+      report: scanned,
+      groups: every.filter((group) => group.places.length >= 2),
+      hits,
+      survey,
+      clusters,
+      apart,
+      proposals,
+      choices: current.patchChoices,
+    });
+    setPreparing(false);
+    if (planned.length === 0) {
+      void run([], {});
+    } else {
+      setAsking(planned);
+    }
+  };
 
   const update = (change: (before: Progress) => Progress) =>
     setProgress((before) => change(before ?? fresh()));
@@ -161,7 +229,8 @@ export function AutomaticRun({
     update((before) => ({ ...before, waiting: false }));
   };
 
-  const run = async () => {
+  const run = async (questions: readonly AutoQuestion[], given: Record<string, Answer>) => {
+    setAsking(null);
     setRunning(true);
     setUndone(null);
     setProgress(fresh());
@@ -222,6 +291,59 @@ export function AutomaticRun({
       lines.push(s.noSwapper);
     }
     mark("ready", "done", ...lines);
+
+    // The user's answers: carried out first, inside the run, so that the
+    // journal holds them and one button takes them back.
+    let carried = "";
+    if (questions.length > 0) {
+      const clustersOf = (choices: typeof first.patchChoices) =>
+        collisionClusters(reportSpots(atStart, ignored, choices), atStart.map.passages ?? []);
+      const applied = await applyAnswers(api, {
+        report: atStart,
+        questions,
+        answers: given,
+        choices: first.patchChoices,
+        clusters: clustersOf(first.patchChoices),
+        survey,
+        takeEvery: takeEverySuggestion,
+      });
+      first.setPatchChoices(applied.choices);
+      let nextBook = first.book ?? book;
+      for (const rule of applied.rules) {
+        nextBook = withRule(nextBook, rule);
+      }
+      if (applied.rules.length > 0) {
+        first.setBook(nextBook);
+      }
+      await settle();
+      if (applied.removes.length > 0) {
+        if (vortex) {
+          await ask(
+            applied.removes.map((mod) => ({
+              action: { type: "disable-mod", mod } as Action,
+              undo: { type: "enable-mod", mod } as Action,
+            })),
+          );
+          mark("mods", "done", s.requests(applied.removes.length));
+          await waitForScan();
+        } else {
+          update((before) => ({
+            ...before,
+            left: [
+              ...before.left,
+              ...applied.removes.map((mod) => ({
+                id: `remove:${mod.id}`,
+                label: mod.name,
+                why: "no-link" as const,
+                step: "mods" as const,
+              })),
+            ],
+          }));
+          mark("mods", "left", q.removeNotAsked(applied.removes.length));
+        }
+      }
+      carried = q.carried(applied.counts);
+    }
 
     // 1.–4. What the findings say: blockers, clean-up, installers, whole mods.
     const findings = findingsPlan(atStart.findings, ignored);
@@ -332,53 +454,38 @@ export function AutomaticRun({
     }
 
     // 7. Places: first what the user's rules answer (the same function the
-    // questions use), then every clear suggestion, the careful way.
+    // questions use), then every clear suggestion, the careful way, then the
+    // game's version where the kept mod stands on a swapped game object.
     mark("places", "running");
     {
       const { session: current, report: scanned } = latest.current;
       const modOf = modNamer(scanned);
-      let choices = current.patchChoices;
-      const clustersOf = (now: typeof choices) =>
-        collisionClusters(reportSpots(scanned, current.ignored, now), scanned.map.passages ?? []);
-      const hits = hitsOf(
-        current.book?.pairRules ?? [],
-        pairAreas(clustersOf(choices), scanned.map.worlds, modOf),
-      );
-      const ruleLines: string[] = [];
-      if (hits.length > 0) {
-        const applied = await applyPairRules(api, takeEverySuggestion, {
-          choices,
-          hits,
-          survey,
-          worlds: scanned.map.worlds,
-          modOf,
-          onProgress: (done, total) =>
-            update((before) => ({ ...before, taking: { done, total, rules: true } })),
-        });
-        choices = applied.choices;
-        ruleLines.push(pr.applied(applied.places, applied.kept));
-      }
-      const clusters = clustersOf(choices);
-      const result = await takeEverySuggestion(api, {
-        choices,
-        clusters,
+      const done = await decidePlaces(api, takeEverySuggestion, {
+        report: scanned,
+        choices: current.patchChoices,
+        rules: current.book?.pairRules ?? [],
+        clustersOf: (choices) =>
+          collisionClusters(
+            reportSpots(scanned, current.ignored, choices),
+            scanned.map.passages ?? [],
+          ),
         survey,
-        worlds: scanned.map.worlds,
-        onProgress: (done, total) =>
-          update((before) => ({ ...before, taking: { done, total, rules: false } })),
+        modOf,
+        onProgress: (finished, total, rules) =>
+          update((before) => ({ ...before, taking: { done: finished, total, rules } })),
       });
       update((before) => ({ ...before, taking: null }));
-      current.setPatchChoices(result.choices);
+      current.setPatchChoices(done.choices);
       await settle();
-      const open = clusters.filter((cluster) => openIn(cluster) > 0).length;
-      const left = open - result.taken.length;
-      update((before) => ({ ...before, placesLeft: left }));
+      update((before) => ({ ...before, placesLeft: done.left }));
       mark(
         "places",
-        result.taken.length > 0 || ruleLines.length > 0 ? "done" : "skipped",
-        ...ruleLines,
-        s.placesDecided(result.taken.length),
-        ...(left > 0 ? [s.placesLeft(left)] : []),
+        done.taken > 0 || done.byRules !== null ? "done" : "skipped",
+        ...(carried === "" ? [] : [carried]),
+        ...(done.byRules === null ? [] : [pr.applied(done.byRules.places, done.byRules.kept)]),
+        s.placesDecided(done.taken),
+        ...(done.restored > 0 ? [q.gameBack(done.restored)] : []),
+        ...(done.left > 0 ? [s.placesLeft(done.left)] : []),
       );
     }
 
@@ -478,6 +585,25 @@ export function AutomaticRun({
     setUndone(`${s.undone(kept, without)}${installed ? ` ${s.writeAgainAfterUndo}` : ""}`);
   };
 
+  if (preparing) {
+    return (
+      <section className="automatic-run" aria-label={s.automatic}>
+        <LoadingLine text={q.preparing} />
+      </section>
+    );
+  }
+  if (asking !== null) {
+    return (
+      <AutomaticQuestions
+        report={report}
+        questions={asking}
+        answers={answers}
+        onAnswer={(id, answer) => setAnswers((before) => ({ ...before, [id]: answer }))}
+        onStart={() => void run(asking, answers)}
+        onCancel={() => setAsking(null)}
+      />
+    );
+  }
   if (progress === null && lastRun === null) {
     return null;
   }
@@ -539,6 +665,7 @@ export function AutomaticRun({
       )}
       {progress?.waiting === true && <p role="status">{s.waitingForVortex}</p>}
       {!running && progress !== null && <RunReport progress={progress} onGuided={onGuided} />}
+      {!running && progress !== null && <RunCheckList report={report} />}
       {!running && lastRun !== null && !lastRun.undone && (
         <Notice
           actions={
@@ -557,6 +684,34 @@ export function AutomaticRun({
       )}
       {undone !== null && <p role="status">{undone}</p>}
     </section>
+  );
+}
+
+/** The in-game check list of the patch the run wrote: where to look, with a console command each. */
+function RunCheckList({ report }: { report: RenderedReport }) {
+  const { book, setBook, ignored } = useSession();
+  const patch = book === null ? undefined : activePatch(book);
+  const written = useMemo(
+    () =>
+      patch === undefined
+        ? null
+        : writtenPatch(report, pairsOf(report, ignored), patch, modNamer(report)),
+    [report, ignored, patch],
+  );
+  if (book === null || patch === undefined || written === null) {
+    return null;
+  }
+  return (
+    <GameCheck
+      report={report}
+      book={book}
+      patch={patch}
+      written={written}
+      ticked={tickedOf(patch)}
+      offered
+      editable
+      onChange={setBook}
+    />
   );
 }
 

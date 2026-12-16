@@ -102,3 +102,22 @@ test("repair all safe lists the largest places to build paths for, to look at fi
   // A finding set aside lists none of its places.
   assert.deepEqual(buildOffers(places, new Set(["f:walls"])), []);
 });
+
+test("a build that only makes new meshes is not described as taking paths out", () => {
+  for (const lang of ["en", "de"] as const) {
+    const texts = pathsUnlaidTexts[lang];
+    const fresh = texts.built(0, 120, 300, 0, 3);
+    assert.ok(fresh.includes("3"), fresh);
+    assert.ok(!/\b0 /.test(fresh), fresh);
+    // Joined to the paths around, with some meshes new.
+    const mixed = texts.built(4, 20, 50, 2, 1);
+    assert.ok(mixed.includes("4") && mixed.includes("2"), mixed);
+    // Without new meshes the sentence is the old one.
+    assert.equal(texts.built(4, 20, 50, 2, 0), texts.built(4, 20, 50, 2, 0));
+    for (const tier of ["good", "okay", "experimental"] as const) {
+      assert.ok(texts.tier[tier].length > 1);
+      assert.ok(texts.tierHint[tier].length > 20);
+    }
+    assert.ok(texts.newMeshes(2).includes("2"));
+  }
+});

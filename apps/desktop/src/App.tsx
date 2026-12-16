@@ -53,6 +53,7 @@ import { MapView } from "./MapView";
 import { ModsView } from "./ModsView";
 import { keepMeasured, seedMeasured } from "./measured-kept";
 import { noteArea } from "./model-uses";
+import { proposeInBackground } from "./navmesh-automation";
 import { Overview } from "./Overview";
 import { reportFile } from "./PairReport";
 import { PatchView } from "./PatchView";
@@ -764,10 +765,12 @@ export default function App({ api, startLang }: AppProps) {
   );
   // Every broken place between mods is checked in full in the background
   // after each scan, so that the page of paths and Step by step know which
-  // repairs are safe without opening each place.
+  // repairs are safe without opening each place; then every place that has
+  // none gets the generator's proposal with its quality tier.
   useEffect(() => {
     if (report !== null) {
       checkPathsInBackground(api, report);
+      void proposeInBackground(api, report);
     }
   }, [api, report]);
   const scannedAt = report?.scannedAt ?? null;
