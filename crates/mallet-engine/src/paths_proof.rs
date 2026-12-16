@@ -19,6 +19,14 @@ use mallet_game_bethesda::walkways::Around;
 use crate::ScanOptions;
 use crate::area::reader;
 
+/// A folder in the system's temporary folder no other read-back uses, not
+/// even one running at the same time in this process.
+fn unique_folder(prefix: &str) -> std::path::PathBuf {
+    static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let number = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!("{prefix}-{}-{number}", std::process::id()))
+}
+
 /// Game units per cell side.
 const CELL: i32 = 4096;
 
@@ -122,7 +130,7 @@ fn read_with(
     if around.is_empty() {
         return None;
     }
-    let folder = std::env::temp_dir().join(format!("mod-mallet-read-back-{}", std::process::id()));
+    let folder = unique_folder("mod-mallet-read-back");
     std::fs::create_dir_all(&folder).ok()?;
     let file = folder.join(own);
     let written = std::fs::write(&file, bytes);
@@ -165,10 +173,7 @@ pub(crate) fn read_back_repairs(
         return Vec::new();
     }
     let started = std::time::Instant::now();
-    let folder = std::env::temp_dir().join(format!(
-        "mod-mallet-read-back-repairs-{}",
-        std::process::id()
-    ));
+    let folder = unique_folder("mod-mallet-read-back-repairs");
     let file = folder.join(own);
     let written_ok =
         std::fs::create_dir_all(&folder).is_ok() && std::fs::write(&file, bytes).is_ok();
