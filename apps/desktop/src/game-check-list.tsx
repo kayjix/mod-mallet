@@ -1,0 +1,222 @@
+// The check list for the game on the patch page (package 9.1): one row per
+// place the patch changes, with the console command, what to look for and
+// a way to say whether it was fine. Compact and collapsible; opened on
+// its own right after the patch was written.
+
+import { useEffect, useMemo, useState } from "react";
+import { CopyButton, useSession } from "./Actions";
+import {
+  type CheckRow,
+  checkListOf,
+  stateOfRow,
+  summaryOf,
+  withCheck,
+  withoutCheck,
+  withTakenBack,
+} from "./game-check";
+import { dayOf, gameCheckTexts } from "./game-check-texts";
+import type { BookPatch, PatchBook } from "./generated/patch-book";
+import type { Patch, RenderedReport } from "./generated/rendered-report";
+import { withPatch } from "./patch-book";
+import { Note } from "./ui/kit";
+
+/**
+ * The list of a patch. `offered` is set when the patch was just written:
+ * the list then opens and says so. `editable` is false for a patch by
+ * someone else, whose decisions are never changed here.
+ */
+export function GameCheck({
+  report,
+  book,
+  patch,
+  written,
+  ticked,
+  offered,
+  editable,
+  onChange,
+}: {
+  report: RenderedReport;
+  book: PatchBook;
+  patch: BookPatch;
+  written: Patch;
+  ticked: Record<string, string | null>;
+  offered: boolean;
+  editable: boolean;
+  onChange: (next: PatchBook) => void;
+}) {
+  const { lang } = useSession();
+  const g = gameCheckTexts[lang];
+  const rows = useMemo(() => checkListOf(report, written, ticked), [report, written, ticked]);
+  const summary = summaryOf(rows, patch);
+  const [open, setOpen] = useState(offered || summary.notFine > 0);
+  useEffect(() => {
+    if (offered) {
+      setOpen(true);
+    }
+  }, [offered]);
+  if (rows.length === 0) {
+    return null;
+  }
+  const update = (next: (each: BookPatch) => BookPatch) =>
+    onChange(withPatch(book, patch.id, next));
+  const notFine = rows.filter((row) => stateOfRow(row, patch).status === "notFine");
+  return (
+    <section className="game-check" aria-label={g.title}>
+      <header className="game-check-head">
+        <h3>{g.title}</h3>
+        <span className="aside">{g.summary(summary.total, summary.fine, summary.notFine)}</span>
+        <button
+          type="button"
+          className="small"
+          aria-expanded={open}
+          onClick={() => setOpen((was) => !was)}
+        >
+          {open ? g.hideList : g.showList}
+        </button>
+      </header>
+      {offered && (
+        <Note tone="info">
+          <p>{g.offer}</p>
+        </Note>
+      )}
+      {notFine.map((row) => {
+        const state = stateOfRow(row, patch);
+        return (
+          <Note tone="warning" key={row.key} role="alert">
+            <p>
+              <strong>{g.notFineHeading(row.label)}</strong>{" "}
+              {state.status === "notFine" && (
+                <span className="aside">{g.notFineAt(dayOf(state.check.at, lang))}</span>
+              )}
+            </p>
+            {state.status === "notFine" && state.check.note && <p>{state.check.note}</p>}
+            <span className="relief-object-buttons">
+              {editable && (
+                <button
+                  type="button"
+                  className="danger"
+                  title={g.takeBackHint(row.decisions.length)}
+                  disabled={row.decisions.length === 0}
+                  onClick={() => update((each) => withTakenBack(each, row))}
+                >
+                  {g.takeBack}
+                </button>
+              )}
+              <button
+                type="button"
+                title={g.lookAgainHint}
+                onClick={() => update((each) => withoutCheck(each, row.key))}
+              >
+                {g.lookAgain}
+              </button>
+            </span>
+          </Note>
+        );
+      })}
+      {open && (
+        <>
+          <p className="aside">{g.intro}</p>
+          <ul className="game-check-rows">
+            {rows.map((row) => (
+              <CheckRowView
+                key={row.key}
+                row={row}
+                patch={patch}
+                onResult={(fine, note) =>
+                  update((each) => withCheck(each, row, fine, note, Date.now()))
+                }
+                onAgain={() => update((each) => withoutCheck(each, row.key))}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function CheckRowView({
+  row,
+  patch,
+  onResult,
+  onAgain,
+}: {
+  row: CheckRow;
+  patch: BookPatch;
+  onResult: (fine: boolean, note: string) => void;
+  onAgain: () => void;
+}) {
+  const { lang } = useSession();
+  const g = gameCheckTexts[lang];
+  const state = stateOfRow(row, patch);
+  const [note, setNote] = useState("");
+  const decided = state.status === "fine" || state.status === "notFine";
+  return (
+    <li className="game-check-row" data-state={state.status}>
+      <div className="game-check-place">
+        <strong>{row.label}</strong>
+        <ul className="game-check-did">
+          {row.changes.map((change) => (
+            <li key={change.kind}>
+              {g.did(change.kind, change.count)}
+              <span className="aside">
+                {" "}
+                · {g.look(change.kind)} {g.beforeLabel}: {g.before(change.kind, change.count)}.{" "}
+                {g.afterLabel}: {g.after(change.kind)}.
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="console">
+        <span className="aside">{g.inGame}</span> <code className="command">{row.command}</code>
+        <CopyButton text={row.command} />
+      </div>
+      {state.status === "fine" && (
+        <p className="game-check-result">
+          ✓ {g.checkedOn(dayOf(state.check.at, lang))}
+          {state.check.note ? ` · ${state.check.note}` : ""}{" "}
+          <button type="button" className="small" title={g.lookAgainHint} onClick={onAgain}>
+            {g.lookAgain}
+          </button>
+        </p>
+      )}
+      {state.status === "stale" && <p className="aside">{g.stale(dayOf(state.check.at, lang))}</p>}
+      {!decided && (
+        <form
+          className="game-check-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+          }}
+        >
+          <input
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder={g.notePlaceholder}
+            aria-label={g.noteLabel}
+          />
+          <button
+            type="button"
+            className="small primary"
+            onClick={() => {
+              onResult(true, note);
+              setNote("");
+            }}
+          >
+            {g.fine}
+          </button>
+          <button
+            type="button"
+            className="small danger"
+            onClick={() => {
+              onResult(false, note);
+              setNote("");
+            }}
+          >
+            {g.notFine}
+          </button>
+        </form>
+      )}
+    </li>
+  );
+}

@@ -346,3 +346,65 @@ button.link:hover {
   gap: 8px;
   margin-top: 8px;
 }
+
+/* The check list for the game (package 9.1). */
+
+.game-check {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.game-check-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.game-check-head h3 {
+  margin: 0;
+}
+
+.game-check-head button {
+  margin-left: auto;
+}
+
+.game-check-rows,
+.game-check-did {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.game-check-did {
+  gap: 2px;
+}
+
+.game-check-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.game-check-row[data-state="fine"] {
+  opacity: 0.8;
+}
+
+.game-check-form {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.game-check-form input {
+  flex: 1 1 200px;
+}

@@ -226,6 +226,29 @@ pub struct BookPatch {
     /// when it should be written again (ADR 0116); `None` before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub written: Option<PatchWritten>,
+    /// What the user found in the game when they went through the check
+    /// list after writing it, by the place's key (the key of a place whose
+    /// paths the patch repairs by itself, such as `cell:<editor id>` or
+    /// `<world>|x,y`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub checks: std::collections::BTreeMap<String, PlaceCheck>,
+}
+
+/// What the user found at one place of a patch when they looked in the game.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceCheck {
+    /// Whether it was fine: `true`, or not fine: `false`.
+    pub fine: bool,
+    /// What the user wrote about it, if anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// When, in Unix milliseconds.
+    pub at: u64,
+    /// What the patch changed at that place when it was checked, as the
+    /// window summarises it: a change since then makes the result stale.
+    #[serde(default)]
+    pub changes: String,
 }
 
 /// What a patch was written against: the setup as it was when the user
@@ -382,6 +405,31 @@ pub struct PatchInGame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_in_the_game_survive_the_settings_file() {
+        let mut patch = BookPatch::default();
+        // Settings written before the check list have none and read as none.
+        let old: BookPatch = serde_json::from_str(r#"{"id":"p","name":"n","decisions":{}}"#)
+            .expect("an older patch reads");
+        assert!(old.checks.is_empty());
+        patch.checks.insert(
+            "cell:Riften".to_owned(),
+            PlaceCheck {
+                fine: false,
+                note: Some("floats".to_owned()),
+                at: 1_700_000_000_000,
+                changes: "moved:1".to_owned(),
+            },
+        );
+        let text = serde_json::to_string(&patch).expect("it writes");
+        assert!(text.contains(r#""checks""#));
+        let back: BookPatch = serde_json::from_str(&text).expect("it reads back");
+        assert_eq!(back, patch);
+        // An empty list is not written at all.
+        let empty = serde_json::to_string(&BookPatch::default()).expect("it writes");
+        assert!(!empty.contains("checks"));
+    }
 
     #[test]
     fn objects_are_listed_once() {
