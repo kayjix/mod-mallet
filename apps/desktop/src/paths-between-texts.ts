@@ -21,7 +21,8 @@ type Reasons = Record<
   | "too-large"
   | "restores-nothing"
   | "would-lose"
-  | "neighbour-taken",
+  | "neighbour-taken"
+  | "setup-changed",
   string
 >;
 
@@ -323,6 +324,8 @@ const en: PathsBetweenTexts = {
     "no-base": "Mod Mallet found no version of these paths that both mods were made from.",
     "winner-changed":
       "both mods changed these paths, each in its own way, and joining them means deciding what stands where.",
+    "setup-changed":
+      "the setup changed since this repair was chosen, and it no longer fits the paths as they are now. Choose it again.",
     "links-would-break":
       "the other mod’s paths would no longer join the paths of the places around.",
     "repaired-over-hidden":
@@ -593,6 +596,8 @@ const de: PathsBetweenTexts = {
     "no-base": "Mod Mallet hat keine Fassung dieser Wege gefunden, von der beide Mods ausgehen.",
     "winner-changed":
       "Beide Mods haben diese Wege geändert, jede auf ihre Art, und sie zusammenzuführen heißt zu entscheiden, was wo steht.",
+    "setup-changed":
+      "Die Einrichtung hat sich geändert, seit diese Reparatur gewählt wurde, und sie passt nicht mehr zu den Wegen, wie sie jetzt sind. Wähle sie noch einmal.",
     "links-would-break":
       "Die Wege der anderen Mod würden nicht mehr an die Wege der Orte ringsum anschließen.",
     "repaired-over-hidden":

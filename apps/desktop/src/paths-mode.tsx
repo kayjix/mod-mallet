@@ -13,6 +13,7 @@ import type { ActionPlace, AreaObjects } from "./generated/area-objects";
 import type { AreaPaths } from "./generated/area-paths";
 import type { AreaRoutes } from "./generated/area-routes";
 import type { MapSpot, ObjectRef } from "./generated/rendered-report";
+import { useKeyHint } from "./key-settings";
 import { CELL } from "./map-places";
 import type { PatchChoices } from "./patch";
 import type { MarkShape, PathGroup, PathMarks, PathPattern, PathsOverlay } from "./paths-layer";
@@ -930,6 +931,7 @@ function RoutesLegend(props: {
   problems: ReactNode;
 }) {
   const { routes, w } = props;
+  const editKey = useKeyHint("view.editTarget");
   const counts = countRoutes(routes);
   const changed = changedRoutes(routes);
   const named = changed.slice(0, NAMED_CHANGES);
@@ -1015,7 +1017,7 @@ function RoutesLegend(props: {
       {props.marks}
       {props.problems}
       {routes.leftOut > 0 && <p className="aside">{w.leftOut(routes.leftOut)}</p>}
-      <p className="aside">{w.meshHint}</p>
+      <p className="aside">{w.meshHint(editKey)}</p>
     </>
   );
 }

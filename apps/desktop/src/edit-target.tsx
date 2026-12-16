@@ -18,7 +18,7 @@ import {
 import { useSession } from "./Actions";
 import type { Lang } from "./i18n";
 import { keysOf } from "./key-bindings";
-import { keyLabel, useKeyBindings } from "./key-settings";
+import { keyLabel, useKeyBindings, useKeyHint } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
 import {
   countPieces,
@@ -415,6 +415,7 @@ function PathPickTools({
 }) {
   const { lang } = useSession();
   const c = useViewControlTexts();
+  const pickNothingKey = useKeyHint("view.pickNothing");
   const { triangles, edges } = countPieces(pieces);
   return (
     <>
@@ -431,8 +432,8 @@ function PathPickTools({
         <button
           type="button"
           className="small quiet picked-clear"
-          title={c.clearPieces}
-          aria-label={c.clearPieces}
+          title={`${c.clearPieces}${pickNothingKey}`}
+          aria-label={`${c.clearPieces}${pickNothingKey}`}
           disabled={pieces.length === 0}
           onClick={onClear}
         >

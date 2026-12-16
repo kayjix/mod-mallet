@@ -409,9 +409,7 @@ changed.
   developer, and nothing of it in the game.
 - Step by step's three views have no wand, picking, move mode, ring, edit
   target or card.
-- What still looks like bugs (2026-11-28):
-  - In `MapView3D` a right click on a spot's pin picks it, although the
-    comment says the right button picks nothing.
+- What still looks like bugs (2026-11-28, still open on 2026-12-16):
   - The ring's *hide or show what is picked* uses only the scan's flag of
     what the game relies on, not the engine's answer the card uses.
   - The wand button in the bar remembers its last level on its own; a level
@@ -419,8 +417,6 @@ changed.
   - With Shift as the tools' modifier (as it comes), Shift and a drag
     changes the level; if that modifier is rebound, Shift and a drag turns
     the camera again (the views still list Shift as a way to turn).
-- Left over in the code: comments in `tool-registry.ts` and
-  `path-tools.tsx` that still speak of the path tools as placeholders.
 
 ## How it came to be
 
@@ -476,3 +472,4 @@ changed.
   game a mod changed: the wand picks by structure while it is open, a check
   names what would float or stand inside, and the game's version can be
   shown in place before deciding (ADR 0117).
+- 2026-12-16: Bug round: a right click on a spot's pin in the map's 3D view picks nothing; the hints of Esc and P follow a rebound key; the placeholder comments of the path tools are gone.

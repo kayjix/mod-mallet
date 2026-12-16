@@ -1933,7 +1933,7 @@ export function MapView3D({
       const how = pickHowOf(event);
       const right = start.button === 2;
       const found = pickAt(event.clientX, event.clientY);
-      if (found !== null || (!right && how === "only")) {
+      if (!right && (found !== null || how === "only")) {
         onPick(found);
       }
       if (found === null && !right) {

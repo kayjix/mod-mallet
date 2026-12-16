@@ -5,7 +5,7 @@
 /** The tools of paths that have a place in the bar and the ring, in order. */
 export const PATH_TOOL_IDS = ["paths.connect", "paths.block", "paths.fill", "paths.door"] as const;
 
-/** A tool of paths whose place is kept until it is built. */
+/** A tool of paths that has a place in the bar and the ring. */
 export type PathToolId = (typeof PATH_TOOL_IDS)[number];
 
 function ConnectIcon() {

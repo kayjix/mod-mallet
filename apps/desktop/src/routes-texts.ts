@@ -27,7 +27,8 @@ export interface RoutesTexts {
   /** Places left out past the most that are joined. */
   leftOut: (count: number) => string;
   /** Where to see the triangles the ways run over. */
-  meshHint: string;
+  /** Says how to see the triangles; `key` is the key that switches what clicks pick, " (P)". */
+  meshHint: (key: string) => string;
   /** A place without a name. */
   unnamed: string;
   /** The switch's tooltip while it shows the ways. */
@@ -64,7 +65,8 @@ export const routesTexts: Record<Lang, RoutesTexts> = {
     moreChanged: (count) => `and ${count.toLocaleString("en")} more`,
     leftOut: (count) =>
       `${count.toLocaleString("en")} more ${count === 1 ? "place" : "places"} farther out are left out.`,
-    meshHint: "Choose “Paths” as what clicks pick (P) to see the triangles characters walk on.",
+    meshHint: (key) =>
+      `Choose “Paths” as what clicks pick${key} to see the triangles characters walk on.`,
     unnamed: "a place",
     toggleHint:
       "Shows the ways characters walk between doors, beds, seats and work, and what your choices do to them.",
@@ -98,8 +100,8 @@ export const routesTexts: Record<Lang, RoutesTexts> = {
     moreChanged: (count) => `und ${count.toLocaleString("de")} weitere`,
     leftOut: (count) =>
       `${count.toLocaleString("de")} weitere ${count === 1 ? "Platz" : "Plätze"} weiter draußen sind ausgelassen.`,
-    meshHint:
-      "Wähle „Wege“ als das, was Klicks auswählen (P), um die Dreiecke zu sehen, auf denen Figuren laufen.",
+    meshHint: (key) =>
+      `Wähle „Wege“ als das, was Klicks auswählen${key}, um die Dreiecke zu sehen, auf denen Figuren laufen.`,
     unnamed: "ein Platz",
     toggleHint:
       "Zeigt die Wege der Figuren zwischen Türen, Betten, Sitzplätzen und Arbeit und was deine Entscheidungen daraus machen.",

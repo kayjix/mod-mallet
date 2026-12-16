@@ -341,6 +341,9 @@ pub enum PathFixRefusal {
     /// Another repair of this patch changes a neighbouring mesh the graft
     /// has to change too; that repair is kept.
     NeighbourTaken,
+    /// The repair was chosen for another mod's version of the mesh than
+    /// the one a new check finds: the setup changed since.
+    SetupChanged,
 }
 
 /// What the window asks about one mesh between mods, and the answer.

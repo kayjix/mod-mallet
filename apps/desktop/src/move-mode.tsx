@@ -41,6 +41,7 @@ import {
   toggleDirections,
   useDirections,
   useKeyBindings,
+  useKeyHint,
 } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
 import {
@@ -713,6 +714,7 @@ export function SelectionTools({
   move: MoveMode;
 }) {
   const m = useMovesTexts();
+  const pickNothingKey = useKeyHint("view.pickNothing");
   const c = useViewControlTexts();
   const count = selection.length;
   const kinds = countKinds(selection, kindOfPicked).map(({ kind, count: some }) =>
@@ -738,8 +740,8 @@ export function SelectionTools({
         <button
           type="button"
           className="small quiet picked-clear"
-          title={m.clearPicked}
-          aria-label={m.clearPicked}
+          title={`${m.clearPicked}${pickNothingKey}`}
+          aria-label={`${m.clearPicked}${pickNothingKey}`}
           disabled={count === 0}
           onClick={onClear}
         >

@@ -93,7 +93,7 @@ const en: ViewControlTexts = {
   noPaths: "This view shows no paths to pick",
   triangles: (count) => (count === 1 ? "1 piece of path picked" : `${count} pieces of path picked`),
   edges: (count) => (count === 1 ? "1 edge picked" : `${count} edges picked`),
-  clearPieces: "Pick no piece of path (Esc)",
+  clearPieces: "Pick no piece of path",
   pickPiecesHint: "Pick pieces of path first",
 };
 
@@ -142,7 +142,7 @@ const de: ViewControlTexts = {
   noPaths: "Diese Ansicht zeigt keine Wege zum Wählen",
   triangles: (count) => (count === 1 ? "1 Wegstück gewählt" : `${count} Wegstücke gewählt`),
   edges: (count) => (count === 1 ? "1 Rand gewählt" : `${count} Ränder gewählt`),
-  clearPieces: "Kein Wegstück wählen (Esc)",
+  clearPieces: "Kein Wegstück wählen",
   pickPiecesHint: "Erst Wegstücke wählen",
 };
 

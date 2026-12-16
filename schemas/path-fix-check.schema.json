@@ -632,6 +632,19 @@
           "required": [
             "type"
           ]
+        },
+        {
+          "description": "The repair was chosen for another mod's version of the mesh than\nthe one a new check finds: the setup changed since.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "setup-changed"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },
