@@ -1,5 +1,8 @@
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ActionResult, type PatchAt, useAction, useSession } from "./Actions";
+import { checkedDecisions, checkListOf } from "./game-check";
+import { GameCheck } from "./game-check-list";
+import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { BookPatch, PatchBook } from "./generated/patch-book";
 import type { MapSpot, ObjectRef, RenderedReport } from "./generated/rendered-report";
 import type { WrittenPatch } from "./generated/written-patch";
@@ -432,6 +435,8 @@ function PatchDetail({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [written, setWritten] = useState<WrittenPatch | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
+  // Set when the patch was just written or installed: the check list opens.
+  const [offered, setOffered] = useState(false);
   const modOf = useMemo(() => modNamer(report), [report]);
   const spots = useMemo(() => spotsByKey(report), [report]);
   const entries = useMemo(
@@ -449,6 +454,11 @@ function PatchDetail({
   const mod = patchMod(report, installedName(report, patch));
   const ticked = useMemo(() => tickedOf(patch), [patch]);
   const hidden = objectsOf(pairs, ticked);
+  // The decisions a visit in the game confirmed, with the day.
+  const checked = useMemo(
+    () => checkedDecisions(checkListOf(report, toWrite, ticked), patch),
+    [report, toWrite, ticked, patch],
+  );
   const installed = new Set(installedObjectsOf(report, patch).map(matchKey));
   const missing =
     state === "in-game" ? hidden.filter((object) => !installed.has(matchKey(object))).length : 0;
@@ -510,6 +520,7 @@ function PatchDetail({
       Date.now(),
     );
     change(withPatch(book, patch.id, (each) => ({ ...each, written })));
+    setOffered(true);
     void action.run({ type: "hide-objects", patch: toWrite });
   };
   const writeOnly = async () => {
@@ -518,6 +529,7 @@ function PatchDetail({
       const made = await api.createPatch(toWrite);
       rememberProofs(made.pathProofs);
       setWritten(made);
+      setOffered(true);
     } catch (error: unknown) {
       setWriteError(String(error));
     }
@@ -735,6 +747,17 @@ function PatchDetail({
         <ActionResult state={action} />
       </header>
 
+      <GameCheck
+        report={report}
+        book={book}
+        patch={patch}
+        written={toWrite}
+        ticked={ticked}
+        offered={offered}
+        editable={!foreign}
+        onChange={change}
+      />
+
       {mods.length > 0 && <ModList mods={mods} p={p} />}
 
       {conflicts.length > 0 && (
@@ -751,6 +774,7 @@ function PatchDetail({
 
       <EntryList
         entries={entries}
+        checked={checked}
         marked={entry}
         p={p}
         others={others}
@@ -909,6 +933,7 @@ function Conflicts({
 /** A patch's decisions, grouped, each with a tick, a way to it and a way to another patch. */
 function EntryList({
   entries,
+  checked,
   marked,
   p,
   others,
@@ -918,6 +943,8 @@ function EntryList({
   onGo,
 }: {
   entries: Entry[];
+  /** The decisions confirmed in the game, with the time it was. */
+  checked: Map<string, number>;
   marked: string | null;
   p: PatchTexts;
   others: BookPatch[];
@@ -927,6 +954,8 @@ function EntryList({
   onGo: (target: Target, entry: Entry) => void;
 }) {
   const markedRef = useRef<HTMLLIElement>(null);
+  const { lang } = useSession();
+  const g = gameCheckTexts[lang];
   useEffect(() => {
     markedRef.current?.scrollIntoView({ block: "center" });
   }, []);
@@ -997,6 +1026,11 @@ function EntryList({
                           >
                             {item.text}
                           </button>
+                        )}
+                        {checked.has(item.key) && (
+                          <span className="patch-entry-where" title={g.title}>
+                            ✓ {g.checkedBadge(dayOf(checked.get(item.key) ?? 0, lang))}
+                          </span>
                         )}
                         {item.where !== null && (
                           <span className="patch-entry-where">{item.where}</span>
