@@ -298,7 +298,29 @@ test("the status file says which protocol is spoken and when", (t) => {
     extensionVersion: link.VERSION,
     startedAt: NOW - 5000,
     heartbeatAt: NOW,
+    deploying: false,
   });
+  link.writeStatus(dir, NOW - 5000, NOW, true);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "status.json"), "utf8")).deploying, true);
+});
+
+test("a deployment is followed from Vortex's events and not believed forever", () => {
+  const handlers = {};
+  const api = { onAsync: (name, handler) => (handlers[name] = handler) };
+  let changes = 0;
+  const deployments = link.trackDeployments(api, () => changes++);
+  assert.equal(deployments.active(), false);
+  handlers["will-deploy"]();
+  handlers["will-deploy"]();
+  assert.equal(deployments.active(), true);
+  assert.equal(changes, 1);
+  // A deployment that never reported its end is given up on.
+  assert.equal(deployments.active(Date.now() + 16 * 60 * 1000), false);
+  handlers["did-deploy"]();
+  assert.equal(deployments.active(), false);
+  assert.equal(changes, 2);
+  // An API without the events is not a problem.
+  assert.equal(link.trackDeployments({}, () => {}).active(), false);
 });
 
 test("starting creates the folders and stopping removes the status", (t) => {

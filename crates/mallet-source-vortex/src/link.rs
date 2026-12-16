@@ -168,6 +168,8 @@ struct Status {
     extension_version: String,
     #[serde(default)]
     heartbeat_at: u64,
+    #[serde(default)]
+    deploying: bool,
 }
 
 /// The folder shared with the Vortex extension.
@@ -189,6 +191,20 @@ impl Link {
         let status: Status = serde_json::from_str(&text).ok()?;
         let age = now_ms().saturating_sub(status.heartbeat_at);
         (u128::from(age) <= ALIVE_WITHIN.as_millis()).then_some(status.extension_version)
+    }
+
+    /// Whether Vortex says it is deploying right now (extension 0.13.0 and
+    /// later; an older one never says so). A report that is not fresh is
+    /// from a Vortex that has been closed and does not count.
+    pub fn deploying(&self) -> bool {
+        let Ok(text) = std::fs::read_to_string(self.dir.join("status.json")) else {
+            return false;
+        };
+        let Ok(status) = serde_json::from_str::<Status>(&text) else {
+            return false;
+        };
+        let age = now_ms().saturating_sub(status.heartbeat_at);
+        status.deploying && u128::from(age) <= ALIVE_WITHIN.as_millis()
     }
 
     /// Asks Vortex to reinstall the mod `mod_id` of `game`, and waits up to
@@ -683,6 +699,31 @@ mod tests {
 
         fs::write(dir.path().join("status.json"), "not json").unwrap();
         assert_eq!(link.running_extension(), None);
+    }
+
+    #[test]
+    fn a_deployment_counts_while_the_extension_reports_it_freshly() {
+        let (dir, link) = shared_folder();
+        let write = |heartbeat_at: u64, deploying: &str| {
+            fs::write(
+                dir.path().join("status.json"),
+                format!(
+                    r#"{{"protocol":1,"extensionVersion":"0.13.0","startedAt":1,"heartbeatAt":{heartbeat_at}{deploying}}}"#
+                ),
+            )
+            .unwrap();
+        };
+        assert!(!link.deploying());
+        // An older extension does not say.
+        write(now_ms(), "");
+        assert!(!link.deploying());
+        write(now_ms(), r#","deploying":false"#);
+        assert!(!link.deploying());
+        write(now_ms(), r#","deploying":true"#);
+        assert!(link.deploying());
+        // A Vortex that was closed in the middle of a deployment.
+        write(now_ms() - 60_000, r#","deploying":true"#);
+        assert!(!link.deploying());
     }
 
     #[test]
