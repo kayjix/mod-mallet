@@ -27,6 +27,14 @@ export interface CollisionsBarTexts {
   bothTip: string;
   /** The objects a choice touches, above their list. */
   touched: (mod: string) => string;
+  /** The wand's level knob beside a mod's objects. */
+  wandLess: string;
+  wandMore: string;
+  /** The button that hides what the wand took. */
+  hideNear: (count: number) => string;
+  /** The line that escalates to a whole mod, and the button that opens its ways out. */
+  troubleLine: (mod: string, grade: string) => string;
+  troubleWays: string;
 }
 
 const en: CollisionsBarTexts = {
@@ -52,6 +60,11 @@ const en: CollisionsBarTexts = {
   keepTip: (mod, other) => `Keep ${mod}'s part; the patch hides ${other}'s part.`,
   bothTip: "Keep both: nothing is hidden here.",
   touched: (mod) => `${mod}'s part`,
+  wandLess: "Take fewer objects with the magic wand",
+  wandMore: "Take more objects with the magic wand",
+  hideNear: (count) => `Hide ${count}`,
+  troubleLine: (mod, grade) => `${mod} is a troublemaker (${grade})`,
+  troubleWays: "Ways out",
 };
 
 const de: CollisionsBarTexts = {
@@ -78,6 +91,11 @@ const de: CollisionsBarTexts = {
     `Der Teil von ${mod} bleibt; der Patch blendet den Teil von ${other} aus.`,
   bothTip: "Beide behalten: hier wird nichts ausgeblendet.",
   touched: (mod) => `Teil von ${mod}`,
+  wandLess: "Mit dem Zauberstab weniger Objekte nehmen",
+  wandMore: "Mit dem Zauberstab mehr Objekte nehmen",
+  hideNear: (count) => `${count} ausblenden`,
+  troubleLine: (mod, grade) => `${mod} macht Ärger (${grade})`,
+  troubleWays: "Auswege",
 };
 
 export const collisionsBarTexts: Record<Lang, CollisionsBarTexts> = { en, de };

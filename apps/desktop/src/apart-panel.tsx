@@ -6,6 +6,7 @@
 // the paths go along (ADR 0096) and everything that reads moves reads
 // these.
 
+import { Move as MoveIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import {
@@ -23,6 +24,7 @@ import type { SeparationProposals } from "./generated/separation-proposals";
 import type { Move } from "./moves";
 import { useMovesTexts } from "./moves-texts";
 import { matchKey } from "./patch";
+import { Icon } from "./ui/icon";
 import { ToggleChip } from "./ui/kit";
 import { Notice } from "./ui/notice";
 
@@ -165,15 +167,13 @@ export function MoveApartChoice({ apart }: { apart: MoveApart }) {
   return (
     <button
       type="button"
-      className="work-choice"
+      className="small spot-apart"
       aria-pressed={apart.open}
-      title={a.hint}
+      title={`${a.title}. ${a.hint}`}
       onClick={apart.toggle}
     >
-      <span className="work-choice-text">
-        <span className="work-choice-verb">{a.verb}</span>
-        <strong className="work-choice-title">{a.title}</strong>
-      </span>
+      <Icon of={MoveIcon} />
+      <span>{a.verb}</span>
     </button>
   );
 }

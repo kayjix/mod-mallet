@@ -280,14 +280,19 @@
 .content[data-view="collisions"]:has(.work-spots) {
   display: flex;
   flex-direction: column;
-  height: 100vh;
   overflow: hidden;
 }
 
 .work-spots {
+  display: flex;
   flex: 1;
-  grid-template-rows: auto minmax(0, 1fr);
+  flex-direction: column;
   min-height: 0;
+}
+
+.work-spots > .work-bench {
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .swatch-spot[data-kind="deep"] {
@@ -521,11 +526,6 @@
   gap: 6px;
 }
 
-.work-group-hint {
-  margin: 0;
-  font-size: 0.78rem;
-}
-
 .work-list-footer {
   display: flex;
   flex-wrap: wrap;
@@ -576,4 +576,301 @@
 
 .work-passage-note {
   margin: 0;
+}
+
+/* ---- the decision of a spot: one compact container, three columns ---------- */
+
+.work-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.work-actions .spacer {
+  flex: 1;
+}
+
+.work-decision.work-spot {
+  position: relative;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+}
+
+.spot-panel {
+  --kind: var(--spot-focus);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 2.3fr) minmax(0, 1fr);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.spot-panel[data-kind="deep"] {
+  --kind: var(--spot-deep);
+}
+
+.spot-panel[data-kind="overlap"] {
+  --kind: var(--spot-overlap);
+}
+
+.spot-panel[data-kind="touch"] {
+  --kind: var(--spot-touch);
+}
+
+.spot-panel[data-kind="duplicate"] {
+  --kind: var(--spot-duplicate);
+}
+
+.spot-strip {
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-right: 1px solid var(--border);
+}
+
+.spot-kind-mark {
+  width: 8px;
+  flex: 1;
+  min-height: 12px;
+  border-radius: 999px;
+  background: var(--kind);
+}
+
+.spot-side,
+.spot-side-rest {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
+.spot-side-rest {
+  padding: 0;
+}
+
+.spot-side-rest .spot-side {
+  height: 100%;
+}
+
+.spot-side[data-side="b"] {
+  text-align: right;
+}
+
+.spot-side-head,
+.spot-side-objects,
+.spot-side-wand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.spot-side[data-side="b"] .spot-side-head,
+.spot-side[data-side="b"] .spot-side-objects,
+.spot-side[data-side="b"] .spot-side-wand {
+  flex-direction: row-reverse;
+}
+
+.spot-side-head strong,
+.spot-side-names {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spot-side-names {
+  flex: 1;
+  font-size: 0.85rem;
+}
+
+.spot-side-objects[data-left] .spot-side-names {
+  text-decoration: line-through;
+  text-decoration-color: var(--spot-ghost);
+}
+
+.spot-wand-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 2.2rem;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.spot-mid {
+  overflow: hidden;
+  display: grid;
+  gap: 6px;
+  align-content: center;
+  justify-items: center;
+  min-width: 0;
+  padding: 8px 10px;
+  border-right: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
+  text-align: center;
+}
+
+.spot-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.spot-title .chip {
+  flex-shrink: 0;
+}
+
+.spot-title-text {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spot-decision .segmented {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.spot-decision {
+  justify-items: center;
+  max-width: 100%;
+}
+
+.spot-decision .decision-bar-row {
+  justify-content: center;
+  gap: 2px 8px;
+}
+
+.spot-decision .decision-segments button {
+  padding: 3px 8px;
+  font-size: 0.85rem;
+}
+
+.spot-decision [data-choice="game"] .decision-label {
+  display: none;
+}
+
+.spot-decision .decision-label {
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spot-apart {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.spot-apart[aria-pressed="true"] {
+  border-color: var(--brand);
+}
+
+.spot-up {
+  display: flex;
+  grid-column: 2 / -1;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  padding: 3px 10px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
+  max-width: 100%;
+  font-size: 0.82rem;
+}
+
+.spot-up-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spot-up-text[data-warn] {
+  color: var(--warning);
+}
+
+.spot-popover {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 8px;
+  max-height: 55vh;
+  padding: 10px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+@container (max-width: 560px) {
+  .spot-panel {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .spot-mid {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    border-left: 0;
+  }
+
+  .spot-strip {
+    grid-row: 1 / span 4;
+  }
+}
+
+.spot-panel[data-kind="door"] {
+  --kind: var(--spot-door);
+}
+
+@media (max-width: 1500px) {
+  .work-spots > .work-bench {
+    grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  }
+}
+
+.spot-up button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.spot-side-wand {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.spot-side-wand .icon-button {
+  padding: 2px 4px;
+}
+
+.spot-side-wand .spot-wand-level {
+  min-width: 1.8rem;
+}
+
+.spot-notes {
+  grid-column: 2 / -1;
+  padding: 3px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.spot-notes:has(> .note-row:empty) {
+  display: none;
 }

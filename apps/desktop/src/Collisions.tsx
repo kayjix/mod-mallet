@@ -5,9 +5,10 @@
 // out, decides which of them the patch hides (spot by spot, for a passage
 // of spots close together, or for a pair of mods at once) and goes on.
 
-import { Check, MapPin, X } from "lucide-react";
+import { Check, MapPin, Minus, Plus, WandSparkles, X } from "lucide-react";
 import {
   type ComponentProps,
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -141,15 +142,19 @@ import {
   TakenNote,
   takeEverySuggestion,
 } from "./take-suggestions-run";
+import { gradeRank, pluginMods, troubleById } from "./trouble";
+import { TroubleWays } from "./trouble-panel";
+import { useTroubleTexts } from "./trouble-texts";
 import { FilterMenu } from "./ui/filter-menu";
 import { IconBadge, SignButton } from "./ui/icon-badge";
-import { Chip, EmptyState, PageHeader, SearchSort, Toolbar } from "./ui/kit";
+import { Chip, EmptyState, SearchSort, Toolbar } from "./ui/kit";
 import { NotesInFull, Notice, NoticeRow } from "./ui/notice";
 import { OverflowMenu } from "./ui/overflow-menu";
 import { ExtraViewTools, type ViewToolSpec } from "./view-tool-control";
 import { Eye, useMarkings } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery, walkedOn } from "./walkways";
-import { useLayerArrivals, useWandLevel } from "./wand";
+import { useLayerArrivals, useWandLevel, useWandTexts, wandLevelSay } from "./wand";
+import { WAND_TOP } from "./wand-chain";
 import { takenWith } from "./wand-parts";
 import { WideAdvice, wideFindings } from "./wide-advice";
 import { ListFooter, ListProgress } from "./work-list-bits";
@@ -1546,7 +1551,7 @@ export function Collisions({
   if (items.length === 0) {
     return (
       <section className="work">
-        <PageHeader actions={toPatch} />
+        <div className="work-actions">{toPatch}</div>
         {wideBanners}
         <EmptyState>{t.workEmpty}</EmptyState>
         {also}
@@ -1576,18 +1581,15 @@ export function Collisions({
 
   return (
     <section className="work work-spots">
-      <PageHeader
-        actions={
-          <>
-            {takeSuggestions}
-            {toPatch}
-          </>
-        }
-      />
       {takenNote}
       <div className="work-bench">
         <div className="work-left">
           <Toolbar stacked className="work-filters">
+            <div className="work-actions">
+              {takeSuggestions}
+              <span className="spacer" />
+              {toPatch}
+            </div>
             <ListProgress
               decided={decidedCount}
               total={ordered.length}
@@ -1674,7 +1676,6 @@ export function Collisions({
                 </Select>
               </label>
             </div>
-            <p className="aside work-group-hint">{bar.groupHint[by]}</p>
             <SearchSort
               value={query}
               onChange={setQuery}
@@ -1840,6 +1841,8 @@ export function Collisions({
               onDecideMods={decideMods}
               onOpenPair={() => setOpenedPair(shownItem.mods.key)}
               onOpenMods={setOpenedPair}
+              by={by}
+              places={places}
               pairPanel={pairPanel}
               onDecidePassage={decidePassage}
               onObject={hideOrShow}
@@ -2254,6 +2257,10 @@ interface SpotProps {
   onOpenPair: () => void;
   /** Opens a pair of mods, by its key, to decide it as a whole. */
   onOpenMods: (key: string) => void;
+  /** How the list is grouped, which says what the spot escalates to first. */
+  by: Grouping;
+  /** Every place, for the ways out of a troublemaker. */
+  places: readonly Cluster[];
   /** The pair opened, below the panel. */
   pairPanel: ReactNode;
   /** Decides spots for `plugin` and hides `extra` with it, each with its note why (ADR 0102). */
@@ -2519,18 +2526,42 @@ function Spot(props: SpotProps & SpotFrameProps) {
   const keycap = (action: KeyAction) => firstKey(bindings, action, k);
   /** A tooltip with the key that does the same, as the user bound it. */
   const withKey = (words: string, key: string) => (key === "" ? words : `${words} (${key})`);
-  /** One mod's part here, as what the choices touch: its objects, what ties them, what could go instead. */
-  const sideCard = (side: Side) => {
+  const wt = useWandTexts();
+  const tr = useTroubleTexts();
+  const [, setWandLevel] = useWandLevel();
+  const [waysOpen, setWaysOpen] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new spot closes the ways out again.
+  useEffect(() => {
+    setWaysOpen(false);
+  }, [item.key]);
+  /** One mod's part here: its name, its objects with the eye, the wand's knob, what hiding it touches. */
+  const sideColumn = (side: Side, at: number) => {
+    const plugin = side.plugin.toLowerCase();
+    const taken = around.get(plugin) ?? null;
+    const objects = taken?.objects ?? [];
+    const careful = taken?.careful ?? 0;
     const name = side.parts.map((part) => part.name).join(", ");
     const left = preview.has(side.plugin) || decided === side.plugin;
     return (
-      <div className="work-affected-side" key={side.plugin}>
-        <div className="work-column-head">
+      <div className="spot-side" data-side={at === 0 ? "a" : "b"} key={side.plugin}>
+        <div className="spot-side-head">
           <strong title={side.plugin}>{shortName(side.plugin)}</strong>
           <PreferenceMark spots={[spot]} plugin={side.plugin} />
           <LocateButton objects={side.parts.map((part) => part.object)} at={spot.position} />
+          {passage.length > 1 && (
+            <OverflowMenu
+              align={at === 0 ? "start" : "end"}
+              items={[
+                {
+                  label: own.passageHide(passage.length),
+                  disabled: !side.hideable,
+                  onClick: () => props.onDecidePassage(passage, side.plugin, []),
+                },
+              ]}
+            />
+          )}
         </div>
-        <div className="work-side" data-left={left || undefined}>
+        <div className="spot-side-objects" data-left={left || undefined}>
           <button
             type="button"
             className="work-eye"
@@ -2541,64 +2572,34 @@ function Spot(props: SpotProps & SpotFrameProps) {
           >
             <Eye open={!left} />
           </button>
-          <span className="work-choice-text work-affected-names">
-            <strong className="work-choice-title">
-              {name}
-              {side.hideable && walkedOf(side).parts.length > 0 && (
-                <>
-                  {" "}
-                  <PathIcon />
-                </>
-              )}
-            </strong>
-            <span className="aside">{side.plugin}</span>
+          <span className="spot-side-names" title={`${name}\n${side.plugin}`}>
+            {name}
+            {side.hideable && walkedOf(side).parts.length > 0 && (
+              <>
+                {" "}
+                <PathIcon />
+              </>
+            )}
           </span>
         </div>
-        <NoticeRow>
-          {sideNotes(side, side.parts)}
-          <SpotMoves parts={side.parts} />
-        </NoticeRow>
-        {!side.hideable && (
-          <div className="needed-parts">
-            <span className="work-column-label">{t.anchorWhy}</span>
-            {side.parts.map((part) => (
-              <NeededPart
-                key={`${part.object.plugin}:${part.object.localId}`}
-                place={place}
-                object={part.object}
-                name={part.name}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
-  /** The ways around the choice for one mod: its part in the whole passage, and what the wand takes along. */
-  const sideMore = (side: Side) => {
-    const plugin = side.plugin.toLowerCase();
-    const taken = around.get(plugin) ?? null;
-    const objects = taken?.objects ?? [];
-    const careful = taken?.careful ?? 0;
-    return (
-      <div className="work-more-side" key={side.plugin}>
-        <span className="work-column-label">{bar.touched(shortName(side.plugin))}</span>
-        {passage.length > 1 && (
-          <button
-            type="button"
-            className="small work-wide"
-            disabled={!side.hideable}
-            onClick={() => props.onDecidePassage(passage, side.plugin, [])}
-          >
-            {own.passageHide(passage.length)}
-          </button>
-        )}
-        <div className="work-around">
-          {wandLevel === 0 ? (
-            <span className="aside">{own.aroundRaise}</span>
-          ) : taken === null ? (
-            <span className="aside">{own.aroundWaiting}</span>
-          ) : (
+        <div className="spot-side-wand" title={wandLevelSay(wt, wandLevel)}>
+          <IconButton
+            icon={Minus}
+            label={bar.wandLess}
+            disabled={wandLevel === 0}
+            onClick={() => setWandLevel(wandLevel - 1)}
+          />
+          <span className="spot-wand-level">
+            <Icon of={WandSparkles} size={14} />
+            {wandLevel}
+          </span>
+          <IconButton
+            icon={Plus}
+            label={bar.wandMore}
+            disabled={wandLevel >= WAND_TOP}
+            onClick={() => setWandLevel(wandLevel + 1)}
+          />
+          {taken !== null && wandLevel > 0 && (
             <>
               <button
                 type="button"
@@ -2613,9 +2614,9 @@ function Spot(props: SpotProps & SpotFrameProps) {
               </button>
               <button
                 type="button"
-                className="small work-wide"
+                className="small"
                 disabled={objects.length === 0}
-                title={own.aroundHideHint}
+                title={`${own.aroundHideHere(objects.length, wandLevel)}. ${own.aroundHideHint}`}
                 onClick={() => {
                   setAroundPreview(null);
                   // Each remembers the spot it went with (ADR 0102).
@@ -2627,19 +2628,87 @@ function Spot(props: SpotProps & SpotFrameProps) {
                   );
                 }}
               >
-                {own.aroundHideHere(objects.length, wandLevel)}
+                {bar.hideNear(objects.length)}
               </button>
               {careful > 0 && (
-                <span className="aside relief-object-warning" title={own.aroundCarefulHint}>
+                <span className="relief-object-warning" title={own.aroundCarefulHint}>
                   {own.aroundCareful(careful)}
                 </span>
               )}
             </>
           )}
         </div>
+        {!side.hideable && (
+          <div className="needed-parts">
+            {side.parts.map((part) => (
+              <NeededPart
+                key={`${part.object.plugin}:${part.object.localId}`}
+                place={place}
+                object={part.object}
+                name={part.name}
+              />
+            ))}
+          </div>
+        )}
       </div>
     );
   };
+  // The one line that escalates: this spot is part of a passage, the pair
+  // meets at many spots, or a mod is a troublemaker as a whole. What the
+  // list is grouped by says which comes first.
+  const modOf = useMemo(() => pluginMods(props.report), [props.report]);
+  const troubles = useMemo(() => troubleById(props.report), [props.report]);
+  const troublemaker = item.sides
+    .map((side) => {
+      const mod = modOf(side.plugin);
+      return mod === null ? undefined : troubles.get(mod.id);
+    })
+    .filter((found) => found !== undefined && gradeRank(found.grade) >= gradeRank("notable"))
+    .sort((a, b) => gradeRank(b?.grade ?? "fine") - gradeRank(a?.grade ?? "fine"))[0];
+  const passageLine =
+    props.passageNote === null ? null : (
+      <>
+        <span className="spot-up-text">{pa.inPassage(props.passageNote.name)}</span>
+        <button type="button" className="small" onClick={props.passageNote.onOpen}>
+          {pa.openPassage}
+        </button>
+      </>
+    );
+  const pairLine =
+    first !== undefined && second !== undefined && pairSpots > 1 ? (
+      <>
+        <span className="spot-up-text" data-warn={pairSpots >= MANY || undefined}>
+          {pairSpots >= MANY
+            ? t.workPairMany(first.plugin, second.plugin, pairSpots)
+            : own.pairSpots(shortName(first.plugin), shortName(second.plugin), pairSpots)}
+        </span>
+        <button type="button" className="small" onClick={props.onOpenPair}>
+          {own.openThePair}
+        </button>
+      </>
+    ) : null;
+  const modLine =
+    troublemaker === undefined ? null : (
+      <>
+        <span className="spot-up-text" data-warn>
+          {bar.troubleLine(troublemaker.mod.name, tr.grade[troublemaker.grade])}
+        </span>
+        <button
+          type="button"
+          className="small"
+          aria-expanded={waysOpen}
+          onClick={() => setWaysOpen(!waysOpen)}
+        >
+          {bar.troubleWays}
+        </button>
+      </>
+    );
+  const escalation =
+    props.by === "passage"
+      ? (pairLine ?? modLine ?? passageLine)
+      : props.by === "mods"
+        ? (modLine ?? passageLine ?? pairLine)
+        : (passageLine ?? pairLine ?? modLine);
   // The one bar: keeping a mod's part hides the other's; two mods read as
   // "Keep A, Both, Keep B", more than two as what to hide.
   const [barFirst, barSecond] = item.sides;
@@ -2707,11 +2776,123 @@ function Spot(props: SpotProps & SpotFrameProps) {
   // part takes along here (ADR 0103).
   const passageView = props.passageView ?? null;
   const ringTools: ViewToolSpec[] = [pathsMode.spec];
+  const spotMenu = [
+    ...(spot.location.type === "exterior"
+      ? [
+          {
+            label: own.showOnMap,
+            icon: <Icon of={MapPin} />,
+            onClick: () => showOnMap(spot),
+          },
+        ]
+      : []),
+    {
+      label: n.showNotes,
+      icon: props.notesInFull ? <Icon of={Check} /> : undefined,
+      why: n.showNotesHint,
+      onClick: () => props.onNotesInFull(!props.notesInFull),
+    },
+    {
+      label: t.workAfterDecide,
+      icon: props.advance ? <Icon of={Check} /> : undefined,
+      why: t.workAfterDecideHint,
+      onClick: () => props.onAdvance(!props.advance),
+    },
+  ];
+  const titleTip = [
+    t.spotKinds[item.kind],
+    item.region.label,
+    item.region.aside,
+    depth !== null && item.kind !== "duplicate" ? t.workDepth(depth / UNITS_PER_METRE) : null,
+  ]
+    .filter((part) => part !== null && part !== "")
+    .join(" · ");
+  const compact = passageView === null && (spot.doors === null || spot.doors === undefined);
 
   return (
     <NotesInFull value={props.notesInFull}>
-      <div className="work-decision">
-        {passageView !== null ? (
+      <div className={compact ? "work-decision work-spot" : "work-decision"}>
+        {compact ? (
+          <div className="spot-panel" data-kind={item.kind}>
+            <div className="spot-strip">
+              <span
+                className="spot-kind-mark"
+                title={`${t.spotKinds[item.kind]}. ${t.spotKindHints[item.kind]}`}
+                role="img"
+                aria-label={t.spotKinds[item.kind]}
+              />
+              <PinIconButton keys={decided === undefined ? [item.key] : []} />
+              <OverflowMenu align="start" items={spotMenu} />
+            </div>
+            {item.sides[0] !== undefined && sideColumn(item.sides[0], 0)}
+            <div className="spot-mid">
+              <div className="spot-title">
+                <Chip colour={`var(--spot-${item.kind})`} title={t.spotKindHints[item.kind]}>
+                  {t.spotKinds[item.kind]}
+                </Chip>
+                <strong className="spot-title-text" title={titleTip}>
+                  {item.region.label}
+                </strong>
+                {props.checkedDay !== null && (
+                  <span
+                    className="work-checked"
+                    title={g.checkedBadge(dayOf(props.checkedDay, lang))}
+                  >
+                    <Icon of={Check} />
+                  </span>
+                )}
+              </div>
+              <DecisionBar
+                className="spot-decision"
+                label={bar.bar}
+                hint={spotKeysHint(bindings, k)}
+                choices={barChoices}
+                undecide={
+                  props.ownChoice ? { label: t.workReset, onClick: props.onUndecide } : null
+                }
+              />
+              {item.sides.every((side) => !side.hideable) && (
+                <Notice row>
+                  <p>{t.workBothNeeded}</p>
+                </Notice>
+              )}
+            </div>
+            {item.sides.length > 1 && (
+              <div className="spot-side-rest">
+                {item.sides.slice(1).map((side, at) => sideColumn(side, at + 1))}
+              </div>
+            )}
+            <div className="spot-notes">
+              <NoticeRow>
+                {item.sides.map((side) => (
+                  <Fragment key={side.plugin}>
+                    {sideNotes(side, side.parts)}
+                    <SpotMoves parts={side.parts} />
+                  </Fragment>
+                ))}
+              </NoticeRow>
+            </div>
+            {(escalation !== null || apart.offered) && (
+              <div className="spot-up">
+                <MoveApartChoice apart={apart} />
+                {escalation}
+              </div>
+            )}
+            {(apart.offered && apart.open) || waysOpen || props.pairPanel ? (
+              <div className="spot-popover">
+                <MoveApartPanel apart={apart} />
+                {waysOpen && troublemaker !== undefined && (
+                  <TroubleWays
+                    trouble={troublemaker}
+                    report={props.report}
+                    clusters={props.places}
+                  />
+                )}
+                {props.pairPanel}
+              </div>
+            ) : null}
+          </div>
+        ) : passageView !== null ? (
           passageView.head
         ) : (
           <>
@@ -2732,31 +2913,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
               <span className="spacer" />
               <span className="work-nav-more">
                 <PinIconButton keys={decided === undefined ? [item.key] : []} />
-                <OverflowMenu
-                  items={[
-                    ...(spot.location.type === "exterior"
-                      ? [
-                          {
-                            label: own.showOnMap,
-                            icon: <Icon of={MapPin} />,
-                            onClick: () => showOnMap(spot),
-                          },
-                        ]
-                      : []),
-                    {
-                      label: n.showNotes,
-                      icon: props.notesInFull ? <Icon of={Check} /> : undefined,
-                      why: n.showNotesHint,
-                      onClick: () => props.onNotesInFull(!props.notesInFull),
-                    },
-                    {
-                      label: t.workAfterDecide,
-                      icon: props.advance ? <Icon of={Check} /> : undefined,
-                      why: t.workAfterDecideHint,
-                      onClick: () => props.onAdvance(!props.advance),
-                    },
-                  ]}
-                />
+                <OverflowMenu items={spotMenu} />
               </span>
             </div>
             {props.passageNote !== null && (
@@ -2772,7 +2929,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
                 <p>{pa.inPassage(props.passageNote.name)}</p>
               </Notice>
             )}
-            {spot.doors !== null && spot.doors !== undefined ? (
+            {spot.doors !== null && spot.doors !== undefined && (
               <DoorPanel
                 group={spot.doors}
                 hidden={(object) => hiddenKeys.has(matchKey(object))}
@@ -2799,51 +2956,11 @@ function Spot(props: SpotProps & SpotFrameProps) {
                       );
                 }}
               />
-            ) : (
-              <>
-                <DecisionBar
-                  label={bar.bar}
-                  hint={spotKeysHint(bindings, k)}
-                  choices={barChoices}
-                  undecide={
-                    props.ownChoice ? { label: t.workReset, onClick: props.onUndecide } : null
-                  }
-                  affected={item.sides.map(sideCard)}
-                  more={item.sides.map(sideMore)}
-                />
-                <MoveApartChoice apart={apart} />
-                {item.sides.every((side) => !side.hideable) && (
-                  <Notice row>
-                    <p>{t.workBothNeeded}</p>
-                  </Notice>
-                )}
-                {first !== undefined && second !== undefined && pairSpots > 1 && (
-                  <Notice
-                    tone={pairSpots >= MANY ? "warning" : "info"}
-                    className="work-pair-note"
-                    actions={
-                      <button type="button" className="small" onClick={props.onOpenPair}>
-                        {own.openThePair}
-                      </button>
-                    }
-                  >
-                    <p>
-                      {pairSpots >= MANY
-                        ? t.workPairMany(first.plugin, second.plugin, pairSpots)
-                        : own.pairSpots(
-                            shortName(first.plugin),
-                            shortName(second.plugin),
-                            pairSpots,
-                          )}
-                    </p>
-                  </Notice>
-                )}
-              </>
             )}
             <MoveApartPanel apart={apart} />
           </>
         )}
-        {props.pairPanel}
+        {!compact && props.pairPanel}
       </div>
       <ExtraViewTools tools={ringTools} paths={{ paths: pathsMode.paths, show: pathsMode.show }}>
         <Stage

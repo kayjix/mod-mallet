@@ -22,9 +22,7 @@ import { useMovesTexts } from "./moves-texts";
 import { AnchorReasons } from "./object-actions";
 import { keyOf, matchKey, type PatchChoices } from "./patch";
 import { SharedValue } from "./shared-value";
-import { spotNotesTexts } from "./spot-notes-texts";
 import { Disclosure } from "./ui/disclosure";
-import { Notice } from "./ui/notice";
 import { CappedList } from "./ui/pager";
 import { walkedOn } from "./walkways";
 import "./moves.css";
@@ -321,15 +319,12 @@ export function MoveControls(props: Parameters<typeof MoveButtons>[0]) {
 
 /** In a collision's spot panel: which of its parts are moved, and how to move one. */
 export function SpotMoves({ parts }: { parts: SpotPart[] }) {
-  const { patchChoices: choices, setPatchChoices, lang } = useSession();
+  const { patchChoices: choices, setPatchChoices } = useSession();
   const m = useMovesTexts();
   const moved = parts.filter((part) => moveOf(choices, part.object) !== null);
+  // Nothing moved: the way to move a part is said once, in the object's own card.
   if (moved.length === 0) {
-    return (
-      <Notice tone="info" badge={{ summary: spotNotesTexts[lang].moveInstead, hint: m.spotHint }}>
-        <p className="aside move-spot">{m.spotHint}</p>
-      </Notice>
-    );
+    return null;
   }
   return (
     <p className="aside move-spot" data-moved>
