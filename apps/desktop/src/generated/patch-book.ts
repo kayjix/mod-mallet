@@ -194,6 +194,15 @@ export interface BookPatch {
    */
   author?: string | null;
   /**
+   * What the user found in the game when they went through the check
+   * list after writing it, by the place's key (the key of a place whose
+   * paths the patch repairs by itself, such as `cell:<editor id>` or
+   * `<world>|x,y`).
+   */
+  checks?: {
+    [k: string]: PlaceCheck;
+  };
+  /**
    * Its decisions, by key, as in [`PatchManifest::decisions`].
    */
   decisions: {
@@ -242,6 +251,28 @@ export interface BookPatch {
    * when it should be written again (ADR 0116); `None` before.
    */
   written?: PatchWritten | null;
+}
+/**
+ * What the user found at one place of a patch when they looked in the game.
+ */
+export interface PlaceCheck {
+  /**
+   * When, in Unix milliseconds.
+   */
+  at: number;
+  /**
+   * What the patch changed at that place when it was checked, as the
+   * window summarises it: a change since then makes the result stale.
+   */
+  changes?: string;
+  /**
+   * Whether it was fine: `true`, or not fine: `false`.
+   */
+  fine: boolean;
+  /**
+   * What the user wrote about it, if anything.
+   */
+  note?: string | null;
 }
 /**
  * What a patch was written against: the setup as it was when the user

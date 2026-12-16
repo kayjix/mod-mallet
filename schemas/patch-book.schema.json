@@ -421,6 +421,13 @@
             "null"
           ]
         },
+        "checks": {
+          "description": "What the user found in the game when they went through the check\nlist after writing it, by the place's key (the key of a place whose\npaths the patch repairs by itself, such as `cell:<editor id>` or\n`<world>|x,y`).",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/PlaceCheck"
+          }
+        },
         "decisions": {
           "description": "Its decisions, by key, as in [`PatchManifest::decisions`].",
           "type": "object",
@@ -1404,6 +1411,38 @@
       "required": [
         "navmesh",
         "triangle"
+      ]
+    },
+    "PlaceCheck": {
+      "description": "What the user found at one place of a patch when they looked in the game.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "When, in Unix milliseconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "changes": {
+          "description": "What the patch changed at that place when it was checked, as the\nwindow summarises it: a change since then makes the result stale.",
+          "type": "string",
+          "default": ""
+        },
+        "fine": {
+          "description": "Whether it was fine: `true`, or not fine: `false`.",
+          "type": "boolean"
+        },
+        "note": {
+          "description": "What the user wrote about it, if anything.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "fine",
+        "at"
       ]
     },
     "RepairPlace": {
