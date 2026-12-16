@@ -21,6 +21,10 @@ export interface DoorTexts {
   suggested: string;
   suggestedHint: string;
   mergeInto: string;
+  /** The game's own door kept, the mods' doors hidden: the bar's "Original game". */
+  originalGameDoor: string;
+  /** Why "Original game" cannot be picked where no door of the game stands. */
+  noGameDoor: string;
   merged: string;
   keepAll: string;
   keptAll: string;
@@ -116,6 +120,8 @@ export const doorTexts: Record<Lang, DoorTexts> = {
     suggestedHint:
       "Its other side leads back, characters walk through it, and the most other things lead to it.",
     mergeInto: "Merge into this one",
+    originalGameDoor: "Keep the game's own door; the patch hides the mods' doors here.",
+    noGameDoor: "The game has no door here to go back to.",
     merged: "Kept; the others are hidden",
     keepAll: "Keep all of them",
     keptAll: "All of them stay",
@@ -196,6 +202,8 @@ export const doorTexts: Record<Lang, DoorTexts> = {
     suggestedHint:
       "Ihre andere Seite führt zurück, Figuren gehen durch sie, und am meisten anderes führt zu ihr.",
     mergeInto: "In diese zusammenführen",
+    originalGameDoor: "Die Tür des Spiels bleibt; der Patch blendet die Türen der Mods hier aus.",
+    noGameDoor: "Das Spiel hat hier keine Tür, zu der man zurückkehren könnte.",
     merged: "Behalten; die anderen sind ausgeblendet",
     keepAll: "Alle behalten",
     keptAll: "Alle bleiben",

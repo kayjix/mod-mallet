@@ -33,6 +33,7 @@ import { doorTexts } from "./door-texts";
 import { DoorPanel, keptLabel } from "./doors";
 import { latestCheck } from "./game-check";
 import { dayOf, gameCheckTexts } from "./game-check-texts";
+import { GameIcon } from "./game-icon";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type {
@@ -76,6 +77,7 @@ import {
   whereaboutsOf,
 } from "./object-reason";
 import { useObjectReasonTexts } from "./object-reason-texts";
+import { chooseOriginalGame, isOriginalGame, releaseOriginalGame } from "./original-game";
 import {
   fateOf,
   type KeptVersion,
@@ -820,8 +822,34 @@ export function Collisions({
     }
   };
 
+  /** Whether a spot is kept as the game had it: the "Original game" of its bar. */
+  const keptAsGame = (item: Item) => {
+    const [first, second] = item.sides;
+    return (
+      item.sides.length === 2 &&
+      first !== undefined &&
+      second !== undefined &&
+      isOriginalGame(decision(item), first.parts, second.plugin, shared.isHidden)
+    );
+  };
+  const decideGame = (item: Item) => {
+    const [first, second] = item.sides;
+    if (item.sides.length !== 2 || first === undefined || second === undefined) {
+      return;
+    }
+    const next = chooseOriginalGame(choices, item.key, first.parts, second.plugin);
+    setPatchChoices(next);
+    setPreview(new Set());
+    if (item === current) {
+      goOn(next);
+    }
+  };
   const decide = (item: Item, plugin: string | null) => {
-    const next = chooseSpot(choices, item.key, plugin);
+    // Leaving the original game takes back what hid the first mod's parts.
+    const first = item.sides[0];
+    const base =
+      first !== undefined && keptAsGame(item) ? releaseOriginalGame(choices, first.parts) : choices;
+    const next = chooseSpot(base, item.key, plugin);
     setPatchChoices(next);
     setPreview(new Set());
     if (item === current) {
@@ -1805,6 +1833,8 @@ export function Collisions({
               }}
               onPreview={togglePreview}
               onDecide={(plugin) => decide(shownItem, plugin)}
+              keptAsGame={keptAsGame(shownItem)}
+              onGame={() => decideGame(shownItem)}
               onUndecide={() => undecide(shownItem)}
               onDecideMods={decideMods}
               onOpenPair={() => setOpenedPair(shownItem.mods.key)}
@@ -2213,6 +2243,10 @@ interface SpotProps {
   onNotesInFull: (inFull: boolean) => void;
   onPreview: (plugin: string) => void;
   onDecide: (plugin: string | null) => void;
+  /** Whether the spot is kept as the game had it: neither mod's part stays. */
+  keptAsGame: boolean;
+  /** Keeps the spot as the game had it. */
+  onGame: () => void;
   onUndecide: () => void;
   onDecideMods: (pairs: Pair[], plugin: string | null) => void;
   /** Opens the pair of this spot's two mods, to decide it as a whole. */
@@ -2600,7 +2634,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
             hint: gone.hideable
               ? withKey(bar.keepTip(shortName(kept.plugin), shortName(gone.plugin)), key)
               : t.workCannotHide,
-            pressed: decided === gone.plugin,
+            pressed: decided === gone.plugin && !props.keptAsGame,
             disabled: !gone.hideable,
             mark: gone.suggested ? t.patchSuggested : undefined,
             onPick: () => props.onDecide(gone.plugin),
@@ -2616,6 +2650,15 @@ function Spot(props: SpotProps & SpotFrameProps) {
             keep(barFirst, barSecond, keycap("spots.hideSecond")),
             both,
             keep(barSecond, barFirst, keycap("spots.hideFirst")),
+            {
+              id: "game",
+              label: bar.originalGame,
+              hint: bar.originalGameTip,
+              icon: <GameIcon />,
+              pressed: props.keptAsGame,
+              disabled: !barFirst.hideable || !barSecond.hideable,
+              onPick: props.onGame,
+            },
           ];
         })()
       : [

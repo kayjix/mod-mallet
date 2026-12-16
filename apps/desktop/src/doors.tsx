@@ -13,6 +13,8 @@ import { DecisionBar, type DecisionChoice } from "./decision-bar";
 import { acrossOf, mergeDoors, mergedBy } from "./decisions";
 import { outcomeLines, placeName, sameObject, short } from "./door-head";
 import { type DoorTexts, doorTexts } from "./door-texts";
+import { GameIcon } from "./game-icon";
+import { isTheGamesOwn } from "./game-plugins";
 import type { DoorReach as DoorReachFound } from "./generated/door-reach";
 import type {
   DoorGroup,
@@ -145,24 +147,30 @@ export function DoorPanel({
       <DecisionBar
         label={d.keepAll}
         choices={[
-          ...group.doors.map((door, index): DecisionChoice => {
+          ...group.doors.flatMap((door, index): DecisionChoice[] => {
+            // The game's own door is the bar's "Original game", below.
+            if (isTheGamesOwn(door.object)) {
+              return [];
+            }
             const mod = modOf(door.object);
             const same = group.doors.filter((other) => modOf(other.object) === mod).length > 1;
             const itsPlan = group.plans[index];
             const isMerged = merged !== null && sameObject(merged, door.object);
-            return {
-              id: `door:${door.object.plugin}:${door.object.localId}`,
-              label: bar.keep(same ? `${mod} ${hex(door.object)}` : mod),
-              hint: group.apart === true ? d.keepOnly : d.mergeInto,
-              pressed: isMerged,
-              disabled: itsPlan === undefined,
-              onPick: () => {
-                if (itsPlan !== undefined) {
-                  onMerge(itsPlan);
-                }
+            return [
+              {
+                id: `door:${door.object.plugin}:${door.object.localId}`,
+                label: bar.keep(same ? `${mod} ${hex(door.object)}` : mod),
+                hint: group.apart === true ? d.keepOnly : d.mergeInto,
+                pressed: isMerged,
+                disabled: itsPlan === undefined,
+                onPick: () => {
+                  if (itsPlan !== undefined) {
+                    onMerge(itsPlan);
+                  }
+                },
+                onHover: (hovering) => setHovered(hovering ? index : null),
               },
-              onHover: (hovering) => setHovered(hovering ? index : null),
-            };
+            ];
           }),
           {
             id: "all",
@@ -171,6 +179,25 @@ export function DoorPanel({
             keycap: undefined,
             onPick: onKeepAll,
           },
+          (() => {
+            const at = group.doors.findIndex((door) => isTheGamesOwn(door.object));
+            const itsPlan = at < 0 ? undefined : group.plans[at];
+            const door = at < 0 ? undefined : group.doors[at];
+            return {
+              id: "game",
+              label: bar.originalGame,
+              hint: itsPlan === undefined ? d.noGameDoor : d.originalGameDoor,
+              icon: <GameIcon />,
+              pressed: door !== undefined && merged !== null && sameObject(merged, door.object),
+              disabled: itsPlan === undefined,
+              onPick: () => {
+                if (itsPlan !== undefined) {
+                  onMerge(itsPlan);
+                }
+              },
+              onHover: (hovering) => setHovered(hovering && at >= 0 ? at : null),
+            } satisfies DecisionChoice;
+          })(),
         ]}
       />
       {group.apart === true && <p className="door-apart">{d.apart}</p>}

@@ -489,8 +489,12 @@ that goes there.
   slim line under it: "Part of the passage Sky Haven Forge · Decide the
   whole passage".
 - **The decision bar** (`decision-bar.tsx`, the one bar of every page that
-  asks a decision): *Keep A* · *Both* · *Keep B* as one segmented row (for
-  more than two mods *Hide X* for each, then *Both*). *Keep A* hides B's
+  asks a decision): *Keep A* · *Both* · *Keep B* · the game's icon with
+  *Original game* as one segmented row (for more than two mods *Hide X* for
+  each, then *Both*). *Original game* at a spot of two mods hides both
+  mods' parts: B's with the spot's choice, A's that may go one by one (as a
+  passage kept as the game has it does); any other choice takes the one by
+  one back. It is disabled where a part may not be hidden. *Keep A* hides B's
   part, so it is the choice the digit that hides B makes: the keys are as
   they were (0 keep both, 1 hides the left mod's part, 2 the right one's),
   named in the tooltips and, over the whole bar, in the hint. The suggested
@@ -514,7 +518,9 @@ that goes there.
   X everywhere*, *Keep both everywhere*, *Compare their files* where their
   files duel too.
 - **Doors** replace the cards of the mods with the same decision bar,
-  *Keep <mod>* for each door and *Keep all of them*, and a card per door
+  *Keep <mod>* for each door of a mod, *Keep all of them* and *Original game*
+  (the merge into the game's own door; disabled where the game has none
+  there), and a card per door
   side by side: plugin and number, *Suggested*, a locate mark (the door
   blinks and the view turns to it), an eye (this door alone, the others as
   ghosts), where it leads and whether the door there leads back, whether
@@ -841,5 +847,6 @@ collision on the map opens here.
 - 2026-12-16: Where both models of a pair have a Havok collision, the overlap and the touch are measured on it instead of on what is drawn ([0119](../adr/0119-the-navmesh-non-goal-opened-further.md)).
 - 2026-12-16: bug round: the note for an exterior spot whose land could not be read says so, instead of "inside a building or cave".
 - 2026-12-16: not examined in the bug round, and not known to be wrong: ADR 0046's ties not being checked for objects brought back, and a city cell's console command naming the host world.
+- 2026-12-16: The one bar has its fourth segment *Original game* on a spot, on stacked doors and in Step by step (it was only on a passage); with the game's icon.
 - 2026-12-16: Page redesign (plan 7.3 and 7.4). The passage banner is one slim line in the spot's head; "N of M spots decided" and "Spot i of n" are gone, progress is a thin bar in the list head and the current spot is highlighted; *Previous*, *Next*, *Next open* sit below the list (J, K, N); the pin is an icon button and *Show on the map*, *Show notes* and *Fast forward* are in a ⋯ menu; the six chips are one *Filter* button with a badge; *Group by* is a dropdown with a sentence; one decision bar (`decision-bar.tsx`) is used for spots, passages, stacked doors and Step by step; "checked in the game on <date>" shows on spots, rows and passages. Bugs: *Hide it in this passage* leaves no part that no spot names; switching a passage's version no longer ends in "decided, with exceptions"; the card of an object whose version is taken back names the version drawn. (The note for an exterior without land had been fixed before.)
 - 2026-12-16: Trimming a mod or letting it win (Mods page, see [Overview and tasks](overview-and-tasks.md)) write the same spot and object decisions as *Take suggestions*, through the same function with the side to keep given; the collisions list shows them like any other decision.

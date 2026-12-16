@@ -22,6 +22,7 @@ export interface CollisionsBarTexts {
   keep: (mod: string) => string;
   both: string;
   originalGame: string;
+  originalGameTip: string;
   keepTip: (mod: string, other: string) => string;
   bothTip: string;
   /** The objects a choice touches, above their list. */
@@ -46,6 +47,8 @@ const en: CollisionsBarTexts = {
   keep: (mod) => `Keep ${mod}`,
   both: "Both",
   originalGame: "Original game",
+  originalGameTip:
+    "Neither mod's part stays here: the patch hides both, as the game had the place.",
   keepTip: (mod, other) => `Keep ${mod}'s part; the patch hides ${other}'s part.`,
   bothTip: "Keep both: nothing is hidden here.",
   touched: (mod) => `${mod}'s part`,
@@ -69,6 +72,8 @@ const de: CollisionsBarTexts = {
   keep: (mod) => `${mod} behalten`,
   both: "Beide",
   originalGame: "Originalspiel",
+  originalGameTip:
+    "Von keiner der beiden Mods bleibt hier etwas: Der Patch blendet beide aus, wie das Spiel den Ort hatte.",
   keepTip: (mod, other) =>
     `Der Teil von ${mod} bleibt; der Patch blendet den Teil von ${other} aus.`,
   bothTip: "Beide behalten: hier wird nichts ausgeblendet.",
