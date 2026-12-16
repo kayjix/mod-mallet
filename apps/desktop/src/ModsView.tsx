@@ -1,8 +1,7 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import { stepOf } from "./arrange";
 import { DependencyView } from "./DependencyView";
-import { duelNames } from "./Duels";
 import { buildGraph, type DependencyTarget } from "./dependencies";
 import type {
   LoadedPlugin,
@@ -13,23 +12,20 @@ import type {
   RenderedFinding,
   RenderedReport,
 } from "./generated/rendered-report";
-import { type CollisionSpot, collisionSpots, reportSpots, weightOf } from "./health";
-import { DependencyContext, ModDependencies, ModsTabs } from "./ModDependencies";
-import type { WorkKind } from "./map-places";
+import { collisionSpots, reportSpots, weightOf } from "./health";
+import { DependencyContext, ModsTabs } from "./ModDependencies";
+import { ModDrawer, wideOf } from "./mod-drawer";
+import type { ModState } from "./mod-state";
 import { type ModFilter, type ModSort, useOverviewTexts } from "./overview-texts";
-import { type Cluster, collisionClusters } from "./review-clusters";
-import { LEFT_BEHIND, STILL_LOADED, StillLoadedHelp } from "./still-loaded";
-import { FindingRow } from "./Tasks";
+import { collisionClusters } from "./review-clusters";
+import { LEFT_BEHIND, STILL_LOADED } from "./still-loaded";
 import { byTrouble, gradeRank, troubleById } from "./trouble";
-import { GradeChip, TroubleSection } from "./trouble-panel";
+import { GradeChip } from "./trouble-panel";
 import { useTroubleTexts } from "./trouble-texts";
 import { Select } from "./ui/controls";
-import { Chip, EmptyState, PageHeader, SearchField, Segmented, Toolbar } from "./ui/kit";
-import { COLLIDES_WIDELY, toneOf, WideAdvice, WideTag } from "./wide-advice";
+import { EmptyState, PageHeader, SearchField, Segmented, Toolbar } from "./ui/kit";
+import { WideTag } from "./wide-advice";
 import "./overview.css";
-
-/** The kinds of collision, the worst first. */
-const WORK_KINDS: WorkKind[] = ["duplicate", "overlap", "deep", "touch"];
 
 /** The steps whose findings are problems of a mod rather than notes or suggestions. */
 const PROBLEM_STEPS = new Set(["one-click", "install", "update", "choose", "scan", "check"]);
@@ -38,30 +34,6 @@ const PROBLEM_STEPS = new Set(["one-click", "install", "update", "choose", "scan
 const isOverride = (rendered: RenderedFinding) =>
   rendered.finding.kind.startsWith("assets.") ||
   rendered.finding.kind === "navmeshes.changes-undone";
-
-/** The collisions of a mod with one other mod. */
-interface Collided {
-  other: string;
-  spots: CollisionSpot[];
-  open: number;
-  kinds: Record<WorkKind, number>;
-}
-
-/** What is open about one mod. */
-interface ModState {
-  info: ModInfo;
-  problems: RenderedFinding[];
-  advice: RenderedFinding[];
-  overridden: RenderedFinding[];
-  duels: RenderedDuel[];
-  collisions: Collided[];
-  openSpots: number;
-  crash: boolean;
-  /** The mod is switched off, but its plugin still loaded, or files of it left (ADR 0073). */
-  stillLoaded?: RenderedFinding;
-  /** What it does to the rest of the setup; none where the scan has nothing to report. */
-  trouble?: ModTrouble;
-}
 
 /** Arguments in which findings name mods (or plugins, where no mod is known). */
 const NAME_ARGS = [
@@ -353,6 +325,8 @@ function ModList({
     return [...found.values()];
   }, [mods, findings, duels, ignored, patchChoices, spots, troubles]);
 
+  // The opened mod, even where the filters hide its row.
+  const openState = states.find((state) => state.info.mod.id === opened);
   const needle = search.trim().toLowerCase();
   const shown = states
     .filter(
@@ -421,54 +395,63 @@ function ModList({
         <span className="aside">{o.modsShown(shown.length, mods.length)}</span>
       </Toolbar>
 
-      {shown.length === 0 ? (
-        <EmptyState>{o.modsNone}</EmptyState>
-      ) : (
-        <div className="mod-table">
-          <div className="mod-row mod-head" aria-hidden="true">
-            <span />
-            <span>{o.colMod}</span>
-            <span>{o.colVersion}</span>
-            <span>{o.colState}</span>
-            <span>{o.colProblems}</span>
-            <span>{report === undefined ? "" : x.column}</span>
-            <span />
+      <div className="mods-layout" data-drawer={openState === undefined ? undefined : ""}>
+        {shown.length === 0 ? (
+          <EmptyState>{o.modsNone}</EmptyState>
+        ) : (
+          <div className="mod-table">
+            <div className="mod-row mod-head" aria-hidden="true">
+              <span />
+              <span>{o.colMod}</span>
+              <span>{o.colVersion}</span>
+              <span>{o.colState}</span>
+              <span>{o.colProblems}</span>
+              <span>{report === undefined ? "" : x.column}</span>
+              <span />
+            </div>
+            <ul className="mod-list">
+              {shown.map((state) => (
+                <ModRow
+                  key={state.info.mod.id}
+                  state={state}
+                  report={report}
+                  open={opened === state.info.mod.id}
+                  onToggle={() =>
+                    setOpened(opened === state.info.mod.id ? null : state.info.mod.id)
+                  }
+                />
+              ))}
+            </ul>
           </div>
-          <ul className="mod-list">
-            {shown.map((state) => (
-              <ModRow
-                key={state.info.mod.id}
-                state={state}
-                report={report}
-                clusters={clusters}
-                open={opened === state.info.mod.id}
-                onToggle={() => setOpened(opened === state.info.mod.id ? null : state.info.mod.id)}
-              />
-            ))}
-          </ul>
-        </div>
-      )}
+        )}
+        {openState !== undefined && (
+          <ModDrawer
+            key={openState.info.mod.id}
+            state={openState}
+            report={report}
+            clusters={clusters}
+            onClose={() => setOpened(null)}
+          />
+        )}
+      </div>
     </section>
   );
 }
 
-/** One mod: a line like in a mod manager, and behind it what is open about it. */
+/** One mod: a line like in a mod manager; a click opens its side panel. */
 function ModRow({
   state,
   report,
-  clusters,
   open,
   onToggle,
 }: {
   state: ModState;
   report?: RenderedReport;
-  clusters: readonly Cluster[];
   open: boolean;
   onToggle: () => void;
 }) {
   const { api } = useSession();
   const o = useOverviewTexts();
-  const bodyId = useId();
   const { info } = state;
   const page = info.page;
   const worst = state.problems.some(({ finding }) => finding.severity === "error")
@@ -482,8 +465,8 @@ function ModRow({
         <button
           type="button"
           className="mod-toggle"
-          aria-expanded={open}
-          aria-controls={bodyId}
+          aria-pressed={open}
+          aria-label={info.mod.name}
           onClick={onToggle}
         >
           <span className="chevron" aria-hidden="true" />
@@ -531,149 +514,6 @@ function ModRow({
           )}
         </span>
       </div>
-      {open && (
-        <div className="mod-body" id={bodyId}>
-          <ModDetails state={state} report={report} clusters={clusters} />
-        </div>
-      )}
     </li>
-  );
-}
-
-/** The suggestion that a mod collides widely, if there is one (ADR 0043). */
-const wideOf = (state: ModState) =>
-  state.advice.find((rendered) => rendered.finding.kind === COLLIDES_WIDELY);
-
-/** What is open about a mod: findings, collisions, what others cover, suggestions. */
-function ModDetails({
-  state,
-  report,
-  clusters,
-}: {
-  state: ModState;
-  report?: RenderedReport;
-  clusters: readonly Cluster[];
-}) {
-  const { t, decideSpot, mods, showModOnMap } = useSession();
-  const wide = wideOf(state);
-  // The mod switched off but still in the game leads its page (ADR 0073).
-  const still = state.stillLoaded;
-  const advice = state.advice.filter((rendered) => rendered !== wide && rendered !== still);
-  const problems = state.problems.filter((rendered) => rendered !== still);
-  const spotCount = state.collisions.reduce((sum, collided) => sum + collided.spots.length, 0);
-  const o = useOverviewTexts();
-  const nothing =
-    still === undefined &&
-    state.problems.length === 0 &&
-    state.collisions.length === 0 &&
-    state.overridden.length === 0 &&
-    state.duels.length === 0 &&
-    state.trouble === undefined &&
-    state.advice.length === 0;
-  if (nothing) {
-    return (
-      <>
-        <p className="aside">{o.nothingAbout}</p>
-        <ModDependencies modId={state.info.mod.id} />
-      </>
-    );
-  }
-  return (
-    <>
-      {still !== undefined && <StillLoadedHelp rendered={still} lead spots={spotCount} />}
-      {report !== undefined && (
-        <TroubleSection report={report} trouble={state.trouble} clusters={clusters} />
-      )}
-      {wide !== undefined && (
-        <WideAdvice
-          rendered={wide}
-          onShowMod={toneOf(wide) === "keep" ? undefined : () => showModOnMap(state.info.mod.name)}
-        />
-      )}
-      {problems.length > 0 && (
-        <div className="mod-section tasks">
-          <h3>{o.sectionFindings}</h3>
-          <ul>
-            {problems.map((rendered) => (
-              <FindingRow key={rendered.finding.id} rendered={rendered} />
-            ))}
-          </ul>
-        </div>
-      )}
-      {state.collisions.length > 0 && (
-        <div className="mod-section">
-          <h3>{o.sectionCollisions}</h3>
-          <ul className="mod-collisions">
-            {state.collisions.map((collided) => {
-              const first =
-                collided.spots.find((spot) => spot.state === "open") ?? collided.spots[0];
-              return (
-                <li key={collided.other} className="mod-collision">
-                  <strong>{collided.other}</strong>
-                  <span className="mod-collision-kinds">
-                    {WORK_KINDS.filter((kind) => collided.kinds[kind] > 0).map((kind) => (
-                      <Chip key={kind} colour={`var(--spot-${kind})`}>
-                        {t.spotKinds[kind]} {collided.kinds[kind]}
-                      </Chip>
-                    ))}
-                  </span>
-                  <span className="aside">
-                    {o.collisionSpots(collided.open, collided.spots.length)}
-                  </span>
-                  {first !== undefined && (
-                    <button
-                      type="button"
-                      className={collided.open > 0 ? "small primary" : "small"}
-                      onClick={() => decideSpot(first.spot)}
-                    >
-                      {o.decideInWorklist}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      {(state.overridden.length > 0 || state.duels.length > 0) && (
-        <div className="mod-section">
-          <h3>{o.sectionOverridden}</h3>
-          <ul className="mod-overridden">
-            {state.duels.flatMap((rendered) => {
-              const names = duelNames(rendered.duel, mods);
-              return rendered.duel.topics.flatMap((topic, index) => {
-                if (topic.topic === "objects" || topic.topic === "contained") {
-                  return [];
-                }
-                const label = rendered.topicLabels[index] ?? topic.topic;
-                const winner = topic.winning == null ? undefined : names[topic.winning];
-                return (
-                  <li key={`${rendered.duel.id}/${topic.topic}`}>
-                    <span className="aside">{names.join(" · ")}</span>{" "}
-                    {winner === undefined ? o.undecidedTopic(label) : o.wins(label, winner)}
-                  </li>
-                );
-              });
-            })}
-            {state.overridden.map((rendered) => (
-              <li key={rendered.finding.id}>{rendered.headline}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {advice.length > 0 && (
-        <div className="mod-section tasks">
-          <h3>
-            {o.sectionAdvice} <span className="tag optional-tag">{o.optional}</span>
-          </h3>
-          <ul>
-            {advice.map((rendered) => (
-              <FindingRow key={rendered.finding.id} rendered={rendered} />
-            ))}
-          </ul>
-        </div>
-      )}
-      <ModDependencies modId={state.info.mod.id} />
-    </>
   );
 }

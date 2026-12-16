@@ -302,10 +302,6 @@
   padding: 0;
 }
 
-.mod-toggle[aria-expanded="true"] .chevron {
-  transform: rotate(45deg);
-}
-
 .mod-name {
   display: grid;
   gap: 0;
@@ -340,14 +336,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-}
-
-.mod-body {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-4) var(--space-4) 40px;
-  border-top: 1px solid var(--border);
-  background: var(--sunken);
 }
 
 .mod-overridden li {
