@@ -102,7 +102,7 @@ const en: RemovalTexts = {
     plugin: (mod) => `${mod}: switch off only the plugins named here.`,
   },
   chainNote:
-    "Nothing of this happens now. After the next scan the task page groups these steps under “After removing”.",
+    "Nothing of this happens now. After the next scan the overview groups these steps under “After removing” in “Next up”.",
   switchOffAnyway: (mod) => `Switch ${mod} off`,
   removed: "removed",
   missingTag: "missing",
@@ -149,7 +149,7 @@ const de: RemovalTexts = {
     plugin: (mod) => `${mod}: nur die hier genannten Plugins abschalten.`,
   },
   chainNote:
-    "Nichts davon geschieht jetzt. Nach der nächsten Prüfung fasst die Aufgabenseite diese Schritte unter „Nach dem Entfernen“ zusammen.",
+    "Nichts davon geschieht jetzt. Nach der nächsten Prüfung fasst die Übersicht diese Schritte unter „Nach dem Entfernen“ bei „Als Nächstes“ zusammen.",
   switchOffAnyway: (mod) => `${mod} abschalten`,
   removed: "entfernt",
   missingTag: "fehlt",

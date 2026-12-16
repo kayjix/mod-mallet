@@ -267,3 +267,22 @@ function modsByMention(findings: RenderedFinding[]): string[] {
   // A Map keeps the order of first mention, and the sort is stable.
   return [...counts].sort((a, b) => b[1] - a[1]).map(([name]) => name);
 }
+
+/** How many things "Next up" on the overview names at most. */
+export const NEXT_UP_LIMIT = 5;
+
+/**
+ * The groups "Next up" names: the first of the order of work, as many as
+ * the limit leaves room for once the things that stand beside them (a
+ * removal group each, the duels about files, the toolbox) are counted. At
+ * least one group is always named, so that the list is never only its
+ * neighbours.
+ */
+export function nextUpGroups(
+  parts: readonly PlannedPart[],
+  beside: number,
+  limit: number = NEXT_UP_LIMIT,
+): PlannedGroup[] {
+  const room = Math.max(1, limit - beside);
+  return parts.flatMap((part) => part.groups).slice(0, room);
+}

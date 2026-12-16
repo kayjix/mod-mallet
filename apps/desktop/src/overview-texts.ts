@@ -19,8 +19,8 @@ export interface OverviewTexts {
   scoreOf: string;
   reasonsTitle: string;
   impact: Record<Impact | "collisions", string>;
-  reasonOpenSpots: (count: number) => string;
-  reasonWaitingSpots: (count: number) => string;
+  reasonOpenSpots: string;
+  reasonWaitingSpots: string;
   reasonFindings: (title: string, count: number) => string;
   go: Record<Target, string>;
   points: (points: number) => string;
@@ -30,18 +30,9 @@ export interface OverviewTexts {
   adviceNotCounted: (count: number) => string;
   howCountedText: string;
 
-  tasksHeadline: (count: number) => string;
-  tasksHeadlineNone: string;
   step: Record<Step, { title: string; hint: string }>;
   optional: string;
   crashTag: string;
-  collisionsTitle: string;
-  collisionsSummary: (open: number, total: number, pairs: number) => string;
-  collisionsAllDecided: (total: number) => string;
-  collisionsNone: string;
-  collisionsWaiting: (count: number) => string;
-  collisionsOpen: string;
-  collisionsToPatch: string;
   adviceEmpty: string;
   showFolded: (count: number) => string;
   worklistOpen: string;
@@ -101,15 +92,11 @@ const en: OverviewTexts = {
     scan: "not read",
     collisions: "collisions",
   },
-  reasonOpenSpots: (count) =>
-    count === 1 ? "1 collision spot not decided yet" : `${count} collision spots not decided yet`,
-  reasonWaitingSpots: (count) =>
-    count === 1
-      ? "1 decided spot is not in the patch yet"
-      : `${count} decided spots are not in the patch yet`,
+  reasonOpenSpots: "Collision spots not decided yet",
+  reasonWaitingSpots: "Decided spots that are not in the patch yet",
   reasonFindings: (title, count) => (count === 1 ? title : `${title} (${count})`),
   go: {
-    tasks: "To the tasks",
+    tasks: "To what is open",
     collisions: "To the collisions",
     patch: "To the patch",
     mods: "To the mods",
@@ -128,8 +115,6 @@ const en: OverviewTexts = {
   howCountedText:
     "It starts at 100. Each open finding takes points off by what it does to the game: whatever can crash it the most, then what looks or behaves wrong, then what only costs quality. Findings Mod Mallet is less sure about count less, and many of one sort count less than one each. Collision spots that are not decided take off points as well; a decided spot no longer counts once the patch is built. Each sort can take only so much, and the more of it there is, the less each one more counts, so the score never drops to 0 and every fix shows. Findings you set aside and recommendations do not count.",
 
-  tasksHeadline: (count) => (count === 1 ? "1 thing to do" : `${count} things to do`),
-  tasksHeadlineNone: "Nothing to do apart from the collisions",
   step: {
     "one-click": {
       title: "Done with one click in your mod manager",
@@ -170,18 +155,6 @@ const en: OverviewTexts = {
   },
   optional: "optional",
   crashTag: "can crash",
-  collisionsTitle: "Collisions",
-  collisionsSummary: (open, total, pairs) =>
-    `${open} of ${total} spots still to decide, between ${pairs} ${pairs === 1 ? "pair" : "pairs"} of mods.`,
-  collisionsAllDecided: (total) =>
-    total === 1 ? "The one spot is decided." : `All ${total} spots are decided.`,
-  collisionsNone: "No objects of two mods collide.",
-  collisionsWaiting: (count) =>
-    count === 1
-      ? "1 decided spot is not in the patch yet."
-      : `${count} decided spots are not in the patch yet.`,
-  collisionsOpen: "Open the worklist",
-  collisionsToPatch: "To the patch",
   adviceEmpty: "No recommendations at the moment.",
   showFolded: (count) => (count === 1 ? "Show 1" : `Show ${count}`),
   worklistOpen: "Open in the worklist",
@@ -259,17 +232,11 @@ const de: OverviewTexts = {
     scan: "nicht gelesen",
     collisions: "Kollisionen",
   },
-  reasonOpenSpots: (count) =>
-    count === 1
-      ? "1 Kollisionsstelle noch nicht entschieden"
-      : `${count} Kollisionsstellen noch nicht entschieden`,
-  reasonWaitingSpots: (count) =>
-    count === 1
-      ? "1 entschiedene Stelle fehlt noch im Patch"
-      : `${count} entschiedene Stellen fehlen noch im Patch`,
+  reasonOpenSpots: "Kollisionsstellen noch nicht entschieden",
+  reasonWaitingSpots: "Entschiedene Stellen, die noch nicht im Patch sind",
   reasonFindings: (title, count) => (count === 1 ? title : `${title} (${count})`),
   go: {
-    tasks: "Zu den Aufgaben",
+    tasks: "Zu dem, was offen ist",
     collisions: "Zu den Kollisionen",
     patch: "Zum Patch",
     mods: "Zu den Mods",
@@ -288,8 +255,6 @@ const de: OverviewTexts = {
   howCountedText:
     "Er beginnt bei 100. Jeder offene Befund zieht Punkte ab, je nachdem, was er im Spiel anrichtet: am meisten, was es abstürzen lässt, dann, was falsch aussieht oder sich falsch verhält, dann, was nur Qualität kostet. Befunde, bei denen sich Mod Mallet weniger sicher ist, zählen weniger, und viele einer Sorte zählen weniger als je einer. Nicht entschiedene Kollisionsstellen ziehen ebenfalls Punkte ab; eine entschiedene Stelle zählt nicht mehr, sobald der Patch gebaut ist. Jede Sorte kann nur bis zu einer Grenze abziehen, und je mehr es von ihr gibt, desto weniger zählt jeder weitere Befund. So fällt der Wert nie auf 0, und jede Behebung zeigt sich. Beiseitegelegte Befunde und Empfehlungen zählen nicht.",
 
-  tasksHeadline: (count) => (count === 1 ? "1 Sache zu tun" : `${count} Sachen zu tun`),
-  tasksHeadlineNone: "Außer den Kollisionen nichts zu tun",
   step: {
     "one-click": {
       title: "Mit einem Klick in deiner Mod-Verwaltung",
@@ -330,18 +295,6 @@ const de: OverviewTexts = {
   },
   optional: "freiwillig",
   crashTag: "Absturzgefahr",
-  collisionsTitle: "Kollisionen",
-  collisionsSummary: (open, total, pairs) =>
-    `${open} von ${total} Stellen noch zu entscheiden, zwischen ${pairs} ${pairs === 1 ? "Mod-Paar" : "Mod-Paaren"}.`,
-  collisionsAllDecided: (total) =>
-    total === 1 ? "Die eine Stelle ist entschieden." : `Alle ${total} Stellen sind entschieden.`,
-  collisionsNone: "Keine Objekte zweier Mods kollidieren.",
-  collisionsWaiting: (count) =>
-    count === 1
-      ? "1 entschiedene Stelle fehlt noch im Patch."
-      : `${count} entschiedene Stellen fehlen noch im Patch.`,
-  collisionsOpen: "Zur Kollisionsliste",
-  collisionsToPatch: "Zum Patch",
   adviceEmpty: "Gerade keine Empfehlungen.",
   showFolded: (count) => (count === 1 ? "1 zeigen" : `${count} zeigen`),
   worklistOpen: "In der Kollisionsliste öffnen",

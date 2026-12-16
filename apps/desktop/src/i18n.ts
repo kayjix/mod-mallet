@@ -41,7 +41,6 @@ export interface Texts {
   scriptExtender: string;
 
   // The views of the sidebar.
-  viewTasks: string;
   viewMap: string;
   viewMods: string;
   viewCollisions: string;
@@ -336,7 +335,6 @@ export const texts: Record<Lang, Texts> = {
     versionUnknown: "version unknown",
     scriptExtender: "SKSE",
 
-    viewTasks: "Tasks",
     viewMap: "Map",
     viewMods: "Mods",
     viewCollisions: "Collisions",
@@ -805,7 +803,6 @@ export const texts: Record<Lang, Texts> = {
     versionUnknown: "Version unbekannt",
     scriptExtender: "SKSE",
 
-    viewTasks: "Aufgaben",
     viewMap: "Karte",
     viewMods: "Mods",
     viewCollisions: "Kollisionen",

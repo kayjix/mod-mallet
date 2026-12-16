@@ -80,7 +80,7 @@ export const switchedOffTexts: Record<Lang, SwitchedOffTexts> = {
     waitingNote:
       "They are kept, but do not count and do not go into the patch. When you switch the mod on again and scan, they are back.",
     stillLoaded: (plugins) =>
-      `The game still loads ${named(plugins, enMore)}, though its mod is switched off. Its collisions are real until it is out of the game; the tasks say how to take it out.`,
+      `The game still loads ${named(plugins, enMore)}, though its mod is switched off. Its collisions are real until it is out of the game; the overview says how to take it out under “Next up”.`,
     stillLoadedSpot: (mod, plugin) =>
       `You switched ${mod} off, but the game still loads ${plugin}: Vortex has not deployed since, or a copy it did not install is still in the Data folder. This collision is real until the plugin is out of the game.`,
     toTasks: "What to do",
@@ -136,7 +136,7 @@ export const switchedOffTexts: Record<Lang, SwitchedOffTexts> = {
     waitingNote:
       "Sie bleiben erhalten, zählen aber nicht und kommen nicht in den Patch. Schaltest du die Mod wieder ein und scannst, sind sie wieder da.",
     stillLoaded: (plugins) =>
-      `Das Spiel lädt ${named(plugins, deMore)} noch, obwohl die Mod ausgeschaltet ist. Bis es aus dem Spiel ist, sind seine Kollisionen echt; unter den Aufgaben steht, wie du es herausnimmst.`,
+      `Das Spiel lädt ${named(plugins, deMore)} noch, obwohl die Mod ausgeschaltet ist. Bis es aus dem Spiel ist, sind seine Kollisionen echt; auf der Übersicht steht unter „Als Nächstes“, wie du es herausnimmst.`,
     stillLoadedSpot: (mod, plugin) =>
       `Du hast ${mod} ausgeschaltet, aber das Spiel lädt ${plugin} noch: Vortex hat seitdem nicht bereitgestellt, oder eine Kopie, die Vortex nicht installiert hat, liegt noch im Data-Ordner. Diese Kollision ist echt, bis das Plugin aus dem Spiel ist.`,
     toTasks: "Was zu tun ist",

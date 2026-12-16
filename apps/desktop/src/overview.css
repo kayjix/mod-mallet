@@ -424,3 +424,44 @@
   margin-bottom: var(--space-2);
   border-left-color: var(--brand);
 }
+
+/* ---- the home of a game --------------------------------------- */
+
+.overview-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-3);
+}
+
+/* The two big buttons of the home: fix everything, or just one thing. */
+.overview-banner-actions button.big {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 20px;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.overview-next {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.overview-next h2 {
+  margin: 0;
+}
+
+.next-up {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.next-up-more {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: flex-end;
+}

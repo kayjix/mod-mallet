@@ -44,7 +44,7 @@ export function useGameArt(ids: string[]): Record<string, string> {
 }
 
 /** Where the start page leads. */
-export type StartTarget = "overview" | "review" | "tasks" | "collisions" | "assets" | "patch";
+export type StartTarget = "overview" | "review" | "collisions" | "assets" | "patch";
 
 interface AllGamesProps {
   games: Games;
@@ -87,7 +87,7 @@ export function AllGames({ games, report, health, scanning, onScan, onOpen }: Al
       ? []
       : [
           {
-            target: "tasks",
+            target: "overview",
             value: String(
               openTaskCount(report.findings, ignored, duelsOnTasks(report.duels, decisions)),
             ),
