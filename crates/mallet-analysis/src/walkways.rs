@@ -835,6 +835,11 @@ impl Surface {
         span
     }
 
+    /// Every triangle of the surface, by its corners.
+    pub(crate) fn triangles(&self) -> &[[Point; 3]] {
+        &self.triangles
+    }
+
     /// The least and greatest corners of the box around the surface.
     pub(crate) fn bounds(&self) -> (Point, Point) {
         (self.min, self.max)

@@ -1,0 +1,388 @@
+//! The second step: the floors a character can stand on, eroded by the
+//! character's width and cut into regions.
+//!
+//! Every walkable span with room for a character's height above it is a
+//! *floor*. Floors in neighbouring columns are *linked* where a character
+//! can step from one to the other: the heights differ by no more than a
+//! step and the room between them is high enough. A floor with a side
+//! that is not linked (a wall, a drop) is at an edge; floors closer to an
+//! edge than the character's radius are taken away (*erosion*), so that
+//! paths keep their distance from walls as the Creation Kit's do. The
+//! rest is cut into regions: floors linked to each other, one outside cell
+//! at a time, so that no region and no triangle reaches over the border
+//! of a cell.
+
+use super::Settings;
+use super::raster::Heightfield;
+
+/// The four sides of a column: west, north, east, south.
+pub(crate) const DIRECTIONS: [(i64, i64); 4] = [(-1, 0), (0, 1), (1, 0), (0, -1)];
+
+/// Ceiling of the highest floor of a column: nothing hangs over it.
+const SKY: i32 = i32::MAX / 4;
+
+/// One floor of a column.
+#[derive(Debug, Clone)]
+pub(crate) struct Floor {
+    /// Its column, west to east.
+    pub(crate) x: i64,
+    /// Its column, south to north.
+    pub(crate) y: i64,
+    /// The height unit of the ground one stands on.
+    pub(crate) floor: i32,
+    /// The height unit of what hangs over it.
+    pub(crate) ceiling: i32,
+    /// The floor beyond each side ([`DIRECTIONS`]) one can step to.
+    pub(crate) links: [Option<u32>; 4],
+    /// Its region, 0 while it has none (and for ever, if it is taken away).
+    pub(crate) region: u32,
+    /// Whether it stays after erosion.
+    pub(crate) alive: bool,
+}
+
+/// What is known of a region of floors.
+#[derive(Debug, Clone)]
+pub(crate) struct Region {
+    /// The outside cell it lies in; (0, 0) inside.
+    pub(crate) cell: (i32, i32),
+    /// How many floors it has.
+    pub(crate) size: usize,
+    /// Whether a seed (a door, a marker) stands on it.
+    pub(crate) seeded: bool,
+}
+
+/// All the floors of a heightfield.
+pub(crate) struct Floors {
+    pub(crate) width: i64,
+    pub(crate) depth: i64,
+    /// The first floor of each column and how many it has.
+    columns: Vec<(u32, u32)>,
+    /// Every floor, column by column.
+    pub(crate) all: Vec<Floor>,
+    /// The regions, by number minus one.
+    pub(crate) regions: Vec<Region>,
+    agent: i32,
+    climb: i32,
+}
+
+impl Floors {
+    /// The floors of `field`, linked, with those within the radius of an
+    /// edge taken away, cut into regions. `cell_side` is the width of an
+    /// outside cell, `None` inside; `world_origin` gives where column 0 lies.
+    pub(crate) fn of(field: &Heightfield, settings: &Settings, cell_side: Option<f64>) -> Self {
+        let agent = whole_up(settings.agent_height / settings.height);
+        let climb = whole_up(settings.climb / settings.height);
+        let mut floors = Self {
+            width: field.width,
+            depth: field.depth,
+            columns: Vec::new(),
+            all: Vec::new(),
+            regions: Vec::new(),
+            agent,
+            climb,
+        };
+        for y in 0..field.depth {
+            for x in 0..field.width {
+                let first = u32::try_from(floors.all.len()).unwrap_or(u32::MAX);
+                let spans = field.spans(x, y);
+                for (index, span) in spans.iter().enumerate() {
+                    if !span.walk {
+                        continue;
+                    }
+                    let ceiling = spans.get(index + 1).map_or(SKY, |next| next.min);
+                    if ceiling - span.max < agent {
+                        continue;
+                    }
+                    floors.all.push(Floor {
+                        x,
+                        y,
+                        floor: span.max,
+                        ceiling,
+                        links: [None; 4],
+                        region: 0,
+                        alive: true,
+                    });
+                }
+                let count = u32::try_from(floors.all.len())
+                    .unwrap_or(u32::MAX)
+                    .saturating_sub(first);
+                floors.columns.push((first, count));
+            }
+        }
+        floors.link(agent, climb);
+        floors.erode(whole_up(settings.agent_radius / settings.cell));
+        floors.link(agent, climb);
+        floors.cut_regions(field, settings, cell_side);
+        floors
+    }
+
+    /// The floors of column `x`, `y`.
+    pub(crate) fn column(&self, x: i64, y: i64) -> &[Floor] {
+        if x < 0 || y < 0 || x >= self.width || y >= self.depth {
+            return &[];
+        }
+        let Some((first, count)) = usize::try_from(x + y * self.width)
+            .ok()
+            .and_then(|index| self.columns.get(index))
+            .copied()
+        else {
+            return &[];
+        };
+        let (Ok(first), Ok(count)) = (usize::try_from(first), usize::try_from(count)) else {
+            return &[];
+        };
+        self.all.get(first..first + count).unwrap_or(&[])
+    }
+
+    /// The number of the first floor of a column, if it has any.
+    fn first_of(&self, x: i64, y: i64) -> Option<(u32, u32)> {
+        if x < 0 || y < 0 || x >= self.width || y >= self.depth {
+            return None;
+        }
+        self.columns
+            .get(usize::try_from(x + y * self.width).ok()?)
+            .copied()
+    }
+
+    /// The floor numbered `index`.
+    pub(crate) fn get(&self, index: u32) -> Option<&Floor> {
+        self.all.get(usize::try_from(index).ok()?)
+    }
+
+    /// The floor beyond side `side` of `floor`, if one can step there.
+    pub(crate) fn beyond(&self, floor: u32, side: usize) -> Option<u32> {
+        self.get(floor)?.links.get(side).copied().flatten()
+    }
+
+    /// Links the floors that characters can step between, leaving out
+    /// those taken away.
+    fn link(&mut self, agent: i32, climb: i32) {
+        let mut links: Vec<[Option<u32>; 4]> = Vec::with_capacity(self.all.len());
+        for floor in &self.all {
+            let mut found = [None; 4];
+            if floor.alive {
+                for (slot, (dx, dy)) in found.iter_mut().zip(DIRECTIONS) {
+                    let Some((first, count)) = self.first_of(floor.x + dx, floor.y + dy) else {
+                        continue;
+                    };
+                    let mut best: Option<(i32, u32)> = None;
+                    for number in first..first.saturating_add(count) {
+                        let Some(other) = self.get(number) else {
+                            continue;
+                        };
+                        let room = floor.ceiling.min(other.ceiling) - floor.floor.max(other.floor);
+                        let off = (other.floor - floor.floor).abs();
+                        if other.alive
+                            && off <= climb
+                            && room >= agent
+                            && best.is_none_or(|(known, _)| off < known)
+                        {
+                            best = Some((off, number));
+                        }
+                    }
+                    *slot = best.map(|(_, number)| number);
+                }
+            }
+            links.push(found);
+        }
+        for (floor, found) in self.all.iter_mut().zip(links) {
+            floor.links = found;
+        }
+    }
+
+    /// Takes away the floors closer than `radius` columns to an edge.
+    fn erode(&mut self, radius: i32) {
+        let far = u16::MAX;
+        let at = |distance: &[u16], number: u32| -> u16 {
+            usize::try_from(number)
+                .ok()
+                .and_then(|number| distance.get(number))
+                .copied()
+                .unwrap_or(0)
+        };
+        let mut distance: Vec<u16> = self
+            .all
+            .iter()
+            .map(|floor| {
+                if floor.links.iter().any(Option::is_none) {
+                    0
+                } else {
+                    far
+                }
+            })
+            .collect();
+        // Two sweeps over the floors, one each way, with 2 for a side and
+        // 3 for a corner: twice the distance in columns, about.
+        let sweeps: [(bool, [(usize, usize); 2]); 2] =
+            [(true, [(0, 3), (3, 2)]), (false, [(2, 1), (1, 0)])];
+        for (forward, sides) in sweeps {
+            let numbers: Vec<usize> = if forward {
+                (0..self.all.len()).collect()
+            } else {
+                (0..self.all.len()).rev().collect()
+            };
+            for number in numbers {
+                let Some(floor) = self.all.get(number) else {
+                    continue;
+                };
+                let mut best = distance.get(number).copied().unwrap_or(0);
+                for (side, turn) in sides {
+                    let Some(next) = floor.links.get(side).copied().flatten() else {
+                        continue;
+                    };
+                    best = best.min(at(&distance, next).saturating_add(2));
+                    let corner = self
+                        .get(next)
+                        .and_then(|next| next.links.get(turn).copied().flatten());
+                    if let Some(corner) = corner {
+                        best = best.min(at(&distance, corner).saturating_add(3));
+                    }
+                }
+                if let Some(slot) = distance.get_mut(number) {
+                    *slot = best;
+                }
+            }
+        }
+        let needed = u16::try_from(radius.max(0).saturating_mul(2)).unwrap_or(u16::MAX);
+        for (floor, distance) in self.all.iter_mut().zip(distance) {
+            if distance < needed {
+                floor.alive = false;
+            }
+        }
+    }
+
+    /// Numbers the regions: floors that are linked, in one cell. Regions
+    /// of too few floors are dropped unless a seed stands on them.
+    fn cut_regions(&mut self, field: &Heightfield, settings: &Settings, cell_side: Option<f64>) {
+        let cell_of = |floor: &Floor| -> (i32, i32) {
+            let Some(side) = cell_side else {
+                return (0, 0);
+            };
+            let x = field.origin[0] + (to_f64(floor.x) + 0.5) * settings.cell;
+            let y = field.origin[1] + (to_f64(floor.y) + 0.5) * settings.cell;
+            ((x / side).floor() as i32, (y / side).floor() as i32)
+        };
+        let cells: Vec<(i32, i32)> = self.all.iter().map(cell_of).collect();
+        let mut next = 1u32;
+        for start in 0..self.all.len() {
+            let alive = self
+                .all
+                .get(start)
+                .is_some_and(|floor| floor.alive && floor.region == 0);
+            if !alive {
+                continue;
+            }
+            let cell = cells.get(start).copied().unwrap_or((0, 0));
+            let mut stack = vec![start];
+            let mut size = 0usize;
+            if let Some(floor) = self.all.get_mut(start) {
+                floor.region = next;
+            }
+            while let Some(number) = stack.pop() {
+                size += 1;
+                let Some(floor) = self.all.get(number) else {
+                    continue;
+                };
+                let neighbours = floor.links;
+                for neighbour in neighbours.into_iter().flatten() {
+                    let Ok(neighbour) = usize::try_from(neighbour) else {
+                        continue;
+                    };
+                    if cells.get(neighbour).copied() != Some(cell) {
+                        continue;
+                    }
+                    if let Some(other) = self.all.get_mut(neighbour)
+                        && other.alive
+                        && other.region == 0
+                    {
+                        other.region = next;
+                        stack.push(neighbour);
+                    }
+                }
+            }
+            self.regions.push(Region {
+                cell,
+                size,
+                seeded: false,
+            });
+            next += 1;
+        }
+    }
+
+    /// Marks the regions that stand at `seeds` (game coordinates) as
+    /// seeded, within `reach` height units.
+    pub(crate) fn seed(&mut self, field: &Heightfield, seeds: &[[f64; 3]], reach: i32) {
+        for seed in seeds {
+            let Some((column, row)) = field.column_at(seed[0], seed[1]) else {
+                continue;
+            };
+            let unit = field.unit(seed[2]);
+            for dy in -3..=3 {
+                for dx in -3..=3 {
+                    let found: Vec<u32> = self
+                        .column(column + dx, row + dy)
+                        .iter()
+                        .filter(|floor| floor.alive && (floor.floor - unit).abs() <= reach)
+                        .map(|floor| floor.region)
+                        .collect();
+                    for region in found {
+                        if let Some(region) = usize::try_from(region)
+                            .ok()
+                            .and_then(|region| region.checked_sub(1))
+                            .and_then(|region| self.regions.get_mut(region))
+                        {
+                            region.seeded = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Drops the regions of fewer than `least` floors that no seed stands
+    /// on.
+    pub(crate) fn drop_small(&mut self, least: usize) {
+        let keep: Vec<bool> = self
+            .regions
+            .iter()
+            .map(|region| region.size >= least || region.seeded)
+            .collect();
+        for floor in &mut self.all {
+            let kept = usize::try_from(floor.region)
+                .ok()
+                .and_then(|region| region.checked_sub(1))
+                .and_then(|region| keep.get(region))
+                .copied()
+                .unwrap_or(false);
+            if !kept {
+                floor.region = 0;
+                floor.alive = false;
+            }
+        }
+        self.link(self.agent, self.climb);
+    }
+
+    /// The region of a floor, counting from 0, if it has one.
+    pub(crate) fn region_of(&self, floor: u32) -> Option<usize> {
+        let region = self.get(floor)?.region;
+        usize::try_from(region).ok()?.checked_sub(1)
+    }
+}
+
+/// A float rounded up to a whole number.
+#[allow(clippy::cast_possible_truncation)]
+fn whole_up(value: f64) -> i32 {
+    value.ceil().clamp(0.0, f64::from(i32::MAX / 4)) as i32
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn to_f64(value: i64) -> f64 {
+    value as f64
+}
+
+impl Floors {
+    /// The region of `floor`, counting from 0, if it has one.
+    pub(crate) fn region_of_floor(&self, floor: &Floor) -> Option<usize> {
+        usize::try_from(floor.region).ok()?.checked_sub(1)
+    }
+}

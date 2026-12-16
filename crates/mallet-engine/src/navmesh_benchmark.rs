@@ -24,7 +24,7 @@ use mallet_analysis::walkways::Hidden;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
-use mallet_core::facts::objects::PlacedObject;
+use mallet_core::facts::objects::{Place, PlacedObject};
 use mallet_core::navmesh_quality::{NavmeshQuality, PlaceQuality};
 use mallet_core::paths_between::PathLocation;
 use mallet_game_bethesda::area::{AreaObject, AreaReader};
@@ -35,6 +35,9 @@ use crate::walkways::{ObjectShape, placed_object};
 
 /// A cell's side, in game units.
 const CELL: f32 = 4096.0;
+
+/// The plugin the benchmark's new meshes belong to.
+const BENCHMARK_PLUGIN: &str = "Benchmark.esp";
 
 /// How far around the cell other objects are read, in game units: what new
 /// paths must not run through, and what they may lie on.
@@ -112,6 +115,10 @@ struct Read {
     meshes: std::collections::BTreeMap<String, ModelMesh>,
     /// The cell outside; `None` inside.
     window: Option<Window>,
+    /// The worldspace or the cell the meshes lie in.
+    place: Place,
+    /// The cell outside, by its column and row.
+    cell: Option<(i32, i32)>,
 }
 
 /// Reads the cell `location` with `reader`: the game's meshes and
@@ -148,9 +155,7 @@ fn read_place(
     let (near, destinations) = reader.navmeshes_with_destinations(&around);
     let mut near = near;
     near.navmeshes.retain(|shape| shape.used);
-    if near.navmeshes.is_empty() {
-        return None;
-    }
+    let place = near.navmeshes.first()?.place.clone();
     let mut objects = Vec::new();
     for object in &placed {
         let shape = ObjectShape::of(reader, object);
@@ -165,12 +170,18 @@ fn read_place(
         }
     }
     let meshes = crate::reach::meshes_of(options, &objects)?;
+    let cell = match location {
+        PathLocation::Exterior { x, y, .. } => Some((*x, *y)),
+        PathLocation::Interior { .. } => None,
+    };
     Some(Read {
         near,
         destinations,
         objects,
         meshes,
         window,
+        place,
+        cell,
     })
 }
 
@@ -248,7 +259,24 @@ fn run(read: &Read, hole: Option<Window>) -> NavmeshQuality {
         .filter(|(object, _)| !standing_in(object) && near_window(object))
         .map(|(object, shape)| shape.hidden(object, &read.meshes))
         .collect();
-    let built = navmesh_repair::build(&near, &new, &around);
+    let built = if hole.is_none() {
+        let everything: Vec<Hidden<'_>> = read
+            .objects
+            .iter()
+            .map(|(object, shape)| shape.hidden(object, &read.meshes))
+            .collect();
+        let cells: BTreeSet<(i32, i32)> = read.cell.into_iter().collect();
+        navmesh_repair::generate(&navmesh_repair::Generation {
+            near: &near,
+            place: &read.place,
+            cells: &cells,
+            solids: &everything,
+            destinations: &read.destinations,
+            own: BENCHMARK_PLUGIN,
+        })
+    } else {
+        navmesh_repair::build(&near, &new, &around)
+    };
     let generated = generated_meshes(&near, &built);
     navmesh_quality::compare(
         &read.near.navmeshes,
@@ -278,5 +306,7 @@ fn generated_meshes(given: &NearHidden, built: &Built) -> Vec<NavmeshShape> {
             None => meshes.push(mesh.after.clone()),
         }
     }
-    navmesh_quality::keep_only(&meshes, &keep)
+    let mut kept = navmesh_quality::keep_only(&meshes, &keep);
+    kept.extend(built.created.iter().map(|made| made.shape.clone()));
+    kept
 }
