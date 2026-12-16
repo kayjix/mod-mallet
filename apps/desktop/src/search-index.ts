@@ -260,11 +260,11 @@ export type FindingRoute =
   | { type: "spot"; spot: MapSpot }
   | { type: "paths"; at: string }
   | { type: "duel"; duel: string }
-  | { type: "view"; view: "tasks" };
+  | { type: "view"; view: "overview" };
 
 /**
  * The page that deals with a finding: its collision's spot, its mesh of
- * paths, its duel of files, else the list of tasks.
+ * paths, its duel of files, else the overview's Next up.
  */
 export function routeOfFinding(
   finding: string,
@@ -296,7 +296,7 @@ export function routeOfFinding(
   if (duel !== undefined) {
     return { type: "duel", duel: duel.duel.id };
   }
-  return { type: "view", view: "tasks" };
+  return { type: "view", view: "overview" };
 }
 
 /**

@@ -39,7 +39,7 @@ export const versionChangesTexts: Record<Lang, VersionChangesTexts> = {
     allFit: "Everything still fits.",
     waitNote:
       "After a game update, most authors publish a fitting version within days. Until then you can switch a plugin's mod off, or roll the game back. Each task says which applies.",
-    toTasks: "To the tasks",
+    toTasks: "To what is open",
     dismiss: "Got it",
     details: "What was updated",
   },
@@ -59,7 +59,7 @@ export const versionChangesTexts: Record<Lang, VersionChangesTexts> = {
     allFit: "Alles passt weiterhin.",
     waitNote:
       "Nach einem Update des Spiels bringen die meisten Autoren innerhalb weniger Tage eine passende Version. Bis dahin kannst du die Mod eines Plugins abschalten oder das Spiel zurücksetzen. Bei jeder Aufgabe steht, was davon gilt.",
-    toTasks: "Zu den Aufgaben",
+    toTasks: "Zu dem, was offen ist",
     dismiss: "Verstanden",
     details: "Was aktualisiert wurde",
   },

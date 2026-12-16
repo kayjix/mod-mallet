@@ -6,7 +6,7 @@ import type { Lang } from "./i18n";
 import type { ListView, PartId } from "./task-plan";
 
 /** What a tile of the task page chooses. */
-type TileId = ListView | "collisions";
+type TileId = ListView;
 
 /** What the task rows and the task page say beside the findings' own texts. */
 export interface TaskRowTexts {
@@ -84,11 +84,6 @@ const en: TaskRowTexts = {
       meaning: "Crash risks first",
       hint: "",
     },
-    collisions: {
-      label: "Collisions",
-      meaning: "Spots where two mods' objects meet",
-      hint: "Spots still to decide; they are decided in the worklist.",
-    },
     "one-click": {
       label: "One click",
       meaning: "Your mod manager does it",
@@ -161,11 +156,6 @@ const de: TaskRowTexts = {
       label: "Alles Offene",
       meaning: "Absturzgefahren zuerst",
       hint: "",
-    },
-    collisions: {
-      label: "Kollisionen",
-      meaning: "Stellen, an denen sich zwei Mods treffen",
-      hint: "Stellen, die noch zu entscheiden sind; entschieden wird in der Kollisionsliste.",
     },
     "one-click": {
       label: "Ein Klick",

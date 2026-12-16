@@ -10,39 +10,28 @@ import { useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import type { RenderedReport } from "./generated/rendered-report";
 import { type PairArea, pairAreas, sideOfMod } from "./pair-areas";
+import { PairPicture } from "./pair-picture";
 import { hitsOf, preferredIn, type RuleHit, ruleOf, withoutRule, withRule } from "./pair-rules";
+import { applyPairRules, keepBothAt } from "./pair-rules-run";
 import { usePairRuleTexts } from "./pair-rules-texts";
-import { chooseSpot, decisionAt, type PatchChoices, spotKey } from "./patch";
+import type { PatchChoices } from "./patch";
 import { modNamer } from "./patch-entries";
 import type { Cluster } from "./review-clusters";
 import type { StageSegment } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
 import { sameChoices, type TakeResult } from "./take-suggestions";
 import { TakenNote, takeEverySuggestion } from "./take-suggestions-run";
+import { troubleOf } from "./trouble";
+import { GradeChip } from "./trouble-panel";
 import { Icon } from "./ui/icon";
+import { useWizardTexts } from "./use-home-texts";
+import { BatchProgress } from "./wizard";
 
 /** How many questions are shown before "Show more". */
 const SHOWN = 6;
 
 /** A pair with fewer places than this is no question: it is one place. */
 const AT_LEAST = 2;
-
-/** Both sides kept at every open spot of the places: each spot decided to keep both. */
-export function keepBothAt(choices: PatchChoices, places: readonly Cluster[]): PatchChoices {
-  let next = choices;
-  for (const cluster of places) {
-    for (const { item } of cluster.spots) {
-      const key = spotKey(item.spot);
-      if (
-        key !== null &&
-        decisionAt(next, item.spot.finding, key, item.spot.parts ?? []) === undefined
-      ) {
-        next = chooseSpot(next, key, null);
-      }
-    }
-  }
-  return next;
-}
 
 export function PairQuestions({
   report,
@@ -60,6 +49,7 @@ export function PairQuestions({
 }) {
   const s = useStepModesTexts();
   const r = usePairRuleTexts();
+  const w = useWizardTexts();
   const { api, patchChoices, setPatchChoices, book, changeBook } = useSession();
   const modOf = useMemo(() => modNamer(report), [report]);
   const everyGroup = useMemo(
@@ -77,6 +67,13 @@ export function PairQuestions({
   const [all, setAll] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number; rules: boolean } | null>(
+    null,
+  );
+  const troubles = useMemo(
+    () => new Map(troubleOf(report).map((each) => [each.mod.name.toLowerCase(), each])),
+    [report],
+  );
   const [last, setLast] = useState<{
     result: TakeResult | null;
     kept: number;
@@ -97,32 +94,20 @@ export function PairQuestions({
     setBusy("rules");
     try {
       const before = patchChoices;
-      let choices = before;
-      let places = 0;
-      let kept = 0;
-      for (const hit of wanted) {
-        const mod = preferredIn(hit);
-        if (mod === null) {
-          const next = keepBothAt(choices, hit.group.places);
-          kept += 1;
-          choices = next;
-          continue;
-        }
-        const result = await takeEverySuggestion(api, {
-          choices,
-          clusters: hit.group.places,
-          survey,
-          worlds: report.map.worlds,
-          keep: (cluster) => sideOfMod(cluster, mod, modOf),
-        });
-        places += result.taken.length;
-        choices = result.choices;
-      }
-      setPatchChoices(choices);
-      setRuled(r.applied(places, kept));
-      setLast({ result: null, kept: 0, before, after: choices });
+      const applied = await applyPairRules(api, takeEverySuggestion, {
+        choices: before,
+        hits: wanted,
+        survey,
+        worlds: report.map.worlds,
+        modOf,
+        onProgress: (done, total) => setProgress({ done, total, rules: true }),
+      });
+      setPatchChoices(applied.choices);
+      setRuled(r.applied(applied.places, applied.kept));
+      setLast({ result: null, kept: 0, before, after: applied.choices });
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
   const prefer = async (group: PairArea, mod: string) => {
@@ -135,6 +120,7 @@ export function PairQuestions({
         survey,
         worlds: report.map.worlds,
         keep: (cluster) => sideOfMod(cluster, mod, modOf),
+        onProgress: (done, total) => setProgress({ done, total, rules: false }),
       });
       setPatchChoices(result.choices);
       keepRule(group, mod);
@@ -142,6 +128,7 @@ export function PairQuestions({
       setLast({ result, kept: 0, before, after: result.choices });
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
   const keepBoth = (group: PairArea) => {
@@ -235,18 +222,32 @@ export function PairQuestions({
             }
           />
         ))}
-      <ul className="pair-question-list">
+      {progress !== null && (
+        <BatchProgress
+          done={progress.done}
+          total={progress.total}
+          label={
+            progress.rules
+              ? w.rulesProgress(progress.done, progress.total)
+              : w.takeProgress(progress.done, progress.total)
+          }
+        />
+      )}
+      <ul className="pair-cards">
         {shown.map((group) => {
           const [first, second] = group.mods;
           return (
-            <li key={group.key} className="pair-question">
-              <p className="pair-question-head">
-                <strong>
-                  {first} <Icon of={ArrowLeftRight} /> {second}
-                </strong>{" "}
-                {s.pairArea(group.area.near, group.area.key === "inside", group.area.world)}
+            <li key={group.key} className="pair-card">
+              <PairPicture report={report} group={group} />
+              <div className="pair-card-mods">
+                <PairMod name={first} trouble={troubles.get(first.toLowerCase())} />
+                <Icon of={ArrowLeftRight} />
+                <PairMod name={second} trouble={troubles.get(second.toLowerCase())} />
+              </div>
+              <p className="aside">
+                {s.pairArea(group.area.near, group.area.key === "inside", group.area.world)} ·{" "}
+                {s.pairCounts(group.places.length, group.passages)}
               </p>
-              <p className="aside">{s.pairCounts(group.places.length, group.passages)}</p>
               <div className="pair-question-buttons">
                 <button
                   type="button"
@@ -296,5 +297,22 @@ export function PairQuestions({
         </button>
       )}
     </section>
+  );
+}
+
+/** One mod of a question: its name and its grade from the trouble report. */
+function PairMod({
+  name,
+  trouble,
+}: {
+  name: string;
+  trouble: ReturnType<typeof troubleOf>[number] | undefined;
+}) {
+  const w = useWizardTexts();
+  return (
+    <span className="pair-card-mod" title={w.gradeOf(name)}>
+      <strong>{name}</strong>
+      <GradeChip trouble={trouble} />
+    </span>
   );
 }

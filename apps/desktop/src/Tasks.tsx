@@ -22,16 +22,18 @@ import type {
   RenderedFinding,
   RenderedReport,
 } from "./generated/rendered-report";
-import { type Impact, reportSpots, type SpotState, weightOf } from "./health";
+import { type Impact, weightOf } from "./health";
 import type { Texts } from "./i18n";
 import { useOverviewTexts } from "./overview-texts";
 import { Previews } from "./Preview";
+import { removalGroups } from "./removal-chain";
 import { ChainPreview, RemovalGroups, useChain } from "./removal-panel";
 import { removalTexts, useRemovalTexts } from "./removal-texts";
 import { LEFT_BEHIND, STILL_LOADED, StillLoadedHelp } from "./still-loaded";
 import {
   countCategories,
   type ListView,
+  nextUpGroups,
   type PartId,
   type PlannedGroup as Planned,
   type PlannedPart,
@@ -41,9 +43,10 @@ import {
 } from "./task-plan";
 import { useTaskRowTexts } from "./task-row-texts";
 import { ToolHint } from "./tool-hint";
-import { EmptyState, Notice, PageHeader, UndoButton } from "./ui/kit";
+import { EmptyState, Notice, UndoButton } from "./ui/kit";
 import { ModLine, SeverityMark, TaskGroup, TaskPart, TaskRow } from "./ui/rows";
 import { type Tile, TileTabs } from "./ui/tiles";
+import { useNextUpTexts } from "./use-home-texts";
 import { COLLIDES_WIDELY, toneOf, WideAdvice } from "./wide-advice";
 import "./overview.css";
 import "./tasks.css";
@@ -885,38 +888,130 @@ function Spots({ spots, collision }: { spots: MapSpot[]; collision: boolean }) {
   );
 }
 
-/** What the tiles choose: everything open, the collisions, or a category. */
-type View = ListView | "collisions";
+/** What the tiles choose: everything open, or a category. */
+type View = ListView;
 
 /** The categories that are not things to do: their tiles step back. */
 const QUIET = new Set<View>(["notes", "ignored"]);
 
 /**
- * The task page (ADR 0045, 0076, 0082): a board of tiles, one per category
- * with its count and what it means, and under it the list of the tile
- * chosen. Everything open is shown first, its crash risks leading.
+ * Holds where a finding was set aside on the overview and offers the way
+ * back in one bar; the rows under it set aside through it. Outside of it
+ * setting aside only sets aside.
  */
-export function TasksPage({ report }: { report: RenderedReport }) {
-  const { ignored, setIgnored, decisions } = useSession();
-  const o = useOverviewTexts();
+export function TaskAside({ children }: { children: ReactNode }) {
+  const { setIgnored } = useSession();
   const r = useTaskRowTexts();
-  const [view, setView] = useState<View>("open");
   const [aside, setAside] = useState<{ id: string; title: string } | null>(null);
-  const panelId = useId();
-  // Duels about the same files in two mods are decided on Assets; their
-  // findings are not listed again here, only one line leads there. Duels
-  // about placed objects belong to the collisions.
+  return (
+    <AsideNotice.Provider value={(id, title) => setAside({ id, title })}>
+      {children}
+      {aside !== null && (
+        <div className="task-undo" role="status">
+          <span className="task-undo-text">{r.setAside(aside.title)}</span>
+          <UndoButton
+            onClick={() => {
+              setIgnored(aside.id, false);
+              setAside(null);
+            }}
+          />
+        </div>
+      )}
+    </AsideNotice.Provider>
+  );
+}
+
+/** The findings the lists show, and the duels about files that wait for a side. */
+function useListed(report: RenderedReport) {
+  const { ignored, decisions } = useSession();
   const duels = useMemo(() => report.duels.filter(isFileDuel), [report.duels]);
   const onTasks = useMemo(() => duelsOnTasks(report.duels, decisions), [report.duels, decisions]);
   const listed = useMemo(
     () => report.findings.filter((rendered) => isListed(rendered, ignored, onTasks)),
     [report.findings, ignored, onTasks],
   );
+  return { duels, openDuels: onTasks.open, listed };
+}
+
+/**
+ * The few things to do next, as the overview shows them: what a
+ * removal left behind first, then the crash risks, the clicks the mod
+ * manager can take, the decisions and the tools that need a look; each
+ * with its own button. Everything else is one step further, under
+ * "everything that is open".
+ */
+export function NextUp({
+  report,
+  toolboxAttention,
+  onAll,
+}: {
+  report: RenderedReport;
+  /** How many tools of the toolbox need attention. */
+  toolboxAttention: number;
+  /** Opens the full list. */
+  onAll: () => void;
+}) {
+  const { ignored, showToolbox } = useSession();
+  const n = useNextUpTexts();
+  const r = useTaskRowTexts();
+  const { duels, openDuels, listed } = useListed(report);
+  const parts = useMemo(() => planView(listed, ignored, impactOf, "open"), [listed, ignored]);
+  const removals = useMemo(() => removalGroups(listed, ignored), [listed, ignored]);
+  // The duels and the toolbox are one item each, as a removal group is.
+  const beside = removals.length + (openDuels > 0 ? 1 : 0) + (toolboxAttention > 0 ? 1 : 0);
+  const groups = useMemo(() => nextUpGroups(parts, beside), [parts, beside]);
+  const total = parts.reduce((sum, part) => sum + part.groups.length, 0);
+  const nothing = groups.length === 0 && removals.length === 0 && openDuels === 0;
+
+  return (
+    <div className="next-up" data-row-scope="">
+      <RemovalGroups findings={listed} />
+      {openDuels > 0 && <DuelsLine duels={duels} />}
+      {toolboxAttention > 0 && showToolbox !== undefined && (
+        <Notice
+          tone="warning"
+          row
+          actions={
+            <button type="button" onClick={showToolbox}>
+              {r.toToolbox}
+            </button>
+          }
+        >
+          {n.toolbox(toolboxAttention)}
+        </Notice>
+      )}
+      {groups.length > 0 && <GroupList groups={groups} />}
+      {nothing && <Notice tone="ok">{r.allClearNote}</Notice>}
+      {(total > groups.length || parts.length > 0) && (
+        <div className="next-up-more">
+          {total > groups.length && <span className="aside">{n.more}</span>}
+          <button type="button" className="quiet small" onClick={onAll}>
+            {n.showAll}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Everything that is open, in tiles by category over one list (ADR 0045,
+ * 0076, 0082): the page the Tasks used to be, now under the overview's
+ * "Next up". The collisions have their own page and tile.
+ */
+export function OpenWork({ report }: { report: RenderedReport }) {
+  const { ignored } = useSession();
+  const o = useOverviewTexts();
+  const r = useTaskRowTexts();
+  const [view, setView] = useState<View>("open");
+  const panelId = useId();
+  // Duels about the same files in two mods are decided on Assets; their
+  // findings are not listed again here, only one line leads there.
+  const { duels, openDuels, listed } = useListed(report);
   const counts = useMemo(() => countCategories(listed, ignored, impactOf), [listed, ignored]);
-  const collisions = useCollisionState(report);
-  const open = openTaskCount(report.findings, ignored, onTasks);
+  const { decisions } = useSession();
+  const open = openTaskCount(report.findings, ignored, duelsOnTasks(report.duels, decisions));
   const crash = TO_DO.reduce((sum, category) => sum + counts[category].crash, 0);
-  const openDuels = onTasks.open;
 
   const crashBadge = (count: number) =>
     count > 0 ? (
@@ -935,7 +1030,6 @@ export function TasksPage({ report }: { report: RenderedReport }) {
   });
   const tiles: Tile<View>[] = [
     tile("open", open, crashBadge(crash)),
-    tile("collisions", collisions.states.open),
     tile("one-click", counts["one-click"].count, crashBadge(counts["one-click"].crash)),
     tile("decide", counts.decide.count + duels.length, crashBadge(counts.decide.crash)),
     tile("yourself", counts.yourself.count, crashBadge(counts.yourself.crash)),
@@ -945,49 +1039,24 @@ export function TasksPage({ report }: { report: RenderedReport }) {
   ];
 
   return (
-    <AsideNotice.Provider value={(id, title) => setAside({ id, title })}>
-      <section className="tasks-page" aria-live="polite">
-        <PageHeader
-          status={
-            <h2 className="tasks-headline">
-              {open === 0 ? o.tasksHeadlineNone : o.tasksHeadline(open)}
-            </h2>
-          }
+    <section className="tasks-page" aria-live="polite">
+      <TileTabs
+        label={r.tilesLabel}
+        tiles={tiles}
+        value={view}
+        onChange={setView}
+        panelId={panelId}
+      />
+      <div className="task-view" id={panelId} role="tabpanel" data-view={view} data-row-scope="">
+        <ListOf
+          view={view}
+          findings={listed}
+          duels={duels}
+          openDuels={openDuels}
+          nothingOpen={open === 0}
         />
-        <RemovalGroups findings={listed} />
-        <TileTabs
-          label={r.tilesLabel}
-          tiles={tiles}
-          value={view}
-          onChange={setView}
-          panelId={panelId}
-        />
-        <div className="task-view" id={panelId} role="tabpanel" data-view={view} data-row-scope="">
-          {view === "collisions" ? (
-            <CollisionsView report={report} />
-          ) : (
-            <ListOf
-              view={view}
-              findings={listed}
-              duels={duels}
-              openDuels={openDuels}
-              nothingOpen={open === 0}
-            />
-          )}
-        </div>
-        {aside !== null && (
-          <div className="task-undo" role="status">
-            <span className="task-undo-text">{r.setAside(aside.title)}</span>
-            <UndoButton
-              onClick={() => {
-                setIgnored(aside.id, false);
-                setAside(null);
-              }}
-            />
-          </div>
-        )}
-      </section>
-    </AsideNotice.Provider>
+      </div>
+    </section>
   );
 }
 
@@ -1090,105 +1159,6 @@ function ViewHead({ view }: { view: Exclude<ListView, "open"> }) {
         </button>
       )}
     </header>
-  );
-}
-
-/**
- * The collisions under their tile: how many spots are left, the ways to
- * the worklist and the patch, and the collisions by kind and pair of mods.
- */
-function CollisionsView({ report }: { report: RenderedReport }) {
-  const { ignored } = useSession();
-  const [section] = sectionsFor(report.findings, "collisions", ignored);
-  return (
-    <>
-      <CollisionsCard report={report} />
-      {section !== undefined && (
-        <GroupList groups={section.groups.map((group) => planned(section.id, group))} />
-      )}
-    </>
-  );
-}
-
-/** Every collision spot with its state, and the pairs of mods still to decide. */
-function useCollisionState(report: RenderedReport) {
-  const { ignored, patchChoices } = useSession();
-  const spots = useMemo(
-    () => reportSpots(report, ignored, patchChoices),
-    [report, ignored, patchChoices],
-  );
-  // Pairs of mods, whatever kind of collision they have.
-  const pairOf = useMemo(() => {
-    const found = new Map<string, string>();
-    for (const { finding } of report.findings) {
-      const names = [
-        finding.args.first,
-        finding.args.second,
-        finding.args.plugin,
-        finding.args.container,
-      ]
-        .filter((name) => typeof name === "string")
-        .map(String)
-        .sort();
-      found.set(finding.id, names.join("|"));
-    }
-    return found;
-  }, [report.findings]);
-  const states: Record<SpotState, number> = { open: 0, kept: 0, waiting: 0, patched: 0 };
-  for (const spot of spots) {
-    states[spot.state] += 1;
-  }
-  const pairs = new Set(
-    spots
-      .filter((spot) => spot.state === "open")
-      .map((spot) => pairOf.get(spot.finding) ?? spot.finding),
-  ).size;
-  const first = spots.find((spot) => spot.state === "open") ?? spots[0];
-  return { spots, states, pairs, first };
-}
-
-/**
- * The collisions in one line: how many spots are left to decide, and the
- * way to the worklist; and what is decided but not in the patch yet.
- */
-function CollisionsCard({ report }: { report: RenderedReport }) {
-  const { decideSpot, showPatch } = useSession();
-  const o = useOverviewTexts();
-  const headingId = useId();
-  const { spots, states, pairs, first } = useCollisionState(report);
-
-  return (
-    <section
-      className="panel collisions-card"
-      data-open={states.open > 0}
-      aria-labelledby={headingId}
-    >
-      <div className="collisions-card-text">
-        <strong id={headingId}>{o.collisionsTitle}</strong>
-        <span>
-          {spots.length === 0
-            ? o.collisionsNone
-            : states.open === 0
-              ? o.collisionsAllDecided(spots.length)
-              : o.collisionsSummary(states.open, spots.length, pairs)}
-          {states.waiting > 0 && ` ${o.collisionsWaiting(states.waiting)}`}
-        </span>
-      </div>
-      {states.waiting > 0 && (
-        <button type="button" onClick={showPatch}>
-          {o.collisionsToPatch}
-        </button>
-      )}
-      {first !== undefined && (
-        <button
-          type="button"
-          className={states.open > 0 ? "task-action" : undefined}
-          onClick={() => decideSpot(first.spot)}
-        >
-          {o.collisionsOpen}
-        </button>
-      )}
-    </section>
   );
 }
 

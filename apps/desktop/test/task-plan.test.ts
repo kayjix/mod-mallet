@@ -5,7 +5,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RenderedFinding } from "../src/generated/rendered-report";
 import type { Impact } from "../src/health";
-import { categoryOf, countCategories, isCrashRisk, planView, rowModsOf } from "../src/task-plan.ts";
+import {
+  categoryOf,
+  countCategories,
+  isCrashRisk,
+  NEXT_UP_LIMIT,
+  nextUpGroups,
+  planView,
+  rowModsOf,
+} from "../src/task-plan.ts";
 
 type Severity = RenderedFinding["finding"]["severity"];
 type Confidence = RenderedFinding["finding"]["confidence"];
@@ -214,4 +222,28 @@ test("a plugin beside the mod that brings it is not named twice", () => {
   };
   stacked.finding = { ...stacked.finding, provider: null };
   assert.deepEqual(rowModsOf(stacked), ["A.esm", "B.esp"]);
+});
+
+test("next up names the first groups of the order of work, at most five with what stands beside", () => {
+  const findings = [
+    finding("navmeshes.door-cut-off", "A"),
+    finding("plugins.installer-options", "B", { direct: true }),
+    finding("plugins.identical-records", "C"),
+    finding("plugins.x1", "D"),
+    finding("plugins.x2", "E"),
+    finding("plugins.x3", "F"),
+    finding("plugins.x4", "G"),
+  ];
+  const parts = planView(findings, none, impactOf, "open");
+  const everyGroup = parts.flatMap((part) => part.groups);
+  assert.ok(everyGroup.length > NEXT_UP_LIMIT);
+  const alone = nextUpGroups(parts, 0);
+  assert.equal(alone.length, NEXT_UP_LIMIT);
+  // The crash risk leads, as on the list of everything.
+  assert.equal(alone[0]?.kind, "navmeshes.door-cut-off");
+  // A removal group and the duels each take one place.
+  assert.equal(nextUpGroups(parts, 2).length, NEXT_UP_LIMIT - 2);
+  // However much stands beside, one group is still named.
+  assert.equal(nextUpGroups(parts, 9).length, 1);
+  assert.deepEqual(nextUpGroups([], 0), []);
 });

@@ -26,7 +26,7 @@ import {
 } from "./removal-chain";
 import { useRemovalTexts } from "./removal-texts";
 
-/** The groups of what removals left behind, at the top of the task page while any is open. */
+/** The groups of what removals left behind, at the top of "Next up" on the overview while any is open. */
 export function RemovalGroups({ findings }: { findings: RenderedFinding[] }) {
   const { ignored } = useSession();
   const groups = useMemo(() => removalGroups(findings, ignored), [findings, ignored]);

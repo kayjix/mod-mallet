@@ -177,7 +177,7 @@ describe("routeOfFinding", () => {
   });
 
   test("anything else goes to the tasks", () => {
-    assert.deepEqual(routeOfFinding("other", parts), { type: "view", view: "tasks" });
+    assert.deepEqual(routeOfFinding("other", parts), { type: "view", view: "overview" });
   });
 });
 

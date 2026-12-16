@@ -12,7 +12,6 @@ export const VIEWS = [
   "games",
   "overview",
   "review",
-  "tasks",
   "collisions",
   "patch",
   "place",

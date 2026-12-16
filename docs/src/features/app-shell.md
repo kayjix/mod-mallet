@@ -42,10 +42,9 @@ The shell is a sidebar of 220 px, a slim **top bar** and the page under it; belo
 
 | Page | Badge, as coded |
 | --- | --- |
-| Overview | none |
+| Overview | open tasks (`counts.tasks`); the Tasks page was dissolved into it |
 | Step by step | none |
-| Tasks | open tasks (`counts.tasks`) |
-| Map collisions | open spots of every kind, touches included (`health.spots.open`, the same number as the overview tile and the Tasks tile); the pointer on it says so. Map collisions' head counts only the kinds switched on and names the rest; Step by step counts places |
+| Map collisions | open spots of every kind, touches included (`health.spots.open`, the same number as the overview tile); the pointer on it says so. Map collisions' head counts only the kinds switched on and names the rest; Step by step counts places |
 | Asset collisions | duels about files with no side picked |
 | Paths | listed only when path conflicts, stacked paths or places without paths exist; badge: broken meshes nobody decided or set aside (so it can show without a badge) |
 | Patch | a dot (not a number) when decided spots are not in the installed patch |

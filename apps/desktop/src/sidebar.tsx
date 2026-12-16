@@ -6,7 +6,6 @@ import {
   Layers,
   LayoutDashboard,
   Library,
-  ListTodo,
   Map as MapIcon,
   MapPinned,
   Route,
@@ -90,9 +89,8 @@ export function Sidebar({
   // Two kinds of collisions side by side (ADR 0054): placed objects on the
   // map, and files of mods for the same thing.
   const game: NavEntry[] = [
-    { name: "overview", label: j.navOverview, icon: <IconOverview /> },
+    { name: "overview", label: j.navOverview, icon: <IconOverview />, badge: counts?.tasks },
     { name: "review", label: reviewTexts.nav, icon: <IconReview /> },
-    { name: "tasks", label: t.viewTasks, icon: <IconTasks />, badge: counts?.tasks },
     {
       name: "collisions",
       label: c.navMapCollisions,
@@ -270,10 +268,6 @@ export function ScanBox({ scanning, progress, onScan, lang, t }: ScanBoxProps) {
 }
 
 // Icons of the sidebar (ADR 0121): the app's one icon set.
-
-function IconTasks() {
-  return <Icon of={ListTodo} className="icon" size={20} />;
-}
 
 function IconCollisions() {
   return <Icon of={Combine} className="icon" size={20} />;

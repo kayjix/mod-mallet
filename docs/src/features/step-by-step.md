@@ -1,6 +1,6 @@
 # Step by step
 
-Scope: The start (which patch, which mode), the guided review through installation, assets, world map, collisions and report with its questions per pair of mods and area, the automatic run and its journal, what each step says is at stake, how collisions are decided by side with pictures, and the world map step.
+Scope: The wizard around it (the bar of steps with its progress, the two cards of the start), the start (which patch, which mode), the guided review through installation, assets, world map, collisions and report with its questions per pair of mods and area, the automatic run and its journal, what each step says is at stake, how collisions are decided by side with pictures, and the world map step.
 
 Decisions this book replaces as the place to read: [0050](../adr/0050-a-guided-review-through-the-homes.md), [0080](../adr/0080-collisions-decided-by-side-with-the-pictures.md), [0083](../adr/0083-step-by-step-says-what-is-at-stake.md), [0116](../adr/0116-automatic-decisions-and-patch-housekeeping.md).
 
@@ -30,9 +30,11 @@ The page is `Review.tsx`; the steps other than collisions are in
 `review-steps.tsx`, the report in `review-report.tsx`. Texts are in
 `review-texts.ts`, `review-step-texts.ts` and `collision-step-texts.ts`;
 those of the start, the pair questions and the automatic run in
-`step-modes-texts.ts`.
+`step-modes-texts.ts`. Step by step is a wizard: the parts it is made of are in `wizard.tsx` (`WizardBar`, `ChoiceCard`, `BatchProgress`), their texts in `wizard-texts.ts` and the pictures of the pair questions in `pair-picture.tsx`.
 
 ### The start: which patch, which mode (ADR 0116)
+
+The start is two pages of two large cards each (`wizard.tsx`), under a bar of three steps, *Patch*, *How*, *Go*, whose line fills as the user goes on. A card is a button with a large icon (Lucide), a title and one sentence; the chosen one is marked in words as well as in colour. The patch page offers *Your patch now: ‹name›* (with what it holds and where it stands, and the patch notes under it) and *Start a new patch*; a click on a card goes on. The mode page offers *Guided* and *Automatic*; a click only chooses, the sentence of the choice opens below it, and for Automatic the warning with its tick, and *Back* returns to the patch. *Fix my Skyrim* on the overview asks for this start again even in a window that went through it already, with Automatic chosen (`askForAutomatic`, `takeReviewIntent` in `review-start.tsx`); the warning has to be ticked all the same.
 
 - **Which patch** (`PatchChoice`, `review-start.tsx`): the patch being
   edited by name, what it holds counted by its keys (spots decided, objects
@@ -68,6 +70,7 @@ those of the start, the pair questions and the automatic run in
   function as the answer (`takeEverySuggestion` with the side given), one
   undo for all. A rule is no decision and changes nothing until applied;
   a rule whose preferred mod is no longer one of the two does not apply.
+  Both the questions and the automatic run apply rules through `applyPairRules` (`pair-rules-run.ts`), so a rule means the same in both.
 
 - **Groups** (`pairAreas`, `pair-areas.ts`): the open places of the
   collisions step by the two mods that build there (by the mod manager's
@@ -78,8 +81,7 @@ those of the start, the pair questions and the automatic run in
   two places are asked about; the largest first, six shown, then *Show N
   more*.
 - **The panel** sits above the collisions step (`PairQuestions`,
-  `pair-questions.tsx`): "Lux Via ⟷ JK's Whiterun Outskirts around
-  Whiterun · 23 places, 11 where both build the same", with *Prefer A
+  `pair-questions.tsx`), one card per pair: a snapshot of the largest place the two mods share (`pair-picture.tsx`: the Map page's own drawing of the world, zoomed on that place with the pair's places marked in the colours of their kind, drawn once the card comes near the view and not draggable; inside a building a sign with the room's name, where there is no map a sign saying so), the two mods' names each with its grade from the trouble report (`GradeChip`: fine, minor, notable, severe; a mod without an entry is fine), "around Whiterun · 23 places, 11 where both build the same", with *Prefer A
   here*, *Prefer B here*, *Decide place by place* (opens the largest place
   of the group) and *Keep both*. *Hide the questions* closes it for the
   visit.
@@ -88,7 +90,7 @@ those of the start, the pair questions and the automatic run in
   the same careful rule as *Take suggestions*, so only what may go is
   hidden, and places where characters walk, only tied parts could go,
   nothing may go or stacked doors are open stay open and are listed. The
-  result line (`TakenNote`) has one *Undo*. *Keep both* sets every open
+  result line (`TakenNote`) has one *Undo*. While an answer or the rules are carried out, a progress line says "Looking at place 3 of 12…" (`BatchProgress`, from `onProgress` of `takeEverySuggestion`). *Keep both* sets every open
   spot of the group to keep both (`keepBothAt`).
 
 ### Automatic (`automatic-run.tsx`, `automatic-plan.ts`)
@@ -116,7 +118,7 @@ from the latest report and choices, and marks each *running*, *done*,
    record's winner, and duels whose suggestion is "built on", each through
    `resolveDuel` without deploying, then one deployment; then the run waits
    for the scan. Other duels are listed as a matter of taste.
-8. **Places**: `takeEverySuggestion` over every open place, with what was
+8. **Places**: first the user's pair rules whose pair and area have open places (`applyPairRules`; a rule is "said" by starting the run, so no separate click), then `takeEverySuggestion` over every open place left, with what was
    measured in this window; the rest is "left for you in Guided".
    `automaticHooks.gameVersion` is the only way a passage could be decided
    for the game's version; nothing sets it yet.
@@ -136,7 +138,7 @@ from the latest report and choices, and marks each *running*, *done*,
     step says so.
 11. **Check**: the health score before and after, kept with the run.
 
-Waiting for Vortex is 3 s, then a scan, then up to 3 minutes for the
+The run shows a progress bar over its steps ("4 of 11 steps") and, while it looks at the places, one for them as well. Waiting for Vortex is 3 s, then a scan, then up to 3 minutes for the
 scan's result. The report under the steps shows the score "Health 47 →
 71", how many requests were not carried out, and what was left, grouped
 by why, with *Go on in Guided*.
@@ -159,7 +161,7 @@ says to write the patch again. The run is marked undone.
 
 ### Steps and progress
 
-- Five steps in this order (`REVIEW_STEPS`): **Installation**, **Assets**,
+- The steps are the bar of the wizard (`WizardBar`), each with its number or a tick, the open count beside it and the current step marked; a line under the bar fills as steps are done. Five steps in this order (`REVIEW_STEPS`): **Installation**, **Assets**,
   **World map**, **Collisions**, **Report** (German *Installation*,
   *Assets*, *Weltkarte*, *Kollisionen*, *Bericht*). The page is called
   *Step by step* (*Schritt für Schritt*).
@@ -181,8 +183,7 @@ says to write the patch again. The run is marked undone.
 - Steps inside the review are not places of the window's history; *Back*
   goes to the page before the review.
 - The page is the second entry in the sidebar, under the overview. The
-  overview's banner and the start page carry a button "Step by step", or
-  "Continue: Assets" (the stored step) once something is stored.
+  overview's banner carries *Fix my Skyrim*, which opens it in Automatic, and a quiet "Carry on with Step by step: Assets" (the stored step) once something is stored; the start page has "Step by step" or "Continue: Assets".
 
 ### Installation
 
@@ -192,8 +193,8 @@ says to write the patch again. The run is marked undone.
 - What the step checks and why, then four numbers: mods switched on of all
   (opens Mods), mods with a newer version (opens Mods), plugins loaded, and
   things to fix here.
-- Two groups of finding rows (`FindingRow` from Tasks, the first 8 of each,
-  then *To the tasks*): **Mods and installers**, and **Plugins and their
+- Two groups of finding rows (`FindingRow` from `Tasks.tsx`, the first 8 of each,
+  then *To what is open*, which opens the overview's list): **Mods and installers**, and **Plugins and their
   order** ("Vortex sets the order. Mod Mallet only says where it matters").
   The second holds the kinds in `ORDER_KINDS`: LOOT's notes and warnings,
   incompatible plugins, generated plugins out of date, plugins to clean,
@@ -529,3 +530,4 @@ from the first step*.
 - 2026-11-29: Places to build paths for (ADR 0118) join *Repair all safe*,
   never ticked in advance; the automatic paths step still never keeps them.
 - 2026-12-16: bug round: the note after *Take suggestions* lists only the places still open; a pair's answer says "as you chose", not "as suggested".
+- 2026-12-16: Step by step became a wizard: a bar of steps with progress, the patch and the mode as two large cards each, pair questions as cards with a snapshot of the largest shared place and the trouble grade of each mod, progress inside *Take suggestions*, the pair rules and the run, and the automatic run applies the user's pair rules before the other places. *Fix my Skyrim* on the overview opens it in Automatic.

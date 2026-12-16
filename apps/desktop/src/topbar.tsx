@@ -37,7 +37,6 @@ export function usePageLabels(): Record<ViewName, string> {
     games: journeyTexts[lang].brandHint.replace(/^[^:]*:\s*/, ""),
     overview: journeyTexts[lang].navOverview,
     review: review.nav,
-    tasks: t.viewTasks,
     collisions: c.navMapCollisions,
     patch: t.viewPatch,
     map: t.viewMap,

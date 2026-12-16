@@ -82,7 +82,6 @@ import {
 import { updatedNote, updateLine } from "./setup-watch-texts";
 import { GameCard, ScanBox, Sidebar } from "./sidebar";
 import { withWaiting } from "./switched-off";
-import { TasksPage } from "./Tasks";
 import { ToolboxView } from "./Toolbox";
 import { measuredPlaces } from "./take-suggestions-run";
 import { PageTitled, TopBar } from "./topbar";
@@ -1081,7 +1080,7 @@ export default function App({ api, startLang }: AppProps) {
                 <PinnedPage />
               ) : current === "map" ? (
                 <MapView map={report.map} headlines={headlinesOf(report)} focus={focus} />
-              ) : current === "mods" ? (
+              ) : (
                 <>
                   <UnrealPaks paks={report.unrealPaks ?? []} />
                   <ModsView
@@ -1094,8 +1093,6 @@ export default function App({ api, startLang }: AppProps) {
                     at={modsAt}
                   />
                 </>
-              ) : (
-                <TasksPage report={report} />
               )}
             </PageTitled>
           </main>

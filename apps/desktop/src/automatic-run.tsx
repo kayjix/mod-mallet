@@ -24,6 +24,10 @@ import type { BookPatch, PatchBook, RunRequest, StepRun } from "./generated/patc
 import type { Action, Patch, RenderedReport } from "./generated/rendered-report";
 import { healthOf, reportSpots } from "./health";
 import { fileDuels } from "./Overview";
+import { pairAreas } from "./pair-areas";
+import { hitsOf } from "./pair-rules";
+import { applyPairRules } from "./pair-rules-run";
+import { usePairRuleTexts } from "./pair-rules-texts";
 import { pairsOf } from "./patch";
 import { patchMod, stateOf, writtenPatch } from "./patch-book";
 import { modNamer } from "./patch-entries";
@@ -34,6 +38,8 @@ import type { StageSegment } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
 import { takeEverySuggestion } from "./take-suggestions-run";
 import { Notice } from "./ui/kit";
+import { useWizardTexts } from "./use-home-texts";
+import { BatchProgress } from "./wizard";
 
 /** Where a step stands. */
 type StepState = "waiting" | "running" | "done" | "skipped" | "left";
@@ -49,6 +55,8 @@ interface Progress {
   scoreBefore: number | null;
   scoreAfter: number | null;
   failed: number;
+  /** How far the places have been looked at, while they are. */
+  taking: { done: number; total: number; rules: boolean } | null;
 }
 
 const fresh = (): Progress => ({
@@ -66,6 +74,7 @@ const fresh = (): Progress => ({
   scoreBefore: null,
   scoreAfter: null,
   failed: 0,
+  taking: null,
 });
 
 /** Kinds about paths between mods, left for the Paths page unless a hook repairs them. */
@@ -107,6 +116,8 @@ export function AutomaticRun({
   onGuided: () => void;
 }) {
   const s = useStepModesTexts();
+  const w = useWizardTexts();
+  const pr = usePairRuleTexts();
   const session = useSession();
   // Every step reads the latest report, choices and book: they change as
   // the run decides and as Vortex acts.
@@ -320,20 +331,43 @@ export function AutomaticRun({
       mark("files", unaskedDuels.length > 0 ? "left" : "skipped");
     }
 
-    // 7. Places: every clear suggestion, the careful way.
+    // 7. Places: first what the user's rules answer (the same function the
+    // questions use), then every clear suggestion, the careful way.
     mark("places", "running");
     {
       const { session: current, report: scanned } = latest.current;
-      const clusters = collisionClusters(
-        reportSpots(scanned, current.ignored, current.patchChoices),
-        scanned.map.passages ?? [],
+      const modOf = modNamer(scanned);
+      let choices = current.patchChoices;
+      const clustersOf = (now: typeof choices) =>
+        collisionClusters(reportSpots(scanned, current.ignored, now), scanned.map.passages ?? []);
+      const hits = hitsOf(
+        current.book?.pairRules ?? [],
+        pairAreas(clustersOf(choices), scanned.map.worlds, modOf),
       );
+      const ruleLines: string[] = [];
+      if (hits.length > 0) {
+        const applied = await applyPairRules(api, takeEverySuggestion, {
+          choices,
+          hits,
+          survey,
+          worlds: scanned.map.worlds,
+          modOf,
+          onProgress: (done, total) =>
+            update((before) => ({ ...before, taking: { done, total, rules: true } })),
+        });
+        choices = applied.choices;
+        ruleLines.push(pr.applied(applied.places, applied.kept));
+      }
+      const clusters = clustersOf(choices);
       const result = await takeEverySuggestion(api, {
-        choices: current.patchChoices,
+        choices,
         clusters,
         survey,
         worlds: scanned.map.worlds,
+        onProgress: (done, total) =>
+          update((before) => ({ ...before, taking: { done, total, rules: false } })),
       });
+      update((before) => ({ ...before, taking: null }));
       current.setPatchChoices(result.choices);
       await settle();
       const open = clusters.filter((cluster) => openIn(cluster) > 0).length;
@@ -341,7 +375,8 @@ export function AutomaticRun({
       update((before) => ({ ...before, placesLeft: left }));
       mark(
         "places",
-        result.taken.length > 0 ? "done" : "skipped",
+        result.taken.length > 0 || ruleLines.length > 0 ? "done" : "skipped",
+        ...ruleLines,
         s.placesDecided(result.taken.length),
         ...(left > 0 ? [s.placesLeft(left)] : []),
       );
@@ -448,6 +483,35 @@ export function AutomaticRun({
   }
   return (
     <section className="automatic-run" aria-label={s.automatic}>
+      {progress !== null && (
+        <div className="automatic-progress">
+          <BatchProgress
+            done={
+              AUTO_STEPS.filter((step) =>
+                ["done", "skipped", "left"].includes(progress.states[step]),
+              ).length
+            }
+            total={AUTO_STEPS.length}
+            label={w.runProgress(
+              AUTO_STEPS.filter((step) =>
+                ["done", "skipped", "left"].includes(progress.states[step]),
+              ).length,
+              AUTO_STEPS.length,
+            )}
+          />
+          {progress.taking !== null && (
+            <BatchProgress
+              done={progress.taking.done}
+              total={progress.taking.total}
+              label={
+                progress.taking.rules
+                  ? w.rulesProgress(progress.taking.done, progress.taking.total)
+                  : w.takeProgress(progress.taking.done, progress.taking.total)
+              }
+            />
+          )}
+        </div>
+      )}
       {progress !== null && (
         <ol className="automatic-steps">
           {AUTO_STEPS.map((step) => (

@@ -1,6 +1,6 @@
 # The journey through the app
 
-> **Snapshot of 2026-11-26, touched up 2026-12-16.** Pages, panels and controls have changed since (Step by step with its modes, the Tasks page and the old *Home* that became the Overview and the start page, Settings with five tabs, Mal, the 3D tools). The sketches below show the structure, not the exact labels. How each part works **now** is described in the [feature books](../features/README.md); this page keeps the reasoning behind one job per page and the order a user meets the pages.
+> **Snapshot of 2026-11-26, touched up 2026-12-16.** Pages, panels and controls have changed since (Step by step with its modes, the Tasks page (dissolved into the Overview on 2026-12-16) and the old *Home* that became the Overview and the start page, Settings with five tabs, Mal, the 3D tools). The sketches below show the structure, not the exact labels. How each part works **now** is described in the [feature books](../features/README.md); this page keeps the reasoning behind one job per page and the order a user meets the pages.
 
 The desktop app grew one view at a time, each added for a problem found in
 a real setup. By November 2026 the same things were shown and decided in

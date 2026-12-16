@@ -1,19 +1,24 @@
-import type { ReactNode } from "react";
+import { Hammer, Search } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { useGameArt } from "./AllGames";
-import { duelsOnTasks, isFileDuel, isListed, isTask, openTaskCount } from "./arrange";
+import { isFileDuel } from "./arrange";
 import type { Games } from "./games";
 import type { RenderedReport } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
-import { type Health, type Target, weightOf } from "./health";
+import type { Health, Target } from "./health";
 import { InfoTip } from "./info-tip";
 import { useJourneyTexts } from "./journey-texts";
 import { useOverviewTexts } from "./overview-texts";
 import { PinnedSection } from "./pinned-list";
 import { storedReview } from "./Review";
+import { askForAutomatic } from "./review-start";
 import { useReviewTexts } from "./review-texts";
+import { NextUp, OpenWork, TaskAside } from "./Tasks";
 import { Disclosure } from "./ui/disclosure";
+import { Icon } from "./ui/icon";
 import { PageHeader } from "./ui/kit";
+import { useNextUpTexts, useOverviewHomeTexts } from "./use-home-texts";
 import "./journey.css";
 import "./overview.css";
 import { LoadingScreen } from "./LoadingMallet";
@@ -21,7 +26,7 @@ import { ShareReport } from "./share-report";
 import { VersionChanges } from "./version-changes";
 
 /** The pages the overview leads to. */
-export type OverviewTarget = Target | "map" | "assets" | "toolbox" | "review";
+export type OverviewTarget = Exclude<Target, "tasks"> | "map" | "assets" | "toolbox" | "review";
 
 /** The duels about files (textures, meshes, faces), whose home is the assets page. */
 export function fileDuels(report: RenderedReport): RenderedReport["duels"] {
@@ -43,8 +48,10 @@ interface OverviewProps {
   onOpen: (view: OverviewTarget) => void;
 }
 
-/** How many worldspaces the map's tile names. */
-const WORLDS_NAMED = 3;
+/** The search field of the top bar, if the app has one, else nothing. */
+function globalSearchInput(): HTMLInputElement | null {
+  return document.querySelector<HTMLInputElement>('[data-slot="global-search"] input');
+}
 
 /**
  * How the game in use stands, and the way to each of its pages (ADR 0048).
@@ -59,14 +66,43 @@ export function Overview({
   onScan,
   onOpen,
 }: OverviewProps) {
-  const { t, ignored, decisions, ranking } = useSession();
+  const { t, decisions, ranking } = useSession();
   const j = useJourneyTexts();
   const r = useReviewTexts();
+  const h = useOverviewHomeTexts();
+  const n = useNextUpTexts();
   const activeId = games.choice?.active;
   const review = activeId === undefined ? null : storedReview(activeId);
   const art = useGameArt(activeId === undefined ? [] : [activeId]);
   const name = t.games.find((game) => game.id === activeId)?.name ?? games.active?.id ?? "";
   const picture = activeId === undefined ? undefined : art[activeId];
+  // "Next up" is where the old Tasks page went; links that said "tasks" land here.
+  const [everything, setEverything] = useState(false);
+  const nextUp = useRef<HTMLElement>(null);
+  const [scrollTo, setScrollTo] = useState(0);
+  useEffect(() => {
+    if (scrollTo > 0) {
+      nextUp.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [scrollTo]);
+  const showOpen = () => {
+    setEverything(true);
+    setScrollTo((before) => before + 1);
+  };
+  const open = (view: OverviewTarget | Target) => (view === "tasks" ? showOpen() : onOpen(view));
+
+  const fixMine = () => {
+    askForAutomatic();
+    onOpen("review");
+  };
+  const fixOne = () => {
+    const field = globalSearchInput();
+    if (field === null) {
+      onOpen("map");
+    } else {
+      field.focus();
+    }
+  };
 
   const banner = (
     <section
@@ -84,9 +120,17 @@ export function Overview({
         )}
         {report !== null && (
           <div className="overview-banner-actions">
-            <button type="button" className="primary" onClick={() => onOpen("review")}>
-              {review === null ? r.start : r.continueAt(r.step[review.step].title)}
+            <button type="button" className="primary big" title={h.fixMineHint} onClick={fixMine}>
+              <Icon of={Hammer} size={20} /> {h.fixMine}
             </button>
+            <button type="button" className="big" title={h.fixOneHint} onClick={fixOne}>
+              <Icon of={Search} size={20} /> {h.fixOne}
+            </button>
+            {review !== null && (
+              <button type="button" className="quiet" onClick={() => onOpen("review")}>
+                {h.continueAt(r.step[review.step].title)}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -112,26 +156,15 @@ export function Overview({
     );
   }
 
-  const onTasks = duelsOnTasks(report.duels, decisions);
-  const open = openTaskCount(report.findings, ignored, onTasks);
-  // Of the things to do, those that can crash the game: counted alike, so
-  // that the part is never more than the whole.
-  const crashes = report.findings.filter(
-    (rendered) =>
-      isListed(rendered, ignored, onTasks) &&
-      isTask(rendered, ignored) &&
-      weightOf(rendered).impact === "crash",
-  ).length;
   const installed = report.installedPatch?.objects.length;
   const enabled = report.mods.filter((info) => info.enabled).length;
   const newer = report.mods.filter((info) => info.newerVersion != null).length;
-  const worlds = report.map.worlds.map((world) => world.name);
   const attention = toolbox?.attention ?? 0;
   const duels = fileDuels(report).length;
   const openDuels = openFileDuels(report, decisions);
   const spotsTotal =
     health.spots.open + health.spots.kept + health.spots.waiting + health.spots.patched;
-
+  // Four tiles: each states what it counts in words, and the number once.
   const tiles: {
     target: OverviewTarget;
     title: string;
@@ -140,26 +173,11 @@ export function Overview({
     tone?: string;
   }[] = [
     {
-      target: "tasks",
-      title: t.viewTasks,
-      value: String(open),
-      lines: [
-        open === 0 ? j.tasksNone : j.tasksOpen(open),
-        crashes > 0 ? j.tasksCrash(crashes) : null,
-      ],
-      tone: crashes > 0 ? "error" : open > 0 ? "warning" : "ok",
-    },
-    {
       target: "collisions",
       title: t.viewCollisions,
       value: String(health.spots.open),
       lines: [
-        spotsTotal === 0
-          ? j.spotsNone
-          : health.spots.open === 0
-            ? j.spotsAllDecided
-            : j.spotsOpen(health.spots.open),
-        health.spots.waiting > 0 ? j.spotsWaiting(health.spots.waiting) : null,
+        spotsTotal === 0 ? j.spotsNone : health.spots.open === 0 ? j.spotsAllDecided : j.startSpots,
       ],
       tone: health.spots.open > 0 ? "warning" : "ok",
     },
@@ -168,7 +186,7 @@ export function Overview({
       title: j.navAssets,
       value: String(openDuels),
       lines: [
-        duels === 0 ? j.assetsNone : openDuels === 0 ? j.assetsAllDecided : j.assetsOpen(openDuels),
+        duels === 0 ? j.assetsNone : openDuels === 0 ? j.assetsAllDecided : j.startAssets,
         ranking.length > 0 ? j.assetsRanked(ranking.length) : null,
       ],
       tone: openDuels > 0 ? "warning" : duels > 0 ? "ok" : undefined,
@@ -178,9 +196,9 @@ export function Overview({
       title: t.viewPatch,
       value: installed === undefined ? "–" : String(installed),
       lines: [
-        installed === undefined ? j.patchNone : j.patchHidden(installed),
+        installed === undefined ? j.patchNone : j.startPatch,
         health.spots.waiting > 0
-          ? j.patchNotCurrent
+          ? j.spotsWaiting(health.spots.waiting)
           : installed === undefined
             ? null
             : j.patchCurrent,
@@ -191,33 +209,7 @@ export function Overview({
       target: "mods",
       title: t.viewMods,
       value: `${enabled}/${report.mods.length}`,
-      lines: [j.modsEnabled(enabled, report.mods.length), newer > 0 ? j.modsNewer(newer) : null],
-    },
-    {
-      target: "map",
-      title: t.viewMap,
-      value: String(worlds.length),
-      lines: [
-        j.mapWorlds(worlds.length),
-        worlds.length === 0
-          ? null
-          : `${worlds.slice(0, WORLDS_NAMED).join(", ")}${
-              worlds.length > WORLDS_NAMED ? ` ${j.mapMore(worlds.length - WORLDS_NAMED)}` : ""
-            }`,
-      ],
-    },
-    {
-      target: "toolbox",
-      title: t.viewToolbox,
-      value: toolbox === null ? "–" : String(attention),
-      lines: [
-        toolbox === null
-          ? j.toolsUnknown
-          : attention > 0
-            ? j.toolsAttention(attention)
-            : j.toolsReady,
-      ],
-      tone: attention > 0 ? "warning" : toolbox === null ? undefined : "ok",
+      lines: [newer > 0 ? j.modsNewer(newer) : null],
     },
   ];
 
@@ -225,9 +217,23 @@ export function Overview({
     <div className="stack">
       <PageHeader />
       {banner}
-      <VersionChanges report={report} onTasks={() => onOpen("tasks")} />
-      <HealthPanel health={health} onOpen={onOpen} />
-      <PinnedSection />
+      <VersionChanges report={report} onTasks={showOpen} />
+      <HealthPanel health={health} onOpen={open} />
+      <TaskAside>
+        <section className="panel overview-next" ref={nextUp} aria-label={n.title}>
+          <h2>{n.title}</h2>
+          <PinnedSection />
+          <NextUp report={report} toolboxAttention={attention} onAll={showOpen} />
+          <Disclosure
+            className="overview-everything"
+            title={n.allTitle}
+            open={everything}
+            onToggle={setEverything}
+          >
+            <OpenWork report={report} />
+          </Disclosure>
+        </section>
+      </TaskAside>
       <div className="overview-tiles">
         {tiles.map((tile) => (
           <button
@@ -318,9 +324,9 @@ function HealthPanel({ health, onOpen }: { health: Health; onOpen: (view: Target
                 </span>
                 <span className="health-reason-text">
                   {reason.kind === "open-spots"
-                    ? o.reasonOpenSpots(reason.count)
+                    ? o.reasonOpenSpots
                     : reason.kind === "waiting-spots"
-                      ? o.reasonWaitingSpots(reason.count)
+                      ? o.reasonWaitingSpots
                       : o.reasonFindings(reason.title, reason.count)}
                 </span>
                 <span className="health-points">{o.points(Math.round(reason.points))}</span>

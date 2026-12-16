@@ -2,13 +2,15 @@
 
 <!-- Feature book. Describes the app as it is; see docs/src/features/README.md. -->
 
-Scope: The home page with its health score and verdict, and the Tasks page: tiles by category over one list, one thing to do per row, crash risks first, suggestions about whole mods and mods worth removing.
+Scope: The home page with its two big buttons, its health score and verdict, *Next up* and the list of everything that is open (what the Tasks page was until 2026-12-16, now dissolved into the overview and the pages the things belong to): tiles by category over one list, one thing to do per row, crash risks first, suggestions about whole mods and mods worth removing.
+
+**The Tasks page no longer exists**. It was a page of its own with a menu entry; its parts moved: what a removal left behind, the undo bar for what was set aside, the crash risks, the clicks for the mod manager, the decisions and the tools that need a look are *Next up* on the overview (at most five items, each with its own button); the full list by category is one fold under it, *Everything that is open*; collisions are only on Map collisions (their line and tile are gone from the old page), duels about files on Assets, tools on the toolbox. Every action stayed reachable. Old names in the code (`task-plan.ts`, `TaskRow`, "task" in texts) are the rows and the plan, not a page.
 
 Decisions this book replaces as the place to read: [0022](../adr/0022-the-report-is-a-task-list.md), [0027](../adr/0027-findings-offer-decisions.md), [0043](../adr/0043-suggestions-about-whole-mods.md), [0045](../adr/0045-a-health-score-and-tasks-by-what-to-do.md), [0048](../adr/0048-one-job-per-page.md), [0061](../adr/0061-switched-off-mods-and-mods-to-remove.md), [0076](../adr/0076-task-rows-crash-risks-first.md), [0082](../adr/0082-task-page-tiles-by-category.md), [0113](../adr/0113-what-a-removed-mod-leaves-behind.md).
 
 ## What it is for
 
-After a scan a modded setup can have hundreds of findings. Someone who has never opened a modding tool needs two answers: *will the game run?* and *what do I do first?* The **overview** answers the first with a score from 0 to 100, a verdict and the few reasons that lower it most. The **Tasks** page answers the second: what can crash the game comes first, what Mod Mallet can hand to the mod manager comes next, then what the user decides, then what they must do by hand. Everything optional or only worth knowing sits behind tiles of its own.
+After a scan a modded setup can have hundreds of findings. Someone who has never opened a modding tool needs two answers: *will the game run?* and *what do I do first?* The **overview** answers the first with a score from 0 to 100, a verdict and the few reasons that lower it most, and the second with *Next up*, with the full list one fold further: what can crash the game comes first, what Mod Mallet can hand to the mod manager comes next, then what the user decides, then what they must do by hand. Everything optional or only worth knowing sits behind tiles of its own.
 
 The page also holds the advice about **whole mods**: a mod that collides in very many places, a mod almost nothing of which reaches the game, a mod that duplicates another. These are suggestions, never faults, and the page says what would break before it offers to switch a mod off.
 
@@ -18,7 +20,7 @@ Collisions (placed objects) and duels about files are decided on their own pages
 
 ### Where the work happens
 
-The engine finds, classifies and words nothing for the score. It gives each finding a kind, severity, confidence and actions (see [Scan, findings and knowledge](scan-and-findings.md)). **The window arranges and weighs**: `apps/desktop/src/health.ts` (score), `arrange.ts` (steps, counts), `task-plan.ts` (categories, order, parts; pure and tested in `apps/desktop/test/task-plan.test.ts`), `Tasks.tsx` (the page), `Overview.tsx` (the overview). The score lives in the window because the things that move it, set-aside findings and decisions about collisions, are kept by the window in the game's settings. The engine knows neither.
+The engine finds, classifies and words nothing for the score. It gives each finding a kind, severity, confidence and actions (see [Scan, findings and knowledge](scan-and-findings.md)). **The window arranges and weighs**: `apps/desktop/src/health.ts` (score), `arrange.ts` (steps, counts), `task-plan.ts` (categories, order, parts; pure and tested in `apps/desktop/test/task-plan.test.ts`), `Tasks.tsx` (the rows, `NextUp`, `OpenWork`, `TaskAside`), `Overview.tsx` (the overview), `next-up-texts.ts` and `overview-home-texts.ts` (their texts). The score lives in the window because the things that move it, set-aside findings and decisions about collisions, are kept by the window in the game's settings. The engine knows neither.
 
 ### The health score (`healthOf` in `health.ts`)
 
@@ -56,15 +58,15 @@ Kinds without a case use the fall-through rule at the end of `kindWeight`: info 
 
 The window keeps the score of the game in use in that game's settings as `lastHealth` (score, verdict, time of the scan; `LastHealth` in `mallet-core`, written by the Tauri command `set_last_health`). It writes after the numbers have rested for 1.5 s (`KEEP_HEALTH_AFTER` in `App.tsx`) and only once the decisions are loaded, because the score depends on them. *All games* returns it with each game: the game in use shows its score "as it stands now", every other game "scan of ‹date›", an installed game without one "Not scanned yet" (`gameScoreOf` in `game-health.ts`). A game scanned before scores were kept shows one once it has been opened again. The stored number is whatever formula was current when it was written; other games are not recomputed.
 
-### Tasks: categories, steps, order
+### The list: categories, steps, order
 
 `stepOf` in `arrange.ts` puts every finding in one *step*, testing in this order: collision (no step; counted by spot), set aside, `mods.*` (advice), info (notes), a missing texture that has an action (one click), hint confidence (advice), any finding with an action (one click), else a fixed table by kind (install, update, choose, scan, check). `categoryOf` in `task-plan.ts` folds the steps into the page's categories: one click → *One click*; install, update, scan, check → *Do it yourself*; choose → *Decisions*; advice, notes, set aside map to themselves. The nine steps of ADR 0045 are no longer shown as parts; they survive only as this mapping.
 
 A finding is a **crash risk** (`isCrashRisk`) if its category is one of the three to-do categories and its weight impact is crash. Guesses (hint) are already recommendations, and notes are notes, so neither ever is.
 
-Findings that belong to a duel about files (`report.duels[].duel.findings`) are taken out of the lists unless set aside; the duels are shown as a line with the way to Assets. **Counts follow the lists** (`openTaskCount`, `duelsOnTasks`, `isListed` in `arrange.ts`): the headline, the *Everything open* tile, the overview tile, the *All games* tile and the sidebar badge count the findings the page lists, without those of a duel, plus the duels about files that wait for a side (the *Decisions* part of the list counts them too). The *Decisions* tile adds every file duel, decided or not.
+Findings that belong to a duel about files (`report.duels[].duel.findings`) are taken out of the lists unless set aside; the duels are shown as a line with the way to Assets. **Counts follow the lists** (`openTaskCount`, `duelsOnTasks`, `isListed` in `arrange.ts`): the *Everything open* tile, the sidebar badge on *Overview*, the *All games* tile count the findings the page lists, without those of a duel, plus the duels about files that wait for a side (the *Decisions* part of the list counts them too). The *Decisions* tile adds every file duel, decided or not.
 
-### After removing a mod (`removal-chain.ts`, `removal-panel.tsx`)
+### After removing a mod (`removal-chain.ts`, `removal-panel.tsx`; first in *Next up*)
 
 When a removed or switched-off mod left patches behind, the findings `plugins.master-missing` and `installer.options-no-longer-fit` name what went (`gone`, see [Scan, findings and knowledge](scan-and-findings.md)). `removalGroups` gathers the findings the page lists that name the same `gone`, leaving out those set aside and those that name nothing, into one group: one step per first action (the same reinstall from a patch's finding and from its installer's finding is one step), reinstalls first, then patch mods to switch off, then single plugins; the group with the most plugins first. The way back is the first `EnableMod` of its findings. `requestsToRun` makes the requests for "take all steps": reinstalls and mods one by one, the plugins merged into requests of at most 50. Each request names the steps it settles, a merged request only those whose plugins it carries, and a step that one request of the run did not hand on keeps that outcome even when another for it went through (`withOutcome`). The outcomes are kept once for every group, by step key, so an installer with patches for two mods that went is one step in both groups and is taken once; and only until the next scan (`scannedAt`), so a reinstall cancelled in Vortex is offered again once a scan shows it is still to do.
 
@@ -86,24 +88,29 @@ Three kinds, all severity info and confidence hint, subject the mod. Only mods a
 
 ### Overview (`Overview.tsx`; sidebar entry "Overview")
 
-The window opens here, on the game in use. *All games* (`AllGames.tsx`) is a level above and the only place to switch games.
+The window opens here, on the game in use. *All games* (`AllGames.tsx`) is a level above and the only place to switch games. The sidebar's badge on *Overview* counts what is open (`counts.tasks`).
 
-1. **Banner**: the game's picture (read at run time from the mod manager's installation; none is shipped), name, game version, script extender and its version, and a primary button **Step by step** (or **Continue: ‹step›**), which opens the guided review ([Step by step](step-by-step.md)).
+1. **Banner**: the game's picture (read at run time from the mod manager's installation; none is shipped), name, game version, script extender and its version, and two large buttons: **Fix my Skyrim** (primary) opens Step by step with the patch and mode pages and *Automatic* already chosen, so the warning has to be read and ticked before anything runs ([Step by step](step-by-step.md)); **Just fix one thing** puts the cursor in the top bar's global search where the app has one (the field inside `[data-slot="global-search"]`), else opens the Map. A quiet "Carry on with Step by step: ‹step›" appears when a review is stored.
 2. Before a scan: a welcome line, **Scan this game to see how it stands and what there is to do.**, and a button **Scan**.
-3. A **version changes** banner if the game, extender or plugins changed since the last look (see [Versions, crashes, dependencies and the toolbox](versions-crashes-and-toolbox.md)).
-4. **Health panel**: a ring with the score ("of 100"), the verdict (**Playable**, **Playable, but the quality suffers**, **Crashes likely**) with an (i) that explains how the score is counted, one sentence on what the verdict means, and **What lowers it most**: up to four reasons (`REASON_LIMIT`), each with a chip for its impact ("can crash", "wrong in the game", "quality", "not read", "collisions"), a title, the points as "−N" and a button **To the tasks**, **To the collisions** or **To the patch**. Without reasons: "Nothing open lowers the score."
-5. **Seven tiles**, each with a title, a large number, up to two lines and a tone: Tasks (open tasks; "N of them can crash the game"), Collisions (spots to decide; decided but not in the patch yet), Assets (pairs of mods to compare; mods in your ranking), Patch (objects the installed patch hides; whether it is up to date), Mods (switched on of all; with a newer version), Map (worldspaces), Toolbox (tools that need attention). Each opens its page.
-6. **What was read**: the scan statistics line and a folded list of the places read (role, path, how it was found).
-7. **Share the report** ([The app around it](app-shell.md)).
+3. A **version changes** notice if the game, extender or plugins changed since the last look (see [Versions, crashes, dependencies and the toolbox](versions-crashes-and-toolbox.md)); its button leads to *Next up*.
+4. **Health panel**: a ring with the score ("of 100"), the verdict (**Playable**, **Playable, but the quality suffers**, **Crashes likely**) with an (i) that explains how the score is counted, one sentence on what the verdict means, and **What lowers it most**: up to four reasons (`REASON_LIMIT`), each with a chip for its impact ("can crash", "wrong in the game", "quality", "not read", "collisions"), a title, the points as "−N" and a button **To what is open** (scrolls to *Next up* and opens the full list), **To the collisions** or **To the patch**. The reasons about collision spots carry no number: the Collisions tile has it (ADR 0121, one count per concept). Without reasons: "Nothing open lowers the score."
+5. **Next up** (`NextUp` in `Tasks.tsx`): at most five items (`NEXT_UP_LIMIT`, `nextUpGroups` in `task-plan.ts`), in the order of work: the group *After removing ‹mod›* of each removed mod (one item each), the one line about duels of files that wait for a side with **To the assets**, the line about tools that need a look with **To the toolbox**, then the groups of the list of everything open in its order (crash risks first, then one click, decisions, do it yourself), each a row or a group row with its own button, as on the old page. At least one group is always named. Where more is open, "There is more to do after these." and **Show everything that is open**. Above the rows, when spots are pinned to solve by hand, one line "N spots pinned to solve yourself" with **Open the first** (the pinned spots that are still open). When nothing is open the line says so.
+6. **Everything that is open** (a fold under *Next up*, `OpenWork`): the tiles by category over one list, described below. Collisions and file duels are not tiles here; their pages count them.
+7. **Four tiles**, each with a title, a large number, up to two lines and a tone: Collisions (spots to decide; the line says what the number is, not the number again), Assets (pairs of mods to compare; mods in your ranking), Patch (objects the installed patch hides; "N decided, not in the patch yet" or "Up to date"), Mods (switched on of all; with a newer version). Each opens its page. The tiles for Tasks, Map and Toolbox are gone: the open work is *Next up*, tools that need attention are an item of it, the map is in the sidebar (and the fallback of *Just fix one thing*).
+8. **What was read**: the scan statistics line and a folded list of the places read (role, path, how it was found).
+9. **Share the report** ([The app around it](app-shell.md)).
 
-### Tasks (`Tasks.tsx`)
+### The removal groups in *Next up* (`RemovalGroups`)
 
-The head says **N things to do** or "Nothing to do apart from the collisions". Under it, while a removal left something behind, one panel per removed mod: **After removing ‹mod›**, a sentence that patches made for it stayed and how many steps Mod Mallet recommends, the steps in order, each with the action's label, the plugins and installer options it covers, a **Do this** button and, once done, "Handed to your mod manager" until the next scan; then **Take all N steps**, which asks once, listing the steps (and that each reinstall opens an installer in Vortex with the patch unticked), **Switch ‹mod› back on** where the mod manager still has it, **Get ‹mod› again** with its page, **Scan again** after a step was handed on, **Install the extension** when the link is missing, and **Update the Vortex extension** or **Restart Vortex** when the extension Vortex runs is too old for a step (see [Mod managers and actions](mod-managers-and-actions.md)). Under it eight **tiles**, which are tabs (`TileTabs` in `ui/tiles.tsx`; arrow keys, Home and End move between them), each with a count and a short line:
+While a removal left something behind, *Next up* starts with one panel per removed mod: **After removing ‹mod›**, a sentence that patches made for it stayed and how many steps Mod Mallet recommends, the steps in order, each with the action's label, the plugins and installer options it covers, a **Do this** button and, once done, "Handed to your mod manager" until the next scan; then **Take all N steps**, which asks once, listing the steps (and that each reinstall opens an installer in Vortex with the patch unticked), **Switch ‹mod› back on** where the mod manager still has it, **Get ‹mod› again** with its page, **Scan again** after a step was handed on, **Install the extension** when the link is missing, and **Update the Vortex extension** or **Restart Vortex** when the extension Vortex runs is too old for a step (see [Mod managers and actions](mod-managers-and-actions.md)).
+
+### Everything that is open (`OpenWork`, `Tasks.tsx`)
+
+The old Tasks page without its head, collisions card and tile, and without the removal groups (those are first in *Next up*). Setting a finding aside from any row of *Next up* or of the list shows one bar at the foot of *Next up* with **Undo** (`TaskAside`). Counts follow the lists (see above). Under the fold, seven **tiles**, which are tabs (`TileTabs` in `ui/tiles.tsx`; arrow keys, Home and End move between them), each with a count and a short line:
 
 | Tile | Holds |
 | --- | --- |
 | Everything open | all things to do, crash risks first (the page opens here) |
-| Collisions | spots still to decide, by kind and pair, with a button to the spot in the worklist |
 | One click | what the mod manager can do |
 | Decisions | which of two mods wins, with the line about duels of files and **To the assets** |
 | Do it yourself | install, update, look into it; **To the toolbox** |
@@ -111,7 +118,7 @@ The head says **N things to do** or "Nothing to do apart from the collisions". U
 | Good to know | notes, calm |
 | Set aside | what the user left as it is, calm, not counted |
 
-A tile with crash risks shows how many, with the crash mark. The last two step back visually.
+A tile with crash risks shows how many, with the crash mark. (The *Collisions* tile of the old page is gone; its line is on Map collisions.) The last two step back visually.
 
 **Everything open** has numbered parts in this order: *First: what can crash the game*, *Done with one click in your mod manager*, *Decide which mod wins*, *Do it yourself*. Empty parts are dropped; if duels of files exist and there is no decision part, an empty one is kept for their line. Nothing to do shows "Nothing Mod Mallet found crashes the game or looks wrong in it." Recommendations, notes and set-aside findings are only under their tiles. Inside a category the groups are ordered by worst impact (crash, broken, quality, not read, note, optional), then groups with an action, then size.
 
@@ -127,8 +134,6 @@ Findings of one kind share one **group row** with the kind's title, count, mods 
 **Done and undone.** Once an action is handed on (status started, installing or applied) the row folds, its mark becomes a tick, it says "Handed to your mod manager" and offers **Scan again**. A row about broken paths (`navmeshes.paths-broken`, `door-cut-off`) whose every broken place is decided on the Paths page (`pathFindingState`) is marked **Decided** the same way and says either that the repair reaches the game with the patch (a repair is among the decisions) or that it was accepted as it is. **Leave it as it is** moves a finding to *Set aside* (saved per game by finding id) and a bar at the bottom offers **Undo**; there it reads **Bring back**.
 
 **Keyboard**: arrow keys up and down move between row buttons across the whole panel (Home, End to the ends); right opens a row, left closes it.
-
-**Collisions tile**: a line ("N of M spots still to decide, between P pairs of mods"), **Open the worklist**, and **To the patch** when decided spots are not in the installed patch.
 
 ### The trouble report of a mod (`assessment.rs`, `trouble.ts`, `trouble-panel.tsx`)
 
@@ -198,5 +203,6 @@ Among the recommendations (a row whose details open to the advice); on the Mods 
 - **2026-11-29**: decisions on the Paths page reach Tasks and the score: a broken-paths task whose places are all decided says **Decided**, counts half while a repair waits for the patch and nothing once accepted; the group of path findings offers **Look at the paths** instead of the Creation Kit.
 - **2026-12-16**: bug round: a hint-confidence warning listed as a recommendation takes nothing off the score; a single note row's button is quiet; a spot decided so that it hides nothing counts as kept, not as waiting.
 - **Later**: ADR 0097 lowered doors cut off from crash to wrong-in-the-game and added broken paths; ADRs 0045, 0076 and 0082 still name the earlier weights.
+- **2026-12-16**: the Tasks page was dissolved. The overview became the home: *Fix my Skyrim* and *Just fix one thing*, the score, *Next up* (at most five items from the old list, with what a removal left behind first, duels, tools and pinned spots), the old list as a fold, four tiles instead of seven. The menu entry went; links that said "tasks" (score reasons, the version notice, Step by step's "To what is open", All games' tile) lead to the overview. Collisions, duels and tools keep their own pages.
 
 Where a decision record and the code disagree, this book follows the code: ADR 0022's five numbers and sections, ADR 0043 points 5 and 7 (replaced by 0061 for *collides widely*), ADR 0045's weights for doors and undone navigation meshes and its nine visible steps, ADR 0061's "shown first among the recommendations" (nothing orders it so on the Tasks page), and ADR 0076's summary line and its example of 26 doors that can crash the game.
