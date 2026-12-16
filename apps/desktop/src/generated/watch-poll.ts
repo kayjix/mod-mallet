@@ -51,4 +51,4 @@ export type ChangeSource =
 /**
  * A part of the last report that can be read again without a full scan.
  */
-export type RecheckPart = "patches" | "manager";
+export type RecheckPart = "patches" | "manager" | "plugins";

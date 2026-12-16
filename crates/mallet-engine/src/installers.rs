@@ -451,14 +451,3 @@ fn location(role: LocationRole, path: &Path, origin: LocationOrigin, found: bool
         found,
     }
 }
-
-/// The files Vortex's state can be read from: the link's copy and the
-/// backup, for the setup watcher, which compares their content (ADR 0120).
-pub(crate) fn state_files(options: &ScanOptions) -> Vec<PathBuf> {
-    let Some(sources) = state_sources(options) else {
-        return Vec::new();
-    };
-    let mut files = vec![sources.backup.0];
-    files.extend(sources.live.map(|(path, _)| path));
-    files
-}

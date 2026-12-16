@@ -42,16 +42,20 @@ wrong in five ways:
    rewrites without changing them are compared by a hash of their content
    (read again only when size or time moved); the state is parsed and
    split in two hashes, the mod set (ids, install paths, switched on or
-   off) and the records (versions, tools), both without `writtenAt`. Both
-   of the state's files (link and backup) count, so which one is newer does
-   not matter.
+   off) and the records (versions, tools), both without `writtenAt`. Only
+   the state file a scan reads counts (the link's copy while it is the
+   newer, else the backup), so the hourly backup catching up with the
+   same content is not a second change.
 3. **Say what to read again.** The engine decides from the sources that
    differ (`decide`): the patches' files give the *patches* part; the list
    of deployed files or the records give the *manager* part (who brings
    which file, the mods' records and everything the analyses derive from
-   them); anything that changes the facts a scan reads (the plugin list,
-   the mod set, a file in the data folder, a game update's log, the
-   masterlist) is a *full* scan. The shell gets `nothing`, `targeted` with
+   them); anything that changes the facts a scan reads (the mod
+   set, a file in the data folder, a game update's log) is a *full* scan;
+   the plugin list and the masterlist are the *plugins* part, which
+   reads LOOT's rules again and rebuilds what depends on the plugins if
+   the same plugins are active in the same order, and otherwise ends so
+   that the shell scans in full. The shell gets `nothing`, `targeted` with
    the parts, or `full`.
 4. **Own actions announce themselves.** When Mod Mallet hands the mod
    manager file overrides, or a patch of swap files, it tells the watcher
@@ -59,7 +63,9 @@ wrong in five ways:
    as a mod changes the mod set; announced, that is a manager re-check,
    not a mod install. A patch that brings a plugin (moves, paths) is not
    announced: its plugin changes the facts. An announcement is used up by
-   the next decision or after ten minutes.
+   the next decision, withdrawn if the mod manager did not take the
+   request, and runs out four minutes after it did (ten while the action
+   runs).
 5. **A re-check builds on the last scan's facts.** The engine keeps the
    facts and the findings of each analysis of the last scan in memory
    (`recheck::retain`). A re-check asks the mod manager again, reads the
@@ -99,13 +105,13 @@ line that says what triggered it and what was read again.
   button. The report says so in the book, not on the screen.
 - The engine holds the facts of the last scan in memory for as long as the
   program runs, in addition to what the 3D views keep.
-- A load order that changed is still a full scan: the facts (who wins each
+- A load order that names other plugins or another order is still a full scan: the facts (who wins each
   record, which archives load) are decided by it when they are read. Making
   that part targeted means splitting `read_setup_in` into stages; that is
   future work.
-- Mod Mallet's extension does not yet say that Vortex is deploying; the
-  watcher honours the field when it appears and otherwise relies on the
-  5 seconds of quiet.
+- Extension 0.13.0 writes `deploying` into its status while Vortex
+  deploys; with an older one only the 5 seconds of quiet hold a re-check
+  back.
 
 ## Alternatives considered
 

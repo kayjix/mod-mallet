@@ -33,8 +33,14 @@ use crate::{EngineError, ScanOptions, installers, managers, settings};
 /// deploys in bursts, and a person ticks several things in a row.
 const SETTLE: Duration = Duration::from_secs(5);
 
-/// How long an announced change is waited for.
+/// How long an announced change is waited for while the action that causes
+/// it is still being carried out.
 const EXPECTED_FOR: Duration = Duration::from_secs(600);
+
+/// How long an announced change is still waited for once the action has
+/// been handed to the mod manager successfully: Vortex's deployments take
+/// two to three minutes.
+const EXPECTED_AFTER: Duration = Duration::from_secs(240);
 
 /// What the places a scan starts from held at one look: one short text per
 /// source.
@@ -92,6 +98,10 @@ pub(crate) struct Decision {
 /// * The files of Mod Mallet's patches: the patches.
 /// * The mod manager's list of deployed files or its records: what the mod
 ///   manager says.
+/// * The plugin list or LOOT's masterlist: the *plugins* part, which reads
+///   the load order and LOOT's rules again and, only if the same plugins are
+///   active in the same order, rebuilds what depends on them; if not, the
+///   re-check ends and the shell scans in full.
 /// * What an announced action changes anyway (the set of mods when a patch
 ///   is installed, a file in the data directory when an override moves
 ///   it): what the mod manager says.
@@ -113,6 +123,12 @@ pub(crate) fn decide(before: &Watch, after: &Watch, allowed: &[ChangeSource]) ->
             }
             ChangeSource::Deployment | ChangeSource::ManagerRecords => {
                 parts.insert(RecheckPart::Manager);
+            }
+            // The list of plugins and LOOT's rules: the engine reads the
+            // list again and takes the targeted way only if the same
+            // plugins are active in the same order, else it scans.
+            ChangeSource::PluginList | ChangeSource::Masterlist => {
+                parts.insert(RecheckPart::Plugins);
             }
             ChangeSource::ModSet | ChangeSource::Staging | ChangeSource::DataDir if announced => {
                 parts.insert(RecheckPart::Manager);
@@ -195,6 +211,7 @@ impl Watcher {
         if decision.plan == RecheckPlan::Nothing {
             self.baseline = Some(current);
             self.told = None;
+            self.announced.clear();
             return WatchPoll::Idle;
         }
         self.announced.clear();
@@ -216,6 +233,28 @@ impl Watcher {
     /// Notes that an action of Mod Mallet is about to change something.
     pub(crate) fn announce(&mut self, announced: Announced, now: Instant) {
         self.announced.push((announced, now + EXPECTED_FOR));
+    }
+
+    /// Notes that the action that announced `announced` is over. If the
+    /// mod manager took it, the change is waited for a little longer (a
+    /// deployment follows); if not, nothing is going to change and the
+    /// announcement is withdrawn, so that a mod installed by hand is not
+    /// taken for it.
+    pub(crate) fn finish(&mut self, announced: Announced, took_effect: bool, now: Instant) {
+        let Some(at) = self
+            .announced
+            .iter()
+            .rposition(|(known, _)| *known == announced)
+        else {
+            return;
+        };
+        if took_effect {
+            if let Some((_, until)) = self.announced.get_mut(at) {
+                *until = (*until).min(now + EXPECTED_AFTER);
+            }
+        } else {
+            self.announced.remove(at);
+        }
     }
 }
 
@@ -252,17 +291,21 @@ pub fn announce_changes(announced: Announced) {
     with_watcher(|watcher| watcher.announce(announced, Instant::now()));
 }
 
-/// Whether the link says the mod manager is deploying right now. The link
-/// writes `"deploying": true` into its status file while it does.
+/// Tells the watcher that the action that announced `announced` is over:
+/// `took_effect` if the mod manager took the request, else nothing is going
+/// to change and the announcement is withdrawn.
+pub fn finish_announced(announced: Announced, took_effect: bool) {
+    with_watcher(|watcher| watcher.finish(announced, took_effect, Instant::now()));
+}
+
+/// Whether the link says the mod manager is deploying right now (extension
+/// 0.13.0 and later write it while Vortex deploys; an older one never does,
+/// and only the quiet before a change is acted on protects then).
 fn link_deploying() -> bool {
     let Some(dir) = crate::actions::default_link_dir() else {
         return false;
     };
-    std::fs::read(dir.join("status.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .and_then(|status| status.get("deploying")?.as_bool())
-        .unwrap_or(false)
+    mallet_source_vortex::link::Link::new(dir).deploying()
 }
 
 // ---------------------------------------------------------------------
@@ -328,7 +371,10 @@ pub(crate) fn watch(options: &ScanOptions) -> Watch {
         add(ChangeSource::ManagerFiles, &|hasher| stamp.hash(hasher));
     }
     let game_id = options.game_id();
-    for path in installers::state_files(options) {
+    // Only the file a scan would read: the link's copy while it is the
+    // newer, else the backup. Both together would make a mod's install
+    // show twice, once now and once when the hourly backup catches up.
+    if let Some((path, _)) = installers::planned_state(options) {
         let (mods, records) = state_digests(&path, game_id);
         add(ChangeSource::ModSet, &|hasher| mods.hash(hasher));
         add(ChangeSource::ManagerRecords, &|hasher| records.hash(hasher));
@@ -620,6 +666,10 @@ struct Asked {
     mod_infos: Vec<mallet_core::ModInfo>,
     installed_patch: Option<mallet_core::InstalledPatch>,
     object_swapper: bool,
+    /// Where the game sees plugins besides its data directory.
+    virtual_data: mallet_game_bethesda::ingest::VirtualData,
+    /// The options with what the mod manager adds, if it adds any.
+    effective: Option<ScanOptions>,
 }
 
 /// Reads `parts` again into `working`. Returns what was read.
@@ -630,17 +680,90 @@ fn recheck_in(
     store: Option<&Store>,
     progress: &Progress<'_>,
 ) -> Result<Vec<&'static str>, EngineError> {
-    let want_manager = parts.contains(&RecheckPart::Manager);
+    let want_plugins = parts.contains(&RecheckPart::Plugins);
+    let want_manager = parts.contains(&RecheckPart::Manager) || want_plugins;
     if !want_manager && !parts.contains(&RecheckPart::Patches) {
         return Ok(Vec::new());
     }
     progress.step(ScanStep::Mods);
     let asked = ask_manager(options, store)?;
-    if want_manager {
-        Ok(reread_manager(working, asked, progress))
-    } else {
-        Ok(reread_patches(working, asked, progress))
+    let mut reread = Vec::new();
+    if want_plugins {
+        reread_plugins(options, working, &asked)?;
+        reread.push("load order");
+        reread.push("LOOT's rules");
     }
+    if want_manager {
+        reread.extend(reread_manager(working, asked, progress));
+    } else {
+        reread.extend(reread_patches(working, asked, progress));
+    }
+    Ok(reread)
+}
+
+/// Whether `active`, the plugins the load order names now, are the plugins
+/// of `facts` in the same order: those the last scan could not read are
+/// skipped on both sides. A plugin that is new, gone or moved changes
+/// what the facts are.
+pub(crate) fn same_plugins(facts: &Facts, active: &[String]) -> bool {
+    let lower = |name: &str| name.to_lowercase();
+    let known: BTreeSet<String> = facts
+        .plugins
+        .iter()
+        .map(|plugin| lower(&plugin.name))
+        .collect();
+    let unreadable: BTreeSet<String> = facts
+        .unreadable
+        .iter()
+        .map(|file| lower(file.path.file_name()))
+        .collect();
+    let mut seen = Vec::new();
+    for name in active {
+        let name = lower(name);
+        if known.contains(&name) {
+            seen.push(name);
+        } else if !unreadable.contains(&name) {
+            return false;
+        }
+    }
+    seen.len() == facts.plugins.len()
+        && seen
+            .iter()
+            .zip(&facts.plugins)
+            .all(|(seen, plugin)| *seen == lower(&plugin.name))
+}
+
+/// The load order and LOOT's rules, read again. Only if the same plugins
+/// are active in the same order: the facts about their records, archives
+/// and meshes are then still right, and the rules are applied to them
+/// anew. Otherwise the re-check ends and the shell scans in full.
+fn reread_plugins(
+    options: &ScanOptions,
+    working: &mut Retained,
+    asked: &Asked,
+) -> Result<(), EngineError> {
+    let active: Vec<String> = mallet_game_bethesda::ingest::active_plugin_files_in(
+        asked.game,
+        &asked.game_dir,
+        asked.local_dir.as_deref(),
+        &asked.virtual_data,
+    )
+    .into_iter()
+    .map(|(name, _)| name)
+    .collect();
+    if !same_plugins(&working.facts, &active) {
+        tracing::info!("the active plugins changed: the setup is scanned in full");
+        return Err(EngineError::PluginsChanged);
+    }
+    let effective = asked.effective.as_ref().unwrap_or(options);
+    working.facts.knowledge = crate::knowledge::read(
+        effective,
+        asked.game,
+        &asked.game_dir,
+        &working.facts.plugins,
+        &mut Vec::new(),
+    );
+    Ok(())
 }
 
 /// Asks the mod manager again, and reads the patches in the game.
@@ -670,6 +793,8 @@ fn ask_manager(options: &ScanOptions, store: Option<&Store>) -> Result<Asked, En
         mod_infos,
         installed_patch,
         object_swapper,
+        virtual_data,
+        effective,
     })
 }
 
@@ -906,7 +1031,7 @@ mod tests {
 
     #[test]
     fn what_changes_the_facts_scans_everything() {
-        for source in [PluginList, ModSet, DataDir, Staging] {
+        for source in [ModSet, DataDir, Staging, ChangeSource::ExtenderLog] {
             assert_eq!(
                 decide(&base(), &with(source, "b"), &[]).plan,
                 RecheckPlan::Full,
@@ -916,9 +1041,20 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_plugin_list_or_masterlist_reads_the_plugins_again() {
+        for source in [PluginList, ChangeSource::Masterlist] {
+            assert_eq!(
+                decide(&base(), &with(source, "b"), &[]).plan,
+                targeted(&[RecheckPart::Plugins]),
+                "{source:?}"
+            );
+        }
+    }
+
+    #[test]
     fn one_change_that_needs_a_scan_makes_the_rest_a_scan_too() {
         let mut after = with(Patches, "b");
-        after.insert(PluginList, "b".to_owned());
+        after.insert(ModSet, "b".to_owned());
         assert_eq!(decide(&base(), &after, &[]).plan, RecheckPlan::Full);
     }
 
@@ -1122,6 +1258,74 @@ mod tests {
         let long_after = t0 + EXPECTED_FOR + Duration::from_secs(1);
         watcher.poll(base(), long_after, false);
         assert_eq!(watcher.announced.len(), 0);
+    }
+
+    #[test]
+    fn a_failed_action_withdraws_its_announcement_and_a_taken_one_runs_out_sooner() {
+        let t0 = start();
+        let mut watcher = Watcher::default();
+        let overrides = Announced::FileOverrides { top_level: false };
+        watcher.announce(overrides, t0);
+        watcher.announce(Announced::PatchInstalled, t0);
+        // The mod manager was not running: nothing is going to change.
+        watcher.finish(Announced::PatchInstalled, false, t0);
+        assert_eq!(watcher.announced.len(), 1);
+        // It took the other: a deployment is waited for, but not for ten
+        // minutes.
+        watcher.finish(overrides, true, t0 + Duration::from_secs(20));
+        watcher.poll(base(), t0 + Duration::from_secs(19) + EXPECTED_AFTER, false);
+        assert_eq!(watcher.announced.len(), 1);
+        watcher.poll(base(), t0 + Duration::from_secs(20) + EXPECTED_AFTER, false);
+        assert_eq!(watcher.announced.len(), 0);
+        // Finishing what was never announced does nothing.
+        watcher.finish(overrides, false, t0);
+    }
+
+    fn plugin(name: &str) -> mallet_core::facts::PluginFacts {
+        mallet_core::facts::PluginFacts {
+            name: name.to_owned(),
+            path: mallet_core::GamePath::new(&format!("Data/{name}")),
+            masters: Vec::new(),
+            npcs: Vec::new(),
+        }
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn only_the_same_plugins_in_the_same_order_are_read_again_in_part() {
+        let facts = Facts {
+            plugins: vec![plugin("A.esp"), plugin("B.esp")],
+            unreadable: vec![mallet_core::facts::UnreadableFile {
+                path: mallet_core::GamePath::new("Data/Broken.esp"),
+                reason: "x".to_owned(),
+            }],
+            ..Facts::default()
+        };
+        assert!(same_plugins(&facts, &names(&["A.esp", "B.esp"])));
+        // Case does not matter; a plugin the last scan could not read is
+        // not one that is new.
+        assert!(same_plugins(
+            &facts,
+            &names(&["a.ESP", "Broken.esp", "B.esp"])
+        ));
+        assert!(!same_plugins(&facts, &names(&["B.esp", "A.esp"])));
+        assert!(!same_plugins(&facts, &names(&["A.esp"])));
+        assert!(!same_plugins(&facts, &names(&["A.esp", "B.esp", "C.esp"])));
+        assert!(!same_plugins(&facts, &names(&["A.esp", "C.esp"])));
+    }
+
+    #[test]
+    fn a_state_that_is_newer_in_the_backup_than_the_link_does_not_look_changed() {
+        // Only the file a scan reads is compared: when the hourly backup
+        // catches up with the same content, nothing changes.
+        let root = tempfile::tempdir().unwrap();
+        let options = setup(root.path());
+        let before = watch(&options);
+        std::fs::write(root.path().join("state.json"), state(99, true, "1.0")).unwrap();
+        assert_eq!(watch(&options), before);
     }
 
     // -- The state of Vortex

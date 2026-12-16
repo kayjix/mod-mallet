@@ -95,7 +95,8 @@ pub use reach::{
     door_reach, spots_reach, walkway_reach, walkway_reach_after, walkway_repair_reach,
 };
 pub use recheck::{
-    Announced, announce_changes, keep_text, kept_text, poll_changes, rebase_changes, recheck,
+    Announced, announce_changes, finish_announced, keep_text, kept_text, poll_changes,
+    rebase_changes, recheck,
 };
 pub use routes::area_routes;
 pub use settings::{
@@ -224,6 +225,10 @@ pub enum EngineError {
     /// been made in this run of the program to build it on.
     #[error("there is no earlier scan of this setup to read parts of again")]
     NothingToRecheck,
+    /// A targeted re-check found other plugins active than the last scan
+    /// read: only a scan in full reads what they bring.
+    #[error("the active plugins are not the ones of the last scan, so the setup is read in full")]
+    PluginsChanged,
     /// The game's directory was given but does not exist.
     #[error("the game directory `{}` does not exist", .0.display())]
     GameDirMissing(PathBuf),

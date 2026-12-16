@@ -124,6 +124,11 @@
           "description": "What the mod manager says: which mod brings which file, the mods'\nrecords, and everything the analyses derive from it.",
           "type": "string",
           "const": "manager"
+        },
+        {
+          "description": "The list of active plugins and LOOT's rules about them, when the\nsame plugins are active in the same order: what depends on them is\nrebuilt. If the plugins are not the same, the check ends and the\nsetup is scanned in full.",
+          "type": "string",
+          "const": "plugins"
         }
       ]
     },

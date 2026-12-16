@@ -49,6 +49,11 @@ pub enum RecheckPart {
     /// What the mod manager says: which mod brings which file, the mods'
     /// records, and everything the analyses derive from it.
     Manager,
+    /// The list of active plugins and LOOT's rules about them, when the
+    /// same plugins are active in the same order: what depends on them is
+    /// rebuilt. If the plugins are not the same, the check ends and the
+    /// setup is scanned in full.
+    Plugins,
 }
 
 /// How much is to be read again.
