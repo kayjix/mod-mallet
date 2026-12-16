@@ -68,6 +68,29 @@ pub struct NavmeshRecord {
     pub kept_flags: Vec<KeptFlags>,
 }
 
+impl NavmeshRecord {
+    /// The paths the plugin named `own` with the masters `masters` is to
+    /// carry for this record, as reading it back reads them: the record's
+    /// field written for that plugin ([`Self::fields_for`]) and read again.
+    /// Its place is the cell the record belongs to. `None` if the field
+    /// cannot be written for that plugin or read.
+    pub fn planned_shape(&self, masters: &[String], own: &str) -> Option<NavmeshShape> {
+        let fields = self.fields_for(masters, own)?;
+        let nvnm = fields.iter().find(|field| &field.signature == b"NVNM")?;
+        let geometry = mallet_formats_bethesda::navmesh::geometry(&nvnm.data)?;
+        Some(crate::walkways::shape_of(
+            &geometry,
+            &self.navmesh,
+            masters,
+            own,
+            Place::Interior {
+                cell: self.cell.clone(),
+            },
+            None,
+        ))
+    }
+}
+
 /// The flags a triangle of a copied mesh takes from the triangle it comes
 /// from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

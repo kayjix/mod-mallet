@@ -531,6 +531,11 @@ pub struct WrittenPatch {
     pub path: String,
     /// One per repair between mods the patch asks for.
     pub path_proofs: Vec<PathProof>,
+    /// One per repair of another kind the patch carries: paths over hidden
+    /// objects, paths built, edits by hand and paths carried along with
+    /// moved objects.
+    #[serde(default)]
+    pub repair_proofs: Vec<crate::repair_proof::RepairProof>,
 }
 
 #[cfg(test)]

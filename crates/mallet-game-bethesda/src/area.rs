@@ -233,6 +233,23 @@ impl AreaReader {
         }
     }
 
+    /// The same setup with only the game's own plugins, in their order:
+    /// what the game ships, whatever mods are installed. Nothing read so
+    /// far is kept.
+    #[must_use]
+    pub fn official_only(&self) -> Self {
+        Self {
+            game: self.game,
+            plugins: self
+                .plugins
+                .iter()
+                .filter(|(name, _)| self.game.is_official(name))
+                .cloned()
+                .collect(),
+            ..Self::default()
+        }
+    }
+
     /// Which plugins each active plugin builds on. The first call reads
     /// every plugin's header.
     pub fn ancestry(&mut self) -> &Ancestry {

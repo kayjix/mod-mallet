@@ -76,6 +76,10 @@ enum Task {
         /// Keep this run as the new baseline.
         #[arg(long)]
         accept: bool,
+        /// Leave out the benchmark of the paths the generator builds, which
+        /// reads the game's own cells and takes a while.
+        #[arg(long)]
+        no_navmesh: bool,
     },
 }
 
@@ -90,7 +94,11 @@ fn main() -> ExitCode {
         Task::App { release, no_run } => app::run(&root, release, !no_run),
         Task::CommitMsg { file } => commit_msg::run(file),
         Task::Docs { open } => tools::build_docs(&root, open),
-        Task::ReferencePlaces { game_dir, accept } => reference_places::run(game_dir, accept),
+        Task::ReferencePlaces {
+            game_dir,
+            accept,
+            no_navmesh,
+        } => reference_places::run(game_dir, accept, !no_navmesh),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

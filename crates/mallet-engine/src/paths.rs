@@ -9,6 +9,7 @@ use mallet_core::facts::navmeshes::NavmeshShape;
 use mallet_core::moves::{MovedPaths, ObjectMove};
 use mallet_core::path_edits::{PathEditRefusal, RefusedEdit};
 use mallet_core::paths_between::{PathFixChoice, PathFixRefusal};
+use mallet_core::repair_proof::RepairKind;
 use mallet_core::walkway_repair::{DoorRelink, PathRefusal, PathRepairs, RefusedPath};
 use mallet_game_bethesda::catalogue::string_table;
 use mallet_game_bethesda::lod_library::LodLibrary;
@@ -50,7 +51,8 @@ pub(crate) fn paths_plugin(
     // change, with the paths over what the patch hides there repaired in
     // the same copies (ADR 0096).
     let mut records: BTreeMap<String, NavmeshRecord> = BTreeMap::new();
-    let carried = carried_records(scan, repairs, moved, &mut records);
+    let mut origins: Vec<Origin> = Vec::new();
+    let carried = carried_records(scan, repairs, moved, &mut records, &mut origins);
     let mut refused: Vec<RefusedPath> = Vec::new();
     let mut not_relinked: Vec<DoorRelink> = Vec::new();
     for place in repairs.places.iter().filter(|place| place.wanted()) {
@@ -69,6 +71,15 @@ pub(crate) fn paths_plugin(
             continue;
         };
         not_relinked.extend(missed);
+        origins.push(Origin {
+            kind: RepairKind::OverHidden,
+            key: place.place.clone(),
+            meshes: found
+                .iter()
+                .map(|record| record.navmesh.to_string())
+                .collect(),
+            at: vec![(place.place.clone(), centre)],
+        });
         for record in found {
             match records.entry(record.navmesh.to_string()) {
                 std::collections::btree_map::Entry::Vacant(slot) => {
@@ -88,7 +99,7 @@ pub(crate) fn paths_plugin(
         }
     }
     let planned = between_records(scan, repairs, &mut records, &mut refused);
-    built_records(scan, repairs, &mut records, &mut refused);
+    built_records(scan, repairs, &mut records, &mut refused, &mut origins);
     for place in &repairs.places {
         for navmesh in &place.navmeshes {
             if !records.contains_key(navmesh)
@@ -124,7 +135,35 @@ pub(crate) fn paths_plugin(
         mallet_game_bethesda::paths_plugin::build(game, &plugins, all, &names, own)
             .map_err(|error| EngineError::PathsNotWritten(error.to_string()))
     };
-    let (built, edited, not_edited) = with_edits(scan, repairs, &records, &make_plugin)?;
+    let (built, edited, not_edited, edit_records) =
+        with_edits(scan, repairs, &records, &make_plugin)?;
+    for edit in &edited {
+        let Some(made) = edit_records.made.iter().find(|(id, _)| id == edit) else {
+            continue;
+        };
+        let at = repairs
+            .edits
+            .iter()
+            .find(|each| &each.id == edit)
+            .map(|each| each.location.place_and_centre())
+            .map(|(place, centre)| {
+                (
+                    place.to_owned(),
+                    centre.map(|[x, y]| [as_f32(x), as_f32(y)]),
+                )
+            });
+        origins.push(Origin {
+            kind: RepairKind::Edit,
+            key: edit.clone(),
+            meshes: made.1.iter().cloned().collect(),
+            at: at.into_iter().collect(),
+        });
+    }
+    let written: Vec<NavmeshRecord> = records
+        .values()
+        .chain(&edit_records.records)
+        .cloned()
+        .collect();
     for refused in &not_edited {
         tracing::info!(id = refused.id, reason = ?refused.reason, "edit of the paths not made");
     }
@@ -165,6 +204,8 @@ pub(crate) fn paths_plugin(
         not_edited,
         carried,
         planned,
+        origins,
+        records: written,
     })
 }
 
@@ -178,7 +219,15 @@ fn with_edits(
     repairs: &PathRepairs,
     records: &BTreeMap<String, NavmeshRecord>,
     make_plugin: &dyn Fn(&[NavmeshRecord]) -> Result<PathsPlugin, EngineError>,
-) -> Result<(PathsPlugin, Vec<String>, Vec<RefusedEdit>), EngineError> {
+) -> Result<
+    (
+        PathsPlugin,
+        Vec<String>,
+        Vec<RefusedEdit>,
+        crate::path_edits::EditRecords,
+    ),
+    EngineError,
+> {
     let taken: BTreeSet<String> = records
         .keys()
         .map(|navmesh| {
@@ -190,7 +239,12 @@ fn with_edits(
     loop {
         let mut all: Vec<NavmeshRecord> = records.values().cloned().collect();
         if repairs.edits.is_empty() {
-            return Ok((make_plugin(&all)?, Vec::new(), Vec::new()));
+            let none = crate::path_edits::EditRecords {
+                records: Vec::new(),
+                made: Vec::new(),
+                refused: Vec::new(),
+            };
+            return Ok((make_plugin(&all)?, Vec::new(), Vec::new(), none));
         }
         let edits = crate::path_edits::edit_records(scan, &repairs.edits, &taken, &excluded);
         all.extend(edits.records.iter().cloned());
@@ -208,7 +262,8 @@ fn with_edits(
             .collect();
         if broken.is_empty() {
             let edited = edits.made.iter().map(|(id, _)| id.clone()).collect();
-            return Ok((built, edited, edits.refused));
+            let refused = edits.refused.clone();
+            return Ok((built, edited, refused, edits));
         }
         for id in broken {
             excluded.insert(id.clone(), PathEditRefusal::NotCopied);
@@ -299,6 +354,7 @@ fn built_records(
     repairs: &PathRepairs,
     records: &mut BTreeMap<String, NavmeshRecord>,
     refused: &mut Vec<RefusedPath>,
+    origins: &mut Vec<Origin>,
 ) {
     use mallet_core::path_build::PathBuildRefusal;
     for build in &repairs.builds {
@@ -315,6 +371,19 @@ fn built_records(
                 Some(PathBuildRefusal::MeshTaken)
             }
             Ok(found) => {
+                let (place, centre) = build.location.place_and_centre();
+                origins.push(Origin {
+                    kind: RepairKind::Build,
+                    key: build.key(),
+                    meshes: found
+                        .iter()
+                        .map(|record| record.navmesh.to_string())
+                        .collect(),
+                    at: vec![(
+                        place.to_owned(),
+                        centre.map(|[x, y]| [as_f32(x), as_f32(y)]),
+                    )],
+                });
                 for record in found {
                     records.insert(record.navmesh.to_string(), record);
                 }
@@ -352,6 +421,25 @@ pub(crate) struct BuiltPaths {
     /// The repairs between mods it was asked for and makes, each with its
     /// meshes as planned, to read back (the plugin may still refuse one).
     pub(crate) planned: Vec<(PathFixChoice, Vec<NavmeshShape>)>,
+    /// The repairs of the other kinds it carries, with the meshes each
+    /// writes, to read back.
+    pub(crate) origins: Vec<Origin>,
+    /// Every record the plugin is built from, to tell what each mesh is
+    /// planned to be.
+    pub(crate) records: Vec<NavmeshRecord>,
+}
+
+/// One repair of a kind other than between mods, as the plugin carries it.
+pub(crate) struct Origin {
+    /// Which kind it is.
+    pub(crate) kind: RepairKind,
+    /// What names it.
+    pub(crate) key: String,
+    /// The meshes it writes, by identity.
+    pub(crate) meshes: Vec<String>,
+    /// Where it lies: the worldspace and a point near, or the interior
+    /// cell by its editor ID.
+    pub(crate) at: Vec<(String, Option<[f32; 2]>)>,
 }
 
 /// A whole number of game units as a float.
@@ -369,6 +457,7 @@ fn carried_records(
     repairs: &PathRepairs,
     moved: &[(ObjectMove, MovedAt)],
     records: &mut BTreeMap<String, NavmeshRecord>,
+    origins: &mut Vec<Origin>,
 ) -> Vec<MovedPaths> {
     let mut carried = Vec::new();
     for (place, centre, group) in move_groups(moved) {
@@ -389,6 +478,15 @@ fn carried_records(
             records = found.len(),
             "paths carried along with moves"
         );
+        origins.push(Origin {
+            kind: RepairKind::Carried,
+            key: place.clone(),
+            meshes: found
+                .iter()
+                .map(|record| record.navmesh.to_string())
+                .collect(),
+            at: vec![(place.clone(), centre)],
+        });
         for record in found {
             records.entry(record.navmesh.to_string()).or_insert(record);
         }
