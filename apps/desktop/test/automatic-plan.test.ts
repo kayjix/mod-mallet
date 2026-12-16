@@ -140,6 +140,7 @@ test("duels are decided where the mod was built on the other, or for faces alone
       duel("faces", ["faces"], null, ["face-1"]),
       duel("mixed", ["faces", "textures"], null, ["face-1"]),
       duel("done", ["textures"], { reason: "built-on", side: 1 }),
+      duel("menus", ["files"], { reason: "technical-files", side: 1 }),
     ],
     { done: 1 },
     byId,
@@ -149,6 +150,7 @@ test("duels are decided where the mod was built on the other, or for faces alone
     [
       ["built", 0, "built-on"],
       ["faces", 1, "face"],
+      ["menus", 1, "technical-files"],
     ],
   );
   assert.deepEqual(

@@ -55,6 +55,12 @@ pub struct ComparedVersion {
     pub image: Option<String>,
     /// What a compiled script says about itself.
     pub script: Option<ScriptSummary>,
+    /// For a script extender plugin (a DLL): whether the script extender
+    /// accepts it in the game's version as installed. `None` for any
+    /// other file, a DLL that is no such plugin, or where the game's
+    /// version is not known.
+    #[serde(default)]
+    pub fits_game: Option<bool>,
 }
 
 /// The name and functions of a compiled script.

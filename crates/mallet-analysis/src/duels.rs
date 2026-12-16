@@ -13,7 +13,7 @@
 //! Otherwise there is no suggestion: it is a matter of taste, which the
 //! pictures help with.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use mallet_core::duel::{
     DuelFile, DuelResolution, DuelSide, DuelSuggestion, DuelTopic, ModDuel, SuggestionReason, Topic,
@@ -23,6 +23,7 @@ use mallet_core::{Action, Facts, Finding, GamePath, ModRef, Party, Subject, kind
 
 use crate::Context;
 use crate::meshes::{Bypassed, bypassed};
+use crate::technical;
 
 /// How much larger one side's share of a topic must be than the other's
 /// for it to count as the specialist.
@@ -189,9 +190,10 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
     }
 
     let built_on = masters_by_side(context);
+    let plugin_stems = plugin_stems_by_side(context);
     let mut duels: Vec<ModDuel> = gathered
         .into_iter()
-        .filter_map(|((first_key, second_key), gathered)| {
+        .filter_map(|((first_key, second_key), mut gathered)| {
             let [Some(first), Some(second)] = gathered.sides else {
                 return None;
             };
@@ -205,11 +207,12 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
                 })
                 .collect();
             topics.sort_by(|a, b| b.count.cmp(&a.count).then(a.topic.cmp(&b.topic)));
-            let suggestion = suggest(
+            let suggestion = suggest_for(
+                &mut gathered.files,
+                &topics,
                 [&first_key, &second_key],
-                topics.first().map(|topic| topic.topic),
-                &footprint,
-                &built_on,
+                &plugin_stems,
+                |main_topic| suggest([&first_key, &second_key], main_topic, &footprint, &built_on),
             );
             Some(ModDuel {
                 id: format!("duel:{first_key}|{second_key}"),
@@ -551,6 +554,7 @@ fn add_files(
             topic: file_topic(&path, topic),
             object: object.map(|(name, _)| name.clone()),
             object_kind: object.map(|(_, kind)| (*kind).to_owned()),
+            technical: None,
             path,
         });
     }
@@ -591,6 +595,59 @@ fn masters_by_side(context: &Context<'_>) -> HashMap<String, Vec<String>> {
         }
     }
     built_on
+}
+
+/// The names of the plugins each side brings, by the side's key.
+fn plugin_stems_by_side(context: &Context<'_>) -> HashMap<String, BTreeSet<String>> {
+    technical::stems_by_key(context.facts.plugins.iter().map(|plugin| {
+        let path = GamePath::new(&format!("data/{}", plugin.name));
+        let key = context.mods.provider_of(&path).map_or_else(
+            || format!("file:{path}"),
+            |mod_ref| format!("mod:{}:{}", mod_ref.source, mod_ref.id),
+        );
+        (key, plugin.name.clone())
+    }))
+}
+
+/// The suggestion for a duel: the one `suggest` gives, unless it is "built
+/// on" and every file is a technical one a clear rule gives to one side
+/// (which also marks each file with what the rule says of it).
+fn suggest_for(
+    files: &mut [DuelFile],
+    topics: &[DuelTopic],
+    keys: [&String; 2],
+    plugin_stems: &HashMap<String, BTreeSet<String>>,
+    suggest: impl FnOnce(Option<Topic>) -> Option<DuelSuggestion>,
+) -> Option<DuelSuggestion> {
+    let none = BTreeSet::new();
+    technical::annotate(
+        files,
+        &[
+            plugin_stems.get(keys[0]).unwrap_or(&none).clone(),
+            plugin_stems.get(keys[1]).unwrap_or(&none).clone(),
+        ],
+        topics
+            .iter()
+            .find(|topic| topic.topic == Topic::Files)
+            .and_then(|topic| topic.winning),
+    );
+    let only_files = topics.iter().all(|topic| topic.topic == Topic::Files);
+    let files_count = topics.first().map_or(0, |topic| topic.count);
+    let suggestion = suggest(topics.first().map(|topic| topic.topic));
+    // Files nobody has taste about come after what the plugins say and
+    // before the specialist, which says nothing of them.
+    if suggestion
+        .as_ref()
+        .is_none_or(|found| found.reason != SuggestionReason::BuiltOn)
+        && let Some(side) = technical::agreed_side(files, only_files, files_count)
+    {
+        return Some(DuelSuggestion {
+            side,
+            reason: SuggestionReason::TechnicalFiles,
+            topic: Some(Topic::Files),
+        });
+    }
+    suggestion
 }
 
 fn suggest(
@@ -742,6 +799,35 @@ mod tests {
         let found = duels(&[finding], &context);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].resolutions, []);
+    }
+
+    #[test]
+    fn menu_texts_and_scripts_go_to_the_mod_with_the_plugin() {
+        let mut facts = Facts::default();
+        facts.plugins.push(plugin("Menus.esp", &[]));
+        let context = Context::new(&facts, &ByName);
+        let finding = Finding::new(
+            &kinds::ASSETS_ARCHIVE_OVER_ARCHIVE,
+            Subject::Override {
+                winner: file("Menus.esp"),
+                loser: file("Content.esp"),
+            },
+        )
+        .with_arg("count", 2)
+        .with_arg("meshes", 0)
+        .with_arg("textures", 0)
+        .with_previews([
+            GamePath::new("data/interface/translations/Menus_english.txt"),
+            GamePath::new("data/scripts/menus.pex"),
+        ]);
+        let found = duels(&[finding], &context);
+        let duel = &found[0];
+        assert!(duel.files.iter().all(|file| file.technical.is_some()));
+        // The menu text goes to Menus, the script to who wins it now:
+        // Menus, the second side.
+        let suggestion = duel.suggestion.as_ref().unwrap();
+        assert_eq!(suggestion.side, 1);
+        assert_eq!(suggestion.reason, SuggestionReason::TechnicalFiles);
     }
 
     #[test]

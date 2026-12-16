@@ -872,6 +872,18 @@
           "description": "The file, below the data directory (`meshes/...`, `textures/...`).",
           "type": "string"
         },
+        "technical": {
+          "description": "For a technical file, what a clear rule says about it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TechnicalCall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "topic": {
           "description": "What the disagreement about it is.",
           "$ref": "#/$defs/Topic"
@@ -4489,6 +4501,11 @@
           "description": "Most of what one side disagrees about with any mod is this topic;\nfor the other side it is a small part. The specialist wins.",
           "type": "string",
           "const": "specialist"
+        },
+        {
+          "description": "Every file is a technical one (menu texts, settings, scripts) whose\nwinner is clear from the plugin it belongs to or the load order.",
+          "type": "string",
+          "const": "technical-files"
         }
       ]
     },
@@ -4578,6 +4595,49 @@
         "position",
         "rotation",
         "scale"
+      ]
+    },
+    "TechnicalCall": {
+      "description": "What a clear rule says about one technical file of a duel.",
+      "type": "object",
+      "properties": {
+        "rule": {
+          "description": "The rule that applies.",
+          "$ref": "#/$defs/TechnicalRule"
+        },
+        "side": {
+          "description": "The side it lets win, 0 or 1; `None` where the rule cannot tell\n(the plugin belongs to neither side or to both).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "rule"
+      ]
+    },
+    "TechnicalRule": {
+      "description": "Which clear rule decides a technical file of a duel.",
+      "oneOf": [
+        {
+          "description": "A menu translation (`interface/translations/<plugin>_<language>.txt`):\nthe mod that brings the plugin it belongs to wins.",
+          "type": "string",
+          "const": "menu-text"
+        },
+        {
+          "description": "A settings file of the MCM Helper (`mcm/config/<plugin>/...`): the\nmod that brings the plugin it belongs to wins.",
+          "type": "string",
+          "const": "mcm-settings"
+        },
+        {
+          "description": "A script or its source: it follows the load order, as the game\ntakes it now.",
+          "type": "string",
+          "const": "script"
+        }
       ]
     },
     "Topic": {

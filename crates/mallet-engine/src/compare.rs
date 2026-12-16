@@ -7,11 +7,15 @@
 
 use std::path::{Path, PathBuf};
 
+use mallet_analysis::versions;
 use mallet_core::compare::{
     ComparedVersion, FileComparison, ScriptFunction, ScriptFunctionKind, ScriptSummary,
 };
+use mallet_core::facts::versions::{PluginDeclaration, RuntimeVersion};
 use mallet_core::{GamePath, ModRef, ModSource};
 use mallet_game_bethesda::files::{self, FunctionKind, Origin};
+use mallet_game_bethesda::game::Game;
+use mallet_game_bethesda::versions::{declaration_of_bytes, game_version};
 use mallet_source_vortex::VortexDeployment;
 
 use crate::ScanOptions;
@@ -75,6 +79,7 @@ pub fn compare_files(
             .and_then(|deployment| deployment.provider_of(&GamePath::new(&format!("data/{path}"))))
     };
 
+    let game_version = game_version(game, &game_dir);
     let comparisons = paths
         .iter()
         .zip(found)
@@ -104,6 +109,7 @@ pub fn compare_files(
                     (
                         ComparedVersion {
                             original,
+                            fits_game: fits_game(game, game_version, &normal, &version.bytes),
                             ..describe(&normal, archive, false, provider, &on_disk, &version.bytes)
                         },
                         version.bytes,
@@ -127,8 +133,12 @@ pub fn compare_files(
                     }
                     if let Some(bytes) = read_small(&file) {
                         let provider = Some(deployment.mod_ref(folder));
+                        let fits = fits_game(game, game_version, &normal, &bytes);
                         read.push((
-                            describe(&normal, None, true, provider, &file, &bytes),
+                            ComparedVersion {
+                                fits_game: fits,
+                                ..describe(&normal, None, true, provider, &file, &bytes)
+                            },
                             bytes,
                         ));
                     }
@@ -155,6 +165,26 @@ pub fn compare_files(
         })
         .collect();
     Some(comparisons)
+}
+
+/// Whether the script extender accepts the DLL in `bytes` in the game's
+/// version; `None` for a file that is no DLL, a DLL that does not describe
+/// itself as a plugin, or an unknown game version.
+fn fits_game(
+    game: Game,
+    version: Option<RuntimeVersion>,
+    path: &str,
+    bytes: &[u8],
+) -> Option<bool> {
+    if !path.to_ascii_lowercase().ends_with(".dll") {
+        return None;
+    }
+    let version = version?;
+    match declaration_of_bytes(game, bytes.to_vec()) {
+        PluginDeclaration::VersionData(data) => Some(versions::fits_game(&data, version)),
+        PluginDeclaration::QueryOnly => Some(false),
+        _ => None,
+    }
 }
 
 /// What can be told about one version of the file at `path`.
@@ -212,6 +242,7 @@ fn describe(
         text_cut,
         image,
         script,
+        fits_game: None,
     }
 }
 

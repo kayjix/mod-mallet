@@ -34,7 +34,9 @@ export type SafeWhy =
   /** A face's record and its files come from different mods: the record's mod is certain. */
   | "face"
   /** The duel's suggested mod was made for the other: it builds on it. */
-  | "built-on";
+  | "built-on"
+  /** Every file is a menu text, setting or script that a clear rule gives to one side (package 7.7). */
+  | "technical-files";
 
 /** A request automatic mode hands to the mod manager, with what takes it back. */
 export interface PlannedRequest {
@@ -211,7 +213,8 @@ export interface DuelPick {
 
 /**
  * The duels about files automatic mode decides (§2.2): one whose mod was
- * made for the other ("built on"), and one about faces alone where the
+ * made for the other ("built on"), one about technical files only (menu
+ * texts, settings, scripts) that a clear rule gives to one side, and one about faces alone where the
  * scan names the plugin whose record the game uses (its finding's rule
  * loads the face's plugin after it). Duels already decided are passed
  * over; the rest are left, as a matter of taste.
@@ -230,6 +233,13 @@ export function duelsPlan(
     const suggestion = duel.suggestion;
     if (suggestion?.reason === "built-on" && (suggestion.side === 0 || suggestion.side === 1)) {
       picks.push({ duel, side: suggestion.side, why: "built-on" });
+      continue;
+    }
+    if (
+      suggestion?.reason === "technical-files" &&
+      (suggestion.side === 0 || suggestion.side === 1)
+    ) {
+      picks.push({ duel, side: suggestion.side, why: "technical-files" });
       continue;
     }
     const face = faceSide(duel, findings);

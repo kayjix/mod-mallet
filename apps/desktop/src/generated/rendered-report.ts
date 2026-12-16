@@ -464,9 +464,27 @@ export interface DuelFile {
    */
   path: string;
   /**
+   * For a technical file, what a clear rule says about it.
+   */
+  technical?: TechnicalCall | null;
+  /**
    * What the disagreement about it is.
    */
   topic: "faces" | "textures" | "meshes" | "objects" | "contained" | "files";
+}
+/**
+ * What a clear rule says about one technical file of a duel.
+ */
+export interface TechnicalCall {
+  /**
+   * The rule that applies.
+   */
+  rule: "menu-text" | "mcm-settings" | "script";
+  /**
+   * The side it lets win, 0 or 1; `None` where the rule cannot tell
+   * (the plugin belongs to neither side or to both).
+   */
+  side?: number | null;
 }
 /**
  * What makes one side win one finding of the duel.
@@ -1318,7 +1336,7 @@ export interface DuelSuggestion {
   /**
    * Why.
    */
-  reason: "built-on" | "specialist";
+  reason: "built-on" | "specialist" | "technical-files";
   /**
    * The side, 0 or 1.
    */

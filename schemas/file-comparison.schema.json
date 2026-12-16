@@ -32,6 +32,14 @@
             "null"
           ]
         },
+        "fitsGame": {
+          "description": "For a script extender plugin (a DLL): whether the script extender\naccepts it in the game's version as installed. `None` for any\nother file, a DLL that is no such plugin, or where the game's\nversion is not known.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
         "image": {
           "description": "The picture, a PNG or JPEG as a `data:` address, for pictures other\nthan textures.",
           "type": [
