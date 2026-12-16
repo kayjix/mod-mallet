@@ -166,12 +166,17 @@ fn list_folders(
     staged
 }
 
+/// How many levels of folders below a mod's folder the fingerprint reads.
+/// A mod's own folders (`meshes\\actors\\character`) lie within this; a
+/// change further down is seen only when a folder above it changes too.
+const FINGERPRINT_DEPTH: usize = 4;
+
 /// What a mod's folder looked like: how many entries (files and folders)
-/// it holds in all and the latest modification time of any of its folders,
-/// or `None` if it is not a folder. A file added or removed anywhere
-/// inside changes the count and, on most file systems, the time of the
-/// folder it lies in; the time of the top folder alone does not see a
-/// change deep inside. No file is opened or measured.
+/// the first `FINGERPRINT_DEPTH` levels of it hold and the latest
+/// modification time of the folders met, or `None` if it is not a folder.
+/// The walk is bounded in depth, so that a cache hit costs far less than
+/// listing the whole mod; a mod manager reinstalling a mod rewrites its top
+/// folder. No file is opened or measured.
 fn fingerprint(folder: &Path) -> Option<String> {
     let modified_of = |metadata: &std::fs::Metadata| {
         metadata
@@ -185,8 +190,8 @@ fn fingerprint(folder: &Path) -> Option<String> {
         .filter(std::fs::Metadata::is_dir)?;
     let mut latest = modified_of(&metadata);
     let mut entries_seen = 0usize;
-    let mut pending = vec![folder.to_path_buf()];
-    while let Some(dir) = pending.pop() {
+    let mut pending = vec![(folder.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = pending.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
@@ -198,7 +203,9 @@ fn fingerprint(folder: &Path) -> Option<String> {
             if let Ok(metadata) = entry.metadata() {
                 latest = latest.max(modified_of(&metadata));
             }
-            pending.push(entry.path());
+            if depth + 1 < FINGERPRINT_DEPTH {
+                pending.push((entry.path(), depth + 1));
+            }
         }
     }
     Some(format!("{entries_seen}:{latest}"))
@@ -300,6 +307,20 @@ mod tests {
             before,
             fingerprint(&directory.path().join("Sky 1")).unwrap()
         );
+    }
+
+    #[test]
+    fn a_change_below_the_walks_depth_is_left_to_the_folders_above() {
+        let directory = tempfile::tempdir().unwrap();
+        let mod_folder = directory.path().join("Sky 1");
+        let too_deep = mod_folder.join("a").join("b").join("c").join("d").join("e");
+        std::fs::create_dir_all(&too_deep).unwrap();
+        let before = fingerprint(&mod_folder).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        std::fs::write(too_deep.join("new.nif"), b"").unwrap();
+        assert_eq!(before, fingerprint(&mod_folder).unwrap());
+        std::fs::write(mod_folder.join("readme.txt"), b"").unwrap();
+        assert_ne!(before, fingerprint(&mod_folder).unwrap());
     }
 
     #[test]

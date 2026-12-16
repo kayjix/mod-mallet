@@ -231,7 +231,7 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 - **2026-11-28** — What a removed mod leaves behind: chosen installer options that no longer fit are reported and left out by a reinstall that unticks them, and a missing master offers the way out that fits its plugin first, not "disable the whole mod" ([0113](../adr/0113-what-a-removed-mod-leaves-behind.md)).
 - **2026-11-29** — On a system that minds case the data folder is no longer assumed to be `Data`, a folder spelt two ways is chosen the same way on every run (the exact spelling first), and the extender's plugins are read in every spelling of their folder.
 - **2026-11-25** — The game's rewrite of `Plugins.txt` is explained, after Vortex blamed another program for the game's own change ([0089](../adr/0089-when-the-game-rewrites-the-load-order.md)).
-- **2026-12-16** — a mod's folder is listed again when a file was added or removed deep inside it (the cache key counts every entry and takes the latest time of any folder, `staged-files-2`); without a deployment manifest the mods of Vortex's state are still listed.
+- **2026-12-16** — a mod's folder is listed again when a file was added or removed deep inside it (the cache key counts the entries of the first four folder levels and takes the latest time of those folders, `staged-files-2`; a change below that is seen only when a folder above it changes too, as a mod manager's reinstall does, because a full walk cost as much as the listing it was to save); without a deployment manifest the mods of Vortex's state are still listed.
 
 ### Where the decision records no longer hold
 
