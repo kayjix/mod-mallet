@@ -23,6 +23,7 @@ use mallet_formats_bethesda::plugin_write::{Children, PluginBuilder, WriteError,
 use crate::cells::{CHILDREN, holds_near};
 use crate::game::Game;
 use crate::moves::{self, Found, RecordVersion};
+use crate::navi_plugin;
 use crate::navmesh_records::{NavmeshRecord, form_id_in};
 
 /// The plugin of paths, and what could not go into it.
@@ -75,6 +76,8 @@ pub fn build(
     let name_of = |plugin: usize| plugins.get(plugin).map_or("", |(name, _)| name.as_str());
     let mut refused = Vec::new();
     let (planned, masters) = plan(&found, plugins, records, &mut refused);
+    let info_map = navi_plugin::read(plugins);
+    let masters = navi_plugin::masters_with(masters, &info_map, plugins, !planned.is_empty());
 
     let mut builder = PluginBuilder::new(masters.clone())
         .author("Mod Mallet")
@@ -83,6 +86,7 @@ pub fn build(
              Made with Mod Mallet; remove it to bring the old paths back.",
         );
     let mut repaired = Vec::new();
+    let mut written = Vec::new();
     for (record, cell, world) in planned {
         let copy = |version: &RecordVersion| {
             let source = found
@@ -113,6 +117,7 @@ pub fn build(
             form_version: record.form_version,
             subrecords: fields,
         };
+        written.push(navmesh.clone());
         match &world {
             Some(world) => {
                 builder.add_to_exterior(world, &cell, Children::Temporary, vec![navmesh]);
@@ -123,6 +128,10 @@ pub fn build(
     }
     if repaired.is_empty() {
         return Ok(nothing(refused));
+    }
+    // The info map entries of the meshes written (ADR 0119).
+    if let Some(navi) = navi_plugin::record(&info_map, &masters, own, &written) {
+        builder.add_top_level(navi);
     }
     let light = builder.fits_light(&format);
     Ok(PathsPlugin {
@@ -382,6 +391,32 @@ mod tests {
             geometry.edges[1],
             [mallet_formats_bethesda::navmesh::Beyond::Nothing; 3]
         );
+    }
+
+    #[test]
+    fn the_info_map_gets_an_entry_for_the_repaired_mesh() {
+        let (directory, mut plugins) = setup();
+        let records = records(&plugins);
+        let path = directory.path().join("Info.esm");
+        std::fs::write(&path, crate::navi_plugin::tests::game_map()).unwrap();
+        plugins.insert(0, ("Info.esm".to_owned(), path));
+        let built = build(
+            Game::SkyrimSe,
+            &plugins,
+            &records,
+            &|_, _| None,
+            &file_name(),
+        )
+        .unwrap();
+        assert_eq!(built.masters.first().map(String::as_str), Some("Info.esm"));
+        let read = plugin::read(&mut Cursor::new(built.bytes.unwrap()), &[*b"NAVI"]).unwrap();
+        let navi =
+            mallet_formats_bethesda::navi::Navi::read(read.records.first().unwrap()).unwrap();
+        assert_eq!(navi.infos.len(), 1);
+        assert_eq!(navi.infos[0].navmesh, 0x0100_0210);
+        // The fixture map knows another plugin's mesh 0x210, not this one.
+        assert_eq!(navi.infos[0].flags, 0);
+        assert_eq!(navi.infos[0].island, None);
     }
 
     #[test]

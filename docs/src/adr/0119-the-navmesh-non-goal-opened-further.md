@@ -82,9 +82,15 @@ collision.
 - The collision formats not read yet (`bhkNiTriStripsShape`, planes,
   multi-spheres, convex lists, Fallout 4's physics) leave a model on its
   visible surface.
-- Nothing of it is tried in the game. `NAVI` needs research first; until
-  it is written, long ways may ignore what Mod Mallet changed (the books
-  say so).
+- Nothing of it is tried in the game.
+- `NAVI` is written for the meshes a plugin of paths carries (2026-12-16):
+  one `NVMI` entry per mesh made from the mesh, and a copy of the game's
+  `NVPP`. The layout was read back against `Skyrim.esm`'s real record and
+  re-encodes byte for byte; the entry rebuilt from each mesh agrees with
+  the game's except the flags and island data, which are kept as the game
+  had them (none for a mesh without an entry). Entries of neighbours are
+  not touched, and how the game merges `NVPP` of several plugins is not
+  known: the copy is the winning version's.
 
 ## Alternatives considered
 
