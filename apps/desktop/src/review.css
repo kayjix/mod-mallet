@@ -1,8 +1,25 @@
 /* The guided review (ADR 0050) and its three-way stage. */
 
 .review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.review > * {
+  flex: none;
+}
+
+/* The step fills the window: its body scrolls inside itself, the way on
+   between the steps stays in view (ADR 0121). */
+.review-step-body {
   display: grid;
+  flex: 1 1 auto;
+  align-content: start;
   gap: var(--space-3);
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .review-steps {
@@ -61,6 +78,13 @@
   padding: var(--space-4);
 }
 
+.review > .review-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .review-body-head h3 {
   font-size: 1.15rem;
 }
@@ -101,6 +125,7 @@
 }
 
 .review-foot {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -401,7 +426,7 @@
 }
 
 .review-steps-bar .review-steps {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
 }
 
 .review-steps-tools {
@@ -701,7 +726,8 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  margin: 0;
+  margin: 0 0 0 auto;
+  font-size: 0.85rem;
   color: var(--muted);
 }
 

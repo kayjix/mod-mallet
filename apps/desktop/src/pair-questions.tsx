@@ -9,6 +9,7 @@ import { ArrowLeftRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import type { RenderedReport } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import { type PairArea, pairAreas, sideOfMod } from "./pair-areas";
 import { PairPicture } from "./pair-picture";
 import { hitsOf, preferredIn, type RuleHit, ruleOf, withoutRule, withRule } from "./pair-rules";
@@ -147,7 +148,9 @@ export function PairQuestions({
       {hits.length > 0 && (
         <section className="pair-rules" aria-label={r.title(hits.length)}>
           <header>
-            <h3>{r.title(hits.length)}</h3>
+            <h3>
+              {r.title(hits.length)} <InfoTip text={r.intro} />
+            </h3>
             <button
               type="button"
               className="primary small"
@@ -157,7 +160,6 @@ export function PairQuestions({
               {r.apply}
             </button>
           </header>
-          <p className="aside">{r.intro}</p>
           <ul>
             {hits.map((hit) => (
               <li key={hit.rule.id}>
@@ -197,12 +199,13 @@ export function PairQuestions({
         </label>
       )}
       <header>
-        <h3>{s.pairsTitle(groups.length)}</h3>
+        <h3>
+          {s.pairsTitle(groups.length)} <InfoTip text={s.pairsIntro} />
+        </h3>
         <button type="button" className="quiet small" onClick={() => setHidden(true)}>
           {s.hidePairs}
         </button>
       </header>
-      <p className="aside">{s.pairsIntro}</p>
       {last !== null &&
         (last.result === null ? (
           <p role="status">{s.keptBoth(last.kept)}</p>

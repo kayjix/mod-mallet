@@ -94,57 +94,59 @@ export function VersionChanges({
     ...(changes.mods ?? []).map((step) => `${step.mod.name}: ${step.from} → ${step.to}`),
   ];
 
+  const more = foundation.length > 0 || unfit.length > 0 || updated.length > 0;
   return (
     <section className="panel version-changes" data-tone={broken ? "error" : "ok"}>
-      <h2>
-        {v.since(date)}: {what.join(", ")}.
-      </h2>
-      {foundation.map((rendered) => (
-        <p key={rendered.finding.id} className="version-changes-foundation">
-          {rendered.headline}
-        </p>
-      ))}
-      {unfit.length > 0 && (
-        <>
-          <p>{v.unfit(unfit.length)}</p>
-          <ul className="version-changes-list">
-            {unfit.map((rendered) => (
-              <li key={rendered.finding.id}>
-                <strong>{rendered.headline}</strong>
-                {rendered.finding.provider != null && (
-                  <span className="version-changes-mod"> · {rendered.finding.provider.name}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {broken ? <p className="aside">{v.waitNote}</p> : <p>{v.allFit}</p>}
-      {updated.length > 0 && (
-        <Disclosure title={v.details}>
-          <ul className="version-changes-updated">
-            {updated.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+      <div className="version-changes-head">
+        <h2 title={broken ? v.waitNote : undefined}>
+          {v.since(date)}: {what.join(", ")}.{!broken && ` ${v.allFit}`}
+        </h2>
+        <div className="version-changes-actions">
+          {broken && (
+            <button type="button" className="primary small" onClick={onTasks}>
+              {v.toTasks}
+            </button>
+          )}
+          <button
+            type="button"
+            className="small"
+            onClick={() => {
+              rememberDismissed(game, key);
+              setDismissed(key);
+            }}
+          >
+            {v.dismiss}
+          </button>
+        </div>
+      </div>
+      {more && (
+        <Disclosure title={broken ? v.unfit(unfit.length) : v.details}>
+          {foundation.map((rendered) => (
+            <p key={rendered.finding.id} className="version-changes-foundation">
+              {rendered.headline}
+            </p>
+          ))}
+          {unfit.length > 0 && (
+            <ul className="version-changes-list">
+              {unfit.map((rendered) => (
+                <li key={rendered.finding.id}>
+                  <strong>{rendered.headline}</strong>
+                  {rendered.finding.provider != null && (
+                    <span className="version-changes-mod"> · {rendered.finding.provider.name}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {updated.length > 0 && (
+            <ul className="version-changes-updated">
+              {updated.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
         </Disclosure>
       )}
-      <div className="version-changes-actions">
-        {broken && (
-          <button type="button" className="primary" onClick={onTasks}>
-            {v.toTasks}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            rememberDismissed(game, key);
-            setDismissed(key);
-          }}
-        >
-          {v.dismiss}
-        </button>
-      </div>
     </section>
   );
 }

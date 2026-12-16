@@ -85,7 +85,7 @@ import { Eye } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
 import { BatchProgress, WizardBar } from "./wizard";
 import "./review.css";
-import { Chip, Notice, PageHeader, UndoButton } from "./ui/kit";
+import { Chip, Notice, UndoButton } from "./ui/kit";
 
 /** The places measured, per scan, while the window is open. */
 
@@ -332,8 +332,6 @@ export function Review({ report, game, onOpen }: ReviewProps) {
 
   return (
     <section className="review">
-      <PageHeader />
-      {modeChip}
       <div className="review-steps-bar">
         <WizardBar
           current={stored.step}
@@ -354,74 +352,77 @@ export function Review({ report, game, onOpen }: ReviewProps) {
           })}
         />
         {stored.step === "collisions" && <div ref={setBar} className="review-steps-tools" />}
+        {modeChip}
       </div>
 
       <article className="panel review-body" aria-label={r.step[stored.step].title}>
-        {stored.step === "install" && (
-          <InstallStep
-            report={report}
-            mods={mods}
-            plugins={plugins}
-            onTasks={() => onOpen("overview")}
-            onMods={() => onOpen("mods")}
-          />
-        )}
-        {stored.step === "assets" && (
-          <AssetsStep duels={allDuels} onOpen={() => onOpen("assets")} />
-        )}
-        {stored.step === "map" && (
-          <MapStep
-            report={report}
-            clusters={clusters}
-            onPlace={(key) => {
-              setClusterAt(key);
-              go("collisions");
-            }}
-            onMap={() => onOpen("map")}
-          />
-        )}
-        {stored.step === "collisions" && (
-          <PairQuestions
-            report={report}
-            clusters={clusters}
-            survey={survey}
-            onGo={setClusterAt}
-            labelOf={(key) => {
-              const cluster = clusters.find((each) => each.key === key);
-              return cluster === undefined
-                ? null
-                : `${short(cluster.plugins[0])} ⟷ ${short(cluster.plugins[1])}`;
-            }}
-          />
-        )}
-        {stored.step === "collisions" && (
-          <CollisionsStep
-            report={report}
-            game={game}
-            bar={bar}
-            accepted={decided.leftOnPurpose}
-            onAccept={leaveOnPurpose}
-            survey={survey}
-            onSurvey={(key, found) => setSurvey(measuredPlaces.add(report, key, found))}
-            clusters={clusters}
-            cursor={clusterAt}
-            onCursor={setClusterAt}
-          />
-        )}
-        {stored.step === "report" && (
-          <ReportStep
-            report={report}
-            game={game}
-            clusters={clusters}
-            open={open}
-            assets={assets}
-            onCluster={(key) => {
-              setClusterAt(key);
-              go("collisions");
-            }}
-            onStep={go}
-          />
-        )}
+        <div className="review-step-body">
+          {stored.step === "install" && (
+            <InstallStep
+              report={report}
+              mods={mods}
+              plugins={plugins}
+              onTasks={() => onOpen("overview")}
+              onMods={() => onOpen("mods")}
+            />
+          )}
+          {stored.step === "assets" && (
+            <AssetsStep duels={allDuels} onOpen={() => onOpen("assets")} />
+          )}
+          {stored.step === "map" && (
+            <MapStep
+              report={report}
+              clusters={clusters}
+              onPlace={(key) => {
+                setClusterAt(key);
+                go("collisions");
+              }}
+              onMap={() => onOpen("map")}
+            />
+          )}
+          {stored.step === "collisions" && (
+            <PairQuestions
+              report={report}
+              clusters={clusters}
+              survey={survey}
+              onGo={setClusterAt}
+              labelOf={(key) => {
+                const cluster = clusters.find((each) => each.key === key);
+                return cluster === undefined
+                  ? null
+                  : `${short(cluster.plugins[0])} ⟷ ${short(cluster.plugins[1])}`;
+              }}
+            />
+          )}
+          {stored.step === "collisions" && (
+            <CollisionsStep
+              report={report}
+              game={game}
+              bar={bar}
+              accepted={decided.leftOnPurpose}
+              onAccept={leaveOnPurpose}
+              survey={survey}
+              onSurvey={(key, found) => setSurvey(measuredPlaces.add(report, key, found))}
+              clusters={clusters}
+              cursor={clusterAt}
+              onCursor={setClusterAt}
+            />
+          )}
+          {stored.step === "report" && (
+            <ReportStep
+              report={report}
+              game={game}
+              clusters={clusters}
+              open={open}
+              assets={assets}
+              onCluster={(key) => {
+                setClusterAt(key);
+                go("collisions");
+              }}
+              onStep={go}
+            />
+          )}
+        </div>
         {/* Between the steps; moving within a step is the step's own. */}
         <footer className="review-foot">
           {previous !== undefined && (

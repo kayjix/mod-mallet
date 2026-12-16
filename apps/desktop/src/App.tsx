@@ -84,7 +84,7 @@ import { GameCard, ScanBox, Sidebar } from "./sidebar";
 import { withWaiting } from "./switched-off";
 import { ToolboxView } from "./Toolbox";
 import { measuredPlaces } from "./take-suggestions-run";
-import { PageTitled, TopBar } from "./topbar";
+import { TopBar } from "./topbar";
 import { NotDrawnHere, UnrealPaks } from "./Unreal";
 import { EmptyState, Notice } from "./ui/kit";
 import type { ViewName } from "./views";
@@ -966,45 +966,45 @@ export default function App({ api, startLang }: AppProps) {
             />
           )}
           <main className="content" data-view={current}>
-            <PageTitled view={current}>
-              {/* The sidebar says where the user is; only the first run needs a title. */}
-              {current === "places" && (
-                <header className="pagehead">
-                  <h1>{t.placesTitleFirst}</h1>
-                </header>
-              )}
+            {/* The sidebar says where the user is; only the first run needs a title. */}
+            {current === "places" && (
+              <header className="pagehead">
+                <h1>{t.placesTitleFirst}</h1>
+              </header>
+            )}
 
-              {scanning && report !== null && (
-                <p className="progress" role="status">
-                  <span className="bar" aria-hidden="true" />
-                  <LoadingMallet size={34} />
-                  {updating
-                    ? updateLine(scanProgress, lang)
-                    : changed
-                      ? t.changedRescanning
-                      : scanProgress === null
-                        ? t.scanningNote
-                        : scanStepLine(scanProgress, lang)}
+            {scanning && report !== null && (
+              <p className="progress" role="status">
+                <span className="bar" aria-hidden="true" />
+                <LoadingMallet size={34} />
+                {updating
+                  ? updateLine(scanProgress, lang)
+                  : changed
+                    ? t.changedRescanning
+                    : scanProgress === null
+                      ? t.scanningNote
+                      : scanStepLine(scanProgress, lang)}
+              </p>
+            )}
+            {updated !== null && !scanning && (updated.added > 0 || updated.gone > 0) && (
+              <Notice tone="ok" role="status">
+                <p>{updatedNote(updated, lang)}</p>
+              </Notice>
+            )}
+            {pinNote !== null && (
+              <Notice tone="ok" role="status">
+                <p>{pinTexts[lang].cleared(pinNote)}</p>
+              </Notice>
+            )}
+            {failure !== null && (
+              <Notice tone="danger" role="alert">
+                <p>
+                  <strong>{failureTitle(t, failure.what)}:</strong> {failure.error}
                 </p>
-              )}
-              {updated !== null && !scanning && (updated.added > 0 || updated.gone > 0) && (
-                <Notice tone="ok" role="status">
-                  <p>{updatedNote(updated, lang)}</p>
-                </Notice>
-              )}
-              {pinNote !== null && (
-                <Notice tone="ok" role="status">
-                  <p>{pinTexts[lang].cleared(pinNote)}</p>
-                </Notice>
-              )}
-              {failure !== null && (
-                <Notice tone="danger" role="alert">
-                  <p>
-                    <strong>{failureTitle(t, failure.what)}:</strong> {failure.error}
-                  </p>
-                </Notice>
-              )}
+              </Notice>
+            )}
 
+            <div className="page">
               {current === "places" && places !== null ? (
                 <Places places={places} t={t} busy={scanning} onConfirm={confirmPlaces} />
               ) : current === "games" ? (
@@ -1094,7 +1094,7 @@ export default function App({ api, startLang }: AppProps) {
                   />
                 </>
               )}
-            </PageTitled>
+            </div>
           </main>
         </div>
       </div>

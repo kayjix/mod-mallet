@@ -45,9 +45,8 @@
 .health {
   --verdict: var(--ok);
   display: grid;
-  grid-template-columns: minmax(260px, 2fr) minmax(320px, 3fr);
-  gap: var(--space-5);
-  padding: var(--space-5);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border-left: 4px solid var(--verdict);
 }
 
@@ -78,7 +77,7 @@
 
 .health-words h2 {
   color: var(--verdict);
-  font-size: 1.35rem;
+  font-size: 1.2rem;
   line-height: 1.25;
 }
 
@@ -89,8 +88,8 @@
 .score-ring {
   position: relative;
   flex: none;
-  width: 116px;
-  height: 116px;
+  width: 76px;
+  height: 76px;
 }
 
 .score-ring svg {
@@ -130,13 +129,13 @@
 }
 
 .score-value strong {
-  font-size: 2rem;
+  font-size: 1.4rem;
   font-variant-numeric: tabular-nums;
 }
 
 .score-value span {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.7rem;
 }
 
 .health-reasons {
@@ -418,24 +417,71 @@
 .overview-banner-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-2);
   align-items: center;
   margin-top: var(--space-3);
 }
 
-/* The two big buttons of the home: fix everything, or just one thing. */
+/* The home's two main buttons: fix everything, or just one thing. */
+.overview-banner-actions {
+  margin-top: 0;
+}
+
 .overview-banner-actions button.big {
   display: inline-flex;
   gap: 8px;
   align-items: center;
-  padding: 12px 20px;
-  font-size: 1.05rem;
+  padding: 7px 14px;
   font-weight: 600;
 }
 
-.overview-next {
+/* The home fills the window (ADR 0121): the banner, a row for what changed,
+   the health and the next steps side by side, a slim row of ways in. Only the
+   two columns scroll, each inside itself. */
+.overview {
   display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.overview > .welcome {
+  align-self: start;
+}
+
+.overview-main {
+  display: grid;
+  grid-template-columns: minmax(300px, 5fr) minmax(0, 6fr);
   gap: var(--space-3);
+  min-height: 0;
+}
+
+.overview-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.overview-side > * {
+  flex: none;
+}
+
+.overview-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.overview-next-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .overview-next h2 {

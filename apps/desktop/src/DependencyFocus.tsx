@@ -6,6 +6,7 @@
 // reading it.
 
 import { use, useEffect, useMemo, useState } from "react";
+import { InfoTip } from "./info-tip";
 import "./removal.css";
 import {
   type DependencyGraph,
@@ -151,7 +152,9 @@ function Start({
     .slice(0, 8);
   return (
     <div className="dep-detail">
-      <p className="aside">{r.focusHint}</p>
+      <div className="hint-row">
+        <InfoTip text={r.focusHint} />
+      </div>
       {missing.length > 0 && (
         <>
           <h4>{r.missingTitle}</h4>

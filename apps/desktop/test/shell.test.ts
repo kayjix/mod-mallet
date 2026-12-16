@@ -104,6 +104,7 @@ describe("the top bar on every page but the first run", () => {
       assert.match(markup, /aria-label="Forward"/);
       assert.match(markup, /class="breadcrumb"/);
       assert.match(markup, /data-slot="global-search"/);
+      assert.match(markup, /data-slot="page-actions"/);
       // The words the user reads, so a selector that is there in name only fails.
       assert.match(markup, /Decisions go to/);
       assert.match(markup, /<select/);
@@ -123,6 +124,23 @@ describe("the top bar on every page but the first run", () => {
 
   test("without a mod manager there is no line for it", () => {
     assert.doesNotMatch(renderTop("overview", { ...usual, manager: false }), /manager-status/);
+  });
+});
+
+describe("the page's name lives in the top bar only", () => {
+  const kit = readFileSync(`${srcDir}ui/kit.tsx`, "utf8");
+
+  test("the page header draws no title", () => {
+    const header = kit.slice(
+      kit.indexOf("export function PageHeader"),
+      kit.indexOf("export interface Choice"),
+    );
+    assert.doesNotMatch(header, /<h1/);
+    assert.doesNotMatch(header, /usePageTitle/);
+  });
+
+  test("a page's actions go to the top bar's slot", () => {
+    assert.match(kit, /<PageActions>/);
   });
 });
 

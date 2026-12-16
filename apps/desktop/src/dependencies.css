@@ -355,3 +355,12 @@
   padding-left: var(--space-2);
   font-size: 0.85rem;
 }
+
+/* The page fills the window (ADR 0121): what is shown sits at the top and
+   scrolls inside itself when it is long. */
+.dep-page,
+.dep-focus {
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+}

@@ -52,8 +52,12 @@ doing the work of a page's frame.
 6. **Colours only from tokens.** A style file writes no hex colour; the
    palette, the colour-blind safe colours of the views, ink and light for dark
    views and the backdrops of the stage are tokens in `tokens.css`.
-7. **A head on every page.** `PageHeader` shows the page's name, then tabs,
-   state and the main action, on every page.
+7. **The page's name lives in the top bar only (R1).** `PageHeader` is a slim
+   row for a page's tabs and its state, drawn only where there are any; it
+   has no title. A first tab does not repeat the page's name (the Mods page's
+   first tab is *List*). A page's main action goes to the top bar's
+   page-actions slot (`PageActions`, `ui/page-actions.tsx`), which the top bar
+   owns.
 8. **The shell has a top bar** (`topbar.tsx`), above the page and not in the
    logo's corner: back and forward as in a browser (Alt+Left and Alt+Right,
    the mouse's side buttons), a breadcrumb (page, place, spot, where known),
@@ -65,6 +69,20 @@ doing the work of a page's frame.
    marked object is named. It is remembered for the window and the key can
    be set like the other keys of the views.
 
+## Rules for every page (amended 2026-12-16, after the user's review)
+
+- **R1** The page name appears only in the top bar (see 7).
+- **R2** No explanatory text under or beside controls. An explanation is a
+  tooltip or an ⓘ (`InfoTip`); option labels stay short.
+- **R3** No banners: a notice is a slim `Notice` row and only when it matters;
+  no hint is shown twice (left and right), no count twice.
+- **R4** A page never scrolls as a whole. The shell is the window's height,
+  `.content` is a column and `.page` takes the rest; a page lays itself out
+  with flex or grid, 3D views and maps take what is left, and only a list, a
+  table or a side panel whose job is to show more scrolls inside itself.
+  Secondary parts are collapsed, behind `OverflowMenu`, or in tabs. It has to
+  work at 1280x720 and at 1920x1080.
+
 ## Consequences
 
 - A new message, menu or dropdown costs one line of a shared component, and
@@ -75,8 +93,7 @@ doing the work of a page's frame.
   license, tree-shaken, about 1 KB per icon used). It is not covered by
   `cargo deny`; the root lock file pins it.
 - Sidebar tests lose the foot; the top bar has its own tests (`shell.test.ts`).
-- The page head's name repeats the breadcrumb's first crumb. That is meant:
-  the breadcrumb is for moving, the head is for reading.
+- The page's name is shown once, in the breadcrumb of the top bar.
 - Page layouts are not redesigned here; later work uses these parts.
 
 ## Alternatives considered

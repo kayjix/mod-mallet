@@ -24,7 +24,7 @@ import { placeFileTexts } from "./place-file-texts";
 import { useReviewTexts } from "./review-texts";
 import { topBarTexts } from "./topbar-texts";
 import { Icon } from "./ui/icon";
-import { PageTitleContext } from "./ui/page-title";
+import { registerPageActionsSlot } from "./ui/page-actions";
 import type { ViewName } from "./views";
 import "./topbar.css";
 
@@ -212,6 +212,7 @@ export function TopBar(props: TopBarProps) {
         onReturn={props.onReturn}
       />
       <Breadcrumb crumbs={crumbsOf(props.place, labels[props.place.view])} />
+      <div className="topbar-actions" data-slot="page-actions" ref={registerPageActionsSlot} />
       <GlobalSearchSlot>
         <GlobalSearch />
       </GlobalSearchSlot>
@@ -229,10 +230,4 @@ export function TopBar(props: TopBarProps) {
       </div>
     </header>
   );
-}
-
-/** Gives the page below it its name for its head (ADR 0121). */
-export function PageTitled({ view, children }: { view: ViewName; children: ReactNode }) {
-  const labels = usePageLabels();
-  return <PageTitleContext value={labels[view]}>{children}</PageTitleContext>;
 }

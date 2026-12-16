@@ -3,10 +3,10 @@
  * from the tokens in tokens.css, so that both themes follow. The React
  * side is in kit.tsx. Rules every page keeps:
  *
- * - A page starts with its head: the page's tabs on the left, what it
- *   says about its state in the middle, its one main action on the right.
- *   The sidebar names the page, so there is no title (Places on the first
- *   run is the exception).
+ * - The page's name is in the top bar only. A page may start with a row:
+ *   its tabs on the left, what it says about its state beside them. Its
+ *   actions go to the top bar's page-actions slot. Places on the first run
+ *   is the one page with a title of its own.
  * - Tabs switch between parts of a page; a segmented switch changes how
  *   the same list is grouped, sorted or shown.
  * - A state is never told by colour alone: a chip says it in words, a
@@ -22,15 +22,8 @@
   align-items: center;
   gap: var(--space-2) var(--space-4);
   min-height: 42px;
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
   border-bottom: 1px solid var(--border);
-}
-
-.page-head-title {
-  margin: 0;
-  padding-bottom: 2px;
-  font-size: 1.15rem;
-  font-weight: 700;
 }
 
 .page-head-status {
@@ -40,15 +33,6 @@
   gap: var(--space-2) var(--space-3);
   min-width: 0;
   padding-bottom: 2px;
-}
-
-.page-head-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-left: auto;
-  padding-bottom: var(--space-2);
 }
 
 /* The first run's title, the one page with a title. */
@@ -962,4 +946,11 @@
 .filter-menu-count {
   color: var(--muted);
   font-size: 0.8rem;
+}
+
+/* A row that holds only an ⓘ: where a page would have a line of explanation (ADR 0121, R2). */
+.hint-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: calc(-1 * var(--space-2));
 }

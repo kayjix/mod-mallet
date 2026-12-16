@@ -23,7 +23,7 @@ import { byTrouble, gradeRank, troubleById } from "./trouble";
 import { GradeChip } from "./trouble-panel";
 import { useTroubleTexts } from "./trouble-texts";
 import { Select } from "./ui/controls";
-import { EmptyState, PageHeader, SearchField, Segmented, Toolbar } from "./ui/kit";
+import { EmptyState, SearchField, Segmented, Toolbar } from "./ui/kit";
 import { WideTag } from "./wide-advice";
 import "./overview.css";
 
@@ -151,7 +151,6 @@ export function ModsView({
           }}
         />
       )}
-      {dependencies.graph === null && <PageHeader />}
       {tab === "dependencies" ? (
         <DependencyView />
       ) : (

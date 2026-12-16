@@ -227,11 +227,42 @@
   }
 }
 
+/* The page fills the window and never scrolls as a whole (ADR 0121, R4): the
+   content is a column, notices of the window take their height, and the page
+   takes the rest. Only a list or a table inside the page scrolls. */
 .content {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  padding: 20px 28px 24px;
+  overflow: hidden;
+  padding: 14px 24px 16px;
+}
+
+.content > .progress,
+.content > .note,
+.content > .notice {
+  flex: none;
+}
+
+.page {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  /* A safety net for a page that does not fit yet; a page is meant to fit. */
+  overflow: auto;
+}
+
+.page > * {
+  flex: none;
+  min-width: 0;
+}
+
+.page > :last-child {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* ---- narrow windows ---------------------------------------------------- */
@@ -254,7 +285,10 @@
     grid-template-columns: repeat(4, 1fr);
   }
   .content {
-    overflow-y: visible;
+    overflow: visible;
     padding: 16px;
+  }
+  .page {
+    overflow: visible;
   }
 }

@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
 import type { RenderedReport } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import { PairReport } from "./PairReport";
 import { passagePlace } from "./passages";
 import { pinsOf } from "./patch";
@@ -165,8 +166,9 @@ export function ReportStep({
       </div>
 
       <section className="review-report-part">
-        <h4>{s.patchTitle}</h4>
-        <p className="review-purpose">{s.patchPurpose(manager)}</p>
+        <h4>
+          {s.patchTitle} <InfoTip text={s.patchPurpose(manager)} />
+        </h4>
         {[...pairs.values()].every((pair) => pair.places.every((place) => place.kept === null)) ? (
           <p className="aside">{s.nothingDecided}</p>
         ) : (

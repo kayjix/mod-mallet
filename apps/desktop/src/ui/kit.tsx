@@ -6,7 +6,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { useSession } from "../Actions";
 import { SearchIcon, SortIcon, TickIcon, ToneIcon, UndoIcon } from "./icons";
-import { usePageTitle } from "./page-title";
+import { PageActions } from "./page-actions";
 import { type Tone, uiTexts } from "./ui-texts";
 
 export { LoadingLine, LoadingScreen } from "../LoadingMallet";
@@ -14,9 +14,10 @@ export { Notice, NoticeGroup, NoticeRow } from "./notice";
 export type { Tone } from "./ui-texts";
 
 /**
- * The head of a page (ADR 0121), the same on every page: its name, then its
- * tabs, a short word on its state in the middle and its main action on the
- * right. The name is the page's own, as the sidebar and the top bar say it.
+ * The row under the top bar for a page's tabs and its state (ADR 0121). It
+ * has no title: the page's name lives in the top bar only. A page without
+ * tabs or state draws no row at all. The page's actions go to the top bar's
+ * page-actions slot.
  */
 export function PageHeader({
   tabs,
@@ -27,17 +28,19 @@ export function PageHeader({
   tabs?: ReactNode;
   /** How far the page is, or how many it shows. */
   status?: ReactNode;
-  /** The page's one main action, and at most one beside it. */
+  /** The page's one main action, and at most one beside it: they go to the top bar. */
   actions?: ReactNode;
 }) {
-  const title = usePageTitle();
   return (
-    <header className="page-head">
-      {title !== null && <h1 className="page-head-title">{title}</h1>}
-      {tabs}
-      {status && <div className="page-head-status">{status}</div>}
-      {actions && <div className="page-head-actions">{actions}</div>}
-    </header>
+    <>
+      <PageActions>{actions}</PageActions>
+      {(tabs || status) && (
+        <header className="page-head">
+          {tabs}
+          {status && <div className="page-head-status">{status}</div>}
+        </header>
+      )}
+    </>
   );
 }
 

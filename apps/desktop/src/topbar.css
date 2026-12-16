@@ -48,6 +48,18 @@
   color: var(--muted);
 }
 
+/* The page's own actions (ADR 0121): a page puts them here with PageActions. */
+.topbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.topbar-actions:empty {
+  display: none;
+}
+
 /* The room the global search will take; it only grows. */
 .topbar-search {
   flex: 1 1 0;

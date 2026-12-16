@@ -74,10 +74,7 @@ export function ShareReport() {
   return (
     <section className="panel share-report">
       <div className="share-report-head">
-        <div>
-          <h3>{s.title}</h3>
-          <p className="meta">{s.note}</p>
-        </div>
+        <h3 title={s.note}>{s.title}</h3>
         <button type="button" disabled={busy} onClick={share}>
           {s.share}
         </button>

@@ -8,6 +8,7 @@ import { useSession } from "./Actions";
 import { activePatch, withNewPatch } from "./book";
 import type { BookPatch } from "./generated/patch-book";
 import type { RenderedReport } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import { PatchCare } from "./patch-care";
 import { stateOf } from "./patch-names";
 import { type StepModesTexts, useStepModesTexts } from "./step-modes-texts";
@@ -97,8 +98,9 @@ export function PatchChoice({
   return (
     <section className="wizard-stage" aria-label={s.patchTitle}>
       <StartBar at="patch" />
-      <h2>{s.patchTitle}</h2>
-      <p className="aside">{s.patchIntro}</p>
+      <h2>
+        {s.patchTitle} <InfoTip text={s.patchIntro} />
+      </h2>
       <div className="choice-cards">
         {current !== undefined && (
           <ChoiceCard
@@ -173,10 +175,8 @@ export function ModeChoice({
           onChoose={() => setPicked("automatic")}
         />
       </div>
-      {picked === "guided" && <p className="aside">{s.guidedText}</p>}
       {picked === "automatic" && (
         <div className="review-start-card">
-          <p className="aside">{s.automaticText}</p>
           <Notice tone="warning" role="alert">
             <p>
               <strong>{s.warningTitle}</strong>
@@ -194,7 +194,7 @@ export function ModeChoice({
               checked={understood}
               onChange={(event) => setUnderstood(event.target.checked)}
             />
-            {s.understood}
+            {s.understood} <InfoTip text={s.automaticText} />
           </label>
         </div>
       )}
@@ -206,7 +206,12 @@ export function ModeChoice({
         )}
         <span className="spacer" />
         {picked === "guided" && (
-          <button type="button" className="primary" onClick={() => onMode("guided")}>
+          <button
+            type="button"
+            className="primary"
+            title={s.guidedText}
+            onClick={() => onMode("guided")}
+          >
             {s.guidedStart}
           </button>
         )}

@@ -50,7 +50,7 @@ import { CappedList } from "./ui/pager";
 import "./patches.css";
 import "./patch-compact.css";
 import "./wide-advice.css";
-import { Chip, EmptyState, Notice, PageHeader, UndoButton } from "./ui/kit";
+import { Chip, EmptyState, Notice, UndoButton } from "./ui/kit";
 
 /**
  * The user's patches (ADR 0070): on the left each patch with where it
@@ -122,7 +122,6 @@ export function PatchView({ report }: { report: RenderedReport }) {
 
   return (
     <section className="patches">
-      <PageHeader />
       <div className="patches-columns">
         <aside className="patch-shelf" aria-label={p.shelf}>
           <h3>{p.shelf}</h3>
@@ -733,10 +732,11 @@ function AutoRepairs({
       <Disclosure
         title={
           <strong>
-            {p.autoRepairTitle} <InfoTip text={p.autoRepairNote} />
+            {p.autoRepairTitle}{" "}
+            <InfoTip text={`${p.autoRepairNote}\n${p.autoRepairSummary(areas.length, off)}`} />
           </strong>
         }
-        aside={p.autoRepairSummary(areas.length, off)}
+        aside={areas.length}
       >
         <CappedList
           className="patch-entries"

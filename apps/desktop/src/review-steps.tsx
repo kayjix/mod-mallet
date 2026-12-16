@@ -17,6 +17,7 @@ import type {
   RenderedFinding,
   RenderedReport,
 } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import { Grid, type SpotLook, useWorldPicture } from "./MapView";
 import {
   contentBounds,
@@ -70,24 +71,16 @@ export function InstallStep({
   const loaded = report.loadOrder?.length ?? report.pluginsChecked;
   return (
     <div className="review-install">
-      <ol className="review-roles">
-        <li>
-          <RoleIcon who="decides" />
-          <strong>{s.decides}</strong>
-          <span>{s.decidesNote}</span>
-        </li>
-        <li>
-          <RoleIcon who="carries" />
-          <strong>{s.carries(manager)}</strong>
-          <span>{s.carriesNote}</span>
-        </li>
-        <li>
-          <RoleIcon who="shows" />
-          <strong>{s.shows}</strong>
-          <span>{s.showsNote}</span>
-        </li>
-      </ol>
-      <p className="review-purpose">{s.installPurpose}</p>
+      <div className="hint-row">
+        <InfoTip
+          text={[
+            s.installPurpose,
+            `${s.decides}: ${s.decidesNote}`,
+            `${s.carries(manager)}: ${s.carriesNote}`,
+            `${s.shows}: ${s.showsNote}`,
+          ].join("\n")}
+        />
+      </div>
       <div className="review-tiles">
         <Tile
           value={s.modsOnValue(enabled, report.mods.length)}
@@ -188,32 +181,6 @@ function FindingGroup({
   );
 }
 
-/** The sign of who does what: a mallet, a box, a screen. */
-function RoleIcon({ who }: { who: "decides" | "carries" | "shows" }) {
-  return (
-    <svg className="review-role-icon" viewBox="0 0 24 24" aria-hidden="true">
-      {who === "decides" && (
-        <>
-          <path d="M4 20l9-9" />
-          <rect x="11" y="3" width="9" height="6" rx="1.5" transform="rotate(45 15.5 6)" />
-        </>
-      )}
-      {who === "carries" && (
-        <>
-          <path d="M3 8l9-5 9 5v8l-9 5-9-5z" />
-          <path d="M3 8l9 5 9-5M12 13v8" />
-        </>
-      )}
-      {who === "shows" && (
-        <>
-          <rect x="3" y="4" width="18" height="13" rx="2" />
-          <path d="M10 8.5l5 2.5-5 2.5zM8 21h8" />
-        </>
-      )}
-    </svg>
-  );
-}
-
 /** How many of the biggest open duels the assets step shows in pictures. */
 const BIGGEST = 6;
 
@@ -239,7 +206,9 @@ export function AssetsStep({
   const biggest = [...open].sort((a, b) => size(b) - size(a)).slice(0, BIGGEST);
   return (
     <div className="review-assets">
-      <p className="review-purpose">{s.assetsPurpose}</p>
+      <div className="hint-row">
+        <InfoTip text={s.assetsPurpose} />
+      </div>
       <div className="review-progress">
         <div
           className="review-progress-bar"

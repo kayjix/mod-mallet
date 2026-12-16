@@ -80,7 +80,7 @@ const listDe = (names: string[], more: number) =>
   more > 0 ? `${names.join(", ")} und ${more} weitere` : names.join(", ");
 
 const en: DependencyTexts = {
-  tabList: "Mods",
+  tabList: "List",
   tabDependencies: "Dependencies",
   section: "Dependencies",
   explain:
@@ -122,7 +122,7 @@ const en: DependencyTexts = {
 };
 
 const de: DependencyTexts = {
-  tabList: "Mods",
+  tabList: "Liste",
   tabDependencies: "Abhängigkeiten",
   section: "Abhängigkeiten",
   explain:

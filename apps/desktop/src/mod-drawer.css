@@ -92,3 +92,54 @@
     max-height: none;
   }
 }
+
+/* The page fills the window (ADR 0121): the list of mods and the side panel
+   scroll inside themselves, the toolbar stays where it is. */
+.mods-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.mods-page > .mods-toolbar {
+  flex: none;
+}
+
+.mods-page > .mods-layout {
+  flex: 1 1 0;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.mods-layout > .mod-table {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.mods-layout .mod-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.mods-layout > .mod-drawer {
+  position: static;
+  min-height: 0;
+  max-height: 100%;
+}
+
+@media (max-width: 1000px) {
+  .mods-page > .mods-layout[data-drawer] {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 45%);
+  }
+}
+
+/* In the narrow side panel a task row keeps its text readable: the actions go under it. */
+.mod-drawer .task-row-head {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.mod-drawer .task-row-head > .task-row-actions {
+  flex-wrap: wrap;
+  grid-column: 2;
+}

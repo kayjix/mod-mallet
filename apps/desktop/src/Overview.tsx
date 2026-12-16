@@ -17,7 +17,6 @@ import { useReviewTexts } from "./review-texts";
 import { NextUp, OpenWork, TaskAside } from "./Tasks";
 import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
-import { PageHeader } from "./ui/kit";
 import { useNextUpTexts, useOverviewHomeTexts } from "./use-home-texts";
 import "./journey.css";
 import "./overview.css";
@@ -110,14 +109,16 @@ export function Overview({
       style={picture === undefined ? undefined : { backgroundImage: `url(${picture})` }}
     >
       <div className="overview-banner-text">
-        <h2>{name}</h2>
-        {report !== null && (
-          <span>
-            {report.game.version ?? t.versionUnknown}
-            {report.game.extenderVersion != null &&
-              ` · ${games.active?.scriptExtender ?? t.scriptExtender} ${report.game.extenderVersion}`}
-          </span>
-        )}
+        <div className="overview-banner-name">
+          <h2>{name}</h2>
+          {report !== null && (
+            <span>
+              {report.game.version ?? t.versionUnknown}
+              {report.game.extenderVersion != null &&
+                ` · ${games.active?.scriptExtender ?? t.scriptExtender} ${report.game.extenderVersion}`}
+            </span>
+          )}
+        </div>
         {report !== null && (
           <div className="overview-banner-actions">
             <button type="button" className="primary big" title={h.fixMineHint} onClick={fixMine}>
@@ -139,8 +140,7 @@ export function Overview({
 
   if (report === null || health === null) {
     return (
-      <div className="stack">
-        <PageHeader />
+      <div className="overview">
         {banner}
         {scanning ? (
           <LoadingScreen title={t.scanning} note={t.scanningNote} />
@@ -214,26 +214,55 @@ export function Overview({
   ];
 
   return (
-    <div className="stack">
-      <PageHeader />
+    <div className="overview">
       {banner}
       <VersionChanges report={report} onTasks={showOpen} />
-      <HealthPanel health={health} onOpen={open} />
-      <TaskAside>
-        <section className="panel overview-next" ref={nextUp} aria-label={n.title}>
-          <h2>{n.title}</h2>
-          <PinnedSection />
-          <NextUp report={report} toolboxAttention={attention} onAll={showOpen} />
-          <Disclosure
-            className="overview-everything"
-            title={n.allTitle}
-            open={everything}
-            onToggle={setEverything}
-          >
-            <OpenWork report={report} />
-          </Disclosure>
-        </section>
-      </TaskAside>
+      <div className="overview-main">
+        <div className="overview-side">
+          <HealthPanel health={health} onOpen={open} />
+          <section className="panel overview-sources">
+            <p className="meta">
+              {t.scanStats({
+                plugins: report.pluginsChecked,
+                archives: report.archivesChecked,
+                installers: report.installersChecked,
+                meshes: report.meshesChecked,
+              })}
+            </p>
+            <Disclosure className="sources" title={t.whatWasRead}>
+              <dl>
+                {report.locations.map(({ location, roleLabel, originLabel }) => (
+                  <div key={location.role}>
+                    <dt>{roleLabel}</dt>
+                    <dd>
+                      <code>{location.path}</code>
+                      <span className="origin">{location.found ? originLabel : t.notFound}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </Disclosure>
+          </section>
+          <ShareReport />
+        </div>
+        <TaskAside>
+          <section className="panel overview-next" ref={nextUp} aria-label={n.title}>
+            <h2>{n.title}</h2>
+            <div className="overview-next-body">
+              <PinnedSection />
+              <NextUp report={report} toolboxAttention={attention} onAll={showOpen} />
+              <Disclosure
+                className="overview-everything"
+                title={n.allTitle}
+                open={everything}
+                onToggle={setEverything}
+              >
+                <OpenWork report={report} />
+              </Disclosure>
+            </div>
+          </section>
+        </TaskAside>
+      </div>
       <div className="overview-tiles">
         {tiles.map((tile) => (
           <button
@@ -241,45 +270,14 @@ export function Overview({
             className="panel overview-tile"
             key={tile.target}
             data-tone={tile.tone}
+            title={tile.lines.filter((line) => typeof line === "string").join("\n")}
             onClick={() => onOpen(tile.target)}
           >
             <span className="overview-tile-title">{tile.title}</span>
             <strong className="overview-tile-value">{tile.value}</strong>
-            {tile.lines
-              .filter((line) => line !== null)
-              .map((line, index) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: the lines of a tile never move.
-                <span className="overview-tile-line" key={index}>
-                  {line}
-                </span>
-              ))}
           </button>
         ))}
       </div>
-      <section className="panel overview-sources">
-        <p className="meta">
-          {t.scanStats({
-            plugins: report.pluginsChecked,
-            archives: report.archivesChecked,
-            installers: report.installersChecked,
-            meshes: report.meshesChecked,
-          })}
-        </p>
-        <Disclosure className="sources" title={t.whatWasRead}>
-          <dl>
-            {report.locations.map(({ location, roleLabel, originLabel }) => (
-              <div key={location.role}>
-                <dt>{roleLabel}</dt>
-                <dd>
-                  <code>{location.path}</code>
-                  <span className="origin">{location.found ? originLabel : t.notFound}</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </Disclosure>
-      </section>
-      <ShareReport />
     </div>
   );
 }
@@ -306,9 +304,9 @@ function HealthPanel({ health, onOpen }: { health: Health; onOpen: (view: Target
         <ScoreRing score={health.score} />
         <div className="health-words">
           <h2>
-            {o.verdict[health.verdict]} <InfoTip text={[o.howCountedText, ...notes].join(" ")} />
+            {o.verdict[health.verdict]}{" "}
+            <InfoTip text={[o.verdictNote[health.verdict], o.howCountedText, ...notes].join(" ")} />
           </h2>
-          <p>{o.verdictNote[health.verdict]}</p>
         </div>
       </div>
       <div className="health-reasons">
