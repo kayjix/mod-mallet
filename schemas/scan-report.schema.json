@@ -164,7 +164,7 @@
       }
     },
     "trouble": {
-      "description": "The trouble each mod makes and the pairs that meet at many places\n(ADR 0120).",
+      "description": "The trouble each mod makes and the pairs that meet at many places\n.",
       "$ref": "#/$defs/TroubleReport"
     },
     "unlaidPaths": {

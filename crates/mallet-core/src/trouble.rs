@@ -1,4 +1,4 @@
-//! The trouble report of mods (ADR 0120): what one mod does to the rest of
+//! The trouble report of mods: what one mod does to the rest of
 //! a setup, in numbers, with a short grade and the key of one reason.
 //!
 //! Like findings, the report carries no prose: the window words the grade

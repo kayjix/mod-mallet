@@ -91,7 +91,7 @@ pub struct Facts {
     pub game_rewrite: Option<plugin_list::GameRewrite>,
     /// The active plugins that come with the game or its Creation Club
     /// content, by file name in lower case: no mod manager deploys them
-    /// (ADR 0120). Empty where that is not known.
+    ///. Empty where that is not known.
     pub game_plugins: Vec<String>,
 }
 

@@ -474,7 +474,7 @@ pub struct RenderedReport {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing_masters: Vec<mallet_core::MissingMaster>,
     /// The trouble each mod makes and the pairs that meet at many places
-    /// (ADR 0120).
+    ///.
     #[serde(default, skip_serializing_if = "mallet_core::TroubleReport::is_empty")]
     pub trouble: mallet_core::TroubleReport,
     /// The findings with their texts, most severe first.
@@ -1070,19 +1070,19 @@ fn with_proper_names(
             (*name).clone_into(&mut mod_ref.name);
         }
     };
-    let mut named = trouble.clone();
-    for each in &mut named.mods {
+    let mut renamed = trouble.clone();
+    for each in &mut renamed.mods {
         rename(&mut each.mod_ref);
         for partner in &mut each.partners {
             rename(&mut partner.mod_ref);
         }
     }
-    for pair in &mut named.pairs {
+    for pair in &mut renamed.pairs {
         for mod_ref in &mut pair.mods {
             rename(mod_ref);
         }
     }
-    named
+    renamed
 }
 
 fn message_id(kind_id: &str) -> String {
@@ -1636,5 +1636,49 @@ mod tests {
                 "{last:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_trouble_report_shows_the_names_of_the_mod_manager() {
+        let named = |name: &str| mallet_core::ModRef {
+            source: "vortex".to_owned(),
+            id: "lux".to_owned(),
+            name: name.to_owned(),
+        };
+        let info = mallet_core::ModInfo {
+            mod_ref: named("Lux Via"),
+            enabled: true,
+            version: None,
+            newer_version: None,
+            author: None,
+            page: None,
+        };
+        let trouble = mallet_core::TroubleReport {
+            mods: Vec::new(),
+            pairs: vec![mallet_core::PairTrouble {
+                mods: [
+                    named("lux_via_folder"),
+                    mallet_core::ModRef {
+                        id: "other".to_owned(),
+                        ..named("other")
+                    },
+                ],
+                plugins: [Vec::new(), Vec::new()],
+                spots: 5,
+                cells: 1,
+                regions: 1,
+                passages: 0,
+                hotspots: Vec::new(),
+            }],
+        };
+        let shown = with_proper_names(&trouble, &[info]);
+        assert_eq!(
+            shown.pairs.first().map(|pair| pair.mods[0].name.as_str()),
+            Some("Lux Via")
+        );
+        assert_eq!(
+            shown.pairs.first().map(|pair| pair.mods[1].name.as_str()),
+            Some("other")
+        );
     }
 }

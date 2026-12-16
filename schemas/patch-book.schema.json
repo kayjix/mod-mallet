@@ -24,7 +24,7 @@
       }
     },
     "pairRules": {
-      "description": "The answers to questions about a pair of mods, kept as rules with a\nregion (ADR 0120): after a new scan they are offered again for the\nplaces of that region that are open. A rule is no decision: it\nchanges nothing in the game until the window applies it.",
+      "description": "The answers to questions about a pair of mods, kept as rules with a\nregion: after a new scan they are offered again for the\nplaces of that region that are open. A rule is no decision: it\nchanges nothing in the game until the window applies it.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/PairRule"
@@ -855,7 +855,7 @@
       ]
     },
     "PairRule": {
-      "description": "An answer to \"which of these two mods here?\", kept with the region it\nwas given for (ADR 0120).",
+      "description": "An answer to \"which of these two mods here?\", kept with the region it\nwas given for.",
       "type": "object",
       "properties": {
         "area": {

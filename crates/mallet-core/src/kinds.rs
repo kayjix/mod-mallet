@@ -694,7 +694,7 @@ pub const PLUGINS_GAME_REWROTE_LOAD_ORDER: KindInfo = KindInfo {
 
 /// A plugin the game loads that lies in the game's Data folder although no
 /// mod manager put it there: a copy left from before the mod manager, or
-/// put there by hand (ADR 0120).
+/// put there by hand.
 pub const PLUGINS_STRAY_IN_DATA: KindInfo = KindInfo {
     id: "plugins.stray-in-data",
     severity: Severity::Info,

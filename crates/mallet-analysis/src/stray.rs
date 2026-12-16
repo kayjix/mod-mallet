@@ -1,5 +1,5 @@
 //! Plugins in the game's Data folder that no mod manager put there
-//! (ADR 0120).
+//!.
 //!
 //! The game loads such a plugin all the same. Most often it is a copy from
 //! before the mod manager, or a mod put there by hand: an old copy of a mod

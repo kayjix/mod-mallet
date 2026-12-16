@@ -1,4 +1,4 @@
-//! The trouble report of mods (ADR 0120): what each mod does to the rest
+//! The trouble report of mods: what each mod does to the rest
 //! of a setup, as numbers, a grade and the key of one reason; and the
 //! pairs of mods that meet at many places.
 //!

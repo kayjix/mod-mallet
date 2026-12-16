@@ -802,4 +802,4 @@ plugins-stray-in-data = A plugin lies in the Data folder that no mod manager put
        *[other] { "" }
     }
     .explanation = Files in the Data folder that came before the mod manager, or that were copied there by hand, stay there when the mod manager installs mods. The most common case is an old copy of a mod that the mod manager now installs again: the game then loads two versions of the same mod, and what one of them changes, the other can undo. Mod Mallet cannot tell a forgotten copy from something you want, which is why it says so instead of acting.
-    .remedy = If you do not know the file, move { $plugin } out of the game's Data folder, for example into a folder next to it, and scan again. Keep it until you are sure nothing is missing. If you want the mod, install it through your mod manager instead.
+    .remedy = If you do not know the file, move the plugin and the archives of the same name out of the game's Data folder, for example into a folder next to it, and scan again. Keep it until you are sure nothing is missing. If you want the mod, install it through your mod manager instead.
