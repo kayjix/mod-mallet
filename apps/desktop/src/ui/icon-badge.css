@@ -132,3 +132,9 @@ button.icon-badge[aria-expanded="true"] {
 .icon-value-text {
   display: inline-block;
 }
+
+/* A sign that turns, such as the arrow of a heading. */
+.view-sign-turned {
+  display: inline-flex;
+  flex: none;
+}

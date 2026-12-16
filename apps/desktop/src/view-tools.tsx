@@ -4,12 +4,14 @@
 // the same in every view, so that switching one off in one place shows
 // in the others, with the same way back.
 
+import { Eye as EyeIcon, EyeOff, Minus } from "lucide-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 import { useSession } from "./Actions";
 import { ActionIconsToggle } from "./action-places";
 import type { Lang } from "./i18n";
 import { firstKey, useKeyBindings } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
+import { Icon } from "./ui/icon";
 import { IconToggle } from "./ui/icon-badge";
 import { FitIcon, FromAboveIcon, TreeIcon } from "./ui/view-icons";
 import { viewToolTexts } from "./view-tool-texts";
@@ -71,13 +73,7 @@ export function useTreesShown(): [boolean, (on: boolean) => void] {
 
 /** An eye, open or struck through. */
 export function Eye({ open }: { open: boolean }) {
-  return (
-    <svg className="eye" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
-      <circle cx="12" cy="12" r="3" />
-      {!open && <path d="M4 4l16 16" />}
-    </svg>
-  );
+  return <Icon of={open ? EyeIcon : EyeOff} className="eye" />;
 }
 
 /**
@@ -176,7 +172,7 @@ export function CameraTools({
             aria-label={v.zoomOut}
             title={v.zoomOut}
           >
-            −
+            <Icon of={Minus} />
           </button>
         </>
       )}

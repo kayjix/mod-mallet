@@ -2,6 +2,8 @@
 // what belongs to it, the more the higher its level. And the bar of tools
 // along the top of a 3D view that holds it.
 
+import { WandSparkles } from "lucide-react";
+import { Icon } from "./ui/icon";
 import "./view-toolbar.css";
 import { type ReactNode, useEffect, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
@@ -232,11 +234,5 @@ export function ViewToolbar({ tools, camera }: { tools: ReactNode; camera: React
 
 /** A wand with sparks: the magic wand. */
 export function WandIcon() {
-  return (
-    <svg className="wand-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 20 15 9" />
-      <path d="M15 9l2-2" />
-      <path d="M18 2v3M16.5 3.5h3M21 7v2M20 8h2M12 3v2M11 4h2" />
-    </svg>
-  );
+  return <Icon of={WandSparkles} className="wand-icon" />;
 }

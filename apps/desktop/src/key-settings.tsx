@@ -4,6 +4,8 @@
 // new one, conflicts shown, the way back to how they came, and the keys
 // and gestures that stay as they are. The rules are in `key-bindings.ts`.
 
+import { X } from "lucide-react";
+import { Icon } from "./ui/icon";
 import "./key-settings.css";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -333,7 +335,7 @@ export function KeySettings() {
                                   )
                                 }
                               >
-                                ✕
+                                <Icon of={X} />
                               </button>
                             )}
                           </span>

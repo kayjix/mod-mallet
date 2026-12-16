@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, Check, Swords, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { tallyOf } from "./action-outcomes";
@@ -18,6 +19,8 @@ import {
   usePick,
 } from "./Duels";
 import { LoadingLine } from "./LoadingMallet";
+import { DisclosureMark } from "./ui/disclosure";
+import { Icon } from "./ui/icon";
 
 import "./assets.css";
 import type { FileComparison } from "./generated/file-comparison";
@@ -233,7 +236,7 @@ function DuelPicker({
                 aria-expanded={isOpen}
                 onClick={() => toggle(group)}
               >
-                <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
+                <DisclosureMark open={isOpen} />
                 <strong>{t.topicName[group]}</strong>
                 <span className="aside">{a.groupOpen(open)}</span>
               </button>
@@ -530,7 +533,7 @@ function DuelWorkspace({
             {names[0]}
           </span>
           <span className="compare-versus" aria-hidden="true">
-            ⚔
+            <Icon of={Swords} />
           </span>
           <span className="compare-side-name" title={names[1]}>
             {names[1]}
@@ -778,7 +781,7 @@ function DuelDecision({
             disabled={busy}
             onClick={() => pick(index)}
           >
-            {decided === index ? `✓ ${t.duelPick(names[index])}` : t.duelPick(names[index])}
+            {decided === index && <Icon of={Check} />} {t.duelPick(names[index])}
           </button>
         ))}
       </div>
@@ -996,7 +999,7 @@ function RankingPanel({
                   aria-label={t.rankingUp}
                   onClick={() => move(index, -1)}
                 >
-                  ↑
+                  <Icon of={ArrowUp} />
                 </button>
                 <button
                   type="button"
@@ -1004,7 +1007,7 @@ function RankingPanel({
                   aria-label={t.rankingDown}
                   onClick={() => move(index, 1)}
                 >
-                  ↓
+                  <Icon of={ArrowDown} />
                 </button>
               </span>
             </li>
@@ -1018,7 +1021,7 @@ function RankingPanel({
                   aria-label={t.rankingUp}
                   onClick={() => move(index, -1)}
                 >
-                  ↑
+                  <Icon of={ArrowUp} />
                 </button>
                 <button
                   type="button"
@@ -1026,7 +1029,7 @@ function RankingPanel({
                   aria-label={t.rankingDown}
                   onClick={() => move(index, 1)}
                 >
-                  ↓
+                  <Icon of={ArrowDown} />
                 </button>
                 <button
                   type="button"
@@ -1034,7 +1037,7 @@ function RankingPanel({
                   aria-label={t.rankingRemove}
                   onClick={() => remove(key)}
                 >
-                  ✕
+                  <Icon of={X} />
                 </button>
               </span>
             </li>

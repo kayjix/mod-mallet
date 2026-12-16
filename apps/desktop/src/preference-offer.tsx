@@ -8,6 +8,7 @@
 // this again" and "Hide Mal…" sit in a small menu. Where the user chose so,
 // Mal shows only with something to say, or not at all.
 
+import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -27,6 +28,7 @@ import { useMalTexts } from "./mal-texts";
 import { type PreferenceTexts, usePreferenceTexts } from "./preference-texts";
 import type { Offer, PlanItem } from "./preferences";
 import { usePreferences } from "./preferences-ui";
+import { Icon } from "./ui/icon";
 import { Chip, Note, UndoButton } from "./ui/kit";
 
 /** Where a spot is, in a few words. */
@@ -73,7 +75,7 @@ export function PreferencePreview({ items }: { items: PlanItem[] }) {
                 : decideSpot(item.conflict.spot)
             }
           >
-            {p.open} ▸
+            {p.open} <Icon of={ChevronRight} />
           </button>
         </li>
       ))}
@@ -301,7 +303,7 @@ function MoreMenu({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        ⋯
+        <Icon of={Ellipsis} />
       </button>
       {open && (
         <div className="preference-menu-list" role="menu">
@@ -409,9 +411,7 @@ export function PreferenceOffer({ report }: { report: RenderedReport | null }) {
           title={p.minimise}
           onClick={minimise}
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" />
-          </svg>
+          <Icon of={ChevronDown} />
         </button>
       </header>
     );
@@ -463,7 +463,7 @@ export function PreferenceOffer({ report }: { report: RenderedReport | null }) {
                   title={p.previous}
                   onClick={() => step(-1)}
                 >
-                  ‹
+                  <Icon of={ChevronLeft} />
                 </button>
                 <span aria-live="polite">{p.pager(at + 1, offers.length)}</span>
                 <button
@@ -473,7 +473,7 @@ export function PreferenceOffer({ report }: { report: RenderedReport | null }) {
                   title={p.next}
                   onClick={() => step(1)}
                 >
-                  ›
+                  <Icon of={ChevronRight} />
                 </button>
               </span>
             )}

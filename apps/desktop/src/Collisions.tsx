@@ -5,6 +5,7 @@
 // out, decides which of them the patch hides (spot by spot, for a passage
 // of spots close together, or for a pair of mods at once) and goes on.
 
+import { ChevronLeft, ChevronRight, ChevronsRight, X } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -14,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Icon } from "./ui/icon";
 import "./work-panel.css";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { ActionPlaceInfo } from "./action-places";
@@ -2543,13 +2545,13 @@ function Spot(props: SpotProps & SpotFrameProps) {
               </span>
               <span className="work-nav-group">
                 <button type="button" className="small" onClick={props.onPrevious}>
-                  ‹ {t.workPrevious}
+                  <Icon of={ChevronLeft} /> {t.workPrevious}
                 </button>
                 <button type="button" className="small" onClick={props.onNext}>
-                  {t.workNext} ›
+                  {t.workNext} <Icon of={ChevronRight} />
                 </button>
                 <button type="button" className="small" onClick={props.onNextOpen}>
-                  {t.workNextOpen} »
+                  {t.workNextOpen} <Icon of={ChevronsRight} />
                 </button>
               </span>
               <span className="work-nav-more">
@@ -3148,7 +3150,7 @@ function PairPanel({
           title={t.viewerClose}
           onClick={onClose}
         >
-          ✕
+          <Icon of={X} />
         </button>
       </div>
       <div className="work-pair-actions">

@@ -6,6 +6,7 @@
 // hid it, show this one alone.
 
 import "./object-reason.css";
+import { Crosshair } from "lucide-react";
 import { createContext, type ReactNode, useContext, useId, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { spotsOfPassage } from "./decisions";
@@ -19,6 +20,7 @@ import { matchKey } from "./patch";
 import { PinIcon } from "./pins";
 import { type Provenance, provenanceOf, type Whereabouts } from "./provenance";
 import { passageKey } from "./review-clusters";
+import { Icon } from "./ui/icon";
 import { IconButton } from "./ui/icon-badge";
 import { TickIcon } from "./ui/icons";
 import { DoorIcon, MoveIcon, OverlapIcon } from "./ui/view-icons";
@@ -285,21 +287,5 @@ export function ObjectReason({
 
 /** A target with an arrow into it: go to the conflict. */
 export function GoToIcon() {
-  return (
-    <svg
-      className="view-sign"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="14" cy="10" r="6.5" />
-      <circle cx="14" cy="10" r="2" />
-      <path d="M3 21l7-7" />
-      <path d="M3 16v5h5" />
-    </svg>
-  );
+  return <Icon of={Crosshair} className="view-sign" />;
 }

@@ -1,3 +1,17 @@
+import {
+  Bandage,
+  ClipboardCheck,
+  Combine,
+  Image as ImageIcon,
+  Layers,
+  LayoutDashboard,
+  Library,
+  ListTodo,
+  Map as MapIcon,
+  Route,
+  Settings,
+  Toolbox,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useSession } from "./Actions";
 import { useGameArt } from "./AllGames";
@@ -20,6 +34,7 @@ import { pathsBetweenTexts } from "./paths-between-texts";
 import { useReviewTexts } from "./review-texts";
 import { ScanProgressView } from "./scan-progress";
 import { scanTexts } from "./scan-texts";
+import { Icon } from "./ui/icon";
 import { sidebarFootParts, type ViewName } from "./views";
 
 interface NavEntry {
@@ -344,134 +359,52 @@ function ManagerStatus({ toolbox, link, disabled, onOpen, t }: ManagerStatusProp
   );
 }
 
-// Icons of the sidebar: simple strokes in the text colour.
-
-function Icon({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      className="icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
-}
+// Icons of the sidebar (ADR 0121): the app's one icon set.
 
 function IconTasks() {
-  return (
-    <Icon>
-      <path d="M9 6h11M9 12h11M9 18h11" />
-      <path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
-    </Icon>
-  );
+  return <Icon of={ListTodo} className="icon" size={20} />;
 }
 
 function IconCollisions() {
-  return (
-    <Icon>
-      <rect x="3" y="7" width="10" height="10" rx="1" />
-      <rect x="11" y="4" width="10" height="10" rx="1" />
-    </Icon>
-  );
+  return <Icon of={Combine} className="icon" size={20} />;
 }
 
 function IconPatch() {
-  return (
-    <Icon>
-      <path d="M14 4l6 6-10 10H4v-6z" />
-      <path d="M12 6l6 6" />
-    </Icon>
-  );
+  return <Icon of={Bandage} className="icon" size={20} />;
 }
 
 function IconMap() {
-  return (
-    <Icon>
-      <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" />
-      <path d="M9 4v14M15 6v14" />
-    </Icon>
-  );
+  return <Icon of={MapIcon} className="icon" size={20} />;
 }
 
 function IconAssets() {
-  return (
-    <Icon>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <circle cx="9" cy="10" r="2" />
-      <path d="M21 16l-5-5-9 9" />
-    </Icon>
-  );
+  return <Icon of={ImageIcon} className="icon" size={20} />;
 }
 
 function IconPaths() {
-  return (
-    <Icon>
-      <circle cx="6" cy="18" r="2" />
-      <circle cx="18" cy="6" r="2" />
-      <path d="M8 18h4a3 3 0 0 0 3-3v-1a3 3 0 0 1 3-3" />
-      <path d="M6 16V9a3 3 0 0 1 3-3h7" />
-    </Icon>
-  );
+  return <Icon of={Route} className="icon" size={20} />;
 }
 
 function IconCatalogue() {
-  return (
-    <Icon>
-      <path d="M5 4h4v16H5zM10 4h4v16h-4z" />
-      <path d="M15.5 5l3.8-1 3 15.5-3.8 1z" />
-    </Icon>
-  );
+  return <Icon of={Library} className="icon" size={20} />;
 }
 
 function IconMods() {
-  return (
-    <Icon>
-      <path d="M12 3l8 4-8 4-8-4z" />
-      <path d="M4 12l8 4 8-4M4 17l8 4 8-4" />
-    </Icon>
-  );
+  return <Icon of={Layers} className="icon" size={20} />;
 }
 
 function IconReview() {
-  return (
-    <Icon>
-      <path d="M4 6h9M4 12h7M4 18h9" />
-      <path d="M16 9l4 3-4 3" />
-    </Icon>
-  );
+  return <Icon of={ClipboardCheck} className="icon" size={20} />;
 }
 
 function IconOverview() {
-  return (
-    <Icon>
-      <rect x="3" y="3" width="8" height="8" rx="1.5" />
-      <rect x="13" y="3" width="8" height="5" rx="1.5" />
-      <rect x="13" y="10" width="8" height="11" rx="1.5" />
-      <rect x="3" y="13" width="8" height="8" rx="1.5" />
-    </Icon>
-  );
+  return <Icon of={LayoutDashboard} className="icon" size={20} />;
 }
 
 function IconToolbox() {
-  return (
-    <Icon>
-      <rect x="3" y="8" width="18" height="12" rx="1.5" />
-      <path d="M9 8V5h6v3M3 13h18M10 13v2h4v-2" />
-    </Icon>
-  );
+  return <Icon of={Toolbox} className="icon" size={20} />;
 }
 
 function IconSettings() {
-  return (
-    <Icon>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" />
-    </Icon>
-  );
+  return <Icon of={Settings} className="icon" size={20} />;
 }

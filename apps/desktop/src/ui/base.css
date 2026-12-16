@@ -131,3 +131,9 @@ button.quiet:where([aria-pressed="true"]) {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Icons (ADR 0121) sit on the text's line, and keep their size in a row. */
+.lucide {
+  flex: none;
+  vertical-align: -0.2em;
+}

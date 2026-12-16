@@ -3,7 +3,9 @@
 // of them means. The collisions' page and the guided review show it; the
 // choice itself is the patch's, as for any other spot.
 
+import { Crosshair, Eye } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { Icon } from "./ui/icon";
 import "./doors.css";
 import { useDecisions, useSession } from "./Actions";
 import { acrossOf, mergeDoors, mergedBy } from "./decisions";
@@ -630,10 +632,7 @@ function DoorCard({
             aria-label={d.locate}
             onClick={onLocate}
           >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <circle cx="12" cy="12" r="7" />
-              <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
-            </svg>
+            <Icon of={Crosshair} />
           </button>
         )}
         {onLook !== undefined && (
@@ -645,10 +644,7 @@ function DoorCard({
             aria-label={d.lookAlone}
             onClick={onLook}
           >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
+            <Icon of={Eye} />
           </button>
         )}
       </div>

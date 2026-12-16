@@ -8,6 +8,7 @@ import { PreferencePreview } from "./preference-offer";
 import { usePreferenceTexts } from "./preference-texts";
 import { isTopic, MIN_DECISIONS, type Rule, TOPICS } from "./preferences";
 import { type Preferences, usePreferences } from "./preferences-ui";
+import { DisclosureMark } from "./ui/disclosure";
 import { Chip, EmptyState, ToggleChip } from "./ui/kit";
 
 /** One preference with the open conflicts it would decide and the way to apply it. */
@@ -21,7 +22,7 @@ function RuleApply({ rule, preferences }: { rule: Rule; preferences: Preferences
   return (
     <>
       <button type="button" className="small quiet" onClick={() => setShowing(!showing)}>
-        {p.openConflicts(items.length)} {showing ? "▾" : "▸"}
+        {p.openConflicts(items.length)} <DisclosureMark open={showing} />
       </button>
       <button
         type="button"

@@ -3,6 +3,8 @@
 // with a sign whose longer explanation is behind a small ⓘ, so the card
 // stays small and nothing is cut away for good.
 
+import { X } from "lucide-react";
+import { Icon } from "./ui/icon";
 import "./object-card.css";
 import { type ReactNode, useId, useState } from "react";
 import { useSession } from "./Actions";
@@ -113,7 +115,7 @@ export function ObjectCardHead({ object, onClose }: { object: AreaObject; onClos
           {number}
         </code>
         <button type="button" className="small quiet" aria-label={t.viewerClose} onClick={onClose}>
-          ✕
+          <Icon of={X} />
         </button>
       </div>
       <p className="object-plugin">

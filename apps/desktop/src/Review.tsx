@@ -2,6 +2,7 @@
 // structure by structure. It owns nothing: it shows the homes' own rows
 // and writes the same choices the homes write.
 
+import { ArrowLeftRight, ArrowUpRight } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDecisions, useSession } from "./Actions";
@@ -68,6 +69,8 @@ import {
   TakenNote,
   takeEverySuggestion,
 } from "./take-suggestions-run";
+import { DisclosureMark } from "./ui/disclosure";
+import { Icon } from "./ui/icon";
 import { Eye } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
 import "./review.css";
@@ -1195,7 +1198,7 @@ export function CollisionsStep({
       {decidedPlaces === clusters.length && <p className="aside">{r.allDecided}</p>}
       <div className="review-collision-head">
         <strong>
-          {names[0]} ⟷ {names[1]}
+          {names[0]} <Icon of={ArrowLeftRight} /> {names[1]}
         </strong>
         <span className="aside">
           {r.clusterSpots(cluster.spots.length, shownSegments.length)} ·{" "}
@@ -1206,7 +1209,7 @@ export function CollisionsStep({
         </span>
         <span className="spacer" />
         <button type="button" className="small quiet" title={c.openInMapTip} onClick={openInMap}>
-          {c.openInMap} ↗
+          {c.openInMap} <Icon of={ArrowUpRight} />
         </button>
       </div>
       {cluster.passage !== undefined && (
@@ -1572,7 +1575,7 @@ export function CollisionsStep({
                       onClick={() => setSectionChoices(choicesOpen ? null : index)}
                     >
                       {decided.type === "open" ? c.otherChoices : c.change}{" "}
-                      <span aria-hidden="true">{choicesOpen ? "▾" : "▸"}</span>
+                      <DisclosureMark open={choicesOpen} />
                     </button>
                     {choicesOpen && (
                       <>
@@ -2018,7 +2021,7 @@ function SideColumn({
                   >
                     {badge.id === "walked" && <PathIcon />}
                     {badge.text}
-                    <span aria-hidden="true">{open === badge.id ? "▾" : "▸"}</span>
+                    <DisclosureMark open={open === badge.id} />
                   </button>
                 ))}
               </div>
@@ -2107,7 +2110,7 @@ function SideColumn({
         aria-expanded={singles}
         onClick={onSingles}
       >
-        <span aria-hidden="true">{singles ? "▾" : "▸"}</span> {c.hideSingles(name)}
+        <DisclosureMark open={singles} /> {c.hideSingles(name)}
       </button>
       {singles && list}
     </section>

@@ -5,6 +5,8 @@
 // place of those of objects. The picking is in `path-picking.ts`, the
 // tools of paths come from `tool-registry.ts`.
 
+import { X } from "lucide-react";
+import { Icon } from "./ui/icon";
 import "./edit-target.css";
 import {
   type ReactNode,
@@ -436,7 +438,7 @@ function PathPickTools({
           disabled={pieces.length === 0}
           onClick={onClear}
         >
-          ✕
+          <Icon of={X} />
         </button>
       </span>
       {tools.length > 0 && (

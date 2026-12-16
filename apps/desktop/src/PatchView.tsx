@@ -1,3 +1,4 @@
+import { Pencil, TriangleAlert } from "lucide-react";
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ActionResult, type PatchAt, useAction, useSession } from "./Actions";
 import type { BookPatch, PatchBook } from "./generated/patch-book";
@@ -56,6 +57,7 @@ import { isProven, rememberProofs } from "./path-repairs";
 import { PathsPanel } from "./repair-paths";
 import { NOTHING_WAITS } from "./switched-off";
 import { switchedOffTexts } from "./switched-off-texts";
+import { Icon } from "./ui/icon";
 import "./patches.css";
 import "./wide-advice.css";
 import { EmptyState, Note, UndoButton } from "./ui/kit";
@@ -262,7 +264,12 @@ function ShelfRow({
         <span className="patch-shelf-line">
           {isForeign(patch) && patch.author ? `${p.by(patch.author)} · ` : ""}
           {p.decisions(count)} · <span className={`patch-state ${state}`}>{p.state[state]}</span>
-          {conflicts > 0 && <span className="patch-chip warn"> ⚠ {conflicts}</span>}
+          {conflicts > 0 && (
+            <span className="patch-chip warn">
+              {" "}
+              <Icon of={TriangleAlert} /> {conflicts}
+            </span>
+          )}
         </span>
       </button>
     </li>
@@ -557,7 +564,9 @@ function PatchDetail({
           </form>
         )}
         {active ? (
-          <p className="patch-editing">✎ {p.editingBanner}</p>
+          <p className="patch-editing">
+            <Icon of={Pencil} /> {p.editingBanner}
+          </p>
         ) : (
           !foreign && (
             <p>
@@ -567,7 +576,7 @@ function PatchDetail({
                 title={p.editHint}
                 onClick={() => change({ ...book, active: patch.id })}
               >
-                ✎ {p.edit}
+                <Icon of={Pencil} /> {p.edit}
               </button>
             </p>
           )

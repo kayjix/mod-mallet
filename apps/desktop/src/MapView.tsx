@@ -1,3 +1,4 @@
+import { Minus } from "lucide-react";
 import {
   type PointerEvent,
   type ReactNode,
@@ -52,6 +53,7 @@ import { ObjectReasonProvider } from "./object-reason";
 import { pinsOf, spotKey } from "./patch";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { drawPin, PIN_COLOUR } from "./pins";
+import { Icon } from "./ui/icon";
 import { EmptyState, Segmented, ToggleChip, Toolbar } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
 import { type WorldTexts, worldTexts } from "./world-texts";
@@ -1294,7 +1296,7 @@ export function Grid({
           aria-label={t.mapZoomOut}
           title={t.mapZoomOut}
         >
-          −
+          <Icon of={Minus} />
         </button>
         <button
           type="button"

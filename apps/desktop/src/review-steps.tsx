@@ -3,6 +3,7 @@
 // pictures, and a map of where the collisions are. Each shows what is at
 // stake and leads to the page that has it all.
 
+import { ArrowLeftRight, ArrowRight, ChevronRight, Swords } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import { useCollisionStepTexts } from "./collision-step-texts";
@@ -30,6 +31,7 @@ import { type Cluster, openIn } from "./review-clusters";
 import { useReviewStepTexts } from "./review-step-texts";
 import { useReviewTexts } from "./review-texts";
 import { FindingRow } from "./Tasks";
+import { Icon } from "./ui/icon";
 import { Chip, Note, Tabs } from "./ui/kit";
 import "./review-steps.css";
 
@@ -173,7 +175,7 @@ function FindingGroup({
         <span className="spacer" />
         {findings.length > ROWS && (
           <button type="button" className="small quiet" onClick={onMore}>
-            {r.toTasks} →
+            {r.toTasks} <Icon of={ArrowRight} />
           </button>
         )}
       </header>
@@ -251,7 +253,7 @@ export function AssetsStep({
         <span>{s.assetsDecided(decided, duels.length)}</span>
         <span className="spacer" />
         <button type="button" className="primary" onClick={onOpen}>
-          {s.openAssets} →
+          {s.openAssets} <Icon of={ArrowRight} />
         </button>
       </div>
       {open.length === 0 ? (
@@ -331,7 +333,7 @@ function DuelCard({ rendered }: { rendered: RenderedDuel }) {
         )}
       </div>
       <strong className="review-duel-names">
-        {names[0]} <span aria-hidden="true">⚔</span> {names[1]}
+        {names[0]} <Icon of={Swords} /> {names[1]}
       </strong>
       <span className="aside">{rendered.topicLabels.join(" · ")}</span>
       <div className="review-duel-foot">
@@ -341,7 +343,7 @@ function DuelCard({ rendered }: { rendered: RenderedDuel }) {
           <span />
         )}
         <button type="button" className="small" onClick={() => openCompare(duel.id)}>
-          {s.compare} ▸
+          {s.compare} <Icon of={ChevronRight} />
         </button>
       </div>
     </article>
@@ -502,7 +504,7 @@ export function MapStep({
         </span>
         <span className="spacer" />
         <button type="button" className="small quiet" onClick={onMap}>
-          {s.toMap} →
+          {s.toMap} <Icon of={ArrowRight} />
         </button>
       </div>
       {current === undefined && inside.length === 0 && <p className="aside">{s.noPlaces}</p>}
@@ -578,7 +580,8 @@ export function MapStep({
                 >
                   <span className="review-inside-place">{place.name}</span>
                   <span className="review-inside-mods">
-                    <span>{place.mods[0]}</span> ⟷ <span>{place.mods[1]}</span>
+                    <span>{place.mods[0]}</span> <Icon of={ArrowLeftRight} />{" "}
+                    <span>{place.mods[1]}</span>
                   </span>
                   <Chip colour={`var(${kindVariable(place.kind)})`}>{c.spotKind[place.kind]}</Chip>
                   {place.decided && <Chip tone="ok">{s.legendDecided}</Chip>}

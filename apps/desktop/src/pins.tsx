@@ -3,9 +3,11 @@
 // kept with the patch's choices, per game, and cleared once the spot is
 // decided.
 
+import { Pin } from "lucide-react";
 import { useSession } from "./Actions";
 import type { Lang } from "./i18n";
 import { pinsOf, setPins } from "./patch";
+import { Icon } from "./ui/icon";
 import "./pins.css";
 
 export interface PinTexts {
@@ -60,12 +62,7 @@ export function usePinTexts(): PinTexts {
 
 /** A pushpin: a round head on a needle, told apart by its shape. */
 export function PinIcon({ filled = true }: { filled?: boolean }) {
-  return (
-    <svg className="pin-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="8" r="5" fill={filled ? "currentColor" : "none"} />
-      <path d="M12 13v8" />
-    </svg>
-  );
+  return <Icon of={Pin} className="pin-icon" filled={filled} />;
 }
 
 /**

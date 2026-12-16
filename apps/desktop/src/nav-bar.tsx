@@ -3,8 +3,10 @@
 // in the sidebar, above the toolbox, so that they take no height from the
 // pages.
 
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { PatchAt } from "./Actions";
 import type { Lang } from "./i18n";
+import { Icon } from "./ui/icon";
 import "./nav-bar.css";
 
 interface NavTexts {
@@ -62,7 +64,7 @@ export function NavSteps({
           aria-label={t.back}
           onClick={onBack}
         >
-          ←
+          <Icon of={ArrowLeft} />
         </button>
         <button
           type="button"
@@ -72,7 +74,7 @@ export function NavSteps({
           aria-label={t.forward}
           onClick={onForward}
         >
-          →
+          <Icon of={ArrowRight} />
         </button>
       </div>
       {from !== null && (
@@ -82,7 +84,7 @@ export function NavSteps({
           title={t.backTo(from.label)}
           onClick={() => onReturn(from)}
         >
-          ← {t.backTo(from.label)}
+          <Icon of={ArrowLeft} /> {t.backTo(from.label)}
         </button>
       )}
     </div>
