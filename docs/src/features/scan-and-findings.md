@@ -172,6 +172,7 @@ The kinds below belong to this book. Severity and confidence are fixed per kind;
 | `meshes.retexture-bypassed` | warning | likely | A loose mesh replaces an archive's mesh and no longer uses a texture that a retexture mod provides. | textures both meshes name |
 | `assets.loose-over-archive`, `assets.archive-over-archive` | note | certain | Loose files, or one archive, cover files in another mod's archive; maybe intended. | the order the game loads in |
 | `plugins.switched-off-but-loaded`, `plugins.switched-off-left-behind` | warning / note | certain | A mod switched off in the manager is still in the game, and what a switched-off mod left behind in the data folder. | manager state against the data folder |
+| `plugins.stray-in-data` | note | likely | A plugin the game loads that no mod manager deployed and that does not come with the game (an old copy of a mod, put there by hand). | manager's list against the active plugins; `Facts::game_plugins` |
 | `plugins.game-rewrote-load-order` | warning | likely | The game switched plugins off at its last start. | see below |
 
 `extender.*` and `plugins.master-missing` have not changed since the first rounds. The extender's log describes the *last start* of the game, so a plugin it names that is no longer in the game is dropped (`without_removed_plugins`) and a plugin the version checks have read themselves is not repeated from the log.

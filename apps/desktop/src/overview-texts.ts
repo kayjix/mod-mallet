@@ -8,10 +8,10 @@ import type { Impact, Target, Verdict } from "./health";
 import type { Lang } from "./i18n";
 
 /** How the mods page sorts. */
-export type ModSort = "problems" | "collisions" | "name";
+export type ModSort = "problems" | "trouble" | "collisions" | "name";
 
 /** Which mods the mods page shows. */
-export type ModFilter = "all" | "problems" | "disabled";
+export type ModFilter = "all" | "problems" | "trouble" | "disabled";
 
 export interface OverviewTexts {
   verdict: Record<Verdict, string>;
@@ -201,10 +201,16 @@ const en: OverviewTexts = {
   modsSort: "Sort",
   modsSortBy: {
     problems: "Most problems first",
+    trouble: "Most trouble first",
     collisions: "Most collisions first",
     name: "By name",
   },
-  modsFilter: { all: "All", problems: "With problems", disabled: "Disabled" },
+  modsFilter: {
+    all: "All",
+    problems: "With problems",
+    trouble: "Makes trouble",
+    disabled: "Disabled",
+  },
   modsShown: (shown, total) => (shown === total ? `${total} mods` : `${shown} of ${total} mods`),
   modsNone: "No mod matches.",
   colMod: "Mod",
@@ -355,10 +361,16 @@ const de: OverviewTexts = {
   modsSort: "Sortieren",
   modsSortBy: {
     problems: "Meiste Probleme zuerst",
+    trouble: "Meisten Ärger zuerst",
     collisions: "Meiste Kollisionen zuerst",
     name: "Nach Name",
   },
-  modsFilter: { all: "Alle", problems: "Mit Problemen", disabled: "Abgeschaltet" },
+  modsFilter: {
+    all: "Alle",
+    problems: "Mit Problemen",
+    trouble: "Macht Ärger",
+    disabled: "Abgeschaltet",
+  },
   modsShown: (shown, total) => (shown === total ? `${total} Mods` : `${shown} von ${total} Mods`),
   modsNone: "Keine Mod passt.",
   colMod: "Mod",

@@ -48,6 +48,7 @@ pub mod report;
 pub mod routes;
 pub mod share;
 pub mod toolbox;
+pub mod trouble;
 pub mod unreal;
 pub mod versions;
 pub mod walkway_repair;
@@ -65,8 +66,8 @@ pub use managers::{KnownInstance, KnownManager, ManagerChoice};
 pub use mods::{ModRef, ModSource, NoModSource, SwitchedOffPlugin};
 pub use patch::{
     BookPatch, DEFAULT_PATCH_NAME, HiddenHow, HiddenWith, LoadedPatch, PATCH_MANIFEST_FILE,
-    PATCH_MANIFEST_FORMAT, Patch, PatchBook, PatchInGame, PatchManifest, PatchPart, PatchWritten,
-    PlaceCheck, RunDecision, RunRequest, StepRun, WrittenMod,
+    PATCH_MANIFEST_FORMAT, PairRule, Patch, PatchBook, PatchInGame, PatchManifest, PatchPart,
+    PatchWritten, PlaceCheck, RunDecision, RunRequest, StepRun, WrittenMod,
 };
 pub use path::GamePath;
 pub use preferences::{PatchPreferences, PreferenceAnswer, PreferenceAnswerKind, PreferenceRule};
@@ -81,6 +82,9 @@ pub use report::{
 };
 pub use share::{Placeholder, SharedReport, Shortener};
 pub use toolbox::{Tool, ToolGroup, ToolNeed, ToolState};
+pub use trouble::{
+    Hotspot, ModTrouble, PairTrouble, TroubleGrade, TroublePartner, TroubleReason, TroubleReport,
+};
 pub use unreal::{PakFolder, UnrealPak};
 pub use versions::{
     ModStep, PluginStep, PluginVersion, VersionChanges, VersionSnapshot, VersionStep,

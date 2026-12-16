@@ -304,6 +304,10 @@ pub struct ScanReport {
     /// behind when a mod is removed or switched off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing_masters: Vec<MissingMaster>,
+    /// The trouble each mod makes and the pairs that meet at many places
+    ///.
+    #[serde(default, skip_serializing_if = "crate::TroubleReport::is_empty")]
+    pub trouble: crate::TroubleReport,
 }
 
 /// A plugin that active plugins need and the game does not load.

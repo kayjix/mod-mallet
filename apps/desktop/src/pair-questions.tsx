@@ -9,6 +9,8 @@ import { useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import type { RenderedReport } from "./generated/rendered-report";
 import { type PairArea, pairAreas, sideOfMod } from "./pair-areas";
+import { hitsOf, preferredIn, type RuleHit, ruleOf, withoutRule, withRule } from "./pair-rules";
+import { usePairRuleTexts } from "./pair-rules-texts";
 import { chooseSpot, decisionAt, type PatchChoices, spotKey } from "./patch";
 import { modNamer } from "./patch-entries";
 import type { Cluster } from "./review-clusters";
@@ -55,15 +57,21 @@ export function PairQuestions({
   labelOf: (key: string) => string | null;
 }) {
   const s = useStepModesTexts();
-  const { api, patchChoices, setPatchChoices } = useSession();
+  const r = usePairRuleTexts();
+  const { api, patchChoices, setPatchChoices, book, changeBook } = useSession();
   const modOf = useMemo(() => modNamer(report), [report]);
-  const groups = useMemo(
-    () =>
-      pairAreas(clusters, report.map.worlds, modOf).filter(
-        (group) => group.places.length >= AT_LEAST,
-      ),
+  const everyGroup = useMemo(
+    () => pairAreas(clusters, report.map.worlds, modOf),
     [clusters, report, modOf],
   );
+  const groups = useMemo(
+    () => everyGroup.filter((group) => group.places.length >= AT_LEAST),
+    [everyGroup],
+  );
+  const rules = book?.pairRules ?? [];
+  const hits = useMemo(() => hitsOf(book?.pairRules ?? [], everyGroup), [book, everyGroup]);
+  const [remember, setRemember] = useState(true);
+  const [ruled, setRuled] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -73,9 +81,48 @@ export function PairQuestions({
     before: PatchChoices;
     after: PatchChoices;
   } | null>(null);
-  if (groups.length === 0 || hidden) {
+  if ((groups.length === 0 && hits.length === 0) || hidden) {
     return null;
   }
+  const keepRule = (group: PairArea, mod: string | null) => {
+    if (remember) {
+      changeBook((now) => withRule(now, ruleOf(group, mod)));
+    }
+  };
+  // Your rules, applied to the open places of this scan in one batch: the
+  // same careful function as an answer, one undo for all of it.
+  const applyRules = async (wanted: readonly RuleHit[]) => {
+    setBusy("rules");
+    try {
+      const before = patchChoices;
+      let choices = before;
+      let places = 0;
+      let kept = 0;
+      for (const hit of wanted) {
+        const mod = preferredIn(hit);
+        if (mod === null) {
+          const next = keepBothAt(choices, hit.group.places);
+          kept += 1;
+          choices = next;
+          continue;
+        }
+        const result = await takeEverySuggestion(api, {
+          choices,
+          clusters: hit.group.places,
+          survey,
+          worlds: report.map.worlds,
+          keep: (cluster) => sideOfMod(cluster, mod, modOf),
+        });
+        places += result.taken.length;
+        choices = result.choices;
+      }
+      setPatchChoices(choices);
+      setRuled(r.applied(places, kept));
+      setLast({ result: null, kept: 0, before, after: choices });
+    } finally {
+      setBusy(null);
+    }
+  };
   const prefer = async (group: PairArea, mod: string) => {
     setBusy(group.key);
     try {
@@ -88,6 +135,8 @@ export function PairQuestions({
         keep: (cluster) => sideOfMod(cluster, mod, modOf),
       });
       setPatchChoices(result.choices);
+      keepRule(group, mod);
+      setRuled(null);
       setLast({ result, kept: 0, before, after: result.choices });
     } finally {
       setBusy(null);
@@ -97,11 +146,67 @@ export function PairQuestions({
     const before = patchChoices;
     const after = keepBothAt(before, group.places);
     setPatchChoices(after);
+    keepRule(group, null);
+    setRuled(null);
     setLast({ result: null, kept: group.places.length, before, after });
   };
   const shown = all ? groups : groups.slice(0, SHOWN);
+  const where = (hit: RuleHit) =>
+    r.where(hit.group.area.near, hit.group.area.key === "inside", hit.group.area.world);
   return (
     <section className="pair-questions" aria-label={s.pairsTitle(groups.length)}>
+      {hits.length > 0 && (
+        <section className="pair-rules" aria-label={r.title(hits.length)}>
+          <header>
+            <h3>{r.title(hits.length)}</h3>
+            <button
+              type="button"
+              className="primary small"
+              disabled={busy !== null}
+              onClick={() => void applyRules(hits)}
+            >
+              {r.apply}
+            </button>
+          </header>
+          <p className="aside">{r.intro}</p>
+          <ul>
+            {hits.map((hit) => (
+              <li key={hit.rule.id}>
+                <span>{r.rule(preferredIn(hit), hit.group.mods, where(hit))}</span>{" "}
+                <span className="aside">{r.hits(hit.group.places.length)}</span>
+                <button
+                  type="button"
+                  className="small"
+                  disabled={busy !== null}
+                  onClick={() => void applyRules([hit])}
+                >
+                  {r.applyOne}
+                </button>
+                <button
+                  type="button"
+                  className="small quiet"
+                  disabled={busy !== null}
+                  onClick={() => changeBook((now) => withoutRule(now, hit.rule.id))}
+                >
+                  {r.remove}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {ruled !== null && <p role="status">{ruled}</p>}
+      {groups.length > 0 && (
+        <label className="pair-remember" title={r.rememberHint}>
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(event) => setRemember(event.target.checked)}
+          />{" "}
+          {r.remember}
+          {rules.length > 0 && <span className="aside"> · {r.kept(rules.length)}</span>}
+        </label>
+      )}
       <header>
         <h3>{s.pairsTitle(groups.length)}</h3>
         <button type="button" className="quiet small" onClick={() => setHidden(true)}>

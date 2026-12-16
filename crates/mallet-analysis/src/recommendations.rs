@@ -218,8 +218,8 @@ fn is_clear(room: &HashMap<(String, u32), f64>, a: &ObjectRef, b: &ObjectRef) ->
 
 /// Whose a plugin's content is: a mod's, or, where no mod manager claims
 /// the plugin, the plugin's own.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum Owner {
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) enum Owner {
     Mod(ModRef),
     /// The plugin's file name.
     Plugin(String),
@@ -719,14 +719,14 @@ impl Parts {
 }
 
 /// The active plugins with the mods they belong to and what they build on.
-struct PluginMods {
+pub(crate) struct PluginMods {
     /// By plugin name in lower case: the file name, the mod, the masters
     /// in lower case.
     plugins: HashMap<String, (String, Option<ModRef>, HashSet<String>)>,
 }
 
 impl PluginMods {
-    fn new(context: &Context<'_>) -> Self {
+    pub(crate) fn new(context: &Context<'_>) -> Self {
         let plugins = context
             .facts
             .plugins
@@ -762,7 +762,7 @@ impl PluginMods {
     }
 
     /// Whose the content of the plugin named `plugin` is, in any spelling.
-    fn owner(&self, plugin: &str) -> Owner {
+    pub(crate) fn owner(&self, plugin: &str) -> Owner {
         match self.plugins.get(&plugin.to_lowercase()) {
             Some((_, Some(owner), _)) => Owner::Mod(owner.clone()),
             Some((file, None, _)) => Owner::Plugin(file.clone()),
@@ -771,7 +771,7 @@ impl PluginMods {
     }
 
     /// The mod of the plugin named `plugin`, in any spelling.
-    fn of(&self, plugin: &str) -> Option<ModRef> {
+    pub(crate) fn of(&self, plugin: &str) -> Option<ModRef> {
         self.plugins
             .get(&plugin.to_lowercase())
             .and_then(|(_, owner, _)| owner.clone())
@@ -826,7 +826,7 @@ impl PluginMods {
     /// Whether `plugin` names `master` among its masters, both in lower
     /// case: its author made it on top of the other, so what it replaces it
     /// carries on.
-    fn builds_on(&self, plugin: &str, master: &str) -> bool {
+    pub(crate) fn builds_on(&self, plugin: &str, master: &str) -> bool {
         self.plugins
             .get(plugin)
             .is_some_and(|(_, _, masters)| masters.contains(master))

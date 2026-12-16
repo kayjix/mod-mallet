@@ -833,6 +833,14 @@ mod tests {
                     },
                 )]),
                 runs: vec![a_run()],
+                pair_rules: vec![mallet_core::PairRule {
+                    id: "a|b|world:Tamriel|Whiterun".to_owned(),
+                    mods: ["Lux Via".to_owned(), "JK's".to_owned()],
+                    prefer: Some("Lux Via".to_owned()),
+                    area: "world:Tamriel|Whiterun".to_owned(),
+                    world: Some("Tamriel".to_owned()),
+                    near: Some("Whiterun".to_owned()),
+                }],
             }),
             preferences: Some(mallet_core::PatchPreferences {
                 rules: vec![mallet_core::PreferenceRule {

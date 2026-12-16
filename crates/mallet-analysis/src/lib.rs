@@ -19,6 +19,7 @@ pub(crate) fn offer_disabling(finding: mallet_core::Finding) -> mallet_core::Fin
     }
 }
 
+pub mod assessment;
 pub mod assets;
 mod contact;
 pub mod crashes;
@@ -55,6 +56,7 @@ pub mod recommendations;
 pub mod removal;
 pub mod routes;
 pub mod setup;
+pub mod stray;
 pub mod switched_off;
 mod tin;
 pub mod versions;
@@ -188,6 +190,7 @@ pub fn all() -> Vec<Box<dyn Analysis>> {
         Box::new(switched_off::SwitchedOffButLoaded),
         Box::new(switched_off::SwitchedOffLeftBehind),
         Box::new(game_rewrite::GameRewroteLoadOrder),
+        Box::new(stray::StrayPlugins),
     ]
 }
 

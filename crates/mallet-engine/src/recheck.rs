@@ -851,6 +851,7 @@ fn reread_manager(
     report.door_merges_refused = analysed.door_merges_refused;
     report.load_order = analysed.load_order;
     report.missing_masters = analysed.missing_masters;
+    report.trouble = analysed.trouble;
     working.by_analysis = analysed.by_analysis;
     vec!["mods", "deployment", "installers", "findings", "duels"]
 }

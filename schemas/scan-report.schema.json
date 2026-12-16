@@ -163,6 +163,10 @@
         "$ref": "#/$defs/SwitchedOffPlugin"
       }
     },
+    "trouble": {
+      "description": "The trouble each mod makes and the pairs that meet at many places\n.",
+      "$ref": "#/$defs/TroubleReport"
+    },
     "unlaidPaths": {
       "description": "The places where a mod placed objects without paths, behind the\nfinding `navmeshes.objects-without-paths`, for the page of paths\n(ADR 0118).",
       "type": "array",
@@ -1162,6 +1166,39 @@
       "description": "A file location relative to the game's installation directory.\n\nThe games Mod Mallet targets treat paths case-insensitively, and mods mix\n`/` and `\\` freely. `GamePath` normalizes both, so two spellings of the\nsame file compare equal and hash alike:\n\n```\nuse mallet_core::GamePath;\n\nassert_eq!(\n    GamePath::new(r\"Data\\SKSE\\Plugins\\Example.dll\"),\n    GamePath::new(\"data/skse/plugins/example.dll\"),\n);\n```",
       "type": "string"
     },
+    "Hotspot": {
+      "description": "A place where a mod collides, for a heat map: one cell of the world, or\none closed space.",
+      "type": "object",
+      "properties": {
+        "location": {
+          "description": "The cell or interior.",
+          "$ref": "#/$defs/SpotLocation"
+        },
+        "position": {
+          "description": "The point of the first of them, in game units: east, north and\nheight, where known.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "spots": {
+          "description": "How many collision spots lie there.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "location",
+        "spots"
+      ]
+    },
     "InstalledPatch": {
       "description": "The patches of Mod Mallet that are in the game: the objects they hide,\nand each patch with its parts and the mod that brought it.",
       "type": "object",
@@ -2084,6 +2121,137 @@
         "to"
       ]
     },
+    "ModTrouble": {
+      "description": "The trouble one mod makes.",
+      "type": "object",
+      "properties": {
+        "brokenPaths": {
+          "description": "How many meshes of paths of other mods the mod's meshes undo, so\nthat characters lose places.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cells": {
+          "description": "In how many cells of the world outside and closed spaces.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "conflictPermille": {
+          "description": "The share of its objects in a collision, in thousandths.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "grade": {
+          "description": "The short grade.",
+          "$ref": "#/$defs/TroubleGrade"
+        },
+        "hotspots": {
+          "description": "Where it collides most, the most spots first, for a heat map.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Hotspot"
+          }
+        },
+        "inConflict": {
+          "description": "How many of them take part in a collision.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "interiors": {
+          "description": "In how many closed spaces.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "lostFiles": {
+          "description": "How many files it loses against other mods (textures, meshes, faces,\nother files).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "mod": {
+          "description": "The mod.",
+          "$ref": "#/$defs/ModRef"
+        },
+        "otherMods": {
+          "description": "With how many other mods it collides.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "overriddenRecords": {
+          "description": "How many of its own records (placed objects, characters) other mods\noverride that do not build on them.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "partners": {
+          "description": "The mods it collides with most, the most spots first, at most five.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TroublePartner"
+          }
+        },
+        "placed": {
+          "description": "How many objects the mod places.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugins": {
+          "description": "Its plugins that take part, by file name.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "description": "What weighs most in it.",
+          "$ref": "#/$defs/TroubleReason"
+        },
+        "regions": {
+          "description": "In how many regions: blocks of 8 by 8 cells outside.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "score": {
+          "description": "A number to sort mods of the same grade by: larger is more trouble.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "spots": {
+          "description": "How many collision spots the mod takes part in.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "mod",
+        "plugins",
+        "grade",
+        "reason",
+        "score",
+        "spots",
+        "otherMods",
+        "cells",
+        "regions",
+        "interiors",
+        "brokenPaths",
+        "overriddenRecords",
+        "lostFiles",
+        "placed",
+        "inConflict",
+        "conflictPermille",
+        "partners",
+        "hotspots"
+      ]
+    },
     "Moves": {
       "description": "The moves to carry into the game, as one plugin.",
       "type": "object",
@@ -2233,6 +2401,73 @@
         "group",
         "option",
         "description"
+      ]
+    },
+    "PairTrouble": {
+      "description": "Two mods that meet at many places: the basis of the questions per pair.",
+      "type": "object",
+      "properties": {
+        "cells": {
+          "description": "In how many cells and closed spaces.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "hotspots": {
+          "description": "Where they meet most, for a heat map.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Hotspot"
+          }
+        },
+        "mods": {
+          "description": "The two mods, sorted by name so that the pair does not depend on\nthe load order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModRef"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "passages": {
+          "description": "How many passages, where they build the same thing twice.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugins": {
+          "description": "Their plugins that meet, by file name, in the order of the mods.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "regions": {
+          "description": "In how many regions: blocks of 8 by 8 cells outside.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "spots": {
+          "description": "How many collision spots they share.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "mods",
+        "plugins",
+        "spots",
+        "cells",
+        "regions",
+        "passages",
+        "hotspots"
       ]
     },
     "PakFolder": {
@@ -4218,6 +4453,120 @@
           "type": "string",
           "const": "files"
         }
+      ]
+    },
+    "TroubleGrade": {
+      "description": "How much trouble a mod makes, the worst last so that grades sort.",
+      "oneOf": [
+        {
+          "description": "Nothing that needs a decision.",
+          "type": "string",
+          "const": "fine"
+        },
+        {
+          "description": "A few places, or files lost to other mods.",
+          "type": "string",
+          "const": "minor"
+        },
+        {
+          "description": "Many places, or a path that characters lose.",
+          "type": "string",
+          "const": "notable"
+        },
+        {
+          "description": "Widespread: the mod fights with others nearly everywhere it builds.",
+          "type": "string",
+          "const": "severe"
+        }
+      ]
+    },
+    "TroublePartner": {
+      "description": "Another mod that a mod collides with, and in how many spots.",
+      "type": "object",
+      "properties": {
+        "mod": {
+          "description": "The other mod.",
+          "$ref": "#/$defs/ModRef"
+        },
+        "spots": {
+          "description": "How many spots they share.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "mod",
+        "spots"
+      ]
+    },
+    "TroubleReason": {
+      "description": "The one reason that weighs most in a mod's grade, as a key the window\nwords.",
+      "oneOf": [
+        {
+          "description": "No reason: the mod makes no trouble.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "Paths that characters lose because of this mod's meshes.",
+          "type": "string",
+          "const": "breaks-paths"
+        },
+        {
+          "description": "A large share of the objects the mod places collide.",
+          "type": "string",
+          "const": "mostly-in-conflict"
+        },
+        {
+          "description": "The collisions are spread over many regions of the world.",
+          "type": "string",
+          "const": "spread-wide"
+        },
+        {
+          "description": "It collides with many other mods.",
+          "type": "string",
+          "const": "many-mods"
+        },
+        {
+          "description": "Many of its files lose against other mods' files.",
+          "type": "string",
+          "const": "loses-files"
+        },
+        {
+          "description": "Many collisions in not many regions.",
+          "type": "string",
+          "const": "many-places"
+        },
+        {
+          "description": "A few places only.",
+          "type": "string",
+          "const": "few-places"
+        }
+      ]
+    },
+    "TroubleReport": {
+      "description": "What a scan says about the trouble mods make.",
+      "type": "object",
+      "properties": {
+        "mods": {
+          "description": "The mods that have anything to report, the most trouble first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModTrouble"
+          }
+        },
+        "pairs": {
+          "description": "The pairs that meet at many places, the most spots first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PairTrouble"
+          }
+        }
+      },
+      "required": [
+        "mods",
+        "pairs"
       ]
     },
     "UnlaidPaths": {

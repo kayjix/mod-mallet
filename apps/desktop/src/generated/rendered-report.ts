@@ -321,6 +321,7 @@ export interface RenderedReport {
    * collisions and decisions wait until the mod is on again (ADR 0061).
    */
   switchedOffPlugins?: SwitchedOffPlugin[];
+  trouble?: TroubleReport;
   /**
    * The places where a mod placed objects without paths (ADR 0118).
    */
@@ -3210,6 +3211,233 @@ export interface ModRef5 {
   source: string;
 }
 /**
+ * The trouble each mod makes and the pairs that meet at many places
+ * .
+ */
+export interface TroubleReport {
+  /**
+   * The mods that have anything to report, the most trouble first.
+   */
+  mods: ModTrouble[];
+  /**
+   * The pairs that meet at many places, the most spots first.
+   */
+  pairs: PairTrouble[];
+}
+/**
+ * The trouble one mod makes.
+ */
+export interface ModTrouble {
+  /**
+   * How many meshes of paths of other mods the mod's meshes undo, so
+   * that characters lose places.
+   */
+  brokenPaths: number;
+  /**
+   * In how many cells of the world outside and closed spaces.
+   */
+  cells: number;
+  /**
+   * The share of its objects in a collision, in thousandths.
+   */
+  conflictPermille: number;
+  /**
+   * The short grade.
+   */
+  grade: "fine" | "minor" | "notable" | "severe";
+  /**
+   * Where it collides most, the most spots first, for a heat map.
+   */
+  hotspots: Hotspot[];
+  /**
+   * How many of them take part in a collision.
+   */
+  inConflict: number;
+  /**
+   * In how many closed spaces.
+   */
+  interiors: number;
+  /**
+   * How many files it loses against other mods (textures, meshes, faces,
+   * other files).
+   */
+  lostFiles: number;
+  mod: ModRef6;
+  /**
+   * With how many other mods it collides.
+   */
+  otherMods: number;
+  /**
+   * How many of its own records (placed objects, characters) other mods
+   * override that do not build on them.
+   */
+  overriddenRecords: number;
+  /**
+   * The mods it collides with most, the most spots first, at most five.
+   */
+  partners: TroublePartner[];
+  /**
+   * How many objects the mod places.
+   */
+  placed: number;
+  /**
+   * Its plugins that take part, by file name.
+   */
+  plugins: string[];
+  /**
+   * What weighs most in it.
+   */
+  reason:
+    | "none"
+    | "breaks-paths"
+    | "mostly-in-conflict"
+    | "spread-wide"
+    | "many-mods"
+    | "loses-files"
+    | "many-places"
+    | "few-places";
+  /**
+   * In how many regions: blocks of 8 by 8 cells outside.
+   */
+  regions: number;
+  /**
+   * A number to sort mods of the same grade by: larger is more trouble.
+   */
+  score: number;
+  /**
+   * How many collision spots the mod takes part in.
+   */
+  spots: number;
+}
+/**
+ * A place where a mod collides, for a heat map: one cell of the world, or
+ * one closed space.
+ */
+export interface Hotspot {
+  /**
+   * Where a spot is: outside in a worldspace, or in a closed space.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * The point of the first of them, in game units: east, north and
+   * height, where known.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  position?: [number, number, number] | null;
+  /**
+   * How many collision spots lie there.
+   */
+  spots: number;
+}
+/**
+ * A mod as a mod manager knows it.
+ */
+export interface ModRef6 {
+  /**
+   * The manager's own identifier of the mod.
+   */
+  id: string;
+  /**
+   * The name to show to people.
+   */
+  name: string;
+  /**
+   * The manager that knows this mod, for example `vortex`.
+   */
+  source: string;
+}
+/**
+ * Another mod that a mod collides with, and in how many spots.
+ */
+export interface TroublePartner {
+  mod: ModRef7;
+  /**
+   * How many spots they share.
+   */
+  spots: number;
+}
+/**
+ * A mod as a mod manager knows it.
+ */
+export interface ModRef7 {
+  /**
+   * The manager's own identifier of the mod.
+   */
+  id: string;
+  /**
+   * The name to show to people.
+   */
+  name: string;
+  /**
+   * The manager that knows this mod, for example `vortex`.
+   */
+  source: string;
+}
+/**
+ * Two mods that meet at many places: the basis of the questions per pair.
+ */
+export interface PairTrouble {
+  /**
+   * In how many cells and closed spaces.
+   */
+  cells: number;
+  /**
+   * Where they meet most, for a heat map.
+   */
+  hotspots: Hotspot[];
+  /**
+   * The two mods, sorted by name so that the pair does not depend on
+   * the load order.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  mods: [ModRef3, ModRef3];
+  /**
+   * How many passages, where they build the same thing twice.
+   */
+  passages: number;
+  /**
+   * Their plugins that meet, by file name, in the order of the mods.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  plugins: [string[], string[]];
+  /**
+   * In how many regions: blocks of 8 by 8 cells outside.
+   */
+  regions: number;
+  /**
+   * How many collision spots they share.
+   */
+  spots: number;
+}
+/**
  * A place where a mod placed objects that stand on the paths characters
  * walk, or that carry ground characters could walk on, without laying
  * any paths there itself. What the finding `navmeshes.objects-without-paths`
@@ -3375,7 +3603,7 @@ export interface ModStep {
    * The version before.
    */
   from: string;
-  mod: ModRef6;
+  mod: ModRef8;
   /**
    * The version now.
    */
@@ -3384,7 +3612,7 @@ export interface ModStep {
 /**
  * A mod as a mod manager knows it.
  */
-export interface ModRef6 {
+export interface ModRef8 {
   /**
    * The manager's own identifier of the mod.
    */

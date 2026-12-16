@@ -813,3 +813,40 @@
 .automatic-steps li[data-state="left"] .automatic-step-state {
   color: var(--warning);
 }
+
+/* The rules kept from earlier answers, offered again after a scan. */
+.pair-rules {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.6rem;
+  border: 1px solid var(--line, currentColor);
+  border-radius: 0.5rem;
+}
+
+.pair-rules header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.pair-rules ul {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pair-rules li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pair-remember {
+  display: block;
+  margin: 0.4rem 0;
+}

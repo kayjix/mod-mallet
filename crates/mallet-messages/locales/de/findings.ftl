@@ -776,3 +776,15 @@ plugins-game-rewrote-load-order = Das Spiel hat deine Ladereihenfolge umgeschrie
     }
     .explanation = Bevor das Spiel startet, schreibt dein Mod-Manager die Liste der Plugins, die das Spiel lädt: Plugins.txt. Findet das Spiel ein Plugin, das es nicht laden kann, meist eines, das ein anderes, fehlendes Plugin braucht, schaltet es dieses Plugin aus und schreibt die Liste selbst neu. Beim nächsten Start findet dein Mod-Manager eine Liste, die er nicht selbst geschrieben hat, und meldet, dass ein anderes Programm deine Ladereihenfolge geändert hat. Dieses Programm war das Spiel, nicht Mod Mallet: Mod Mallet liest die Liste nur. Bis das geklärt ist, überspringt das Spiel diese Plugins bei jedem Start, und was sie ändern, fehlt in deinem Spiel.
     .remedy = Braucht das Plugin ein anderes, fehlendes Plugin, schalte die Mod ein oder installiere sie, die es enthält. Brauchst du das Plugin nicht, schalte es stattdessen in deinem Mod-Manager aus. So oder so schreibt dein Mod-Manager die Liste danach neu, und das Spiel lässt sie in Ruhe. Fragt dein Mod-Manager, ob er die Änderung eines anderen Programms übernehmen soll, kannst du zustimmen: Das Spiel hat nur ausgeschaltet, was es nicht laden konnte.
+
+plugins-stray-in-data = Ein Plugin liegt im Data-Ordner, das kein Mod-Manager dorthin gelegt hat
+    .headline = { $plugin } liegt im Data-Ordner des Spiels, aber dein Mod-Manager hat es nicht dorthin gelegt
+    .summary = Das Spiel lädt { $plugin }, doch keine Mod in deinem Mod-Manager bringt es mit. { $fileCount ->
+        [one] Betroffen ist nur diese Datei: { $files }.
+       *[other] Betroffen sind diese Dateien: { $files }.
+    }{ $twinCount ->
+        [one] { " " }Eine ausgeschaltete Mod, { $twin }, hat ein Plugin mit demselben Namen.
+       *[other] { "" }
+    }
+    .explanation = Dateien, die schon vor dem Mod-Manager im Data-Ordner lagen oder von Hand dorthin kopiert wurden, bleiben dort, wenn der Mod-Manager Mods installiert. Am häufigsten ist eine alte Kopie einer Mod, die der Mod-Manager jetzt noch einmal installiert: Das Spiel lädt dann zwei Fassungen derselben Mod, und was die eine ändert, kann die andere zurücknehmen. Mod Mallet kann eine vergessene Kopie nicht von etwas unterscheiden, das du willst, darum sagt es es nur, statt etwas zu tun.
+    .remedy = Wenn du die Datei nicht kennst, verschiebe das Plugin und die gleichnamigen Archive aus dem Data-Ordner des Spiels, zum Beispiel in einen Ordner „_aussortiert“ daneben, und scanne erneut. Behalte sie, bis du sicher bist, dass nichts fehlt. Willst du die Mod, installiere sie über deinen Mod-Manager.

@@ -501,6 +501,19 @@ fn scan_with(
         paths_between::read_repaired(game, &game_dir, options.local_dir.as_deref(), &facts);
 
     progress.step(ScanStep::Checking);
+    // The plugins that come with the game, which no mod manager deploys.
+    let shipped = mallet_game_bethesda::locate::shipped_plugins(game, &game_dir);
+    facts.game_plugins = facts
+        .plugins
+        .iter()
+        .filter(|plugin| {
+            game.is_official(&plugin.name)
+                || shipped
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(&plugin.name))
+        })
+        .map(|plugin| plugin.name.to_lowercase())
+        .collect();
     let Analysed {
         findings,
         by_analysis,
@@ -513,6 +526,7 @@ fn scan_with(
         door_merges_refused,
         load_order,
         missing_masters,
+        trouble,
     } = analyse(game, &game_dir, &facts, mods.as_ref(), &mod_infos);
 
     let unreal_paks = unreal::paks(game, &game_dir, &mod_infos);
@@ -555,6 +569,7 @@ fn scan_with(
         unlaid_paths,
         door_merges_refused,
         missing_masters,
+        trouble,
     };
     recheck::retain(retained_key, &report, facts, by_analysis);
     Ok(report)
@@ -599,6 +614,8 @@ pub(crate) struct Analysed {
     pub(crate) door_merges_refused: Vec<mallet_core::RefusedDoorMerge>,
     pub(crate) load_order: Vec<mallet_core::LoadedPlugin>,
     pub(crate) missing_masters: Vec<mallet_core::MissingMaster>,
+    /// The trouble each mod makes and the pairs that meet at many places.
+    pub(crate) trouble: mallet_core::TroubleReport,
 }
 
 /// Runs every analysis over `facts` and derives what the report says from
@@ -635,6 +652,7 @@ pub(crate) fn analyse(
             conflict.repairable = false;
         }
     }
+    let trouble = mallet_analysis::assessment::assess(&context, &map, &path_conflicts, &duels);
     let path_stacks = mallet_analysis::paths_stacked::stacks(&context);
     let unlaid_paths = mallet_analysis::paths_unlaid::unlaid(&context);
     let door_merges_refused = mallet_analysis::doors::refused_merges(&context);
@@ -661,6 +679,7 @@ pub(crate) fn analyse(
         door_merges_refused,
         load_order,
         missing_masters,
+        trouble,
     }
 }
 

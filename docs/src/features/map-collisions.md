@@ -810,3 +810,4 @@ collision on the map opens here.
 - 2026-12-16: Where both models of a pair have a Havok collision, the overlap and the touch are measured on it instead of on what is drawn ([0119](../adr/0119-the-navmesh-non-goal-opened-further.md)).
 - 2026-12-16: bug round: the note for an exterior spot whose land could not be read says so, instead of "inside a building or cave".
 - 2026-12-16: not examined in the bug round, and not known to be wrong: the card's origin line not naming a version taken back, ADR 0046's ties not being checked for objects brought back, and a city cell's console command naming the host world.
+- 2026-12-16: Trimming a mod or letting it win (Mods page, see [Overview and tasks](overview-and-tasks.md)) write the same spot and object decisions as *Take suggestions*, through the same function with the side to keep given; the collisions list shows them like any other decision.

@@ -57,6 +57,18 @@ those of the start, the pair questions and the automatic run in
 
 ### Guided: one question per pair of mods and area
 
+- **Pair rules.** Under the questions a tick *Remember this answer as a
+  rule for this area* (on by default). Answering *Prefer X* or *Keep both*
+  keeps a rule in the patch book (`pairRules`: the two mods, the mod kept
+  or none, the region by the question's area key, the world and city for
+  people; `pair-rules.ts`). After a new scan, a rule whose pair and area
+  have open places (even one) shows in a block above the questions: *N rules
+  of yours apply*, with the rule in words, the open places, *Apply* per rule,
+  *Apply the rules* for all and *Forget rule*. Applying is the same careful
+  function as the answer (`takeEverySuggestion` with the side given), one
+  undo for all. A rule is no decision and changes nothing until applied;
+  a rule whose preferred mod is no longer one of the two does not apply.
+
 - **Groups** (`pairAreas`, `pair-areas.ts`): the open places of the
   collisions step by the two mods that build there (by the mod manager's
   names, so a mod's several plugins are one side; a mod's plugins against
@@ -436,8 +448,11 @@ from the first step*.
   Vortex and the scan, is not known. Asking the game about every place one
   after another, as *Take suggestions* does, shows no progress within the
   step.
-- An answer to a pair question is not kept as a rule with a region (the
-  analysis' idea); answering again after a new scan is a click per pair.
+- A pair rule is offered again, never applied by itself: after a scan the
+  user clicks *Apply the rules*. Automatic mode does not apply them yet
+  (`applyRules` in `pair-questions.tsx` is the function to call); a rule
+  names mods by the names the load order gives, so a renamed mod loses its
+  rules.
 - The pair questions show no pictures yet (the analysis proposed the
   largest passage in three views).
 - The run's journal keeps the request of an install by the patch's name,
@@ -509,6 +524,8 @@ from the first step*.
   one question per pair of mods and area; Automatic runs every step after a
   warning, takes only what is safe through the buttons' functions, and
   keeps a journal that *Undo this run* takes back ([0116](../adr/0116-automatic-decisions-and-patch-housekeeping.md)).
+- 2026-12-16: Answers to pair questions are kept as rules with a region in
+  the patch book and offered again after a scan.
 - 2026-11-29: Places to build paths for (ADR 0118) join *Repair all safe*,
   never ticked in advance; the automatic paths step still never keeps them.
 - 2026-12-16: bug round: the note after *Take suggestions* lists only the places still open; a pair's answer says "as you chose", not "as suggested".

@@ -473,6 +473,10 @@ pub struct RenderedReport {
     /// that has each: what removing or switching off a mod left behind.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing_masters: Vec<mallet_core::MissingMaster>,
+    /// The trouble each mod makes and the pairs that meet at many places
+    ///.
+    #[serde(default, skip_serializing_if = "mallet_core::TroubleReport::is_empty")]
+    pub trouble: mallet_core::TroubleReport,
     /// The findings with their texts, most severe first.
     pub findings: Vec<RenderedFinding>,
 }
@@ -997,6 +1001,7 @@ impl Messages {
             unlaid_paths: report.unlaid_paths.clone(),
             door_merges_refused: report.door_merges_refused.clone(),
             missing_masters: report.missing_masters.clone(),
+            trouble: with_proper_names(&report.trouble, &report.mods),
         }
     }
 
@@ -1053,6 +1058,36 @@ impl Messages {
 }
 
 /// The Fluent message id of a kind: Fluent ids cannot contain dots.
+/// The trouble report with the names the mod manager shows for the mods:
+/// deployments only know folders (as for duels).
+fn with_proper_names(
+    trouble: &mallet_core::TroubleReport,
+    mods: &[mallet_core::ModInfo],
+) -> mallet_core::TroubleReport {
+    let names: std::collections::HashMap<&str, &str> = mods
+        .iter()
+        .map(|info| (info.mod_ref.id.as_str(), info.mod_ref.name.as_str()))
+        .collect();
+    let rename = |mod_ref: &mut mallet_core::ModRef| {
+        if let Some(name) = names.get(mod_ref.id.as_str()) {
+            (*name).clone_into(&mut mod_ref.name);
+        }
+    };
+    let mut renamed = trouble.clone();
+    for each in &mut renamed.mods {
+        rename(&mut each.mod_ref);
+        for partner in &mut each.partners {
+            rename(&mut partner.mod_ref);
+        }
+    }
+    for pair in &mut renamed.pairs {
+        for mod_ref in &mut pair.mods {
+            rename(mod_ref);
+        }
+    }
+    renamed
+}
+
 fn message_id(kind_id: &str) -> String {
     kind_id.replace('.', "-")
 }
@@ -1605,5 +1640,49 @@ mod tests {
                 "{last:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_trouble_report_shows_the_names_of_the_mod_manager() {
+        let named = |name: &str| mallet_core::ModRef {
+            source: "vortex".to_owned(),
+            id: "lux".to_owned(),
+            name: name.to_owned(),
+        };
+        let info = mallet_core::ModInfo {
+            mod_ref: named("Lux Via"),
+            enabled: true,
+            version: None,
+            newer_version: None,
+            author: None,
+            page: None,
+        };
+        let trouble = mallet_core::TroubleReport {
+            mods: Vec::new(),
+            pairs: vec![mallet_core::PairTrouble {
+                mods: [
+                    named("lux_via_folder"),
+                    mallet_core::ModRef {
+                        id: "other".to_owned(),
+                        ..named("other")
+                    },
+                ],
+                plugins: [Vec::new(), Vec::new()],
+                spots: 5,
+                cells: 1,
+                regions: 1,
+                passages: 0,
+                hotspots: Vec::new(),
+            }],
+        };
+        let shown = with_proper_names(&trouble, &[info]);
+        assert_eq!(
+            shown.pairs.first().map(|pair| pair.mods[0].name.as_str()),
+            Some("Lux Via")
+        );
+        assert_eq!(
+            shown.pairs.first().map(|pair| pair.mods[1].name.as_str()),
+            Some("other")
+        );
     }
 }
