@@ -20,6 +20,7 @@ import { Icon } from "./ui/icon";
 import "./work-panel.css";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { ActionPlaceInfo } from "./action-places";
+import { MoveApartChoice, MoveApartPanel, useMoveApart } from "./apart-panel";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
 import { isCollision } from "./arrange";
 import { useCollisionStepTexts } from "./collision-step-texts";
@@ -2291,6 +2292,23 @@ function Spot(props: SpotProps & SpotFrameProps) {
   // 0059): the ways are drawn for the side looked at without its parts.
   const walkCentre: [number, number] | null =
     location.type === "interior" || at === null ? null : [at[0], at[1]];
+  // The third choice beside hiding and keeping: the smaller side set down elsewhere.
+  const apartSides = useMemo(
+    () =>
+      item.sides.map((side) => ({
+        plugin: side.plugin,
+        parts: side.parts.map((part) => part.object),
+        extra: around.get(side.plugin.toLowerCase())?.objects ?? [],
+      })),
+    [item.sides, around],
+  );
+  const apart = useMoveApart({
+    kind: item.kind,
+    place: walkPlace,
+    centre: walkCentre,
+    sides: apartSides,
+    resetKey: item.key,
+  });
   const leftWalked = item.sides.find(
     (side) =>
       side.hideable &&
@@ -2621,6 +2639,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
                       </button>
                     )}
                   </div>
+                  <MoveApartChoice apart={apart} />
                   {item.sides.every((side) => !side.hideable) && (
                     <Notice row>
                       <p>{t.workBothNeeded}</p>
@@ -2655,6 +2674,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
                 )}
               </div>
             )}
+            <MoveApartPanel apart={apart} />
           </>
         )}
         {props.pairPanel}
@@ -2677,7 +2697,8 @@ function Spot(props: SpotProps & SpotFrameProps) {
             </>
           }
           frame={props.frame ?? null}
-          focusKeys={passageView?.focus ?? null}
+          focusKeys={passageView?.focus ?? apart.focus}
+          previewMoves={apart.preview}
           plain={passageView?.plain ?? !marks}
           paint={passageView === null ? paintReach : undefined}
           paths={shownPaths}
@@ -2775,6 +2796,7 @@ function Stage({
   plain,
   onLayer,
   restores = null,
+  previewMoves = null,
 }: Pick<
   SpotProps,
   | "report"
@@ -2799,6 +2821,8 @@ function Stage({
   restores?: ReturnType<typeof restoresOf> | null;
   /** Told about the view's layer of objects, to measure what it shows. */
   onLayer?: (layer: AreaLayer | null) => void;
+  /** Moves drawn without being recorded: a variant of moving apart. */
+  previewMoves?: ReturnType<typeof useMoveApart>["preview"];
   /** Objects left out to look at, without deciding. */
   previewObjects: ObjectRef[];
   /** The page's tools for the bar over the view. */
@@ -3046,6 +3070,7 @@ function Stage({
       tools={tools}
       paint={paint}
       paths={paths}
+      previewMoves={previewMoves}
     >
       {legend}
     </MapView3D>

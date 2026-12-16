@@ -2636,6 +2636,56 @@ export const sampleApi: Api = {
   // A move (made up): the planks of the water mod carry two pieces of path
   // along; moved far, their edge to the bank stays open and the dock's
   // door is no longer reached.
+  // A made-up answer: the second side goes a few metres east, or west, or
+  // turned, whatever the objects are.
+  separationProposals: (worldOrCell, _x, _y, sides) => {
+    const [first = [], second = []] = sides;
+    const moving = second.map((object) => ({
+      object,
+      from: [0, 0, 0] as [number, number, number],
+      headingFrom: 0,
+    }));
+    const variant = (
+      kind: "nearest" | "left" | "right" | "turned",
+      offset: [number, number, number],
+      turn: number,
+      score: number,
+    ) => ({
+      kind,
+      score,
+      distance: Math.round(Math.hypot(offset[0], offset[1])),
+      turn,
+      notes: kind === "turned" ? (["uneven-ground"] as "uneven-ground"[]) : [],
+      moves: moving.map(({ object, from, headingFrom }) => ({
+        object,
+        from,
+        offset,
+        turn,
+        headingFrom,
+        headingTo: (headingFrom + turn + 360) % 360,
+      })),
+      paths: null,
+    });
+    return later({
+      place: worldOrCell,
+      groups: [first, second].map((objects) => ({
+        plugin: objects[0]?.plugin.toLowerCase() ?? "",
+        objects,
+        ground: "water" as const,
+        touching: 1,
+        anchored: 0,
+        extent: 700,
+      })),
+      moving: 1,
+      none: null,
+      tried: { total: 1159, ground: 300, objects: 400, ways: 20 },
+      variants: [
+        variant("nearest", [420, 0, 0], 0, 92),
+        variant("left", [0, 560, 0], 0, 81),
+        variant("turned", [300, 300, 0], 45, 66),
+      ],
+    });
+  },
   movedWalkways: (worldOrCell, _x, _y, moves) => {
     const planks = moves.filter((each) => each.object.plugin === "Water Mod.esp");
     const far = planks.some((each) => Math.hypot(each.offset[0], each.offset[1]) > 72);

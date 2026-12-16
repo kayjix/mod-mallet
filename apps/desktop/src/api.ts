@@ -35,6 +35,7 @@ import type { PathEdit, PathEditCheck } from "./generated/path-edit-check";
 import type { PathFixCheck } from "./generated/path-fix-check";
 import type { PathConflict } from "./generated/rendered-report";
 import type { SafePathRepairs } from "./generated/safe-path-repairs";
+import type { SeparationProposals } from "./generated/separation-proposals";
 import type { WrittenPatch } from "./generated/written-patch";
 
 /** Where a navigation mesh between mods lies (ADR 0093). */
@@ -314,6 +315,19 @@ export interface Api {
     hidden: ObjectRef[],
   ): Promise<MovedPaths | null>;
   /**
+   * Where the smaller of two groups of objects that stand inside each
+   * other could be set down instead: variants of moves with what each does
+   * to the paths (map collisions, "Move apart"). `sides` are the parts of
+   * the collision on each side. `null` if the setup cannot be read.
+   */
+  separationProposals(
+    worldOrCell: string,
+    x: number | null,
+    y: number | null,
+    sides: ObjectRef[][],
+    withPaths: boolean,
+  ): Promise<SeparationProposals | null>;
+  /**
    * Whether characters reach where they go once the paths over `objects`
    * are repaired (ADR 0058, 0059), asked as `walkwayRepair`.
    */
@@ -500,6 +514,14 @@ const tauriApi: Api = {
     invoke<WalkwayRepair | null>("walkway_repair", { worldOrCell, x, y, objects }),
   movedWalkways: (worldOrCell, x, y, moves, hidden) =>
     invoke<MovedPaths | null>("moved_walkways", { worldOrCell, x, y, moves, hidden }),
+  separationProposals: (worldOrCell, x, y, sides, withPaths) =>
+    invoke<SeparationProposals | null>("separation_proposals", {
+      worldOrCell,
+      x,
+      y,
+      sides,
+      withPaths,
+    }),
   walkwayRepairReach: (worldOrCell, x, y, objects) =>
     invoke<WalkwayReach | null>("walkway_repair_reach", { worldOrCell, x, y, objects }),
   spotsReach: (worldOrCell, x, y, spots, hidden) =>

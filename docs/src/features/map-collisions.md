@@ -415,6 +415,78 @@ and installed on the patch page.
   40 m (`NEAR_SPOT`, 2,800 units) whose decision hides its mod there ("close
   to"); otherwise "no conflict left" (`orphan`).
 
+### Moving one side apart
+
+A third way out beside hiding and keeping, for a spot of kind *inside each
+other* or *cross deeply* outside (`Collisions.tsx` with `apart-panel.tsx`,
+the pure part in `apart.ts`; the engine in
+`mallet-analysis/src/separation.rs`, asked through `separation_proposals`).
+The middle column has a *Move one side apart* choice; its panel under the
+columns shows the variants. Nothing is recorded until *Move it apart*.
+
+- **Two groups.** Each side is grown into a group (`separation/group.rs`):
+  the parts of the collision, the objects the magic wand takes with them at
+  its level (the window sends them), and, link by link, the objects of the
+  same mod that are held up only by what is in the group, by the support
+  of passages (ADR 0117: set into it a quarter or more, resting on it
+  within 16 units, hanging from it). What the land keeps (the lowest point
+  within 96 units above it), a piece of landscape and another mod's objects
+  never go along. A holder of another mod that only stands inside the group
+  does not count as holding: where two mods build into each other, what one
+  mod put on its own boat is also inside the other's hull and goes with its
+  own. A group holding an object the game relies on stays; of two that may
+  move, the one with fewer objects plus twice the other things it touches
+  (the less tied in), then the shorter, moves; if it finds no place the
+  other is tried.
+- **What it stands on.** A group *floats* where the land under every part
+  lies below the water's surface (the cell's water, else the worldspace's:
+  the area read now carries both) and its lowest point is near it, and
+  nothing of it stands on the land under the water; else it stands on
+  *land*; where the land is not known it only slides. A floating group is
+  set down only where the water has the same height, with the land below
+  it; a group on land follows the land (below), and may not stand in water
+  more than a quarter of its footprint more than before: a house stays on
+  dry land, a pier on its piles at the shore.
+- **Places tried.** Rings around the original place at 0.2 to 2.8 times
+  the group's length (at least 96 and at most 4,000 units), 16 directions
+  each, with turns about the upright axis of 0, 15, −15, 45, −45, 90, −90
+  and 180 degrees (also in place), turning the group about its middle with
+  every object going round it. Each place is weighed: dry or wet ground and
+  the height the land asks for (the mean change of the land under the
+  parts' footprints; it may not depart from it by more than 150 units, and
+  from 40 the variant says "uneven"); boxes first (turned boxes tested on
+  all fifteen axes, 12 units deep allowed), then, where both objects have
+  a model, the surfaces of the models (the Havok collision where both have
+  one, as the scan reads it; surfaces may cross over at most 12 units; a
+  box only up to 40 units in is a thing standing on or against another);
+  nothing may stand in the free space of a door (120 units around) or over
+  or beside a pier or road (a thin flat part 200 to 1,500 units long: 40
+  beside, 200 above) that the group did not already stand in. The score
+  (0 to 100) takes off for distance, turn, ground that is uneven and 30 for
+  a place in another cell (the game may not load it with the cell it
+  belongs to), and the variant says so.
+- **Variants.** The best place is *Nearest*; then the best to the left and
+  to the right of the line from the other group, and the best turned by at
+  least 45 degrees, each at least 192 units or 45 degrees from the others;
+  at most four. The answer is one move per object (`ObjectMove`: where it
+  stood, how far it goes, how far it turns), before and after as headings,
+  with how many places were tried and what stopped the rest (ground,
+  objects, doors and ways) for the words "no free place". With `withPaths`
+  each variant also carries what the move does to the paths (ADR 0096,
+  `moved_walkways`); one that cuts paths loses 15 points and says so.
+- **In the window.** The chosen variant is drawn in the 3D view without
+  being recorded (`previewMoves` of `MapView3D`), the moved group lit, and
+  *Show where it stands now* switches back to where it stands; no copy of
+  both is drawn at once. *Move it apart* records one move per object
+  through `Decisions.move` like the move mode (the spots of the moved
+  objects are set to keep both), which also carries their paths into the
+  plugin of paths when the patch is written (ADR 0096); *Put it all back*
+  takes them back. A paths repair stays on the Paths page.
+- **Step by step, automatic.** `listApartQuestions` (`apart.ts`) lists the
+  collisions that can be moved apart with their best variant, as questions;
+  nothing in it records a move, and the automatic run never applies one
+  by itself.
+
 ## What the user sees
 
 The sidebar calls the page *Map collisions* (German *Karten-Kollisionen*),
@@ -578,6 +650,8 @@ right mod's part, V markings, F fast forward. They do nothing in a field,
 while a passage is open or while a move mode is open. Previous and next
 follow the filters; next open ignores the search and the pinned filter.
 
+**Move one side apart.** For a spot inside each other or crossing deeply outside, the middle column has a third choice beside keeping both and hiding. It opens a panel with the variants (*Nearest*, *To the left*, *To the right*, *Turned*) with how far each goes, how it turns and how well it fits, slim notes where there is something to mind (a border of a cell crossed, uneven ground, ground not known, near a door or a way, paths cut), the view showing the chosen one lit in its new place, *Show where it stands now*, and *Move it apart* (then *Put it all back*). Where no place is free, it says how many of the places tried were stopped by the ground, other objects or a way. Details in "Moving one side apart".
+
 **On the maps** duplicates are red, overlaps orange, deep crossings yellow,
 touches grey and smaller, doors violet, pinned spots carry a pushpin; a
 collision on the map opens here.
@@ -644,6 +718,7 @@ collision on the map opens here.
 
 ## Not tried yet, and open
 
+- **Moving one side apart** was probed read-only on the user's setup, never in the game: 20 collisions of kind *inside each other* outside, taken from the last scan (Markarth, Whiterun, Windhelm, Sky Haven, Solitude, the Bards College), gave variants for 13, no free place for 5 (an arch or a bridge in Markarth, a wall of Markarth's, a scaffold in Whiterun: the places around are steep, or full of other objects, or doors and roads) and nothing to move for 2 (an object whose model or place is not read); none was moved in the game. A search takes 7 to 12 seconds, most of it reading the plugins the first time. Nothing of what it moves is tilted, only lifted; ground checks use the land every 128 units. The search stops at what is read around the collision (3,072 units), and a place is tried against the models of the objects there, not against the navigation meshes. The Solitude harbour of the plan has no two boats inside each other in the setup it was probed on (the mods' longboat and rowboat stand apart), so its reference case is a dock of Midwood Isle against one of JK's Solitude Outskirts (it proposes setting the Midwood dock 1.8 m aside, turned 45 degrees, the paths of 3 pieces going along and one edge opening) and the scene tests (two boats in each other on water, a house on a slope, a door and a pier kept free).
 - **Objects of the game brought back** (ADR 0117) were checked read-only on
   the user's setup and in the dev preview with sample data, never in the
   game: the plugin of moves taking back a version, an object a save already
@@ -811,3 +886,4 @@ collision on the map opens here.
 - 2026-12-16: bug round: the note for an exterior spot whose land could not be read says so, instead of "inside a building or cave".
 - 2026-12-16: not examined in the bug round, and not known to be wrong: the card's origin line not naming a version taken back, ADR 0046's ties not being checked for objects brought back, and a city cell's console command naming the host world.
 - 2026-12-16: Trimming a mod or letting it win (Mods page, see [Overview and tasks](overview-and-tasks.md)) write the same spot and object decisions as *Take suggestions*, through the same function with the side to keep given; the collisions list shows them like any other decision.
+- 2026-12-16: *Move one side apart*, a third way beside hiding and keeping for collisions inside each other or crossing deeply: the engine groups what belongs together (support, ADR 0117), searches free places in rings with turns, weighs them on boxes, models, ground (water or land, following the slope), doors and ways, and gives up to four variants as ordinary moves, shown in the view before they are recorded; the automatic mode only lists them as questions. Moves follow the ground now ([3D views](3d-interaction.md)).

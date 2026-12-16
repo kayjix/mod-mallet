@@ -6,6 +6,19 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+### Added
+
+- Map collisions: where two mods' objects stand inside each other, a third
+  way beside hiding and keeping: *Move one side apart*. Mod Mallet takes the
+  smaller side with what stands on it, looks for a free place around it (on
+  water for what floats, on dry land for what stands, clear of doors, piers
+  and roads), shows up to four variants in 3D before anything is recorded,
+  and then records ordinary moves. Step by step's automatic run only asks
+  about these.
+- Moving objects by hand follows the ground now: what stands on the land
+  goes up and down with a slope instead of floating or sinking (chip
+  *Follow the ground* in the move panel).
+
 ## [0.5.0] - 2026-12-16
 
 ### Added

@@ -1313,6 +1313,7 @@ fn fit_window(window: &tauri::WebviewWindow) {
 }
 
 /// Opens the app's window and runs until it is closed.
+#[allow(clippy::too_many_lines)]
 pub fn run() -> tauri::Result<()> {
     // Without a log the app still works; there is just nothing to read
     // afterwards.
