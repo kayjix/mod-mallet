@@ -24,6 +24,13 @@ export interface ComparedVersion {
    */
   archive?: string | null;
   /**
+   * For a script extender plugin (a DLL): whether the script extender
+   * accepts it in the game's version as installed. `None` for any
+   * other file, a DLL that is no such plugin, or where the game's
+   * version is not known.
+   */
+  fitsGame?: boolean | null;
+  /**
    * The picture, a PNG or JPEG as a `data:` address, for pictures other
    * than textures.
    */

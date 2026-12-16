@@ -317,6 +317,7 @@ duel-subject-contained = Plugins
 duel-subject-files = andere Dateien
 duel-suggest-built-on = { $winner } baut auf { $other } auf: Es wurde gemacht, um es zu ändern, und sollte gewinnen.
 duel-suggest-specialist = Bei { $winner } dreht sich fast alles um { $subject }, bei { $other } sind sie nur ein kleiner Teil. Der Spezialist kann sein Thema meist besser.
+duel-suggest-technical = Hier geht es nicht um Geschmack: Es sind Menütexte, Einstellungen und Skripte, und { $winner } bringt das Plugin mit, zu dem sie gehören, oder wird zuletzt geladen. { $winner } sollte gegen { $other } gewinnen.
 
 ## Was die Wahl einer Seite im Spiel bewirkt (ADR 0115).
 

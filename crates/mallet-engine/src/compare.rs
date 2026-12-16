@@ -7,11 +7,15 @@
 
 use std::path::{Path, PathBuf};
 
+use mallet_analysis::versions::{self, Verdict};
 use mallet_core::compare::{
     ComparedVersion, FileComparison, ScriptFunction, ScriptFunctionKind, ScriptSummary,
 };
+use mallet_core::facts::versions::{PluginDeclaration, RuntimeVersion};
 use mallet_core::{GamePath, ModRef, ModSource};
 use mallet_game_bethesda::files::{self, FunctionKind, Origin};
+use mallet_game_bethesda::game::Game;
+use mallet_game_bethesda::versions::{declaration_of_bytes, game_version};
 use mallet_source_vortex::VortexDeployment;
 
 use crate::ScanOptions;
@@ -75,6 +79,9 @@ pub fn compare_files(
             .and_then(|deployment| deployment.provider_of(&GamePath::new(&format!("data/{path}"))))
     };
 
+    let game_version = game_version(game, &game_dir);
+    let extender_version = mallet_game_bethesda::versions::extender(game, &game_dir)
+        .and_then(|extender| extender.version);
     let comparisons = paths
         .iter()
         .zip(found)
@@ -104,6 +111,13 @@ pub fn compare_files(
                     (
                         ComparedVersion {
                             original,
+                            fits_game: fits_game(
+                                game,
+                                game_version,
+                                extender_version,
+                                &normal,
+                                &version.bytes,
+                            ),
                             ..describe(&normal, archive, false, provider, &on_disk, &version.bytes)
                         },
                         version.bytes,
@@ -127,8 +141,12 @@ pub fn compare_files(
                     }
                     if let Some(bytes) = read_small(&file) {
                         let provider = Some(deployment.mod_ref(folder));
+                        let fits = fits_game(game, game_version, extender_version, &normal, &bytes);
                         read.push((
-                            describe(&normal, None, true, provider, &file, &bytes),
+                            ComparedVersion {
+                                fits_game: fits,
+                                ..describe(&normal, None, true, provider, &file, &bytes)
+                            },
                             bytes,
                         ));
                     }
@@ -155,6 +173,41 @@ pub fn compare_files(
         })
         .collect();
     Some(comparisons)
+}
+
+/// Whether the script extender accepts the DLL in `bytes` in the game's
+/// version; `None` for a file that is no DLL, a DLL that does not describe
+/// itself as a plugin, or an unknown game version.
+fn fits_game(
+    game: Game,
+    version: Option<RuntimeVersion>,
+    extender: Option<RuntimeVersion>,
+    path: &str,
+    bytes: &[u8],
+) -> Option<bool> {
+    if !path.to_ascii_lowercase().ends_with(".dll") {
+        return None;
+    }
+    fits_declaration(
+        &declaration_of_bytes(game, bytes.to_vec()),
+        version?,
+        extender,
+    )
+}
+
+/// Whether a plugin that declares itself like this loads, by the same rule
+/// the version checks apply; `None` if it declares nothing readable.
+fn fits_declaration(
+    declaration: &PluginDeclaration,
+    version: RuntimeVersion,
+    extender: Option<RuntimeVersion>,
+) -> Option<bool> {
+    match declaration {
+        PluginDeclaration::VersionData(_) | PluginDeclaration::QueryOnly => {
+            Some(versions::verdict(declaration, version, extender) == Verdict::Fits)
+        }
+        _ => None,
+    }
 }
 
 /// What can be told about one version of the file at `path`.
@@ -212,6 +265,7 @@ fn describe(
         text_cut,
         image,
         script,
+        fits_game: None,
     }
 }
 
@@ -345,5 +399,53 @@ mod tests {
         assert_eq!(version.size, 13);
         assert!(version.modified.is_some());
         assert_eq!(version.same_as, None);
+    }
+
+    fn data(address_library: bool, compatible: &[RuntimeVersion]) -> PluginDeclaration {
+        PluginDeclaration::VersionData(mallet_core::facts::versions::PluginVersionData {
+            name: "P".to_owned(),
+            author: String::new(),
+            plugin_version: 1,
+            address_library,
+            signatures: false,
+            structs_post_629: address_library,
+            no_struct_use: false,
+            unknown_independence: false,
+            compatible: compatible.to_vec(),
+            extender_required: Some(RuntimeVersion::new(2, 2, 6, 0)),
+        })
+    }
+
+    #[test]
+    fn an_old_style_plugin_fits_before_the_anniversary_update_only() {
+        let old = RuntimeVersion::new(1, 5, 97, 0);
+        let new = RuntimeVersion::new(1, 6, 1170, 0);
+        let query = PluginDeclaration::QueryOnly;
+        assert_eq!(fits_declaration(&query, old, None), Some(true));
+        assert_eq!(fits_declaration(&query, new, None), Some(false));
+    }
+
+    #[test]
+    fn a_plugin_that_needs_a_newer_extender_does_not_fit() {
+        let game = RuntimeVersion::new(1, 6, 1170, 0);
+        let plugin = data(true, &[]);
+        let old = Some(RuntimeVersion::new(2, 2, 3, 0));
+        let current = Some(RuntimeVersion::new(2, 2, 6, 0));
+        assert_eq!(fits_declaration(&plugin, game, old), Some(false));
+        assert_eq!(fits_declaration(&plugin, game, current), Some(true));
+        assert_eq!(fits_declaration(&plugin, game, None), Some(true));
+    }
+
+    #[test]
+    fn a_plugin_built_for_other_game_versions_does_not_fit() {
+        let built = RuntimeVersion::new(1, 5, 97, 0);
+        let plugin = data(false, &[built]);
+        assert_eq!(fits_declaration(&plugin, built, None), Some(true));
+        let other = RuntimeVersion::new(1, 6, 1170, 0);
+        assert_eq!(fits_declaration(&plugin, other, None), Some(false));
+        assert_eq!(
+            fits_declaration(&PluginDeclaration::Unreadable, other, None),
+            None
+        );
     }
 }

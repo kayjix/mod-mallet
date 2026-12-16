@@ -127,3 +127,49 @@ fn every_mod_with_a_copy_is_a_version_and_the_deployed_one_is_shown() {
     assert_eq!(leave_out, &Vec::<ModRef>::new());
     assert_eq!(names(provide), ["Mod A", "Mod B"]);
 }
+
+#[test]
+fn a_loose_texture_is_previewed_through_the_index_with_the_mod_that_deployed_it() {
+    let root = tempfile::tempdir().unwrap();
+    let game = root.path().join("Game");
+    let data = game.join("Data");
+    let local = root.path().join("Local");
+    write(&data.join("Skyrim.esm"), &fixture::plugin(&[], 1, &[]));
+    write(&local.join("plugins.txt"), b"");
+    write(&data.join("textures/other.dds"), b"not a texture");
+    let escape = |text: &str| text.replace('\\', "\\\\");
+    write(
+        &data.join("vortex.deployment.json"),
+        format!(
+            r#"{{ "targetPath": "{}", "files": [
+                {{ "relPath": "textures\\other.dds", "source": "Mod B" }}
+            ] }}"#,
+            escape(&data.to_string_lossy())
+        )
+        .as_bytes(),
+    );
+    let options = ScanOptions {
+        game: None,
+        game_dir: Some(game),
+        local_dir: Some(local),
+        extender_log: None,
+        deployment_manifest: None,
+        manager_state: None,
+        manager_live_state: None,
+        downloads_dir: None,
+        staging_dir: Some(root.path().join("staging")),
+        unpacker: None,
+        masterlist: None,
+        manager: mallet_engine::ModManager::Vortex,
+        door_merges: Vec::new(),
+    };
+    let preview = mallet_engine::file_preview(&options, "textures/Other.dds").unwrap();
+    assert_eq!(preview.versions.len(), 1);
+    let version = &preview.versions[0];
+    assert_eq!(version.archive, None);
+    assert_eq!(
+        version.provider.as_ref().map(|m| m.id.as_str()),
+        Some("Mod B")
+    );
+    assert_eq!(version.image, None);
+}

@@ -59,6 +59,7 @@ pub mod separation;
 pub mod setup;
 pub mod stray;
 pub mod switched_off;
+mod technical;
 mod tin;
 pub mod versions;
 pub mod walkways;

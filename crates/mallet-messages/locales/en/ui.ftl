@@ -341,6 +341,7 @@ duel-subject-contained = plugins
 duel-subject-files = other files
 duel-suggest-built-on = { $winner } is built on { $other }: it was made to change it, so it should win.
 duel-suggest-specialist = { $winner } is about { $subject } above all, for { $other } they are a small part. The specialist usually does its own thing better.
+duel-suggest-technical = Nothing here is a matter of taste: these are menu texts, settings and scripts, and { $winner } brings the plugin they belong to or is loaded last. { $winner } should win over { $other }.
 
 ## What picking a side of a duel does in the game (ADR 0115).
 

@@ -80,15 +80,32 @@ pub fn file_preview(options: &ScanOptions, path: &str) -> Option<FilePreview> {
     {
         return Some(preview);
     }
-    let local_dir = view.local_dir(options);
-    let found = files::versions_in(
-        game,
-        &game_dir,
-        local_dir.as_deref(),
-        &view.virtual_data,
-        path,
-    );
-    let mods = deployment(options, &game_dir);
+    // Where the game's folder is all there is (no Mod Organizer), the index
+    // kept for the setup tells which archives hold the file; reading every
+    // archive's table of contents again for each file took half a second.
+    let sources = (view.layout.is_none() && crate::versions::Sources::covers(path))
+        .then(|| crate::versions::sources(options))
+        .flatten();
+    let indexed = sources.as_ref().map(|sources| sources.file_versions(path));
+    let found = indexed.unwrap_or_else(|| {
+        let local_dir = view.local_dir(options);
+        files::versions_in(
+            game,
+            &game_dir,
+            local_dir.as_deref(),
+            &view.virtual_data,
+            path,
+        )
+    });
+    // The index holds Vortex's manifest already; parsing it again for
+    // each file is slow.
+    let own_deployment;
+    let mods: &dyn ModSource = if let Some(sources) = &sources {
+        sources.as_ref()
+    } else {
+        own_deployment = deployment(options, &game_dir);
+        own_deployment.as_ref()
+    };
     let inside = |name: &str| GamePath::new(&format!("data/{name}"));
     let versions = found
         .into_iter()
@@ -100,12 +117,8 @@ pub fn file_preview(options: &ScanOptions, path: &str) -> Option<FilePreview> {
                     (Some(name), provided_by)
                 }
             };
-            let provider = provider_of_version(
-                &view,
-                mods.as_ref(),
-                version.folder.as_deref(),
-                &provided_by,
-            );
+            let provider =
+                provider_of_version(&view, mods, version.folder.as_deref(), &provided_by);
             PreviewVersion {
                 original: provider.is_none()
                     && archive

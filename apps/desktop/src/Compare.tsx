@@ -19,6 +19,9 @@ import {
   usePick,
 } from "./Duels";
 import { LoadingLine } from "./LoadingMallet";
+import { type FileVerdict, fileVerdict, isTechnicalFile } from "./technical-files.ts";
+import { useTechnicalFilesTexts } from "./technical-files-texts";
+import { TechnicalDuelNotice, TechnicalGroup } from "./technical-parts";
 import { IconButton } from "./ui/controls";
 import { Disclosure, DisclosureMark } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
@@ -436,7 +439,10 @@ function DuelWorkspace({
   const every = useMemo(() => filesOf(rendered, byId), [rendered, byId]);
   const [technical, setTechnical] = useState(false);
   const technicalCount = every.filter((file) => isTechnical(file.path)).length;
-  const files = technical ? every : every.filter((file) => !isTechnical(file.path));
+  const shownFiles = technical ? every : every.filter((file) => !isTechnical(file.path));
+  // Technical files (menu texts, settings, scripts, DLLs) are folded away.
+  const files = shownFiles.filter((file) => !isTechnicalFile(file.path));
+  const technicalFiles = shownFiles.filter((file) => isTechnicalFile(file.path));
   // Meshes first: they show the most.
   const [path, setPath] = useState<string | null>(
     files.find((file) => isMesh(file.path))?.path ?? files[0]?.path ?? every[0]?.path ?? null,
@@ -553,7 +559,17 @@ function DuelWorkspace({
           </p>
         )}
         {path !== null && !isPictured(path) ? (
-          <OtherFileStage duel={duel} names={names} path={path} comparison={comparisonOf(path)} />
+          <OtherFileStage
+            duel={duel}
+            names={names}
+            path={path}
+            comparison={comparisonOf(path)}
+            verdict={
+              selected !== undefined && isTechnicalFile(path)
+                ? fileVerdict(duel, selected, comparisonOf(path))
+                : null
+            }
+          />
         ) : path === null && placed[0] !== undefined ? (
           <div className="compare-stage-empty compare-spots">
             <p>{t.compareSpots(placed.length)}</p>
@@ -589,13 +605,14 @@ function DuelWorkspace({
         {compared != null && others.length === every.length && (
           <DuelSameness duel={duel} comparisons={compared} total={otherCount} />
         )}
+        <TechnicalDuelNotice rendered={rendered} byId={byId} files={every} comparisons={compared} />
         <DuelDecision rendered={rendered} byId={byId} />
       </section>
       <aside className="compare-right">
         <h3>
-          {t.compareObjects} <span className="count">{files.length}</span>
+          {t.compareObjects} <span className="count">{files.length + technicalFiles.length}</span>
         </h3>
-        {files.length === 0 && <p className="aside">{t.duelNoPictures}</p>}
+        {files.length + technicalFiles.length === 0 && <p className="aside">{t.duelNoPictures}</p>}
         {technicalCount > 0 && (
           <ToggleChip
             on={technical}
@@ -618,6 +635,26 @@ function DuelWorkspace({
             );
           })}
         </ul>
+        {technicalFiles.length > 0 && (
+          <TechnicalGroup count={technicalFiles.length}>
+            <ul className="compare-files">
+              {technicalFiles.map((file) => {
+                const comparison = comparisonOf(file.path);
+                return (
+                  <FileRow
+                    key={file.path}
+                    file={file}
+                    selected={file.path === path}
+                    previews={previews}
+                    same={comparison == null ? null : sameOnBothSides(duel, comparison)}
+                    verdict={comparison === undefined ? null : fileVerdict(duel, file, comparison)}
+                    onSelect={() => setPath(file.path)}
+                  />
+                );
+              })}
+            </ul>
+          </TechnicalGroup>
+        )}
         {otherShown === 0 && otherCount > 0 ? (
           <p className="aside">{c.rescanForFiles}</p>
         ) : (
@@ -642,6 +679,7 @@ function FileRow({
   selected,
   previews,
   same,
+  verdict = null,
   onSelect,
 }: {
   file: DuelFile;
@@ -649,11 +687,15 @@ function FileRow({
   previews: PreviewCache;
   /** For files that are not pictures: whether both mods bring the same bytes, if known. */
   same: boolean | null;
+  /** For a technical file: how it is decided, once known. */
+  verdict?: FileVerdict | null;
   onSelect: () => void;
 }) {
   const { t, api } = useSession();
   const c = useCompareFilesTexts();
   const other = isPictured(file.path) ? null : c.kinds[kindOf(file.path)];
+  const technicalWords = useTechnicalFilesTexts();
+  const verdictMark = verdict === null ? null : technicalWords.mark(verdict);
   const row = useRef<HTMLLIElement>(null);
   const [image, setImage] = useState<string | null>(null);
   useEffect(() => {
@@ -713,6 +755,11 @@ function FileRow({
             {same !== null && (
               <span className="compare-file-mark" data-same={same}>
                 {same ? c.sameShort : c.differsShort}
+              </span>
+            )}
+            {verdictMark !== null && same !== true && (
+              <span className="compare-file-mark" data-verdict={verdict?.kind}>
+                {verdictMark}
               </span>
             )}
           </span>

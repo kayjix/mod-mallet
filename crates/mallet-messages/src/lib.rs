@@ -727,6 +727,7 @@ impl Messages {
             ];
             match suggestion.reason {
                 SuggestionReason::BuiltOn => self.text("duel-suggest-built-on", &names),
+                SuggestionReason::TechnicalFiles => self.text("duel-suggest-technical", &names),
                 SuggestionReason::Specialist => {
                     let subject = self.text(
                         &format!(

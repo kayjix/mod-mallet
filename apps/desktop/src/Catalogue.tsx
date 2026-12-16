@@ -25,7 +25,7 @@ import type { Action, ModRef } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { LoadingLine, LoadingScreen } from "./LoadingMallet";
 import { MeshThumb } from "./mesh-thumb";
-import { Select } from "./ui/controls";
+import { Badge, Select } from "./ui/controls";
 import { DisclosureMark } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { Stage, type StageItem } from "./Viewer3D";
@@ -481,9 +481,9 @@ function ItemRow({
           </span>
         )}
         {chosen && (
-          <span className="catalogue-chosen">
-            <Icon of={Check} /> {c.versionChosen}
-          </span>
+          <Badge tone="ok" title={c.rowChosenHint}>
+            <Icon of={Check} /> {c.rowChosen}
+          </Badge>
         )}
       </span>
     </button>
@@ -753,6 +753,7 @@ function ItemPage({
                   <li key={version.id}>
                     <label
                       className="catalogue-version"
+                      data-chosen={choices[item.id] === version.id}
                       data-shown={
                         version.shown.length === 0
                           ? "no"
@@ -778,7 +779,7 @@ function ItemPage({
                       <span className="catalogue-version-files">
                         {c.versionBrings(meshes, textures)}
                       </span>
-                      {version.shown.length > 0 && (
+                      {version.shown.length > 0 && choices[item.id] !== version.id && (
                         <span className="catalogue-version-shown">
                           {version.shown.length === version.files.length
                             ? c.versionInGame
@@ -786,7 +787,17 @@ function ItemPage({
                         </span>
                       )}
                       {choices[item.id] === version.id && (
-                        <span className="catalogue-version-chosen">{c.versionChosen}</span>
+                        <span className="catalogue-version-chosen">
+                          {version.shown.length === version.files.length ? (
+                            <Badge tone="ok">
+                              <Icon of={Check} /> {c.versionInGameChosen}
+                            </Badge>
+                          ) : (
+                            <Badge tone="warning" title={c.versionChosenNotYetHint}>
+                              {c.versionChosenNotYet}
+                            </Badge>
+                          )}
+                        </span>
                       )}
                     </label>
                     {version.choice && (

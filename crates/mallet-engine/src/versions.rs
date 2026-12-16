@@ -122,7 +122,48 @@ fn deployment(options: &ScanOptions, game_dir: &std::path::Path) -> Option<Vorte
     ))
 }
 
+/// The mod each file was deployed from, as Vortex's manifest says.
+impl ModSource for Sources {
+    fn provider_of(&self, path: &GamePath) -> Option<ModRef> {
+        self.deployment.as_ref()?.provider_of(path)
+    }
+}
+
 impl Sources {
+    /// Whether the index covers `path`: the folders it looks into.
+    pub(crate) fn covers(path: &str) -> bool {
+        let path = files::normalize(path);
+        PREFIXES.iter().any(|prefix| path.starts_with(prefix))
+    }
+
+    /// Every copy of `path` in the game's own folder: in the archives in
+    /// load order, then the loose file; as `files::versions` finds them,
+    /// but through the index kept for the setup, so that no archive has to
+    /// be opened to find out which hold the file.
+    pub(crate) fn file_versions(&self, path: &str) -> Vec<files::FileVersion> {
+        let mut found: Vec<files::FileVersion> = self
+            .library
+            .archives_with(path)
+            .into_iter()
+            .filter_map(|archive| {
+                let bytes = self.library.read_from_archive(path, &archive)?;
+                Some(files::FileVersion {
+                    origin: files::Origin::Archive(archive),
+                    folder: None,
+                    bytes,
+                })
+            })
+            .collect();
+        if let Some(bytes) = self.library.read_loose(path) {
+            found.push(files::FileVersion {
+                origin: files::Origin::Loose,
+                folder: None,
+                bytes,
+            });
+        }
+        found
+    }
+
     fn mod_of(&self, path: &str) -> Option<ModRef> {
         self.deployment
             .as_ref()?

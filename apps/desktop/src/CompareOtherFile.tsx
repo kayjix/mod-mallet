@@ -16,6 +16,9 @@ import "./compare-files.css";
 import type { FileComparison, ScriptFunction } from "./generated/file-comparison";
 import type { ModDuel } from "./generated/rendered-report";
 import { LoadingLine } from "./LoadingMallet";
+import type { FileVerdict } from "./technical-files.ts";
+import { useTechnicalFilesTexts } from "./technical-files-texts";
+import { VerdictLine } from "./technical-parts";
 
 /**
  * A file that is neither a texture nor a mesh, in place of the picture
@@ -29,21 +32,27 @@ export function OtherFileStage({
   names,
   path,
   comparison,
+  verdict = null,
 }: {
   duel: ModDuel;
   names: readonly [string, string];
   path: string;
   /** `undefined` while it is read, `null` if it could not be. */
   comparison: FileComparison | null | undefined;
+  /** For a technical file: what a clear rule says, or the recommendation. */
+  verdict?: FileVerdict | null;
 }) {
   const c = useCompareFilesTexts();
+  const technical = useTechnicalFilesTexts();
   const kind = c.kinds[kindOf(path)];
   return (
     <div className="compare-other">
       <div className="compare-other-about">
+        {verdict !== null && <h4>{technical.whatIsThis}</h4>}
         <p>
           <span className="tag">{kind.name}</span> {kind.purpose}
         </p>
+        {verdict !== null && <VerdictLine verdict={verdict} names={names} />}
         <p className="aside">
           {c.choiceMeaning} {kind.consequence}
         </p>

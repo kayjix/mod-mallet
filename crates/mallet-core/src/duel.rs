@@ -69,6 +69,35 @@ pub enum SuggestionReason {
     /// Most of what one side disagrees about with any mod is this topic;
     /// for the other side it is a small part. The specialist wins.
     Specialist,
+    /// Every file is a technical one (menu texts, settings, scripts) whose
+    /// winner is clear from the plugin it belongs to or the load order.
+    TechnicalFiles,
+}
+
+/// Which clear rule decides a technical file of a duel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum TechnicalRule {
+    /// A menu translation (`interface/translations/<plugin>_<language>.txt`):
+    /// the mod that brings the plugin it belongs to wins.
+    MenuText,
+    /// A settings file of the MCM Helper (`mcm/config/<plugin>/...`): the
+    /// mod that brings the plugin it belongs to wins.
+    McmSettings,
+    /// A script or its source: it follows the load order, as the game
+    /// takes it now.
+    Script,
+}
+
+/// What a clear rule says about one technical file of a duel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TechnicalCall {
+    /// The rule that applies.
+    pub rule: TechnicalRule,
+    /// The side it lets win, 0 or 1; `None` where the rule cannot tell
+    /// (the plugin belongs to neither side or to both).
+    pub side: Option<u8>,
 }
 
 /// The side Mod Mallet would pick, and why.
@@ -96,6 +125,9 @@ pub struct DuelFile {
     pub object: Option<String>,
     /// What kind of object that is, such as `static` or `container`.
     pub object_kind: Option<String>,
+    /// For a technical file, what a clear rule says about it.
+    #[serde(default)]
+    pub technical: Option<TechnicalCall>,
 }
 
 /// What makes one side win one finding of the duel.

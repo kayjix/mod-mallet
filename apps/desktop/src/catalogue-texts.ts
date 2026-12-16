@@ -74,6 +74,14 @@ export interface CatalogueTexts {
   versionPartlyInGame: (shown: number, of: number) => string;
   looseFiles: string;
   versionChosen: string;
+  /** On a version's card: it is what the game shows, and the user chose it. */
+  versionInGameChosen: string;
+  /** On a version's card: chosen, but the game does not show all of it yet. */
+  versionChosenNotYet: string;
+  versionChosenNotYetHint: string;
+  /** In the list of things: the user chose a version of this one. */
+  rowChosen: string;
+  rowChosenHint: string;
   take: string;
   takeHint: string;
   /** A duel decided the other way; this choice counts for the thing's files (ADR 0115). */
@@ -252,6 +260,12 @@ const en: CatalogueTexts = {
   versionPartlyInGame: (shown, of) => `${shown} of ${of} in the game`,
   looseFiles: "Loose files without a mod",
   versionChosen: "your choice",
+  versionInGameChosen: "In the game · chosen by you",
+  versionChosenNotYet: "Chosen by you · not all of it in the game yet",
+  versionChosenNotYetHint:
+    "You put this version into the game. Vortex has to deploy before the game shows all its files; if it stays like this, another mod's loose file may still win.",
+  rowChosen: "Chosen by you",
+  rowChosenHint: "You chose which version of this the game shows.",
   take: "Put into the game",
   againstDuel: (chosen, winner) =>
     `In Asset collisions you decided that ${winner} wins over ${chosen}. Putting this version into the game counts for this thing's files only, and for them it counts before that decision.`,
@@ -382,6 +396,12 @@ const de: CatalogueTexts = {
   versionPartlyInGame: (shown, of) => `${shown} von ${of} im Spiel`,
   looseFiles: "Lose Dateien ohne Mod",
   versionChosen: "deine Wahl",
+  versionInGameChosen: "Im Spiel · von dir gewählt",
+  versionChosenNotYet: "Von dir gewählt · noch nicht alles im Spiel",
+  versionChosenNotYetHint:
+    "Du hast diese Fassung ins Spiel genommen. Vortex muss erst bereitstellen, bevor das Spiel alle ihre Dateien zeigt; bleibt es so, gewinnt vielleicht noch eine lose Datei einer anderen Mod.",
+  rowChosen: "Von dir gewählt",
+  rowChosenHint: "Du hast gewählt, welche Fassung davon das Spiel zeigt.",
   take: "Ins Spiel nehmen",
   againstDuel: (chosen, winner) =>
     `Unter Asset-Kollisionen hast du entschieden, dass ${winner} gegen ${chosen} gewinnt. Diese Fassung ins Spiel zu nehmen gilt nur für die Dateien dieses Gegenstands, und für sie gilt sie vor jener Entscheidung.`,
