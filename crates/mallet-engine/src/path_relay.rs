@@ -32,6 +32,10 @@ const MOST_OBJECTS: usize = 2_500;
 /// The most triangles one region may lay: more is too large to lay at once.
 const MOST_LAID: usize = 12_000;
 
+/// How far from the region, in game units, objects the patch hides or moves
+/// still make the region reach them.
+const NEIGHBOURS: i32 = 1_024;
+
 /// How far around the place's cell objects are looked for: its neighbours
 /// too, as a conflict may lie across a border.
 const SEARCH_RADIUS: f32 = 6_144.0;
@@ -155,6 +159,52 @@ pub(crate) fn made(
         },
         (Some(only), None) | (None, Some(only)) => only,
         (None, None) => return Err(PathBuildRefusal::NotRead),
+    };
+    // The region also takes in what the patch hides or moves close by: the
+    // repair over those objects gives way to this one in the meshes it writes.
+    let region = {
+        let near_by = |position: [i32; 3]| {
+            let margin = f64::from(NEIGHBOURS);
+            let [x, y] = [f64::from(position[0]), f64::from(position[1])];
+            x >= region.min[0] - margin
+                && x <= region.max[0] + margin
+                && y >= region.min[1] - margin
+                && y <= region.max[1] + margin
+        };
+        let mut extra: Vec<(PlacedObject, ObjectShape)> = Vec::new();
+        for object in &objects {
+            let leaves = hidden_ids.contains(&object.id) || moved.contains_key(&object.id);
+            if !leaves || conflict.contains(&object.id) {
+                continue;
+            }
+            let shape = ObjectShape::of(&mut reader, object);
+            if shape.model.is_none() && shape.bounds.is_none() {
+                continue;
+            }
+            if let Some(found) = placed_object(object, cell.as_ref())
+                && near_by(found.position)
+            {
+                extra.push((found, shape));
+            }
+        }
+        let meshes = crate::reach::meshes_of(options, &extra).ok_or(PathBuildRefusal::NotRead)?;
+        let seen: Vec<Hidden<'_>> = extra
+            .iter()
+            .map(|(object, shape)| shape.hidden(object, &meshes))
+            .collect();
+        match Region::of_objects(&seen, REGION_MARGIN) {
+            Some(more) => Region {
+                min: [
+                    region.min[0].min(more.min[0]),
+                    region.min[1].min(more.min[1]),
+                ],
+                max: [
+                    region.max[0].max(more.max[0]),
+                    region.max[1].max(more.max[1]),
+                ],
+            },
+            None => region,
+        }
     };
     // The cells the region reaches and those around them: the paths there.
     let mut around = Around::default();
