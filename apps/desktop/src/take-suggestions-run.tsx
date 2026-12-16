@@ -89,9 +89,14 @@ export async function takeEverySuggestion(
      * same careful rule decides what of the other side goes.
      */
     keep?: (cluster: Cluster) => 0 | 1 | null;
+    /** Told after each open place has been looked at: how many of how many. */
+    onProgress?: (done: number, total: number) => void;
   },
 ): Promise<TakeResult> {
   const places: PlaceToTake[] = [];
+  const total = input.clusters.filter((cluster) => openIn(cluster) > 0).length;
+  let done = 0;
+  input.onProgress?.(0, total);
   for (const cluster of input.clusters) {
     if (openIn(cluster) === 0) {
       continue;
@@ -135,6 +140,8 @@ export async function takeEverySuggestion(
       };
     }
     places.push(place);
+    done += 1;
+    input.onProgress?.(done, total);
   }
   return takeSuggestions({ choices: input.choices, places });
 }

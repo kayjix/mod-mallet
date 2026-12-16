@@ -56,7 +56,7 @@ import {
 } from "./review-clusters";
 import { assetTally, isStepDone, seenOnShow } from "./review-progress";
 import { ReportStep } from "./review-report";
-import { ModeChoice, PatchChoice, type ReviewMode } from "./review-start";
+import { ModeChoice, PatchChoice, type ReviewMode, takeReviewIntent } from "./review-start";
 import { AssetsStep, InstallStep, MapStep } from "./review-steps";
 import { type ReviewStep, useReviewTexts } from "./review-texts";
 import { findSegments } from "./segments";
@@ -71,8 +71,10 @@ import {
 } from "./take-suggestions-run";
 import { Disclosure, DisclosureMark } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
+import { useWizardTexts } from "./use-home-texts";
 import { Eye } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
+import { BatchProgress, WizardBar } from "./wizard";
 import "./review.css";
 import { Chip, Notice, PageHeader, UndoButton } from "./ui/kit";
 
@@ -82,7 +84,7 @@ import { Chip, Notice, PageHeader, UndoButton } from "./ui/kit";
 export const REVIEW_STEPS: ReviewStep[] = ["install", "assets", "map", "collisions", "report"];
 
 /** Where the review leads for more than it shows. */
-export type ReviewTarget = "tasks" | "mods" | "assets" | "map";
+export type ReviewTarget = "overview" | "mods" | "assets" | "map";
 
 /** Kinds about plugins and their order: a group of their own in the installation step (ADR 0083). */
 const ORDER_KINDS = new Set([
@@ -227,7 +229,11 @@ export function Review({ report, game, onOpen }: ReviewProps) {
   const [survey, setSurvey] = useState(() => measuredPlaces.of(report));
   useEffect(() => setSurvey(measuredPlaces.of(report)), [report]);
   const s = useStepModesTexts();
-  const [start, setStart] = useState<Start>(() => (startedIn.has(game) ? null : "patch"));
+  // "Fix my Skyrim" on the overview asks for the start again, with Automatic offered first.
+  const [wanted] = useState(() => takeReviewIntent());
+  const [start, setStart] = useState<Start>(() =>
+    wanted === null && startedIn.has(game) ? null : "patch",
+  );
   // True only between the click on the automatic start and the run beginning.
   const [autoStart, setAutoStart] = useState(false);
   const mode: ReviewMode = stored.mode ?? "guided";
@@ -285,7 +291,7 @@ export function Review({ report, game, onOpen }: ReviewProps) {
     return (
       <section className="review">
         <article className="panel review-body">
-          <ModeChoice onMode={chooseMode} />
+          <ModeChoice onMode={chooseMode} onBack={() => setStart("patch")} initial={wanted} />
         </article>
       </section>
     );
@@ -320,34 +326,24 @@ export function Review({ report, game, onOpen }: ReviewProps) {
       <PageHeader />
       {modeChip}
       <div className="review-steps-bar">
-        <ol className="review-steps">
-          {REVIEW_STEPS.map((step, at) => {
+        <WizardBar
+          current={stored.step}
+          onGo={(step) => go(step as ReviewStep)}
+          steps={REVIEW_STEPS.map((step) => {
             const count = open[step];
-            const done = isStepDone(step, count, stored.seen);
-            return (
-              <li key={step}>
-                <button
-                  type="button"
-                  className="review-step"
-                  aria-current={step === stored.step ? "step" : undefined}
-                  data-done={done}
-                  onClick={() => go(step)}
-                >
-                  <span className="review-step-number">{done ? "✓" : at + 1}</span>
-                  <span className="review-step-title">{r.step[step].title}</span>
-                  {count !== null && count > 0 && (
-                    <span
-                      className="review-step-count"
-                      title={step === "collisions" ? r.openPlacesTip : undefined}
-                    >
-                      {step === "collisions" ? r.openPlaces(count) : r.open(count)}
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
+            return {
+              id: step,
+              label: r.step[step].title,
+              note:
+                count !== null && count > 0
+                  ? step === "collisions"
+                    ? r.openPlaces(count)
+                    : r.open(count)
+                  : undefined,
+              done: isStepDone(step, count, stored.seen),
+            };
           })}
-        </ol>
+        />
         {stored.step === "collisions" && <div ref={setBar} className="review-steps-tools" />}
       </div>
 
@@ -357,7 +353,7 @@ export function Review({ report, game, onOpen }: ReviewProps) {
             report={report}
             mods={mods}
             plugins={plugins}
-            onTasks={() => onOpen("tasks")}
+            onTasks={() => onOpen("overview")}
             onMods={() => onOpen("mods")}
           />
         )}
@@ -528,6 +524,9 @@ export function CollisionsStep({
   const [history, setHistory] = useState<PatchChoices[]>([]);
   // What the last batch of suggestions taken did, with the choices before it.
   const [taken, setTaken] = useState<{ result: TakeResult; before: PatchChoices } | null>(null);
+  // How far "Take suggestions" has come: it asks the game about each place in turn.
+  const [taking, setTaking] = useState<{ done: number; total: number } | null>(null);
+  const wz = useWizardTexts();
   // The check of every place in the background: how far, and whether to stop.
   const [measuring, setMeasuring] = useState<{ done: number; total: number } | null>(null);
   const stopMeasuring = useRef(false);
@@ -971,12 +970,14 @@ export function CollisionsStep({
    */
   const takeAll = async () => {
     const before = patchChoices;
+    setTaking({ done: 0, total: clusters.length });
     const result = await takeEverySuggestion(api, {
       choices: before,
       clusters,
       survey,
       worlds: report.map.worlds,
-    });
+      onProgress: (done, total) => setTaking({ done, total }),
+    }).finally(() => setTaking(null));
     if (result.choices !== before) {
       setHistory([...history, before]);
       setPatchChoices(result.choices);
@@ -1156,13 +1157,20 @@ export function CollisionsStep({
         type="button"
         className={clear.length > 0 ? "small primary" : "small"}
         title={c.takeTip}
-        disabled={clear.length === 0 || measuring !== null}
+        disabled={clear.length === 0 || measuring !== null || taking !== null}
         onClick={() => {
           takeAll().catch(() => {});
         }}
       >
         {c.take(clear.length)}
       </button>
+      {taking !== null && (
+        <BatchProgress
+          done={taking.done}
+          total={taking.total}
+          label={wz.takeProgress(taking.done, taking.total)}
+        />
+      )}
       <InfoTip text={`${c.measureTip} ${c.takeTip}`} />
     </div>
   );

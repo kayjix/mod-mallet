@@ -1,0 +1,278 @@
+/* Step by step as a wizard: the bar of steps, large cards to
+   choose, the pictures of a question, the progress of a batch. Uses the
+   tokens of ui/tokens.css. */
+
+/* ---- the bar of steps ---------------------------------------------------- */
+
+.wizard-bar {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.wizard-bar ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wizard-step {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.wizard-step:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.wizard-step[aria-current="step"] {
+  border-color: var(--brand);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.wizard-step-number {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  font-size: 0.8rem;
+}
+
+.wizard-step[aria-current="step"] .wizard-step-number {
+  background: var(--brand);
+  color: var(--surface);
+}
+
+.wizard-step[data-done="true"] .wizard-step-number {
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
+  color: var(--ok);
+}
+
+.wizard-step-note {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.wizard-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+  overflow: hidden;
+}
+
+.wizard-progress span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  transition: width 0.3s ease;
+}
+
+/* ---- large cards to choose ------------------------------------------------ */
+
+.choice-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-4);
+}
+
+.choice-card {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.choice-card[data-selected="true"] {
+  border-color: var(--brand);
+}
+
+.choice-card-main {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  padding: var(--space-5) var(--space-4) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: center;
+  cursor: pointer;
+}
+
+.choice-card-art {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  color: var(--brand);
+}
+
+.choice-card-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.choice-card-line {
+  color: var(--muted);
+}
+
+.choice-card-mark {
+  font-size: 0.85rem;
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.choice-card > :not(.choice-card-main) {
+  margin: 0 var(--space-4) var(--space-4);
+}
+
+.wizard-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.wizard-actions .spacer {
+  flex: 1;
+}
+
+.wizard-stage {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.wizard-stage h2 {
+  margin: 0;
+}
+
+/* ---- a pair question as a card ------------------------------------------- */
+
+.pair-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pair-card {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.pair-card > :not(.pair-picture) {
+  margin: 0 var(--space-3);
+}
+
+.pair-card > :last-child {
+  margin-bottom: var(--space-3);
+}
+
+.pair-picture {
+  position: relative;
+  min-height: 160px;
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+/* A snapshot, not a map: the picture is looked at, not dragged. */
+.pair-picture-map {
+  height: 180px;
+  pointer-events: none;
+}
+
+.pair-picture-map canvas {
+  display: block;
+}
+
+.pair-picture-sign {
+  display: grid;
+  gap: 4px;
+  place-items: center;
+  min-height: 160px;
+  padding: var(--space-3);
+  color: var(--muted);
+  text-align: center;
+}
+
+.pair-picture-caption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 4px var(--space-2);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  font-size: 0.8rem;
+}
+
+.pair-card-mods {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.pair-card-mod {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pair-card-mod strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- progress of a batch -------------------------------------------------- */
+
+.batch-progress {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 200px;
+}
+
+.batch-progress progress {
+  flex: 1;
+  height: 8px;
+}
+
+.batch-progress span {
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.automatic-progress {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* The map's own buttons have no place in a snapshot. */
+.pair-picture-map button {
+  display: none;
+}
