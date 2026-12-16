@@ -18,12 +18,14 @@ import type { AreaObject } from "./generated/area-objects";
 import type { AssetVersion, AssetVersions } from "./generated/asset-versions";
 import type { Action } from "./generated/rendered-report";
 import { LoadingLine } from "./LoadingMallet";
+import { placesToList } from "./model-places";
 import { placesOfModel, useModelUses } from "./model-uses";
 import { modelFile } from "./object-card";
 import { cellAt, duelsAtModels, modelKey, type PlaceRef, placeId, placeName } from "./place-file";
 import { Badge } from "./ui/controls";
 import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
+import { useModelPlaces } from "./use-model-places";
 import { whatIsHereTexts } from "./what-is-here-texts";
 import "./what-is-here.css";
 
@@ -119,8 +121,9 @@ function Elsewhere({ model, here }: { model: string; here: PlaceRef }) {
   const { lang, openPlace } = useSession();
   const w = whatIsHereTexts[lang];
   useModelUses();
-  const others = placesOfModel(model)
-    .filter((each) => placeId(each.place) !== placeId(here))
+  const remote = useModelPlaces([model]);
+  const others = placesToList(remote ?? null, placesOfModel(model))
+    .places.filter((each) => placeId(each.place) !== placeId(here))
     .slice(0, 6);
   return (
     <div className="what-is-here-elsewhere">

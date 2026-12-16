@@ -729,6 +729,38 @@ fn interior_cells() -> Result<Option<Vec<String>>, String> {
     Ok(mallet_engine::interior_cells(&settings()?.scan_options()))
 }
 
+/// The placed objects whose editor ID or name holds the words of a query,
+/// read from the plugins of the whole setup at the first ask.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn search_objects(query: String) -> Result<Option<Vec<mallet_core::placed::ObjectHit>>, String> {
+    Ok(mallet_engine::search_objects(
+        &settings()?.scan_options(),
+        &query,
+    ))
+}
+
+/// The files of the setup whose path holds the words of a query.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn search_files(query: String) -> Result<Option<Vec<mallet_core::placed::FileHit>>, String> {
+    Ok(mallet_engine::search_files(
+        &settings()?.scan_options(),
+        &query,
+    ))
+}
+
+/// The cells where objects use any of some models (paths below the data
+/// directory).
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn model_places(models: Vec<String>) -> Result<Option<mallet_core::placed::ModelPlaces>, String> {
+    Ok(mallet_engine::model_places(
+        &settings()?.scan_options(),
+        &models,
+    ))
+}
+
 /// The game's ground of every cell of a small worldspace, for a world that
 /// has no level of detail.
 #[tauri::command(async)]
@@ -1297,6 +1329,7 @@ fn fit_window(window: &tauri::WebviewWindow) {
 }
 
 /// Opens the app's window and runs until it is closed.
+#[allow(clippy::too_many_lines)] // the list of commands grows with every feature
 pub fn run() -> tauri::Result<()> {
     // Without a log the app still works; there is just nothing to read
     // afterwards.
@@ -1369,6 +1402,9 @@ pub fn run() -> tauri::Result<()> {
             world_land,
             interior_objects,
             interior_cells,
+            search_objects,
+            search_files,
+            model_places,
             object_anchors,
             hidden_walkways,
             walkway_reach,

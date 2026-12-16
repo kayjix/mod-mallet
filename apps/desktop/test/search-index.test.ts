@@ -12,7 +12,10 @@ import type {
 } from "../src/generated/rendered-report.ts";
 import {
   catalogueEntries,
+  duelPaths,
+  fileEntries,
   indexOf,
+  objectEntries,
   routeOfFinding,
   scoreOf,
   search,
@@ -175,5 +178,76 @@ describe("routeOfFinding", () => {
 
   test("anything else goes to the tasks", () => {
     assert.deepEqual(routeOfFinding("other", parts), { type: "view", view: "tasks" });
+  });
+});
+
+describe("objects and files of the whole setup", () => {
+  const hits = objectEntries([
+    {
+      editorId: "WRTorchHolder01",
+      name: "Torch Holder",
+      model: "meshes/holder.nif",
+      plugin: "Skyrim.esm",
+      count: 12,
+      placeCount: 2,
+      places: [
+        { place: { type: "interior", cell: "WhiterunBreezehome" }, count: 7 },
+        { place: { type: "exterior", world: "Tamriel", x: 6, y: -2 }, count: 5 },
+      ],
+    },
+    {
+      editorId: "Orphan",
+      name: null,
+      model: "meshes/orphan.nif",
+      plugin: "Skyrim.esm",
+      count: 1,
+      placeCount: 0,
+      places: [],
+    },
+  ]);
+
+  test("an object that collides with nothing is found by its editor ID and by its name", () => {
+    assert.equal(hits.length, 1, "an object no cell names leads nowhere");
+    assert.equal(search(hits, "wrtorch")[0]?.title, "Torch Holder");
+    assert.equal(search(hits, "torch holder")[0]?.kind, "object");
+    assert.equal(search(hits, "torchholder")[0]?.id, "placed:wrtorchholder01");
+  });
+
+  test("an object leads to the place where most of it stands and says how often it is placed", () => {
+    const entry = hits[0];
+    assert.deepEqual(entry?.target, {
+      type: "object-at",
+      place: { type: "interior", cell: "WhiterunBreezehome" },
+    });
+    assert.match(entry?.detail ?? "", /12×/u);
+    assert.match(entry?.detail ?? "", /\+1$/u);
+  });
+
+  const duels = [
+    { duel: { id: "d1", files: [{ path: "Meshes/Chair.nif" }] } },
+  ] as unknown as RenderedDuel[];
+
+  test("a file of a duel is left to the duel's own entry; the rest is named with its mod", () => {
+    const entries = fileEntries(
+      [
+        { path: "meshes/chair.nif", modId: "m1" },
+        { path: "meshes/table.nif", modId: "m1" },
+        { path: "textures/rock.dds" },
+        { path: "meshes/ghost.nif", modId: "gone" },
+      ],
+      { paths: duelPaths(duels), modName: (folder) => (folder === "m1" ? "Better Chairs" : null) },
+    );
+    assert.deepEqual(
+      entries.map((entry) => entry.title),
+      ["table.nif", "rock.dds", "ghost.nif"],
+    );
+    assert.equal(entries[0]?.detail, "meshes/table.nif · Better Chairs");
+    assert.deepEqual(entries[0]?.target, {
+      type: "file",
+      path: "meshes/table.nif",
+      mod: "Better Chairs",
+    });
+    assert.deepEqual(entries[1]?.target, { type: "file", path: "textures/rock.dds", mod: null });
+    assert.equal(search(entries, "rock")[0]?.kind, "file");
   });
 });

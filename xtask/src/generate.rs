@@ -97,6 +97,18 @@ const DESKTOP_CONTRACTS: &[(&str, &str)] = &[
         "apps/desktop/src/generated/lod-mesh.ts",
     ),
     (
+        "schemas/object-hit.schema.json",
+        "apps/desktop/src/generated/object-hit.ts",
+    ),
+    (
+        "schemas/model-places.schema.json",
+        "apps/desktop/src/generated/model-places.ts",
+    ),
+    (
+        "schemas/file-hit.schema.json",
+        "apps/desktop/src/generated/file-hit.ts",
+    ),
+    (
         "schemas/area-objects.schema.json",
         "apps/desktop/src/generated/area-objects.ts",
     ),
@@ -217,6 +229,9 @@ pub(crate) fn run(root: &Path, check: bool) -> Result<()> {
         schema_of::<mallet_core::mesh::LodTiles>("schemas/lod-tiles.schema.json")?,
         schema_of::<mallet_core::mesh::LodMesh>("schemas/lod-mesh.schema.json")?,
         schema_of::<mallet_core::mesh::AreaObjects>("schemas/area-objects.schema.json")?,
+        schema_of::<mallet_core::placed::ObjectHit>("schemas/object-hit.schema.json")?,
+        schema_of::<mallet_core::placed::ModelPlaces>("schemas/model-places.schema.json")?,
+        schema_of::<mallet_core::placed::FileHit>("schemas/file-hit.schema.json")?,
         schema_of::<mallet_core::mesh::AreaLand>("schemas/area-land.schema.json")?,
         schema_of::<mallet_core::area_paths::AreaPaths>("schemas/area-paths.schema.json")?,
         schema_of::<mallet_core::routes::AreaRoutes>("schemas/area-routes.schema.json")?,

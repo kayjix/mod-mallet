@@ -10,11 +10,13 @@ import type { AreaNavmesh, AreaPaths } from "../generated/area-paths";
 import type { AreaRoutes } from "../generated/area-routes";
 import type { AssetVersion, AssetVersions } from "../generated/asset-versions";
 import type { Catalogue, CatalogueItem } from "../generated/catalogue";
+import type { FileHit } from "../generated/file-hit";
 import type { GameChoice, KnownGame, LastHealth } from "../generated/game-choice";
 import type { LodMesh } from "../generated/lod-mesh";
 import type { MeshThumbnail } from "../generated/mesh-thumbnail";
 import type { MeshView } from "../generated/mesh-view";
 import type { AnchorOther, ObjectAnchors } from "../generated/object-anchors";
+import type { ObjectHit } from "../generated/object-hit";
 import type { PatchBook } from "../generated/patch-book";
 import type { PathDoors } from "../generated/path-doors";
 import type { PathEdit, PathEditCheck } from "../generated/path-edit-check";
@@ -2091,6 +2093,34 @@ function sampleGames(): GameChoice {
   };
 }
 
+const SAMPLE_OBJECTS: ObjectHit[] = [
+  {
+    editorId: "WRTorchHolder01",
+    name: "Torch Holder",
+    model: "meshes/architecture/whiterun/holder.nif",
+    plugin: "Skyrim.esm",
+    count: 12,
+    placeCount: 2,
+    places: [
+      { place: { type: "interior", cell: "WhiterunBreezehome" }, count: 7 },
+      { place: { type: "exterior", world: "Tamriel", x: 6, y: -2 }, count: 5 },
+    ],
+  },
+  {
+    editorId: "RockCliff03",
+    name: null,
+    model: "meshes/landscape/rock03.nif",
+    plugin: "Skyrim.esm",
+    count: 3,
+    placeCount: 1,
+    places: [{ place: { type: "exterior", world: "Tamriel", x: 6, y: -2 }, count: 3 }],
+  },
+];
+
+const SAMPLE_FILES: FileHit[] = [
+  { path: "meshes/landscape/rock03.nif" },
+  { path: "textures/landscape/rock03.dds", modId: "rocks-mod" },
+];
 export const sampleApi: Api = {
   // A scan takes a while and reports its steps, as a real one does.
   scan: async (lang) => {
@@ -2212,6 +2242,35 @@ export const sampleApi: Api = {
   interiorObjects: (cell) => later(cell === "OldTownInn" ? sampleArea(cell, 0, 0, 2048) : null),
   interiorCells: () =>
     later(["OldTownInn", "WhiterunBreezehome", "WhiterunDragonsreach", "RiftenRatway01"]),
+  // Made-up placed objects, files and uses, so that the search and the asset pages have something to show.
+  searchObjects: (query) =>
+    later(
+      SAMPLE_OBJECTS.filter((hit) =>
+        query
+          .toLowerCase()
+          .split(/\s+/u)
+          .filter((word) => word !== "")
+          .every((word) => `${hit.editorId} ${hit.name ?? ""}`.toLowerCase().includes(word)),
+      ),
+    ),
+  searchFiles: (query) =>
+    later(
+      SAMPLE_FILES.filter((hit) =>
+        query
+          .toLowerCase()
+          .split(/\s+/u)
+          .filter((word) => word !== "")
+          .every((word) => hit.path.includes(word)),
+      ),
+    ),
+  modelPlaces: (models) => {
+    const wanted = models.map((model) => model.toLowerCase().replaceAll("\\", "/"));
+    const hits = SAMPLE_OBJECTS.filter((hit) => wanted.includes(hit.model));
+    return later({
+      placeCount: hits.reduce((sum, hit) => sum + hit.placeCount, 0),
+      places: hits.flatMap((hit) => hit.places),
+    });
+  },
   gameIcon: () => later(null),
   areaMesh: (name) => {
     const heavy = SAMPLE_HEAVY ? heavyMesh(name) : null;

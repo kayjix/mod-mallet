@@ -7,10 +7,15 @@ import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { type Session, useSession } from "./Actions";
 import type { Catalogue } from "./generated/catalogue";
+import type { FileHit } from "./generated/file-hit";
+import type { ObjectHit } from "./generated/object-hit";
 import { globalSearchTexts } from "./global-search-texts";
 import {
   catalogueEntries,
+  duelPaths,
+  fileEntries,
   indexOf,
+  objectEntries,
   routeOfFinding,
   SEARCH_KINDS,
   type SearchEntry,
@@ -34,6 +39,16 @@ export function openResult(session: Session, entry: SearchEntry): void {
       break;
     case "duel":
       session.openCompare(target.duel);
+      break;
+    case "object-at":
+      session.openPlace?.(target.place);
+      break;
+    case "file":
+      if (target.mod !== null) {
+        session.showDependency?.({ mod: target.mod });
+      } else {
+        void navigator.clipboard?.writeText(target.path).catch(() => undefined);
+      }
       break;
     case "asset":
       session.openAsset?.(target.id);
@@ -135,6 +150,53 @@ function useInteriorCells(): string[] {
   return cells;
 }
 
+/** Objects and files of the whole setup found for `query`, as entries, and whether they are still being looked for. */
+function useSetupHits(query: string): { entries: SearchEntry[]; busy: boolean } {
+  const { api, scannedAt, report, mods } = useSession();
+  const trimmed = query.trim();
+  const [found, setFound] = useState<{ query: string; objects: ObjectHit[]; files: FileHit[] }>();
+  // Reads the plugins of the setup once, so that the first letters typed do not wait for it.
+  useEffect(() => {
+    void scannedAt;
+    void api.searchObjects("  ").catch(() => null);
+  }, [api, scannedAt]);
+  useEffect(() => {
+    void scannedAt;
+    if (trimmed.length < 2) {
+      return;
+    }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      Promise.all([
+        api.searchObjects(trimmed).catch(() => null),
+        api.searchFiles(trimmed).catch(() => null),
+      ]).then(([objects, files]) => {
+        if (live) {
+          setFound({ query: trimmed, objects: objects ?? [], files: files ?? [] });
+        }
+      });
+    }, 200);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [api, trimmed, scannedAt]);
+  const entries = useMemo(() => {
+    if (found === undefined || found.query !== trimmed) {
+      return [];
+    }
+    const names = new Map([...mods.values()].map((info) => [info.mod.id, info.mod.name]));
+    return [
+      ...objectEntries(found.objects),
+      ...fileEntries(found.files, {
+        paths: duelPaths(report?.duels ?? []),
+        modName: (folder) => names.get(folder) ?? null,
+      }),
+    ];
+  }, [found, trimmed, report, mods]);
+  return { entries, busy: trimmed.length >= 2 && found?.query !== trimmed };
+}
+
 function SearchPalette({ onClose }: { onClose: () => void }) {
   const session = useSession();
   const { lang, report } = session;
@@ -146,6 +208,7 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   const listId = useId();
   const things = useThings();
   const interiorCells = useInteriorCells();
+  const setup = useSetupHits(query);
   const base = useMemo(
     () =>
       report === null || report === undefined
@@ -163,8 +226,8 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
     [report, interiorCells],
   );
   const found = useMemo(
-    () => search([...base, ...things.entries], query),
-    [base, things.entries, query],
+    () => search([...base, ...things.entries, ...setup.entries], query),
+    [base, things.entries, setup.entries, query],
   );
   useEffect(() => {
     input.current?.focus();
@@ -265,13 +328,13 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
         <p className="search-foot aside">
           {trimmed.length < 2
             ? w.hint
-            : found.length === 0
-              ? things.loading
-                ? w.thingsLoading
-                : w.none(trimmed)
-              : things.loading
-                ? w.thingsLoading
-                : w.keys}
+            : things.loading
+              ? w.thingsLoading
+              : setup.busy
+                ? w.setupLoading
+                : found.length === 0
+                  ? w.none(trimmed)
+                  : w.keys}
         </p>
       </div>
     </div>

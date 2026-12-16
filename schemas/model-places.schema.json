@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ModelPlaces",
+  "description": "The cells where objects use any of some models.",
+  "type": "object",
+  "properties": {
+    "placeCount": {
+      "description": "In how many cells in all.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "places": {
+      "description": "The cells with the most of them, most first; at most a few dozen.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlaceCount"
+      }
+    }
+  },
+  "required": [
+    "placeCount",
+    "places"
+  ],
+  "$defs": {
+    "PlaceCount": {
+      "description": "A place and how many objects of one kind stand there.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "description": "How many objects stand there.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "place": {
+          "description": "The cell.",
+          "$ref": "#/$defs/SpotLocation"
+        }
+      },
+      "required": [
+        "place",
+        "count"
+      ]
+    },
+    "SpotLocation": {
+      "description": "Where a spot is: outside in a worldspace, or in a closed space.",
+      "oneOf": [
+        {
+          "description": "Outside.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "exterior"
+            },
+            "world": {
+              "description": "The worldspace's internal name.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The cell's column.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "description": "The cell's row.",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "required": [
+            "type",
+            "world",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "description": "In a closed space such as a house or a cave.",
+          "type": "object",
+          "properties": {
+            "cell": {
+              "description": "The cell's internal name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "interior"
+            }
+          },
+          "required": [
+            "type",
+            "cell"
+          ]
+        }
+      ]
+    }
+  }
+}

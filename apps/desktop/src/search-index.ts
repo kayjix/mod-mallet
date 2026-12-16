@@ -5,6 +5,8 @@
 // (`global-search.tsx`); here each entry only names its target.
 
 import type { Catalogue } from "./generated/catalogue";
+import type { FileHit } from "./generated/file-hit";
+import type { ObjectHit } from "./generated/object-hit";
 import type {
   MapSpot,
   ModInfo,
@@ -38,7 +40,11 @@ export type SearchTarget =
   | { type: "spot"; spot: MapSpot }
   | { type: "duel"; duel: string }
   | { type: "finding"; finding: string }
-  | { type: "asset"; id: string };
+  | { type: "asset"; id: string }
+  /** A placed object of the setup: opens the place where most of it stands. */
+  | { type: "object-at"; place: PlaceRef }
+  /** A file that is in no duel: its mod's page, else its path is copied. */
+  | { type: "file"; path: string; mod: string | null };
 
 /** One thing that can be found. */
 export interface SearchEntry {
@@ -291,4 +297,64 @@ export function routeOfFinding(
     return { type: "duel", duel: duel.duel.id };
   }
   return { type: "view", view: "tasks" };
+}
+
+/**
+ * The placed objects of the setup found by the plugins, as entries: by
+ * editor ID and name, each leading to the place where most of it stands.
+ * An object that no cell names is left out.
+ */
+export function objectEntries(hits: readonly ObjectHit[]): SearchEntry[] {
+  const entries: SearchEntry[] = [];
+  for (const hit of hits) {
+    const first = hit.places[0];
+    if (first === undefined) {
+      continue;
+    }
+    const place = first.place as PlaceRef;
+    const more = hit.placeCount > 1 ? ` +${hit.placeCount - 1}` : "";
+    entries.push({
+      id: `placed:${hit.editorId.toLowerCase()}`,
+      kind: "object",
+      title: hit.name ?? hit.editorId,
+      detail: `${hit.editorId} · ${hit.count}× · ${placeName(place)}${more}`,
+      words: `${hit.editorId.toLowerCase()} ${wordsOf(hit.editorId)}`,
+      target: { type: "object-at", place },
+    });
+  }
+  return entries;
+}
+
+/** The files of the setup that are in no duel, as entries; those of a duel are in the index already. */
+export function fileEntries(
+  hits: readonly FileHit[],
+  known: { paths: ReadonlySet<string>; modName: (folder: string) => string | null },
+): SearchEntry[] {
+  const entries: SearchEntry[] = [];
+  for (const hit of hits) {
+    if (known.paths.has(hit.path)) {
+      continue;
+    }
+    const mod = hit.modId == null ? null : known.modName(hit.modId);
+    entries.push({
+      id: `file-of-setup:${hit.path}`,
+      kind: "file",
+      title: hit.path.split("/").pop() ?? hit.path,
+      detail: mod === null ? hit.path : `${hit.path} · ${mod}`,
+      words: hit.path,
+      target: { type: "file", path: hit.path, mod },
+    });
+  }
+  return entries;
+}
+
+/** The paths of the files the duels of a report name, lower case. */
+export function duelPaths(duels: readonly RenderedDuel[]): Set<string> {
+  const paths = new Set<string>();
+  for (const { duel } of duels) {
+    for (const file of duel.files ?? []) {
+      paths.add(file.path.toLowerCase());
+    }
+  }
+  return paths;
 }

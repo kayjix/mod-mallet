@@ -38,6 +38,9 @@ export interface WhatIsHereTexts {
   usedAt: string;
   usedAtHint: (read: number) => string;
   usedAtNone: string;
+  usedAtNoneAnywhere: string;
+  usedAtLooking: string;
+  usedAtTotal: (places: number) => string;
   usedCount: (count: number) => string;
   readMore: string;
   reading: string;
@@ -74,12 +77,16 @@ const en: WhatIsHereTexts = {
   compare: "Compare the two",
   placeFile: "Place file",
   elsewhere: "Also placed in",
-  elsewhereNone: "No other place read so far uses this model.",
+  elsewhereNone: "No other place uses this model.",
   below: "Back to the game's version, move and hide are on this card.",
   usedAt: "Where it is used",
   usedAtHint: (read) =>
     `Places read so far: ${read}. Mod Mallet reads a place when you look at it or open its place file.`,
   usedAtNone: "No place read so far uses this.",
+  usedAtNoneAnywhere: "No object of the setup uses this.",
+  usedAtLooking: "Looking through every place...",
+  usedAtTotal: (places) =>
+    places === 1 ? "Used in 1 place." : `Used in ${places} places, the ones with most first.`,
   usedCount: (count) => (count === 1 ? "1 object" : `${count} objects`),
   readMore: "Look in more places",
   reading: "Reading places...",
@@ -116,12 +123,18 @@ const de: WhatIsHereTexts = {
   compare: "Beide vergleichen",
   placeFile: "Ort-Akte",
   elsewhere: "Auch gesetzt in",
-  elsewhereNone: "Kein anderer bisher gelesener Ort nutzt dieses Modell.",
+  elsewhereNone: "Kein anderer Ort nutzt dieses Modell.",
   below: "Zurück zur Version des Spiels, Verschieben und Verstecken findest du auf dieser Karte.",
   usedAt: "Wo es verwendet wird",
   usedAtHint: (read) =>
     `Bisher gelesene Orte: ${read}. Mod Mallet liest einen Ort, wenn du ihn ansiehst oder seine Ort-Akte öffnest.`,
   usedAtNone: "Kein bisher gelesener Ort nutzt das.",
+  usedAtNoneAnywhere: "Kein Objekt des Setups nutzt das.",
+  usedAtLooking: "Suche in allen Orten...",
+  usedAtTotal: (places) =>
+    places === 1
+      ? "Wird in 1 Ort verwendet."
+      : `Wird in ${places} Orten verwendet, die mit den meisten zuerst.`,
   usedCount: (count) => (count === 1 ? "1 Objekt" : `${count} Objekte`),
   readMore: "In weiteren Orten nachsehen",
   reading: "Lese Orte...",
