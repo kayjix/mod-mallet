@@ -44,6 +44,7 @@ use crate::walkways::{Carried, Ground, Hidden, RAISED, Surface};
 mod build;
 mod carry;
 mod generate;
+mod relay;
 
 pub use build::{Built, build};
 pub(crate) use build::{stood_in, unpathed_ground};
@@ -51,6 +52,7 @@ pub use carry::{SLIDE, TOUCH};
 pub use generate::{
     CreatedMesh, GeneratedQuality, Generation, cells_of_box, cells_with_meshes, generate, join,
 };
+pub use relay::{REGION_MARGIN, Region, relay};
 
 /// How far from a hidden object, seen from above, new paths are laid and
 /// the paths around it are joined, in game units. The Creation Kit keeps
@@ -116,6 +118,9 @@ pub struct PathsRepair {
     /// Moved doors whose entries stay where they were: no triangle lies in
     /// front of where the door now stands.
     pub doors_left: Vec<RecordId>,
+    /// The doors whose entries were taken out with their triangles and got
+    /// a new triangle beside them, where paths were laid anew (package 2C).
+    pub doors_reattached: Vec<RecordId>,
 }
 
 /// An object moved through the plugin of moves (ADR 0060), whose paths
@@ -1020,6 +1025,7 @@ impl<'a> Work<'a> {
             carried,
             doors_followed,
             doors_left,
+            doors_reattached: Vec::new(),
         }
     }
 }

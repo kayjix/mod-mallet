@@ -8,10 +8,12 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use mallet_analysis::navmesh_repair::{self, Built};
 use mallet_analysis::reachability::{Outcome, SpotState, reach_spots, reachability};
 use mallet_analysis::walkways::Hidden;
+use mallet_core::ObjectRef;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
 use mallet_core::facts::objects::{Place, PlacedObject};
+use mallet_core::moves::ObjectMove;
 use mallet_core::path_build::{PathBuild, PathBuildCheck, PathBuildQuality, PathBuildRefusal};
 use mallet_core::paths_between::PathLocation;
 use mallet_game_bethesda::navmesh_created::Created;
@@ -42,11 +44,11 @@ const MOST_OBJECTS_FOR_NEW_MESHES: usize = 4_000;
 const MOST_LAID: usize = 12_000;
 
 /// The places of a build read and worked out.
-struct Made {
-    near: NearHidden,
-    destinations: Vec<PlacedDestination>,
-    around: Around,
-    built: Built,
+pub(crate) struct Made {
+    pub(crate) near: NearHidden,
+    pub(crate) destinations: Vec<PlacedDestination>,
+    pub(crate) around: Around,
+    pub(crate) built: Built,
 }
 
 /// What building paths for `build` would do (ADR 0118), checked on the
@@ -55,7 +57,7 @@ struct Made {
 pub fn path_build(options: &ScanOptions, build: &PathBuild) -> PathBuildCheck {
     let started = std::time::Instant::now();
     let own = mallet_game_bethesda::paths_plugin::file_name();
-    let made = match made(options, build, &own) {
+    let made = match made_for(options, build, &own, None) {
         Ok(made) => made,
         Err(reason) => return refused(build, reason),
     };
@@ -86,8 +88,9 @@ pub(crate) fn build_records(
     options: &ScanOptions,
     build: &PathBuild,
     own: &str,
+    patch: Option<(&[ObjectRef], &[ObjectMove])>,
 ) -> Result<Vec<NavmeshRecord>, PathBuildRefusal> {
-    let made = made(options, build, own)?;
+    let made = made_for(options, build, own, patch)?;
     if made.built.repair.navmeshes.is_empty() && made.built.created.is_empty() {
         return Err(PathBuildRefusal::NothingToDo);
     }
@@ -97,8 +100,26 @@ pub(crate) fn build_records(
     records(options, &made, own)
 }
 
+/// The made paths of `build`: for a region laid anew (package 2C), in the world
+/// as the patch leaves it, `patch` being what it hides and moves (the check
+/// before the patch is written takes what the choice kept).
+fn made_for(
+    options: &ScanOptions,
+    build: &PathBuild,
+    own: &str,
+    patch: Option<(&[ObjectRef], &[ObjectMove])>,
+) -> Result<Made, PathBuildRefusal> {
+    match &build.relay {
+        Some(relay) => {
+            let (hidden, moves) = patch.unwrap_or((&relay.hidden, &relay.moves));
+            crate::path_relay::made(options, build, hidden, moves)
+        }
+        None => made(options, build, own),
+    }
+}
+
 /// The records of what `made` changes.
-fn records(
+pub(crate) fn records(
     options: &ScanOptions,
     made: &Made,
     own: &str,
@@ -391,7 +412,7 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
 }
 
 /// What `made` does, for the window.
-fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
+pub(crate) fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
     let repair = &made.built.repair;
     let before: Vec<NavmeshShape> = made
         .near

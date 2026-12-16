@@ -14,6 +14,8 @@ pub enum RepairKind {
     OverHidden,
     /// Paths built where a mod placed objects without any.
     Build,
+    /// The paths of a conflict region laid anew after the patch.
+    Relay,
     /// An edit of the paths by hand.
     Edit,
     /// The paths that went along with objects the patch moves.

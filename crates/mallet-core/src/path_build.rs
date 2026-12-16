@@ -59,6 +59,7 @@ impl UnlaidPaths {
             location: self.location.clone(),
             plugin: self.plugin.clone(),
             objects: self.objects.clone(),
+            relay: None,
         }
     }
 }
@@ -74,6 +75,26 @@ pub struct PathBuild {
     pub plugin: String,
     /// Its objects there, as the scan found them.
     pub objects: Vec<ObjectRef>,
+    /// Set where the paths of the place are laid anew after the patch (package
+    /// 2C) instead of built for a mod's objects: `objects` are then the
+    /// objects in conflict, which say where the region lies, and `plugin`
+    /// stays empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<PathRelay>,
+}
+
+/// The world a region is laid anew for: as it looks after the patch. When the
+/// patch is written, the objects it really hides and moves take the place
+/// of these; they are what the check before it was made with.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathRelay {
+    /// The objects the patch hides: they stand nowhere in the new world.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<ObjectRef>,
+    /// The objects the patch moves: they stand at their new place.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moves: Vec<crate::moves::ObjectMove>,
 }
 
 impl PathBuild {
@@ -85,7 +106,12 @@ impl PathBuild {
             PathLocation::Exterior { world, x, y } => format!("{world} {x},{y}"),
             PathLocation::Interior { cell } => cell.clone(),
         };
-        format!("{}|{}", self.plugin, place).to_lowercase()
+        let owner = if self.relay.is_some() {
+            "relay"
+        } else {
+            self.plugin.as_str()
+        };
+        format!("{owner}|{place}").to_lowercase()
     }
 }
 
@@ -271,6 +297,7 @@ mod tests {
             },
             plugin: "Some Mod.esp".into(),
             objects: Vec::new(),
+            relay: None,
         };
         assert_eq!(build.key(), "some mod.esp|tamriel 3,-4");
         let inside = PathBuild {

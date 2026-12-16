@@ -37,6 +37,7 @@ mod patch;
 mod patch_archive;
 mod path_build;
 mod path_edits;
+mod path_relay;
 mod paths;
 mod paths_between;
 mod paths_proof;

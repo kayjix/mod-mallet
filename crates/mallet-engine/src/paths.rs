@@ -99,7 +99,18 @@ pub(crate) fn paths_plugin(
         }
     }
     let planned = between_records(scan, repairs, &mut records, &mut refused);
-    built_records(scan, repairs, own, &mut records, &mut refused, &mut origins);
+    built_records(
+        scan,
+        repairs,
+        own,
+        &moved
+            .iter()
+            .map(|(each, _)| each.clone())
+            .collect::<Vec<_>>(),
+        &mut records,
+        &mut refused,
+        &mut origins,
+    );
     for place in &repairs.places {
         for navmesh in &place.navmeshes {
             if !records.contains_key(navmesh)
@@ -353,13 +364,19 @@ fn built_records(
     scan: &ScanOptions,
     repairs: &PathRepairs,
     own: &str,
+    moves: &[mallet_core::moves::ObjectMove],
     records: &mut BTreeMap<String, NavmeshRecord>,
     refused: &mut Vec<RefusedPath>,
     origins: &mut Vec<Origin>,
 ) {
     use mallet_core::path_build::PathBuildRefusal;
     for build in &repairs.builds {
-        let reason = match crate::path_build::build_records(scan, build, own) {
+        let reason = match crate::path_build::build_records(
+            scan,
+            build,
+            own,
+            Some((&repairs.hidden, moves)),
+        ) {
             Ok(found)
                 if found.iter().any(|record| {
                     let id = record.navmesh.to_string();
@@ -374,7 +391,11 @@ fn built_records(
             Ok(found) => {
                 let (place, centre) = build.location.place_and_centre();
                 origins.push(Origin {
-                    kind: RepairKind::Build,
+                    kind: if build.relay.is_some() {
+                        RepairKind::Relay
+                    } else {
+                        RepairKind::Build
+                    },
                     key: build.key(),
                     meshes: found
                         .iter()

@@ -174,6 +174,7 @@ fn build() -> PathBuild {
             plugin: "walls.esp".to_owned(),
             local_id: 0x800,
         }],
+        relay: None,
     }
 }
 
@@ -448,4 +449,146 @@ fn things_the_game_starts_switched_off_are_refused_as_such() {
     .unwrap();
     let check = mallet_engine::path_build(&options, &build());
     assert_eq!(check.refusal, Some(PathBuildRefusal::SwitchedOff));
+}
+
+/// Like [`setup`], with the land of the cell too, flat at height 0.
+fn setup_with_land(root: &Path) -> mallet_engine::ScanOptions {
+    let options = setup(root);
+    let data = root.join("Game").join("Data");
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let mut heights = 0f32.to_le_bytes().to_vec();
+    heights.extend(vec![0u8; 33 * 33 + 3]);
+    let land = RecordSpec::new(*b"LAND", 0x300).with(*b"VHGT", heights);
+    let mesh = RecordSpec::new(*b"NAVM", 0x210)
+        .with(*b"NVNM", ground().write().unwrap())
+        .compressed();
+    fs::write(
+        data.join("Skyrim.esm"),
+        fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[fixture::worldspace(&world(), &[(cell(), vec![land, mesh])])],
+        ),
+    )
+    .unwrap();
+    options
+}
+
+/// The region of the wall laid anew (package 2C), the wall's own plugin
+/// being no part of the choice.
+fn relay_of(hidden: Vec<ObjectRef>, moves: Vec<mallet_core::moves::ObjectMove>) -> PathBuild {
+    PathBuild {
+        plugin: String::new(),
+        relay: Some(mallet_core::path_build::PathRelay { hidden, moves }),
+        ..build()
+    }
+}
+
+fn the_wall() -> ObjectRef {
+    ObjectRef {
+        plugin: "walls.esp".to_owned(),
+        local_id: 0x800,
+    }
+}
+
+/// Whether a triangle covers the middle of a wall like the test's, standing
+/// `south_of_wall` units north of the cell's edge.
+fn covers_wall_at(corners: &[[i32; 3]; 3], south_of_wall: i32) -> bool {
+    let at = [WEST as i32 + 560, SOUTH as i32 + south_of_wall];
+    let side = |a: [i32; 3], b: [i32; 3]| {
+        i64::from(b[0] - a[0]) * i64::from(at[1] - a[1])
+            - i64::from(b[1] - a[1]) * i64::from(at[0] - a[0])
+    };
+    let signs = [
+        side(corners[0], corners[1]),
+        side(corners[1], corners[2]),
+        side(corners[2], corners[0]),
+    ];
+    signs.iter().all(|sign| *sign > 0) || signs.iter().all(|sign| *sign < 0)
+}
+
+#[test]
+fn a_region_is_laid_anew_around_the_wall_where_it_stands() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+
+    let check = mallet_engine::path_build(&options, &relay_of(Vec::new(), Vec::new()));
+
+    assert_eq!(check.refusal, None, "{check:?}");
+    assert!(check.taken_out > 0);
+    assert!(check.laid > 0);
+    assert!(check.joined > 0);
+    assert!(check.removed_triangles.iter().any(through_wall));
+    assert!(!check.added_triangles.iter().any(|t| covers_wall_at(t, 640)));
+    assert!(check.quality.is_some());
+}
+
+#[test]
+fn a_hidden_wall_leaves_the_region_open() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+
+    let check = mallet_engine::path_build(&options, &relay_of(vec![the_wall()], Vec::new()));
+
+    assert_eq!(check.refusal, None, "{check:?}");
+    assert!(check.laid > 0);
+    // Nothing stands there any more: the new paths run where the wall was.
+    assert!(
+        check.added_triangles.iter().any(|t| covers_wall_at(t, 640)),
+        "{check:?}"
+    );
+}
+
+#[test]
+fn a_moved_wall_is_walled_at_its_new_place() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+    let moves = vec![mallet_core::moves::ObjectMove {
+        object: the_wall(),
+        cell: None,
+        from: [0, 0, 0],
+        offset: [0, -300, 0],
+        turn: 0,
+        teleport: None,
+        restore: None,
+    }];
+
+    let check = mallet_engine::path_build(&options, &relay_of(Vec::new(), moves));
+
+    assert_eq!(check.refusal, None, "{check:?}");
+    assert!(check.laid > 0, "{check:?}");
+    assert!(!check.added_triangles.iter().any(|t| covers_wall_at(t, 340)));
+    assert!(check.added_triangles.iter().any(|t| covers_wall_at(t, 640)));
+}
+
+#[test]
+fn a_region_laid_anew_is_written_and_read_back() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+    let patch = mallet_core::Patch {
+        name: "Relay Test".to_owned(),
+        repairs: Some(PathRepairs {
+            hidden: Vec::new(),
+            builds: vec![relay_of(Vec::new(), Vec::new())],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert_eq!(created.repair_proofs.len(), 1);
+    assert_eq!(
+        created.repair_proofs[0].kind,
+        mallet_core::repair_proof::RepairKind::Relay
+    );
+    assert!(
+        created.repair_proofs[0].proven(),
+        "{:?}",
+        created.repair_proofs
+    );
 }
