@@ -55,6 +55,7 @@ pub mod reachability;
 pub mod recommendations;
 pub mod removal;
 pub mod routes;
+pub mod separation;
 pub mod setup;
 pub mod stray;
 pub mod switched_off;

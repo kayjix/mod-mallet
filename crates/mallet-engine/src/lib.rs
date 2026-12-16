@@ -45,6 +45,7 @@ mod raster;
 mod reach;
 mod recheck;
 mod routes;
+mod separation;
 mod settings;
 mod share;
 mod staging;
@@ -101,6 +102,7 @@ pub use recheck::{
     rebase_changes, recheck,
 };
 pub use routes::area_routes;
+pub use separation::separation_proposals;
 pub use settings::{
     Settings, default_settings_path, known_games, load_settings, planned_locations, save_settings,
     select_game, setup_changed_since, setup_fingerprint, update_settings,

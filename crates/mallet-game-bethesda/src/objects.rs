@@ -489,7 +489,7 @@ const SNOW_COVERS: [&str; 5] = [
 /// snow only (`inn01_snow_heavy_only`). A snowy variant of a building, a
 /// table or the Snow Elves' ruins is not natural: it is built, and touches
 /// what it stands in.
-fn model_is_natural(model: &str) -> bool {
+pub fn model_is_natural(model: &str) -> bool {
     let model = model.to_ascii_lowercase().replace('/', "\\");
     let mut parts: Vec<&str> = model.split('\\').filter(|part| !part.is_empty()).collect();
     let file = parts.pop().unwrap_or_default();

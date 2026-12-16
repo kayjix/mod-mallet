@@ -46,6 +46,7 @@ pub mod recheck;
 pub mod repair_proof;
 pub mod report;
 pub mod routes;
+pub mod separation;
 pub mod share;
 pub mod toolbox;
 pub mod trouble;

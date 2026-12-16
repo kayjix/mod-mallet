@@ -519,6 +519,28 @@ fn moved_walkways(
     ))
 }
 
+/// Where the smaller of two groups of objects that stand inside each other
+/// could be set down instead, as variants of moves, with what each does to
+/// the paths characters walk on (map collisions).
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn separation_proposals(
+    world_or_cell: String,
+    x: Option<f32>,
+    y: Option<f32>,
+    sides: Vec<Vec<ObjectRef>>,
+    with_paths: bool,
+) -> Result<Option<mallet_core::separation::SeparationProposals>, String> {
+    let centre = x.zip(y).map(|(x, y)| [x, y]);
+    Ok(mallet_engine::separation_proposals(
+        &settings()?.scan_options(),
+        &world_or_cell,
+        centre,
+        &sides,
+        with_paths,
+    ))
+}
+
 /// Whether characters reach where they go once the paths over objects
 /// about to be hidden are repaired (ADR 0058, 0059), asked as
 /// `walkway_repair`.
@@ -1373,6 +1395,7 @@ pub fn run() -> tauri::Result<()> {
             walkway_repair,
             walkway_repair_reach,
             moved_walkways,
+            separation_proposals,
             path_fix,
             safe_path_repairs,
             path_build,

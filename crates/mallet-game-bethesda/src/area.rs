@@ -46,6 +46,8 @@ pub struct BaseModel {
     /// kinds of objects whose box is solid (see [`box_is_solid`]): its shape
     /// where the model cannot be read (ADR 0096).
     pub bounds: Option<mallet_core::facts::objects::Bounds>,
+    /// What kind of base object it is.
+    pub kind: Option<mallet_core::facts::objects::BaseKind>,
 }
 
 /// One object placed near the point.
@@ -110,6 +112,8 @@ pub struct CellLand {
     pub colours: Option<Vec<u8>>,
     /// The textures of its four quarters, south-west first (ADR 0047).
     pub quarters: Vec<crate::land_textures::Quarter>,
+    /// The height of the water over the cell, where it has water.
+    pub water: Option<f32>,
 }
 
 /// The cells (west, east, south, north) around a point.
@@ -450,6 +454,7 @@ impl AreaReader {
     /// Reads the objects and the land of `cells` of `world` from every
     /// plugin, later plugins replacing earlier ones. Objects the game
     /// starts with switched off are left out.
+    #[allow(clippy::too_many_lines)]
     fn pass(&self, world: &str, cells: Cells) -> Pass {
         let descend = |group: GroupLabel| holds_within(group, cells);
         let (west, east, south, north) = cells;
@@ -462,6 +467,7 @@ impl AreaReader {
         let mut switches = Switches::default();
         let mut game_versions = GameVersions::default();
         let mut land: HashMap<(i32, i32), CellLand> = HashMap::new();
+        let mut waters = Waters::default();
         for (_, (name, path)) in self.placing_plugins() {
             let Ok(file) = File::open(path) else {
                 continue;
@@ -476,10 +482,15 @@ impl AreaReader {
             for record in &read.records {
                 match &record.signature {
                     b"WRLD" => {
+                        let this = record_id(record.form_id, masters, name);
+                        if world_id.as_ref() == Some(&this) {
+                            waters.note_world(record);
+                        }
                         if world_id.is_none()
                             && editor_id(record).is_some_and(|id| id.eq_ignore_ascii_case(world))
                         {
-                            world_id = Some(record_id(record.form_id, masters, name));
+                            world_id = Some(this);
+                            waters.note_world(record);
                         } else if world_id.is_some()
                             && land_parent(record, masters, name) == world_id
                         {
@@ -516,6 +527,7 @@ impl AreaReader {
                             && let Some(position) = cell_position(record)
                         {
                             positions.insert(record_id(record.form_id, masters, name), position);
+                            waters.note_cell(position, record);
                         }
                     }
                     b"LAND" => {
@@ -543,6 +555,7 @@ impl AreaReader {
                 }
             }
         }
+        waters.give(&mut land);
         switches.leave_out_off(&mut found);
         game_versions.mark(self.game, &mut found);
         Pass {
@@ -552,6 +565,39 @@ impl AreaReader {
             objects: Some(found),
             land: Some(land.into_values().collect()),
             ranks,
+        }
+    }
+}
+
+/// The water the world's record and its cells give, later plugins
+/// replacing earlier ones.
+#[derive(Debug, Default)]
+struct Waters {
+    /// The height the world's record gives its cells without their own.
+    world: Option<f32>,
+    /// Whether each cell has water, and the height it sets itself.
+    cells: HashMap<(i32, i32), (bool, Option<f32>)>,
+}
+
+impl Waters {
+    fn note_world(&mut self, record: &Record) {
+        if let Some(water) = terrain::world_water(record) {
+            self.world = Some(water);
+        }
+    }
+
+    fn note_cell(&mut self, position: (i32, i32), record: &Record) {
+        self.cells.insert(position, terrain::cell_water(record));
+    }
+
+    /// Sets the water over the land of the cells that have it.
+    fn give(&self, land: &mut HashMap<(i32, i32), CellLand>) {
+        for (position, cell) in land {
+            cell.water = self
+                .cells
+                .get(position)
+                .filter(|(has_water, _)| *has_water)
+                .and_then(|(_, own)| own.or(self.world));
         }
     }
 }
@@ -900,6 +946,7 @@ fn cell_land(record: &Record, (x, y): (i32, i32)) -> Option<CellLand> {
         heights,
         colours,
         quarters: Vec::new(),
+        water: None,
     })
 }
 
@@ -979,6 +1026,7 @@ fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
                             bounds: box_is_solid(record.signature)
                                 .then(|| record.first(b"OBND").and_then(crate::objects::bounds))
                                 .flatten(),
+                            kind: crate::objects::base_kind(record.signature),
                         },
                     );
                 }
@@ -994,6 +1042,36 @@ fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cells_with_water_get_their_own_height_or_the_worlds() {
+        let land = |x| CellLand {
+            x,
+            y: 0,
+            heights: Vec::new(),
+            colours: None,
+            quarters: Vec::new(),
+            water: None,
+        };
+        let mut cells: HashMap<(i32, i32), CellLand> = (0..4).map(|x| ((x, 0), land(x))).collect();
+        let waters = Waters {
+            world: Some(-14000.0),
+            cells: HashMap::from([
+                ((0, 0), (true, Some(12.0))),
+                ((1, 0), (true, None)),
+                ((2, 0), (false, Some(5.0))),
+            ]),
+        };
+        waters.give(&mut cells);
+        let at = |x: i32| cells.get(&(x, 0)).and_then(|cell| cell.water);
+        // Its own height; the world's where it sets none; none where the
+        // cell has no water, whatever height it names; none where the cell
+        // says nothing.
+        assert_eq!(at(0), Some(12.0));
+        assert_eq!(at(1), Some(-14000.0));
+        assert_eq!(at(2), None);
+        assert_eq!(at(3), None);
+    }
 
     #[test]
     fn plugins_build_on_their_masters_and_theirs_in_any_case() {
