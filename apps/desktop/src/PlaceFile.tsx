@@ -178,11 +178,9 @@ function Here({
           </span>
         </header>
         {isQuiet(file) && (
-          <>
-            <p>
-              {p.quiet} <InfoTip text={p.quietHint} />
-            </p>
-          </>
+          <p>
+            {p.quiet} <InfoTip text={p.quietHint} />
+          </p>
         )}
         <SpotSection title={p.collisions} entries={file.spots} />
         <SpotSection title={p.doors} entries={file.doors} />
