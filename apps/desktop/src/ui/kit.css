@@ -26,6 +26,13 @@
   border-bottom: 1px solid var(--border);
 }
 
+.page-head-title {
+  margin: 0;
+  padding-bottom: 2px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
 .page-head-status {
   display: flex;
   flex-wrap: wrap;
@@ -651,7 +658,7 @@
 .toggle-chip-mark .tick-icon {
   width: 12px;
   height: 12px;
-  color: #fff;
+  color: var(--white);
   stroke-width: 3.2;
   filter: drop-shadow(0 0 1px rgb(0 0 0 / 70%));
 }
@@ -771,4 +778,132 @@
 .level-pip[aria-pressed="true"] {
   border-color: var(--brand);
   background: var(--brand);
+}
+
+/* ---- disclosure and accordion (ADR 0121) ------------------------------ */
+
+.disclosure-mark {
+  flex: none;
+  vertical-align: -2px;
+}
+
+.disclosure-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.disclosure-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.disclosure-aside {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.disclosure-body {
+  padding: var(--space-1) 0 var(--space-2) calc(14px + var(--space-2));
+}
+
+.accordion {
+  display: grid;
+  border-top: 1px solid var(--border);
+}
+
+.accordion > .disclosure {
+  border-bottom: 1px solid var(--border);
+}
+
+/* A group of notices as one line (ADR 0121). */
+.notice-group {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.notice-group-head {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.85rem;
+}
+
+.notice-group-body {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* ---- dropdown, icon button, overflow menu (ADR 0121) ------------------ */
+
+.select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.select > select {
+  appearance: none;
+  padding-right: calc(var(--space-3) + 14px);
+}
+
+.select-mark {
+  position: absolute;
+  right: var(--space-2);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 var(--space-1);
+  line-height: 1;
+}
+
+.overflow-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.overflow-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 20;
+  display: grid;
+  min-width: 160px;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+
+.overflow-menu-list[data-align="end"] {
+  right: 0;
+}
+
+.overflow-menu-list[data-align="start"] {
+  left: 0;
+}
+
+.overflow-menu-list > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: left;
 }

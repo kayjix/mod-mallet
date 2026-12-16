@@ -1,9 +1,12 @@
-/* Which patch the decisions go to (ADR 0070), at the sidebar's foot: a
-   side card like the mod manager's below it. */
+/* Which patch the decisions go to (ADR 0070), in the top bar: its name, and
+   the list of the user's patches beside it. */
 
 .editing-chip {
-  display: grid;
-  gap: 3px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .editing-chip-label {
@@ -11,24 +14,22 @@
   border: 0;
   background: none;
   box-shadow: none;
-  color: var(--side-muted);
-  font-size: 0.72rem;
-  text-align: left;
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .editing-chip-label:hover {
-  color: var(--side-text);
+  color: var(--text);
   text-decoration: underline;
 }
 
-.editing-chip select {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: var(--radius-small);
-  background: var(--side-bg);
-  color: var(--side-text);
-  font-size: 0.82rem;
+.editing-chip .select > select {
+  max-width: 220px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: 0.85rem;
   font-weight: 600;
+  text-overflow: ellipsis;
 }

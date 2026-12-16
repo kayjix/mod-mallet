@@ -13,7 +13,7 @@ import { type ManagerTexts, managerTexts } from "./managers-texts";
 import { dialogStart, placeKind } from "./place-kinds";
 import { placesTexts } from "./places-texts";
 import { FileIcon, FolderIcon } from "./ui/icons";
-import { Note } from "./ui/kit";
+import { Notice } from "./ui/kit";
 
 interface PlacesProps {
   places: RenderedPlaces;
@@ -70,9 +70,9 @@ export function Places({ places, t, busy, onConfirm }: PlacesProps) {
         />
       )}
       {failure !== null && (
-        <Note tone="danger" role="alert">
+        <Notice tone="danger" role="alert">
           <p>{failure}</p>
-        </Note>
+        </Notice>
       )}
       <PlacesForm
         // The fields start again from the places of the chosen manager.
@@ -295,9 +295,9 @@ function PlaceField({ place, value, onChange, t }: PlaceFieldProps) {
       </div>
       <span className="place-origin">{state ?? " "}</span>
       {failure !== null && (
-        <Note tone="danger" role="alert" compact>
+        <Notice tone="danger" role="alert" row>
           <p>{failure}</p>
-        </Note>
+        </Notice>
       )}
     </div>
   );

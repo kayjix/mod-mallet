@@ -147,6 +147,7 @@
   - [0118 Paths built for things placed without any](adr/0118-paths-built-for-things-placed-without-any.md)
   - [0119 The navmesh non-goal opened further](adr/0119-the-navmesh-non-goal-opened-further.md)
   - [0120 A changed setup is read again in parts](adr/0120-a-changed-setup-is-read-again-in-parts.md)
+  - [0121 UI building blocks](adr/0121-ui-building-blocks.md)
   - [Template](adr/template.md)
 
 # Reference

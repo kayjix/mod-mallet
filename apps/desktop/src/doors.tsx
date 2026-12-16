@@ -3,7 +3,9 @@
 // of them means. The collisions' page and the guided review show it; the
 // choice itself is the patch's, as for any other spot.
 
+import { Crosshair, Eye } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { Icon } from "./ui/icon";
 import "./doors.css";
 import { useDecisions, useSession } from "./Actions";
 import { acrossOf, mergeDoors, mergedBy } from "./decisions";
@@ -22,8 +24,8 @@ import type {
 } from "./generated/rendered-report";
 import { decisionAt, keptBy, matchKey, type PatchChoices, spotKey } from "./patch";
 import { ReachNote, useReach } from "./reach";
-import { Note, NoteRow, useNotesInFull } from "./spot-notes";
 import { spotNotesTexts } from "./spot-notes-texts";
+import { Notice, NoticeRow, useNotesInFull } from "./ui/notice";
 
 /** Game units in a centimetre. */
 const UNITS_PER_CENTIMETRE = 0.7;
@@ -413,10 +415,12 @@ function PlanNotes({
   return (
     <>
       {changes.length > 0 && (
-        <Note
-          tone={lost > 0 ? "bad" : "info"}
-          summary={lost > 0 ? n.doorLost(lost) : n.doorChanges(changes.length)}
-          hint={changes.map((change) => change.text).join("\n")}
+        <Notice
+          tone={lost > 0 ? "danger" : "info"}
+          badge={{
+            summary: lost > 0 ? n.doorLost(lost) : n.doorChanges(changes.length),
+            hint: changes.map((change) => change.text).join("\n"),
+          }}
         >
           <div className="door-plan">
             <ul>
@@ -431,7 +435,7 @@ function PlanNotes({
             )}
             {navmeshDoors > 0 && <p className="aside">{d.viaPaths}</p>}
           </div>
-        </Note>
+        </Notice>
       )}
       {full && changes.length === 0 && <p className="aside">{d.nothingElse}</p>}
       <DoorReach place={place} centre={centre} hide={plan.hide} />
@@ -542,19 +546,22 @@ function KeptDoorReach({
   }
   if (!reach.reached && !anyWalked) {
     return (
-      <Note tone="info" summary={d.reachOtherShort} hint={d.reachNoneAll}>
+      <Notice tone="info" badge={{ summary: d.reachOtherShort, hint: d.reachNoneAll }}>
         <p className="door-reach">{d.reachNoneAll}</p>
-      </Note>
+      </Notice>
     );
   }
   const ok = reach.reached && reach.through;
   const text = ok ? d.reachOk(name) : reach.reached ? d.reachNotThrough(name) : d.reachNone(name);
   return (
-    <Note tone={ok ? "ok" : "bad"} summary={ok ? d.reachOkShort : d.reachBadShort} hint={text}>
+    <Notice
+      tone={ok ? "ok" : "danger"}
+      badge={{ summary: ok ? d.reachOkShort : d.reachBadShort, hint: text }}
+    >
       <p className="door-reach" data-ok={ok}>
         {text}
       </p>
-    </Note>
+    </Notice>
   );
 }
 
@@ -630,10 +637,7 @@ function DoorCard({
             aria-label={d.locate}
             onClick={onLocate}
           >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <circle cx="12" cy="12" r="7" />
-              <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
-            </svg>
+            <Icon of={Crosshair} />
           </button>
         )}
         {onLook !== undefined && (
@@ -645,10 +649,7 @@ function DoorCard({
             aria-label={d.lookAlone}
             onClick={onLook}
           >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
+            <Icon of={Eye} />
           </button>
         )}
       </div>
@@ -679,7 +680,7 @@ function DoorCard({
             n.otherSideNot,
           ])}
       </ul>
-      <NoteRow>{notes}</NoteRow>
+      <NoticeRow>{notes}</NoticeRow>
       <button
         type="button"
         className="work-choice"

@@ -61,7 +61,8 @@ import { pathsStackedTexts } from "./paths-stacked-texts";
 import { buildOf, UnlaidCard, unlaidKey, unlaidMiddle, unlaidOverlay } from "./paths-unlaid";
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { reachTexts } from "./reach-texts";
-import { Chip, EmptyState, LoadingLine, Note, PageHeader, ToggleChip } from "./ui/kit";
+import { Disclosure } from "./ui/disclosure";
+import { Chip, EmptyState, LoadingLine, Notice, PageHeader } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
 import "./paths-between.css";
 
@@ -73,9 +74,6 @@ const CLOSE = 0.9;
 
 /** Where this page remembers the paths mode: on unless switched off here. */
 const PATHS_MODE = { name: "mod-mallet.paths-page.paths-mode", on: true };
-
-/** Where this page remembers whether objects are named in the view. */
-const NAMES = "mod-mallet.paths-page.names";
 
 /** The ring around a lost place: Okabe–Ito yellow, seen on paths of any colour. */
 const LOST_RING: [number, number, number, number] = [0.94, 0.89, 0.26, 1];
@@ -214,11 +212,10 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   );
   const folded = (heading: string, list: PathConflict[], hint: string | null): ReactNode =>
     list.length === 0 ? null : (
-      <details className="paths-fold" open={shownGroup(list) || undefined}>
-        <summary>{heading}</summary>
+      <Disclosure className="paths-fold" title={heading} defaultOpen={shownGroup(list)}>
         {hint !== null && <p className="aside paths-fold-hint">{hint}</p>}
         <ul className="paths-list">{list.map((conflict) => row(conflict, true))}</ul>
-      </details>
+      </Disclosure>
     );
 
   return (
@@ -249,9 +246,9 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             />
           )}
           {conflicts.length === 0 ? null : groups.broken.length === 0 ? (
-            <Note tone="ok">
+            <Notice tone="ok">
               <p>{t.noneBroken}</p>
-            </Note>
+            </Notice>
           ) : (
             <section className="paths-group">
               <h2 className="paths-group-head">{t.brokenHeading(groups.broken.length)}</h2>
@@ -685,7 +682,7 @@ function WhatToDo({
   if (found !== null && fix !== null && fix.type !== "refused") {
     return (
       <>
-        <Note tone="info">
+        <Notice tone="info">
           <p className="paths-suggested">{t.suggested}</p>
           <p>
             {fix.type === "take-back" && t.takeBack(fix.loser, found.winner)}
@@ -707,7 +704,7 @@ function WhatToDo({
             <p>{t.restoresLine((found.restores ?? []).length, lost.length)}</p>
           )}
           <Consequences check={found} loser={fix.loser} t={t} />
-        </Note>
+        </Notice>
         <div className="paths-decide">
           <button
             type="button"
@@ -798,7 +795,7 @@ export function RepairChosen({
   // What reading the written patch back showed, once it was written here.
   const proof = useProof(navmesh);
   return (
-    <Note
+    <Notice
       tone="ok"
       className="paths-chosen"
       actions={
@@ -835,7 +832,7 @@ export function RepairChosen({
         <p className={isProven(proof) ? undefined : "aside"}>{proofLine(proof, t)}</p>
       )}
       {shown && <p className="aside">{t.repairShown}</p>}
-    </Note>
+    </Notice>
   );
 }
 
@@ -925,15 +922,6 @@ function useChosenToast(chosen: boolean): boolean {
   return shown;
 }
 
-/** Reads the remembered switch of names; only a convenience. */
-function rememberedNames(): boolean {
-  try {
-    return localStorage.getItem(NAMES) === "on";
-  } catch {
-    return false;
-  }
-}
-
 /**
  * The place in 3D, in the paths mode, with the lost places lit up, ringed
  * and, outside, pinned, and the repair drawn over it once checked. Objects
@@ -976,15 +964,6 @@ function PathsStage({
   const { decisions } = useDecisions();
   const chosen = decision?.type === "repair";
   const toast = useChosenToast(chosen);
-  const [names, setNamesNow] = useState(rememberedNames);
-  const setNames = (on: boolean) => {
-    setNamesNow(on);
-    try {
-      localStorage.setItem(NAMES, on ? "on" : "off");
-    } catch {
-      // Only a convenience.
-    }
-  };
   const interior = location.type === "interior";
   const pathsMode = usePathsMode({
     area,
@@ -1119,14 +1098,7 @@ function PathsStage({
       {pathsMode.legend}
     </>
   );
-  const tools = (
-    <>
-      {pathsMode.tool}
-      <span className="view-tool">
-        <ToggleChip on={names} onChange={setNames} label={t.names} hint={t.namesHint} />
-      </span>
-    </>
-  );
+  const tools = <>{pathsMode.tool}</>;
 
   if (location.type === "interior") {
     return (
@@ -1177,7 +1149,6 @@ function PathsStage({
           spotDistance={CLOSE}
           plain={false}
           focus={focus}
-          allNames={names}
           onArea={onArea}
           tools={tools}
           paths={paths}
@@ -1277,7 +1248,7 @@ function RepairAllSafe({
   }
   if (kept !== null) {
     return (
-      <Note
+      <Notice
         tone="ok"
         className="paths-all"
         actions={
@@ -1299,7 +1270,7 @@ function RepairAllSafe({
         }
       >
         <p>{t.allKept(kept, patch?.name ?? null)}</p>
-      </Note>
+      </Notice>
     );
   }
   if ((checks.status === "failed" || offers.length === 0) && builds.length === 0) {
@@ -1361,8 +1332,11 @@ function RepairAllSafe({
         })}
       </ul>
       {builds.length > 0 && (
-        <details className="paths-all-builds" open={offers.length === 0 || undefined}>
-          <summary>{t.allBuildHeading(builds.length)}</summary>
+        <Disclosure
+          className="paths-all-builds"
+          title={t.allBuildHeading(builds.length)}
+          defaultOpen={offers.length === 0}
+        >
           <p className="aside">{t.allBuildHint}</p>
           <ul className="paths-all-list">
             {builds.map((offer) => (
@@ -1391,7 +1365,7 @@ function RepairAllSafe({
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       )}
       <div className="paths-decide">
         <button

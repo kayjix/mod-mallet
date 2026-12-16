@@ -24,7 +24,7 @@ and can all be changed.
 |---|---|---|---|---|---|
 | `MapView3D.tsx` | Map page's relief, Map collisions outside, Paths page | full | yes | where the page shows paths | yes |
 | `InteriorView.tsx` | Map collisions inside, Paths page | full | yes | where the page shows paths | yes |
-| `CompareStage3D.tsx` | Step by step's three views | trees, places, markings, the page's tools, camera | no | no | no |
+| `CompareStage3D.tsx` | Step by step's three views | trees, names, places, markings, the page's tools, camera | no | no | no |
 
 Step by step's views keep their own clicks: a click hides an object or shows
 it again at once (see [Step by step](step-by-step.md)).
@@ -48,7 +48,12 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
    keeping that version would leave it (the decision's own rule,
    `keptVersion`), what the game relies on of the other side included.
 5. **Trees** (off at first: models in tree, plant, flora and grass folders
-   are left out), **places to sit, lean, work** (on at first) and
+   are left out), **Names (T)** (off at first: an object's name shows
+   while the pointer is on it, in the 3D relief and in places up close;
+   on, every marked object is named; the switch is in the 3D map views only
+   (the interior and compare views draw no names), kept
+   in the window's storage, its key `view.names` can be set like the
+   others; ADR 0121), **places to sit, lean, work** (on at first) and
    **Markings** (on at first; off shows the place as the game would,
    nothing tinted and what the patch hides left out, with a legend on
    hover; its tooltip names its key on Map collisions as bound now). These
@@ -194,7 +199,7 @@ in four groups. The settings' tab *Keys* (`key-settings.tsx`) lists them all.
 | | smaller / bigger steps | −, Num− / +, Num+ |
 | | along the view or by the compass | C |
 | | undo / record / leave | Ctrl+Z / Enter, Num Enter / Esc |
-| Every 3D view | pick nothing / ring of tools / move what is picked / objects or paths / paths on or off | Esc / Space / G / P / W |
+| Every 3D view | pick nothing / ring of tools / move what is picked / objects or paths / paths on or off / names on or off | Esc / Space / G / P / W / T |
 | | paths of the floor above / below (interiors) | PageUp, Num9 / PageDown, Num3 |
 | Map collisions | previous / next spot | ←, ↑ / →, ↓ |
 | | next open / keep both / hide left / hide right | N / 0, Num0 / 1, Num1 / 2, Num2 |
@@ -475,3 +480,8 @@ changed.
   shown in place before deciding (ADR 0117).
 - 2026-12-16: Bug round: a right click on a spot's pin in the map's 3D view picks nothing; the hints of Esc and P follow a rebound key; the placeholder comments of the path tools are gone.
 - 2026-12-16: Bug round: the ring hides by the engine's answer about what the game relies on; the wand button follows the shared level.
+- 2026-12-16: Names are one switch, **T**, in the toolbar of the 3D map views (the interior and compare views draw no names and have no switch),
+  off at first, a name showing while the pointer is on its object; the
+  Paths page's own *Names* chip is gone (ADR 0121).
+- 2026-12-16: the Names switch was taken out of the interior and compare
+  views, which draw no names.

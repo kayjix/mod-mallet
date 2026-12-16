@@ -1,11 +1,23 @@
+import {
+  Bandage,
+  ClipboardCheck,
+  Combine,
+  Image as ImageIcon,
+  Layers,
+  LayoutDashboard,
+  Library,
+  ListTodo,
+  Map as MapIcon,
+  Route,
+  Settings,
+  Toolbox,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useSession } from "./Actions";
 import { useGameArt } from "./AllGames";
 import type { Counts } from "./arrange";
 import { catalogueTexts } from "./catalogue-texts";
-import { EditingChip } from "./editing-chip";
 import type { Games } from "./games";
-import type { RenderedLink } from "./generated/rendered-link";
 import type { RenderedReport } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
 import type { ScanProgress } from "./generated/scan-progress";
@@ -20,7 +32,9 @@ import { pathsBetweenTexts } from "./paths-between-texts";
 import { useReviewTexts } from "./review-texts";
 import { ScanProgressView } from "./scan-progress";
 import { scanTexts } from "./scan-texts";
-import { sidebarFootParts, type ViewName } from "./views";
+import { Count } from "./ui/controls";
+import { Icon } from "./ui/icon";
+import type { ViewName } from "./views";
 
 interface NavEntry {
   name: ViewName;
@@ -39,14 +53,11 @@ interface SidebarProps {
   counts: Counts | null;
   health: Health | null;
   report: RenderedReport | null;
-  link: RenderedLink | null;
   toolbox: RenderedToolbox | null;
   t: Texts;
   j: JourneyTexts;
   /** The game in use, with scanning. */
   gameCard: ReactNode;
-  /** Back and forward (ADR 0070), above the toolbox. */
-  steps: ReactNode;
 }
 
 /**
@@ -61,12 +72,10 @@ export function Sidebar({
   counts,
   health,
   report,
-  link,
   toolbox,
   t,
   j,
   gameCard,
-  steps,
 }: SidebarProps) {
   const reviewTexts = useReviewTexts();
   const { decisions, decided, ignored, lang } = useSession();
@@ -133,17 +142,11 @@ export function Sidebar({
           title={item.badgeLabel}
         />
       ) : (
-        item.badge != null &&
-        item.badge > 0 && (
-          <span className="badge" title={item.badgeLabel}>
-            {item.badge}
-          </span>
-        )
+        <Count value={item.badge} title={item.badgeLabel} />
       )}
     </button>
   );
 
-  const foot = sidebarFootParts(view, disabled);
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -163,22 +166,7 @@ export function Sidebar({
       {gameCard}
       <nav>{game.map(navButton)}</nav>
       <div className="nav-bottom">
-        {steps}
         <nav>{beside.map(navButton)}</nav>
-      </div>
-      {/* The foot is the shell's, the same on every page: the patch that decisions go to
-          (ADR 0070) above the mod manager's line. Pages do not draw their own. */}
-      <div className="sidebar-foot">
-        {foot.includes("patch") && <EditingChip />}
-        {foot.includes("manager") && (
-          <ManagerStatus
-            toolbox={toolbox}
-            link={link}
-            disabled={disabled}
-            onOpen={() => onView("toolbox")}
-            t={t}
-          />
-        )}
       </div>
     </aside>
   );
@@ -242,8 +230,6 @@ export function GameCard({
 }
 
 interface ScanBoxProps {
-  scannedAt: number | null;
-  live: boolean;
   scanning: boolean;
   /** Where the running scan stands, if it has said. */
   progress: ScanProgress | null;
@@ -252,8 +238,8 @@ interface ScanBoxProps {
   t: Texts;
 }
 
-/** The scan button, where a running scan stands, when the last scan was, and whether Mod Mallet scans by itself. */
-export function ScanBox({ scannedAt, live, scanning, progress, onScan, lang, t }: ScanBoxProps) {
+/** The scan button and where a running scan stands; the top bar says when the last one was. */
+export function ScanBox({ scanning, progress, onScan, lang, t }: ScanBoxProps) {
   return (
     <div className="scan-box">
       <button type="button" className="primary scan-button" onClick={onScan} disabled={scanning}>
@@ -261,217 +247,56 @@ export function ScanBox({ scannedAt, live, scanning, progress, onScan, lang, t }
         {scanning ? t.scanning : t.scan}
       </button>
       {scanning && progress !== null && <ScanProgressView progress={progress} lang={lang} />}
-      {scannedAt !== null && !(scanning && progress !== null) && (
-        <span className="scan-when" title={new Date(scannedAt * 1000).toLocaleString(lang)}>
-          {t.lastScan}:{" "}
-          {new Date(scannedAt * 1000).toLocaleString(lang, {
-            dateStyle: "short",
-            timeStyle: "short",
-          })}
-        </span>
-      )}
-      {live && (
-        <span className="live-dot" title={t.liveNote}>
-          {t.liveShort}
-        </span>
-      )}
     </div>
   );
 }
 
-interface ManagerStatusProps {
-  toolbox: RenderedToolbox | null;
-  link: RenderedLink | null;
-  disabled: boolean;
-  onOpen: () => void;
-  t: Texts;
-}
-
-/**
- * The mod manager at a glance: whether it runs, and how Mod Mallet's link
- * into it stands. Whichever tool of the toolbox is a mod manager is shown,
- * so another manager needs no change here.
- */
-function ManagerStatus({ toolbox, link, disabled, onOpen, t }: ManagerStatusProps) {
-  const manager = toolbox?.tools.find((tool) => tool.tool.group === "mod-manager");
-  if (manager === undefined) {
-    return null;
-  }
-  const bridge = toolbox?.tools.find((tool) => tool.tool.group === "manager-link");
-  const running = manager.tool.state === "ready";
-  const state =
-    manager.tool.state === "missing"
-      ? t.managerMissing
-      : running
-        ? t.managerRunning
-        : t.managerOffline;
-  let linkLine: string | null = null;
-  let tone: "ok" | "warning" | "muted" = running ? "ok" : "warning";
-  if (bridge !== undefined && manager.tool.state !== "missing") {
-    if (bridge.tool.state === "missing") {
-      linkLine = t.managerLinkMissing;
-      tone = "warning";
-    } else if (link?.restartNeeded) {
-      linkLine = t.managerLinkRestart;
-      tone = "warning";
-    } else if (bridge.tool.state === "outdated") {
-      linkLine = t.managerLinkOutdated;
-      tone = "warning";
-    } else if (running) {
-      linkLine = t.managerLinkReady(bridge.tool.version ?? null);
-    }
-  }
-  if (manager.tool.state === "missing") {
-    tone = "muted";
-  }
-  return (
-    <button
-      type="button"
-      className="manager-status side-card"
-      data-tone={tone}
-      title={link?.message}
-      disabled={disabled}
-      onClick={onOpen}
-    >
-      <span className="manager-dot" aria-hidden="true" />
-      <span className="manager-text">
-        <span>
-          <strong>{manager.name}</strong> · {state}
-        </span>
-        {linkLine !== null && <span className="manager-link">{linkLine}</span>}
-      </span>
-    </button>
-  );
-}
-
-// Icons of the sidebar: simple strokes in the text colour.
-
-function Icon({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      className="icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
-}
+// Icons of the sidebar (ADR 0121): the app's one icon set.
 
 function IconTasks() {
-  return (
-    <Icon>
-      <path d="M9 6h11M9 12h11M9 18h11" />
-      <path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
-    </Icon>
-  );
+  return <Icon of={ListTodo} className="icon" size={20} />;
 }
 
 function IconCollisions() {
-  return (
-    <Icon>
-      <rect x="3" y="7" width="10" height="10" rx="1" />
-      <rect x="11" y="4" width="10" height="10" rx="1" />
-    </Icon>
-  );
+  return <Icon of={Combine} className="icon" size={20} />;
 }
 
 function IconPatch() {
-  return (
-    <Icon>
-      <path d="M14 4l6 6-10 10H4v-6z" />
-      <path d="M12 6l6 6" />
-    </Icon>
-  );
+  return <Icon of={Bandage} className="icon" size={20} />;
 }
 
 function IconMap() {
-  return (
-    <Icon>
-      <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" />
-      <path d="M9 4v14M15 6v14" />
-    </Icon>
-  );
+  return <Icon of={MapIcon} className="icon" size={20} />;
 }
 
 function IconAssets() {
-  return (
-    <Icon>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <circle cx="9" cy="10" r="2" />
-      <path d="M21 16l-5-5-9 9" />
-    </Icon>
-  );
+  return <Icon of={ImageIcon} className="icon" size={20} />;
 }
 
 function IconPaths() {
-  return (
-    <Icon>
-      <circle cx="6" cy="18" r="2" />
-      <circle cx="18" cy="6" r="2" />
-      <path d="M8 18h4a3 3 0 0 0 3-3v-1a3 3 0 0 1 3-3" />
-      <path d="M6 16V9a3 3 0 0 1 3-3h7" />
-    </Icon>
-  );
+  return <Icon of={Route} className="icon" size={20} />;
 }
 
 function IconCatalogue() {
-  return (
-    <Icon>
-      <path d="M5 4h4v16H5zM10 4h4v16h-4z" />
-      <path d="M15.5 5l3.8-1 3 15.5-3.8 1z" />
-    </Icon>
-  );
+  return <Icon of={Library} className="icon" size={20} />;
 }
 
 function IconMods() {
-  return (
-    <Icon>
-      <path d="M12 3l8 4-8 4-8-4z" />
-      <path d="M4 12l8 4 8-4M4 17l8 4 8-4" />
-    </Icon>
-  );
+  return <Icon of={Layers} className="icon" size={20} />;
 }
 
 function IconReview() {
-  return (
-    <Icon>
-      <path d="M4 6h9M4 12h7M4 18h9" />
-      <path d="M16 9l4 3-4 3" />
-    </Icon>
-  );
+  return <Icon of={ClipboardCheck} className="icon" size={20} />;
 }
 
 function IconOverview() {
-  return (
-    <Icon>
-      <rect x="3" y="3" width="8" height="8" rx="1.5" />
-      <rect x="13" y="3" width="8" height="5" rx="1.5" />
-      <rect x="13" y="10" width="8" height="11" rx="1.5" />
-      <rect x="3" y="13" width="8" height="8" rx="1.5" />
-    </Icon>
-  );
+  return <Icon of={LayoutDashboard} className="icon" size={20} />;
 }
 
 function IconToolbox() {
-  return (
-    <Icon>
-      <rect x="3" y="8" width="18" height="12" rx="1.5" />
-      <path d="M9 8V5h6v3M3 13h18M10 13v2h4v-2" />
-    </Icon>
-  );
+  return <Icon of={Toolbox} className="icon" size={20} />;
 }
 
 function IconSettings() {
-  return (
-    <Icon>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" />
-    </Icon>
-  );
+  return <Icon of={Settings} className="icon" size={20} />;
 }

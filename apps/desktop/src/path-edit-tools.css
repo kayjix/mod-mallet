@@ -3,7 +3,7 @@
 .path-edit-panel {
   width: 320px;
   max-width: calc(100% - 20px);
-  border-color: color-mix(in srgb, #009e73 60%, var(--border));
+  border-color: color-mix(in srgb, var(--cb-green) 60%, var(--border));
 }
 
 .path-edit-result {
@@ -59,7 +59,7 @@
 
 .path-edit-door-list li[data-chosen] {
   border-radius: var(--radius-small);
-  background: color-mix(in srgb, #0072b2 10%, transparent);
+  background: color-mix(in srgb, var(--cb-blue) 10%, transparent);
 }
 
 .path-edit-door {
@@ -73,8 +73,8 @@
 }
 
 .path-edit-door[aria-pressed="true"] {
-  border-color: #0072b2;
-  background: color-mix(in srgb, #0072b2 18%, transparent);
+  border-color: var(--cb-blue);
+  background: color-mix(in srgb, var(--cb-blue) 18%, transparent);
 }
 
 .path-edit-door-words {

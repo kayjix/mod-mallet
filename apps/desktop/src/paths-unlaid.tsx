@@ -12,7 +12,7 @@ import { readablePlace } from "./paths-between";
 import type { PathsBetweenTexts } from "./paths-between-texts";
 import type { PathsOverlay } from "./paths-layer";
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
-import { Chip, LoadingLine, Note } from "./ui/kit";
+import { Chip, LoadingLine, Notice } from "./ui/kit";
 
 /** The prefix of such a place's key among the page's open cards. */
 const UNLAID = "unlaid:";
@@ -176,7 +176,7 @@ function BuildPaths({
   const found = typeof check === "object" ? check : null;
   if (kept) {
     return (
-      <Note tone="ok">
+      <Notice tone="ok">
         <p>{s.kept}</p>
         {found !== null && found.refusal == null && <BuildResult check={found} />}
         <div className="paths-decide">
@@ -184,7 +184,7 @@ function BuildPaths({
             {s.undo}
           </button>
         </div>
-      </Note>
+      </Notice>
     );
   }
   if (found === null) {
@@ -199,17 +199,17 @@ function BuildPaths({
   }
   if (found.refusal != null) {
     return (
-      <Note tone="info">
+      <Notice tone="info">
         <p>{s.refusal(found.refusal)}</p>
-      </Note>
+      </Notice>
     );
   }
   return (
     <>
-      <Note tone={found.lost.length > 0 ? "warning" : "info"}>
+      <Notice tone={found.lost.length > 0 ? "warning" : "info"}>
         <BuildResult check={found} />
         <p className="aside">{s.experimental}</p>
-      </Note>
+      </Notice>
       <div className="paths-decide">
         <button type="button" className="primary" onClick={() => keep(true)}>
           {s.keep}

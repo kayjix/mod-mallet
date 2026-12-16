@@ -5,6 +5,7 @@
 // out, decides which of them the patch hides (spot by spot, for a passage
 // of spots close together, or for a pair of mods at once) and goes on.
 
+import { ChevronLeft, ChevronRight, ChevronsRight, X } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -14,6 +15,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { IconButton } from "./ui/controls";
+import { Icon } from "./ui/icon";
 import "./work-panel.css";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { ActionPlaceInfo } from "./action-places";
@@ -116,7 +119,6 @@ import {
   withRestores,
 } from "./restores";
 import { type Cluster, collisionClusters, passageKey, spotsInPassages } from "./review-clusters";
-import { Note, NoteRow, NotesInFull } from "./spot-notes";
 import { spotNotesTexts } from "./spot-notes-texts";
 import { DisablePluginsButton, ShowFilesButton, STILL_LOADED, stillFiles } from "./still-loaded";
 import { switchedOffTexts } from "./switched-off-texts";
@@ -128,17 +130,9 @@ import {
   TakenNote,
   takeEverySuggestion,
 } from "./take-suggestions-run";
-import { IconBadge, IconButton } from "./ui/icon-badge";
-import {
-  Chip,
-  EmptyState,
-  Note as NoteBox,
-  PageHeader,
-  SearchSort,
-  Segmented,
-  ToggleChip,
-  Toolbar,
-} from "./ui/kit";
+import { IconBadge, SignButton } from "./ui/icon-badge";
+import { Chip, EmptyState, PageHeader, SearchSort, Segmented, ToggleChip, Toolbar } from "./ui/kit";
+import { NotesInFull, Notice, NoticeRow } from "./ui/notice";
 import { ExtraViewTools, type ViewToolSpec } from "./view-tool-control";
 import { Eye, useMarkings } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery, walkedOn } from "./walkways";
@@ -1258,9 +1252,9 @@ export function Collisions({
               offHere.plugin.toLowerCase(),
         );
   const offNote = offHere !== undefined && (
-    <NoteBox
+    <Notice
       tone="warning"
-      compact
+      row
       className="still-loaded-note"
       actions={
         offFinding !== undefined && (
@@ -1277,7 +1271,7 @@ export function Collisions({
           offHere.plugin,
         )}
       </p>
-    </NoteBox>
+    </Notice>
   );
   const toPatch = (
     <button type="button" className="primary" onClick={showPatch}>
@@ -1621,8 +1615,8 @@ export function Collisions({
           {openedPassage === null &&
             currentInPassage !== undefined &&
             currentInPassage.passage !== undefined && (
-              <NoteBox
-                compact
+              <Notice
+                row
                 className="work-passage-note"
                 actions={
                   <button
@@ -1637,7 +1631,7 @@ export function Collisions({
                 <p>
                   {p.inPassage(passageTitle(currentInPassage.passage.passage, report.map.worlds))}
                 </p>
-              </NoteBox>
+              </Notice>
             )}
           {shownItem === null ? (
             <EmptyState>{t.workPickSpot}</EmptyState>
@@ -1822,7 +1816,7 @@ function Orphans({ objects }: { objects: Orphan[] }) {
                 )}
             </span>
             <LocateButton objects={[object]} at={at} />
-            <IconButton
+            <SignButton
               icon={<Eye open />}
               label={r.showAgain}
               onClick={() => setChoices(decisions.show([object]))}
@@ -2359,19 +2353,20 @@ function Spot(props: SpotProps & SpotFrameProps) {
     const warning = w.spotWarning(names, shortName(side.plugin), pieces);
     return (
       <>
-        <Note
-          tone="warn"
-          icon={<PathIcon />}
-          summary={n.walked}
-          hint={warning}
-          onShow={() => props.onPreview(side.plugin)}
-          shown={preview.has(side.plugin)}
+        <Notice
+          tone="warning"
+          badge={{
+            icon: <PathIcon />,
+            summary: n.walked,
+            hint: warning,
+            onShow: () => props.onPreview(side.plugin),
+            shown: preview.has(side.plugin),
+          }}
         >
-          <p className="walk-warning">
-            <PathIcon />
-            <span>{warning}</span>
-          </p>
-        </Note>
+          <Notice tone="warning" row className="walk-warning">
+            {warning}
+          </Notice>
+        </Notice>
         <SideReach
           place={walkPlace}
           centre={walkCentre}
@@ -2440,10 +2435,10 @@ function Spot(props: SpotProps & SpotFrameProps) {
             </span>
           </button>
         </div>
-        <NoteRow>
+        <NoticeRow>
           {sideNotes(side, side.parts)}
           <SpotMoves parts={side.parts} />
-        </NoteRow>
+        </NoticeRow>
         {!side.hideable && (
           <div className="needed-parts">
             <span className="work-column-label">{t.anchorWhy}</span>
@@ -2543,13 +2538,13 @@ function Spot(props: SpotProps & SpotFrameProps) {
               </span>
               <span className="work-nav-group">
                 <button type="button" className="small" onClick={props.onPrevious}>
-                  ‹ {t.workPrevious}
+                  <Icon of={ChevronLeft} /> {t.workPrevious}
                 </button>
                 <button type="button" className="small" onClick={props.onNext}>
-                  {t.workNext} ›
+                  {t.workNext} <Icon of={ChevronRight} />
                 </button>
                 <button type="button" className="small" onClick={props.onNextOpen}>
-                  {t.workNextOpen} »
+                  {t.workNextOpen} <Icon of={ChevronsRight} />
                 </button>
               </span>
               <span className="work-nav-more">
@@ -2627,12 +2622,12 @@ function Spot(props: SpotProps & SpotFrameProps) {
                     )}
                   </div>
                   {item.sides.every((side) => !side.hideable) && (
-                    <NoteBox compact>
+                    <Notice row>
                       <p>{t.workBothNeeded}</p>
-                    </NoteBox>
+                    </Notice>
                   )}
                   {first !== undefined && second !== undefined && pairSpots > 1 && (
-                    <NoteBox
+                    <Notice
                       tone={pairSpots >= MANY ? "warning" : "info"}
                       className="work-pair-note"
                       actions={
@@ -2650,7 +2645,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
                               pairSpots,
                             )}
                       </p>
-                    </NoteBox>
+                    </Notice>
                   )}
                 </div>
                 {rightSides.length > 0 && (
@@ -3141,15 +3136,7 @@ function PairPanel({
           {decided}/{spots.length}
         </span>
         <span className="spacer" />
-        <button
-          type="button"
-          className="small quiet"
-          aria-label={t.viewerClose}
-          title={t.viewerClose}
-          onClick={onClose}
-        >
-          ✕
-        </button>
+        <IconButton icon={X} label={t.viewerClose} onClick={onClose} />
       </div>
       <div className="work-pair-actions">
         {sides.map((side) => (

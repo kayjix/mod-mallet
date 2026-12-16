@@ -1,47 +1,23 @@
-/* The way back (ADR 0070): back and forward, and back to a patch's entry,
-   in the sidebar above the toolbox. */
+/* The way back (ADR 0070, ADR 0121): back and forward, and back to a patch's
+   entry, at the left of the top bar. */
 
 .nav-steps {
-  display: grid;
-  gap: 4px;
-  padding: 0 8px 6px;
-}
-
-.nav-steps-row {
   display: flex;
-  gap: 4px;
-}
-
-.nav-steps button {
-  border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 6px;
-  background: none;
-  color: var(--side-muted);
-}
-
-.nav-steps button:hover:not(:disabled) {
-  background: rgb(255 255 255 / 6%);
-  color: var(--side-text);
-}
-
-.nav-steps button:disabled {
-  opacity: 0.35;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .nav-steps .nav-step {
-  min-width: 34px;
-  padding: 0 8px;
-  font-size: 0.95rem;
-  line-height: 1.5;
+  min-width: 30px;
+  height: 30px;
+  color: var(--text);
 }
 
 .nav-steps .nav-return {
   overflow: hidden;
-  padding: 2px 8px;
-  border-color: var(--accent);
-  color: var(--side-text);
-  font-size: 0.78rem;
-  text-align: left;
+  max-width: 220px;
+  border-color: var(--brand);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

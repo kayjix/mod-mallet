@@ -19,11 +19,12 @@ import { groupsOf } from "./Review";
 import type { Cluster, Decided } from "./review-clusters";
 import { useReviewTexts } from "./review-texts";
 import { findSegments, type StageSegment } from "./segments";
-import { Note, NoteRow } from "./spot-notes";
+import { Disclosure } from "./ui/disclosure";
+import { Notice, NoticeRow } from "./ui/notice";
 import "./passage-view.css";
 import { GameIcon } from "./game-icon";
 import { type PassageKeep, passageRestores } from "./restores";
-import { Chip, Note as NoteBox, UndoButton } from "./ui/kit";
+import { Chip, UndoButton } from "./ui/kit";
 
 /** What the view shows of a passage: the place now, one side's version only, or the game's (ADR 0117). */
 export type PassageVersion = "now" | PassageKeep;
@@ -247,28 +248,33 @@ export function PassageHead({
         <Chip colour={`var(--spot-${cluster.kind})`}>{p.kind[passage.severity]}</Chip>
         <strong>{title(passage, worlds)}</strong>
         <span className="aside">{facts.join(" · ")}</span>
-        <NoteRow>
-          <Note tone="info" summary={p.whyShort} hint={`${p.why[passage.severity]} ${p.bounded}`}>
-            <NoteBox tone="info">
+        <NoticeRow>
+          <Notice
+            tone="info"
+            badge={{ summary: p.whyShort, hint: `${p.why[passage.severity]} ${p.bounded}` }}
+          >
+            <Notice tone="info">
               <p>
                 {p.why[passage.severity]} {p.bounded}
               </p>
-            </NoteBox>
-          </Note>
+            </Notice>
+          </Notice>
           {stays.length > 0 && (
-            <Note
-              tone="warn"
-              summary={p.held(stays.length)}
-              hint={`${p.held(stays.length)}. ${p.heldHint}`}
+            <Notice
+              tone="warning"
+              badge={{
+                summary: p.held(stays.length),
+                hint: `${p.held(stays.length)}. ${p.heldHint}`,
+              }}
             >
-              <NoteBox tone="warning">
+              <Notice tone="warning">
                 <p>
                   {p.held(stays.length)}. {p.heldHint}
                 </p>
-              </NoteBox>
-            </Note>
+              </Notice>
+            </Notice>
           )}
-        </NoteRow>
+        </NoticeRow>
         <span className="spacer" />
         <span
           className={`work-status ${decided.type === "open" ? "open" : decided.type === "kept" ? "kept" : "hidden"}`}
@@ -321,29 +327,29 @@ export function PassageHead({
         </label>
       )}
       {pending && (
-        <NoteBox tone="neutral" role="status" compact>
+        <Notice tone="neutral" role="status" row>
           <p>{p.deciding}</p>
-        </NoteBox>
+        </Notice>
       )}
       {!pending && previewed !== null && previewed.restored.length > 0 && (
-        <NoteBox tone="neutral" role="status" compact>
+        <Notice tone="neutral" role="status" row>
           <p>{bringsBackLine(p, previewed.restored)}</p>
-        </NoteBox>
+        </Notice>
       )}
       {!pending && previewed !== null && previewed.stays.length > 0 && (
-        <NoteBox tone="neutral" role="status" compact>
+        <Notice tone="neutral" role="status" row>
           <p>{p.wouldStay(previewed.stays.length, other(previewed.side))}</p>
           <StayList stays={previewed.stays} passage={passage} segments={segments} />
-        </NoteBox>
+        </Notice>
       )}
       {!pending &&
         previewed === null &&
         stays.length > 0 &&
         kept !== undefined &&
         kept !== null && (
-          <NoteBox
+          <Notice
             tone="warning"
-            compact
+            row
             actions={
               stays.some((part) => part.fate === "careful" || part.fate === "walked") && (
                 <button
@@ -365,13 +371,13 @@ export function PassageHead({
           >
             <p>{p.stays(stays.length, other(kept))}</p>
             <StayList stays={stays} passage={passage} segments={segments} />
-          </NoteBox>
+          </Notice>
         )}
       {!pending && outcome !== null && (
-        <NoteBox
+        <Notice
           tone="ok"
           role="status"
-          compact
+          row
           actions={
             <>
               {outcome.side !== null && outcome.byHand.length > 0 && (
@@ -399,10 +405,12 @@ export function PassageHead({
               outcome.byHand.length > 0 &&
               ` ${p.byHand(outcome.byHand.length, names[outcome.side])}`}
           </p>
-        </NoteBox>
+        </Notice>
       )}
-      <details className="passage-sections">
-        <summary>{segments === null ? p.measuring : p.sections(segments.length)}</summary>
+      <Disclosure
+        className="passage-sections"
+        title={segments === null ? p.measuring : p.sections(segments.length)}
+      >
         {segments !== null && (
           <ul>
             {segments.map((segment, index) => (
@@ -423,7 +431,7 @@ export function PassageHead({
             ))}
           </ul>
         )}
-      </details>
+      </Disclosure>
     </div>
   );
 }

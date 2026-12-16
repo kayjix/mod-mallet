@@ -12,6 +12,7 @@ import { ActionResult, useAction, useSession } from "./Actions";
 import { DependentLinks } from "./dependent-links";
 import type { RenderedFinding } from "./generated/rendered-report";
 import { switchedOffTexts } from "./switched-off-texts";
+import { Notice } from "./ui/notice";
 import "./still-loaded.css";
 
 /** A plugin of a switched-off mod the game still loads. */
@@ -142,7 +143,7 @@ export function StillLoadedHelp({
   const left = rendered.finding.kind === LEFT_BEHIND;
   const deployed = rendered.finding.args.deployed === 1;
   return (
-    <div className="still-loaded" data-kind={left ? "left" : "loaded"}>
+    <Notice tone={left ? "neutral" : "warning"} className="still-loaded">
       {lead && (
         <p className="still-lead">
           <strong>{left ? s.leftLead(mod, files.length) : s.modLead(mod, plugin, spots)}</strong>
@@ -171,6 +172,6 @@ export function StillLoadedHelp({
           <p className="aside">{s.moveOut(files.length)}</p>
         </>
       )}
-    </div>
+    </Notice>
   );
 }

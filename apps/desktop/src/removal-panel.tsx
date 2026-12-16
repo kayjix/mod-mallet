@@ -4,6 +4,7 @@
 // chain shown before a mod is switched off from inside the app.
 
 import { useMemo, useState } from "react";
+import { Notice } from "./ui/notice";
 import "./removal.css";
 import { LinkRepairButton, useSession } from "./Actions";
 import { HANDED_ON, UNREACHABLE } from "./action-outcomes";
@@ -166,7 +167,7 @@ function RemovalPanel({ group, runner }: { group: RemovalGroup; runner: Runner }
         })}
       </ol>
       {asking ? (
-        <div className="removal-confirm" role="alertdialog">
+        <Notice tone="warning" role="alertdialog" className="removal-confirm">
           <p>{r.confirmAll(group.gone)}</p>
           <ul>
             {group.steps.map((step) => (
@@ -192,7 +193,7 @@ function RemovalPanel({ group, runner }: { group: RemovalGroup; runner: Runner }
               {r.cancel}
             </button>
           </span>
-        </div>
+        </Notice>
       ) : (
         <span className="removal-buttons">
           <button type="button" className="primary" disabled={busy} onClick={() => setAsking(true)}>

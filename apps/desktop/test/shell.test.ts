@@ -1,17 +1,18 @@
-// Tests of the shell's consistency: every page has the same sidebar with the
-// same foot (the patch decisions go to, and the mod manager's line), and no
-// page draws its own copy of what the shell owns. The sidebar is rendered
-// for real, page by page, through Vite's server-side loader, and its outline
-// is compared with a file kept in the repository, so that a change that drops
-// or moves a part fails here and has to be written down on purpose
-// (UPDATE_SNAPSHOTS=1 npm test).
+// Tests of the shell's consistency: every page has the same sidebar (pages
+// and the game's card, nothing else) and the same top bar (back and forward,
+// the breadcrumb, the patch decisions go to, the mod manager and the scan),
+// and no page draws its own copy of what the shell owns. The shell is
+// rendered for real, page by page, through Vite's server-side loader, and
+// the sidebar's outline is compared with a file kept in the repository, so
+// that a change that drops or moves a part fails here and has to be written
+// down on purpose (UPDATE_SNAPSHOTS=1 npm test).
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
-import { sidebarFootParts, VIEWS } from "../src/views.ts";
+import { VIEWS } from "../src/views.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const srcDir = fileURLToPath(new URL("../src/", import.meta.url));
@@ -22,10 +23,11 @@ interface Setup {
   book: boolean;
   manager: boolean;
 }
-type RenderSidebar = (view: string, setup: Setup) => string;
+type Render = (view: string, setup: Setup) => string;
 
 let server: ViteDevServer;
-let render: RenderSidebar;
+let render: Render;
+let renderTop: Render;
 
 before(async () => {
   server = await createServer({
@@ -37,7 +39,8 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   const module = await server.ssrLoadModule("/test/support/render-sidebar.tsx");
-  render = module.renderSidebar as RenderSidebar;
+  render = module.renderSidebar as Render;
+  renderTop = module.renderTopBar as Render;
 });
 
 after(async () => {
@@ -63,54 +66,15 @@ function outline(markup: string): string[] {
   return lines;
 }
 
-/** What the sidebar's foot holds, by class. */
-function footOf(markup: string): string[] {
-  const start = markup.indexOf('class="sidebar-foot"');
-  assert.notEqual(start, -1, "the sidebar has a foot");
-  const foot = markup.slice(start);
-  return [
-    foot.includes("editing-chip") ? "patch" : null,
-    foot.includes("manager-status") ? "manager" : null,
-  ].filter((part): part is string => part !== null);
-}
-
 describe("the sidebar on every page", () => {
   for (const view of VIEWS) {
     const first = view === "places";
-    test(`${view}: the sidebar has its foot with the patch and the mod manager`, () => {
+    test(`${view}: the sidebar holds the pages and the game's card, and nothing of the top bar`, () => {
       const markup = render(view, { ...usual, askFirst: first });
       assert.match(markup, /<aside class="sidebar">/);
-      assert.deepEqual(footOf(markup), sidebarFootParts(view, first));
-      if (!first) {
-        // The words the user reads, so a selector that is there in name only fails.
-        assert.match(markup, /Decisions go to/);
-        assert.match(markup, /<select/);
-        assert.match(markup, /Mod Mallet Patch/);
-        assert.match(markup, /Vortex/);
-        assert.match(markup, /0\.10\.0/);
-      }
+      assert.doesNotMatch(markup, /editing-chip|manager-status|sidebar-foot|nav-steps|<select/);
     });
   }
-
-  test("the foot is the same on every page but the first run", () => {
-    const feet = VIEWS.filter((view) => view !== "places").map((view) =>
-      footOf(render(view, usual)).join("+"),
-    );
-    assert.deepEqual(new Set(feet), new Set(["patch+manager"]));
-  });
-
-  test("the first run is the one exception: nothing is decided yet", () => {
-    assert.deepEqual(sidebarFootParts("places", true), ["manager"]);
-    assert.deepEqual(sidebarFootParts("overview", true), ["manager"]);
-  });
-
-  test("the patch comes above the mod manager on every page", () => {
-    for (const view of VIEWS.filter((view) => view !== "places")) {
-      const markup = render(view, usual);
-      const foot = markup.slice(markup.indexOf('class="sidebar-foot"'));
-      assert.ok(foot.indexOf("editing-chip") < foot.indexOf("manager-status"), view);
-    }
-  });
 
   test("the outline of the sidebar is as kept in the repository", () => {
     const lines = ["# The sidebar's parts, the same on every page. Written by shell.test.ts."];
@@ -131,20 +95,51 @@ describe("the sidebar on every page", () => {
   });
 });
 
+describe("the top bar on every page but the first run", () => {
+  for (const view of VIEWS.filter((view) => view !== "places")) {
+    test(`${view}: back, forward, breadcrumb, patch, mod manager and scan`, () => {
+      const markup = renderTop(view, usual);
+      assert.match(markup, /<header class="topbar">/);
+      assert.match(markup, /aria-label="Back"/);
+      assert.match(markup, /aria-label="Forward"/);
+      assert.match(markup, /class="breadcrumb"/);
+      assert.match(markup, /data-slot="global-search"/);
+      // The words the user reads, so a selector that is there in name only fails.
+      assert.match(markup, /Decisions go to/);
+      assert.match(markup, /<select/);
+      assert.match(markup, /Mod Mallet Patch/);
+      assert.match(markup, /Vortex/);
+      assert.match(markup, /Last scan/);
+    });
+  }
+
+  test("the patch comes before the mod manager, and both after the search's room", () => {
+    for (const view of VIEWS.filter((view) => view !== "places")) {
+      const markup = renderTop(view, usual);
+      assert.ok(markup.indexOf("global-search") < markup.indexOf("editing-chip"), view);
+      assert.ok(markup.indexOf("editing-chip") < markup.indexOf("manager-status"), view);
+    }
+  });
+
+  test("without a mod manager there is no line for it", () => {
+    assert.doesNotMatch(renderTop("overview", { ...usual, manager: false }), /manager-status/);
+  });
+});
+
 describe("pages do not draw what the shell owns", () => {
-  const shellFiles = new Set(["sidebar.tsx", "editing-chip.tsx"]);
+  const shellFiles = new Set(["topbar.tsx", "editing-chip.tsx"]);
   const sources = readdirSync(srcDir)
     .filter((name) => /\.tsx?$/.test(name))
     .map((name) => ({ name, text: readFileSync(`${srcDir}${name}`, "utf8") }));
   const names = (list: { name: string }[]) => list.map((source) => source.name);
 
-  test("only the sidebar uses the patch selector", () => {
+  test("only the top bar uses the patch selector", () => {
     const users = sources.filter(
       (source) => !shellFiles.has(source.name) && /EditingChip|editing-chip/.test(source.text),
     );
     assert.deepEqual(names(users), []);
-    const sidebar = sources.find((source) => source.name === "sidebar.tsx");
-    assert.match(sidebar?.text ?? "", /<EditingChip \/>/);
+    const bar = sources.find((source) => source.name === "topbar.tsx");
+    assert.match(bar?.text ?? "", /<EditingChip \/>/);
   });
 
   test("no page words the patch selector itself", () => {
@@ -156,9 +151,11 @@ describe("pages do not draw what the shell owns", () => {
     assert.deepEqual(names(users), []);
   });
 
-  test("a page does not make its own sidebar foot", () => {
+  test("a page does not make its own top bar or back button", () => {
     const users = sources.filter(
-      (source) => source.name !== "sidebar.tsx" && /className="sidebar-foot"/.test(source.text),
+      (source) =>
+        !["topbar.tsx", "nav-bar.tsx"].includes(source.name) &&
+        /className="topbar"|<NavSteps/.test(source.text),
     );
     assert.deepEqual(names(users), []);
   });

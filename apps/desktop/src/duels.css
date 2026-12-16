@@ -105,11 +105,6 @@
 }
 
 .duel-applied {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-small);
-  background: var(--sunken);
   font-size: 0.9rem;
 }
 

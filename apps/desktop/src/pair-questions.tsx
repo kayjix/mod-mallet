@@ -5,6 +5,7 @@
 // same careful function as *Take suggestions*, with the side the user
 // chose standing in for the suggestion.
 
+import { ArrowLeftRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import type { RenderedReport } from "./generated/rendered-report";
@@ -18,6 +19,7 @@ import type { StageSegment } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
 import { sameChoices, type TakeResult } from "./take-suggestions";
 import { TakenNote, takeEverySuggestion } from "./take-suggestions-run";
+import { Icon } from "./ui/icon";
 
 /** How many questions are shown before "Show more". */
 const SHOWN = 6;
@@ -240,7 +242,7 @@ export function PairQuestions({
             <li key={group.key} className="pair-question">
               <p className="pair-question-head">
                 <strong>
-                  {first} ⟷ {second}
+                  {first} <Icon of={ArrowLeftRight} /> {second}
                 </strong>{" "}
                 {s.pairArea(group.area.near, group.area.key === "inside", group.area.world)}
               </p>

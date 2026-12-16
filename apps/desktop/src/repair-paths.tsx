@@ -16,8 +16,8 @@ import { ReachNote, useReach } from "./reach";
 import { reachTexts } from "./reach-texts";
 import { repairTexts } from "./repair-paths-texts";
 import "./repair-paths.css";
-import { Note } from "./spot-notes";
 import { spotNotesTexts } from "./spot-notes-texts";
+import { Notice } from "./ui/notice";
 
 /** The prefix of a repair among the patch choices. */
 export const REPAIR = "repair:";
@@ -206,7 +206,7 @@ export function RepairPaths({ place, centre, objects, onShow }: RepairPathsProps
           {t.legendAdded}
         </span>
       </div>
-      <Note tone="info" summary={n.repaired} hint={t.summary(removed, added)}>
+      <Notice tone="info" badge={{ summary: n.repaired, hint: t.summary(removed, added) }}>
         <p>{t.summary(removed, added)}</p>
         {repair.bareObjects > 0 && added > 0 && (
           <p className="aside">{t.around(repair.bareObjects)}</p>
@@ -219,7 +219,7 @@ export function RepairPaths({ place, centre, objects, onShow }: RepairPathsProps
           <p className="aside">{t.notWritable}</p>
         )}
         {chosen && <p className="aside">{t.chosen}</p>}
-      </Note>
+      </Notice>
       <RepairedReach place={place} centre={centre} objects={objects} />
     </div>
   );

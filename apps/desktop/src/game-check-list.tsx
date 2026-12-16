@@ -18,7 +18,7 @@ import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { BookPatch, PatchBook } from "./generated/patch-book";
 import type { Patch, RenderedReport } from "./generated/rendered-report";
 import { withPatch } from "./patch-book";
-import { Note } from "./ui/kit";
+import { Notice } from "./ui/kit";
 
 /**
  * The list of a patch. `offered` is set when the patch was just written:
@@ -75,14 +75,14 @@ export function GameCheck({
         </button>
       </header>
       {offered && (
-        <Note tone="info">
+        <Notice tone="info">
           <p>{g.offer}</p>
-        </Note>
+        </Notice>
       )}
       {notFine.map((row) => {
         const state = stateOfRow(row, patch);
         return (
-          <Note tone="warning" key={row.key} role="alert">
+          <Notice tone="warning" key={row.key} role="alert">
             <p>
               <strong>{g.notFineHeading(row.label)}</strong>{" "}
               {state.status === "notFine" && (
@@ -110,7 +110,7 @@ export function GameCheck({
                 {g.lookAgain}
               </button>
             </span>
-          </Note>
+          </Notice>
         );
       })}
       {open && (

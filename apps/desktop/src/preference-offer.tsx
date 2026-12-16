@@ -8,6 +8,7 @@
 // this again" and "Hide Mal…" sit in a small menu. Where the user chose so,
 // Mal shows only with something to say, or not at all.
 
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -27,7 +28,10 @@ import { useMalTexts } from "./mal-texts";
 import { type PreferenceTexts, usePreferenceTexts } from "./preference-texts";
 import type { Offer, PlanItem } from "./preferences";
 import { usePreferences } from "./preferences-ui";
-import { Chip, Note, UndoButton } from "./ui/kit";
+import { IconButton } from "./ui/controls";
+import { Icon } from "./ui/icon";
+import { Chip, Notice, UndoButton } from "./ui/kit";
+import { OverflowMenu } from "./ui/overflow-menu";
 
 /** Where a spot is, in a few words. */
 function placeName(item: PlanItem): string {
@@ -73,7 +77,7 @@ export function PreferencePreview({ items }: { items: PlanItem[] }) {
                 : decideSpot(item.conflict.spot)
             }
           >
-            {p.open} ▸
+            {p.open} <Icon of={ChevronRight} />
           </button>
         </li>
       ))}
@@ -96,7 +100,7 @@ export function PreferenceBatch() {
     ...(batch.stopped !== null ? [p.stopped(batch.stopped)] : []),
   ];
   return (
-    <Note
+    <Notice
       tone={batch.undone ? "info" : batch.stopped !== null ? "warning" : "ok"}
       role="status"
       actions={
@@ -122,7 +126,7 @@ export function PreferenceBatch() {
           )}
         </>
       )}
-    </Note>
+    </Notice>
   );
 }
 
@@ -260,71 +264,6 @@ function Mascot({
   );
 }
 
-/** The small menu of the panel, with what is said once and seldom. */
-function MoreMenu({
-  label,
-  items,
-}: {
-  label: string;
-  items: { label: string; onClick: () => void }[];
-}) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const close = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [open]);
-  // Escape closes the menu only, not the panel around it.
-  const keys = (event: KeyboardEvent) => {
-    if (open && event.key === "Escape") {
-      event.stopPropagation();
-      setOpen(false);
-    }
-  };
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape from the menu bubbles here.
-    <div className="preference-menu" ref={root} onKeyDown={keys}>
-      <button
-        type="button"
-        className="small quiet preference-icon-button"
-        aria-label={label}
-        title={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        ⋯
-      </button>
-      {open && (
-        <div className="preference-menu-list" role="menu">
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              className="small quiet"
-              onClick={() => {
-                setOpen(false);
-                item.onClick();
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** The ⓘ of an offer: what Apply does, in full. */
 function offerTip(p: PreferenceTexts, offer: Offer): string {
   const { learned, items } = offer;
@@ -401,18 +340,13 @@ export function PreferenceOffer({ report }: { report: RenderedReport | null }) {
       <header className="preference-offer-head">
         <strong id="preference-offer-title">{m.title}</strong>
         <span className="preference-offer-spacer" />
-        <MoreMenu label={p.more} items={menu} />
-        <button
-          type="button"
-          className="small quiet preference-icon-button"
-          aria-label={p.minimise}
-          title={p.minimise}
+        <OverflowMenu label={p.more} items={menu} />
+        <IconButton
+          icon={ChevronDown}
+          label={p.minimise}
+          className="preference-icon-button"
           onClick={minimise}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" />
-          </svg>
-        </button>
+        />
       </header>
     );
     let favourite: ReactNode = null;
@@ -456,25 +390,19 @@ export function PreferenceOffer({ report }: { report: RenderedReport | null }) {
           <div className="preference-offer-actions">
             {offers.length > 1 && (
               <span className="preference-pager">
-                <button
-                  type="button"
-                  className="small quiet preference-icon-button"
-                  aria-label={p.previous}
-                  title={p.previous}
+                <IconButton
+                  icon={ChevronLeft}
+                  label={p.previous}
+                  className="preference-icon-button"
                   onClick={() => step(-1)}
-                >
-                  ‹
-                </button>
+                />
                 <span aria-live="polite">{p.pager(at + 1, offers.length)}</span>
-                <button
-                  type="button"
-                  className="small quiet preference-icon-button"
-                  aria-label={p.next}
-                  title={p.next}
+                <IconButton
+                  icon={ChevronRight}
+                  label={p.next}
+                  className="preference-icon-button"
                   onClick={() => step(1)}
-                >
-                  ›
-                </button>
+                />
               </span>
             )}
             <span className="preference-offer-spacer" />

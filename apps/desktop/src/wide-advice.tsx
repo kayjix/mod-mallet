@@ -9,6 +9,8 @@
 // suggestion instead. Quietest for a mod with rooms of its own: keep it.
 
 import { useState } from "react";
+import { Disclosure } from "./ui/disclosure";
+import { Notice } from "./ui/notice";
 import "./wide-advice.css";
 import { ActionResult, useAction, useSession } from "./Actions";
 import { DependentLinks } from "./dependent-links";
@@ -170,7 +172,10 @@ export function WideAdvice({
   const mod = textOf(rendered, "mod");
   const places = numberOf(rendered, "count");
   return (
-    <div className="wide-advice" data-tone={tone}>
+    <Notice
+      tone={tone === "remove" ? "warning" : tone === "keep" ? "ok" : "info"}
+      className="wide-advice"
+    >
       {tone === "remove" && (
         <>
           <p className="wide-lead">
@@ -212,13 +217,12 @@ export function WideAdvice({
       {tone === "remove" ? (
         <SwitchOffButton rendered={rendered} />
       ) : (
-        <details className="wide-more">
-          <summary>{w.switchOff}</summary>
+        <Disclosure className="wide-more" title={w.switchOff}>
           {tone === "bulk" && <Reliance rendered={rendered} />}
           <SwitchOffButton rendered={rendered} />
-        </details>
+        </Disclosure>
       )}
-    </div>
+    </Notice>
   );
 }
 

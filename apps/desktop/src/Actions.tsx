@@ -20,6 +20,7 @@ import type { Lang, Texts } from "./i18n";
 import type { PatchChoices } from "./patch";
 import type { Waiting } from "./switched-off";
 import { toolboxTexts } from "./toolbox-texts";
+import { Notice } from "./ui/notice";
 
 /** What the components of a report need from the window around them. */
 export interface Session {
@@ -271,7 +272,11 @@ export function ActionResult({ state }: { state: ActionState }) {
   return (
     <>
       {outcome !== null && (
-        <div className="outcome" data-status={outcome.outcome.status} role="status">
+        <Notice
+          tone={outcome.outcome.status === "started" ? "ok" : "info"}
+          role="status"
+          className="outcome"
+        >
           <p className="outcome-text">{outcome.message}</p>
           {outcome.outcome.status === "started" && (
             <button type="button" onClick={rescan}>
@@ -279,20 +284,25 @@ export function ActionResult({ state }: { state: ActionState }) {
             </button>
           )}
           <LinkRepairButton status={outcome.outcome.status} busy={busy} />
-        </div>
+        </Notice>
       )}
       {linkExplanation !== null && (
-        <div className="outcome">
+        <Notice
+          tone="info"
+          className="outcome"
+          actions={
+            <button type="button" onClick={installLink} disabled={busy}>
+              {t.installLink}
+            </button>
+          }
+        >
           <p className="outcome-text">{linkExplanation}</p>
-          <button type="button" onClick={installLink} disabled={busy}>
-            {t.installLink}
-          </button>
-        </div>
+        </Notice>
       )}
       {linkNote !== null && (
-        <div className="outcome" role="status">
+        <Notice tone="info" role="status" className="outcome">
           <p className="outcome-text">{linkNote}</p>
-        </div>
+        </Notice>
       )}
     </>
   );

@@ -1,3 +1,4 @@
+import { Minus } from "lucide-react";
 import {
   type PointerEvent,
   type ReactNode,
@@ -52,7 +53,9 @@ import { ObjectReasonProvider } from "./object-reason";
 import { pinsOf, spotKey } from "./patch";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { drawPin, PIN_COLOUR } from "./pins";
-import { EmptyState, Segmented, ToggleChip, Toolbar } from "./ui/kit";
+import { Select } from "./ui/controls";
+import { Icon } from "./ui/icon";
+import { EmptyState, PageHeader, Segmented, ToggleChip, Toolbar } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
 import { type WorldTexts, worldTexts } from "./world-texts";
 
@@ -164,15 +167,21 @@ export function MapView({ map, headlines, focus }: MapViewProps) {
   const shownPaths = useMemo(() => withPaths(pathsMode.overlay, null), [pathsMode.overlay]);
 
   if (world === undefined) {
-    return <EmptyState>{t.mapEmpty}</EmptyState>;
+    return (
+      <>
+        <PageHeader />
+        <EmptyState>{t.mapEmpty}</EmptyState>
+      </>
+    );
   }
   const ownMap = picture?.meta.world === world.name ? picture : null;
   return (
     <section className="map-view">
+      <PageHeader />
       <Toolbar className="controls">
         <label className="control">
           {t.mapWorld}
-          <select value={worldIndex} onChange={(event) => chooseWorld(Number(event.target.value))}>
+          <Select value={worldIndex} onChange={(event) => chooseWorld(Number(event.target.value))}>
             {worldGroups(map.worlds).map((group) => (
               <optgroup key={group.key} label={own.group[group.key](group.worlds.length)}>
                 {group.worlds.map(({ world: candidate, index }) => (
@@ -182,18 +191,18 @@ export function MapView({ map, headlines, focus }: MapViewProps) {
                 ))}
               </optgroup>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="control">
           {t.mapMod}
-          <select value={owner} onChange={(event) => setOwner(Number(event.target.value))}>
+          <Select value={owner} onChange={(event) => setOwner(Number(event.target.value))}>
             <option value={-1}>{t.mapAllMods}</option>
             {map.owners.map((name, index) => (
               <option key={name} value={index}>
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <Segmented
           label={t.mapRelief}
@@ -1294,7 +1303,7 @@ export function Grid({
           aria-label={t.mapZoomOut}
           title={t.mapZoomOut}
         >
-          −
+          <Icon of={Minus} />
         </button>
         <button
           type="button"

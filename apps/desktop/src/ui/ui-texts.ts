@@ -16,6 +16,10 @@ export interface UiTexts {
   sortedBy: (order: string) => string;
   /** On a note that opens: to read the rest. */
   more: string;
+  /** A group of notices gathered into one line: "2 notices". */
+  notices: (count: number) => string;
+  /** The menu of optional actions behind an ellipsis. */
+  moreActions: string;
 }
 
 export const uiTexts: Record<Lang, UiTexts> = {
@@ -30,6 +34,8 @@ export const uiTexts: Record<Lang, UiTexts> = {
     undo: "Undo",
     sortedBy: (order) => `Sorted: ${order}. Click for the next order.`,
     more: "More",
+    notices: (count) => `${count} notices`,
+    moreActions: "More actions",
   },
   de: {
     tone: {
@@ -42,5 +48,7 @@ export const uiTexts: Record<Lang, UiTexts> = {
     undo: "Rückgängig",
     sortedBy: (order) => `Sortiert: ${order}. Klick für die nächste Reihenfolge.`,
     more: "Mehr",
+    notices: (count) => `${count} Hinweise`,
+    moreActions: "Weitere Aktionen",
   },
 };

@@ -1,33 +1,14 @@
-// The way back (ADR 0070): back and forward through the places the user
-// went, and back to the entry of a patch a page was opened from. They sit
-// in the sidebar, above the toolbox, so that they take no height from the
-// pages.
+// The way back (ADR 0070, ADR 0121): back and forward through the places the
+// user went, as in a browser, and back to the entry of a patch a page was
+// opened from. They sit at the left of the shell's top bar.
 
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { PatchAt } from "./Actions";
 import type { Lang } from "./i18n";
+import { topBarTexts } from "./topbar-texts";
+import { IconButton } from "./ui/controls";
+import { Icon } from "./ui/icon";
 import "./nav-bar.css";
-
-interface NavTexts {
-  back: string;
-  forward: string;
-  keys: string;
-  backTo: (label: string) => string;
-}
-
-const navTexts: Record<Lang, NavTexts> = {
-  en: {
-    back: "Back",
-    forward: "Forward",
-    keys: "Also with the mouse's side buttons, or Alt+← and Alt+→.",
-    backTo: (label) => `Back to ${label}`,
-  },
-  de: {
-    back: "Zurück",
-    forward: "Vorwärts",
-    keys: "Auch mit den Seitentasten der Maus oder mit Alt+← und Alt+→.",
-    backTo: (label) => `Zurück zu ${label}`,
-  },
-};
 
 interface NavStepsProps {
   lang: Lang;
@@ -40,7 +21,7 @@ interface NavStepsProps {
   onReturn: (at: PatchAt) => void;
 }
 
-/** Back and forward, and the way back to a patch's entry, as a small row of the sidebar. */
+/** Back and forward, and the way back to a patch's entry. */
 export function NavSteps({
   lang,
   canBack,
@@ -50,39 +31,35 @@ export function NavSteps({
   from,
   onReturn,
 }: NavStepsProps) {
-  const t = navTexts[lang];
+  const t = topBarTexts[lang];
   return (
     <div className="nav-steps">
-      <div className="nav-steps-row">
-        <button
-          type="button"
-          className="nav-step"
-          disabled={!canBack}
-          title={`${t.back}. ${t.keys}`}
-          aria-label={t.back}
-          onClick={onBack}
-        >
-          ←
-        </button>
-        <button
-          type="button"
-          className="nav-step"
-          disabled={!canForward}
-          title={`${t.forward}. ${t.keys}`}
-          aria-label={t.forward}
-          onClick={onForward}
-        >
-          →
-        </button>
-      </div>
+      <IconButton
+        icon={ArrowLeft}
+        label={t.back}
+        keys="Alt+Left"
+        small={false}
+        className="nav-step"
+        disabled={!canBack}
+        onClick={onBack}
+      />
+      <IconButton
+        icon={ArrowRight}
+        label={t.forward}
+        keys="Alt+Right"
+        small={false}
+        className="nav-step"
+        disabled={!canForward}
+        onClick={onForward}
+      />
       {from !== null && (
         <button
           type="button"
-          className="nav-return"
+          className="small nav-return"
           title={t.backTo(from.label)}
           onClick={() => onReturn(from)}
         >
-          ← {t.backTo(from.label)}
+          <Icon of={ArrowLeft} /> {t.backTo(from.label)}
         </button>
       )}
     </div>

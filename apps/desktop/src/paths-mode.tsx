@@ -5,6 +5,7 @@
 // repair a spot shows (ADR 0058), and leaves the ways of ADR 0059 to
 // `reach.tsx`.
 
+import { Footprints } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import { useEditTarget } from "./edit-target";
@@ -29,6 +30,7 @@ import {
   type RouteStyle,
   STATE_COLOURS,
 } from "./routes-view";
+import { Icon } from "./ui/icon";
 import { useShared } from "./use-shared";
 import { viewControlTexts } from "./view-control-texts";
 import type { ViewToolSpec } from "./view-tool-control";
@@ -867,11 +869,7 @@ function MarkRow(props: { mark: MarkName; label: string }) {
 
 /** A footpath: two rows of steps. */
 function PathsIcon() {
-  return (
-    <svg className="paths-mode-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M7 21l2-6M11 11l2-6M13 21l2-6M17 11l2-6" />
-    </svg>
-  );
+  return <Icon of={Footprints} className="paths-mode-icon" />;
 }
 
 /**

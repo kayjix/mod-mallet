@@ -8,14 +8,14 @@
 }
 
 .path-icon circle {
-  fill: #f0e442;
-  stroke: #1b1b1b;
+  fill: var(--cb-yellow);
+  stroke: var(--ink-outline);
   stroke-width: 2;
 }
 
 .path-icon path {
   fill: none;
-  stroke: #1b1b1b;
+  stroke: var(--ink-outline);
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-dasharray: 3 2.5;
@@ -31,14 +31,7 @@
 }
 
 .walk-warning {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
   margin: 6px 0;
-  padding: 6px 10px;
-  border-left: 3px solid #f0e442;
-  border-radius: 4px;
-  background: var(--surface);
 }
 
 .walk-warning .path-icon {

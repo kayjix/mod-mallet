@@ -158,12 +158,12 @@
   flex: 0 0 auto;
   width: 10px;
   height: 10px;
-  border: 1.5px solid #141414;
+  border: 1.5px solid var(--ink-edge);
   background: var(--mark);
 }
 
 .paths-mark[data-mark="door"] {
-  --mark: #ffffff;
+  --mark: var(--white);
 }
 
 .paths-mark[data-mark="link"] {
@@ -280,7 +280,7 @@
 }
 
 .paths-mark[data-mark="mapPlace"] {
-  --mark: #ffffff;
+  --mark: var(--white);
   border-radius: 50%;
 }
 

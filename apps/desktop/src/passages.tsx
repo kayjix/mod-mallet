@@ -5,7 +5,7 @@
 import type { MapPassage, RenderedReport } from "./generated/rendered-report";
 import { nearest } from "./map-places";
 import { usePassageTexts } from "./passage-texts";
-import { Note } from "./ui/kit";
+import { Notice } from "./ui/kit";
 import "./passages.css";
 
 /** A plugin's name without its extension, to name a side. */
@@ -67,7 +67,7 @@ export function PassageSummary({
         ? "warning"
         : "neutral";
   return (
-    <Note
+    <Notice
       tone={tone}
       summary={
         <>
@@ -80,6 +80,6 @@ export function PassageSummary({
       <p className="aside">
         {p.why[passage.severity]} {p.bounded}
       </p>
-    </Note>
+    </Notice>
   );
 }

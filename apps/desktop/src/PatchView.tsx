@@ -1,3 +1,4 @@
+import { Pencil, TriangleAlert } from "lucide-react";
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ActionResult, type PatchAt, useAction, useSession } from "./Actions";
 import { checkedDecisions, checkListOf } from "./game-check";
@@ -59,9 +60,11 @@ import { isProven, rememberProofs } from "./path-repairs";
 import { PathsPanel } from "./repair-paths";
 import { NOTHING_WAITS } from "./switched-off";
 import { switchedOffTexts } from "./switched-off-texts";
+import { Select } from "./ui/controls";
+import { Icon } from "./ui/icon";
 import "./patches.css";
 import "./wide-advice.css";
-import { EmptyState, Note, UndoButton } from "./ui/kit";
+import { EmptyState, Notice, PageHeader, UndoButton } from "./ui/kit";
 
 /** Base Object Swapper's page, for when it is missing. */
 const SWAPPER_PAGE = "https://www.nexusmods.com/skyrimspecialedition/mods/60805";
@@ -139,6 +142,7 @@ export function PatchView({ report }: { report: RenderedReport }) {
 
   return (
     <section className="patches">
+      <PageHeader />
       <TopNotes report={report} book={book} pairs={pairs} p={p} onTake={replace} />
       <div className="patches-columns">
         <aside className="patch-shelf" aria-label={p.shelf}>
@@ -184,10 +188,10 @@ export function PatchView({ report }: { report: RenderedReport }) {
         </aside>
         <div className="patch-detail">
           {undo !== null && (
-            <Note
+            <Notice
               tone="ok"
               role="status"
-              compact
+              row
               actions={
                 <UndoButton
                   onClick={() => {
@@ -198,7 +202,7 @@ export function PatchView({ report }: { report: RenderedReport }) {
               }
             >
               <p>{undo.text}</p>
-            </Note>
+            </Notice>
           )}
           {chosen === undefined ? (
             <EmptyState>{p.emptyBook}</EmptyState>
@@ -265,7 +269,12 @@ function ShelfRow({
         <span className="patch-shelf-line">
           {isForeign(patch) && patch.author ? `${p.by(patch.author)} · ` : ""}
           {p.decisions(count)} · <span className={`patch-state ${state}`}>{p.state[state]}</span>
-          {conflicts > 0 && <span className="patch-chip warn"> ⚠ {conflicts}</span>}
+          {conflicts > 0 && (
+            <span className="patch-chip warn">
+              {" "}
+              <Icon of={TriangleAlert} /> {conflicts}
+            </span>
+          )}
         </span>
       </button>
     </li>
@@ -309,7 +318,7 @@ function TopNotes({
   return (
     <>
       {!report.objectSwapper && (
-        <Note
+        <Notice
           tone="warning"
           actions={
             <button type="button" onClick={() => session.api.openPage(SWAPPER_PAGE)}>
@@ -318,10 +327,10 @@ function TopNotes({
           }
         >
           <p>{p.needsSwapper}</p>
-        </Note>
+        </Notice>
       )}
       {(paused.decisions > 0 || paused.installed > 0 || paused.stillLoaded.length > 0) && (
-        <Note tone="neutral">
+        <Notice tone="neutral">
           {paused.decisions > 0 && (
             <p>
               {off.waiting(paused.decisions, paused.mods)} <InfoTip text={off.waitingNote} />
@@ -333,11 +342,11 @@ function TopNotes({
             </p>
           )}
           {paused.stillLoaded.length > 0 && <p>{off.stillLoaded(paused.stillLoaded)}</p>}
-        </Note>
+        </Notice>
       )}
       {firstOpen !== undefined && (
-        <Note
-          compact
+        <Notice
+          row
           actions={
             <button type="button" className="small" onClick={() => session.decideSpot(firstOpen)}>
               {p.toCollisions}
@@ -345,13 +354,13 @@ function TopNotes({
           }
         >
           <p>{p.open(open.keys.length, open.pairs)}</p>
-        </Note>
+        </Notice>
       )}
       {unknown.map((installed) => {
         const objects = installed.patch.parts.flatMap((part) => part.objects);
         return (
-          <Note
-            compact
+          <Notice
+            row
             key={installed.patch.name}
             actions={
               <button
@@ -374,13 +383,13 @@ function TopNotes({
             }
           >
             <p>{p.unknownInstalled(installed.patch.name, objects.length)}</p>
-          </Note>
+          </Notice>
         );
       })}
       {oldMods.map((info) => (
-        <Note
+        <Notice
           tone="warning"
-          compact
+          row
           key={info.mod.id}
           actions={
             <button
@@ -394,7 +403,7 @@ function TopNotes({
           }
         >
           <p>{p.oldMod(info.mod.name)}</p>
-        </Note>
+        </Notice>
       ))}
       <ActionResult state={action} />
     </>
@@ -569,7 +578,9 @@ function PatchDetail({
           </form>
         )}
         {active ? (
-          <p className="patch-editing">✎ {p.editingBanner}</p>
+          <Notice tone="info" row className="patch-editing">
+            {p.editingBanner}
+          </Notice>
         ) : (
           !foreign && (
             <p>
@@ -579,7 +590,7 @@ function PatchDetail({
                 title={p.editHint}
                 onClick={() => change({ ...book, active: patch.id })}
               >
-                ✎ {p.edit}
+                <Icon of={Pencil} /> {p.edit}
               </button>
             </p>
           )
@@ -603,9 +614,9 @@ function PatchDetail({
                 : p.stateNotInstalled}
         </p>
         {missing > 0 && patch.off !== true && (
-          <Note tone="warning">
+          <Notice tone="warning">
             <p>{p.differs(missing)}</p>
-          </Note>
+          </Notice>
         )}
         <PatchCare
           report={report}
@@ -686,7 +697,7 @@ function PatchDetail({
           </button>
         </div>
         {asking !== null && (
-          <Note tone="warning" role="alertdialog">
+          <Notice tone="warning" role="alertdialog">
             <p>
               {asking === "forget"
                 ? p.confirmForget(count)
@@ -719,7 +730,7 @@ function PatchDetail({
                 {p.cancel}
               </button>
             </span>
-          </Note>
+          </Notice>
         )}
         {written !== null && (
           <div className="patch-file">
@@ -740,9 +751,9 @@ function PatchDetail({
           </div>
         )}
         {writeError !== null && (
-          <Note tone="danger" role="alert">
+          <Notice tone="danger" role="alert">
             <p>{writeError}</p>
-          </Note>
+          </Notice>
         )}
         <ActionResult state={action} />
       </header>
@@ -1073,7 +1084,7 @@ function MoveMenu({
     return null;
   }
   return (
-    <select
+    <Select
       className="patch-move"
       value=""
       aria-label={label}
@@ -1096,7 +1107,7 @@ function MoveMenu({
           {p.copyTo(other.name)}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 

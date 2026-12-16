@@ -8,6 +8,8 @@ import { PreferencePreview } from "./preference-offer";
 import { usePreferenceTexts } from "./preference-texts";
 import { isTopic, MIN_DECISIONS, type Rule, TOPICS } from "./preferences";
 import { type Preferences, usePreferences } from "./preferences-ui";
+import { Select } from "./ui/controls";
+import { DisclosureMark } from "./ui/disclosure";
 import { Chip, EmptyState, ToggleChip } from "./ui/kit";
 
 /** One preference with the open conflicts it would decide and the way to apply it. */
@@ -21,7 +23,7 @@ function RuleApply({ rule, preferences }: { rule: Rule; preferences: Preferences
   return (
     <>
       <button type="button" className="small quiet" onClick={() => setShowing(!showing)}>
-        {p.openConflicts(items.length)} {showing ? "▾" : "▸"}
+        {p.openConflicts(items.length)} <DisclosureMark open={showing} />
       </button>
       <button
         type="button"
@@ -191,7 +193,7 @@ export function PreferencesSection() {
           )}
           <div className="preference-add">
             <strong>{p.addTitle}</strong>
-            <select
+            <Select
               aria-label={p.addMod}
               value={mod}
               onChange={(event) => setMod(event.target.value)}
@@ -202,10 +204,10 @@ export function PreferencesSection() {
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
             <label>
               {p.addTopic}{" "}
-              <select
+              <Select
                 aria-label={p.addTopic}
                 value={topic}
                 onChange={(event) => setTopic(event.target.value)}
@@ -216,11 +218,11 @@ export function PreferencesSection() {
                     {p.topic[entry]}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label>
               {p.addOver}{" "}
-              <select
+              <Select
                 aria-label={p.addOver}
                 value={over}
                 onChange={(event) => setOver(event.target.value)}
@@ -233,7 +235,7 @@ export function PreferencesSection() {
                       {name}
                     </option>
                   ))}
-              </select>
+              </Select>
             </label>
             <button type="button" className="primary small" disabled={mod === ""} onClick={add}>
               {p.add}

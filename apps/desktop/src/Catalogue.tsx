@@ -2,6 +2,7 @@
 // armour and other thing of the game and the mods, alone or as the sets
 // characters wear, on the same stage as the comparison of duels.
 
+import { Check, Pencil } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { ActionResult, useAction, useSession } from "./Actions";
 import { setInGroup } from "./catalogue-groups";
@@ -24,6 +25,9 @@ import type { Action, ModRef } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { LoadingLine, LoadingScreen } from "./LoadingMallet";
 import { MeshThumb } from "./mesh-thumb";
+import { Select } from "./ui/controls";
+import { DisclosureMark } from "./ui/disclosure";
+import { Icon } from "./ui/icon";
 import { Stage, type StageItem } from "./Viewer3D";
 import "./catalogue.css";
 import { PageHeader, SearchField, Segmented, Tabs, Toolbar } from "./ui/kit";
@@ -235,7 +239,7 @@ export function CatalogueView({ scannedAt }: { scannedAt: number }) {
             <SearchField value={search} onChange={setSearch} placeholder={c.search} wide />
             <label className="catalogue-field">
               <span>{c.originLabel}</span>
-              <select value={origin} onChange={(event) => setOrigin(event.target.value as Origin)}>
+              <Select value={origin} onChange={(event) => setOrigin(event.target.value as Origin)}>
                 <option value="all">{c.originAll}</option>
                 <option value="chosen">{c.originChosen}</option>
                 <option value="game">{c.originGame}</option>
@@ -251,7 +255,7 @@ export function CatalogueView({ scannedAt }: { scannedAt: number }) {
                     ))}
                   </optgroup>
                 )}
-              </select>
+              </Select>
             </label>
             <Segmented
               label={c.arrangeLabel}
@@ -420,7 +424,7 @@ function Section({
         aria-expanded={shown}
         onClick={() => setOpen(!shown)}
       >
-        <span aria-hidden="true">{shown ? "▾" : "▸"}</span>
+        <DisclosureMark open={shown} />
         <span>{title}</span>
         <span className="aside">{count}</span>
       </button>
@@ -471,8 +475,16 @@ function ItemRow({
       <span className="catalogue-row-name">{nameOf(item)}</span>
       <span className="catalogue-row-from">
         {source?.origin === "mod" && <span>{modName(source, index.modNames)}</span>}
-        {changers.length > 0 && <span className="catalogue-changed">✎ {changers.length}</span>}
-        {chosen && <span className="catalogue-chosen">✓ {c.versionChosen}</span>}
+        {changers.length > 0 && (
+          <span className="catalogue-changed">
+            <Icon of={Pencil} /> {changers.length}
+          </span>
+        )}
+        {chosen && (
+          <span className="catalogue-chosen">
+            <Icon of={Check} /> {c.versionChosen}
+          </span>
+        )}
       </span>
     </button>
   );

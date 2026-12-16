@@ -5,6 +5,8 @@
 // place of those of objects. The picking is in `path-picking.ts`, the
 // tools of paths come from `tool-registry.ts`.
 
+import { X } from "lucide-react";
+import { Icon } from "./ui/icon";
 import "./edit-target.css";
 import {
   type ReactNode,
@@ -38,7 +40,7 @@ import { registerPathEditTools, usePathEditTools } from "./path-edit-tools";
 import type { PathGroup, PathMarks, PathsOverlay } from "./paths-layer";
 import type { PickHow } from "./selection";
 import { type PathToolContext, type RegisteredTool, useRegisteredTools } from "./tool-registry";
-import { IconBadge, IconButton, IconToggle } from "./ui/icon-badge";
+import { IconBadge, IconToggle, SignButton } from "./ui/icon-badge";
 import { EdgeIcon, HouseIcon, RoadIcon, TriangleIcon } from "./ui/view-icons";
 import { useViewControlTexts } from "./view-control-texts";
 import type { EditTarget, ToolControl, ViewPathsSource, ViewToolSpec } from "./view-tool-control";
@@ -437,13 +439,13 @@ function PathPickTools({
           disabled={pieces.length === 0}
           onClick={onClear}
         >
-          ✕
+          <Icon of={X} />
         </button>
       </span>
       {tools.length > 0 && (
         <span className="view-tool path-tools">
           {tools.map(({ tool, ready }) => (
-            <IconButton
+            <SignButton
               key={tool.id}
               icon={tool.icon()}
               label={ready === true ? tool.label(lang) : `${tool.label(lang)}: ${ready}`}

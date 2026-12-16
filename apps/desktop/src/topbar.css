@@ -1,0 +1,106 @@
+/* The shell's top bar (ADR 0121): slim, above the page, one line. */
+
+.shell-main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.breadcrumb {
+  min-width: 0;
+}
+
+.breadcrumb ol {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.breadcrumb li {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+.breadcrumb li[aria-current="page"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.breadcrumb-sep {
+  flex: none;
+  color: var(--muted);
+}
+
+/* The room the global search will take; it only grows. */
+.topbar-search {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.topbar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.manager-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 3px var(--space-2);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.manager-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--turquoise);
+}
+
+.manager-status[data-tone="warning"] .manager-dot {
+  background: var(--orange-light);
+}
+
+.manager-status[data-tone="muted"] .manager-dot {
+  background: var(--muted);
+}
+
+.scan-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+  .topbar-search {
+    display: none;
+  }
+}

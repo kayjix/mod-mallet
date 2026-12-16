@@ -131,7 +131,7 @@
 .move-panel {
   width: 336px;
   max-width: calc(100% - 20px);
-  border-color: color-mix(in srgb, #2ec4b6 60%, var(--border));
+  border-color: color-mix(in srgb, var(--turquoise) 60%, var(--border));
 }
 
 .move-panel-title {
@@ -216,7 +216,7 @@
 }
 
 .move-compass[aria-pressed="true"] .move-compass-north {
-  fill: #d55e00;
+  fill: var(--cb-vermilion);
 }
 
 .move-compass-south {

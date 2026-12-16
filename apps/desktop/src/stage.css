@@ -152,27 +152,42 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-small);
-  background: radial-gradient(circle at 50% 40%, #2a3a42, #0c1417);
+  background: radial-gradient(circle at 50% 40%, var(--scene-studio-1), var(--scene-studio-2));
 }
 
 .stage[data-scene="white"] .stage-pane {
-  background: radial-gradient(circle at 50% 35%, #ffffff, #d4d9dc);
+  background: radial-gradient(circle at 50% 35%, var(--white), var(--scene-white-2));
 }
 
 .stage[data-scene="meadow"] .stage-pane {
-  background: linear-gradient(#8fc0e6 0%, #d8ecf6 58%, #86ad5f 58.5%, #4b7633 100%);
+  background: linear-gradient(
+    var(--scene-meadow-1) 0%,
+    var(--scene-meadow-2) 58%,
+    var(--scene-meadow-3) 58.5%,
+    var(--scene-meadow-4) 100%
+  );
 }
 
 .stage[data-scene="forest"] .stage-pane {
-  background: linear-gradient(#6f8d79 0%, #34503b 55%, #2c3d24 55.5%, #172113 100%);
+  background: linear-gradient(
+    var(--scene-forest-1) 0%,
+    var(--scene-forest-2) 55%,
+    var(--scene-forest-3) 55.5%,
+    var(--scene-forest-4) 100%
+  );
 }
 
 .stage[data-scene="cave"] .stage-pane {
-  background: radial-gradient(circle at 50% 30%, #5d4938, #1b130e 75%);
+  background: radial-gradient(circle at 50% 30%, var(--scene-cave-1), var(--scene-cave-2) 75%);
 }
 
 .stage[data-scene="snow"] .stage-pane {
-  background: linear-gradient(#a9c4da 0%, #e6eef5 58%, #f6f9fb 58.5%, #d9e2ea 100%);
+  background: linear-gradient(
+    var(--scene-snow-1) 0%,
+    var(--scene-snow-2) 58%,
+    var(--scene-snow-3) 58.5%,
+    var(--scene-snow-4) 100%
+  );
 }
 
 .stage-pane figcaption {
@@ -188,7 +203,7 @@
 }
 
 .stage-pane .viewer-message {
-  color: #d9e2e6;
+  color: var(--on-dark-faint);
 }
 
 .stage-controls {

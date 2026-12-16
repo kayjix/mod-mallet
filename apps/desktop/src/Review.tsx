@@ -2,6 +2,7 @@
 // structure by structure. It owns nothing: it shows the homes' own rows
 // and writes the same choices the homes write.
 
+import { ArrowLeftRight, ArrowUpRight } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDecisions, useSession } from "./Actions";
@@ -68,10 +69,12 @@ import {
   TakenNote,
   takeEverySuggestion,
 } from "./take-suggestions-run";
+import { Disclosure, DisclosureMark } from "./ui/disclosure";
+import { Icon } from "./ui/icon";
 import { Eye } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
 import "./review.css";
-import { Chip, Note, UndoButton } from "./ui/kit";
+import { Chip, Notice, PageHeader, UndoButton } from "./ui/kit";
 
 /** The places measured, per scan, while the window is open. */
 
@@ -314,6 +317,7 @@ export function Review({ report, game, onOpen }: ReviewProps) {
 
   return (
     <section className="review">
+      <PageHeader />
       {modeChip}
       <div className="review-steps-bar">
         <ol className="review-steps">
@@ -1195,7 +1199,7 @@ export function CollisionsStep({
       {decidedPlaces === clusters.length && <p className="aside">{r.allDecided}</p>}
       <div className="review-collision-head">
         <strong>
-          {names[0]} ⟷ {names[1]}
+          {names[0]} <Icon of={ArrowLeftRight} /> {names[1]}
         </strong>
         <span className="aside">
           {r.clusterSpots(cluster.spots.length, shownSegments.length)} ·{" "}
@@ -1206,7 +1210,7 @@ export function CollisionsStep({
         </span>
         <span className="spacer" />
         <button type="button" className="small quiet" title={c.openInMapTip} onClick={openInMap}>
-          {c.openInMap} ↗
+          {c.openInMap} <Icon of={ArrowUpRight} />
         </button>
       </div>
       {cluster.passage !== undefined && (
@@ -1282,9 +1286,9 @@ export function CollisionsStep({
         );
       })}
       {note !== null && (
-        <Note role="status" compact>
+        <Notice role="status" row>
           <p>{note}</p>
-        </Note>
+        </Notice>
       )}
       {taken !== null && (
         <TakenNote
@@ -1369,9 +1373,9 @@ export function CollisionsStep({
           {r.keepBothHere}
         </button>
         {leftovers !== null && (
-          <Note
+          <Notice
             tone="warning"
-            compact
+            row
             className="review-left"
             actions={
               <>
@@ -1426,7 +1430,7 @@ export function CollisionsStep({
             }
           >
             <p>{c.left(leftovers.parts.length, short(leftovers.loser))}</p>
-          </Note>
+          </Notice>
         )}
       </div>
       <section className="review-segments">
@@ -1577,7 +1581,7 @@ export function CollisionsStep({
                       onClick={() => setSectionChoices(choicesOpen ? null : index)}
                     >
                       {decided.type === "open" ? c.otherChoices : c.change}{" "}
-                      <span aria-hidden="true">{choicesOpen ? "▾" : "▸"}</span>
+                      <DisclosureMark open={choicesOpen} />
                     </button>
                     {choicesOpen && (
                       <>
@@ -1606,9 +1610,9 @@ export function CollisionsStep({
                     )}
                   </div>
                   {sectionNote?.index === index && (
-                    <Note
+                    <Notice
                       role="status"
-                      compact
+                      row
                       className="review-section-note"
                       actions={
                         <>
@@ -1633,13 +1637,15 @@ export function CollisionsStep({
                         {sectionNote.stays.length > 0 &&
                           ` ${c.sectionStaysWhy(sectionNote.stays.length, sectionNote.loser)}`}
                       </p>
-                    </Note>
+                    </Notice>
                   )}
                   {parts.length > 0 && (
-                    <details className="review-section-parts">
-                      <summary className="more">{c.sectionParts(parts.length)}</summary>
+                    <Disclosure
+                      className="review-section-parts"
+                      title={c.sectionParts(parts.length)}
+                    >
                       {partList(parts)}
-                    </details>
+                    </Disclosure>
                   )}
                 </div>
               </li>
@@ -1983,9 +1989,9 @@ function SideColumn({
       ) : (
         effect.parts.length > 0 && (
           <>
-            <Note
+            <Notice
               tone={nothing ? "warning" : "info"}
-              compact
+              row
               className="review-side-effect"
               actions={
                 effect.go.length > 0 && (
@@ -2009,7 +2015,7 @@ function SideColumn({
               ) : (
                 <p>{c.effectGo(other, effect.go.length, effect.parts.length)}</p>
               )}
-            </Note>
+            </Notice>
             {badges.length > 0 && (
               <div className="review-side-badges">
                 {badges.map((badge) => (
@@ -2023,7 +2029,7 @@ function SideColumn({
                   >
                     {badge.id === "walked" && <PathIcon />}
                     {badge.text}
-                    <span aria-hidden="true">{open === badge.id ? "▾" : "▸"}</span>
+                    <DisclosureMark open={open === badge.id} />
                   </button>
                 ))}
               </div>
@@ -2042,17 +2048,14 @@ function SideColumn({
                 )}
                 {opened.id === "walked" && (
                   <>
-                    <p className="walk-warning">
-                      <PathIcon />
-                      <span>
-                        {w.keepWarning(
-                          other,
-                          counted(effect.walked.map((part) => part.name)),
-                          effect.walked.length,
-                          pieces,
-                        )}
-                      </span>
-                    </p>
+                    <Notice tone="warning" row className="walk-warning">
+                      {w.keepWarning(
+                        other,
+                        counted(effect.walked.map((part) => part.name)),
+                        effect.walked.length,
+                        pieces,
+                      )}
+                    </Notice>
                     <ReachNote
                       reach={reach}
                       follow={
@@ -2112,7 +2115,7 @@ function SideColumn({
         aria-expanded={singles}
         onClick={onSingles}
       >
-        <span aria-hidden="true">{singles ? "▾" : "▸"}</span> {c.hideSingles(name)}
+        <DisclosureMark open={singles} /> {c.hideSingles(name)}
       </button>
       {singles && list}
     </section>

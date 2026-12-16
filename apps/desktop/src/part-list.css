@@ -134,11 +134,11 @@
 }
 
 .part-row[data-side="0"] {
-  --side-colour: #0072b2;
+  --side-colour: var(--cb-blue);
 }
 
 .part-row[data-side="1"] {
-  --side-colour: #e69f00;
+  --side-colour: var(--cb-orange);
 }
 
 .part-row-kind {

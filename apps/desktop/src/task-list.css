@@ -58,22 +58,11 @@
 }
 
 .outcome {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 8px 12px;
-  border-left: 3px solid var(--brand);
-  border-radius: 0 6px 6px 0;
-  background: var(--sunken);
+  margin: 0;
 }
 
 .outcome-text {
   flex: 1 1 280px;
-}
-
-.outcome[data-status="started"] {
-  border-left-color: var(--ok);
 }
 
 /* The installer guide: one numbered card per option to tick. */

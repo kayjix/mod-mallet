@@ -7,6 +7,17 @@
 // moves like a single move (ADR 0060). The rules are in `selection.ts`.
 
 import {
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpToLine,
+  RotateCcw,
+  RotateCw,
+  X,
+} from "lucide-react";
+import {
   type ReactNode,
   type RefObject,
   useCallback,
@@ -77,6 +88,8 @@ import {
   selectionOf,
   summaryOf,
 } from "./selection";
+import { Select } from "./ui/controls";
+import { Icon } from "./ui/icon";
 import { BadgeRow, IconBadge, IconToggle, IconValue } from "./ui/icon-badge";
 import { UndoButton } from "./ui/kit";
 import {
@@ -135,6 +148,9 @@ export interface ViewSelection {
   /** Picks nothing. */
   clear: () => void;
 }
+
+/** The sign of each arrow key of the move pad. */
+const ARROW_ICONS = { "↑": ArrowUp, "←": ArrowLeft, "→": ArrowRight, "↓": ArrowDown } as const;
 
 /**
  * What is picked in a 3D view (ADR 0094): the steps of clicks, made anew
@@ -745,7 +761,7 @@ export function SelectionTools({
           disabled={count === 0}
           onClick={onClear}
         >
-          ✕
+          <Icon of={X} />
         </button>
       </span>
     </>
@@ -841,7 +857,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
               aria-label={arrow.label}
               onClick={() => state.nudgeScreen(arrow.go[0], arrow.go[1])}
             >
-              {arrow.text}
+              <Icon of={ARROW_ICONS[arrow.text]} />
             </button>
           ))}
           <CompassButton
@@ -860,7 +876,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
             aria-label={m.up}
             onClick={() => state.nudge([0, 0, state.step], 0)}
           >
-            ⤒
+            <Icon of={ArrowUpToLine} />
           </button>
           <button
             type="button"
@@ -869,7 +885,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
             aria-label={m.down}
             onClick={() => state.nudge([0, 0, -state.step], 0)}
           >
-            ⤓
+            <Icon of={ArrowDownToLine} />
           </button>
         </fieldset>
         <fieldset className="move-column">
@@ -880,7 +896,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
             aria-label={m.turnLeft}
             onClick={() => state.nudge([0, 0, 0], -state.turn)}
           >
-            ⟲
+            <Icon of={RotateCcw} />
           </button>
           <button
             type="button"
@@ -889,14 +905,14 @@ export function MovePanel({ state }: { state: MovePanelState }) {
             aria-label={m.turnRight}
             onClick={() => state.nudge([0, 0, 0], state.turn)}
           >
-            ⟳
+            <Icon of={RotateCw} />
           </button>
         </fieldset>
         <div className="move-steps">
           <label title={`${m.step}${key("move.stepSmaller")}${key("move.stepBigger")}`}>
             <RulerIcon />
             <span className="visually-hidden">{m.step}</span>
-            <select
+            <Select
               value={state.step}
               onChange={(event) => state.setStep(Number(event.target.value))}
             >
@@ -905,12 +921,12 @@ export function MovePanel({ state }: { state: MovePanelState }) {
                   {stepLabel(units)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label title={m.turnStep}>
             <TurnIcon />
             <span className="visually-hidden">{m.turnStep}</span>
-            <select
+            <Select
               value={state.turn}
               onChange={(event) => state.setTurn(Number(event.target.value))}
             >
@@ -919,7 +935,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
                   {degrees}°
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
       </div>

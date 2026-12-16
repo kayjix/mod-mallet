@@ -5,16 +5,18 @@
 
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { useSession } from "../Actions";
-import { ChevronIcon, SearchIcon, SortIcon, TickIcon, ToneIcon, UndoIcon } from "./icons";
+import { SearchIcon, SortIcon, TickIcon, ToneIcon, UndoIcon } from "./icons";
+import { usePageTitle } from "./page-title";
 import { type Tone, uiTexts } from "./ui-texts";
 
 export { LoadingLine, LoadingScreen } from "../LoadingMallet";
+export { Notice, NoticeGroup, NoticeRow } from "./notice";
 export type { Tone } from "./ui-texts";
 
 /**
- * The head of a page: its tabs on the left, a short word on its state in
- * the middle and its main action on the right. The sidebar names the page,
- * so a head has no title. Nothing is drawn when it would be empty.
+ * The head of a page (ADR 0121), the same on every page: its name, then its
+ * tabs, a short word on its state in the middle and its main action on the
+ * right. The name is the page's own, as the sidebar and the top bar say it.
  */
 export function PageHeader({
   tabs,
@@ -28,11 +30,10 @@ export function PageHeader({
   /** The page's one main action, and at most one beside it. */
   actions?: ReactNode;
 }) {
-  if (!tabs && !status && !actions) {
-    return null;
-  }
+  const title = usePageTitle();
   return (
     <header className="page-head">
+      {title !== null && <h1 className="page-head-title">{title}</h1>}
       {tabs}
       {status && <div className="page-head-status">{status}</div>}
       {actions && <div className="page-head-actions">{actions}</div>}
@@ -205,75 +206,6 @@ export function Chip({
       {colour !== undefined && <span className="chip-dot" aria-hidden="true" />}
       {children}
     </span>
-  );
-}
-
-/**
- * Something the page says about itself, with the sign of its tone: a hint
- * (info), something done (ok), something to be careful about (warning) or
- * a problem (danger). A `role` of status or alert makes a screen reader say
- * it when it appears; alertdialog asks something. With a `summary` it is
- * one line that opens to the rest.
- */
-export function Note({
-  tone = "info",
-  role = "note",
-  compact = false,
-  summary,
-  actions,
-  className,
-  children,
-}: {
-  tone?: Tone;
-  role?: "note" | "status" | "alert" | "alertdialog";
-  /** One line with its buttons beside it, where room is short. */
-  compact?: boolean;
-  /** The one line shown while closed; the children are what opens below it. */
-  summary?: ReactNode;
-  /** Buttons that do something about it, below the text. */
-  actions?: ReactNode;
-  className?: string;
-  children: ReactNode;
-}) {
-  const { lang } = useSession();
-  const said = uiTexts[lang].tone[tone];
-  if (summary !== undefined) {
-    return (
-      <details
-        className={className === undefined ? "note" : `note ${className}`}
-        data-tone={tone}
-        data-opens=""
-        role={role}
-      >
-        <summary className="note-summary-line">
-          <ToneIcon tone={tone} />
-          {said !== "" && <span className="visually-hidden">{said}: </span>}
-          <span className="note-summary-text">{summary}</span>
-          <span className="note-more" title={uiTexts[lang].more}>
-            <ChevronIcon />
-          </span>
-        </summary>
-        <div className="note-body">
-          {children}
-          {actions && <div className="note-actions">{actions}</div>}
-        </div>
-      </details>
-    );
-  }
-  return (
-    <div
-      className={className === undefined ? "note" : `note ${className}`}
-      data-tone={tone}
-      data-compact={compact ? "" : undefined}
-      role={role}
-    >
-      <ToneIcon tone={tone} />
-      <div className="note-body">
-        {said !== "" && <span className="visually-hidden">{said}: </span>}
-        {children}
-        {actions && <div className="note-actions">{actions}</div>}
-      </div>
-    </div>
   );
 }
 

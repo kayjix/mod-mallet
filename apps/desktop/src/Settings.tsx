@@ -15,6 +15,7 @@ import { graphicsCard } from "./render-stats";
 import { settingsTexts } from "./settings-texts";
 import { RECHECK_MODES, type RecheckMode } from "./setup-watch";
 import { watchTextsOf } from "./setup-watch-texts";
+import { Select } from "./ui/controls";
 import { PageHeader, Segmented, Tabs } from "./ui/kit";
 
 interface SettingsProps {
@@ -99,7 +100,7 @@ export function SettingsView({
           <section className="panel">
             <div className="panel-body">
               <Row label={s.settingsLanguage}>
-                <select
+                <Select
                   aria-label={s.settingsLanguage}
                   value={lang}
                   onChange={(event) => onLang(event.target.value as Lang)}
@@ -109,7 +110,7 @@ export function SettingsView({
                       {name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Row>
               <Row label={s.settingsTheme}>
                 <Segmented

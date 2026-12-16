@@ -23,7 +23,8 @@ import { FindingRow } from "./Tasks";
 import { byTrouble, gradeRank, troubleById } from "./trouble";
 import { GradeChip, TroubleSection } from "./trouble-panel";
 import { useTroubleTexts } from "./trouble-texts";
-import { Chip, EmptyState, SearchField, Segmented, Toolbar } from "./ui/kit";
+import { Select } from "./ui/controls";
+import { Chip, EmptyState, PageHeader, SearchField, Segmented, Toolbar } from "./ui/kit";
 import { COLLIDES_WIDELY, toneOf, WideAdvice, WideTag } from "./wide-advice";
 import "./overview.css";
 
@@ -178,6 +179,7 @@ export function ModsView({
           }}
         />
       )}
+      {dependencies.graph === null && <PageHeader />}
       {tab === "dependencies" ? (
         <DependencyView />
       ) : (
@@ -404,7 +406,7 @@ function ModList({
         />
         <label className="control">
           {o.modsSort}
-          <select value={sort} onChange={(event) => setSort(event.target.value as ModSort)}>
+          <Select value={sort} onChange={(event) => setSort(event.target.value as ModSort)}>
             {(
               (report === undefined
                 ? ["problems", "collisions", "name"]
@@ -414,7 +416,7 @@ function ModList({
                 {o.modsSortBy[value]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <span className="aside">{o.modsShown(shown.length, mods.length)}</span>
       </Toolbar>

@@ -22,8 +22,8 @@ import { useMovesTexts } from "./moves-texts";
 import { AnchorReasons } from "./object-actions";
 import { keyOf, matchKey, type PatchChoices } from "./patch";
 import { SharedValue } from "./shared-value";
-import { Note } from "./spot-notes";
 import { spotNotesTexts } from "./spot-notes-texts";
+import { Notice } from "./ui/notice";
 import { walkedOn } from "./walkways";
 import "./moves.css";
 import { IconValue } from "./ui/icon-badge";
@@ -324,9 +324,9 @@ export function SpotMoves({ parts }: { parts: SpotPart[] }) {
   const moved = parts.filter((part) => moveOf(choices, part.object) !== null);
   if (moved.length === 0) {
     return (
-      <Note tone="info" summary={spotNotesTexts[lang].moveInstead} hint={m.spotHint}>
+      <Notice tone="info" badge={{ summary: spotNotesTexts[lang].moveInstead, hint: m.spotHint }}>
         <p className="aside move-spot">{m.spotHint}</p>
-      </Note>
+      </Notice>
     );
   }
   return (

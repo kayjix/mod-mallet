@@ -78,7 +78,7 @@
   --spot-focus: #22d3ee;
   --spot-ghost: #f03e3e;
   /* Pins (ADR 0050): marked to solve later by hand, the same in both themes. */
-  --pin: #cc79a7;
+  --pin: var(--cb-pink);
 
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font-size: 15px;
@@ -149,4 +149,89 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
+}
+
+/*
+ * Colours that do not change with the theme (ADR 0121): the colour-blind safe
+ * palette of Okabe and Ito for what the views mark, ink and light for what
+ * stands on a dark view, and the backdrops of the stage's scenes. Every
+ * other file takes its colours from here; none writes a hex colour.
+ */
+:root {
+  --cb-blue: #0072b2;
+  --cb-orange: #e69f00;
+  --cb-pink: #cc79a7;
+  --cb-green: #009e73;
+  --cb-vermilion: #d55e00;
+  --cb-yellow: #f0e442;
+  --cb-grey: #6b7280;
+  --ink: #1b2a2e;
+  --ink-outline: #1b1b1b;
+  --ink-edge: #141414;
+  --white: #ffffff;
+  --black: #000000;
+  --on-dark: #f8f9fa;
+  --on-dark-soft: #f1f3f5;
+  --on-dark-muted: #c9dde0;
+  --on-dark-dim: #c9d1d9;
+  --on-dark-faint: #d9e2e6;
+  --scene-dark: #0d0f12;
+  --turquoise: #2ec4b6;
+  --orange-light: #ffa62b;
+  --scene-studio-1: #2a3a42;
+  --scene-studio-2: #0c1417;
+  --scene-white-2: #d4d9dc;
+  --scene-meadow-1: #8fc0e6;
+  --scene-meadow-2: #d8ecf6;
+  --scene-meadow-3: #86ad5f;
+  --scene-meadow-4: #4b7633;
+  --scene-forest-1: #6f8d79;
+  --scene-forest-2: #34503b;
+  --scene-forest-3: #2c3d24;
+  --scene-forest-4: #172113;
+  --scene-cave-1: #5d4938;
+  --scene-cave-2: #1b130e;
+  --scene-snow-1: #a9c4da;
+  --scene-snow-2: #e6eef5;
+  --scene-snow-3: #f6f9fb;
+  --scene-snow-4: #d9e2ea;
+}
+
+/* The plugin dependencies' colours (ADR 0068), which do change with the theme. */
+:root {
+  --dep-needs: #e0603c;
+  --dep-needed-by: #0b7f8f;
+  --dep-arc: rgb(82 102 108 / 26%);
+  --dep-focus: #12262c;
+  --dep-mark: #7048e8;
+  --dep-missing: #b3261e;
+  --dep-band-game: #3e5257;
+  --dep-band-cc: #8fa3a8;
+  --dep-band-mod: #c9d4d7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --dep-needs: #ff8a72;
+    --dep-needed-by: #3bc9db;
+    --dep-arc: rgb(157 179 185 / 20%);
+    --dep-focus: #f8f9fa;
+    --dep-mark: #b197fc;
+    --dep-missing: #ff8a80;
+    --dep-band-game: #c3d3d7;
+    --dep-band-cc: #6f8a90;
+    --dep-band-mod: #2f4a51;
+  }
+}
+
+:root[data-theme="dark"] {
+  --dep-needs: #ff8a72;
+  --dep-needed-by: #3bc9db;
+  --dep-arc: rgb(157 179 185 / 20%);
+  --dep-focus: #f8f9fa;
+  --dep-mark: #b197fc;
+  --dep-missing: #ff8a80;
+  --dep-band-game: #c3d3d7;
+  --dep-band-cc: #6f8a90;
+  --dep-band-mod: #2f4a51;
 }

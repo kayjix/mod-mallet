@@ -83,8 +83,10 @@ import {
   ActionsTool,
   CameraTools,
   MarkingsTool,
+  NamesTool,
   TreesTool,
   useMarkings,
+  useNamesShown,
   useTreesShown,
 } from "./view-tools";
 import { ViewToolbar, WandTool } from "./wand";
@@ -146,12 +148,6 @@ interface MapView3DProps {
   ) => void;
   /** The repair of paths to show over the view (ADR 0058), if any. */
   paths?: PathsOverlay | null;
-  /**
-   * Which objects are named over the view: `true` every marked one and
-   * those in `focus`, `false` only those in `focus`. Left out, those in
-   * `focus`, or every marked one while `focus` is empty.
-   */
-  allNames?: boolean;
 }
 
 const NO_KEYS = new Set<string>();
@@ -564,7 +560,6 @@ export function MapView3D({
   onLayer,
   paint,
   paths = null,
-  allNames,
 }: MapView3DProps) {
   const { t, api, patchChoices, scannedAt } = useSession();
   // The spots pinned to solve later, read while drawing.
@@ -699,9 +694,17 @@ export function MapView3D({
   /** What more to draw over the relief, read while drawing. */
   const paintNow = useRef(paint);
   paintNow.current = paint;
-  /** Which objects are named, read while drawing. */
-  const allNamesNow = useRef(allNames);
-  allNamesNow.current = allNames;
+  /**
+   * Which objects are named, read while drawing: with the names switched on
+   * (the T of the views' toolbar) every marked one, else only the one
+   * pointed at and those in `focus` (ADR 0121).
+   */
+  const [namesOn] = useNamesShown();
+  const namesNow = useRef(namesOn);
+  namesNow.current = namesOn;
+  /** The object under the pointer, by {@link objectKey}, whose name shows while it is there. */
+  const overObject = useRef<string | null>(null);
+  const overChecked = useRef(0);
   // The places where characters do something, drawn last (ADR 0069).
   const actionsShown = useActionIconsShown();
   const actionsShownNow = useRef(actionsShown);
@@ -1030,16 +1033,12 @@ export function MapView3D({
     // looked at, if one is.
     if (shownArea !== null && area.current !== null && !state.current.plain) {
       const named = state.current.focus;
-      const all = allNamesNow.current;
+      const all = namesNow.current;
       for (const shown of area.current.shown) {
         const { plugin, localId } = shown.object.id;
-        const inFocus = named.has(objectKey(plugin, localId));
-        const wanted =
-          all === true
-            ? shown.marked || inFocus
-            : all === false || named.size > 0
-              ? inFocus
-              : shown.marked;
+        const key = objectKey(plugin, localId);
+        const inFocus = named.has(key) || overObject.current === key;
+        const wanted = all ? shown.marked || inFocus : inFocus;
         if (!wanted) {
           continue;
         }
@@ -1178,7 +1177,7 @@ export function MapView3D({
   // biome-ignore lint/correctness/useExhaustiveDependencies: read while drawing.
   useEffect(() => {
     redraw();
-  }, [allNames, redraw]);
+  }, [namesOn, redraw]);
 
   // The context and the land are made once per worldspace, and anew after a
   // scan so that the level of detail and what stands up close are read from
@@ -1890,6 +1889,18 @@ export function MapView3D({
       if (!samePick(found, hover)) {
         onHover(found);
       }
+      // The name of the object under the pointer shows while it is there;
+      // looked up a few times a second, as the lookup reads the picture.
+      const now = performance.now();
+      if (area.current !== null && now - overChecked.current > 80) {
+        overChecked.current = now;
+        const over = objectAt(event.clientX, event.clientY);
+        const key = over === null ? null : objectKey(over.id.plugin, over.id.localId);
+        if (key !== overObject.current) {
+          overObject.current = key;
+          redraw();
+        }
+      }
       return;
     }
     if (start.tool) {
@@ -2041,7 +2052,13 @@ export function MapView3D({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={() => onHover(null)}
+        onPointerLeave={() => {
+          onHover(null);
+          if (overObject.current !== null) {
+            overObject.current = null;
+            redraw();
+          }
+        }}
         onContextMenu={(event) => event.preventDefault()}
       />
       {control.overlay}
@@ -2068,6 +2085,7 @@ export function MapView3D({
               )}
               {tools}
               {withObjects && <TreesTool />}
+              <NamesTool />
               {withObjects && <ActionsTool />}
               <MarkingsTool legend={markingsLegend} />
             </>

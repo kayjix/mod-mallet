@@ -8,6 +8,8 @@
 // is open registers itself here (`registerLocator`), and a button asks
 // whichever view is open last.
 
+import { Crosshair } from "lucide-react";
+import { Icon } from "./ui/icon";
 import "./locate.css";
 import { useSyncExternalStore } from "react";
 import { useSession } from "./Actions";
@@ -102,11 +104,7 @@ export function LocateButton({
       aria-label={label}
       onClick={() => locate(objects, at)}
     >
-      <svg className="locate-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="6" />
-        <circle cx="12" cy="12" r="1.6" />
-        <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
-      </svg>
+      <Icon of={Crosshair} className="locate-icon" />
     </button>
   );
 }

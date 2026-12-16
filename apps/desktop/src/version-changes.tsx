@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSession } from "./Actions";
 import type { RenderedFinding, RenderedReport } from "./generated/rendered-report";
+import { Disclosure } from "./ui/disclosure";
 import { versionChangesTexts } from "./version-changes-texts";
 import "./version-changes.css";
 
@@ -120,14 +121,13 @@ export function VersionChanges({
       )}
       {broken ? <p className="aside">{v.waitNote}</p> : <p>{v.allFit}</p>}
       {updated.length > 0 && (
-        <details>
-          <summary className="more">{v.details}</summary>
+        <Disclosure title={v.details}>
           <ul className="version-changes-updated">
             {updated.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       )}
       <div className="version-changes-actions">
         {broken && (

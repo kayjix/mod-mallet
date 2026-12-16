@@ -142,9 +142,6 @@ export interface PathsBetweenTexts {
   repairToast: (patch: string | null) => string;
   /** The legend of the view while the repair is chosen. */
   legendChosen: string;
-  /** The switch for the names of objects in the view. */
-  names: string;
-  namesHint: string;
   /** Where in the game. */
   inGame: string;
   /** A finding's way to this page. */
@@ -375,8 +372,6 @@ const en: PathsBetweenTexts = {
       ? "Repair kept in the patch. Write the patch to bring it into the game."
       : `Repair kept in “${patch}”. Write the patch to bring it into the game.`,
   legendChosen: "Repair chosen, not yet in the game:",
-  names: "Names",
-  namesHint: "Show the names of the objects in the view",
   inGame: "To see it in the game, open the console with ~ and enter:",
   openFromTask: "Look at the paths",
   chipSuggested: "Repair suggested",
@@ -649,8 +644,6 @@ const de: PathsBetweenTexts = {
       ? "Reparatur im Patch gespeichert. Schreibe den Patch, damit sie ins Spiel kommt."
       : `Reparatur in „${patch}“ gespeichert. Schreibe den Patch, damit sie ins Spiel kommt.`,
   legendChosen: "Reparatur gewählt, noch nicht im Spiel:",
-  names: "Namen",
-  namesHint: "Die Namen der Objekte in der Ansicht zeigen",
   inGame: "Um es im Spiel zu sehen, öffne die Konsole mit ^ und gib ein:",
   openFromTask: "Wege ansehen",
   chipSuggested: "Reparatur vorgeschlagen",

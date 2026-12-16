@@ -23,7 +23,7 @@ export function IconBadge({
 }: {
   icon: ReactNode;
   /** The number in the corner; none for a sign alone. */
-  count?: number | string;
+  count?: ReactNode;
   /** What the badge says, in words: the tooltip and what a screen reader reads. */
   label: string;
   tone?: "warning" | "ok";
@@ -96,7 +96,7 @@ export function IconToggle({
 }
 
 /** A button that is one sign, its words in the tooltip. */
-export function IconButton({
+export function SignButton({
   icon,
   label,
   onClick,

@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, Check, Swords, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { tallyOf } from "./action-outcomes";
@@ -18,6 +19,10 @@ import {
   usePick,
 } from "./Duels";
 import { LoadingLine } from "./LoadingMallet";
+import { IconButton } from "./ui/controls";
+import { Disclosure, DisclosureMark } from "./ui/disclosure";
+import { Icon } from "./ui/icon";
+import { Notice } from "./ui/notice";
 
 import "./assets.css";
 import type { FileComparison } from "./generated/file-comparison";
@@ -233,7 +238,7 @@ function DuelPicker({
                 aria-expanded={isOpen}
                 onClick={() => toggle(group)}
               >
-                <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
+                <DisclosureMark open={isOpen} />
                 <strong>{t.topicName[group]}</strong>
                 <span className="aside">{a.groupOpen(open)}</span>
               </button>
@@ -530,7 +535,7 @@ function DuelWorkspace({
             {names[0]}
           </span>
           <span className="compare-versus" aria-hidden="true">
-            ⚔
+            <Icon of={Swords} />
           </span>
           <span className="compare-side-name" title={names[1]}>
             {names[1]}
@@ -778,7 +783,7 @@ function DuelDecision({
             disabled={busy}
             onClick={() => pick(index)}
           >
-            {decided === index ? `✓ ${t.duelPick(names[index])}` : t.duelPick(names[index])}
+            {decided === index && <Icon of={Check} />} {t.duelPick(names[index])}
           </button>
         ))}
       </div>
@@ -788,8 +793,7 @@ function DuelDecision({
       </p>
       <p className="aside">{rendered.topicLabels.join(" · ")}</p>
       {picksDo.some(({ steps, none }) => steps.length > 0 || none !== null) && (
-        <details className="duel-picks-do">
-          <summary>{t.duelWhatPicksDo}</summary>
+        <Disclosure className="duel-picks-do" title={t.duelWhatPicksDo}>
           {picksDo.map(({ index, steps, none }) =>
             steps.length === 0 && none === null ? null : (
               <div key={index} className="duel-pick-does">
@@ -806,7 +810,7 @@ function DuelDecision({
               </div>
             ),
           )}
-        </details>
+        </Disclosure>
       )}
       {decided !== undefined && <UndoButton label={t.duelUndo} onClick={decideAgain} />}
       {decided === undefined &&
@@ -816,7 +820,7 @@ function DuelDecision({
           </p>
         ))}
       {applied !== null && (
-        <div className="duel-applied" role="status">
+        <Notice tone="ok" role="status" className="duel-applied">
           {applied.messages.map((message) => (
             <p key={message}>{message}</p>
           ))}
@@ -826,7 +830,7 @@ function DuelDecision({
             </button>
           )}
           {applied.restart && <RestartVortexButton />}
-        </div>
+        </Notice>
       )}
     </div>
   );
@@ -990,52 +994,17 @@ function RankingPanel({
             <li key={key} className="ranking-row ranking-others">
               <span>{t.rankingOthers(unplaced.length)}</span>
               <span className="ranking-buttons">
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-label={t.rankingUp}
-                  onClick={() => move(index, -1)}
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-label={t.rankingDown}
-                  onClick={() => move(index, 1)}
-                >
-                  ↓
-                </button>
+                <IconButton icon={ArrowUp} label={t.rankingUp} onClick={() => move(index, -1)} />
+                <IconButton icon={ArrowDown} label={t.rankingDown} onClick={() => move(index, 1)} />
               </span>
             </li>
           ) : (
             <li key={key} className="ranking-row">
               <span className="ranking-name">{everyMod.get(key)?.name ?? key}</span>
               <span className="ranking-buttons">
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-label={t.rankingUp}
-                  onClick={() => move(index, -1)}
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-label={t.rankingDown}
-                  onClick={() => move(index, 1)}
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-label={t.rankingRemove}
-                  onClick={() => remove(key)}
-                >
-                  ✕
-                </button>
+                <IconButton icon={ArrowUp} label={t.rankingUp} onClick={() => move(index, -1)} />
+                <IconButton icon={ArrowDown} label={t.rankingDown} onClick={() => move(index, 1)} />
+                <IconButton icon={X} label={t.rankingRemove} onClick={() => remove(key)} />
               </span>
             </li>
           ),

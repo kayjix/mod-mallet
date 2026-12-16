@@ -1,6 +1,7 @@
 // The report of what was decided, per pair of mods (ADR 0050), at the end
 // of the review and on the patch page, with a way to keep it as a file.
 
+import { ArrowLeftRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import type { RenderedReport } from "./generated/rendered-report";
@@ -8,6 +9,7 @@ import { InfoTip } from "./info-tip";
 import { counted, type PatchReport, type PlaceReport, patchReport } from "./pair-report";
 import { type ReportTexts, reportTexts, useReportTexts } from "./report-texts";
 import { managerOf } from "./review-steps";
+import { Icon } from "./ui/icon";
 import "./review.css";
 
 /** A plugin's name without its extension. */
@@ -135,7 +137,7 @@ export function PairReport({ report, game }: { report: RenderedReport; game: str
           <details key={pair.plugins.join("+")} className="pair-report-pair" open={index === 0}>
             <summary>
               <strong>
-                {short(pair.plugins[0])} ⟷ {short(pair.plugins[1])}
+                {short(pair.plugins[0])} <Icon of={ArrowLeftRight} /> {short(pair.plugins[1])}
               </strong>{" "}
               <span className="aside">
                 {t.pairLine(pair.places.length, pair.decided, pair.open)} ·{" "}

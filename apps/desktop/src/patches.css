@@ -331,9 +331,6 @@ button.link:hover {
 }
 
 .patch-editing {
-  padding: 6px 10px;
-  border-radius: var(--radius-small);
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
   font-weight: 600;
 }
 

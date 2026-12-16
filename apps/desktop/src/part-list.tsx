@@ -6,11 +6,14 @@
 // shown again together. Every row locates its parts in the views, and
 // pointing at a row lights them up there.
 
+import { X } from "lucide-react";
 import { type MouseEvent, useMemo, useRef, useState } from "react";
 import { useCollisionStepTexts } from "./collision-step-texts";
 import { InfoTip } from "./info-tip";
 import { LocateButton } from "./locate";
 import { groupByName, type PartKind, type PickHow, pickRows } from "./part-groups";
+import { DisclosureMark } from "./ui/disclosure";
+import { Icon } from "./ui/icon";
 import { Eye } from "./view-tools";
 import { PathMark } from "./walkways";
 import "./part-list.css";
@@ -213,7 +216,7 @@ export function PartList({
                 )
               }
             >
-              ×
+              <Icon of={X} />
             </button>
           </>
         )}
@@ -266,7 +269,7 @@ export function PartList({
                   aria-label={`${c.oneByOne}: ${row.label}`}
                   onClick={() => toggleOpen(row.id.replace(/^name:/, ""))}
                 >
-                  <span aria-hidden="true">{row.open ? "▾" : "▸"}</span>
+                  <DisclosureMark open={row.open} />
                 </button>
               ) : (
                 <span className="part-row-open" />

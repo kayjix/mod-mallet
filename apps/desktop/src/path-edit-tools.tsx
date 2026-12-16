@@ -11,6 +11,8 @@
 // one in the view, flies the camera to it, makes it glow, and offers the
 // next step, attaching it or leaving it as it is.
 
+import { Check, X } from "lucide-react";
+import { Icon } from "./ui/icon";
 import "./path-edit-tools.css";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useDecisions, useSession } from "./Actions";
@@ -728,7 +730,7 @@ function PendingResult({
               <IconBadge
                 key={`${door.door.plugin}|${door.door.localId}`}
                 icon={<DoorIcon />}
-                count={door.after ? "✓" : "✕"}
+                count={door.after ? <Icon of={Check} /> : <Icon of={X} />}
                 tone={door.after ? "ok" : "warning"}
                 label={
                   door.after

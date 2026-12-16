@@ -3,6 +3,7 @@
 // the way to each place, what is still open, what to try in the game, and
 // the full report with every part's name below.
 
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
@@ -15,7 +16,9 @@ import { type Cluster, decidedOf, openIn } from "./review-clusters";
 import { useReviewStepTexts } from "./review-step-texts";
 import { managerOf } from "./review-steps";
 import type { ReviewStep } from "./review-texts";
-import { Chip, Note } from "./ui/kit";
+import { Disclosure } from "./ui/disclosure";
+import { Icon } from "./ui/icon";
+import { Chip, Notice } from "./ui/kit";
 
 /** How many places a list of the report shows before it says how many more. */
 const SHOWN = 8;
@@ -222,7 +225,7 @@ export function ReportStep({
                               className="small quiet"
                               onClick={() => onCluster(place.key)}
                             >
-                              {s.goThere} →
+                              {s.goThere} <Icon of={ArrowRight} />
                             </button>
                           </li>
                         ))}
@@ -238,9 +241,9 @@ export function ReportStep({
       <section className="review-report-part">
         <h4>{s.openTitle}</h4>
         {openPlaces.length + openDuels + install + pinned === 0 ? (
-          <Note tone="ok" compact>
+          <Notice tone="ok" row>
             <p>{s.nothingOpen}</p>
-          </Note>
+          </Notice>
         ) : (
           <ul className="review-report-open">
             {openPlaces.length > 0 && (
@@ -269,7 +272,7 @@ export function ReportStep({
                 <strong>{s.openAssetDuels(openDuels)}</strong>
                 <span className="spacer" />
                 <button type="button" className="small quiet" onClick={() => onStep("assets")}>
-                  {s.goThere} →
+                  {s.goThere} <Icon of={ArrowRight} />
                 </button>
               </li>
             )}
@@ -278,7 +281,7 @@ export function ReportStep({
                 <strong>{s.openInstall(install)}</strong>
                 <span className="spacer" />
                 <button type="button" className="small quiet" onClick={() => onStep("install")}>
-                  {s.goThere} →
+                  {s.goThere} <Icon of={ArrowRight} />
                 </button>
               </li>
             )}
@@ -289,7 +292,7 @@ export function ReportStep({
                 </strong>
                 <span className="spacer" />
                 <button type="button" className="small quiet" onClick={showPinned}>
-                  {s.goThere} →
+                  {s.goThere} <Icon of={ArrowRight} />
                 </button>
               </li>
             )}
@@ -321,10 +324,9 @@ export function ReportStep({
         {tried.length > 0 && <p className="aside">{s.tryConsole}</p>}
       </section>
 
-      <details className="review-report-full">
-        <summary className="more">{s.fullReport}</summary>
+      <Disclosure className="review-report-full" title={s.fullReport}>
         <PairReport report={report} game={game} />
-      </details>
+      </Disclosure>
     </div>
   );
 }
