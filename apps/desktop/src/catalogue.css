@@ -294,10 +294,11 @@
   font-size: 0.8rem;
 }
 
-.catalogue-version-chosen,
-.catalogue-chosen {
+.catalogue-version-chosen {
   grid-column: 2;
-  color: var(--brand);
-  font-size: 0.78rem;
-  font-weight: 600;
+}
+
+.catalogue-version[data-chosen="true"] {
+  border-color: var(--ok);
+  border-width: 2px;
 }
