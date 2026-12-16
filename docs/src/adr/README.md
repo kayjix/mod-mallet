@@ -45,7 +45,8 @@ A change that reverses a decision, or that a reader would have to look for
 in several places, is a new ADR.
 
 Numbers 0062, 0084 and 0087 were reserved and never
-used; no record with these numbers was ever committed.
+used; no record with these numbers was ever committed. The same holds for
+0109 to 0112: records 0108 and 0113 follow each other in the log.
 
 ## Index
 

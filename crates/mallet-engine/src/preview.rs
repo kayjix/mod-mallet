@@ -1,7 +1,9 @@
 //! Pictures of the files a finding is about, for the window: every version
 //! of a texture that the setup has, small enough to show side by side.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use mallet_core::{FilePreview, GamePath, ModRef, ModSource, NoModSource, PreviewVersion};
 use mallet_game_bethesda::files::{self, Origin};
@@ -13,6 +15,52 @@ use crate::managers::GameView;
 /// The largest width or height of a picture.
 const MAX_SIDE: u32 = 256;
 
+/// How long a preview is kept. The window asks again for the same file each
+/// time a duel is looked at; the archives would be opened every time.
+const KEEP_FOR: Duration = Duration::from_secs(30);
+
+/// How many previews are kept at most.
+const KEEP_AT_MOST: usize = 64;
+
+/// What a preview was made for: the game directory, the folders a mod
+/// manager lays over it, and the file.
+type PreviewKey = (PathBuf, Vec<PathBuf>, String);
+
+/// The previews made lately, so that looking at a duel again does not read
+/// its archives again.
+struct Kept {
+    entries: Vec<(Instant, PreviewKey, FilePreview)>,
+}
+
+impl Kept {
+    const fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+        }
+    }
+
+    /// The preview kept for `key` at `now`, if it is still fresh.
+    fn get(&self, now: Instant, key: &PreviewKey) -> Option<FilePreview> {
+        self.entries
+            .iter()
+            .find(|(made, kept, _)| kept == key && now.saturating_duration_since(*made) < KEEP_FOR)
+            .map(|(_, _, preview)| preview.clone())
+    }
+
+    /// Keeps `preview` for `key`, forgetting stale and the oldest ones.
+    fn put(&mut self, now: Instant, key: PreviewKey, preview: FilePreview) {
+        self.entries.retain(|(made, kept, _)| {
+            kept != &key && now.saturating_duration_since(*made) < KEEP_FOR
+        });
+        if self.entries.len() >= KEEP_AT_MOST {
+            self.entries.remove(0);
+        }
+        self.entries.push((now, key, preview));
+    }
+}
+
+static KEPT: Mutex<Kept> = Mutex::new(Kept::new());
+
 /// Every version of the file at `path` (below the data directory) that the
 /// setup has, as pictures where the file is a texture that can be shown;
 /// the version the game uses comes last. Only reads.
@@ -20,6 +68,18 @@ pub fn file_preview(options: &ScanOptions, path: &str) -> Option<FilePreview> {
     let (game, game_dir) = options.known_game()?;
     // Under Mod Organizer the copies lie in the mods' folders (ADR 0064).
     let view = GameView::of(options);
+    let key = (
+        game_dir.clone(),
+        view.virtual_data.folders.clone(),
+        path.to_owned(),
+    );
+    if let Some(preview) = KEPT
+        .lock()
+        .ok()
+        .and_then(|kept| kept.get(Instant::now(), &key))
+    {
+        return Some(preview);
+    }
     let local_dir = view.local_dir(options);
     let found = files::versions_in(
         game,
@@ -57,10 +117,14 @@ pub fn file_preview(options: &ScanOptions, path: &str) -> Option<FilePreview> {
             }
         })
         .collect();
-    Some(FilePreview {
+    let preview = FilePreview {
         path: path.to_owned(),
         versions,
-    })
+    };
+    if let Ok(mut kept) = KEPT.lock() {
+        kept.put(Instant::now(), key, preview.clone());
+    }
+    Some(preview)
 }
 
 /// The mod a version of a file comes from: under Mod Organizer the mod
@@ -103,4 +167,43 @@ fn picture(bytes: &[u8]) -> Option<String> {
         "data:image/png;base64,{}",
         mallet_core::encoding::base64(&png)
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(path: &str) -> PreviewKey {
+        (PathBuf::from("game"), Vec::new(), path.to_owned())
+    }
+
+    fn preview(path: &str) -> FilePreview {
+        FilePreview {
+            path: path.to_owned(),
+            versions: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_preview_is_kept_for_a_while_and_then_forgotten() {
+        let mut kept = Kept::new();
+        let start = Instant::now();
+        kept.put(start, key("a.dds"), preview("a.dds"));
+        assert!(kept.get(start, &key("a.dds")).is_some());
+        assert!(kept.get(start, &key("b.dds")).is_none());
+        assert!(kept.get(start + KEEP_FOR, &key("a.dds")).is_none());
+    }
+
+    #[test]
+    fn the_cache_never_holds_more_than_its_limit() {
+        let mut kept = Kept::new();
+        let start = Instant::now();
+        for index in 0..KEEP_AT_MOST + 10 {
+            let path = format!("{index}.dds");
+            kept.put(start, key(&path), preview(&path));
+        }
+        assert_eq!(kept.entries.len(), KEEP_AT_MOST);
+        assert!(kept.get(start, &key("0.dds")).is_none());
+        assert!(kept.get(start, &key("73.dds")).is_some());
+    }
 }

@@ -67,7 +67,10 @@ not where it would merely be inconvenient.
 - **Not a mod manager.** Mod Mallet does not download, install, enable or
   order mods itself. It asks the mod manager to: switch a mod or plugin on
   or off, load one after another, sort the plugins with LOOT, install Mod
-  Mallet's own patch, switch it on and keep its plugins last. Under a
+  Mallet's own patch, switch it on and keep its plugins last, reinstall a
+  mod with its installer's options ticked (and, since ADR 0113, unticked
+  where they no longer fit), and, for a decided duel about files, set file
+  overrides and run one deployment (ADR 0115). Under a
   mod manager it cannot talk to, these become instructions for the user.
 - **Not a plugin editor.** Mod Mallet writes only plugins of its own, each
   for one narrow purpose that follows from a decision made in its views:

@@ -65,7 +65,7 @@ pub(crate) struct Picture {
 /// How far around the camera stands, in radians: the 3D viewer's start.
 const YAW: f32 = 0.6;
 /// How far above it looks down, in radians.
-const PITCH: f32 = 0.3;
+const PITCH: f32 = 0.25;
 /// Where the light stands around and above, in radians, as seen from the
 /// camera: the 3D viewer's default light.
 const LIGHT_AROUND: f32 = 35.0 * std::f32::consts::PI / 180.0;

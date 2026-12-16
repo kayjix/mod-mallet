@@ -860,7 +860,8 @@ pub(crate) fn record_for(
         if shape.plugin.eq_ignore_ascii_case(&choice.loser) {
             Ok(shape)
         } else {
-            Err(PathFixRefusal::WinnerChanged)
+            // Chosen for another mod's version than the one found now.
+            Err(PathFixRefusal::SetupChanged)
         }
     };
     let winner = || {

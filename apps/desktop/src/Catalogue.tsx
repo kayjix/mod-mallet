@@ -4,6 +4,7 @@
 
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { ActionResult, useAction, useSession } from "./Actions";
+import { setInGroup } from "./catalogue-groups";
 import { refreshAfterChoice } from "./catalogue-refresh";
 import {
   type CatalogueTexts,
@@ -211,7 +212,9 @@ export function CatalogueView({ scannedAt }: { scannedAt: number }) {
   const arrangements: Arrange[] =
     group === "weapons" || group === "apparel"
       ? ["category", "material", "outfit"]
-      : ["category", "outfit"];
+      : group === "characters"
+        ? ["category", "outfit"]
+        : ["category"];
   const shownArrange = arrangements.includes(arrange) ? arrange : "category";
 
   return (
@@ -479,9 +482,10 @@ function OutfitList({ index, choices, group, origin, search, selected, onSelect 
   const c = useCatalogueTexts();
   const outfits = useMemo(() => {
     // A set is listed with the things the page lists: under weapons, sets
-    // whose wearers carry weapons; otherwise every set.
+    // whose wearers carry weapons; under apparel, sets with worn pieces;
+    // under characters, sets some character wears; not under the rest.
     return index.catalogue.outfits
-      .filter((outfit) => group !== "weapons" || outfit.weapons.length > 0)
+      .filter((outfit) => setInGroup(outfit, group))
       .filter((outfit) => {
         const pieces = [...outfit.worn, ...outfit.weapons]
           .map((id) => index.items.get(id))

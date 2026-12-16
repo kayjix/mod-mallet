@@ -1155,3 +1155,27 @@ fn enderal_is_read_as_a_game_of_its_own() {
     assert_eq!(report.archives_checked, 1);
     assert!(!report.object_swapper);
 }
+
+#[test]
+fn the_mods_of_vortex_state_are_listed_without_a_deployment() {
+    let setup = Setup::new();
+    setup.write_data("Plain.esp", &empty_plugin());
+    setup.activate(&["Plain.esp"]);
+    // No deployment manifest: nothing was deployed by Vortex yet.
+    write_at(
+        &setup.manager_state_path(),
+        &state_naming_broken_mod("Mod without deployment"),
+        0,
+    );
+
+    let report = scan(&setup.options()).unwrap();
+
+    assert!(
+        report
+            .mods
+            .iter()
+            .any(|info| info.mod_ref.name == "Mod without deployment"),
+        "the state's mods are listed: {:?}",
+        report.mods
+    );
+}

@@ -676,7 +676,10 @@ impl Messages {
             (true, true) if restart_needed => "link-restart-needed",
             (true, true) => "link-ready",
             (true, false) => "link-not-running",
-            (false, _) => "link-missing",
+            // Not the current version, yet something answers: another
+            // version is installed.
+            (false, true) => "link-other-version",
+            (false, false) => "link-missing",
         };
         RenderedLink {
             installed,
@@ -1296,6 +1299,7 @@ mod tests {
                 (true, true, true),
                 (true, false, false),
                 (false, false, false),
+                (false, true, false),
             ] {
                 let link = messages.render_link(installed, running, restart);
                 assert!(!link.message.starts_with("link-"), "{}", link.message);

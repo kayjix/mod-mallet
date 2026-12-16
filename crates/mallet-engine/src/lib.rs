@@ -1038,7 +1038,17 @@ fn load_mod_source(
     });
     let Some(manifest) = manifest else {
         tracing::info!("no Vortex deployment found; files will not be attributed to mods");
-        return Ok((Box::new(NoModSource), Vec::new(), Vec::new()));
+        // Vortex's state still names the mods and says which are on; no
+        // file is attributed to one, as nothing was deployed.
+        let manager = installers::read(options, &VortexDeployment::default(), store, locations)?;
+        if manager.mods.is_empty() {
+            return Ok((Box::new(NoModSource), Vec::new(), Vec::new()));
+        }
+        return Ok((
+            Box::new(VortexDeployment::default().with_names(manager.names)),
+            manager.installers,
+            manager.mods,
+        ));
     };
     let deployment = match VortexDeployment::parse(&manifest, &game_dir.to_string_lossy()) {
         // The manifest lies in the data folder it describes, but names

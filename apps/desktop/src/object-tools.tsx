@@ -7,7 +7,7 @@
 import { useDecisions, useSession } from "./Actions";
 import { setActionIconsShown, useActionIconsShown } from "./action-places";
 import { actionPlaceTexts } from "./action-places-texts";
-import { STEPS, stepLabel, TURNS } from "./move-controls";
+import { STEPS, stepLabel, TURNS, useAnchorsOf } from "./move-controls";
 import type { MoveMode, ViewSelection } from "./move-mode";
 import { useMovesTexts } from "./moves-texts";
 import { togetherNotes } from "./provenance";
@@ -25,9 +25,12 @@ const levelsOf = (count: number) => Array.from({ length: count }, (_, index) => 
 export function useObjectTools({
   picking,
   move,
+  place,
 }: {
   picking: ViewSelection;
   move: MoveMode;
+  /** The worldspace or interior cell shown. */
+  place: string | null;
 }): ViewToolSpec[] {
   const { lang } = useSession();
   const c = useViewControlTexts();
@@ -43,6 +46,9 @@ export function useObjectTools({
     return now ? c.off : c.on;
   };
   const picked = picking.selection;
+  // What ties each picked object is the engine's answer, as on the object's
+  // card; the scan's flag only stands in while it is asked or cannot be told.
+  const anchors = useAnchorsOf(place, picked);
   return [
     {
       id: "wand",
@@ -108,7 +114,11 @@ export function useObjectTools({
           return c.shown(ids.length);
         }
         // What the game relies on staying stays: its card says why.
-        const free = picked.filter((object) => object.anchored !== true);
+        const free = picked.filter((object, index) =>
+          anchors === null || anchors === undefined
+            ? object.anchored !== true
+            : anchors[index]?.verdict !== "locked",
+        );
         const [first] = picked;
         // Each says it went with the first object picked (ADR 0102).
         setChoices(

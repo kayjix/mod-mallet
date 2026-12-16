@@ -190,7 +190,7 @@ const en: MovesTexts = {
   limits:
     "What moving cannot fix: the distant view and loose things the game lets fall into place stay as they were. The paths characters walk on go along with the objects.",
   picked: (count) => (count === 1 ? "1 object picked" : `${count} objects picked`),
-  clearPicked: "Pick nothing (Esc)",
+  clearPicked: "Pick nothing",
   pickHint:
     "Click picks an object, with what the magic wand takes along. Shift+click adds another with what the wand takes along, Ctrl+click adds or takes out one object alone. Esc picks nothing.",
   moveMode: "Move objects",
@@ -317,7 +317,7 @@ const de: MovesTexts = {
   limits:
     "Was Verschieben nicht richtet: Die Fernsicht und lose Dinge, die das Spiel an ihren Platz fallen lässt, bleiben, wie sie waren. Die Wege der Figuren gehen mit den Objekten mit.",
   picked: (count) => (count === 1 ? "1 Objekt gewählt" : `${count} Objekte gewählt`),
-  clearPicked: "Nichts wählen (Esc)",
+  clearPicked: "Nichts wählen",
   pickHint:
     "Ein Klick wählt ein Objekt mit dem, was der Zauberstab mitnimmt. Umschalt+Klick fügt ein weiteres mit dem hinzu, was der Zauberstab mitnimmt, Strg+Klick nimmt ein einzelnes Objekt dazu oder heraus. Esc wählt nichts.",
   moveMode: "Objekte bewegen",

@@ -123,6 +123,17 @@ export function keyLabel(chord: string, k: KeyTexts): string {
   return [...modifiers.map((modifier) => k.modifierNames[modifier]), named].join("+");
 }
 
+/**
+ * The first key of an action as a hint for a label, " (Esc)", following
+ * what the user bound; nothing where the action has no key.
+ */
+export function useKeyHint(action: KeyAction): string {
+  const k = useKeyTexts();
+  const [bindings] = useKeyBindings();
+  const key = firstKey(bindings, action, k);
+  return key === "" ? "" : ` (${key})`;
+}
+
 /** The first key of an action for people, or nothing where it has none. */
 export function firstKey(bindings: KeyBindings, action: KeyAction, k: KeyTexts): string {
   const first = keysOf(bindings, action)[0];

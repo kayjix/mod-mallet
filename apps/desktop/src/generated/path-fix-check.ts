@@ -141,6 +141,9 @@ export interface PathFixCheck {
             }
           | {
               type: "neighbour-taken";
+            }
+          | {
+              type: "setup-changed";
             };
         type: "refused";
       };

@@ -364,6 +364,7 @@ link-ready = Die Vortex-Erweiterung ist installiert und Vortex antwortet.
 link-not-running = Die Vortex-Erweiterung ist installiert, aber Vortex antwortet nicht. Starte Vortex, oder starte es neu, falls die Erweiterung gerade erst installiert wurde.
 link-restart-needed = In Vortex läuft noch eine ältere Fassung der Erweiterung. Starte Vortex neu, damit die neue geladen wird.
 link-missing = Die Vortex-Erweiterung ist nicht installiert.
+link-other-version = Vortex antwortet, aber über eine andere Version der Erweiterung als die, die dieses Mod Mallet mitbringt. Installiere die Erweiterung neu, um sie zu ersetzen, und starte Vortex dann neu.
 link-explanation = Mod Mallet verändert deine Mods nicht selbst. Damit Vortex das übernehmen kann, legt Mod Mallet eine kleine Erweiterung in Vortex' Plugin-Ordner. Die Erweiterung handelt nur, wenn du in Mod Mallet einen Knopf drückst, und tut dann dasselbe wie Vortex' eigener Menüeintrag.
 link-installed = Die Erweiterung wurde nach { $path } installiert. Starte Vortex neu, damit sie geladen wird.
 
@@ -390,7 +391,7 @@ tool-vc-runtime-purpose = Ein Windows-Baustein, mit dem fast jedes Script-Extend
 tool-base-object-swapper-name = Base Object Swapper
 tool-base-object-swapper-purpose = Ein SKSE-Plugin, das Objekte austauscht, während das Spiel läuft. Die Patches von Mod Mallet blenden damit kollidierende Objekte aus.
 tool-creation-kit-name = Creation Kit
-tool-creation-kit-purpose = Bethesdas Editor. Mod Mallet repariert die Wege, auf denen Figuren laufen (Navigationsnetze), dort, wo sein eigener Patch etwas versteckt oder verschoben hat. Für Wege anderswo, um einen Ort so anzusehen, wie das Spiel ihn baut, mit seinem Licht, und um eigene Mods zu bauen, brauchst du das Creation Kit. Zum Spielen und für Mod Mallet nicht nötig.
+tool-creation-kit-purpose = Bethesdas Editor. Mod Mallet repariert die Wege, auf denen Figuren laufen (Navigationsnetze), dort, wo sein eigener Patch etwas versteckt oder verschoben hat oder wo die Wege zweier Mods nicht mehr zusammentreffen, und baut Wege für Dinge, die ein Mod ohne welche aufgestellt hat, Ort für Ort und als Versuch. Für Wege, die er nicht sicher herstellen kann (wo beide Mods dieselbe Stelle geändert haben), um Wege so abzuschließen wie der Editor des Spiels, um einen Ort so anzusehen, wie das Spiel ihn baut, mit seinem Licht, und um eigene Mods zu bauen, brauchst du das Creation Kit. Zum Spielen und für Mod Mallet nicht nötig.
 tool-skse-vr-name = Skyrim VR Script Extender (SKSEVR)
 tool-skse-vr-purpose = Erlaubt Mods, Skyrim VR Programmcode hinzuzufügen. Braucht eine Fassung genau für deine Spielversion.
 tool-skse-classic-name = Skyrim Script Extender (SKSE)

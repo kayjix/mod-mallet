@@ -255,6 +255,7 @@ export interface Texts {
   workToPatch: (objects: number) => string;
   workPickSpot: string;
   workInside: string;
+  workNoLand: string;
   workEmpty: string;
   workGhost: string;
   workThisSpot: string;
@@ -666,6 +667,8 @@ export const texts: Record<Lang, Texts> = {
       objects === 1 ? "To the patch (1 object)" : `To the patch (${objects} objects)`,
     workPickSpot: "Pick a spot from the list.",
     workInside: "This spot is inside a building or cave; there is no 3D view of it yet.",
+    workNoLand:
+      "This spot lies outside, but the land of its world could not be read, so there is no 3D view of it. The command below takes you there in the game.",
     workEmpty: "No collisions to decide.",
     workGhost: "Red and see-through: what the patch would hide.",
     workThisSpot: "this spot",
@@ -1140,6 +1143,8 @@ export const texts: Record<Lang, Texts> = {
     workPickSpot: "Wähle links eine Stelle.",
     workInside:
       "Diese Stelle liegt in einem Gebäude oder einer Höhle; dafür gibt es noch keine 3D-Ansicht.",
+    workNoLand:
+      "Diese Stelle liegt draußen, aber das Land ihrer Welt ließ sich nicht lesen, darum gibt es keine 3D-Ansicht. Der Befehl unten führt dich im Spiel hin.",
     workEmpty: "Keine Kollisionen zu entscheiden.",
     workGhost: "Rot und durchscheinend: was der Patch ausblenden würde.",
     workThisSpot: "diese Stelle",

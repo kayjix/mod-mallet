@@ -385,6 +385,7 @@ link-ready = The Vortex extension is installed and Vortex is answering.
 link-not-running = The Vortex extension is installed, but Vortex is not answering. Start Vortex, or restart it if the extension was only just installed.
 link-restart-needed = Vortex is still running an older version of the extension. Restart Vortex to load the new one.
 link-missing = The Vortex extension is not installed.
+link-other-version = Vortex answers, but through a different version of the extension than this Mod Mallet carries. Install the extension again to replace it, then restart Vortex.
 link-explanation = Mod Mallet does not change your mods itself. So that Vortex can do it, Mod Mallet puts a small extension into Vortex's plugin folder. The extension only acts when you press a button in Mod Mallet, and it does what Vortex's own menu entry does.
 link-installed = The extension was installed into { $path }. Restart Vortex to load it.
 
@@ -411,7 +412,7 @@ tool-vc-runtime-purpose = A Windows component almost every script extender plugi
 tool-base-object-swapper-name = Base Object Swapper
 tool-base-object-swapper-purpose = An SKSE plugin that swaps objects while the game runs. The patches Mod Mallet makes use it to hide colliding objects.
 tool-creation-kit-name = Creation Kit
-tool-creation-kit-purpose = Bethesda's editor. Mod Mallet repairs the paths characters walk on (navigation meshes) where its own patch hid or moved something; for paths anywhere else, to look at a place as the game builds it, with its lighting, and to make mods of your own, you need the Creation Kit. Not needed to play or to use Mod Mallet.
+tool-creation-kit-purpose = Bethesda's editor. Mod Mallet repairs the paths characters walk on (navigation meshes) where its own patch hid or moved something or where two mods' paths no longer meet, and builds paths for things a mod placed without any, one place at a time and as an experiment. For paths it cannot make safely (where both mods changed the same place), to finalize paths the way the game's editor does, to look at a place as the game builds it, with its lighting, and to make mods of your own, you need the Creation Kit. Not needed to play or to use Mod Mallet.
 tool-skse-vr-name = Skyrim VR Script Extender (SKSEVR)
 tool-skse-vr-purpose = Lets mods add program code to Skyrim VR. Needs a version made for exactly your game version.
 tool-skse-classic-name = Skyrim Script Extender (SKSE)

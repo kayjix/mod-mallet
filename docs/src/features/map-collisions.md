@@ -692,20 +692,18 @@ collision on the map opens here.
 - An object of the game that a mod swapped stays as the mod made it when
   the other mod is kept, and the game's version is not drawn beside it: the
   card only says so. Bringing back the game's version is a choice of its
-  own, not offered yet. Objects of the game a mod switched off are known to
+  own, made on the object's card or for a whole passage (ADR 0117). Objects of the game a mod switched off are known to
   the scan but not shown.
 - Decisions made before 2026-11-29 that hid an object of the game under
   its mover's name (`object:lux via.esp|…`) name no part any more and hide
   nothing; they show among the objects hidden without a conflict.
-- What still looks like bugs (2026-11-28):
+- What still looks like bugs (2026-11-28, still open on 2026-12-16; not looked into in that bug round because they need the real setup at Honningbrew Meadery and the passage view is being reworked with the redesign of this page):
   - *Hide it in this passage* sets only the spots' choices and leaves the
     passage's parts that no spot names.
   - Switching a passage's decision from one version to the other can
     leave it "decided, with exceptions" where the first decision hid parts
     of the side now kept that its sections no longer list (seen at
     Honningbrew Meadery, 2026-11-28; not yet looked into).
-  - The note for an exterior without land says "inside a building or
-    cave".
 
 ## How it came to be
 
@@ -810,3 +808,5 @@ collision on the map opens here.
   keeps the place as the game had it. The view's switch has *The game's*.
   The views draw a version taken back, the patch writes it.
 - 2026-12-16: Where both models of a pair have a Havok collision, the overlap and the touch are measured on it instead of on what is drawn ([0119](../adr/0119-the-navmesh-non-goal-opened-further.md)).
+- 2026-12-16: bug round: the note for an exterior spot whose land could not be read says so, instead of "inside a building or cave".
+- 2026-12-16: not examined in the bug round, and not known to be wrong: the card's origin line not naming a version taken back, ADR 0046's ties not being checked for objects brought back, and a city cell's console command naming the host world.

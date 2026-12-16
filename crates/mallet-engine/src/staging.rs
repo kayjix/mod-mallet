@@ -21,7 +21,7 @@ use mallet_store::Store;
 use crate::ScanOptions;
 
 /// The cache namespace of the mods' folder listings.
-const CACHE_NAMESPACE: &str = "staged-files-1";
+const CACHE_NAMESPACE: &str = "staged-files-2";
 
 /// The staging folder as the places page shows it before anything is read.
 /// It is named in the deployment manifest, which is not opened before the
@@ -166,18 +166,49 @@ fn list_folders(
     staged
 }
 
-/// The modification time of a mod's folder, or `None` if it is not a
-/// folder.
+/// How many levels of folders below a mod's folder the fingerprint reads.
+/// A mod's own folders (`meshes\\actors\\character`) lie within this; a
+/// change further down is seen only when a folder above it changes too.
+const FINGERPRINT_DEPTH: usize = 4;
+
+/// What a mod's folder looked like: how many entries (files and folders)
+/// the first `FINGERPRINT_DEPTH` levels of it hold and the latest
+/// modification time of the folders met, or `None` if it is not a folder.
+/// The walk is bounded in depth, so that a cache hit costs far less than
+/// listing the whole mod; a mod manager reinstalling a mod rewrites its top
+/// folder. No file is opened or measured.
 fn fingerprint(folder: &Path) -> Option<String> {
+    let modified_of = |metadata: &std::fs::Metadata| {
+        metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |since| since.as_nanos())
+    };
     let metadata = std::fs::metadata(folder)
         .ok()
         .filter(std::fs::Metadata::is_dir)?;
-    let modified = metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |since| since.as_nanos());
-    Some(modified.to_string())
+    let mut latest = modified_of(&metadata);
+    let mut entries_seen = 0usize;
+    let mut pending = vec![(folder.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            entries_seen += 1;
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            if let Ok(metadata) = entry.metadata() {
+                latest = latest.max(modified_of(&metadata));
+            }
+            if depth + 1 < FINGERPRINT_DEPTH {
+                pending.push((entry.path(), depth + 1));
+            }
+        }
+    }
+    Some(format!("{entries_seen}:{latest}"))
 }
 
 #[cfg(test)]
@@ -247,6 +278,49 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn a_change_deep_inside_a_mods_folder_changes_its_fingerprint() {
+        let directory = tempfile::tempdir().unwrap();
+        let deep = directory
+            .path()
+            .join("Sky 1")
+            .join("meshes")
+            .join("a")
+            .join("b");
+        std::fs::create_dir_all(&deep).unwrap();
+        let before = fingerprint(&directory.path().join("Sky 1")).unwrap();
+        assert_eq!(
+            before,
+            fingerprint(&directory.path().join("Sky 1")).unwrap()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        std::fs::write(deep.join("new.nif"), b"").unwrap();
+        assert_ne!(
+            before,
+            fingerprint(&directory.path().join("Sky 1")).unwrap()
+        );
+        // A new folder changes the count as well.
+        std::fs::create_dir(deep.join("c")).unwrap();
+        assert_ne!(
+            before,
+            fingerprint(&directory.path().join("Sky 1")).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_change_below_the_walks_depth_is_left_to_the_folders_above() {
+        let directory = tempfile::tempdir().unwrap();
+        let mod_folder = directory.path().join("Sky 1");
+        let too_deep = mod_folder.join("a").join("b").join("c").join("d").join("e");
+        std::fs::create_dir_all(&too_deep).unwrap();
+        let before = fingerprint(&mod_folder).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        std::fs::write(too_deep.join("new.nif"), b"").unwrap();
+        assert_eq!(before, fingerprint(&mod_folder).unwrap());
+        std::fs::write(mod_folder.join("readme.txt"), b"").unwrap();
+        assert_ne!(before, fingerprint(&mod_folder).unwrap());
     }
 
     #[test]

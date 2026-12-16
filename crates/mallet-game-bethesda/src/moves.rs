@@ -257,7 +257,14 @@ pub fn build(
         if !placed || !led {
             refused.push(RefusedMove {
                 object: each.object.clone(),
-                reason: MoveRefusal::NotFound,
+                // A move that could not be placed is "not found"; a door
+                // that could not be pointed at its new target is its own
+                // reason.
+                reason: if placed {
+                    MoveRefusal::DoorNotNamed
+                } else {
+                    MoveRefusal::NotFound
+                },
             });
             continue;
         }
@@ -1410,6 +1417,26 @@ mod tests {
         // Nothing else moved.
         let data = crate::records::floats(door.first(b"DATA").unwrap());
         assert_eq!(&data[..3], &[5.0, 5.0, 0.0]);
+    }
+
+    #[test]
+    fn a_door_that_cannot_be_pointed_at_its_target_is_refused_as_such() {
+        let (_dir, plugins) = setup(&[(MASTER, master()), ("Town.esp", town())]);
+        let mut led = movement(MASTER, 0x812, None, [10, -20, 5], 90);
+        led.teleport = Some(DoorTarget {
+            door: ObjectRef {
+                plugin: "Nowhere.esp".to_owned(),
+                local_id: 0x800,
+            },
+            arrival: None,
+            facing: None,
+        });
+        let built = build(Game::SkyrimSe, &plugins, &[led], &names).unwrap();
+        assert_eq!(built.refused.len(), 1);
+        assert_eq!(
+            built.refused.first().map(|each| &each.reason),
+            Some(&MoveRefusal::DoorNotNamed)
+        );
     }
 
     #[test]

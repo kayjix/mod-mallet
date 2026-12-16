@@ -44,7 +44,7 @@
 //! the flags' link bits agree with the edges of all 3.66 million
 //! triangles, and all 283,269 links name a triangle their mesh has.
 //!
-//! Both are read; only Skyrim's can be cut ([`cut`], [`unlink`]).
+//! Both are read; only Skyrim's are written (`navmesh_write`).
 //!
 //! Fallout 3 and New Vegas (format version 11, ADR 0092) keep the same
 //! parts in fields of their own, without counts in front; `DATA` holds
@@ -65,8 +65,6 @@
 //! ```
 //!
 //! They are read by [`record_geometry`], which takes either layout.
-
-use std::collections::BTreeSet;
 
 use crate::Bytes;
 use crate::plugin::Record;
@@ -388,87 +386,14 @@ fn whole_entries(field: &[u8], len: usize) -> Option<usize> {
     field.len().is_multiple_of(len).then(|| field.len() / len)
 }
 
-/// The field with the triangles in `cut` taken out of the paths: nothing
-/// lies beyond any of their edges any more, and no other triangle of the
-/// mesh leads onto them. They keep their numbers, so that neighbouring
-/// meshes, doors and the search grid, which name triangles by number,
-/// stay valid; neighbouring meshes that lead onto them need [`unlink`].
-/// Everything else stays byte for byte. `None` if the field is not in
-/// Skyrim's format or does not hold together.
-pub fn cut(nvnm: &[u8], cut: &BTreeSet<u16>) -> Option<Vec<u8>> {
-    let layout = Layout::skyrim(nvnm)?;
-    let mut data = nvnm.to_vec();
-    for index in 0..layout.triangle_count {
-        let number = u16::try_from(index).ok()?;
-        let start = layout
-            .triangles
-            .checked_add(index.checked_mul(TRIANGLE_LEN)?)?;
-        let flags = read_u16(&data, start.checked_add(FLAGS_AT)?)?;
-        if cut.contains(&number) {
-            for edge in 0..3 {
-                write_u16(&mut data, start + EDGES_AT + 2 * edge, NONE)?;
-            }
-            write_u16(&mut data, start + FLAGS_AT, flags & !EDGE_LINK_FLAGS)?;
-            continue;
-        }
-        for edge in 0..3 {
-            let at = start + EDGES_AT + 2 * edge;
-            let value = read_u16(&data, at)?;
-            let inside = flags & (1 << edge) == 0;
-            if inside && value != NONE && cut.contains(&value) {
-                write_u16(&mut data, at, NONE)?;
-            }
-        }
-    }
-    Some(data)
-}
-
-/// The field with every edge that leads onto the triangles `cut` of the
-/// neighbouring mesh `navmesh` (by its form ID as this plugin writes it)
-/// leading nowhere: the other half of [`cut`]. Everything else stays byte
-/// for byte. `None` if the field is not in Skyrim's format or does not
-/// hold together.
-pub fn unlink(nvnm: &[u8], navmesh: u32, cut: &BTreeSet<u16>) -> Option<Vec<u8>> {
-    let layout = Layout::skyrim(nvnm)?;
-    let mut data = nvnm.to_vec();
-    for index in 0..layout.triangle_count {
-        let start = layout
-            .triangles
-            .checked_add(index.checked_mul(TRIANGLE_LEN)?)?;
-        let mut flags = read_u16(&data, start.checked_add(FLAGS_AT)?)?;
-        for edge in 0..3 {
-            let at = start + EDGES_AT + 2 * edge;
-            let value = read_u16(&data, at)?;
-            if flags & (1 << edge) == 0 || value == NONE || usize::from(value) >= layout.link_count
-            {
-                continue;
-            }
-            let link = layout.links + usize::from(value) * LINK_LEN;
-            let target = read_u32(&data, link + 4)?;
-            let triangle = read_u16(&data, link + 8)?;
-            if target == navmesh && cut.contains(&triangle) {
-                write_u16(&mut data, at, NONE)?;
-                flags &= !(1 << edge);
-            }
-        }
-        write_u16(&mut data, start + FLAGS_AT, flags)?;
-    }
-    Some(data)
-}
-
 /// An edge that leads nowhere.
 const NONE: u16 = 0xFFFF;
 
-/// Where in a triangle its three edges lie.
-const EDGES_AT: usize = 6;
-
-/// Skyrim's sizes, the only ones [`cut`] and [`unlink`] write.
+/// Skyrim's sizes, as the tests lay out fields.
+#[cfg(test)]
 const TRIANGLE_LEN: usize = SKYRIM.triangle;
-const FLAGS_AT: usize = SKYRIM.flags_at;
+#[cfg(test)]
 const LINK_LEN: usize = SKYRIM.link;
-
-/// The flags that say an edge leads onto a neighbouring mesh.
-const EDGE_LINK_FLAGS: u16 = 0b111;
 
 /// Where the parts of a field start, in bytes, and how many entries each
 /// has. The parts lie within the field: [`Layout::of`] checks that.
@@ -506,13 +431,6 @@ impl Layout {
             door_count,
         })
     }
-
-    /// [`Layout::of`] for a field in Skyrim's format only.
-    fn skyrim(nvnm: &[u8]) -> Option<Self> {
-        (read_u32(nvnm, 0)? == SKYRIM_VERSION)
-            .then(|| Self::of(nvnm))
-            .flatten()
-    }
 }
 
 /// Skips an array that starts with its length as `u32`, and returns where
@@ -534,12 +452,6 @@ fn read_u32(data: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(
         data.get(at..at.checked_add(4)?)?.try_into().ok()?,
     ))
-}
-
-fn write_u16(data: &mut [u8], at: usize, value: u16) -> Option<()> {
-    data.get_mut(at..at.checked_add(2)?)?
-        .copy_from_slice(&value.to_le_bytes());
-    Some(())
 }
 
 /// Skips an array that starts with its length as `u32`, and returns the
@@ -730,11 +642,6 @@ mod tests {
         )
     }
 
-    /// Where the flags of triangle `index` of [`strip`] lie.
-    fn flags_at(index: usize) -> usize {
-        4 + 12 + 4 + 6 * VERTEX_LEN + 4 + index * TRIANGLE_LEN + FLAGS_AT
-    }
-
     #[test]
     fn how_triangles_hang_together_is_read() {
         let geometry = geometry(&strip()).unwrap();
@@ -770,84 +677,10 @@ mod tests {
     }
 
     #[test]
-    fn a_fallout_4_navmesh_is_not_cut() {
-        let fallout_4 = strip_in(FALLOUT_4_VERSION);
-        assert_eq!(cut(&fallout_4, &BTreeSet::from([0])), None);
-        assert_eq!(unlink(&fallout_4, NEIGHBOUR, &BTreeSet::from([7])), None);
-    }
-
-    #[test]
     fn edges_to_triangles_or_links_the_mesh_lacks_lead_nowhere() {
         let vertices = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
         let data = mesh(&vertices, &[([0, 1, 2], [5, 3, NONE], 0b010)], &[], &[]);
         assert_eq!(geometry(&data).unwrap().edges, vec![[Beyond::Nothing; 3]]);
-    }
-
-    #[test]
-    fn cut_triangles_lead_nowhere_and_nothing_leads_onto_them() {
-        let data = strip();
-        let cut = cut(&data, &BTreeSet::from([2, 3])).unwrap();
-        assert_eq!(cut.len(), data.len());
-        let after = geometry(&cut).unwrap();
-        assert_eq!(
-            after.edges,
-            vec![
-                [Beyond::Nothing, Beyond::Triangle(1), Beyond::Nothing],
-                [Beyond::Nothing, Beyond::Nothing, Beyond::Triangle(0)],
-                [Beyond::Nothing; 3],
-                [Beyond::Nothing; 3],
-            ]
-        );
-        // The vertices, the triangles' corners and the doors stay.
-        let before = geometry(&data).unwrap();
-        assert_eq!(after.vertices, before.vertices);
-        assert_eq!(after.triangles, before.triangles);
-        assert_eq!(after.doors, before.doors);
-        // Of triangle 3 the link flags are gone, its other flags stay.
-        assert_eq!(read_u16(&cut, flags_at(3)), Some(0x0040));
-        // Nothing after the triangles changed.
-        let after_triangles = flags_at(3) + 4;
-        assert_eq!(cut.get(after_triangles..), data.get(after_triangles..));
-    }
-
-    #[test]
-    fn cutting_nothing_changes_nothing() {
-        let data = strip();
-        assert_eq!(cut(&data, &BTreeSet::new()), Some(data.clone()));
-        assert_eq!(unlink(&data, NEIGHBOUR, &BTreeSet::new()), Some(data));
-    }
-
-    #[test]
-    fn links_onto_cut_triangles_of_a_neighbour_lead_nowhere() {
-        let data = strip();
-        let unlinked = unlink(&data, NEIGHBOUR, &BTreeSet::from([7])).unwrap();
-        let edges = geometry(&unlinked).unwrap().edges;
-        assert_eq!(
-            edges.get(3),
-            Some(&[
-                Beyond::Nothing,
-                Beyond::Nothing,
-                Beyond::Link {
-                    navmesh: NEIGHBOUR,
-                    triangle: 2
-                },
-            ])
-        );
-        assert_eq!(read_u16(&unlinked, flags_at(3)), Some(0b100 | 0x0040));
-        // Another mesh's triangle 7 is another triangle.
-        assert_eq!(
-            unlink(&data, NEIGHBOUR + 1, &BTreeSet::from([7])),
-            Some(data)
-        );
-    }
-
-    #[test]
-    fn broken_fields_are_not_cut() {
-        assert_eq!(cut(&field(15, 1, &[]), &BTreeSet::from([0])), None);
-        let mut short = strip();
-        short.truncate(60);
-        assert_eq!(cut(&short, &BTreeSet::from([0])), None);
-        assert_eq!(unlink(&short, NEIGHBOUR, &BTreeSet::from([0])), None);
     }
 
     proptest! {
@@ -855,8 +688,6 @@ mod tests {
         fn never_panics(data in prop::collection::vec(any::<u8>(), 0..256)) {
             let _ = doors(&data);
             let _ = geometry(&data);
-            let _ = cut(&data, &BTreeSet::from([0, 1, 2]));
-            let _ = unlink(&data, 0, &BTreeSet::from([0, 1, 2]));
         }
 
         #[test]
@@ -865,8 +696,6 @@ mod tests {
             data.extend(rest);
             let _ = doors(&data);
             let _ = geometry(&data);
-            let _ = cut(&data, &BTreeSet::from([0, 1, 2]));
-            let _ = unlink(&data, 0, &BTreeSet::from([0, 1, 2]));
         }
 
         #[test]
@@ -875,7 +704,6 @@ mod tests {
             data.extend(rest);
             let _ = doors(&data);
             let _ = geometry(&data);
-            let _ = cut(&data, &BTreeSet::from([0, 1, 2]));
         }
 
         #[test]
@@ -889,26 +717,6 @@ mod tests {
             let _ = geometry(&data);
         }
 
-        #[test]
-        fn cutting_keeps_the_size_and_cuts_every_way_onto_the_cut(
-            cut_set in prop::collection::btree_set(0u16..6, 0..6),
-        ) {
-            let data = strip();
-            let cut = cut(&data, &cut_set).unwrap();
-            prop_assert_eq!(cut.len(), data.len());
-            let after = geometry(&cut).unwrap();
-            for (index, edges) in after.edges.iter().enumerate() {
-                let number = u16::try_from(index).unwrap();
-                for edge in edges {
-                    if cut_set.contains(&number) {
-                        prop_assert_eq!(*edge, Beyond::Nothing);
-                    }
-                    if let Beyond::Triangle(other) = edge {
-                        prop_assert!(!cut_set.contains(other));
-                    }
-                }
-            }
-        }
     }
 
     /// A navigation mesh record of Fallout 3's and New Vegas's layout with

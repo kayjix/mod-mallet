@@ -314,8 +314,13 @@ export function DuelSameness({
     return <p className="aside compare-sameness">{c.partlySame(found.same, found.total)}</p>;
   }
   const decided = decisions[duel.id] !== undefined;
-  // Settled as it stands: the side the game takes the files from now.
-  const now = duel.topics.find((topic) => topic.topic === "files")?.winning ?? 0;
+  // Settled as it stands: the side the game takes the files from now; where
+  // the files' own topic has no winner (a pair of mods), the side that wins
+  // any other topic, as the game goes now.
+  const now =
+    duel.topics.find((topic) => topic.topic === "files")?.winning ??
+    duel.topics.find((topic) => topic.winning !== null && topic.winning !== undefined)?.winning ??
+    0;
   return (
     <div className="compare-sameness" data-same="true">
       <p>{decided ? c.markedNothing : c.allSame(found.count)}</p>

@@ -3010,7 +3010,7 @@ function Stage({
   if (world === undefined || !world.terrain) {
     return (
       <div className="map-frame map-missing work-inside">
-        <p className="empty">{t.workInside}</p>
+        <p className="empty">{t.workNoLand}</p>
         <div className="console">
           <code className="command" title={t.consoleHint}>
             {item.spot.console}

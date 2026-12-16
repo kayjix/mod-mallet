@@ -72,10 +72,13 @@ pub struct Reply {
     /// Whether the request was carried out.
     #[serde(default)]
     pub ok: bool,
-    /// What happened, as one of the extension's fixed words: `started`,
-    /// `installing`, `applied`, `deploying`, `unknown-mod`,
-    /// `archive-missing`, `not-allowed`, `wrong-game`, `unsupported`,
-    /// `expired` or `failed`.
+    /// What happened, as one of the extension's fixed words. Carried out or
+    /// begun: `started` (the installer is open), `installing` (an archive
+    /// is being installed), `applied`, `deploying`. Not carried out:
+    /// `unknown-mod`, `archive-missing`, `not-allowed` (the request
+    /// names something the extension does not touch), `wrong-game`,
+    /// `unsupported` (protocol or action unknown to it), `expired` (Mod
+    /// Mallet had given up on it already) or `failed` (with a detail).
     #[serde(default)]
     pub code: String,
     /// Further detail, if any.

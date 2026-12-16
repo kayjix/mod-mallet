@@ -3,7 +3,7 @@
 // and what it does. The views put them in the bar and the ring of tools
 // of that target; the tools of paths (connect, block, fill, attach a door)
 // plug in here. Registering an id again replaces the tool, so that a
-// placeholder gives way to the tool once it is built.
+// later registration (the window's own, over a default) wins.
 
 import { type ReactNode, useSyncExternalStore } from "react";
 import type { AreaPaths } from "./generated/area-paths";

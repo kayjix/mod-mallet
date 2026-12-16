@@ -97,6 +97,10 @@ pub enum MoveRefusal {
     },
     /// A name the game keeps in a string table could not be found there.
     NameNotFound,
+    /// The door the moved door was to lead to cannot be named by the
+    /// plugin: it is not one of the plugins the move copies from, or the
+    /// door has no teleport that could be changed.
+    DoorNotNamed,
     /// The game is not one whose plugins Mod Mallet can write.
     UnsupportedGame,
 }

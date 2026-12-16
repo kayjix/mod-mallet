@@ -158,7 +158,6 @@ The game version for these lines is taken from the game's program first, else fr
 - **In the health score** the crash findings count by what the engine says: `crashes.in-dll` (a warning, likely) is a crash risk, `crashes.mod-involved` (a hint) a guess, `crashes.recent` (a note) a note; see [Overview, health and tasks](overview-and-tasks.md).
 - **Oblivion Remastered's game version** is not read (the program's fixed numbers are Unreal Engine's 5.3.2), so an OBSE64 built for an older game version is not noticed; see [games](games.md).
 - **Other games' script extender plugins** are not judged by version data; F4SE's equivalent is not read.
-- **The dismissal of the "since your last scan" panel is one key for the whole app,** not per game.
 - **MO2 has no link.** The toolbox's Vortex rows are absent under Mod Organizer, which has never run on a real instance.
 
 ## How it came to be
@@ -171,6 +170,7 @@ The game version for these lines is taken from the game's program first, else fr
 - **2026-11-28** — The Dependencies tab opens on one mod at a time, two levels each way, with removed mods marked; the arcs of the whole load order are one click away. The report names the installer option behind each plugin and the masters that are missing ([0113](../adr/0113-what-a-removed-mod-leaves-behind.md)).
 - **2026-11-28** — Under Mod Organizer the toolbox finds the Address Library, Base Object Swapper and the extender's plugins in the mods' folders; before, it read only the game's own folder and called them missing.
 - **2026-11-29** — On Linux the versions and the extender's log read the extender's plugins in Mod Organizer's mods whatever the case of `SKSE/Plugins`, and the toolbox and the patch page ask the same lookup whether Base Object Swapper is there; before, the toolbox could say ready while the patch page said missing.
+- **2026-12-16** — the dismissal of the "since your last scan" panel is kept per game.
 
 ### Where the decision records no longer hold
 

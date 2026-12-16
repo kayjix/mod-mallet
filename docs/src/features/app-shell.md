@@ -45,7 +45,7 @@ The shell is a sidebar of 220 px and a page; below 760 px the sidebar stacks abo
 | Tasks | open tasks (`counts.tasks`) |
 | Map collisions | open spots of every kind, touches included (`health.spots.open`, the same number as the overview tile and the Tasks tile); the pointer on it says so. Map collisions' head counts only the kinds switched on and names the rest; Step by step counts places |
 | Asset collisions | duels about files with no side picked |
-| Paths | listed only when path conflicts exist; badge: broken meshes nobody decided or set aside |
+| Paths | listed only when path conflicts, stacked paths or places without paths exist; badge: broken meshes nobody decided or set aside (so it can show without a badge) |
 | Patch | a dot (not a number) when decided spots are not in the installed patch |
 | Map, Assets (the catalogue), Mods | none |
 | Toolbox | tools that are required or recommended and not ready |
@@ -138,12 +138,9 @@ In the order they meet it: the first-run page with its places and Browse buttons
 
 - The system's **Browse** dialog and the **clipboard copy** of the shared report were listed as never tried on a real machine (as of 2026-11-26). Mal's always-present mode and nudges (built 2026-11-28) were not found as run in the app. Applying a preference has not been tried in the game.
 - **Known inconsistencies** (from reading; none run):
-  - "Not now" brings a nudge back when its count goes *down*, not only when it gets worse.
-  - The *Paths* entry shows whenever any path conflict exists while its badge counts only undecided broken ones, so it can show without a badge.
   - Native checkboxes remain as the ticks of rows in `Catalogue.tsx` (which versions to compare) and `PatchView.tsx` (which entries of a patch are on); the switches of Settings, Compare and the map's places are `ToggleChip`s as ADR 0077's amendment says. `Catalogue.tsx` and `passage-view.tsx` draw their own segmented control; `PageHeader` is used by seven pages, not by Overview, All games, Toolbox, Step by step, Patch, Map or the mods list.
   - The log's first line does not carry the commit's day, which ADR 0057 asks for.
 - A mod renamed in the mod manager starts a preference afresh, and a rule the user set stays with the old name.
-- `docs/src/product/journey.md` says Settings has four tabs (there are five) and its Mal section predates ADR 0107.
 
 ## How it came to be
 
@@ -156,5 +153,7 @@ In the order they meet it: the first-run page with its places and Browse buttons
 - **2026-11-26**: the Browse button (amendment to 0018); a report to share without who and where the user is ([0091](../adr/0091-a-report-to-share.md)).
 - **2026-11-28**: the patch selector, which stood in the sidebar's foot on four pages, in the top right of the Paths page and nowhere on the others, is the shell's: one place on every page but the first run, with tests that fail when a page loses it or draws its own. Mal is always there by default, can be hidden, and speaks up for what is still open ([0107](../adr/0107-mal-is-always-there-and-speaks-up-for-what-is-open.md)). Small corrections after the books were written: Settings is disabled on the first run, failures say what failed, Share says when there is no scan, a setup changed while the app was closed is noticed at start, the places title and Cancel that nothing reached are gone, the switches of Settings, Compare and the map are `ToggleChip`s.
 - **2026-11-29**: The Map collisions badge says on the pointer what it counts (open spots of every kind); the other counts of collisions name their difference to it (see [Map collisions](map-collisions.md) and [Step by step](step-by-step.md)).
+- **2026-12-16**: The journey page, the roadmap and the vision's mod-manager non-goal brought up to date; the Creation Kit row in the toolbox says what Mod Mallet now repairs and builds itself.
+- **2026-12-16**: bug round: "Not now" on one of Mal's nudges holds until the thing gets bigger, not only until it changes; the *Paths* entry may show without a badge on purpose (it also holds stacked and unlaid paths).
 
 Where a decision record and the code differ, this book follows the code: ADR 0014's masterlist update (nothing is downloaded); ADR 0018's "nothing is read before" (the registry, Steam's library list, the toolbox and the cached report are); ADR 0027's home page (two pages since 0048) and settings in tabs (five); ADR 0048's page list (Step by step, Paths, the catalogue and the new names are missing from it, and *Mod against mod* is gone); ADR 0057's "commit and its day" in the log; ADR 0077's "a switch is a `ToggleChip`" (not everywhere); ADR 0086's "Mal waits only while a favourite does" (changed by 0107); ADR 0091's "home page" (the Overview), its two data fields (a third, `image`) and its three shared folders (four); ADR 0107's "until it is worse" (any change of count).

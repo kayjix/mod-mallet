@@ -22,7 +22,7 @@
 //!    no more than [`CLIMB`]: a step, a ramp, a stair. Each area is laid on
 //!    its own, so that a deck over the ground is not mixed with the ground
 //!    below it.
-//! 4. **Triangles.** Through points on the area's border every 64 units and
+//! 4. **Triangles.** Through points on the area's border every 32 units (every column) and
 //!    inside every 128, and the corners of the open edges of the paths
 //!    around, a triangulation that keeps those edges (`Tin`). A triangle is
 //!    kept where every point of it lies on its area (or right beside an

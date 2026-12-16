@@ -171,6 +171,20 @@ interface Camera {
 const FIELD_OF_VIEW = (45 * Math.PI) / 180;
 const MIN_PITCH = 0.2;
 const MAX_PITCH = 1.55;
+/**
+ * The camera's distance after zooming by `factor`, held to the nearest and
+ * the farthest the wheel allows, for the wheel and the buttons alike.
+ */
+export function zoomedDistance(
+  distance: number,
+  factor: number,
+  columns: number,
+  rows: number,
+): number {
+  const limit = Math.max(columns, rows) * 2.5;
+  return Math.min(limit, Math.max(MIN_DISTANCE, distance * factor));
+}
+
 /** How tall a pin stands, in cells. */
 const PIN = 0.9;
 /** How close to a pin a click has to land, in pixels. */
@@ -1796,7 +1810,7 @@ export function MapView3D({
   }, [shownPaths, move.carried, redraw]);
 
   // The ring of tools, the active tool's dials and their hints (ADR 0095).
-  const objectTools = useObjectTools({ picking, move });
+  const objectTools = useObjectTools({ picking, move, place: world.name });
   const extraTools = useExtraViewTools();
   const control = useToolControl({
     frame,
@@ -1933,7 +1947,7 @@ export function MapView3D({
       const how = pickHowOf(event);
       const right = start.button === 2;
       const found = pickAt(event.clientX, event.clientY);
-      if (found !== null || (!right && how === "only")) {
+      if (!right && (found !== null || how === "only")) {
         onPick(found);
       }
       if (found === null && !right) {
@@ -1985,12 +1999,13 @@ export function MapView3D({
       if (controlNow.current.onWheel(event)) {
         return;
       }
-      const limit = Math.max(terrain.columns, terrain.rows) * 2.5;
       camera.current = {
         ...camera.current,
-        distance: Math.min(
-          limit,
-          Math.max(MIN_DISTANCE, camera.current.distance * Math.exp(event.deltaY * 0.0012)),
+        distance: zoomedDistance(
+          camera.current.distance,
+          Math.exp(event.deltaY * 0.0012),
+          terrain.columns,
+          terrain.rows,
         ),
       };
       redraw();
@@ -2009,7 +2024,7 @@ export function MapView3D({
   const zoom = (factor: number) => {
     fly({
       ...camera.current,
-      distance: Math.max(MIN_DISTANCE, camera.current.distance * factor),
+      distance: zoomedDistance(camera.current.distance, factor, terrain.columns, terrain.rows),
     });
   };
   return (

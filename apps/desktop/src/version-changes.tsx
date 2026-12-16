@@ -20,20 +20,24 @@ const FOUNDATION_KINDS = new Set([
   "versions.address-library-missing",
 ]);
 
-/** Where the change the banner was put away for is kept, per viewer. */
+/** Where the change the banner was put away for is kept, per viewer and per game. */
 const DISMISSED_KEY = "mod-mallet.version-changes.dismissed";
 
-function dismissedKey(): string | null {
+function storageKeyOf(game: string): string {
+  return `${DISMISSED_KEY}.${game}`;
+}
+
+function dismissedKey(game: string): string | null {
   try {
-    return window.localStorage.getItem(DISMISSED_KEY);
+    return window.localStorage.getItem(storageKeyOf(game));
   } catch {
     return null;
   }
 }
 
-function rememberDismissed(key: string) {
+function rememberDismissed(game: string, key: string) {
   try {
-    window.localStorage.setItem(DISMISSED_KEY, key);
+    window.localStorage.setItem(storageKeyOf(game), key);
   } catch {
     // Only a convenience: the banner comes back on the next start.
   }
@@ -51,14 +55,14 @@ export function VersionChanges({
   report: RenderedReport;
   onTasks: () => void;
 }) {
-  const { lang } = useSession();
+  const { lang, game } = useSession();
   const v = versionChangesTexts[lang];
   const changes = report.versionChanges;
   const key =
     changes == null
       ? null
       : `${changes.noticed}:${changes.game?.to ?? ""}:${(changes.unfit ?? []).join(",")}`;
-  const [dismissed, setDismissed] = useState(dismissedKey);
+  const [dismissed, setDismissed] = useState(() => dismissedKey(game));
 
   if (changes == null || key === null || dismissed === key) {
     return null;
@@ -134,7 +138,7 @@ export function VersionChanges({
         <button
           type="button"
           onClick={() => {
-            rememberDismissed(key);
+            rememberDismissed(game, key);
             setDismissed(key);
           }}
         >

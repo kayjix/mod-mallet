@@ -517,6 +517,14 @@ export class LodLayer {
     });
   }
 
+  /** A texture that could not be had: drawn plain from now on, and the view drawn again. */
+  private failed(path: string) {
+    this.textures.set(path, "missing");
+    if (!this.disposed) {
+      this.changed();
+    }
+  }
+
   /** A texture by its path, fetched the first time it is asked for. */
   private texture(path: string, surface: Surface): WebGLTexture | null {
     const known = this.textures.get(path);
@@ -538,7 +546,7 @@ export class LodLayer {
         .lodTexture(this.world, path, side)
         .then((url) => {
           if (url === null || this.disposed) {
-            this.textures.set(path, "missing");
+            this.failed(path);
             return;
           }
           const image = new Image();
@@ -557,10 +565,10 @@ export class LodLayer {
             this.textures.set(path, made);
             this.changed();
           };
-          image.onerror = () => this.textures.set(path, "missing");
+          image.onerror = () => this.failed(path);
           image.src = url;
         })
-        .catch(() => this.textures.set(path, "missing"));
+        .catch(() => this.failed(path));
     }
     return null;
   }
