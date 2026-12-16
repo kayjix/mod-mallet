@@ -171,6 +171,7 @@ The game version for these lines is taken from the game's program first, else fr
 - **2026-11-28** — Under Mod Organizer the toolbox finds the Address Library, Base Object Swapper and the extender's plugins in the mods' folders; before, it read only the game's own folder and called them missing.
 - **2026-11-29** — On Linux the versions and the extender's log read the extender's plugins in Mod Organizer's mods whatever the case of `SKSE/Plugins`, and the toolbox and the patch page ask the same lookup whether Base Object Swapper is there; before, the toolbox could say ready while the patch page said missing.
 - **2026-12-16** — the dismissal of the "since your last scan" panel is kept per game.
+- **2026-12-17** — the Toolbox fits the window (R4): one line per tool, its purpose in a tooltip, the list scrolls inside; Settings, the place file and the pinned list scroll inside their tab or sections instead of the page.
 
 ### Where the decision records no longer hold
 

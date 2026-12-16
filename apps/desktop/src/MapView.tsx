@@ -19,7 +19,7 @@ import type {
   WorldMap,
 } from "./generated/rendered-report";
 import type { PlaceKind, PlaceOrigin } from "./i18n";
-import { MapView3D } from "./MapView3D";
+import { MapView3D, roomBelow } from "./MapView3D";
 import {
   CELL,
   type CellBounds,
@@ -880,11 +880,10 @@ export function Grid({
       return;
     }
     const measure = () => {
-      const top = element.getBoundingClientRect().top;
       const width = Math.max(320, Math.floor(element.clientWidth));
       setSize({
         width,
-        height: fixedHeight?.(width) ?? Math.max(420, Math.floor(window.innerHeight - top - 24)),
+        height: fixedHeight?.(width) ?? Math.max(240, roomBelow(element)),
       });
     };
     const observer = new ResizeObserver(measure);

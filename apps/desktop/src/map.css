@@ -374,3 +374,37 @@
 .places-panel h3 {
   font-size: 1rem;
 }
+
+/* ---- the page fits the window (R4): the lists scroll inside ------------ */
+
+.content[data-view="map"] {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.map-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.map-view > .map-body {
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.map-view > .map-body > .places-panel {
+  align-self: stretch;
+  max-height: none;
+  min-height: 0;
+}
+
+.map-view > .map-body > .map-detail {
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+}

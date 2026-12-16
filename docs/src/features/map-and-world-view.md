@@ -134,3 +134,4 @@ Where the records and the code differ, the code is described above:
 - **2026-12-16** The names of objects over the 3D views are the one **T** switch, off at first with the name on the pointer, instead of showing with the markings and, on the Paths page, a chip of its own ([0121](../adr/0121-ui-building-blocks.md)).
 - **2026-12-16**: an object's card has *What is going on here?* (which mod places it, which version of mesh and textures wins, the others to pick, the place file) (package 6).
 - **2026-12-17**: the object card's "other places" come from the index of every placed object (package 6).
+- **2026-12-17**: the Map page fits the window (R4): the places list and the details scroll inside and the map takes what is left; the 3D views measure their height from the page's own padding and what sits beside the canvas.

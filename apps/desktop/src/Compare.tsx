@@ -838,9 +838,9 @@ export function DuelDecision({
       </div>
       <p className="aside compare-why">
         {ranked !== null && <span className="ranked-mark">{t.rankedFor(names[ranked])}</span>}{" "}
-        <PreferenceMark duel={duel.id} named /> {rendered.suggestion}
+        <PreferenceMark duel={duel.id} named />{" "}
+        <InfoTip text={`${rendered.suggestion} (${rendered.topicLabels.join(" · ")})`} above />
       </p>
-      <p className="aside">{rendered.topicLabels.join(" · ")}</p>
       {picksDo.some(({ steps, none }) => steps.length > 0 || none !== null) && (
         <Disclosure className="duel-picks-do" title={t.duelWhatPicksDo}>
           {picksDo.map(({ index, steps, none }) =>

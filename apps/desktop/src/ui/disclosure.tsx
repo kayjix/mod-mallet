@@ -18,6 +18,7 @@ export function DisclosureMark({ open }: { open: boolean }) {
 export function Disclosure({
   title,
   aside,
+  hint,
   children,
   defaultOpen = false,
   open,
@@ -26,6 +27,8 @@ export function Disclosure({
 }: {
   /** The line shown while it is closed. */
   title: ReactNode;
+  /** What the part holds, in a tooltip. */
+  hint?: string;
   /** A short word at the end of the line, such as a count. */
   aside?: ReactNode;
   children: ReactNode;
@@ -41,6 +44,7 @@ export function Disclosure({
       <button
         type="button"
         className="disclosure-head"
+        title={hint}
         aria-expanded={shown}
         onClick={() => {
           setOwn(!shown);
