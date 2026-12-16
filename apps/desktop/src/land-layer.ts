@@ -15,6 +15,7 @@ import type { Api } from "./api";
 import type { AreaLand, LandCell, LandQuarter } from "./generated/area-land";
 import type { LodMesh } from "./generated/lod-mesh";
 import { type Mat4, program } from "./gl";
+import { landHeightAt } from "./ground-follow.ts";
 import { CELL } from "./map-places";
 
 /** Points per side of a cell's grid. */
@@ -288,6 +289,8 @@ export class LandLayer {
   private readonly program: WebGLProgram;
   private readonly indices: WebGLBuffer;
   private drawn: Drawn[] = [];
+  /** The heights of the cells last shown, by `column.row`, for what follows the ground. */
+  private heights = new Map<string, Float32Array>();
   /** The cells (west, south, east, north edges) the ground covers. */
   private rect: [number, number, number, number] | null = null;
   private blocks: Promise<Block[]> | null = null;
@@ -366,6 +369,11 @@ export class LandLayer {
       .catch(() => done(false));
   }
 
+  /** The height of the land at a point, in game units; null where it is not shown. */
+  heightAt(x: number, y: number): number | null {
+    return landHeightAt(this.heights, x, y);
+  }
+
   /** Fetches the ground within `radius` game units of `x`, `y`. */
   load(x: number, y: number, radius: number) {
     if (this.wholeWorld) {
@@ -385,6 +393,7 @@ export class LandLayer {
   private show(land: AreaLand) {
     this.free();
     const heights = new Map<string, Float32Array>();
+    this.heights = heights;
     for (const cell of land.cells) {
       const values = new Float32Array(bytesOf(cell.heights));
       if (values.length === GRID * GRID) {

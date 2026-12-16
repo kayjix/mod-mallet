@@ -34,6 +34,7 @@ import type { AreaObject } from "./generated/area-objects";
 import type { MovedPaths } from "./generated/moved-paths";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { ObjectRef } from "./generated/rendered-report";
+import { followGround, lowestOf, withGround } from "./ground-follow";
 import { InfoTip } from "./info-tip";
 import {
   type KeyAction,
@@ -91,7 +92,7 @@ import {
 import { Select } from "./ui/controls";
 import { Icon } from "./ui/icon";
 import { BadgeRow, IconBadge, IconToggle, IconValue } from "./ui/icon-badge";
-import { UndoButton } from "./ui/kit";
+import { ToggleChip, UndoButton } from "./ui/kit";
 import {
   AnchorIcon,
   DoorIcon,
@@ -209,6 +210,8 @@ export interface MoveModeView {
   objectAt: (clientX: number, clientY: number) => AreaObject | null;
   /** Which way the camera looks along the ground: east is `sin`, north `cos` of it. */
   yaw: () => number;
+  /** The height of the land at a point, null where it is not known: what moved objects follow. */
+  heightAt?: (x: number, y: number) => number | null;
 }
 
 /** The move mode of a view, made by {@link useMoveMode}. */
@@ -266,6 +269,9 @@ export interface MovePanelState {
   setStep: (units: number) => void;
   turn: number;
   setTurn: (degrees: number) => void;
+  /** Whether what stands on the land follows it while moving; false where the view has no land. */
+  follow: boolean;
+  setFollow: (on: boolean) => void;
   /** Moves along the ground forward and right, in steps: along the view or by the compass, as set. */
   nudgeScreen: (forward: number, right: number) => void;
   /** Which way the camera looks along the ground, for the compass. */
@@ -312,6 +318,7 @@ export function useMoveMode({
   const [history, setHistory] = useState<GroupDraft[]>([]);
   const [step, setStep] = useShared(moveStep);
   const [turn, setTurn] = useShared(moveTurn);
+  const [follow, setFollow] = useShared(followGround);
   const [last, setLast] = useState<{
     before: { object: ObjectRef; move: Move | null }[];
     spots: string[];
@@ -356,18 +363,28 @@ export function useMoveMode({
   }, [on, selectionKey, decisions]);
   const moving = useMemo(() => [...selection, ...companions], [selection, companions]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the pivot and the moves so far follow the selection and the decisions.
-  const changes = useMemo(
-    () =>
-      groupMoves(
-        moving,
-        [pivot[0], pivot[1]],
-        draft.offset,
-        draft.degrees,
-        interior ? place : null,
-        base,
-      ),
-    [moving, draft, interior, place, decisions],
-  );
+  const changes = useMemo(() => {
+    const moved = groupMoves(
+      moving,
+      [pivot[0], pivot[1]],
+      draft.offset,
+      draft.degrees,
+      interior ? place : null,
+      base,
+    );
+    const { heightAt } = view;
+    // What stands on the land follows it up and down (ground-follow.ts).
+    if (!follow || heightAt === undefined || isStillDraft(draft)) {
+      return moved;
+    }
+    return withGround(moved, moving, base, {
+      heightAt,
+      lowestOf: (object, move) => {
+        const box = layer.current?.boxOf(object, move);
+        return box === null || box === undefined ? null : lowestOf(box);
+      },
+    });
+  }, [moving, draft, interior, place, decisions, follow]);
   // The paths carried along, once the move rests (ADR 0096).
   const carried = useCarriedPaths(
     on && !isStillDraft(draft) ? place : null,
@@ -607,6 +624,8 @@ export function useMoveMode({
       setStep,
       turn,
       setTurn,
+      follow: follow && view.heightAt !== undefined,
+      setFollow,
       nudgeScreen,
       yaw: view.yaw,
       nudge,
@@ -937,6 +956,12 @@ export function MovePanel({ state }: { state: MovePanelState }) {
               ))}
             </Select>
           </label>
+          <ToggleChip
+            on={state.follow}
+            onChange={state.setFollow}
+            label={m.followGround}
+            hint={m.followGroundHint}
+          />
         </div>
       </div>
       <span className="relief-object-buttons">

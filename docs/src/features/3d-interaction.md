@@ -171,6 +171,7 @@ when the edit target switches to paths.
   beyond the window.
 - Ctrl+Z takes the last step back; Esc or *Cancel* leaves without
   recording; Enter or *Done* records.
+- **Following the ground** (`ground-follow.ts`, a chip *Follow the ground* in the panel, on at first, shared by the views). While moving, what stands on the land goes up and down with it: for every object whose lowest point lies within 96 units above the land where it stands now, the land's height where it would stand is compared with that where it stands, and the mean of those changes is added to the height of every object of the move (the group stays rigid). What floats (a boat) or stands on something else keeps its height, nothing stands on unknown land. The heights are the fine land the view has read (`LandLayer.heightAt`, a point every 128 units, in between interpolated); where the view has none the chip is off. Up and Down add to it. Nothing is tilted: only the height follows, so a long house on a steep slope may still sink at one end.
 - **What goes along**: objects with nothing to draw (fire, smoke, markers)
   whose position, as their own decided move puts them, lies inside a picked
   object's box as it stands now, grown by 64 units (about 90 cm)
@@ -385,8 +386,10 @@ changed.
 - One selection, one move per object: there is no separate recording of a
   group, and the plugin of moves, the patch page and the cards read moves
   per object.
-- A move follows the level ground: on a slope the moved objects keep their
-  height and may float or sink; up and down are for that.
+- A move follows the land's height where the view has read it (the chip
+  *Follow the ground*), not its tilt; without it, or where the land is not
+  known, the moved objects keep their height and may float or sink on a
+  slope; up and down are for that.
 - Lights placed without a model are not read for the views, so they do not
   go along with a moved brazier or lantern.
 - An object the game cannot do without blocks *Done* until it is taken out
@@ -485,3 +488,4 @@ changed.
   Paths page's own *Names* chip is gone (ADR 0121).
 - 2026-12-16: the Names switch was taken out of the interior and compare
   views, which draw no names.
+- 2026-12-16: A move follows the height of the land (chip *Follow the ground*, on at first): what stands on the land goes up and down with it, what floats or stands on something else keeps its height. Tilt is not followed. The same recording serves *Move one side apart* of [Map collisions](map-collisions.md).

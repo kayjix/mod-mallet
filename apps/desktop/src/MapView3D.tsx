@@ -64,7 +64,7 @@ import {
   useViewKeys,
   useViewSelection,
 } from "./move-mode";
-import { moveKeysOf, moveOf } from "./moves";
+import { type Move, moveKeysOf, moveOf } from "./moves";
 import { ObjectCardHead } from "./object-card";
 import { useObjectTools } from "./object-tools";
 import { matchKey, pinsOf, spotKey } from "./patch";
@@ -148,6 +148,8 @@ interface MapView3DProps {
   ) => void;
   /** The repair of paths to show over the view (ADR 0058), if any. */
   paths?: PathsOverlay | null;
+  /** Moves drawn over the decided ones without being recorded, by object key: a variant being looked at. */
+  previewMoves?: ReadonlyMap<string, Move> | null;
 }
 
 const NO_KEYS = new Set<string>();
@@ -560,6 +562,7 @@ export function MapView3D({
   onLayer,
   paint,
   paths = null,
+  previewMoves = null,
 }: MapView3DProps) {
   const { t, api, patchChoices, scannedAt } = useSession();
   // The spots pinned to solve later, read while drawing.
@@ -1794,14 +1797,17 @@ export function MapView3D({
       },
       objectAt: (clientX, clientY) => objectAt(clientX, clientY),
       yaw: () => camera.current.yaw,
+      heightAt: (x, y) => land.current?.heightAt(x, y) ?? null,
     },
   });
   // Moved objects stand where their moves put them (ADR 0060), and a move
   // being made where it puts them.
   useEffect(() => {
-    area.current?.setMoves(move.drawn);
+    area.current?.setMoves(
+      previewMoves === null ? move.drawn : new Map([...move.drawn, ...previewMoves]),
+    );
     redraw();
-  }, [move.drawn, redraw]);
+  }, [move.drawn, previewMoves, redraw]);
   // The paths mode draws what the move does to the paths (ADR 0096).
   useEffect(() => {
     pathsLayer.current?.set(withCarried(shownPaths, move.carried));

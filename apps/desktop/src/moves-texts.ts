@@ -39,6 +39,8 @@ export interface MovesTexts {
   careful: string;
   step: string;
   turnStep: string;
+  followGround: string;
+  followGroundHint: string;
   west: string;
   east: string;
   north: string;
@@ -120,6 +122,9 @@ const en: MovesTexts = {
   careful: "The game may rely on where this stands. Move it only a little:",
   step: "Step",
   turnStep: "Turn by",
+  followGround: "Follow the ground",
+  followGroundHint:
+    "What stands on the land goes up and down with it while moving, so that it neither floats nor sinks on a slope. What floats or stands on something else keeps its height.",
   west: "West",
   east: "East",
   north: "North",
@@ -248,6 +253,9 @@ const de: MovesTexts = {
   careful: "Das Spiel verlässt sich vielleicht darauf, wo es steht. Verschieb es nur ein wenig:",
   step: "Schritt",
   turnStep: "Drehen um",
+  followGround: "Dem Boden folgen",
+  followGroundHint:
+    "Was auf dem Land steht, geht beim Verschieben mit dem Boden hoch und runter und schwebt oder versinkt so am Hang nicht. Was schwimmt oder auf etwas anderem steht, behält seine Höhe.",
   west: "Westen",
   east: "Osten",
   north: "Norden",
