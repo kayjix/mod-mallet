@@ -98,7 +98,7 @@ pub fn verdict(
 
 /// Whether the script extender accepts a plugin with `data` in the game
 /// version `game`.
-fn fits_game(data: &PluginVersionData, game: RuntimeVersion) -> bool {
+pub fn fits_game(data: &PluginVersionData, game: RuntimeVersion) -> bool {
     // A way of independence the extender does not know is its own reason
     // to refuse; Mod Mallet does not guess about it.
     if data.unknown_independence {
