@@ -1,0 +1,14 @@
+/* The pager and the capped list's button (ADR 0121). */
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.show-more {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+}

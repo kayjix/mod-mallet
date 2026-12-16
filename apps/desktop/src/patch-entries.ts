@@ -12,6 +12,7 @@ import type { MapSpot, ObjectRef, RenderedReport, SpotPart } from "./generated/r
 import { CM_PER_UNIT, isMoveKey, movesOf } from "./moves";
 import { goesWithSide, keptBy, matchKey, type Pair, type PatchChoices } from "./patch";
 import { DUEL, NO_REPAIR, pluginsOf } from "./patch-book";
+import { GROUPS, type Group } from "./patch-list";
 import type { PatchTexts } from "./patch-texts";
 import { PATHBUILD, readPathBuild } from "./path-builds";
 import { PATHEDIT, readPathEdit } from "./path-edits";
@@ -20,9 +21,7 @@ import { REPAIR } from "./repair-paths";
 import { isRestoreKey, restoreOf } from "./restores";
 import { pluginsInKey } from "./switched-off";
 
-/** The groups of a patch's entries, in the order the page lists them. */
-export const GROUPS = ["collisions", "objects", "moves", "paths", "files", "other"] as const;
-export type Group = (typeof GROUPS)[number];
+export { GROUPS, type Group };
 
 /** Where an entry was decided. */
 export type Target =

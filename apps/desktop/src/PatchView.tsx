@@ -1,25 +1,15 @@
-import { Pencil, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ActionResult, type PatchAt, useAction, useSession } from "./Actions";
 import { checkedDecisions, checkListOf } from "./game-check";
 import { GameCheck } from "./game-check-list";
-import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { BookPatch, PatchBook } from "./generated/patch-book";
 import type { MapSpot, ObjectRef, RenderedReport } from "./generated/rendered-report";
 import type { WrittenPatch } from "./generated/written-patch";
 import { InfoTip } from "./info-tip";
 import { MovesPanel } from "./move-controls";
 import { PairReport } from "./PairReport";
-import {
-  choicesOf,
-  matchKey,
-  objectsOf,
-  openSpots,
-  type Pair,
-  type PatchChoices,
-  pairsOf,
-  spotsByKey,
-} from "./patch";
+import { matchKey, objectsOf, type Pair, type PatchChoices, pairsOf, spotsByKey } from "./patch";
 import {
   activePatch,
   conflictsOf,
@@ -44,33 +34,23 @@ import {
   withTicked,
   writtenPatch,
 } from "./patch-book";
-import { PatchCare } from "./patch-care";
-import {
-  type Entry,
-  entriesOf,
-  GROUPS,
-  modNamer,
-  modsOf,
-  type Target,
-  type TouchedMod,
-} from "./patch-entries";
+import { usePatchCompactTexts } from "./patch-compact-texts";
+import { entriesOf, modNamer, modsOf, type Target, type TouchedMod } from "./patch-entries";
+import { EntryList } from "./patch-entry-list";
+import { PatchHead } from "./patch-head";
 import { writtenAgainst } from "./patch-housekeeping";
+import { PatchNotices } from "./patch-notices";
+import { WrittenNote } from "./patch-proofs";
 import { type PatchTexts, patchTexts } from "./patch-texts";
-import { isProven, rememberProofs } from "./path-repairs";
+import { rememberProofs } from "./path-repairs";
 import { PathsPanel } from "./repair-paths";
-import { NOTHING_WAITS } from "./switched-off";
-import { switchedOffTexts } from "./switched-off-texts";
-import { Select } from "./ui/controls";
+import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
+import { CappedList } from "./ui/pager";
 import "./patches.css";
+import "./patch-compact.css";
 import "./wide-advice.css";
-import { EmptyState, Notice, PageHeader, UndoButton } from "./ui/kit";
-
-/** Base Object Swapper's page, for when it is missing. */
-const SWAPPER_PAGE = "https://www.nexusmods.com/skyrimspecialedition/mods/60805";
-
-/** The old mods of moves and paths, written before patches were mods of their own. */
-const OLD_MODS = ["Mod Mallet - Moves", "Mod Mallet - Paths"];
+import { Chip, EmptyState, Notice, PageHeader, UndoButton } from "./ui/kit";
 
 /**
  * The user's patches (ADR 0070): on the left each patch with where it
@@ -143,7 +123,6 @@ export function PatchView({ report }: { report: RenderedReport }) {
   return (
     <section className="patches">
       <PageHeader />
-      <TopNotes report={report} book={book} pairs={pairs} p={p} onTake={replace} />
       <div className="patches-columns">
         <aside className="patch-shelf" aria-label={p.shelf}>
           <h3>{p.shelf}</h3>
@@ -205,7 +184,20 @@ export function PatchView({ report }: { report: RenderedReport }) {
             </Notice>
           )}
           {chosen === undefined ? (
-            <EmptyState>{p.emptyBook}</EmptyState>
+            <>
+              <PatchNotices
+                report={report}
+                book={book}
+                patch={undefined}
+                pairs={pairs}
+                p={p}
+                busy
+                missing={0}
+                onWriteAgain={() => undefined}
+                onTake={replace}
+              />
+              <EmptyState>{p.emptyBook}</EmptyState>
+            </>
           ) : (
             <PatchDetail
               key={chosen.id}
@@ -219,13 +211,14 @@ export function PatchView({ report }: { report: RenderedReport }) {
               entry={patchAt?.patch === chosen.id ? patchAt.entry : null}
               p={p}
               onChange={replace}
+              onTake={replace}
               onRemoved={() => setSelected(null)}
               onDuplicated={setSelected}
             />
           )}
         </div>
       </div>
-      <PairReport report={report} game={session.game} />
+      <PairReport report={report} game={session.game} folded />
     </section>
   );
 }
@@ -281,135 +274,6 @@ function ShelfRow({
   );
 }
 
-/** Notes about the whole setup: decisions that wait, patches the game has that are not listed, old mods. */
-function TopNotes({
-  report,
-  book,
-  pairs,
-  p,
-  onTake,
-}: {
-  report: RenderedReport;
-  book: PatchBook;
-  pairs: Pair[];
-  p: PatchTexts;
-  onTake: (book: PatchBook) => void;
-}) {
-  const session = useSession();
-  const action = useAction();
-  const paused = session.waiting ?? NOTHING_WAITS;
-  const off = switchedOffTexts[session.lang];
-  const known = new Set(book.patches.map((patch) => installedName(report, patch).toLowerCase()));
-  const unknown = (report.installedPatch?.patches ?? []).filter(
-    (installed) => !known.has(installed.patch.name.toLowerCase()),
-  );
-  const oldMods = report.mods.filter(
-    (info) =>
-      info.enabled &&
-      OLD_MODS.some(
-        (name) =>
-          info.mod.name.toLowerCase().replace(/\.zip$/, "") === name.toLowerCase() ||
-          info.mod.id.toLowerCase().replace(/\.zip$/, "") === name.toLowerCase(),
-      ),
-  );
-  const open = openSpots(pairs, session.patchChoices);
-  const spots = spotsByKey(report);
-  const firstOpen = open.keys[0] === undefined ? undefined : spots.get(open.keys[0]);
-  return (
-    <>
-      {!report.objectSwapper && (
-        <Notice
-          tone="warning"
-          actions={
-            <button type="button" onClick={() => session.api.openPage(SWAPPER_PAGE)}>
-              {session.t.openPage}
-            </button>
-          }
-        >
-          <p>{p.needsSwapper}</p>
-        </Notice>
-      )}
-      {(paused.decisions > 0 || paused.installed > 0 || paused.stillLoaded.length > 0) && (
-        <Notice tone="neutral">
-          {paused.decisions > 0 && (
-            <p>
-              {off.waiting(paused.decisions, paused.mods)} <InfoTip text={off.waitingNote} />
-            </p>
-          )}
-          {paused.installed > 0 && (
-            <p>
-              {off.installed(paused.installed, paused.installedPlugins)} {off.installedNote}
-            </p>
-          )}
-          {paused.stillLoaded.length > 0 && <p>{off.stillLoaded(paused.stillLoaded)}</p>}
-        </Notice>
-      )}
-      {firstOpen !== undefined && (
-        <Notice
-          row
-          actions={
-            <button type="button" className="small" onClick={() => session.decideSpot(firstOpen)}>
-              {p.toCollisions}
-            </button>
-          }
-        >
-          <p>{p.open(open.keys.length, open.pairs)}</p>
-        </Notice>
-      )}
-      {unknown.map((installed) => {
-        const objects = installed.patch.parts.flatMap((part) => part.objects);
-        return (
-          <Notice
-            row
-            key={installed.patch.name}
-            actions={
-              <button
-                type="button"
-                className="small"
-                onClick={() =>
-                  onTake(
-                    withLoaded(book, {
-                      archive: installed.provider?.name ?? installed.patch.name,
-                      name: installed.patch.name,
-                      author: installed.patch.author ?? null,
-                      version: installed.patch.version ?? null,
-                      decisions: choicesOf(pairs, new Set(objects.map(matchKey)), objects),
-                    }).book,
-                  )
-                }
-              >
-                {p.takeInstalled}
-              </button>
-            }
-          >
-            <p>{p.unknownInstalled(installed.patch.name, objects.length)}</p>
-          </Notice>
-        );
-      })}
-      {oldMods.map((info) => (
-        <Notice
-          tone="warning"
-          row
-          key={info.mod.id}
-          actions={
-            <button
-              type="button"
-              className="small"
-              disabled={action.busy}
-              onClick={() => action.run({ type: "disable-mod", mod: info.mod })}
-            >
-              {p.switchOldOff}
-            </button>
-          }
-        >
-          <p>{p.oldMod(info.mod.name)}</p>
-        </Notice>
-      ))}
-      <ActionResult state={action} />
-    </>
-  );
-}
-
 interface PatchDetailProps {
   report: RenderedReport;
   book: PatchBook;
@@ -420,6 +284,7 @@ interface PatchDetailProps {
   entry: string | null;
   p: PatchTexts;
   onChange: (book: PatchBook, undoText?: string) => void;
+  onTake: (book: PatchBook) => void;
   onRemoved: () => void;
   onDuplicated: (id: string) => void;
 }
@@ -434,14 +299,14 @@ function PatchDetail({
   entry,
   p,
   onChange,
+  onTake,
   onRemoved,
   onDuplicated,
 }: PatchDetailProps) {
   const session = useSession();
-  const { t, api } = session;
+  const { api } = session;
   const action = useAction();
   const [asking, setAsking] = useState<"remove" | "forget" | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
   const [written, setWritten] = useState<WrittenPatch | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
   // Set when the patch was just written or installed: the check list opens.
@@ -547,155 +412,36 @@ function PatchDetail({
 
   return (
     <article className="patch-card">
-      <header className="patch-card-head">
-        {renaming === null ? (
-          <h2>
-            {patch.name}
-            {active && <span className="patch-chip active">{p.active}</span>}
-          </h2>
-        ) : (
-          <form
-            className="patch-rename"
-            onSubmit={(event) => {
-              event.preventDefault();
-              change(withRenamed(book, report, patch.id, renaming));
-              setRenaming(null);
-            }}
-          >
-            <input
-              // biome-ignore lint/a11y/noAutofocus: the field is opened by the user's click
-              autoFocus
-              value={renaming}
-              onChange={(event) => setRenaming(event.target.value)}
-              aria-label={p.rename}
-            />
-            <button type="submit" className="small primary">
-              {p.save}
-            </button>
-            <button type="button" className="small" onClick={() => setRenaming(null)}>
-              {p.cancel}
-            </button>
-          </form>
-        )}
-        {active ? (
-          <Notice tone="info" row className="patch-editing">
-            {p.editingBanner}
-          </Notice>
-        ) : (
-          !foreign && (
-            <p>
-              <button
-                type="button"
-                className="patch-edit-button"
-                title={p.editHint}
-                onClick={() => change({ ...book, active: patch.id })}
-              >
-                <Icon of={Pencil} /> {p.edit}
-              </button>
-            </p>
-          )
-        )}
-        <p className="patch-does">{does === "" ? p.nothing : does}</p>
-        {foreign && patch.author && (
-          <p className="aside">
-            {p.foreignNote(patch.author, patch.version ?? null)} <InfoTip text={p.authorUnproven} />
-          </p>
-        )}
-        {patch.loadedFrom && <p className="aside">{p.loadedFrom(patch.loadedFrom)}</p>}
-        <p className={`patch-state-line ${patch.off === true ? "off-here" : state}`}>
-          {patch.off === true
-            ? active
-              ? p.stateOffEditing
-              : p.stateOffHere
-            : state === "in-game"
-              ? p.stateInGame(mod?.name ?? patch.name)
-              : state === "switched-off"
-                ? p.stateSwitchedOff(mod?.name ?? patch.name)
-                : p.stateNotInstalled}
-        </p>
-        {missing > 0 && patch.off !== true && (
-          <Notice tone="warning">
-            <p>{p.differs(missing)}</p>
-          </Notice>
-        )}
-        <PatchCare
-          report={report}
-          patch={patch}
-          busy={action.busy || !doesSomething}
-          onWriteAgain={install}
-        />
-        <div className="patch-buttons">
-          {patch.off !== true && (
-            <button
-              type="button"
-              className="primary"
-              disabled={!doesSomething || action.busy}
-              title={p.installHint}
-              onClick={install}
-            >
-              {state === "not-installed" ? p.install : p.update}
-            </button>
-          )}
-          <button
-            type="button"
-            title={patch.off === true ? p.switchOnHint : p.switchOffHint}
-            disabled={action.busy}
-            onClick={() => switchTo(patch.off !== true)}
-          >
-            {patch.off === true ? p.switchOn : p.switchOff}
-          </button>
-          <button
-            type="button"
-            title={p.duplicateHint}
-            onClick={() => {
-              const copy = withDuplicate(book, patch.id, p.copyName(patch.name));
-              change(copy.book);
-              onDuplicated(copy.id);
-            }}
-          >
-            {p.duplicate}
-          </button>
-          {foreign && (
-            <button
-              type="button"
-              title={p.makeOwnHint}
-              onClick={() =>
-                change(
-                  withPatch(book, patch.id, (each) => ({ ...each, foreign: false, author: null })),
-                )
-              }
-            >
-              {p.makeOwn}
-            </button>
-          )}
-          <button
-            type="button"
-            title={p.writeHint}
-            disabled={!doesSomething}
-            onClick={() => void writeOnly()}
-          >
-            {p.write}
-          </button>
-          {!foreign && (
-            <button type="button" onClick={() => setRenaming(patch.name)}>
-              {p.rename}
-            </button>
-          )}
-          {!foreign && (
-            <button
-              type="button"
-              className="danger"
-              title={p.forgetHint}
-              disabled={count === 0}
-              onClick={() => setAsking("forget")}
-            >
-              {p.forget}
-            </button>
-          )}
-          <button type="button" className="danger" onClick={() => setAsking("remove")}>
-            {p.remove}
-          </button>
-        </div>
+      <PatchHead
+        patch={patch}
+        p={p}
+        state={state}
+        modName={mod?.name ?? null}
+        active={active}
+        foreign={foreign}
+        does={does}
+        doesSomething={doesSomething}
+        busy={action.busy}
+        count={count}
+        actions={{
+          onInstall: install,
+          onSwitch: switchTo,
+          onEdit: () => change({ ...book, active: patch.id }),
+          onDuplicate: () => {
+            const copy = withDuplicate(book, patch.id, p.copyName(patch.name));
+            change(copy.book);
+            onDuplicated(copy.id);
+          },
+          onMakeOwn: () =>
+            change(
+              withPatch(book, patch.id, (each) => ({ ...each, foreign: false, author: null })),
+            ),
+          onWriteOnly: () => void writeOnly(),
+          onRename: (name) => change(withRenamed(book, report, patch.id, name)),
+          onForget: () => setAsking("forget"),
+          onRemove: () => setAsking("remove"),
+        }}
+      >
         {asking !== null && (
           <Notice tone="warning" role="alertdialog">
             <p>
@@ -732,42 +478,26 @@ function PatchDetail({
             </span>
           </Notice>
         )}
-        {written !== null && (
-          <div className="patch-file">
-            <span>
-              {p.written} <code>{written.path}</code>
-            </span>
-            {written.pathProofs.length > 0 && (
-              <span className="aside">
-                {p.pathsReadBack(
-                  written.pathProofs.filter(isProven).length,
-                  written.pathProofs.length,
-                )}
-              </span>
-            )}
-            <button type="button" onClick={() => api.openFolder("patches")}>
-              {t.openFolder}
-            </button>
-          </div>
-        )}
+        {written !== null && <WrittenNote written={written} p={p} />}
         {writeError !== null && (
           <Notice tone="danger" role="alert">
             <p>{writeError}</p>
           </Notice>
         )}
-        <ActionResult state={action} />
-      </header>
+      </PatchHead>
 
-      <GameCheck
+      <PatchNotices
         report={report}
         book={book}
         patch={patch}
-        written={toWrite}
-        ticked={ticked}
-        offered={offered}
-        editable={!foreign}
-        onChange={change}
+        pairs={pairs}
+        p={p}
+        busy={action.busy || !doesSomething}
+        missing={missing}
+        onWriteAgain={install}
+        onTake={onTake}
       />
+      <ActionResult state={action} />
 
       {mods.length > 0 && <ModList mods={mods} p={p} />}
 
@@ -815,39 +545,65 @@ function PatchDetail({
       />
       <MovesPanel inPatch={{ choices: ticked, note: p.inPatchNote }} />
       <PathsPanel inPatch={{ choices: ticked, note: p.inPatchNote }} />
+      <GameCheck
+        report={report}
+        book={book}
+        patch={patch}
+        written={toWrite}
+        ticked={ticked}
+        offered={offered}
+        editable={!foreign}
+        onChange={change}
+      />
     </article>
   );
 }
 
-/** The mods a patch is about, those the game lacks or has switched off first. */
+/** The mods a patch is about, folded into a row of chips; those the game lacks or has switched off first. */
 function ModList({ mods, p }: { mods: TouchedMod[]; p: PatchTexts }) {
+  const c = usePatchCompactTexts();
   const [all, setAll] = useState(false);
-  const shown = all ? mods : mods.slice(0, 12);
+  const shown = all ? mods : mods.slice(0, 16);
+  const lacking = mods.filter((mod) => mod.state !== "loaded").length;
   return (
     <section className="patch-mods">
-      <h3>
-        {p.modsTitle} <InfoTip text={p.modsNote} />
-      </h3>
-      <ul>
-        {shown.map((mod) => (
-          <li key={mod.mod} className={`patch-mod ${mod.state}`}>
-            {mod.state === "missing" ? (
-              p.modMissing(mod.mod, mod.decisions)
-            ) : mod.state === "switched-off" ? (
-              p.modOff(mod.mod, mod.decisions)
-            ) : (
-              <>
-                <strong>{mod.mod}</strong> · {p.modCount(mod.decisions)}
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-      {mods.length > shown.length && (
-        <button type="button" className="small" onClick={() => setAll(true)}>
-          + {mods.length - shown.length}
-        </button>
-      )}
+      <Disclosure
+        title={
+          <strong>
+            {p.modsTitle} <InfoTip text={p.modsNote} />
+          </strong>
+        }
+        aside={
+          <>
+            {mods.length}
+            {lacking > 0 && <Chip tone="warning">{c.modsProblems(lacking)}</Chip>}
+          </>
+        }
+      >
+        <ul className="patch-mod-chips">
+          {shown.map((mod) => (
+            <li key={mod.mod}>
+              <Chip
+                tone={mod.state === "loaded" ? "neutral" : "warning"}
+                title={
+                  mod.state === "missing"
+                    ? p.modMissing(mod.mod, mod.decisions)
+                    : mod.state === "switched-off"
+                      ? p.modOff(mod.mod, mod.decisions)
+                      : p.modCount(mod.decisions)
+                }
+              >
+                {mod.mod} · {mod.decisions}
+              </Chip>
+            </li>
+          ))}
+        </ul>
+        {mods.length > shown.length && (
+          <button type="button" className="small quiet" onClick={() => setAll(true)}>
+            + {mods.length - shown.length}
+          </button>
+        )}
+      </Disclosure>
     </section>
   );
 }
@@ -882,232 +638,68 @@ function Conflicts({
   };
   return (
     <section className="patch-conflicts">
-      <h3>
-        {p.conflictsTitle} <InfoTip text={p.conflictNote} />
-      </h3>
-      {conflicts.map((conflict) => {
-        const other = conflict.first.id === patch.id ? conflict.second : conflict.first;
-        return (
-          <div className="patch-conflict" key={other.id}>
-            <p>{p.conflict(conflict.first.name, conflict.second.name, conflict.places.length)}</p>
-            <ul className="patch-conflict-places">
-              {conflict.places.slice(0, 8).map((place) => {
-                const spot = spots.get(place.key);
-                const text = spot === undefined ? place.key : spot.objects;
-                return (
-                  <li key={place.key}>
-                    {spot === undefined ? (
-                      <span>{text}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={() => onGo({ kind: "spot", spot }, text)}
-                      >
-                        {text}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <span className="relief-object-buttons">
-              {[conflict.first, conflict.second].map((winner) => {
-                const loser = winner.id === conflict.first.id ? conflict.second : conflict.first;
-                return isForeign(loser) ? null : (
-                  <button
-                    type="button"
-                    className="small"
-                    key={winner.id}
-                    title={p.keepHint(loser.name)}
-                    onClick={() => onChange(keep(conflict, winner))}
-                  >
-                    {p.keep(winner.name)}
-                  </button>
-                );
-              })}
-            </span>
-            {(isForeign(conflict.first) || isForeign(conflict.second)) && (
-              <p className="aside">
-                {p.foreignConflict(
-                  isForeign(conflict.first) ? conflict.first.name : conflict.second.name,
-                )}
-              </p>
-            )}
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
-/** A patch's decisions, grouped, each with a tick, a way to it and a way to another patch. */
-function EntryList({
-  entries,
-  checked,
-  marked,
-  p,
-  others,
-  copyOnly,
-  onTick,
-  onMove,
-  onGo,
-}: {
-  entries: Entry[];
-  /** The decisions confirmed in the game, with the time it was. */
-  checked: Map<string, number>;
-  marked: string | null;
-  p: PatchTexts;
-  others: BookPatch[];
-  copyOnly: boolean;
-  onTick: (keys: string[], ticked: boolean) => void;
-  onMove: (keys: string[], to: string, copy: boolean) => void;
-  onGo: (target: Target, entry: Entry) => void;
-}) {
-  const markedRef = useRef<HTMLLIElement>(null);
-  const { lang } = useSession();
-  const g = gameCheckTexts[lang];
-  useEffect(() => {
-    markedRef.current?.scrollIntoView({ block: "center" });
-  }, []);
-  if (entries.length === 0) {
-    return null;
-  }
-  return (
-    <>
-      {GROUPS.map((group) => {
-        const inGroup = entries.filter((each) => each.group === group);
-        if (inGroup.length === 0) {
-          return null;
+      <Disclosure
+        title={
+          <strong>
+            {p.conflictsTitle} <InfoTip text={p.conflictNote} />
+          </strong>
         }
-        const sections = [...new Set(inGroup.map((each) => each.section))];
-        return (
-          <section className="patch-group" key={group}>
-            <h3>
-              {p.groups[group]} <span className="aside">({inGroup.length})</span>
-            </h3>
-            {sections.map((section) => {
-              const items = inGroup.filter((each) => each.section === section);
-              return (
-                <div className="patch-section" key={section ?? ""}>
-                  {section !== null && (
-                    <h4>
-                      <span>{section}</span>
-                      <MoveMenu
-                        label={p.moveAll}
-                        p={p}
-                        others={others}
-                        copyOnly={copyOnly}
-                        onMove={(to, copy) =>
-                          onMove(
-                            items.map((each) => each.key),
-                            to,
-                            copy,
-                          )
-                        }
-                      />
-                    </h4>
+        aside={<Chip tone="warning">{conflicts.length}</Chip>}
+      >
+        {conflicts.map((conflict) => {
+          const other = conflict.first.id === patch.id ? conflict.second : conflict.first;
+          return (
+            <div className="patch-conflict" key={other.id}>
+              <p>{p.conflict(conflict.first.name, conflict.second.name, conflict.places.length)}</p>
+              <ul className="patch-conflict-places">
+                {conflict.places.slice(0, 8).map((place) => {
+                  const spot = spots.get(place.key);
+                  const text = spot === undefined ? place.key : spot.objects;
+                  return (
+                    <li key={place.key}>
+                      {spot === undefined ? (
+                        <span>{text}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="link"
+                          onClick={() => onGo({ kind: "spot", spot }, text)}
+                        >
+                          {text}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <span className="relief-object-buttons">
+                {[conflict.first, conflict.second].map((winner) => {
+                  const loser = winner.id === conflict.first.id ? conflict.second : conflict.first;
+                  return isForeign(loser) ? null : (
+                    <button
+                      type="button"
+                      className="small"
+                      key={winner.id}
+                      title={p.keepHint(loser.name)}
+                      onClick={() => onChange(keep(conflict, winner))}
+                    >
+                      {p.keep(winner.name)}
+                    </button>
+                  );
+                })}
+              </span>
+              {(isForeign(conflict.first) || isForeign(conflict.second)) && (
+                <p className="aside">
+                  {p.foreignConflict(
+                    isForeign(conflict.first) ? conflict.first.name : conflict.second.name,
                   )}
-                  <ul className="patch-entries">
-                    {items.map((item) => (
-                      <li
-                        key={item.key}
-                        ref={item.key === marked ? markedRef : undefined}
-                        className={[
-                          "patch-entry",
-                          item.ticked ? "" : "unticked",
-                          item.key === marked ? "marked" : "",
-                        ].join(" ")}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={item.ticked}
-                          title={p.tickHint}
-                          aria-label={item.text}
-                          onChange={(event) => onTick([item.key], event.target.checked)}
-                        />
-                        {item.target === null ? (
-                          <span className="patch-entry-text">{item.text}</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="patch-entry-text link"
-                            title={p.goHint}
-                            onClick={() => item.target !== null && onGo(item.target, item)}
-                          >
-                            {item.text}
-                          </button>
-                        )}
-                        {checked.has(item.key) && (
-                          <span className="patch-entry-where" title={g.title}>
-                            ✓ {g.checkedBadge(dayOf(checked.get(item.key) ?? 0, lang))}
-                          </span>
-                        )}
-                        {item.where !== null && (
-                          <span className="patch-entry-where">{item.where}</span>
-                        )}
-                        <MoveMenu
-                          label={p.moveMenu}
-                          p={p}
-                          others={others}
-                          copyOnly={copyOnly}
-                          onMove={(to, copy) => onMove([item.key], to, copy)}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </section>
-        );
-      })}
-    </>
-  );
-}
-
-/** A menu that moves or copies decisions to another patch of the user's own. */
-function MoveMenu({
-  label,
-  p,
-  others,
-  copyOnly = false,
-  onMove,
-}: {
-  label: string;
-  p: PatchTexts;
-  others: BookPatch[];
-  copyOnly?: boolean;
-  onMove: (to: string, copy: boolean) => void;
-}) {
-  if (others.length === 0) {
-    return null;
-  }
-  return (
-    <Select
-      className="patch-move"
-      value=""
-      aria-label={label}
-      onChange={(event) => {
-        const [how, to] = event.target.value.split(":", 2);
-        if (to !== undefined) {
-          onMove(to, how === "copy");
-        }
-      }}
-    >
-      <option value="">{label}</option>
-      {!copyOnly &&
-        others.map((other) => (
-          <option key={`move:${other.id}`} value={`move:${other.id}`}>
-            {p.moveTo(other.name)}
-          </option>
-        ))}
-      {others.map((other) => (
-        <option key={`copy:${other.id}`} value={`copy:${other.id}`}>
-          {p.copyTo(other.name)}
-        </option>
-      ))}
-    </Select>
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </Disclosure>
+    </section>
   );
 }
 
@@ -1131,45 +723,46 @@ function AutoRepairs({
   p: PatchTexts;
   onTurn: (key: string, off: boolean) => void;
 }) {
-  const [all, setAll] = useState(false);
   const areas = useMemo(() => repairAreasOf(report, hidden), [report, hidden]);
   if (areas.length === 0) {
     return null;
   }
   const off = areas.filter((area) => noRepairKey(area) in decisions).length;
-  const shown = all ? areas : areas.slice(0, 8);
   return (
     <section className="patch-group">
-      <h3>
-        {p.autoRepairTitle} <InfoTip text={p.autoRepairNote} />
-      </h3>
-      <p className="aside">{p.autoRepairSummary(areas.length, off)}</p>
-      <ul className="patch-entries">
-        {shown.map((area) => {
-          const key = noRepairKey(area);
-          const repaired = !(key in decisions);
-          return (
-            <li key={area.key} className={repaired ? "patch-entry" : "patch-entry unticked"}>
-              <input
-                type="checkbox"
-                checked={repaired}
-                disabled={!editable}
-                aria-label={area.label}
-                title={p.autoRepairTick}
-                onChange={(event) => onTurn(key, !event.target.checked)}
-              />
-              <span className="patch-entry-text">{area.label}</span>
-              <span className="patch-entry-where">{p.objectsHere(area.objects)}</span>
-              <span />
-            </li>
-          );
-        })}
-      </ul>
-      {areas.length > shown.length && (
-        <button type="button" className="small" onClick={() => setAll(true)}>
-          + {areas.length - shown.length}
-        </button>
-      )}
+      <Disclosure
+        title={
+          <strong>
+            {p.autoRepairTitle} <InfoTip text={p.autoRepairNote} />
+          </strong>
+        }
+        aside={p.autoRepairSummary(areas.length, off)}
+      >
+        <CappedList
+          className="patch-entries"
+          items={areas}
+          size={10}
+          render={(area) => {
+            const key = noRepairKey(area);
+            const repaired = !(key in decisions);
+            return (
+              <li key={area.key} className={repaired ? "patch-entry" : "patch-entry unticked"}>
+                <input
+                  type="checkbox"
+                  checked={repaired}
+                  disabled={!editable}
+                  aria-label={area.label}
+                  title={p.autoRepairTick}
+                  onChange={(event) => onTurn(key, !event.target.checked)}
+                />
+                <span className="patch-entry-text">{area.label}</span>
+                <span className="patch-entry-where">{p.objectsHere(area.objects)}</span>
+                <span />
+              </li>
+            );
+          }}
+        />
+      </Disclosure>
     </section>
   );
 }

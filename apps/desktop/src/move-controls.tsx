@@ -23,7 +23,9 @@ import { AnchorReasons } from "./object-actions";
 import { keyOf, matchKey, type PatchChoices } from "./patch";
 import { SharedValue } from "./shared-value";
 import { spotNotesTexts } from "./spot-notes-texts";
+import { Disclosure } from "./ui/disclosure";
 import { Notice } from "./ui/notice";
+import { CappedList } from "./ui/pager";
 import { walkedOn } from "./walkways";
 import "./moves.css";
 import { IconValue } from "./ui/icon-badge";
@@ -372,43 +374,45 @@ export function MovesPanel({ inPatch }: { inPatch: { choices: PatchChoices; note
   }
   return (
     <section className="moves-panel">
-      <h3>{m.title}</h3>
-      <div className="patch-bar">
-        <strong>{m.summary(all.length)}</strong>
-        <span className="spacer" />
-        <button
-          type="button"
-          disabled={moves.size === 0}
-          onClick={() =>
-            setPatchChoices(
-              withMoves(
-                everything,
-                [...moves.values()].map(({ object }) => ({ object, move: null })),
-              ),
-            )
-          }
-        >
-          {m.putAllBack}
-        </button>
-      </div>
-      <ul className="moves-list">
-        {all.map(({ object, offset, turn, teleport }) => (
-          <li key={keyOf(object)}>
-            <span>
-              {object.plugin}{" "}
-              <code>{object.localId.toString(16).padStart(6, "0").toUpperCase()}</code>
-            </span>{" "}
-            <span className="aside">
-              {offset.every((value) => value === 0) && turn % 360 === 0
-                ? ""
-                : m.moved(offset[0], offset[1], offset[2], turn)}
-              {teleport ? ` ${d.ledTo(`${teleport.door.plugin} ${hex(teleport.door)}`)}` : ""}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="aside">{inPatch.note}</p>
-      <p className="aside">{m.limits}</p>
+      <Disclosure title={<strong>{m.title}</strong>} aside={m.summary(all.length)}>
+        <div className="patch-bar">
+          <span className="spacer" />
+          <button
+            type="button"
+            disabled={moves.size === 0}
+            onClick={() =>
+              setPatchChoices(
+                withMoves(
+                  everything,
+                  [...moves.values()].map(({ object }) => ({ object, move: null })),
+                ),
+              )
+            }
+          >
+            {m.putAllBack}
+          </button>
+        </div>
+        <CappedList
+          className="moves-list"
+          items={all}
+          size={15}
+          render={({ object, offset, turn, teleport }) => (
+            <li key={keyOf(object)}>
+              <span>
+                {object.plugin} <code>{hex(object)}</code>
+              </span>{" "}
+              <span className="aside">
+                {offset.every((value) => value === 0) && turn % 360 === 0
+                  ? ""
+                  : m.moved(offset[0], offset[1], offset[2], turn)}
+                {teleport ? ` ${d.ledTo(`${teleport.door.plugin} ${hex(teleport.door)}`)}` : ""}
+              </span>
+            </li>
+          )}
+        />
+        <p className="aside">{inPatch.note}</p>
+        <p className="aside">{m.limits}</p>
+      </Disclosure>
     </section>
   );
 }

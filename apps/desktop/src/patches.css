@@ -355,21 +355,6 @@ button.link:hover {
   border-radius: var(--radius);
 }
 
-.game-check-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.game-check-head h3 {
-  margin: 0;
-}
-
-.game-check-head button {
-  margin-left: auto;
-}
-
 .game-check-rows,
 .game-check-did {
   list-style: none;
