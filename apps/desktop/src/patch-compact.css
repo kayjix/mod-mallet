@@ -1,0 +1,135 @@
+/* The compact patch page (ADR 0121, package 7.9): a head with one action,
+   one slim group of notices, and folded sections with counts. */
+
+.patch-head-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.patch-head-line h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.patch-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.patch-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.patch-notices:empty {
+  display: none;
+}
+
+/* The folded sections share the card of the older ones, with a tighter frame. */
+.patch-card > section.patch-mods,
+.patch-card > section.patch-group,
+.patch-card > section.patch-conflicts,
+.patch-card > section.moves-panel,
+.patch-card > section.game-check,
+.patch-card > section.pair-report,
+.patch-entry-list {
+  padding: var(--space-2) var(--space-3);
+}
+
+.patch-mod-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  list-style: none;
+}
+
+.patch-entry-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.patch-entry-toolbar {
+  align-items: center;
+}
+
+.patch-bulk {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.patch-entry-list .patch-group {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+
+.patch-pair {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.patch-pair-pick {
+  margin-top: 8px;
+}
+
+.patch-entry {
+  display: flex;
+}
+
+.patch-entry .patch-entry-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.patch-proofs {
+  flex-basis: 100%;
+}
+
+.patch-proof-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.patch-proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.patch-proof[data-proven="false"] {
+  color: var(--warning);
+}
+
+.moves-panel .patch-bar {
+  position: static;
+  margin-bottom: var(--space-2);
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}

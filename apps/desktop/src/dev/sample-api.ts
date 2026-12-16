@@ -39,7 +39,7 @@ import type {
 } from "../generated/rendered-report";
 import type { RenderedTool, RenderedToolbox, Tool } from "../generated/rendered-toolbox";
 import type { SafePathRepairs } from "../generated/safe-path-repairs";
-import type { PathProof } from "../generated/written-patch";
+import type { PathProof, RepairProof } from "../generated/written-patch";
 import type { Lang } from "../i18n";
 import { heavyMesh, heavyObjects, heavyTexture, SAMPLE_HEAVY } from "./sample-heavy";
 import {
@@ -2164,6 +2164,7 @@ export const sampleApi: Api = {
     later({
       path: "C:\\Users\\you\\AppData\\Local\\mod-mallet\\patches\\Mod Mallet Patch.zip",
       pathProofs: sampleProofs(patch),
+      repairProofs: sampleRepairProofs(patch),
     }),
   savePatchReport: () =>
     later("C:\\Users\\you\\AppData\\Local\\mod-mallet\\patches\\Mod Mallet Patch - report.txt"),
@@ -3983,6 +3984,19 @@ function sampleDoors(): PathDoors {
 }
 
 /** What reading a sample patch's plugin of paths back shows (made up): every repair proven. */
+/** What reading back the repairs of other kinds shows: one place proven, one not. */
+function sampleRepairProofs(patch: Parameters<Api["createPatch"]>[0]): RepairProof[] {
+  return (patch.repairs?.places ?? []).slice(0, 2).map((place, index) => ({
+    kind: "over-hidden",
+    key: place.place,
+    meshes: 2,
+    written: index === 0 ? 2 : 1,
+    asPlanned: index === 0,
+    reachChecked: true,
+    lost: index === 0 ? [] : ["A door"],
+  }));
+}
+
 function sampleProofs(patch: Parameters<Api["createPatch"]>[0]): PathProof[] {
   const conflicts = report("en").pathConflicts ?? [];
   return (patch.repairs?.between ?? []).map((choice) => {

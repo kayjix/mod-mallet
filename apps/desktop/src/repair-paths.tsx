@@ -17,7 +17,9 @@ import { reachTexts } from "./reach-texts";
 import { repairTexts } from "./repair-paths-texts";
 import "./repair-paths.css";
 import { spotNotesTexts } from "./spot-notes-texts";
+import { Disclosure } from "./ui/disclosure";
 import { Notice } from "./ui/notice";
+import { CappedList } from "./ui/pager";
 
 /** The prefix of a repair among the patch choices. */
 export const REPAIR = "repair:";
@@ -298,27 +300,30 @@ export function PathsPanel({ inPatch }: { inPatch: { choices: PatchChoices; note
   }
   return (
     <section className="moves-panel">
-      <h3>{t.panelTitle}</h3>
-      <div className="patch-bar">
-        <strong>{t.panelSummary(navmeshes.length)}</strong>
-        <span className="spacer" />
-        <button
-          type="button"
-          disabled={navmeshes.length === 0}
-          onClick={() => setPatchChoices(chooseRepair(everything, navmeshes, null))}
-        >
-          {t.dropAll}
-        </button>
-      </div>
-      <ul className="moves-list">
-        {navmeshes.map((navmesh) => (
-          <li key={navmesh}>
-            <code>{navmesh}</code>
-          </li>
-        ))}
-      </ul>
-      <p className="aside">{inPatch.note}</p>
-      <p className="aside">{t.limits}</p>
+      <Disclosure title={<strong>{t.panelTitle}</strong>} aside={t.panelSummary(navmeshes.length)}>
+        <div className="patch-bar">
+          <span className="spacer" />
+          <button
+            type="button"
+            disabled={navmeshes.length === 0}
+            onClick={() => setPatchChoices(chooseRepair(everything, navmeshes, null))}
+          >
+            {t.dropAll}
+          </button>
+        </div>
+        <CappedList
+          className="moves-list"
+          items={navmeshes}
+          size={15}
+          render={(navmesh) => (
+            <li key={navmesh}>
+              <code>{navmesh}</code>
+            </li>
+          )}
+        />
+        <p className="aside">{inPatch.note}</p>
+        <p className="aside">{t.limits}</p>
+      </Disclosure>
     </section>
   );
 }

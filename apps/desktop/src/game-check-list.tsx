@@ -1,7 +1,7 @@
 // The check list for the game on the patch page (package 9.1): one row per
 // place the patch changes, with the console command, what to look for and
-// a way to say whether it was fine. Compact and collapsible; opened on
-// its own right after the patch was written.
+// a way to say whether it was fine. Compact and collapsible; folded into one section that opens
+// on its own right after the patch was written, or while a place is not fine.
 
 import { useEffect, useMemo, useState } from "react";
 import { CopyButton, useSession } from "./Actions";
@@ -18,7 +18,9 @@ import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { BookPatch, PatchBook } from "./generated/patch-book";
 import type { Patch, RenderedReport } from "./generated/rendered-report";
 import { withPatch } from "./patch-book";
+import { Disclosure } from "./ui/disclosure";
 import { Notice } from "./ui/kit";
+import { CappedList } from "./ui/pager";
 
 /**
  * The list of a patch. `offered` is set when the patch was just written:
@@ -62,75 +64,69 @@ export function GameCheck({
   const notFine = rows.filter((row) => stateOfRow(row, patch).status === "notFine");
   return (
     <section className="game-check" aria-label={g.title}>
-      <header className="game-check-head">
-        <h3>{g.title}</h3>
-        <span className="aside">{g.summary(summary.total, summary.fine, summary.notFine)}</span>
-        <button
-          type="button"
-          className="small"
-          aria-expanded={open}
-          onClick={() => setOpen((was) => !was)}
-        >
-          {open ? g.hideList : g.showList}
-        </button>
-      </header>
-      {offered && (
-        <Notice tone="info">
-          <p>{g.offer}</p>
-        </Notice>
-      )}
-      {notFine.map((row) => {
-        const state = stateOfRow(row, patch);
-        return (
-          <Notice tone="warning" key={row.key} role="alert">
-            <p>
-              <strong>{g.notFineHeading(row.label)}</strong>{" "}
-              {state.status === "notFine" && (
-                <span className="aside">{g.notFineAt(dayOf(state.check.at, lang))}</span>
-              )}
-            </p>
-            {state.status === "notFine" && state.check.note && <p>{state.check.note}</p>}
-            <span className="relief-object-buttons">
-              {editable && (
+      <Disclosure
+        title={<strong>{g.title}</strong>}
+        aside={g.summary(summary.total, summary.fine, summary.notFine)}
+        open={open}
+        onToggle={setOpen}
+      >
+        {offered && (
+          <Notice tone="info">
+            <p>{g.offer}</p>
+          </Notice>
+        )}
+        {notFine.map((row) => {
+          const state = stateOfRow(row, patch);
+          return (
+            <Notice tone="warning" key={row.key} role="alert">
+              <p>
+                <strong>{g.notFineHeading(row.label)}</strong>{" "}
+                {state.status === "notFine" && (
+                  <span className="aside">{g.notFineAt(dayOf(state.check.at, lang))}</span>
+                )}
+              </p>
+              {state.status === "notFine" && state.check.note && <p>{state.check.note}</p>}
+              <span className="relief-object-buttons">
+                {editable && (
+                  <button
+                    type="button"
+                    className="danger"
+                    title={g.takeBackHint(row.decisions.length)}
+                    disabled={row.decisions.length === 0}
+                    onClick={() => update((each) => withTakenBack(each, row))}
+                  >
+                    {g.takeBack}
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="danger"
-                  title={g.takeBackHint(row.decisions.length)}
-                  disabled={row.decisions.length === 0}
-                  onClick={() => update((each) => withTakenBack(each, row))}
+                  title={g.lookAgainHint}
+                  onClick={() => update((each) => withoutCheck(each, row.key))}
                 >
-                  {g.takeBack}
+                  {g.lookAgain}
                 </button>
-              )}
-              <button
-                type="button"
-                title={g.lookAgainHint}
-                onClick={() => update((each) => withoutCheck(each, row.key))}
-              >
-                {g.lookAgain}
-              </button>
-            </span>
-          </Notice>
-        );
-      })}
-      {open && (
-        <>
-          <p className="aside">{g.intro}</p>
-          <ul className="game-check-rows">
-            {rows.map((row) => (
-              <CheckRowView
-                key={row.key}
-                row={row}
-                patch={patch}
-                onResult={(fine, note) =>
-                  update((each) => withCheck(each, row, fine, note, Date.now()))
-                }
-                onAgain={() => update((each) => withoutCheck(each, row.key))}
-              />
-            ))}
-          </ul>
-        </>
-      )}
+              </span>
+            </Notice>
+          );
+        })}
+        <p className="aside">{g.intro}</p>
+        <CappedList
+          className="game-check-rows"
+          items={rows}
+          size={8}
+          render={(row) => (
+            <CheckRowView
+              key={row.key}
+              row={row}
+              patch={patch}
+              onResult={(fine, note) =>
+                update((each) => withCheck(each, row, fine, note, Date.now()))
+              }
+              onAgain={() => update((each) => withoutCheck(each, row.key))}
+            />
+          )}
+        />
+      </Disclosure>
     </section>
   );
 }

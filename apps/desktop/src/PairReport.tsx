@@ -9,6 +9,7 @@ import { InfoTip } from "./info-tip";
 import { counted, type PatchReport, type PlaceReport, patchReport } from "./pair-report";
 import { type ReportTexts, reportTexts, useReportTexts } from "./report-texts";
 import { managerOf } from "./review-steps";
+import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import "./review.css";
 
@@ -98,7 +99,16 @@ export function reportFile(
  * mods of which little is left. Saved as a file on request and whenever
  * the patch is created.
  */
-export function PairReport({ report, game }: { report: RenderedReport; game: string }) {
+export function PairReport({
+  report,
+  game,
+  folded = false,
+}: {
+  report: RenderedReport;
+  game: string;
+  /** Folded into one line with the number of pairs, as on the patch page. */
+  folded?: boolean;
+}) {
   const { api, ignored, patchChoices, lang } = useSession();
   const t = useReportTexts();
   const data = useMemo(
@@ -113,11 +123,8 @@ export function PairReport({ report, game }: { report: RenderedReport; game: str
       .catch((error: unknown) => setSaved(String(error)));
   };
 
-  return (
-    <section className="pair-report">
-      <header className="pair-report-head">
-        <h3>{t.title}</h3>
-      </header>
+  const body = (
+    <>
       {data.pairs.length === 0 && <p className="aside">{t.none}</p>}
       {data.leftovers.length > 0 && (
         <div className="pair-report-leftovers">
@@ -134,7 +141,11 @@ export function PairReport({ report, game }: { report: RenderedReport; game: str
           t.hiddenCount(short(plugin), count),
         );
         return (
-          <details key={pair.plugins.join("+")} className="pair-report-pair" open={index === 0}>
+          <details
+            key={pair.plugins.join("+")}
+            className="pair-report-pair"
+            open={index === 0 && !folded}
+          >
             <summary>
               <strong>
                 {short(pair.plugins[0])} <Icon of={ArrowLeftRight} /> {short(pair.plugins[1])}
@@ -190,6 +201,23 @@ export function PairReport({ report, game }: { report: RenderedReport; game: str
           <span className="aside">{saved}</span>
         )}
       </p>
+    </>
+  );
+  if (folded) {
+    return (
+      <section className="pair-report">
+        <Disclosure title={<strong>{t.title}</strong>} aside={data.pairs.length}>
+          {body}
+        </Disclosure>
+      </section>
+    );
+  }
+  return (
+    <section className="pair-report">
+      <header className="pair-report-head">
+        <h3>{t.title}</h3>
+      </header>
+      {body}
     </section>
   );
 }
