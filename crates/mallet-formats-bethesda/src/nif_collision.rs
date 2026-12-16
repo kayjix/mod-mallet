@@ -387,10 +387,12 @@ fn quaternion([x, y, z, w]: [f32; 4]) -> [[f32; 3]; 3] {
     ]
 }
 
-/// The transform of a 4x4 matrix of a transform shape: the rotation in
-/// the upper left, the translation (in Havok units) in the last column.
+/// The transform of a 4x4 matrix of a transform shape: the rotation in the
+/// upper left, the translation (in Havok units) in the fourth column.
+/// Havok stores the matrix column by column, so the translation is the
+/// thirteenth to fifteenth number (checked against real meshes).
 fn matrix_transform(matrix: &[f32; 16]) -> Transform {
-    let at = |row: usize, column: usize| matrix.get(row * 4 + column).copied().unwrap_or(0.0);
+    let at = |row: usize, column: usize| matrix.get(column * 4 + row).copied().unwrap_or(0.0);
     let rotation = [
         [at(0, 0), at(0, 1), at(0, 2)],
         [at(1, 0), at(1, 1), at(1, 2)],
@@ -1029,6 +1031,21 @@ mod tests {
     }
 
     #[test]
+    fn a_transform_matrix_is_read_column_by_column() {
+        // A quarter turn about the vertical, then three, four and five
+        // units along the axes.
+        let matrix = [
+            0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 3.0, 4.0, 5.0, 1.0,
+        ];
+        let placed = matrix_transform(&matrix);
+        assert_eq!(placed.rotation[1][0], 1.0);
+        assert_eq!(placed.rotation[0][1], -1.0);
+        assert!(close(placed.translation[0], 3.0 * HAVOK_SCALE));
+        assert!(close(placed.translation[1], 4.0 * HAVOK_SCALE));
+        assert!(close(placed.translation[2], 5.0 * HAVOK_SCALE));
+    }
+
+    #[test]
     fn lists_and_transformed_shapes_are_followed() {
         let mut list = u(&[2]);
         list.extend(5i32.to_le_bytes());
@@ -1038,7 +1055,7 @@ mod tests {
         let mut transform = 7i32.to_le_bytes().to_vec();
         transform.extend([0u8; 16]);
         transform.extend(f(&[
-            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0,
+            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0,
         ]));
         let mut sphere = u(&[0]);
         sphere.extend(f(&[0.5]));
@@ -1320,6 +1337,25 @@ mod probe {
             .flat_map(|s| s.positions.clone())
             .collect();
         let (c, v) = (bounds(&found.positions), bounds(&visible));
+        let kinds = crate::nif::block_kinds(data).unwrap_or_default();
+        let moved: std::collections::BTreeSet<&str> = kinds
+            .iter()
+            .map(String::as_str)
+            .filter(|k| {
+                matches!(
+                    *k,
+                    "bhkRigidBodyT" | "bhkTransformShape" | "bhkConvexTransformShape"
+                )
+            })
+            .collect();
+        if !moved.is_empty()
+            && let (Some((cmin, cmax)), Some((vmin, vmax))) = (c, v)
+        {
+            let centre = |a: [f32; 3], b: [f32; 3]| [0, 1, 2].map(|i| f32::midpoint(a[i], b[i]));
+            let (cc, vc) = (centre(cmin, cmax), centre(vmin, vmax));
+            let gap = [0, 1, 2].map(|i| cc[i] - vc[i]);
+            println!("MOVED {name} {moved:?}: collision centre minus visible centre {gap:?}");
+        }
         if totals[1] <= 40 {
             println!(
                 "{name}: {} bodies, {} triangles\n    collision {c:?}\n    visible   {v:?}",
