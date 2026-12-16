@@ -112,10 +112,10 @@ test("stored bindings keep only what is known and well formed", () => {
   assert.deepEqual(parseBindings(null), NO_CHANGES);
   assert.deepEqual(
     parseBindings({
-      keys: { "move.forward": ["W", "ArrowUp", "Numpad8"], unknown: ["X"], "move.back": [3] },
+      keys: { "move.forward": ["W", "ArrowUp", "Numpad8", "Q"], unknown: ["X"], "move.back": [3] },
       modifiers: { "move.fine": "Ctrl", "move.coarse": "Hyper" },
     }),
-    { keys: { "move.forward": ["W", "ArrowUp"] }, modifiers: { "move.fine": "Ctrl" } },
+    { keys: { "move.forward": ["W", "ArrowUp", "Numpad8"] }, modifiers: { "move.fine": "Ctrl" } },
   );
 });
 
@@ -235,5 +235,15 @@ test("T switches the names of the objects in every 3D view, and clashes with not
   assert.equal(viewKeyOf(NO_CHANGES, press("T")), "view.names");
   assert.deepEqual(keysOf(NO_CHANGES, "view.names"), ["T"]);
   assert.equal(groupOf("view.names"), "view");
+  assert.equal(conflictsOf(NO_CHANGES).size, 0);
+});
+
+test("J and K go through the spots beside the arrows, and N goes to the next open one", () => {
+  assert.equal(groupKeyOf(NO_CHANGES, press("j"), "spots"), "spots.next");
+  assert.equal(groupKeyOf(NO_CHANGES, press("k"), "spots"), "spots.previous");
+  assert.equal(groupKeyOf(NO_CHANGES, press("n"), "spots"), "spots.nextOpen");
+  // They can still be rebound, and an action keeps up to three keys.
+  const rebound = withKeys(NO_CHANGES, "spots.next", ["L", "ArrowRight", "J"]);
+  assert.equal(groupKeyOf(rebound, press("l"), "spots"), "spots.next");
   assert.equal(conflictsOf(NO_CHANGES).size, 0);
 });

@@ -142,6 +142,25 @@ export function firstKey(bindings: KeyBindings, action: KeyAction, k: KeyTexts):
   return first === undefined ? "" : keyLabel(first, k);
 }
 
+/** All the keys of an action for people, such as "←, ↑, K", for a tooltip. */
+export function keysHint(bindings: KeyBindings, action: KeyAction, k: KeyTexts): string {
+  return keysOf(bindings, action)
+    .map((chord) => keyLabel(chord, k))
+    .join(", ");
+}
+
+/** The keys of the buttons below the worklist, each as its tooltip names them. */
+export function pageKeyHints(
+  bindings: KeyBindings,
+  k: KeyTexts,
+): { previous: string; next: string; nextOpen: string } {
+  return {
+    previous: keysHint(bindings, "spots.previous", k),
+    next: keysHint(bindings, "spots.next", k),
+    nextOpen: keysHint(bindings, "spots.nextOpen", k),
+  };
+}
+
 /** The keys of the move mode in one line, for its hints. */
 export function moveKeysHint(bindings: KeyBindings, k: KeyTexts): string {
   const keys = (...actions: KeyAction[]) =>

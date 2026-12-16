@@ -7,9 +7,12 @@ import { X } from "lucide-react";
 import { IconButton } from "./ui/controls";
 import "./object-card.css";
 import { type ReactNode, useId, useState } from "react";
-import { useSession } from "./Actions";
+import { useDecisions, useSession } from "./Actions";
 import type { AreaObject } from "./generated/area-objects";
 import type { Lang } from "./i18n";
+import { matchKey } from "./patch";
+import { useRestoreTexts } from "./restore-texts";
+import { restoresOf } from "./restores";
 import { ToneIcon } from "./ui/icons";
 
 const LABELS: Record<Lang, { more: string; less: string; close: string }> = {
@@ -101,6 +104,10 @@ export const modelFile = (model: string) => model.split("/").pop() ?? model;
  */
 export function ObjectCardHead({ object, onClose }: { object: AreaObject; onClose: () => void }) {
   const { t } = useSession();
+  const back = useRestoreTexts();
+  const { decisions } = useDecisions();
+  // The version of the object a decision takes back is the one drawn, so the origin names it.
+  const takenBack = restoresOf(decisions.choices).get(matchKey(object.id))?.restore ?? null;
   const [open, setOpen] = useState(false);
   const id = useId();
   const number = object.id.localId.toString(16).padStart(6, "0").toUpperCase();
@@ -122,6 +129,9 @@ export function ObjectCardHead({ object, onClose }: { object: AreaObject; onClos
         </span>
         <MoreButton open={open} onToggle={() => setOpen(!open)} controls={id} />
       </p>
+      {takenBack !== null && (
+        <CardLine>{back.versionTakenBack(takenBack.from, takenBack.by)}</CardLine>
+      )}
       {object.game != null && (
         <CardLine
           more={

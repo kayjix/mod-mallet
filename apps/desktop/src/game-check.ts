@@ -416,3 +416,18 @@ export function checkedDecisions(rows: CheckRow[], patch: BookPatch): Map<string
   }
   return found;
 }
+
+/** The latest of the days (Unix milliseconds) in `days` that `keys` have, if any has one. */
+export function latestCheck(
+  days: ReadonlyMap<string, number>,
+  keys: readonly string[],
+): number | null {
+  let latest: number | null = null;
+  for (const key of keys) {
+    const day = days.get(key);
+    if (day !== undefined && (latest === null || day > latest)) {
+      latest = day;
+    }
+  }
+  return latest;
+}

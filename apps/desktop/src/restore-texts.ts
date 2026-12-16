@@ -12,6 +12,8 @@ export interface RestoreTexts {
   /** Once it is back: takes the mod's version back in. */
   takeBackAgain: (mod: string) => string;
   title: string;
+  /** The card's line for an object whose version is taken back: whose version it is drawn as. */
+  versionTakenBack: (from: string, by: string) => string;
   /** The wand's three levels while it picks what goes back, short, and what each takes. */
   level: [string, string, string];
   levelHint: [string, string, string];
@@ -43,6 +45,7 @@ const en: RestoreTexts = {
     "Puts this object back as the game had it, with what of the same mod stands on it or inside it. You choose how far, and see what else would be affected, before anything is decided.",
   takeBackAgain: (mod) => `Use ${mod}'s version again`,
   title: "Back to the game's version",
+  versionTakenBack: (from, by) => `Taken back: drawn as ${from} has it, not as ${by} changed it`,
   level: ["This object", "With what stands on it", "With the mod's changes around it"],
   levelHint: [
     "Only this object goes back to the game's version.",
@@ -79,6 +82,8 @@ const de: RestoreTexts = {
     "Setzt dieses Objekt zurück, wie das Spiel es hatte, mit dem, was dieselbe Mod darauf oder hinein gestellt hat. Du wählst, wie weit, und siehst, was sonst betroffen wäre, bevor etwas entschieden ist.",
   takeBackAgain: (mod) => `Wieder die Fassung von ${mod} nehmen`,
   title: "Zurück zur Fassung des Spiels",
+  versionTakenBack: (from, by) =>
+    `Zurückgeholt: so gezeichnet, wie ${from} es hat, nicht wie ${by} es geändert hat`,
   level: ["Dieses Objekt", "Mit dem, was darauf steht", "Mit den Änderungen der Mod daran"],
   levelHint: [
     "Nur dieses Objekt kommt zurück, wie das Spiel es hatte.",

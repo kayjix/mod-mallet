@@ -386,8 +386,12 @@ from the first step*.
 4. **Sections**, each with its summary, the worst kind, *Show* (the rest
    dimmed, the camera framing it, from above beyond 24 parts), the
    recommended action, *Other choices* with a pin, and its parts.
-5. **A column per mod** in its colour: *Keep X's here* (or *Keep X's
-   version here* for a passage), "111 of 117 Lux Via parts go" with *Show
+5. **The decision bar** (`decision-bar.tsx`, the same bar as in Map
+   collisions): *Keep X* · *Both* · *Keep Y*, the tooltip of *Keep X* saying
+   "Keep X's here" (or "Keep X's version here" for a passage) or why it is
+   suggested; it is disabled while the game's needs are asked or where
+   keeping it would hide nothing it may.
+   **A column per mod** below it, in its colour: "111 of 117 Lux Via parts go" with *Show
    these*, badges that open with their reasons, *Show which* and *Hide …
    anyway* (tied in, walked on, stays, resting on it goes too or stays, the
    game's own), and *Hide single parts of X here*, which opens the part
@@ -529,3 +533,4 @@ from the first step*.
 - 2026-11-29: Places to build paths for (ADR 0118) join *Repair all safe*,
   never ticked in advance; the automatic paths step still never keeps them.
 - 2026-12-16: bug round: the note after *Take suggestions* lists only the places still open; a pair's answer says "as you chose", not "as suggested".
+- 2026-12-16: The per-column keep buttons and the separate *Keep both here* button are one decision bar above the columns, as in Map collisions (plan 7.4); the stacked doors use the same bar.

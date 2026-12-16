@@ -8,6 +8,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Icon } from "./ui/icon";
 import "./doors.css";
 import { useDecisions, useSession } from "./Actions";
+import { collisionsBarTexts } from "./collisions-bar-texts";
+import { DecisionBar, type DecisionChoice } from "./decision-bar";
 import { acrossOf, mergeDoors, mergedBy } from "./decisions";
 import { outcomeLines, placeName, sameObject, short } from "./door-head";
 import { type DoorTexts, doorTexts } from "./door-texts";
@@ -106,6 +108,7 @@ export function DoorPanel({
         object.plugin,
     );
   const nameOf = (object: ObjectRef) => d.doorOf(modOf(object));
+  const bar = collisionsBarTexts[lang];
   return (
     <div className="door-panel" data-doors={group.doors.length}>
       <div className="door-head">
@@ -131,17 +134,45 @@ export function DoorPanel({
               ),
           )}
         </span>
-        <span className="door-head-buttons">
-          <button type="button" className="small" aria-pressed={keptAll} onClick={onKeepAll}>
-            {keptAll ? d.keptAll : d.keepAll}
-          </button>
-          {pair !== null && (
+        {pair !== null && (
+          <span className="door-head-buttons">
             <button type="button" className="small quiet" onClick={pair.onOpen}>
               {d.pairLink(short(pair.first), short(pair.second))}
             </button>
-          )}
-        </span>
+          </span>
+        )}
       </div>
+      <DecisionBar
+        label={d.keepAll}
+        choices={[
+          ...group.doors.map((door, index): DecisionChoice => {
+            const mod = modOf(door.object);
+            const same = group.doors.filter((other) => modOf(other.object) === mod).length > 1;
+            const itsPlan = group.plans[index];
+            const isMerged = merged !== null && sameObject(merged, door.object);
+            return {
+              id: `door:${door.object.plugin}:${door.object.localId}`,
+              label: bar.keep(same ? `${mod} ${hex(door.object)}` : mod),
+              hint: group.apart === true ? d.keepOnly : d.mergeInto,
+              pressed: isMerged,
+              disabled: itsPlan === undefined,
+              onPick: () => {
+                if (itsPlan !== undefined) {
+                  onMerge(itsPlan);
+                }
+              },
+              onHover: (hovering) => setHovered(hovering ? index : null),
+            };
+          }),
+          {
+            id: "all",
+            label: keptAll ? d.keptAll : d.keepAll,
+            pressed: keptAll,
+            keycap: undefined,
+            onPick: onKeepAll,
+          },
+        ]}
+      />
       {group.apart === true && <p className="door-apart">{d.apart}</p>}
       {group.byHand === true && <ByHandNote group={group} />}
       <AcrossNote group={group} merged={merged} onMerge={onMerge} />
@@ -157,11 +188,9 @@ export function DoorPanel({
               key={`${door.object.plugin}:${door.object.localId}`}
               door={door}
               first={index === 0}
-              apart={group.apart === true}
               merged={merged !== null && sameObject(merged, door.object)}
               gone={merged !== null && !sameObject(merged, door.object)}
               looking={looking !== null && sameObject(looking, door.object)}
-              onHover={(hovering) => setHovered(hovering ? index : null)}
               onLook={
                 onLookAt === undefined
                   ? undefined
@@ -171,11 +200,6 @@ export function DoorPanel({
                       )
               }
               onLocate={onLocate === undefined ? undefined : () => onLocate(door)}
-              onMerge={() => {
-                if (itsPlan !== undefined) {
-                  onMerge(itsPlan);
-                }
-              }}
               notes={
                 <>
                   {itsPlan !== undefined && (
@@ -572,36 +596,20 @@ interface DoorCardProps {
   door: StackedDoor;
   /** Whether it is the first door, the one others are measured from. */
   first: boolean;
-  /** Whether the doors lead to places apart, so keeping one is no merge. */
-  apart: boolean;
   merged: boolean;
   gone: boolean;
   /** Whether it is looked at alone in the 3D view. */
   looking: boolean;
-  onHover: (hovering: boolean) => void;
   /** Looks at it alone in the 3D view, or at all again. */
   onLook: (() => void) | undefined;
   /** Makes it blink in the 3D view, the camera left where it is. */
   onLocate: (() => void) | undefined;
-  onMerge: () => void;
   /** What keeping it, or hiding it, means besides: badges, or in full. */
   notes: ReactNode;
 }
 
 /** One door: which, where it leads, whether characters walk through it. */
-function DoorCard({
-  door,
-  first,
-  apart,
-  merged,
-  gone,
-  looking,
-  onHover,
-  onLook,
-  onLocate,
-  onMerge,
-  notes,
-}: DoorCardProps) {
+function DoorCard({ door, first, merged, gone, looking, onLook, onLocate, notes }: DoorCardProps) {
   const { lang } = useSession();
   const d = doorTexts[lang];
   const n = spotNotesTexts[lang];
@@ -681,22 +689,6 @@ function DoorCard({
           ])}
       </ul>
       <NoticeRow>{notes}</NoticeRow>
-      <button
-        type="button"
-        className="work-choice"
-        aria-pressed={merged}
-        onClick={onMerge}
-        onMouseEnter={() => onHover(true)}
-        onMouseLeave={() => onHover(false)}
-        onFocus={() => onHover(true)}
-        onBlur={() => onHover(false)}
-      >
-        <span className="work-choice-text">
-          <strong className="work-choice-title">
-            {apart ? (merged ? d.keptOnly : d.keepOnly) : merged ? d.merged : d.mergeInto}
-          </strong>
-        </span>
-      </button>
     </div>
   );
 }

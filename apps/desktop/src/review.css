@@ -516,15 +516,6 @@
   white-space: nowrap;
 }
 
-.review-side-keep {
-  justify-self: start;
-  max-width: 100%;
-}
-
-.review-side-keep[aria-pressed="true"] {
-  box-shadow: 0 0 0 2px var(--ok);
-}
-
 /* What keeping a side does: the kit's note, its words a little stronger. */
 .review-side-effect p {
   font-weight: 600;

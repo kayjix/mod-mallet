@@ -17,6 +17,8 @@ import {
   type StageSegment,
 } from "./CompareStage3D";
 import { useCollisionStepTexts } from "./collision-step-texts";
+import { collisionsBarTexts } from "./collisions-bar-texts";
+import { DecisionBar, type DecisionChoice } from "./decision-bar";
 import { decidedOfParts, leftoversOf, mergeDoors, withLeftOnPurpose } from "./decisions";
 import { DoorPanel } from "./doors";
 import { isTheGamesOwn } from "./game-plugins";
@@ -1167,6 +1169,35 @@ export function CollisionsStep({
     </div>
   );
 
+  // The one bar of the page decides the place: keep one mod, or both.
+  const barTexts = collisionsBarTexts[lang];
+  const keepChoice = (side: 0 | 1): DecisionChoice => {
+    const why =
+      suggested?.side === side
+        ? suggestReason(suggested)
+        : copies?.side === side
+          ? r.suggestCopies(names[side], names[side === 0 ? 1 : 0])
+          : null;
+    return {
+      id: `keep-${side}`,
+      label: barTexts.keep(names[side]),
+      hint:
+        why ??
+        (cluster.passage === undefined ? r.keepHere(names[side]) : p.keepVersion(names[side])),
+      pressed: placeKept === side,
+      disabled: !(asked && canGo(effects[side])),
+      mark: why === null ? undefined : r.suggestedTag,
+      onPick: () => keep(side, shownSegments, true),
+    };
+  };
+  const bothChoice: DecisionChoice = {
+    id: "both",
+    label: barTexts.both,
+    hint: barTexts.bothTip,
+    pressed: placeDecided.type === "kept",
+    onPick: () => keepBoth(shownSegments, true),
+  };
+
   return (
     <div className="review-collision">
       {bar !== null ? createPortal(barTools, bar) : barTools}
@@ -1318,6 +1349,11 @@ export function CollisionsStep({
           }
         />
       )}
+      <DecisionBar
+        className="review-bar"
+        label={barTexts.bar}
+        choices={[keepChoice(0), bothChoice, keepChoice(1)]}
+      />
       <div className="review-sides">
         {([0, 1] as const).map((side) => (
           <SideColumn
@@ -1325,9 +1361,6 @@ export function CollisionsStep({
             side={side}
             name={names[side]}
             other={names[side === 0 ? 1 : 0]}
-            keepLabel={
-              cluster.passage === undefined ? r.keepHere(names[side]) : p.keepVersion(names[side])
-            }
             kept={placeKept === side}
             suggested={
               suggested?.side === side
@@ -1337,8 +1370,6 @@ export function CollisionsStep({
                   : null
             }
             asked={asked}
-            canKeep={asked && canGo(effects[side])}
-            onKeep={() => keep(side, shownSegments, true)}
             effect={effects[side]}
             anchors={anchors?.byPart ?? new Map()}
             walked={walked}
@@ -1364,14 +1395,6 @@ export function CollisionsStep({
         ))}
       </div>
       <div className="review-choices">
-        <button
-          type="button"
-          aria-pressed={placeDecided.type === "kept"}
-          onClick={() => keepBoth(shownSegments, true)}
-        >
-          {placeDecided.type === "kept" ? "✓ " : ""}
-          {r.keepBothHere}
-        </button>
         {leftovers !== null && (
           <Notice
             tone="warning"
@@ -1797,12 +1820,9 @@ function SideColumn({
   side,
   name,
   other,
-  keepLabel,
   kept,
   suggested,
   asked,
-  canKeep,
-  onKeep,
   effect,
   anchors,
   walked,
@@ -1822,14 +1842,11 @@ function SideColumn({
   name: string;
   /** The other mod, whose parts keeping this one hides. */
   other: string;
-  keepLabel: string;
   kept: boolean;
   /** Why keeping this side is suggested, if it is. */
   suggested: string | null;
   /** Whether what the game needs here is known. */
   asked: boolean;
-  canKeep: boolean;
-  onKeep: () => void;
   effect: Effect;
   anchors: Map<string, ObjectAnchors>;
   /** The pieces of path characters walk on, by part. */
@@ -1973,17 +1990,6 @@ function SideColumn({
           </Chip>
         )}
       </header>
-      <button
-        type="button"
-        className="primary review-side-keep"
-        aria-pressed={kept}
-        disabled={!canKeep}
-        title={suggested ?? undefined}
-        onClick={onKeep}
-      >
-        {kept ? "✓ " : ""}
-        {keepLabel}
-      </button>
       {!asked ? (
         <p className="aside">{r.checkingTies}</p>
       ) : (

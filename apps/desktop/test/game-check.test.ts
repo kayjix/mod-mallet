@@ -6,6 +6,7 @@ import {
   checkedDecisions,
   checkListOf,
   consoleCommand,
+  latestCheck,
   stateOfRow,
   summaryOf,
   withCheck,
@@ -222,4 +223,14 @@ test("only confirmed places confirm their decisions", () => {
   assert.equal(found.get("f1"), 77);
   assert.equal(found.size, 2);
   assert.equal(checkedDecisions(rows, withCheck(patch(), row, false, "", 1)).size, 0);
+});
+
+test("a passage shows the latest day any of its spots was found fine", () => {
+  const days = new Map([
+    ["spot:a", 1000],
+    ["spot:b", 3000],
+  ]);
+  assert.equal(latestCheck(days, ["spot:a", "spot:b", "spot:c"]), 3000);
+  assert.equal(latestCheck(days, ["spot:c"]), null);
+  assert.equal(latestCheck(days, []), null);
 });

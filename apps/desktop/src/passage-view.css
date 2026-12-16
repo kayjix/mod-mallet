@@ -9,10 +9,6 @@
   flex: 0 1 auto;
 }
 
-.passage-keep {
-  flex-wrap: wrap;
-}
-
 .passage-sections summary {
   color: var(--muted);
   font-size: 0.85rem;
@@ -66,20 +62,7 @@
   gap: 4px;
 }
 
-/* The small button that keeps the game's version (ADR 0117), and the tick
-   that brings back what a kept version stands on. */
-.passage-game {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding-inline: 6px;
-}
-
-.passage-game .view-sign {
-  width: 16px;
-  height: 16px;
-}
-
+/* The tick that brings back what a kept version stands on (ADR 0117). */
 .passage-bring-back {
   display: inline-flex;
   align-items: center;
