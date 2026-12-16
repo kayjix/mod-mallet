@@ -1,7 +1,6 @@
 // The shell's top bar (ADR 0121): a slim bar above the page, not in the
 // logo's corner. At its left Back and Forward as in a browser and the
-// breadcrumb (page, place, spot); in its middle the slot where the global
-// search will sit; at its right the patch the decisions go to, the mod
+// breadcrumb (page, place, spot); in its middle the global search; at its right the patch the decisions go to, the mod
 // manager and where the scan stands. The sidebar keeps only the pages and
 // the game's card.
 
@@ -13,11 +12,15 @@ import { catalogueTexts } from "./catalogue-texts";
 import { EditingChip } from "./editing-chip";
 import type { RenderedLink } from "./generated/rendered-link";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
+import { GlobalSearch } from "./global-search";
 import type { Texts } from "./i18n";
 import { journeyTexts } from "./journey-texts";
 import { LoadingMallet } from "./LoadingMallet";
 import { NavSteps } from "./nav-bar";
 import { pathsBetweenTexts } from "./paths-between-texts";
+import { PinnedButton } from "./pinned-list";
+import { pinnedTexts } from "./pinned-texts";
+import { placeFileTexts } from "./place-file-texts";
 import { useReviewTexts } from "./review-texts";
 import { topBarTexts } from "./topbar-texts";
 import { Icon } from "./ui/icon";
@@ -45,6 +48,8 @@ export function usePageLabels(): Record<ViewName, string> {
     toolbox: t.viewToolbox,
     settings: t.viewSettings,
     places: t.viewSettings,
+    place: placeFileTexts[lang].nav,
+    pinned: pinnedTexts[lang].nav,
   };
 }
 
@@ -66,10 +71,7 @@ export function Breadcrumb({ crumbs }: { crumbs: string[] }) {
   );
 }
 
-/**
- * Where the global search will sit. The slot only keeps the room; another
- * part of the app fills it with `children` once there is a search.
- */
+/** Where the global search sits; the slot keeps the room, the search fills it. */
 export function GlobalSearchSlot({ children }: { children?: ReactNode }) {
   return (
     <div className="topbar-search" data-slot="global-search">
@@ -211,8 +213,11 @@ export function TopBar(props: TopBarProps) {
         onReturn={props.onReturn}
       />
       <Breadcrumb crumbs={crumbsOf(props.place, labels[props.place.view])} />
-      <GlobalSearchSlot />
+      <GlobalSearchSlot>
+        <GlobalSearch />
+      </GlobalSearchSlot>
       <div className="topbar-end">
+        <PinnedButton />
         <EditingChip />
         <ManagerStatus
           toolbox={props.toolbox}

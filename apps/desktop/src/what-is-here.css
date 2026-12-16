@@ -1,0 +1,75 @@
+/* "What is going on here?" on an object's card (package 6). */
+
+.what-is-here {
+  margin: var(--space-1) 0;
+}
+
+.what-is-here-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.what-is-here-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.what-is-here-body p,
+.what-is-here-body h4 {
+  margin: 0;
+}
+
+.what-is-here-body h4 {
+  font-size: 0.85rem;
+}
+
+.what-is-here-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.what-is-here-versions ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.what-is-here-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.what-is-here-version-name {
+  font-weight: 600;
+}
+
+.what-is-here-version[data-shown="true"] .what-is-here-version-name::before {
+  content: "\2713\00a0";
+}
+
+.what-is-here-duel {
+  margin-top: var(--space-1);
+}
+
+.asset-places {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.asset-places h4,
+.asset-places p {
+  margin: 0;
+}

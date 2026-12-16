@@ -122,6 +122,10 @@ A list of meshes shows each as a small picture.
 
 **A choice for a thing counts before a choice for the pair** ([0115](../adr/0115-a-decided-duel-reaches-the-game.md)). A duel decided later leaves the chosen files out of its overrides and says how many it kept. A version whose choice goes against a decided duel (its mod against a mod it leaves out, decided for that mod) carries the line "In Asset collisions you decided that ‹winner› wins over ‹chosen›. Putting this version into the game counts for this thing's files only, and for them it counts before that decision." (`duelsAgainst` in `Catalogue.tsx`). A plugin rule from a duel is not reconciled: the catalogue offers no choice where only plugin order could help.
 
+### From an asset to the places it is used (`asset-places.tsx`, `model-uses.ts`, package 6)
+
+The catalogue's thing (right column) and a mesh on the comparison page (under the stage) end with **Where it is used**: the places where objects use one of its models, each a button to that place's place file with how many objects use it there. There is no index of every placed object, so the list is what has been read: 3D views, place files and the button **Look in more places**, which reads the next six places the report knows (the ones with the most still to decide first) and notes their models; the list says how many places were read and when all known places have been. The other direction, from an object to its assets, is the object card's *What is going on here?* ([Map and the world in 3D](map-and-world-view.md)). The cell of an exterior object is worked out from its position.
+
 ## What the user sees
 
 ### Asset collisions (sidebar "Asset collisions")
@@ -171,5 +175,6 @@ Two tabs, **Pairs** and **Ranking**. Three columns on the Pairs tab:
 
 - **2026-11-29**: a decided duel about files reaches the game: the loose mod's copies or the mesh mod's meshes are left out, or the losing archive's plugin loads later; one deployment at the end; what each pick does is shown before it is made; a choice in Assets keeps its files against a duel; extension 0.11.0 ([0115](../adr/0115-a-decided-duel-reaches-the-game.md)).
 - **2026-12-16**: bug round: a duel's resolution that belongs to a third mod's plugin is left out instead of counted for side 1; the texture previews of duels are kept for 30 seconds instead of opening the archives on every call; a set is listed only under the tabs it fits (weapons, apparel, characters); *Nothing to decide* with no winner on the files topic takes the side that wins another topic.
+- **2026-12-16**: assets lead to the places they are used at (what has been read, and a button to read more) and objects to their assets (package 6).
 
 Where a decision record and the code differ, this book follows the code: ADR 0029's "runs every action that makes it win" and "rules already handed to Vortex are removed" and its "who wins each topic now" (no longer shown), "no alpha" (cut-out alpha exists); ADR 0033's "filterable by topic" (grouped now) and its stage controls (also Turn/Stop); ADR 0048's name "Assets" for the duels page; ADR 0054's "only the Skyrim family", its record list (plus scrolls) and its "extension 0.7.0" (an exactly matching extension is required, the link then says *link missing* with an install button); ADR 0085's "every texture of the 3D viewer through an index" (not the duel previews) and the viewer's starting angle (the renderer uses 0.3 against 0.25).

@@ -1,0 +1,95 @@
+/* The place file (package 6): a page of sections, each with its rows. */
+
+.place-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+.place-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.place-head h2 {
+  margin: 0;
+}
+
+.place-console {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.place-section-title {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: 1rem;
+}
+
+.place-busy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-busy li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.place-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-row,
+.place-duel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.place-duel {
+  display: block;
+}
+
+.place-row[data-state="decided"] {
+  opacity: 0.8;
+}
+
+.place-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.place-row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.disclosure-aside .badge + .badge {
+  margin-left: var(--space-1);
+}

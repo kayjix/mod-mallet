@@ -52,15 +52,19 @@ import { LoadingMallet, LoadingScreen } from "./LoadingMallet";
 import { MapView } from "./MapView";
 import { ModsView } from "./ModsView";
 import { keepMeasured, seedMeasured } from "./measured-kept";
+import { noteArea } from "./model-uses";
 import { Overview } from "./Overview";
 import { reportFile } from "./PairReport";
 import { PatchView } from "./PatchView";
 import { PathsView } from "./PathsView";
+import { PlaceFile } from "./PlaceFile";
 import { Places } from "./Places";
 import { type PatchChoices, withoutDecidedPins } from "./patch";
 import { bookFromChoices, countedChoices, withChange } from "./patch-book";
 import { checkPathsInBackground, rememberProofs } from "./path-repairs";
+import { PinnedPage } from "./pinned-list";
 import { pinTexts } from "./pins";
+import type { PlaceRef } from "./place-file";
 import { PreferencesHost } from "./preferences-ui";
 import { Review } from "./Review";
 import { SettingsView } from "./Settings";
@@ -117,6 +121,10 @@ interface Place {
   patchAt?: PatchAt | null;
   /** The mesh or finding the page of paths opens at (ADR 0093). */
   pathsAt?: string | null;
+  /** The place the place file opens at (package 6). */
+  placeAt?: PlaceRef | null;
+  /** The thing of the catalogue the catalogue opens at. */
+  assetAt?: string | null;
   /** The entry of a patch this place was opened from, for the way back. */
   from?: PatchAt | null;
 }
@@ -347,6 +355,8 @@ export default function App({ api, startLang }: AppProps) {
   const modsAt = place.modsAt ?? null;
   const pinnedAsked = place.pinnedAsked === true;
   const patchAt = place.patchAt ?? null;
+  const placeAt = place.placeAt ?? null;
+  const assetAt = place.assetAt ?? null;
   useEffect(() => {
     if (book !== null || storedBook === undefined) {
       return;
@@ -679,6 +689,16 @@ export default function App({ api, startLang }: AppProps) {
 
   const showToolbox = useCallback(() => go("toolbox"), [go]);
 
+  const openPlace = useCallback(
+    (at: PlaceRef, from?: PatchAt) => navigate({ view: "place", placeAt: at, from: from ?? null }),
+    [navigate],
+  );
+  const openAsset = useCallback(
+    (id: string) => navigate({ view: "catalogue", assetAt: id }),
+    [navigate],
+  );
+  const showPinList = useCallback(() => go("pinned"), [go]);
+
   const showDependency = useCallback(
     (target: DependencyTarget) => navigate({ view: "mods", modsAt: { ...target } }),
     [navigate],
@@ -715,6 +735,18 @@ export default function App({ api, startLang }: AppProps) {
   const sessionApi = useMemo<Api>(
     () => ({
       ...api,
+      // What the 3D views and the place file read is remembered, so that an
+      // asset can say where it is used (package 6).
+      areaObjects: async (...args) => {
+        const found = await api.areaObjects(...args);
+        noteArea(found, false);
+        return found;
+      },
+      interiorObjects: async (cell) => {
+        const found = await api.interiorObjects(cell);
+        noteArea(found, true);
+        return found;
+      },
       createPatch: async (objects) => {
         const written = await api.createPatch(objects);
         rememberProofs(written.pathProofs);
@@ -788,6 +820,11 @@ export default function App({ api, startLang }: AppProps) {
       setBook,
       changeBook,
       patchAt,
+      report,
+      openPlace,
+      openAsset,
+      showPinList,
+      openView: go,
     }),
     [
       sessionApi,
@@ -830,6 +867,9 @@ export default function App({ api, startLang }: AppProps) {
       setBook,
       changeBook,
       patchAt,
+      openPlace,
+      openAsset,
+      showPinList,
     ],
   );
   const counts = useMemo(
@@ -1030,11 +1070,15 @@ export default function App({ api, startLang }: AppProps) {
               ) : current === "catalogue" && (report.game.lacks ?? []).includes("catalogue") ? (
                 <GameLacks lack="catalogue" />
               ) : current === "catalogue" ? (
-                <CatalogueView scannedAt={report.scannedAt} />
+                <CatalogueView scannedAt={report.scannedAt} start={assetAt} />
               ) : current === "patch" && (report.game.lacks ?? []).includes("patches") ? (
                 <GameLacks lack="patches" />
               ) : current === "patch" ? (
                 <PatchView report={report} />
+              ) : current === "place" ? (
+                <PlaceFile report={report} place={placeAt} />
+              ) : current === "pinned" ? (
+                <PinnedPage />
               ) : current === "map" ? (
                 <MapView map={report.map} headlines={headlinesOf(report)} focus={focus} />
               ) : current === "mods" ? (

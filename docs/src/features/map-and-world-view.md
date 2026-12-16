@@ -63,8 +63,13 @@ The engine keeps what it read for the 3D views per game and folder: the plugins 
 ### Interiors (ADR 0042)
 
 - The first time an interior is asked for, the `CELL` group of every active plugin is listed without unpacking what is placed, and each interior cell is kept by its editor ID in lower case with the plugins that have a version of it.
+- `interior_cells()` gives the editor IDs of all of them, sorted, as the version the game uses spells them; the search uses it to find a place by name.
 - `interior_objects(cell)` reads only that cell's children, only from those plugins (without the plugins of moves), the last version of each object winning, with the same rules of what is left out. The answer has the shape of an area (`AreaObjects`): the editor ID in place of the world, the middle of what is placed and how far it reaches (at least 256 units).
 - `InteriorView.tsx` draws it with the same layer as outside, on a dark background, without land, level of detail or pins, with the same picking and object card. Back faces are left out by default so a room can be looked into from outside ("See into rooms"); switched off, both sides of every surface are drawn. There is no lighting of the cell.
+
+### What is going on here? (`what-is-here.tsx`, package 6)
+
+The card of an object picked in `MapView3D` or `InteriorView` has a line **What is going on here?** under its head, closed at first. Opened it says which mod places the object (from the load order's provider of the plugin; where the plugin that first placed it differs, that too), whether a mod changed it from the game's version, and the model. Then **Versions of its mesh and textures**: every version `asset_versions` knows for the model, the one the game shows marked, the user's own choice marked, and *Show this version* on each other one that has a file override to hand to the mod manager (the same action, remembered choice and re-reading as the catalogue's *Put into the game*; the choice is kept under the identity `model:<path>` since an object is not a catalogue thing, and *Take my choice back* undoes it). Where a duel is about the model's mesh, the same decision as on the comparison page follows. At its end: the place file of where the object stands, and the other places read so far where the model stands. Bringing the game's version back (ADR 0117), moving and hiding stay on the card itself, below this line.
 
 ### Pictures of meshes (ADR 0085)
 
@@ -127,3 +132,4 @@ Where the records and the code differ, the code is described above:
 - [0047](../adr/0047-the-ground-painted-as-the-game-paints-it.md) says "up to about eight layers"; the engine keeps 16 and the window draws 8.
 - [0085](../adr/0085-pictures-of-meshes-and-a-faster-relief.md) says the pictures use the 3D viewer's starting angle; the pitch differs slightly (0.3 against 0.25).
 - **2026-12-16** The names of objects over the 3D views are the one **T** switch, off at first with the name on the pointer, instead of showing with the markings and, on the Paths page, a chip of its own ([0121](../adr/0121-ui-building-blocks.md)).
+- **2026-12-16**: an object's card has *What is going on here?* (which mod places it, which version of mesh and textures wins, the others to pick, the place file) (package 6).

@@ -3,6 +3,7 @@
 // so that it can be tested without the window.
 
 import type { MapSpot } from "./generated/rendered-report";
+import { type PlaceRef, placeName } from "./place-file.ts";
 import type { ViewName } from "./views";
 
 /** What of the window's place the breadcrumb can name. */
@@ -14,6 +15,7 @@ export interface CrumbPlace {
   mapMod?: string | null;
   modsAt?: { mod?: string; plugin?: string } | null;
   patchAt?: { label: string } | null;
+  placeAt?: PlaceRef | null;
 }
 
 /** The longest a crumb is before it is cut with an ellipsis. */
@@ -58,6 +60,12 @@ export function crumbsOf(place: CrumbPlace, page: string): string[] {
       const at = place.modsAt?.mod ?? place.modsAt?.plugin;
       if (at !== undefined) {
         crumbs.push(shortCrumb(at));
+      }
+      break;
+    }
+    case "place": {
+      if (place.placeAt != null) {
+        crumbs.push(shortCrumb(placeName(place.placeAt)));
       }
       break;
     }

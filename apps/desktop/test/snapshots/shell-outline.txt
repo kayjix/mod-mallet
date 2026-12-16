@@ -78,6 +78,32 @@ nav
 div.nav-bottom
 nav
 
+## place
+aside.sidebar
+div.brand
+button.mallet
+button.brand-name.brand-home
+div.side-game
+button.side-game-head
+div.scan-box
+button.primary.scan-button
+nav
+div.nav-bottom
+nav
+
+## pinned
+aside.sidebar
+div.brand
+button.mallet
+button.brand-name.brand-home
+div.side-game
+button.side-game-head
+div.scan-box
+button.primary.scan-button
+nav
+div.nav-bottom
+nav
+
 ## map
 aside.sidebar
 div.brand
