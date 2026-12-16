@@ -17,6 +17,7 @@ import {
   type LeftItem,
   undoOf,
 } from "./automatic-plan";
+import { bytePicks } from "./automatic-technical.ts";
 import { activePatch, withPatch } from "./book";
 import { resolveDuel } from "./Duels";
 import type { BookPatch, PatchBook, RunRequest, StepRun } from "./generated/patch-book";
@@ -258,7 +259,14 @@ export function AutomaticRun({
     mark("files", "running");
     const now = latest.current;
     const byId = new Map(now.report.findings.map((rendered) => [rendered.finding.id, rendered]));
-    const duels = duelsPlan(fileDuels(now.report), now.session.decisions, byId);
+    const planned = duelsPlan(fileDuels(now.report), now.session.decisions, byId);
+    // What the files' bytes settle (identical copies, the DLL that fits the game).
+    const bytes = await bytePicks(
+      (paths, mods) => api.compareFiles(paths, mods),
+      fileDuels(now.report),
+      planned.left,
+    );
+    const duels = { picks: [...planned.picks, ...bytes.picks], left: bytes.left };
     update((before) => ({ ...before, left: [...before.left, ...duels.left] }));
     if (vortex) {
       await ask([{ action: { type: "sort-plugins" }, undo: null }]);

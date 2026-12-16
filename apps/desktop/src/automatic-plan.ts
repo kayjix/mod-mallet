@@ -36,7 +36,9 @@ export type SafeWhy =
   /** The duel's suggested mod was made for the other: it builds on it. */
   | "built-on"
   /** Every file is a menu text, setting or script that a clear rule gives to one side (package 7.7). */
-  | "technical-files";
+  | "technical-files"
+  /** Every file is the same in both mods: it does not matter who wins (package 7.7). */
+  | "identical-files";
 
 /** A request automatic mode hands to the mod manager, with what takes it back. */
 export interface PlannedRequest {

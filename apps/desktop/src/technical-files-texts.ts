@@ -50,12 +50,12 @@ const en: TechnicalFilesTexts = {
         return "Same in both mods: nothing to decide.";
       case "rule":
         return verdict.rule === "script"
-          ? `Decided automatically because scripts follow the load order, and the game takes ${names[verdict.side]}'s now.`
+          ? `A clear rule applies: scripts follow the load order, and the game takes ${names[verdict.side]}'s now.`
           : verdict.rule === "menu-text"
-            ? `Decided automatically because this menu text belongs to a plugin of ${names[verdict.side]}.`
-            : `Decided automatically because these MCM settings belong to a plugin of ${names[verdict.side]}.`;
+            ? `A clear rule applies: this menu text belongs to a plugin of ${names[verdict.side]}.`
+            : `A clear rule applies: these MCM settings belong to a plugin of ${names[verdict.side]}.`;
       case "dll":
-        return `Decided automatically because only ${names[verdict.side]}'s version fits your game version.`;
+        return `A clear rule applies: only ${names[verdict.side]}'s version fits your game version.`;
       case "open":
         return verdict.recommend === null
           ? "No clear answer. Either version works the same for most players; the one the game takes now is fine."
@@ -64,7 +64,7 @@ const en: TechnicalFilesTexts = {
   },
   mark: (verdict) =>
     verdict.kind === "rule" || verdict.kind === "dll"
-      ? "decided"
+      ? "clear rule"
       : verdict.kind === "open" && verdict.recommend !== null
         ? "recommended"
         : null,
@@ -72,7 +72,7 @@ const en: TechnicalFilesTexts = {
     `Nothing here is a matter of taste (${reasons.map((reason) => reasonsEn[reason]).join("; ")}). ${winner} should win.`,
   take: (winner) => `Let ${winner} win`,
   settled: (winner, reasons) =>
-    `Decided automatically because ${reasons.map((reason) => reasonsEn[reason]).join("; ")}: ${winner} wins.`,
+    `${winner} wins, as the clear rules say: ${reasons.map((reason) => reasonsEn[reason]).join("; ")}.`,
 };
 
 const de: TechnicalFilesTexts = {
@@ -86,12 +86,12 @@ const de: TechnicalFilesTexts = {
         return "In beiden Mods gleich: nichts zu entscheiden.";
       case "rule":
         return verdict.rule === "script"
-          ? `Automatisch entschieden, weil Skripte der Ladereihenfolge folgen und das Spiel jetzt die von ${names[verdict.side]} nimmt.`
+          ? `Eine klare Regel gilt: Skripte folgen der Ladereihenfolge, und das Spiel nimmt jetzt die von ${names[verdict.side]}.`
           : verdict.rule === "menu-text"
-            ? `Automatisch entschieden, weil dieser Menütext zu einem Plugin von ${names[verdict.side]} gehört.`
-            : `Automatisch entschieden, weil diese MCM-Einstellungen zu einem Plugin von ${names[verdict.side]} gehören.`;
+            ? `Eine klare Regel gilt: dieser Menütext gehört zu einem Plugin von ${names[verdict.side]}.`
+            : `Eine klare Regel gilt: diese MCM-Einstellungen gehören zu einem Plugin von ${names[verdict.side]}.`;
       case "dll":
-        return `Automatisch entschieden, weil nur die Fassung von ${names[verdict.side]} zu deiner Spielversion passt.`;
+        return `Eine klare Regel gilt: nur die Fassung von ${names[verdict.side]} passt zu deiner Spielversion.`;
       case "open":
         return verdict.recommend === null
           ? "Keine klare Antwort. Für die meisten Spieler funktionieren beide gleich; die, die das Spiel jetzt nimmt, ist in Ordnung."
@@ -100,7 +100,7 @@ const de: TechnicalFilesTexts = {
   },
   mark: (verdict) =>
     verdict.kind === "rule" || verdict.kind === "dll"
-      ? "entschieden"
+      ? "klare Regel"
       : verdict.kind === "open" && verdict.recommend !== null
         ? "Empfehlung"
         : null,
@@ -108,7 +108,7 @@ const de: TechnicalFilesTexts = {
     `Hier geht es nicht um Geschmack (${reasons.map((reason) => reasonsDe[reason]).join("; ")}). ${winner} sollte gewinnen.`,
   take: (winner) => `${winner} gewinnen lassen`,
   settled: (winner, reasons) =>
-    `Automatisch entschieden, weil ${reasons.map((reason) => reasonsDe[reason]).join("; ")}: ${winner} gewinnt.`,
+    `${winner} gewinnt, wie es die klaren Regeln sagen: ${reasons.map((reason) => reasonsDe[reason]).join("; ")}.`,
 };
 
 export const technicalFilesTexts: Record<Lang, TechnicalFilesTexts> = { en, de };

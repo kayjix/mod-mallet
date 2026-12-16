@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { duelsPlan, findingsPlan, undoOf } from "../src/automatic-plan.ts";
+import { bytePicks } from "../src/automatic-technical.ts";
 import type { Action, RenderedDuel, RenderedFinding } from "../src/generated/rendered-report";
 
 function finding(
@@ -156,5 +157,61 @@ test("duels are decided where the mod was built on the other, or for faces alone
   assert.deepEqual(
     left.map((item) => item.id),
     ["specialist", "mixed"],
+  );
+});
+
+test("bytes settle duels of identical files and of the DLL that fits the game", async () => {
+  const mod = (id: string) => ({ source: "vortex", id, name: id });
+  const withFiles = (id: string, paths: string[]): RenderedDuel => {
+    const made = duel(id, ["files"], null);
+    made.duel.files = paths.map((path) => ({ path, topic: "files" }));
+    made.duel.topics = [{ topic: "files", count: paths.length, winning: 1 }];
+    made.duel.sides = [
+      { name: "A", mod: mod("a") },
+      { name: "B", mod: mod("b") },
+    ];
+    return made;
+  };
+  const same = withFiles("same", ["scripts/a.pex"]);
+  const dll = withFiles("dll", ["skse/plugins/x.dll"]);
+  const differ = withFiles("differ", ["scripts/b.pex"]);
+  const left = ["same", "dll", "differ", "taste-pic"].map((id) => ({
+    id,
+    label: id,
+    why: "taste" as const,
+    step: "files" as const,
+  }));
+  const version = (provider: string, extra: object) => ({
+    archive: null,
+    provider: mod(provider),
+    size: 1,
+    staged: false,
+    ...extra,
+  });
+  const compare = async (paths: string[]) =>
+    paths.map((path) => ({
+      path,
+      versions:
+        path === "scripts/a.pex"
+          ? [version("a", {}), version("b", { sameAs: 0 })]
+          : path.endsWith(".dll")
+            ? [version("a", { fitsGame: false }), version("b", { fitsGame: true })]
+            : [version("a", {}), version("b", {})],
+    }));
+  const { picks, left: rest } = await bytePicks(
+    compare as never,
+    [same, dll, differ, withFiles("taste-pic", ["textures/a.dds"])],
+    left,
+  );
+  assert.deepEqual(
+    picks.map((pick) => [pick.duel.id, pick.side, pick.why]),
+    [
+      ["same", 1, "identical-files"],
+      ["dll", 1, "technical-files"],
+    ],
+  );
+  assert.deepEqual(
+    rest.map((item) => item.id),
+    ["differ", "taste-pic"],
   );
 });
