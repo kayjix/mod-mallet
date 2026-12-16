@@ -746,7 +746,12 @@ function ItemPage({
         {all.length > 0 && (
           <div className="catalogue-versions">
             <div className="catalogue-versions-head">
-              <h3>{c.versionsTitle}</h3>
+              <h3>
+                {c.versionsTitle}{" "}
+                <InfoTip
+                  text={all.length === 1 ? c.versionsOnlyOne : c.versionsHint(SIDE_BY_SIDE)}
+                />
+              </h3>
               {choices[item.id] !== undefined && versions?.reset && (
                 <button
                   type="button"
@@ -758,9 +763,6 @@ function ItemPage({
                 </button>
               )}
             </div>
-            <p className="aside">
-              {all.length === 1 ? c.versionsOnlyOne : c.versionsHint(SIDE_BY_SIDE)}
-            </p>
             <ul>
               {all.map((version) => {
                 const on = onStage.includes(version.id);

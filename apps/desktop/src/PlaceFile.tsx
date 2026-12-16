@@ -12,6 +12,7 @@ import { duelNames, useFindings } from "./Duels";
 import { dayOf } from "./game-check-texts";
 import type { AreaObject } from "./generated/area-objects";
 import type { PathConflict, RenderedReport } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import { LoadingLine } from "./LoadingMallet";
 import { CM_PER_UNIT } from "./moves";
 import { chooseSpot, pinsOf, undecideSpot } from "./patch";
@@ -177,10 +178,9 @@ function Here({
           </span>
         </header>
         {isQuiet(file) && (
-          <>
-            <p>{p.quiet}</p>
-            <p className="aside">{p.quietHint}</p>
-          </>
+          <p>
+            {p.quiet} <InfoTip text={p.quietHint} />
+          </p>
         )}
         <SpotSection title={p.collisions} entries={file.spots} />
         <SpotSection title={p.doors} entries={file.doors} />

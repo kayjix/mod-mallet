@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
+import { InfoTip } from "./info-tip";
 import { pinsOf, setPins } from "./patch";
 import { type PinnedSpot, pinnedSpots } from "./pinned";
 import { pinnedTexts } from "./pinned-texts";
@@ -99,9 +100,15 @@ export function PinnedPage() {
   const pinned = usePinned();
   return (
     <>
-      <PageHeader status={<Badge>{pinned.length}</Badge>} />
+      <PageHeader
+        status={
+          <>
+            <Badge>{pinned.length}</Badge>
+            <InfoTip text={p.intro} />
+          </>
+        }
+      />
       <div className="pinned-page">
-        <p className="aside">{p.intro}</p>
         <PinnedList />
         {pinned.length === 0 && <p className="aside">{p.emptyHint}</p>}
       </div>

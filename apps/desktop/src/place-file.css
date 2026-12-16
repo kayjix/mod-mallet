@@ -93,3 +93,19 @@
 .disclosure-aside .badge + .badge {
   margin-left: var(--space-1);
 }
+
+/* ---- the page fits the window (R4): the sections scroll inside --------- */
+
+.content[data-view="place"],
+.content[data-view="pinned"] {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.content[data-view="place"] > .place-file,
+.content[data-view="pinned"] > .pinned-page {
+  flex: 1;
+  min-height: 0;
+}

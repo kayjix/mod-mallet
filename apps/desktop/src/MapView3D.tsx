@@ -193,6 +193,21 @@ const HIT = 11;
  * of a small window, it shrinks this far rather than leave the window.
  */
 const LEAST_HEIGHT = 280;
+
+/**
+ * The height from the top of `element` to the foot of the page's content
+ * area: the page never scrolls, so a view takes what the window leaves.
+ */
+export function roomBelow(element: HTMLElement): number {
+  const content = element.closest(".content");
+  const padding = content === null ? 0 : Number.parseFloat(getComputedStyle(content).paddingBottom);
+  return Math.floor(
+    window.innerHeight -
+      element.getBoundingClientRect().top -
+      (Number.isFinite(padding) ? padding : 0) -
+      2,
+  );
+}
 /** How close the camera has to be, in cells, for the objects themselves. */
 const NEAR = 8;
 /** How far around the point the objects are read, in cells: at least, and at most. */
@@ -803,10 +818,19 @@ export function MapView3D({
       return;
     }
     const measure = () => {
-      const top = element.getBoundingClientRect().top;
       setSize({
         width: Math.max(320, Math.floor(element.clientWidth)),
-        height: Math.max(LEAST_HEIGHT, Math.floor(window.innerHeight - top - 24)),
+        // What is laid out beside the canvas (a legend) takes its share.
+        height: Math.max(
+          LEAST_HEIGHT,
+          roomBelow(element) -
+            [...element.children]
+              .filter(
+                (child) =>
+                  child !== canvas.current && getComputedStyle(child).position === "static",
+              )
+              .reduce((sum, child) => sum + (child as HTMLElement).offsetHeight, 0),
+        ),
       });
     };
     const observer = new ResizeObserver(measure);

@@ -25,6 +25,7 @@ import type {
 import type { PathRepairOffer } from "./generated/safe-path-repairs";
 import type { PathProof } from "./generated/written-patch";
 import { InteriorView } from "./InteriorView";
+import { InfoTip } from "./info-tip";
 import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import type { Picked } from "./map-places";
@@ -212,8 +213,12 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   );
   const folded = (heading: string, list: PathConflict[], hint: string | null): ReactNode =>
     list.length === 0 ? null : (
-      <Disclosure className="paths-fold" title={heading} defaultOpen={shownGroup(list)}>
-        {hint !== null && <p className="aside paths-fold-hint">{hint}</p>}
+      <Disclosure
+        className="paths-fold"
+        title={heading}
+        hint={hint ?? undefined}
+        defaultOpen={shownGroup(list)}
+      >
         <ul className="paths-list">{list.map((conflict) => row(conflict, true))}</ul>
       </Disclosure>
     );
@@ -259,8 +264,10 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
           )}
           {stacks.length > 0 && (
             <section className="paths-group">
-              <h2 className="paths-group-head">{s.heading(stacks.length)}</h2>
-              <p className="aside paths-fold-hint">{s.hint}</p>
+              <h2 className="paths-group-head">
+                {s.heading(stacks.length)}
+                <InfoTip text={s.hint} />
+              </h2>
               <ul className="paths-list">
                 {stacks.map((stack) => {
                   const key = stackKey(stack);
@@ -280,8 +287,10 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
           )}
           {unlaid.length > 0 && (
             <section className="paths-group">
-              <h2 className="paths-group-head">{u.heading(unlaid.length)}</h2>
-              <p className="aside paths-fold-hint">{u.hint}</p>
+              <h2 className="paths-group-head">
+                {u.heading(unlaid.length)}
+                <InfoTip text={u.hint} />
+              </h2>
               <ul className="paths-list">
                 {unlaid.map((place) => {
                   const key = unlaidKey(place);
@@ -1296,8 +1305,10 @@ function RepairAllSafe({
   const chosen = [...offers, ...builds].filter(ticked);
   return (
     <section className="paths-all" aria-label={t.allHeading}>
-      <h2 className="paths-group-head">{t.allHeading}</h2>
-      {offers.length > 0 && <p className="aside">{t.allIntro}</p>}
+      <h2 className="paths-group-head">
+        {t.allHeading}
+        {offers.length > 0 && <InfoTip text={t.allIntro} />}
+      </h2>
       <ul className="paths-all-list">
         {offers.map((offer) => {
           const first = offer.places[0];
@@ -1335,9 +1346,9 @@ function RepairAllSafe({
         <Disclosure
           className="paths-all-builds"
           title={t.allBuildHeading(builds.length)}
+          hint={t.allBuildHint}
           defaultOpen={offers.length === 0}
         >
-          <p className="aside">{t.allBuildHint}</p>
           <ul className="paths-all-list">
             {builds.map((offer) => (
               <li key={offer.decision.key}>

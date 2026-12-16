@@ -311,6 +311,7 @@ Skyrim has no footpaths; a character's routine names where to go, and the charac
 - **2026-12-16** The collision of the game's models is read (Havok shapes of Skyrim and Skyrim Special Edition meshes, as triangles in game units) and kept next to the drawn surface; the wall tests, the objects standing in or carrying paths, the builder and the overlap measure of Map collisions weigh it where a model has it, and the drawn surface or the box where not. The non-goal "Not a navmesh generator" is opened further for regenerating a conflict region, new meshes and `NAVI`, for what the checks rate good ([0119](../adr/0119-the-navmesh-non-goal-opened-further.md)); none of that is built yet.
 - **2026-12-16** The matrix of a transform shape is read column by column (the translation was taken from the wrong place and the rotation turned around); the probe reports the meshes that are moved by a body or transform shape.
 - **2026-12-16**: bug round: a repair chosen for another mod's version than a new check finds is refused as *the setup changed* (`PathFixRefusal::SetupChanged`), not as "the winner changed the paths"; `navmesh::cut` and `unlink` are gone; the key hints of the paths mode follow a rebound key; the build's doc says 32 units.
+- **2026-12-17**: the Paths page fits the window (R4): the 3D view no longer runs under the window's edge, and the hints of the groups are tooltips.
 
 Where the records and the code differ, the code is described above:
 

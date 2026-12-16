@@ -90,94 +90,95 @@ export function SettingsView({
   ];
 
   return (
-    <div className="page-narrow">
+    <div className="page-narrow settings-page">
       <PageHeader
         tabs={<Tabs label={t.viewSettings} items={tabs} value={tab} onChange={setTab} />}
       />
+      <div className="settings-body">
+        {tab === "general" && (
+          <div className="stack">
+            <section className="panel">
+              <div className="panel-body">
+                <Row label={s.settingsLanguage}>
+                  <Select
+                    aria-label={s.settingsLanguage}
+                    value={lang}
+                    onChange={(event) => onLang(event.target.value as Lang)}
+                  >
+                    {Object.entries(languages).map(([code, name]) => (
+                      <option key={code} value={code}>
+                        {name}
+                      </option>
+                    ))}
+                  </Select>
+                </Row>
+                <Row label={s.settingsTheme}>
+                  <Segmented
+                    label={s.settingsTheme}
+                    items={themes}
+                    value={theme}
+                    onChange={changeTheme}
+                  />
+                </Row>
+                <Row label={watchText.setting} note={watchText.settingNote}>
+                  <Segmented
+                    label={watchText.setting}
+                    items={RECHECK_MODES.map((id) => ({ id, label: watchText.modes[id] }))}
+                    value={recheck}
+                    onChange={onRecheck}
+                  />
+                </Row>
+                <Row label={malTexts[lang].setting} note={malTexts[lang].settingNote}>
+                  <MalSetting />
+                </Row>
+                <Row label={s.settingsLog} note={s.settingsLogNote}>
+                  {logFile !== null && <code className="path">{logFile}</code>}
+                  <button type="button" onClick={() => api.openFolder("logs")}>
+                    {s.openLog}
+                  </button>
+                </Row>
+              </div>
+            </section>
+          </div>
+        )}
 
-      {tab === "general" && (
-        <div className="stack">
+        {tab === "places" && places !== null && (
           <section className="panel">
+            <div className="panel-head">
+              <h2>{s.settingsPlaces}</h2>
+            </div>
             <div className="panel-body">
-              <Row label={s.settingsLanguage}>
-                <Select
-                  aria-label={s.settingsLanguage}
-                  value={lang}
-                  onChange={(event) => onLang(event.target.value as Lang)}
-                >
-                  {Object.entries(languages).map(([code, name]) => (
-                    <option key={code} value={code}>
-                      {name}
-                    </option>
-                  ))}
-                </Select>
-              </Row>
-              <Row label={s.settingsTheme}>
-                <Segmented
-                  label={s.settingsTheme}
-                  items={themes}
-                  value={theme}
-                  onChange={changeTheme}
-                />
-              </Row>
-              <Row label={watchText.setting} note={watchText.settingNote}>
-                <Segmented
-                  label={watchText.setting}
-                  items={RECHECK_MODES.map((id) => ({ id, label: watchText.modes[id] }))}
-                  value={recheck}
-                  onChange={onRecheck}
-                />
-              </Row>
-              <Row label={malTexts[lang].setting} note={malTexts[lang].settingNote}>
-                <MalSetting />
-              </Row>
-              <Row label={s.settingsLog} note={s.settingsLogNote}>
-                {logFile !== null && <code className="path">{logFile}</code>}
-                <button type="button" onClick={() => api.openFolder("logs")}>
-                  {s.openLog}
-                </button>
-              </Row>
+              <Places places={places} t={t} busy={busy} onConfirm={onConfirmPlaces} />
             </div>
           </section>
-        </div>
-      )}
+        )}
 
-      {tab === "places" && places !== null && (
-        <section className="panel">
-          <div className="panel-head">
-            <h2>{s.settingsPlaces}</h2>
-          </div>
-          <div className="panel-body">
-            <Places places={places} t={t} busy={busy} onConfirm={onConfirmPlaces} />
-          </div>
-        </section>
-      )}
+        {tab === "keys" && <KeySettings />}
 
-      {tab === "keys" && <KeySettings />}
+        {tab === "preferences" && <PreferencesSection />}
 
-      {tab === "preferences" && <PreferencesSection />}
-
-      {tab === "about" && (
-        <section className="panel">
-          <div className="panel-body">
-            <div className="about">
-              <strong>Mod Mallet</strong>
-              <span className="brand-tagline">{s.tagline}</span>
-              <p>{s.aboutText}</p>
-              <p className="about-version">
-                {s.aboutVersion(
-                  __MALLET_VERSION__,
-                  __MALLET_COMMIT__,
-                  __MALLET_COMMIT_DATE__ === null
-                    ? null
-                    : new Date(__MALLET_COMMIT_DATE__).toLocaleDateString(lang),
-                )}
-              </p>
-              <p className="about-version">{s.aboutGraphics(card.renderer, card.software)}</p>
+        {tab === "about" && (
+          <section className="panel">
+            <div className="panel-body">
+              <div className="about">
+                <strong>Mod Mallet</strong>
+                <span className="brand-tagline">{s.tagline}</span>
+                <p>{s.aboutText}</p>
+                <p className="about-version">
+                  {s.aboutVersion(
+                    __MALLET_VERSION__,
+                    __MALLET_COMMIT__,
+                    __MALLET_COMMIT_DATE__ === null
+                      ? null
+                      : new Date(__MALLET_COMMIT_DATE__).toLocaleDateString(lang),
+                  )}
+                </p>
+                <p className="about-version">{s.aboutGraphics(card.renderer, card.software)}</p>
+              </div>
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        )}
+      </div>
     </div>
   );
 }

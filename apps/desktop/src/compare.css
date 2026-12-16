@@ -5,14 +5,15 @@
 .content[data-view="assets"] {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100%;
+  overflow: hidden;
   padding-bottom: var(--space-3);
 }
 
 .compare {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(220px, 270px) minmax(0, 1fr) minmax(240px, 300px);
+  grid-template-columns: minmax(200px, 250px) minmax(0, 1fr) minmax(210px, 260px);
   grid-template-areas: "left middle right";
   gap: var(--space-3);
   min-height: 0;
@@ -31,7 +32,7 @@
 }
 
 /* In a smaller window the pairs and the files share the left column. */
-@media (max-width: 1380px) {
+@media (max-width: 1100px) {
   .compare {
     grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
@@ -193,10 +194,14 @@
 }
 
 .compare-decision {
+  position: sticky;
+  bottom: calc(-1 * var(--space-3));
+  z-index: 1;
   display: grid;
   gap: 6px;
-  padding-top: var(--space-2);
+  padding: var(--space-2) 0 var(--space-1);
   border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .compare-picks {

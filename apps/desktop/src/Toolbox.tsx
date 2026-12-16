@@ -145,12 +145,11 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
       data-need={rendered.tool.need}
     >
       <span className="tool-dot" data-tone={toneOf(rendered)} aria-hidden="true" />
-      <div className="tool-main">
+      <div className="tool-main" title={rendered.purpose}>
         <div className="tool-head">
           <strong>{rendered.name}</strong>
           <span className="tool-need">{rendered.needLabel}</span>
         </div>
-        <p className="tool-purpose">{rendered.purpose}</p>
         {(rendered.tool.version != null || rendered.tool.path != null) && (
           <p className="tool-facts">
             {rendered.tool.version != null && <span>{rendered.tool.version}</span>}
@@ -181,23 +180,25 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
           <p>{failure}</p>
         </Notice>
       )}
-      <ul className="tool-list">{needed.map(row)}</ul>
-      {listed.length > 0 && (
-        <div className="tool-listed">
-          <h3>
-            {texts.listed} <InfoTip text={texts.listedHint} />
-          </h3>
-          <ul className="tool-list">{listed.map(row)}</ul>
-        </div>
-      )}
-      {optional.length > 0 && (
-        <details className="tool-optional">
-          <summary>
-            {texts.optional(optional.length)} <InfoTip text={texts.optionalHint} />
-          </summary>
-          <ul className="tool-list">{optional.map(row)}</ul>
-        </details>
-      )}
+      <div className="toolbox-lists">
+        <ul className="tool-list">{needed.map(row)}</ul>
+        {listed.length > 0 && (
+          <div className="tool-listed">
+            <h3>
+              {texts.listed} <InfoTip text={texts.listedHint} />
+            </h3>
+            <ul className="tool-list">{listed.map(row)}</ul>
+          </div>
+        )}
+        {optional.length > 0 && (
+          <details className="tool-optional">
+            <summary>
+              {texts.optional(optional.length)} <InfoTip text={texts.optionalHint} />
+            </summary>
+            <ul className="tool-list">{optional.map(row)}</ul>
+          </details>
+        )}
+      </div>
     </section>
   );
 }

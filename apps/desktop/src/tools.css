@@ -84,3 +84,44 @@
 .tool-action {
   min-width: 0;
 }
+
+/* ---- the page fits the window (R4): the tools scroll inside ------------ */
+
+.content[data-view="toolbox"] {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.toolbox {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.toolbox-lists {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+/* One line per tool: the purpose is in its tooltip. */
+.tool {
+  padding: 8px 14px;
+}
+
+.tool-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  min-width: 0;
+}
+
+.tool-facts {
+  margin: 0;
+}
