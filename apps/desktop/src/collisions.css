@@ -874,3 +874,34 @@
 .spot-notes:has(> .note-row:empty) {
   display: none;
 }
+
+/* Stacked doors and the passage's notes sit inside the one container, under the columns. */
+.spot-doors {
+  grid-column: 2 / -1;
+  max-height: 24vh;
+  padding: 4px 10px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+
+.passage-head > .spot-panel {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 2.3fr) minmax(0, 1fr);
+}
+
+.passage-notes {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 4px;
+  max-height: 22vh;
+  padding: 3px 10px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+
+.passage-notes:empty {
+  display: none;
+}
+
+.passage-bring-back {
+  justify-self: center;
+}

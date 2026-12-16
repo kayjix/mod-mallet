@@ -1725,8 +1725,9 @@ export function Collisions({
                 openedPassage === null
                   ? null
                   : {
-                      head: (
+                      head: (up) => (
                         <PassageHead
+                          up={up}
                           cluster={openedPassage}
                           worlds={report.map.worlds}
                           decided={
@@ -2203,7 +2204,8 @@ function shortName(plugin: string): string {
 interface SpotFrameProps {
   frame?: StageFrame | null;
   passageView?: {
-    head: ReactNode;
+    /** The panel of the passage, given the line that escalates from it. */
+    head: (up: ReactNode) => ReactNode;
     focus: Set<string>;
     plain: boolean;
     previewObjects: ObjectRef[];
@@ -2807,12 +2809,12 @@ function Spot(props: SpotProps & SpotFrameProps) {
   ]
     .filter((part) => part !== null && part !== "")
     .join(" · ");
-  const compact = passageView === null && (spot.doors === null || spot.doors === undefined);
+  const passageUp = pairLine ?? modLine;
 
   return (
     <NotesInFull value={props.notesInFull}>
-      <div className={compact ? "work-decision work-spot" : "work-decision"}>
-        {compact ? (
+      <div className="work-decision work-spot">
+        {passageView === null ? (
           <div className="spot-panel" data-kind={item.kind}>
             <div className="spot-strip">
               <span
@@ -2872,6 +2874,38 @@ function Spot(props: SpotProps & SpotFrameProps) {
                 ))}
               </NoticeRow>
             </div>
+            {spot.doors !== null && spot.doors !== undefined && (
+              <div className="spot-doors">
+                <DoorPanel
+                  group={spot.doors}
+                  hidden={(object) => hiddenKeys.has(matchKey(object))}
+                  keptAll={decided === null}
+                  onMerge={(plan) => spot.doors && props.onMergeDoors(spot.doors, plan)}
+                  onKeepAll={() => spot.doors && props.onMergeDoors(spot.doors, null)}
+                  place={walkPlace}
+                  centre={walkCentre}
+                  looking={doorLook}
+                  onLookAt={setDoorLook}
+                  pair={doorPair(item, props.onOpenMods)}
+                  onLocate={(door) => locate([door.object], door.position ?? spot.position)}
+                  notesOf={(door) => {
+                    const side = item.sides.find((candidate) =>
+                      candidate.parts.some(
+                        (part) => matchKey(part.object) === matchKey(door.object),
+                      ),
+                    );
+                    return side === undefined
+                      ? null
+                      : sideNotes(
+                          side,
+                          side.parts.filter(
+                            (part) => matchKey(part.object) === matchKey(door.object),
+                          ),
+                        );
+                  }}
+                />
+              </div>
+            )}
             {(escalation !== null || apart.offered) && (
               <div className="spot-up">
                 <MoveApartChoice apart={apart} />
@@ -2892,75 +2926,23 @@ function Spot(props: SpotProps & SpotFrameProps) {
               </div>
             ) : null}
           </div>
-        ) : passageView !== null ? (
-          passageView.head
         ) : (
-          <>
-            <div className="work-nav">
-              <Chip colour={`var(--spot-${item.kind})`} title={t.spotKindHints[item.kind]}>
-                {t.spotKinds[item.kind]}
-              </Chip>
-              <strong>{item.region.label}</strong>
-              {item.region.aside !== null && <span className="aside">{item.region.aside}</span>}
-              {depth !== null && item.kind !== "duplicate" && (
-                <span className="aside">· {t.workDepth(depth / UNITS_PER_METRE)}</span>
-              )}
-              {props.checkedDay !== null && (
-                <span className="work-checked">
-                  <Icon of={Check} /> {g.checkedBadge(dayOf(props.checkedDay, lang))}
-                </span>
-              )}
-              <span className="spacer" />
-              <span className="work-nav-more">
-                <PinIconButton keys={decided === undefined ? [item.key] : []} />
-                <OverflowMenu items={spotMenu} />
-              </span>
-            </div>
-            {props.passageNote !== null && (
-              <Notice
-                row
-                className="work-passage-note"
-                actions={
-                  <button type="button" className="link-button" onClick={props.passageNote.onOpen}>
-                    {pa.openPassage}
-                  </button>
-                }
-              >
-                <p>{pa.inPassage(props.passageNote.name)}</p>
-              </Notice>
-            )}
-            {spot.doors !== null && spot.doors !== undefined && (
-              <DoorPanel
-                group={spot.doors}
-                hidden={(object) => hiddenKeys.has(matchKey(object))}
-                keptAll={decided === null}
-                onMerge={(plan) => spot.doors && props.onMergeDoors(spot.doors, plan)}
-                onKeepAll={() => spot.doors && props.onMergeDoors(spot.doors, null)}
-                place={walkPlace}
-                centre={walkCentre}
-                looking={doorLook}
-                onLookAt={setDoorLook}
-                pair={doorPair(item, props.onOpenMods)}
-                onLocate={(door) => locate([door.object], door.position ?? spot.position)}
-                notesOf={(door) => {
-                  const side = item.sides.find((candidate) =>
-                    candidate.parts.some((part) => matchKey(part.object) === matchKey(door.object)),
-                  );
-                  return side === undefined
-                    ? null
-                    : sideNotes(
-                        side,
-                        side.parts.filter(
-                          (part) => matchKey(part.object) === matchKey(door.object),
-                        ),
-                      );
-                }}
-              />
-            )}
-            <MoveApartPanel apart={apart} />
-          </>
+          <div className="spot-panel-wrap">
+            {passageView.head(passageUp)}
+            {(waysOpen && troublemaker !== undefined) || props.pairPanel ? (
+              <div className="spot-popover">
+                {waysOpen && troublemaker !== undefined && (
+                  <TroubleWays
+                    trouble={troublemaker}
+                    report={props.report}
+                    clusters={props.places}
+                  />
+                )}
+                {props.pairPanel}
+              </div>
+            ) : null}
+          </div>
         )}
-        {!compact && props.pairPanel}
       </div>
       <ExtraViewTools tools={ringTools} paths={{ paths: pathsMode.paths, show: pathsMode.show }}>
         <Stage

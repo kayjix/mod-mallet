@@ -54,6 +54,8 @@ export interface PassageTexts {
   versionHint: string;
   /** The sections of a passage, under its head. */
   sections: (count: number) => string;
+  /** How many parts one side of a passage has. */
+  partsOf: (count: number) => string;
   section: (
     index: number,
     first: string,
@@ -146,6 +148,7 @@ const en: PassageTexts = {
   versionHint:
     "How the place looks in the game: as the patch has it now, or with only one mod's version of the passage. Looking decides nothing.",
   sections: (count) => (count === 1 ? "1 section" : `${count} sections`),
+  partsOf: (count) => (count === 1 ? "1 part" : `${count} parts`),
   section: (index, first, firstParts, second, secondParts) =>
     `Section ${index} · ${first}: ${firstParts} · ${second}: ${secondParts}`,
   measuring: "Measuring the passage…",
@@ -247,6 +250,7 @@ const de: PassageTexts = {
   versionHint:
     "Wie der Ort im Spiel aussieht: so, wie der Patch ihn jetzt hat, oder nur mit der Fassung einer Mod für die Passage. Anschauen entscheidet nichts.",
   sections: (count) => (count === 1 ? "1 Abschnitt" : `${count} Abschnitte`),
+  partsOf: (count) => (count === 1 ? "1 Teil" : `${count} Teile`),
   section: (index, first, firstParts, second, secondParts) =>
     `Abschnitt ${index} · ${first}: ${firstParts} · ${second}: ${secondParts}`,
   measuring: "Die Passage wird vermessen…",
