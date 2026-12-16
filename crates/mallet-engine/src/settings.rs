@@ -512,6 +512,13 @@ fn planned_vortex(
 /// that a new scan is due.
 pub fn setup_fingerprint(options: &ScanOptions) -> String {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    // The mod manager's state is compared by what it says about the
+    // mods, not by when it was written: the link rewrites it, and Vortex
+    // moves between it and its backup, without anything changing
+    // (ADR 0120).
+    crate::recheck::watch(options)
+        .get(&mallet_core::ChangeSource::ModSet)
+        .hash(&mut hasher);
     for path in watched_paths(options) {
         path.hash(&mut hasher);
         if let Ok(metadata) = std::fs::metadata(&path) {
@@ -538,10 +545,14 @@ pub fn setup_changed_since(options: &ScanOptions, since: u64) -> bool {
     })
 }
 
-/// The files and folders whose size and time tell that a scan is due.
+/// The files and folders whose size and time tell that a scan is due; not
+/// the mod manager's state, which is compared by its content.
 fn watched_paths(options: &ScanOptions) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     for location in planned_locations(options) {
+        if location.role == LocationRole::ManagerState {
+            continue;
+        }
         if location.role == LocationRole::GameDir {
             // Installing or removing a plugin changes the data directory.
             let root = Path::new(&location.path);

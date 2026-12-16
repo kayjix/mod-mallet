@@ -42,6 +42,7 @@ mod png;
 mod preview;
 mod raster;
 mod reach;
+mod recheck;
 mod routes;
 mod settings;
 mod share;
@@ -88,10 +89,13 @@ pub use mesh::mesh_view;
 pub use patch_archive::load_patch;
 pub use path_build::path_build;
 pub use path_edits::{path_doors, path_edit};
-pub use paths_between::{path_fix, safe_path_repairs};
+pub use paths_between::{path_fix, safe_path_repairs, safe_path_repairs_kept};
 pub use preview::file_preview;
 pub use reach::{
     door_reach, spots_reach, walkway_reach, walkway_reach_after, walkway_repair_reach,
+};
+pub use recheck::{
+    Announced, announce_changes, keep_text, kept_text, poll_changes, rebase_changes, recheck,
 };
 pub use routes::area_routes;
 pub use settings::{
@@ -216,6 +220,10 @@ pub enum EngineError {
     /// The mod manager's data directory could not be found.
     #[error("Vortex's data directory could not be found; is Vortex installed for this user?")]
     ManagerNotFound,
+    /// A targeted re-check was asked for, but no scan of this setup has
+    /// been made in this run of the program to build it on.
+    #[error("there is no earlier scan of this setup to read parts of again")]
+    NothingToRecheck,
     /// The game's directory was given but does not exist.
     #[error("the game directory `{}` does not exist", .0.display())]
     GameDirMissing(PathBuf),
@@ -357,6 +365,7 @@ fn scan_with(
     // of detail.
     forget_setup_reads();
     progress.step(ScanStep::Library);
+    let retained_key = recheck::key_of(options);
     let game = options.game()?;
     let (game_dir, game_dir_origin) = options
         .located_game_dir()
@@ -400,18 +409,13 @@ fn scan_with(
     progress.step(ScanStep::Mods);
     let (mods, installers, mod_infos) =
         manager.into_parts(options, &game_dir, store, &mut locations)?;
-    facts.installers = installers;
-    facts.switched_off_plugins =
-        switched_off::plugins(game, &game_dir, &facts.plugins, mods.as_ref());
-    // Whether the game rewrote the list of plugins at its last start
-    // (ADR 0089).
-    facts.game_rewrite = game_rewrite::read(
+    apply_manager_facts(
+        &mut facts,
         game,
         &game_dir,
         options.local_dir.as_deref(),
-        &facts.plugins,
         mods.as_ref(),
-        &facts.switched_off_plugins,
+        installers,
     );
     // The versions as the files tell them now, and what changed since the
     // last stored scan (ADR 0079).
@@ -489,41 +493,23 @@ fn scan_with(
         paths_between::read_repaired(game, &game_dir, options.local_dir.as_deref(), &facts);
 
     progress.step(ScanStep::Checking);
-    let started = Instant::now();
-    let context = Context::new(&facts, mods.as_ref());
-    let findings = mallet_analysis::run_all(&context);
-    let version_changes = facts
-        .versions
-        .changes
-        .clone()
-        .map(|changes| mallet_analysis::versions::with_unfit(changes, &findings));
-    let map = mallet_analysis::map::world_map(&context);
-    let duels = mallet_analysis::duels::duels(&findings, &context);
-    let mut path_conflicts = mallet_analysis::navmeshes::conflicts(&context);
-    // Mod Mallet repairs paths only in the games it writes plugins for: no
-    // "Can be repaired" anywhere else.
-    if mallet_game_bethesda::moves::plugin_format(game).is_none() {
-        for conflict in &mut path_conflicts {
-            conflict.repairable = false;
-        }
-    }
-    let path_stacks = mallet_analysis::paths_stacked::stacks(&context);
-    let unlaid_paths = mallet_analysis::paths_unlaid::unlaid(&context);
-    let door_merges_refused = mallet_analysis::doors::refused_merges(&context);
-    let shipped = mallet_game_bethesda::locate::shipped_plugins(game, &game_dir);
-    let load_order = mallet_analysis::dependencies::load_order(&context, &|plugin| {
-        mallet_game_bethesda::ingest::origin(game, &shipped, plugin)
-    });
-    let missing_masters = missing_masters(&context, &mod_infos);
-    tracing::info!(
-        findings = findings.len(),
-        elapsed_ms = started.elapsed().as_millis(),
-        "analysed the setup"
-    );
+    let Analysed {
+        findings,
+        by_analysis,
+        version_changes,
+        map,
+        duels,
+        path_conflicts,
+        path_stacks,
+        unlaid_paths,
+        door_merges_refused,
+        load_order,
+        missing_masters,
+    } = analyse(game, &game_dir, &facts, mods.as_ref(), &mod_infos);
 
     let unreal_paks = unreal::paks(game, &game_dir, &mod_infos);
     let extender = facts.extender.as_ref();
-    Ok(ScanReport {
+    let report = ScanReport {
         schema_version: report::SCHEMA_VERSION,
         scanned_at: now(),
         game: GameInfo {
@@ -561,7 +547,113 @@ fn scan_with(
         unlaid_paths,
         door_merges_refused,
         missing_masters,
-    })
+    };
+    recheck::retain(retained_key, &report, facts, by_analysis);
+    Ok(report)
+}
+
+/// What the mod manager's answers add to the facts: the installers, the
+/// plugins of mods that are switched off, and whether the game rewrote the
+/// list of plugins at its last start (ADR 0089). A full scan and the
+/// targeted re-check of the manager's records both do this (ADR 0120).
+fn apply_manager_facts(
+    facts: &mut Facts,
+    game: Game,
+    game_dir: &Path,
+    local_dir: Option<&Path>,
+    mods: &dyn ModSource,
+    installers: Vec<InstallerFacts>,
+) {
+    facts.installers = installers;
+    facts.switched_off_plugins = switched_off::plugins(game, game_dir, &facts.plugins, mods);
+    facts.game_rewrite = game_rewrite::read(
+        game,
+        game_dir,
+        local_dir,
+        &facts.plugins,
+        mods,
+        &facts.switched_off_plugins,
+    );
+}
+
+/// What the analyses made of a setup's facts: the findings and the parts
+/// of the report that follow from them.
+pub(crate) struct Analysed {
+    pub(crate) findings: Vec<mallet_core::Finding>,
+    /// The findings by the analysis that found them.
+    pub(crate) by_analysis: Vec<(String, Vec<mallet_core::Finding>)>,
+    pub(crate) version_changes: Option<mallet_core::VersionChanges>,
+    pub(crate) map: mallet_core::report::WorldMap,
+    pub(crate) duels: Vec<mallet_core::duel::ModDuel>,
+    pub(crate) path_conflicts: Vec<mallet_core::paths_between::PathConflict>,
+    pub(crate) path_stacks: Vec<mallet_core::paths_between::PathStack>,
+    pub(crate) unlaid_paths: Vec<mallet_core::path_build::UnlaidPaths>,
+    pub(crate) door_merges_refused: Vec<mallet_core::RefusedDoorMerge>,
+    pub(crate) load_order: Vec<mallet_core::LoadedPlugin>,
+    pub(crate) missing_masters: Vec<mallet_core::MissingMaster>,
+}
+
+/// Runs every analysis over `facts` and derives what the report says from
+/// the findings. A full scan and the targeted re-check of what the mod
+/// manager keeps both end here (ADR 0120).
+pub(crate) fn analyse(
+    game: Game,
+    game_dir: &Path,
+    facts: &Facts,
+    mods: &dyn ModSource,
+    mod_infos: &[ModInfo],
+) -> Analysed {
+    let started = Instant::now();
+    let context = Context::new(facts, mods);
+    let by_analysis: Vec<(String, Vec<mallet_core::Finding>)> =
+        mallet_analysis::run_each(&context, None)
+            .into_iter()
+            .map(|(id, list)| (id.to_owned(), list))
+            .collect();
+    let findings =
+        mallet_analysis::in_report_order(by_analysis.iter().map(|(_, list)| list.clone()));
+    let version_changes = facts
+        .versions
+        .changes
+        .clone()
+        .map(|changes| mallet_analysis::versions::with_unfit(changes, &findings));
+    let map = mallet_analysis::map::world_map(&context);
+    let duels = mallet_analysis::duels::duels(&findings, &context);
+    let mut path_conflicts = mallet_analysis::navmeshes::conflicts(&context);
+    // Mod Mallet repairs paths only in the games it writes plugins for: no
+    // "Can be repaired" anywhere else.
+    if mallet_game_bethesda::moves::plugin_format(game).is_none() {
+        for conflict in &mut path_conflicts {
+            conflict.repairable = false;
+        }
+    }
+    let path_stacks = mallet_analysis::paths_stacked::stacks(&context);
+    let unlaid_paths = mallet_analysis::paths_unlaid::unlaid(&context);
+    let door_merges_refused = mallet_analysis::doors::refused_merges(&context);
+    let shipped = mallet_game_bethesda::locate::shipped_plugins(game, game_dir);
+    let load_order = mallet_analysis::dependencies::load_order(&context, &|plugin| {
+        mallet_game_bethesda::ingest::origin(game, &shipped, plugin)
+    });
+    let missing_masters = missing_masters(&context, mod_infos);
+    tracing::info!(
+        findings = findings.len(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "analysed the setup"
+    );
+
+    Analysed {
+        findings,
+        by_analysis,
+        version_changes,
+        map,
+        duels,
+        path_conflicts,
+        path_stacks,
+        unlaid_paths,
+        door_merges_refused,
+        load_order,
+        missing_masters,
+    }
 }
 
 /// The masters active plugins need that are not active, for the report:

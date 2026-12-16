@@ -301,6 +301,10 @@ fn file_overrides(
             detail: Some("no files named".to_owned()),
         };
     }
+    // What the mod manager changes next is not a mod installed (ADR 0120).
+    crate::recheck::announce_changes(crate::recheck::Announced::FileOverrides {
+        top_level: files.iter().any(|file| !file.contains(['/', '\\'])),
+    });
     let files: Vec<&str> = files.iter().map(String::as_str).collect();
     let chunks: Vec<&[&str]> = files.chunks(link::MAX_OVERRIDE_FILES).collect();
     let mut outcome = ActionOutcome::new(ActionStatus::Applied);
@@ -717,6 +721,11 @@ fn hide_objects(patch: &Patch, options: &ManagerOptions) -> ActionOutcome {
     let Some(link_dir) = options.link_dir() else {
         return ActionOutcome::new(ActionStatus::ManagerNotRunning);
     };
+    // A patch of swap files only is a mod of its own, not a plugin: the
+    // setup is not scanned again for it (ADR 0120).
+    if patch.moves.is_none() && patch.repairs.is_none() {
+        crate::recheck::announce_changes(crate::recheck::Announced::PatchInstalled);
+    }
     let created = match create_patch(patch, options) {
         Ok(created) => created,
         Err(error) => {

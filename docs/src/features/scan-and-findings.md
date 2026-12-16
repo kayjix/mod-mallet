@@ -2,7 +2,7 @@
 
 Scope: What a scan reads and in which order, what a finding is (kinds, confidence, identity), where knowledge comes from (LOOT, installers, the mod manager), and the checks that are not about places: masters, installers, meshes and textures, faces, generated plugins, the game rewriting the load order.
 
-Decisions this book replaces as the place to read: [0004](../adr/0004-pipeline.md), [0005](../adr/0005-read-only-and-reversible.md), [0006](../adr/0006-store-is-a-cache.md), [0007](../adr/0007-findings.md), [0008](../adr/0008-knowledge-sources.md), [0013](../adr/0013-untrusted-input.md), [0019](../adr/0019-archives-through-7zip.md), [0021](../adr/0021-state-from-the-link.md), [0028](../adr/0028-pictures-of-textures.md), [0030](../adr/0030-rules-from-the-loot-masterlist.md), [0034](../adr/0034-installer-options-ticked-in-advance.md), [0035](../adr/0035-loots-messages-are-quoted.md), [0049](../adr/0049-the-files-every-mod-brings.md), [0056](../adr/0056-missing-textures-found-in-switched-off-mods.md), [0089](../adr/0089-when-the-game-rewrites-the-load-order.md), [0113](../adr/0113-what-a-removed-mod-leaves-behind.md) (with the books on mod managers and on dependencies).
+Decisions this book replaces as the place to read: [0004](../adr/0004-pipeline.md), [0005](../adr/0005-read-only-and-reversible.md), [0006](../adr/0006-store-is-a-cache.md), [0007](../adr/0007-findings.md), [0008](../adr/0008-knowledge-sources.md), [0013](../adr/0013-untrusted-input.md), [0019](../adr/0019-archives-through-7zip.md), [0021](../adr/0021-state-from-the-link.md), [0028](../adr/0028-pictures-of-textures.md), [0030](../adr/0030-rules-from-the-loot-masterlist.md), [0034](../adr/0034-installer-options-ticked-in-advance.md), [0035](../adr/0035-loots-messages-are-quoted.md), [0049](../adr/0049-the-files-every-mod-brings.md), [0056](../adr/0056-missing-textures-found-in-switched-off-mods.md), [0089](../adr/0089-when-the-game-rewrites-the-load-order.md), [0113](../adr/0113-what-a-removed-mod-leaves-behind.md), [0120](../adr/0120-a-changed-setup-is-read-again-in-parts.md) (with the books on mod managers and on dependencies).
 
 This book is about the scan itself and the findings that are not about a place in the world. Findings about placed objects, doors and paths belong to the books on [map collisions](map-collisions.md) and [paths](paths.md); script extender versions, crash reports and plugin dependencies to [versions, crashes and the toolbox](versions-crashes-and-toolbox.md); the page that lists the findings to [overview and tasks](overview-and-tasks.md); the actions that act on them to [mod managers and actions](mod-managers-and-actions.md).
 
@@ -46,6 +46,32 @@ A scan that cannot read something does not fail. Without a load order the scan s
 ### The report
 
 The result is a `ScanReport` (`crates/mallet-core/src/report.rs`, contract version `SCHEMA_VERSION = 1`, see [contracts](../reference/contracts.md)): the findings, the places that were read (`locations`), the game's name and version, counts (plugins, archives, installers, meshes), the mods the manager knows, the world map, duels, the installed patch, the load order, versions and version changes. Fields added later carry a serde default so the version number did not have to change.
+
+### A changed setup is read again in parts (ADR 0120)
+
+`crates/mallet-engine/src/recheck.rs` has two halves.
+
+**The watcher** (`poll_changes`, `rebase_changes`) keeps one short text per source (`ChangeSource`, `crates/mallet-core/src/recheck.rs`), made by `watch`:
+
+| Source | What it is compared by |
+| --- | --- |
+| `plugin-list` | the content of `plugins.txt` (a hash, read again only when size or time moved) |
+| `mod-set` | Vortex's state, both the link's copy and the backup, parsed: the ids, install paths and archive ids of the mods and which are switched on; `writtenAt` and the rest are left out |
+| `manager-records` | the same states: the mods' versions, newest versions, installer choices, names, the tools, the downloads path |
+| `deployment` | the content of the list of deployed files |
+| `data-dir` | the names (and size and time of the files) lying directly in the data folder, apart from the swap files; the folders of Unreal paks |
+| `patches` | the swap files directly in the data folder |
+| `staging`, `extender-log`, `masterlist`, `manager-files` | size and time |
+
+Downloads, the unpacker and crash reports are not watched: they do not change what a report says. `Watcher::poll` returns *idle*, *settling* or *due*. A look that differs from the baseline starts a clock; the same look 5 seconds later (`SETTLE`) and no `"deploying": true` in the link's status file make it due; every further change starts the clock again. `decide` maps the sources that differ to a plan: `patches` → the *patches* part; `deployment`, `manager-records` → the *manager* part; the mod set, the staging folder or the data folder → the *manager* part only if an announced action of Mod Mallet explains it (`Announced::FileOverrides`, `Announced::PatchInstalled`, set from `run_actions` and `hide_objects`, valid for ten minutes, used up by the next decision), else a full scan; the plugin list, the extender's log, the masterlist and the other manager's files are always a full scan. A due plan is told once; the shell calls `rebase_changes` when its check ends, which takes the setup as it is *then* as the baseline.
+
+**The re-check** (`recheck`). Every scan keeps its facts and the findings of each analysis in memory (`retain`; one setup at a time, keyed by the scan options). `recheck(options, cache, parts)` asks the mod manager again (`ScanManager::read`, `into_parts`, the patches in the game), then
+- *manager* part: sets the installers, the switched-off plugins, whether the game rewrote the list, the newer versions and the hidden objects in the kept facts and runs every analysis again (`analyse`, which a full scan also ends in), then replaces the mods, the findings, the duels, the map, the load order, the paths, the unreal paks, the versions and what is missing of the report; it forgets what the 3D views kept (the files may differ);
+- *patches* part: replaces the installed patch; only if the objects it hides differ from the kept facts, runs the analyses named in `DEPEND_ON_HIDDEN_OBJECTS` again and merges their findings.
+
+The new report is stored as the last one. Without a kept scan of this setup it fails with `NothingToRecheck` and the shell scans in full. Each decision logs "the setup changed and has settled" (sources, plan, announcements), each re-check logs "re-checked the setup" (what was read again, findings, time).
+
+Also kept for as long as the setup looks the same (the content fingerprint of the plugin list, data folder, patches, mod set, staging and deployment; `paths_fingerprint`): the full check of every broken place (`safe_path_repairs_kept`, namespace `path-checks`) and what the window keeps (`kept_text`, `keep_text`, namespace `kept-…`).
 
 ### The store is a cache
 
@@ -192,7 +218,7 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 - **The places page** (first start, and in the settings). Before anything is read, Mod Mallet shows every place a scan reads and how each was found (`planned_locations`): the game folder, the plugin list, the script extender's log, the mod manager's files (deployment manifest, staging folder, saved state, downloads), the masterlist and the unpacker, each with "given", "registry", "standard", "Steam", "GOG", "named by the manager" or "named in the manager's settings". The user agrees, types or pastes another path, or picks one; a field left as suggested stays "found by its rule" and only changes are remembered. Nothing is read before the user has agreed (ADR 0018). The manager picker on this page is described in the mod-manager book.
 - **While scanning**: the step (step 7 is called "Checking your setup", since it runs every analysis), a bar by the step's own counts, and "Step n of 8". The first scan of a game shows this on the loading screen.
 - **When it is done**: the findings, in the app's own order of work: [overview and tasks](overview-and-tasks.md). Each finding has a headline for lists, a summary (what exactly is wrong in this setup), an explanation (what the problem is and why it matters), a remedy, and its severity and confidence in words (`RenderedFinding`). Findings the user set aside stay in the report and are shown apart.
-- **Live rescans.** While the app is open it looks every 5 seconds at a fingerprint of the files a scan starts from (`setup_fingerprint`: the plugin list, the manager's records, the extender's log, the data folder) and scans again by itself when it changes, for example after Vortex deployed.
+- **Re-checks after changes** (ADR 0120): see "A changed setup is read again" above. In short: the app looks every 5 seconds, waits until the change has been quiet for 5 seconds, and reads again only what the change touches.
 - **On the command line**: `mallet scan`, `mallet report`, `mallet explain <kind>`, `mallet kinds`, with `--game`, the places as options (`--game-dir`, `--staging-dir`, `--unpacker`, `--masterlist`, `--manager-state`, `--no-cache`), `--lang`, `--verbose` (events on standard error) and `--share`. See [the command line](../reference/cli.md).
 - **Logs.** The desktop app writes the engine's events to `%LOCALAPPDATA%\mod-mallet\logs\mod-mallet.log`; see [logs](../reference/logs.md).
 
@@ -209,6 +235,10 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 - **What is deliberately not done:** no language model; no download of the masterlist; no use of LOOT's tags, groups or load-after rules; no listing of dirty game plugins; no writing of `Plugins.txt`.
 
 ## Not tried yet, and open
+
+- **A re-check is not a scan** (ADR 0120). It builds on the facts of the last scan of this run: what a file of the same name now holds (a mesh a duel decided on) and the paths near newly hidden objects are read at the next full scan or at the Scan button. A changed load order, a new plugin or archive, and a mod installed or removed are full scans; making those targeted needs `read_setup_in` split into stages. The engine keeps the last scan's facts in memory while the program runs.
+- **The link does not yet report that Vortex is deploying.** The watcher reads `deploying` from the link's `status.json` when it is there; today the five seconds of quiet are what holds a scan back. The extension has not been changed for it.
+- **Re-checks have not run on the reference setup** with a real Vortex; the logic and the engine are tested on made-up setups.
 
 - **Unticking installer options in advance (ADR 0113) has never run in a real Vortex**, like ticking them. Measured read-only on the reference setup after Open Cities Skyrim, Immersive Citizens and Immersive College of Winterhold were switched off: no active plugin still needed Open Cities (the mods that brought patches for it were themselves switched off); the College left two patches without their master, both from installer options, so both get "reinstall without the option" first (Legacy of the Dragonborn Patches, Lux Orbis - Patch Hub, the latter also leaving out a patch for JK's Sky Haven Forge, which is not active). Lux, Lux Via and Stendarr Rising have options for plugins of mods that are switched off (Immersive Citizens; No Snow Under the Roof): each a reinstall, grouped under the mod that went. Three groups in all; no plugin is to be switched off.
 - An option chosen on purpose for a mod the user means to install later is reported as no longer fitting.
@@ -232,6 +262,8 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 - **2026-11-28** — What a removed mod leaves behind: chosen installer options that no longer fit are reported and left out by a reinstall that unticks them, and a missing master offers the way out that fits its plugin first, not "disable the whole mod" ([0113](../adr/0113-what-a-removed-mod-leaves-behind.md)).
 - **2026-11-29** — On a system that minds case the data folder is no longer assumed to be `Data`, a folder spelt two ways is chosen the same way on every run (the exact spelling first), and the extender's plugins are read in every spelling of their folder.
 - **2026-11-25** — The game's rewrite of `Plugins.txt` is explained, after Vortex blamed another program for the game's own change ([0089](../adr/0089-when-the-game-rewrites-the-load-order.md)).
+
+- **2026-12-16** — A changed setup is read again in parts, once it is quiet: content fingerprints for Vortex's state, own actions announce their changes, targeted re-checks of the patches and the manager's part on the last scan's facts, the full check of broken places kept in the cache ([0120](../adr/0120-a-changed-setup-is-read-again-in-parts.md)).
 
 ### Where the decision records no longer hold
 

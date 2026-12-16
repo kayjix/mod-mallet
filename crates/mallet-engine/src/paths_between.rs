@@ -1036,6 +1036,59 @@ fn object(id: &RecordId) -> ObjectRef {
     }
 }
 
+/// What the keep of [`safe_path_repairs_kept`] is stored under.
+const KEPT_CHECKS: &str = "path-checks";
+
+/// [`safe_path_repairs`], with the answer kept in the cache at
+/// `cache_path` for as long as the setup looks as it did: the full check
+/// of every broken place takes about a minute, and a restart of the app or
+/// a scan that found the same places need not do it again (ADR 0120).
+pub fn safe_path_repairs_kept(
+    options: &ScanOptions,
+    cache_path: Option<&std::path::Path>,
+    conflicts: &[PathConflict],
+) -> SafePathRepairs {
+    let broken: Vec<&PathConflict> = conflicts
+        .iter()
+        .filter(|conflict| matches!(conflict.state, PathState::Broken { .. }))
+        .collect();
+    let key = serde_json::to_string(&broken)
+        .map(|text| {
+            format!(
+                "{}|{:016x}",
+                options.game_id(),
+                crate::recheck::digest(&text)
+            )
+        })
+        .ok();
+    let fingerprint = crate::recheck::paths_fingerprint(options);
+    if let Some(key) = &key
+        && let Some(kept) = crate::thumbnail::with_cache(cache_path, |store| {
+            store
+                .cached_text(KEPT_CHECKS, key, &fingerprint)
+                .ok()
+                .flatten()
+        })
+        .flatten()
+        .and_then(|text| serde_json::from_str::<SafePathRepairs>(&text).ok())
+    {
+        tracing::info!(
+            places = kept.checks.len(),
+            "the checks of the places between mods are kept"
+        );
+        return kept;
+    }
+    let found = safe_path_repairs(options, conflicts);
+    if let (Some(key), Ok(text)) = (&key, serde_json::to_string(&found)) {
+        crate::thumbnail::with_cache(cache_path, |store| {
+            if let Err(error) = store.cache_text(KEPT_CHECKS, key, &fingerprint, &text) {
+                tracing::warn!(%error, "the checks of the places could not be kept");
+            }
+        });
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
