@@ -1293,7 +1293,12 @@ export function CollisionsStep({
           labelOf={(key) => {
             const index = clusters.findIndex((candidate) => candidate.key === key);
             const other = clusters[index];
-            return other === undefined
+            // A place decided since is no longer left to the user.
+            const since =
+              other === undefined
+                ? null
+                : decidedOf(other.spots, patchChoices, other.passage?.passage).type;
+            return other === undefined || (since !== "open" && since !== "mixed")
               ? null
               : `${r.clusterOf(index + 1, clusters.length)}: ${short(other.plugins[0])} ⟷ ${short(other.plugins[1])}`;
           }}

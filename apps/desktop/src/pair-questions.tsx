@@ -115,6 +115,7 @@ export function PairQuestions({
         ) : (
           <TakenNote
             result={last.result}
+            chosen
             labelOf={labelOf}
             onGo={onGo}
             onUndo={

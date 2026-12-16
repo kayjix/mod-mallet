@@ -688,7 +688,7 @@ collision on the map opens here.
 - An object of the game that a mod swapped stays as the mod made it when
   the other mod is kept, and the game's version is not drawn beside it: the
   card only says so. Bringing back the game's version is a choice of its
-  own, not offered yet. Objects of the game a mod switched off are known to
+  own, made on the object's card or for a whole passage (ADR 0117). Objects of the game a mod switched off are known to
   the scan but not shown.
 - Decisions made before 2026-11-29 that hid an object of the game under
   its mover's name (`object:lux via.esp|…`) name no part any more and hide
@@ -700,8 +700,6 @@ collision on the map opens here.
     leave it "decided, with exceptions" where the first decision hid parts
     of the side now kept that its sections no longer list (seen at
     Honningbrew Meadery, 2026-11-28; not yet looked into).
-  - The note for an exterior without land says "inside a building or
-    cave".
 
 ## How it came to be
 
@@ -805,3 +803,4 @@ collision on the map opens here.
   parts stand on (a tick turns it off), and a small *Original game* button
   keeps the place as the game had it. The view's switch has *The game's*.
   The views draw a version taken back, the patch writes it.
+- 2026-12-16: bug round: the note for an exterior spot whose land could not be read says so, instead of "inside a building or cave".

@@ -308,18 +308,22 @@ pub fn area_land(
     land_within(options, world, centre, radius.clamp(256.0, MAX_RADIUS))
 }
 
-/// The most cells of a worldspace whose whole land is read at once.
-const MAX_WORLD_CELLS: i64 = 1024;
+/// The most cells across (the larger side of the bounds) of a worldspace
+/// whose whole land is read at once. The window asks only for worlds with
+/// few land cells (`WHOLE_LAND_CELLS`); what is read is the land that
+/// exists, not the square of the bounds, so a small world with wide bounds
+/// is read as well.
+const MAX_WORLD_SIDE: i64 = 256;
 
 /// The ground of every outside cell within `bounds` (west, south, east,
 /// north) of the worldspace `world`, for drawing a world that has no level
 /// of detail from its land. `None` if the setup cannot be read
-/// or the bounds hold more than 1024 cells.
+/// or the bounds are more than 256 cells across.
 pub fn world_land(options: &ScanOptions, world: &str, bounds: [i32; 4]) -> Option<AreaLand> {
     let [west, south, east, north] = bounds;
     let columns = i64::from(east) - i64::from(west) + 1;
     let rows = i64::from(north) - i64::from(south) + 1;
-    if columns <= 0 || rows <= 0 || columns.max(rows).pow(2) > MAX_WORLD_CELLS {
+    if !bounds_fit(columns, rows) {
         return None;
     }
     // A square of cells around the middle that ends just inside the
@@ -330,6 +334,11 @@ pub fn world_land(options: &ScanOptions, world: &str, bounds: [i32; 4]) -> Optio
         cells_to_units(i64::from(south)) + side / 2.0,
     ];
     land_within(options, world, centre, side / 2.0 - 1.0)
+}
+
+/// Whether bounds `columns` by `rows` cells are sensible to read whole.
+fn bounds_fit(columns: i64, rows: i64) -> bool {
+    columns > 0 && rows > 0 && columns.max(rows) <= MAX_WORLD_SIDE
 }
 
 /// Game units across `cells` cells.
@@ -420,4 +429,20 @@ fn land_textures(options: &ScanOptions) -> Option<Arc<LandTextures>> {
     );
     *kept = Some((key, Arc::clone(&textures)));
     Some(textures)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_small_world_with_wide_bounds_is_read_whole() {
+        // 100 by 40 cells of bounds: the square of the larger side is far
+        // beyond a thousand, yet the world has few land cells.
+        assert!(bounds_fit(100, 40));
+        assert!(bounds_fit(256, 1));
+        assert!(!bounds_fit(257, 1));
+        assert!(!bounds_fit(0, 5));
+        assert!(!bounds_fit(5, -1));
+    }
 }

@@ -1158,7 +1158,7 @@ fn enderal_is_read_as_a_game_of_its_own() {
 
 #[test]
 fn the_mods_of_vortex_state_are_listed_without_a_deployment() {
-    let mut setup = Setup::new();
+    let setup = Setup::new();
     setup.write_data("Plain.esp", &empty_plugin());
     setup.activate(&["Plain.esp"]);
     // No deployment manifest: nothing was deployed by Vortex yet.

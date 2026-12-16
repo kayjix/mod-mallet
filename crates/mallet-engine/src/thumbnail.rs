@@ -21,7 +21,7 @@ const CACHE_NAMESPACE: &str = "mesh-thumbnail";
 
 /// Changes whenever the pictures would come out differently, so that
 /// older ones are drawn again.
-const RENDERER: &str = "r1";
+const RENDERER: &str = "r2";
 
 /// The largest side of a texture read for a picture: the picture itself
 /// is small.

@@ -1367,7 +1367,7 @@ function Detail({ world, owners, owner, markers, spots, headlines, shown, onPick
     }
     return (
       <aside className="map-detail">
-        <h3>{world.name}</h3>
+        <h3>{world.title || world.name}</h3>
         <dl className="facts">
           <dt>{t.mapCells}</dt>
           <dd>{world.cells.length}</dd>

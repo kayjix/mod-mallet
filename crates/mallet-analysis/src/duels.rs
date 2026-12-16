@@ -741,7 +741,7 @@ mod tests {
         }];
         let found = duels(&[finding], &context);
         assert_eq!(found.len(), 1);
-        assert!(found[0].resolutions.is_empty());
+        assert_eq!(found[0].resolutions, []);
     }
 
     #[test]

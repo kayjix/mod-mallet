@@ -92,11 +92,9 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 
 ## Not tried yet, and open
 
-- **Small worlds' fine land.** The window asks for a world's full land when it has at most 1,024 land cells; the engine refuses when the square of the larger side of its bounds exceeds 1,024. A small world with wide bounds silently gets no fine land.
 - **A city's cells.** A cell's console command names the host world, also for a city's cells.
 - The ground textures' repetition (6 per cell) has not been compared with the game.
-- The picture of a mesh is drawn at a pitch of 0.3, the 3D viewer starts at 0.25; ADR 0085 says they are the same.
-- Small things: the relief's zoom buttons are not held to the wheel's upper limit; the flat map's card with nothing picked shows the world's editor ID instead of its name; the level of detail's land texture is fetched at 512 pixels by the level-of-detail layer and again at 1024 by the ground; a failed level-of-detail texture does not redraw the view.
+- Small things: the level of detail's land texture is fetched at 512 pixels by the level-of-detail layer and again at 1024 by the ground.
 - Looking at a place in the game is still a console command (`cow`, `coc`); the in-game bridge of ADR 0011 does not exist.
 - **Worlds of quest scenes** on a host's land are drawn with it: what such a world places beyond its copies of the city (about 70 objects of `WindhelmPitWorldspace` around Windhelm, the ship of `KatariahWorld` near Solitude) stands on the map although the game shows it only during that quest. Not looked at in the game yet.
 - The reference places (`cargo xtask reference-places`, see [Reference places](../contributing/reference-places.md)) check what the window is given, not what it draws of the level of detail.
@@ -116,6 +114,7 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 - **2026-11-28** A place's card lists the collisions of the cities drawn on its map, as the map itself shows them.
 - **2026-11-28** A city on its host's land is drawn once: Tamriel's reduced stand-ins (blurred houses, a pixelated ground over Whiterun's and Windhelm's streets) and the copies of walls and houses in Tamriel and in worlds of quest scenes are left out. They had been drawn since city objects joined their host's place up close (commit `fa0c3be`, 2026-11-18). `cargo xtask reference-places` now compares a few places of the real setup with a baseline.
 - **2026-11-29** Of the copies of a city that several worlds place at one spot, the city's is kept wherever the area is read: worlds the player can travel to before worlds of quest scenes, then the larger by its corners. Near the edge of `WindhelmPitWorldspace` its copy had been drawn and picked where it placed more objects in the area read, so a hide or a move landed on the scene world's record.
+- **2026-12-16** bug round: a world is read whole when its bounds are at most 256 cells across and the window finds it small (the engine used to refuse any world whose bounds, squared, held more than 1,024 cells); the pictures of meshes are drawn at the viewer's pitch of 0.25 (renderer `r2`); the relief's zoom buttons keep to the wheel's limits; the flat map's card names the world by its title; a level-of-detail or ground texture that cannot be fetched redraws the view.
 
 Where the records and the code differ, the code is described above:
 
@@ -125,4 +124,3 @@ Where the records and the code differ, the code is described above:
 - The relief is a renderer with level of detail for every world, not "without a library" over coarse samples only ([0031](../adr/0031-places-on-the-map-and-a-3d-relief.md)); there is still no third-party 3D library.
 - [0038](../adr/0038-a-place-up-close.md): items lying about are drawn (misc items, weapons, books and the rest are among the 19 kinds); objects reaching in from outside the square are left out whole, not cut at the edge; instancing per model gave way to one call per material ([0075](../adr/0075-one-call-per-material-for-a-place-up-close.md)).
 - [0047](../adr/0047-the-ground-painted-as-the-game-paints-it.md) says "up to about eight layers"; the engine keeps 16 and the window draws 8.
-- [0085](../adr/0085-pictures-of-meshes-and-a-faster-relief.md) says the pictures use the 3D viewer's starting angle; the pitch differs slightly (0.3 against 0.25).

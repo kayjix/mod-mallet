@@ -151,7 +151,6 @@ Among the recommendations (a row whose details open to the advice); on the Mods 
 - The advice about whole mods was tried on one setup (about 400 plugins, Vortex); no mod there was mostly overridden (the lowest share reaching the game was 84 %) and none duplicated another, so those two checks have never fired on real data.
 - The group *After removing* was seen with the sample data in the browser, not yet with a real removal in the app; several reinstalls in a row depend on Vortex queueing its installers.
 - Pictures of mods (from Vortex or Nexus) were left out on purpose (ADR 0082). A mod page's own summary of tasks is not on this page.
-- `docs/src/product/journey.md` still describes the earlier Home and Tasks pages.
 
 ## How it came to be
 

@@ -458,11 +458,6 @@ from the first step*.
   - The report's "parts hidden" counts only spot parts and passages; it
     can differ from the collisions step. The full report groups places
     without passages (`clustersOf`), so its places differ from the step's.
-  - The line about the last *Take suggestions* and its lists of places
-    left open stay until the next one, even after those places are
-    decided.
-- The product journey's sketch of this page (`docs/src/product/journey.md`)
-  still shows buttons that no longer exist (*skip*, a markings checkbox).
 
 ## How it came to be
 
@@ -516,3 +511,4 @@ from the first step*.
   keeps a journal that *Undo this run* takes back ([0116](../adr/0116-automatic-decisions-and-patch-housekeeping.md)).
 - 2026-11-29: Places to build paths for (ADR 0118) join *Repair all safe*,
   never ticked in advance; the automatic paths step still never keeps them.
+- 2026-12-16: bug round: the note after *Take suggestions* lists only the places still open; a pair's answer says "as you chose", not "as suggested".

@@ -30,7 +30,8 @@ export interface CollisionStepTexts {
   take: (count: number) => string;
   takeTip: string;
   /** What a batch of suggestions taken did: places decided, and those left open by why. */
-  takeDone: (taken: number, left: TakeLeft) => string;
+  /** What a batch did; `chosen` where the user picked the side (a pair's answer), not the suggestion. */
+  takeDone: (taken: number, left: TakeLeft, chosen?: boolean) => string;
   /** The head of the list of places where parts tied into the game were left for the user. */
   takeTiedTitle: (count: number) => string;
   openInMap: string;
@@ -123,7 +124,7 @@ const en: CollisionStepTexts = {
   take: (count) => `Take suggestions (${count})`,
   takeTip:
     "Decides every open place with a clear suggestion: one side takes at least 20 times the room of the other, or both place the same thing twice and one copy is clearly the spare. Only what may go is hidden. What the game needs or ties in stays, places where characters walk on what would go stay open, the game's own objects never go, and what you decided yourself stays as it is. Undo takes the whole batch back.",
-  takeDone: (taken, left) => {
+  takeDone: (taken, left, chosen) => {
     const open = [
       left.none > 0 ? `${left.none} without a clear suggestion` : null,
       left.walked > 0 ? `${left.walked} where characters walk on what would go` : null,
@@ -131,7 +132,7 @@ const en: CollisionStepTexts = {
       left.nothing > 0 ? `${left.nothing} where nothing can go` : null,
       left.doors > 0 ? `${left.doors} with stacked doors to merge in the door panel` : null,
     ].filter((text) => text !== null);
-    return `${taken} ${taken === 1 ? "place" : "places"} decided as suggested${
+    return `${taken} ${taken === 1 ? "place" : "places"} decided ${chosen === true ? "as you chose" : "as suggested"}${
       left.held > 0
         ? ` (in ${left.held} of them, spots around parts tied into the game are left for you)`
         : ""
@@ -258,7 +259,7 @@ const de: CollisionStepTexts = {
   take: (count) => `Vorschläge übernehmen (${count})`,
   takeTip:
     "Entscheidet jeden offenen Bereich mit klarem Vorschlag: eine Seite nimmt mindestens 20-mal so viel Raum ein wie die andere, oder beide stellen dasselbe doppelt hin und eine Kopie ist klar die überzählige. Ausgeblendet wird nur, was weg darf. Was das Spiel braucht oder einbindet, bleibt; Bereiche, in denen Figuren auf dem laufen, was weg würde, bleiben offen; die Objekte des Spiels selbst bleiben immer; und was du selbst entschieden hast, bleibt, wie es ist. Rückgängig nimmt alle auf einmal zurück.",
-  takeDone: (taken, left) => {
+  takeDone: (taken, left, chosen) => {
     const open = [
       left.none > 0 ? `${left.none} ohne klaren Vorschlag` : null,
       left.walked > 0 ? `${left.walked}, in denen Figuren auf dem laufen, was weg würde` : null,
@@ -268,7 +269,7 @@ const de: CollisionStepTexts = {
         ? `${left.doors} mit gestapelten Türen, die im Türen-Feld zusammengelegt werden`
         : null,
     ].filter((text) => text !== null);
-    return `${taken} ${taken === 1 ? "Bereich" : "Bereiche"} nach Vorschlag entschieden${
+    return `${taken} ${taken === 1 ? "Bereich" : "Bereiche"} ${chosen === true ? "nach deiner Wahl" : "nach Vorschlag"} entschieden${
       left.held > 0
         ? ` (in ${left.held} davon bleiben Stellen um ins Spiel Eingebundenes für dich offen)`
         : ""

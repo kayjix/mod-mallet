@@ -161,6 +161,7 @@ export function TakenNote({
   onGo,
   onUndo,
   current,
+  chosen = false,
 }: {
   result: TakeResult;
   /** A place's name in the lists, by its key; null where it is no longer listed. */
@@ -170,6 +171,8 @@ export function TakenNote({
   onUndo: (() => void) | null;
   /** The place shown now, marked in the lists. */
   current?: string | null;
+  /** The user picked the side (a pair's answer): the note does not say "as suggested". */
+  chosen?: boolean;
 }) {
   const c = useCollisionStepTexts();
   const w = useWalkTexts();
@@ -189,15 +192,19 @@ export function TakenNote({
         </button>
       );
     });
-  const walked = result.left.filter((place) => place.why === "walked").map((place) => place.key);
-  const tied = [
+  // Places that are no longer listed (decided since) are not counted either.
+  const listed = (keys: string[]) => keys.filter((key) => labelOf(key) !== null);
+  const walked = listed(
+    result.left.filter((place) => place.why === "walked").map((place) => place.key),
+  );
+  const tied = listed([
     ...result.left.filter((place) => place.why === "tied").map((place) => place.key),
     ...result.taken.filter((place) => place.open.length > 0).map((place) => place.key),
-  ];
+  ]);
   return (
     <div className="taken-note" role="status">
       <p>
-        {c.takeDone(result.taken.length, counts)}
+        {c.takeDone(result.taken.length, counts, chosen)}
         {onUndo !== null && (
           <>
             {" "}

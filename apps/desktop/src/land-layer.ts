@@ -616,6 +616,14 @@ export class LandLayer {
     }
   }
 
+  /** A texture that could not be had: the ground goes without, and the view is drawn again. */
+  private failed(path: string) {
+    this.textures.set(path, "missing");
+    if (!this.disposed) {
+      this.changed();
+    }
+  }
+
   private texture(path: string): WebGLTexture | null {
     const known = this.textures.get(path);
     if (known !== undefined) {
@@ -626,7 +634,7 @@ export class LandLayer {
       .lodTexture(this.world, path, TEXTURE_SIDE)
       .then((url) => {
         if (url === null || this.disposed) {
-          this.textures.set(path, "missing");
+          this.failed(path);
           return;
         }
         const image = new Image();
@@ -645,10 +653,10 @@ export class LandLayer {
           this.textures.set(path, made);
           this.changed();
         };
-        image.onerror = () => this.textures.set(path, "missing");
+        image.onerror = () => this.failed(path);
         image.src = url;
       })
-      .catch(() => this.textures.set(path, "missing"));
+      .catch(() => this.failed(path));
     return null;
   }
 
