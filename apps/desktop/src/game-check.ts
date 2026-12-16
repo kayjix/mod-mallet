@@ -221,7 +221,7 @@ export function checkListOf(
     rows.add(placeOfSpot(each.location), "pathsRepaired", 1);
   }
   for (const each of repairs?.builds ?? []) {
-    rows.add(placeOfSpot(each.location), "pathsBuilt", each.objects.length);
+    rows.add(placeOfSpot(each.location), "pathsBuilt", Math.max(1, each.objects.length));
   }
   for (const each of repairs?.edits ?? []) {
     rows.add(placeOfSpot(each.location), "pathsEdited", 1);

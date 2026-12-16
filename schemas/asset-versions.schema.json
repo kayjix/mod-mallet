@@ -895,6 +895,17 @@
         "plugin": {
           "description": "The mod that placed the objects.",
           "type": "string"
+        },
+        "relay": {
+          "description": "Set where the paths of the place are laid anew after the patch (package\n2C) instead of built for a mod's objects: `objects` are then the\nobjects in conflict, which say where the region lies, and `plugin`\nstays empty.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathRelay"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1054,6 +1065,39 @@
           ]
         }
       ]
+    },
+    "PathRelay": {
+      "description": "The world a region is laid anew for: as it looks after the patch. When the\npatch is written, the objects it really hides and moves take the place\nof these; they are what the check before it was made with.",
+      "type": "object",
+      "properties": {
+        "hidden": {
+          "description": "The objects the patch hides: they stand nowhere in the new world.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "moves": {
+          "description": "The objects the patch moves: they stand at their new place.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectMove"
+          }
+        },
+        "within": {
+          "description": "A box that belongs to the region besides the objects' own (west,\nsouth, east, north, in game units): where two nets lie over each other\nor a mesh was replaced, there may be no object to say where.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        }
+      }
     },
     "PathRepairs": {
       "description": "The repairs of paths to write into the plugin of paths: where, and the\nobjects the patch hides, whose paths are repaired.",

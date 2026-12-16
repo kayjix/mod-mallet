@@ -8,7 +8,7 @@ import type { PathProof, RepairProof, WrittenPatch } from "./generated/written-p
 import { isProven } from "./path-repairs.ts";
 
 /** The kinds of repair a read-back covers; the repairs between mods first. */
-export const PROOF_KINDS = ["between", "over-hidden", "carried", "build", "edit"] as const;
+export const PROOF_KINDS = ["between", "over-hidden", "carried", "build", "relay", "edit"] as const;
 export type ProofKind = (typeof PROOF_KINDS)[number];
 
 /** Whether the read-back proves a repair is in the plugin as planned: it writes something, all of it is there, as planned. */

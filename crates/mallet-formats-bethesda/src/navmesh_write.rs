@@ -662,3 +662,112 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod cover_probe {
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    /// How the cover bits of a triangle of the real `Skyrim.esm` relate to
+    /// the triangle's edges and the list of triangles with cover. Run with
+    /// `cargo test -p mallet-formats-bethesda cover_probe -- --ignored
+    /// --nocapture`; `MALLET_SKYRIM_ESM` names the file. Only reads.
+    #[test]
+    #[ignore = "reads the game's Skyrim.esm"]
+    fn cover_probe() {
+        let path = std::env::var("MALLET_SKYRIM_ESM").unwrap_or_else(|_| {
+            r"F:\SteamLibrary\steamapps\common\Skyrim Special Edition\Data\Skyrim.esm".into()
+        });
+        let mut file = std::fs::File::open(path).unwrap();
+        let request = crate::plugin::Request {
+            flat: &[],
+            nested: &[*b"CELL", *b"WRLD"],
+            nested_records: &[*b"NAVM"],
+            nested_overrides: &[],
+        };
+        let plugin = crate::plugin::read_request(&mut file, &request).unwrap();
+        let mut by_value: BTreeMap<u16, usize> = BTreeMap::new();
+        let mut listed_without = 0usize;
+        let mut cover_not_listed = 0usize;
+        let mut total = 0usize;
+        let mut list_disagrees = 0usize;
+        let mut high_bits_off_wall = 0usize;
+        let mut high_bits = 0usize;
+        // For each nonzero cover value: how many triangles, and how many of
+        // their edges (by kind) the low bits could belong to.
+        let mut by_edges: BTreeMap<(u16, [u8; 3]), usize> = BTreeMap::new();
+        for record in plugin.records.iter().filter(|r| &r.signature == b"NAVM") {
+            let Some(mesh) = record.first(b"NVNM").and_then(NavmeshData::read) else {
+                continue;
+            };
+            let listed: std::collections::BTreeSet<u16> =
+                mesh.cover_triangles.iter().copied().collect();
+            for (number, triangle) in mesh.triangles.iter().enumerate() {
+                total += 1;
+                *by_value.entry(triangle.cover).or_default() += 1;
+                let number = u16::try_from(number).unwrap_or(u16::MAX);
+                let in_list = listed.contains(&number);
+                if in_list != (triangle.cover & 0x0FFF != 0) {
+                    list_disagrees += 1;
+                }
+                // Bits 0 to 5 belong to edge 0, bits 6 to 11 to edge 1: set where
+                // that edge leads nowhere?
+                for (edge, shift) in [(0usize, 0u16), (1, 6)] {
+                    if (triangle.cover >> shift) & 0x3F != 0 {
+                        high_bits += 1;
+                        if triangle.is_link(edge) || triangle.edges[edge] != NONE {
+                            high_bits_off_wall += 1;
+                        }
+                    }
+                }
+                if in_list && triangle.cover == 0 {
+                    listed_without += 1;
+                }
+                if !in_list && triangle.cover != 0 {
+                    cover_not_listed += 1;
+                }
+                let kinds = [0usize, 1, 2].map(|edge| {
+                    if triangle.is_link(edge) {
+                        2u8
+                    } else if triangle.edges[edge] == NONE {
+                        0
+                    } else {
+                        1
+                    }
+                });
+                *by_edges.entry((triangle.cover, kinds)).or_default() += 1;
+            }
+        }
+        println!(
+            "list disagrees with bits 0-11: {list_disagrees}; edge groups with bits: {high_bits}, on an edge that leads somewhere: {high_bits_off_wall}"
+        );
+        println!(
+            "triangles {total}; listed with cover 0: {listed_without}; cover but not listed: {cover_not_listed}"
+        );
+        let mut values: Vec<_> = by_value.iter().collect();
+        values.sort_by_key(|(_, count)| std::cmp::Reverse(**count));
+        for (value, count) in values.iter().take(40) {
+            println!("cover {value:#06x} ({value:016b}): {count}");
+        }
+        // The bits that ever occur.
+        let any = by_value.keys().fold(0u16, |all, value| all | value);
+        println!("bits used: {any:#06x} ({any:016b})");
+        // Per bit: how often it is set on an edge of each kind (bit n of
+        // the low nibbles with edges 0 to 2).
+        for bit in 0..16u16 {
+            let mut counts = [[0usize; 3]; 3];
+            for ((cover, kinds), count) in &by_edges {
+                if cover & (1 << bit) != 0 {
+                    for (edge, kind) in kinds.iter().enumerate() {
+                        counts[edge][usize::from(*kind)] += count;
+                    }
+                }
+            }
+            println!(
+                "bit {bit:2}: edge0 {:?} edge1 {:?} edge2 {:?}",
+                counts[0], counts[1], counts[2]
+            );
+        }
+    }
+}

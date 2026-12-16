@@ -1,7 +1,7 @@
 // The places on the page of paths where two mods, or a mod and the game,
 // laid paths over each other (`navmeshes.paths-stacked`): a card each, with
-// what lies there, why it matters and what can be done. Mod Mallet does not
-// repair them; the view draws both sides' triangles.
+// what lies there, why it matters and what can be done. The view draws both
+// sides' triangles; the paths of the place can be laid anew (package 2C).
 
 import { useEffect, useId, useRef } from "react";
 import { CopyButton, useSession } from "./Actions";
@@ -9,7 +9,9 @@ import type { PathStack, RenderedReport } from "./generated/rendered-report";
 import { readablePlace } from "./paths-between";
 import type { PathsBetweenTexts } from "./paths-between-texts";
 import type { PathsOverlay } from "./paths-layer";
+import { stackArea } from "./paths-relay";
 import { pathsStackedTexts } from "./paths-stacked-texts";
+import { RelayPaths } from "./relay-paths";
 import { Chip } from "./ui/kit";
 
 /** The prefix of a stacked place's key among the page's open cards. */
@@ -95,7 +97,7 @@ export function StackCard({
               <li>{s.nextKeep(stack.game)}</li>
               <li className="aside">{s.nextNothing}</li>
             </ul>
-            <p className="aside">{s.noRepair}</p>
+            <RelayPaths area={stackArea(stack)} />
             <div className="console">
               <span className="aside">{t.inGame}</span> <code className="command">{console}</code>
               <CopyButton text={console} />

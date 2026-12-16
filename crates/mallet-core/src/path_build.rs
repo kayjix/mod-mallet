@@ -95,6 +95,11 @@ pub struct PathRelay {
     /// The objects the patch moves: they stand at their new place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub moves: Vec<crate::moves::ObjectMove>,
+    /// A box that belongs to the region besides the objects' own (west,
+    /// south, east, north, in game units): where two nets lie over each other
+    /// or a mesh was replaced, there may be no object to say where.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<[i32; 4]>,
 }
 
 impl PathBuild {

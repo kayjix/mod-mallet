@@ -278,6 +278,57 @@ pub(crate) mod tests {
         assert_eq!(precomputed.road_markers, vec![(0xAAA, 4)]);
     }
 
+    /// A mesh like the docks' whose one link leads to `other`.
+    fn linked_to(form_id: u32, other: u32) -> WrittenRecord {
+        let mut data = docks();
+        data.edge_links[0].navmesh = other;
+        WrittenRecord {
+            signature: *b"NAVM",
+            form_id,
+            flags: 0,
+            form_version: 0,
+            subrecords: vec![mallet_formats_bethesda::plugin::Subrecord {
+                signature: *b"NVNM",
+                data: data.write().unwrap(),
+            }],
+        }
+    }
+
+    #[test]
+    fn a_neighbour_of_a_new_mesh_lists_it_and_the_new_mesh_lists_the_neighbour() {
+        let (_directory, plugins) =
+            crate::test_support::plugin_files(&[("Skyrim.esm", game_map())]);
+        let source = read(&plugins);
+        let masters = vec!["Skyrim.esm".to_owned()];
+        // The game's mesh 0x210, changed by a link onto the new mesh, which
+        // the plugin itself defines (index 1 of its form IDs).
+        let new = 0x0100_0800;
+        let written = record(
+            &source,
+            &masters,
+            "x.esp",
+            &[linked_to(0x0000_0210, new), linked_to(new, 0x0000_0210)],
+        )
+        .unwrap();
+        let navi = Navi::read(&plugin::Record {
+            signature: written.signature,
+            form_id: written.form_id,
+            flags: 0,
+            subrecords: written.subrecords,
+            groups: Vec::new(),
+        })
+        .unwrap();
+        let entry = |mesh: u32| navi.infos.iter().find(|info| info.navmesh == mesh).unwrap();
+        // The neighbour keeps what the game knew of it and now lists the
+        // new mesh among those it joins.
+        assert_eq!(entry(0x0000_0210).edge_links, vec![new]);
+        assert_eq!(entry(0x0000_0210).flags, 0x20);
+        assert!(entry(0x0000_0210).island.is_some());
+        // The new mesh lists the neighbour; it has no old entry to keep.
+        assert_eq!(entry(new).edge_links, vec![0x0000_0210]);
+        assert_eq!(entry(new).flags, 0);
+    }
+
     #[test]
     fn nothing_is_written_without_an_info_map_or_without_meshes() {
         let (_directory, plugins) =

@@ -110,10 +110,19 @@ pub(crate) fn made(
             mine.push((found, shape));
         }
     }
-    let place = mine
-        .first()
-        .map(|(object, _)| object.place.clone())
-        .ok_or(PathBuildRefusal::NotRead)?;
+    let within = build.relay.as_ref().and_then(|relay| relay.within);
+    if mine.is_empty() && within.is_none() {
+        return Err(PathBuildRefusal::NotRead);
+    }
+    let place = match (&build.location, &cell) {
+        (PathLocation::Exterior { .. }, _) => objects
+            .iter()
+            .find_map(|object| object.world.clone())
+            .map(|worldspace| Place::Exterior { worldspace })
+            .ok_or(PathBuildRefusal::NotRead)?,
+        (PathLocation::Interior { .. }, Some(cell)) => Place::Interior { cell: cell.clone() },
+        (PathLocation::Interior { .. }, None) => return Err(PathBuildRefusal::NotRead),
+    };
     let meshes: BTreeMap<String, ModelMesh> =
         crate::reach::meshes_of(options, &mine).ok_or(PathBuildRefusal::NotRead)?;
     // The region: where the objects in conflict stand and stood.
@@ -133,8 +142,20 @@ pub(crate) fn made(
             footprints.push(shape.hidden(now, &meshes));
         }
     }
-    let region = Region::of_objects(&footprints, REGION_MARGIN).ok_or(PathBuildRefusal::NotRead)?;
+    let from_objects = Region::of_objects(&footprints, REGION_MARGIN);
     drop(footprints);
+    let from_box = within.map(|[west, south, east, north]| Region {
+        min: [f64::from(west), f64::from(south)],
+        max: [f64::from(east), f64::from(north)],
+    });
+    let region = match (from_objects, from_box) {
+        (Some(one), Some(other)) => Region {
+            min: [one.min[0].min(other.min[0]), one.min[1].min(other.min[1])],
+            max: [one.max[0].max(other.max[0]), one.max[1].max(other.max[1])],
+        },
+        (Some(only), None) | (None, Some(only)) => only,
+        (None, None) => return Err(PathBuildRefusal::NotRead),
+    };
     // The cells the region reaches and those around them: the paths there.
     let mut around = Around::default();
     match (&build.location, &place) {

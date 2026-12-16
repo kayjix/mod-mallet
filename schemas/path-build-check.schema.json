@@ -132,6 +132,111 @@
     "addedTriangles"
   ],
   "$defs": {
+    "DoorTarget": {
+      "description": "Where a door is to lead: the door on the other side, and where the\nplayer arrives there (ADR 0067).",
+      "type": "object",
+      "properties": {
+        "arrival": {
+          "description": "Where the player arrives, in whole game units; `None` keeps the\npoint the door has.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "door": {
+          "description": "The door on the other side.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "facing": {
+          "description": "Which way the player faces there, in thousandths of a radian;\n`None` keeps it.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "required": [
+        "door"
+      ]
+    },
+    "ObjectMove": {
+      "description": "One placed object moved: by how much, and where it was found.",
+      "type": "object",
+      "properties": {
+        "cell": {
+          "description": "The interior cell it stands in, by its editor ID; `None` outside.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "description": "Where it stood when it was moved, in whole game units. Only a hint\nfor finding it: the plugin starts from where the game has it.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "object": {
+          "description": "The object.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "offset": {
+          "description": "How far it goes east, north and up, in game units (about 1.4 cm\neach).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "restore": {
+          "description": "The plugin whose version of the object's placement is taken back\n(ADR 0117): its base object, where it stands, its size, whether it\nis switched off, and what switches it on. The offset and the turn\nthen apply to that version. `None` keeps the version the game uses.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "teleport": {
+          "description": "For a door: where its teleport is to lead instead, when stacked\ndoors are merged into one (ADR 0067).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DoorTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn": {
+          "description": "How far it turns about the upright axis through its own origin, in\ndegrees, the way the game counts (clockwise seen from above).",
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "object",
+        "from",
+        "offset",
+        "turn"
+      ]
+    },
     "ObjectRef": {
       "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
       "type": "object",
@@ -170,6 +275,17 @@
         "plugin": {
           "description": "The mod that placed the objects.",
           "type": "string"
+        },
+        "relay": {
+          "description": "Set where the paths of the place are laid anew after the patch (package\n2C) instead of built for a mod's objects: `objects` are then the\nobjects in conflict, which say where the region lies, and `plugin`\nstays empty.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathRelay"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -407,6 +523,39 @@
           "const": "experimental"
         }
       ]
+    },
+    "PathRelay": {
+      "description": "The world a region is laid anew for: as it looks after the patch. When the\npatch is written, the objects it really hides and moves take the place\nof these; they are what the check before it was made with.",
+      "type": "object",
+      "properties": {
+        "hidden": {
+          "description": "The objects the patch hides: they stand nowhere in the new world.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "moves": {
+          "description": "The objects the patch moves: they stand at their new place.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectMove"
+          }
+        },
+        "within": {
+          "description": "A box that belongs to the region besides the objects' own (west,\nsouth, east, north, in game units): where two nets lie over each other\nor a mesh was replaced, there may be no object to say where.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        }
+      }
     }
   }
 }

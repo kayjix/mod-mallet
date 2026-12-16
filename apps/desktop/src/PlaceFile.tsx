@@ -18,6 +18,7 @@ import { CM_PER_UNIT } from "./moves";
 import { chooseSpot, pinsOf, undecideSpot } from "./patch";
 import { isProven, usePathChecks, useProof, withOffers } from "./path-repairs";
 import { pathFixKey } from "./paths-between";
+import { placeArea } from "./paths-relay";
 import { PinButton } from "./pins";
 import {
   cellAt,
@@ -32,6 +33,7 @@ import {
   placesWithWork,
 } from "./place-file";
 import { placeFileTexts } from "./place-file-texts";
+import { RelayPaths } from "./relay-paths";
 import { withRestores } from "./restores";
 import { Badge } from "./ui/controls";
 import { Disclosure } from "./ui/disclosure";
@@ -278,7 +280,8 @@ function PathSection({ file, report }: { file: PlaceFileData; report: RenderedRe
   const { lang } = useSession();
   const p = placeFileTexts[lang];
   const total = file.conflicts.length + file.stacks.length + file.unlaid.length;
-  if (total === 0) {
+  const area = placeArea(file);
+  if (total === 0 && area === null) {
     return null;
   }
   return (
@@ -286,7 +289,7 @@ function PathSection({ file, report }: { file: PlaceFileData; report: RenderedRe
       defaultOpen
       className="place-section"
       title={p.paths}
-      aside={<Badge>{total}</Badge>}
+      aside={total > 0 ? <Badge>{total}</Badge> : undefined}
     >
       <ul className="place-rows">
         {file.conflicts.map((conflict) => (
@@ -307,6 +310,7 @@ function PathSection({ file, report }: { file: PlaceFileData; report: RenderedRe
           />
         ))}
       </ul>
+      {area !== null && <RelayPaths area={area} />}
     </Disclosure>
   );
 }

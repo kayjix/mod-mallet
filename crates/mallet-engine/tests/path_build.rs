@@ -480,7 +480,11 @@ fn setup_with_land(root: &Path) -> mallet_engine::ScanOptions {
 fn relay_of(hidden: Vec<ObjectRef>, moves: Vec<mallet_core::moves::ObjectMove>) -> PathBuild {
     PathBuild {
         plugin: String::new(),
-        relay: Some(mallet_core::path_build::PathRelay { hidden, moves }),
+        relay: Some(mallet_core::path_build::PathRelay {
+            hidden,
+            moves,
+            within: None,
+        }),
         ..build()
     }
 }
@@ -591,4 +595,97 @@ fn a_region_laid_anew_is_written_and_read_back() {
         "{:?}",
         created.repair_proofs
     );
+}
+
+/// Like [`setup_with_land`], and a mod lays a net of its own over the game's,
+/// ten units higher, without a link between them: two nets over one floor.
+fn setup_stacked(root: &Path) -> mallet_engine::ScanOptions {
+    let options = setup_with_land(root);
+    let data = root.join("Game").join("Data");
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let mut higher = ground();
+    for vertex in &mut higher.vertices {
+        vertex[2] += 10.0;
+    }
+    higher.grid.min[2] = 10.0;
+    higher.grid.max[2] = 10.0;
+    let mesh = RecordSpec::new(*b"NAVM", 0x0100_0A00)
+        .with(*b"NVNM", higher.write().unwrap())
+        .compressed();
+    fs::write(
+        data.join("Stack.esp"),
+        fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[fixture::worldspace(&world(), &[(cell(), vec![mesh])])],
+        ),
+    )
+    .unwrap();
+    fs::write(
+        root.join("Local").join("plugins.txt"),
+        "*Walls.esp\n*Stack.esp\n",
+    )
+    .unwrap();
+    options
+}
+
+fn stacked_region() -> PathBuild {
+    PathBuild {
+        plugin: String::new(),
+        objects: Vec::new(),
+        relay: Some(mallet_core::path_build::PathRelay {
+            hidden: Vec::new(),
+            moves: Vec::new(),
+            within: Some([
+                WEST as i32 + 256,
+                SOUTH as i32 + 256,
+                WEST as i32 + 768,
+                SOUTH as i32 + 768,
+            ]),
+        }),
+        ..build()
+    }
+}
+
+#[test]
+fn two_nets_over_each_other_are_laid_as_one_where_no_object_says_where() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_stacked(root.path());
+
+    let check = mallet_engine::path_build(&options, &stacked_region());
+
+    assert_eq!(check.refusal, None, "{check:?}");
+    // Both nets are cut in the box.
+    assert_eq!(check.navmeshes.len(), 2, "{:?}", check.navmeshes);
+    assert!(check.taken_out >= 16, "{check:?}");
+    assert!(check.laid > 0);
+    assert!(check.joined > 0);
+}
+
+#[test]
+fn a_box_alone_is_written_and_read_back() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_stacked(root.path());
+    let patch = mallet_core::Patch {
+        name: "Stack Test".to_owned(),
+        repairs: Some(PathRepairs {
+            builds: vec![stacked_region()],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert_eq!(created.repair_proofs.len(), 1);
+    assert!(
+        created.repair_proofs[0].proven(),
+        "{:?}",
+        created.repair_proofs
+    );
+    assert_eq!(created.repair_proofs[0].meshes, 2);
 }

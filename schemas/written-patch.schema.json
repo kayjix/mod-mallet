@@ -290,6 +290,11 @@
           "const": "build"
         },
         {
+          "description": "The paths of a conflict region laid anew after the patch.",
+          "type": "string",
+          "const": "relay"
+        },
+        {
           "description": "An edit of the paths by hand.",
           "type": "string",
           "const": "edit"

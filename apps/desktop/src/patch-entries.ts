@@ -312,7 +312,7 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
         entries.push({
           ...base,
           group: "paths",
-          text: p.pathBuilt(modOf(build.plugin), place),
+          text: build.relay != null ? p.pathRelaid(place) : p.pathBuilt(modOf(build.plugin), place),
           where: place,
           target: null,
         });

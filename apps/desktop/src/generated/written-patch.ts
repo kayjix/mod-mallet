@@ -158,7 +158,7 @@ export interface RepairProof {
   /**
    * Which kind of repair it is.
    */
-  kind: "over-hidden" | "build" | "edit" | "carried";
+  kind: "over-hidden" | "build" | "relay" | "edit" | "carried";
   /**
    * The places characters reach without the plugin and not with it,
    * named. Where the repair hides or moves what such a place stands

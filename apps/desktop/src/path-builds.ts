@@ -18,7 +18,9 @@ export function pathBuildKey(build: PathBuild): string {
     build.location.type === "exterior"
       ? `${build.location.world} ${build.location.x},${build.location.y}`
       : build.location.cell;
-  return `${PATHBUILD}${build.plugin}|${place}`.toLowerCase();
+  // A place laid anew belongs to no mod: one choice per place (package 2C).
+  const owner = build.relay != null ? "relay" : build.plugin;
+  return `${PATHBUILD}${owner}|${place}`.toLowerCase();
 }
 
 /** The build a choice's value holds; null where it holds none. */
