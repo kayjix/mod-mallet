@@ -70,7 +70,7 @@ pub use mods::{ModRef, ModSource, NoModSource, SwitchedOffPlugin};
 pub use patch::{
     BookPatch, DEFAULT_PATCH_NAME, HiddenHow, HiddenWith, LoadedPatch, PATCH_MANIFEST_FILE,
     PATCH_MANIFEST_FORMAT, PairRule, Patch, PatchBook, PatchInGame, PatchManifest, PatchPart,
-    PatchWritten, PlaceCheck, RunDecision, RunRequest, StepRun, WrittenMod,
+    PatchWritten, PlaceCheck, RunDecision, RunRequest, RunRule, StepRun, WrittenMod,
 };
 pub use path::GamePath;
 pub use preferences::{PatchPreferences, PreferenceAnswer, PreferenceAnswerKind, PreferenceRule};

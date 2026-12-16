@@ -763,6 +763,11 @@ mod tests {
                 undo: None,
                 status: mallet_core::ActionStatus::Applied,
             }],
+            rules: vec![mallet_core::RunRule {
+                id: "a|b|inside".to_owned(),
+                before: None,
+                after: None,
+            }],
             score_before: Some(40),
             score_after: Some(70),
             undone: false,

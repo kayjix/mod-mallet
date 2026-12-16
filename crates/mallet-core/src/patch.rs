@@ -333,6 +333,10 @@ pub struct StepRun {
     /// The requests it handed to the mod manager, in order.
     #[serde(default)]
     pub requests: Vec<RunRequest>,
+    /// The pair rules it wrote, with what each replaced, so that taking the
+    /// run back takes the rules back too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<RunRule>,
     /// The health score before it, out of 100, if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub score_before: Option<u32>,
@@ -342,6 +346,20 @@ pub struct StepRun {
     /// Whether it was taken back.
     #[serde(default)]
     pub undone: bool,
+}
+
+/// A pair rule a run wrote: its identity and the rule it replaced, if any.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RunRule {
+    /// The rule's identity, as in [`PairRule::id`].
+    pub id: String,
+    /// The rule of the same identity before the run; `None` if there was none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<PairRule>,
+    /// The rule the run left, to see whether the user changed it since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<PairRule>,
 }
 
 /// A decision a run changed: its key, and its value before and after.

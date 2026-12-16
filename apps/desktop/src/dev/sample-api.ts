@@ -2509,6 +2509,8 @@ export const sampleApi: Api = {
       laid: 4,
       laidSquareMetres: 15,
       joined: 2,
+      newMeshes: 1,
+      quality: { tier: "good", coverage: 92, clearance: 94, of: 2, reached: 2, lost: 0 },
       navmeshes: ["skyrim.esm:000801"],
       reached: [],
       lost: [],

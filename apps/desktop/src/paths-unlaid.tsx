@@ -11,8 +11,15 @@ import { isBuilt, withPathBuild } from "./path-builds";
 import { readablePlace } from "./paths-between";
 import type { PathsBetweenTexts } from "./paths-between-texts";
 import type { PathsOverlay } from "./paths-layer";
-import { pathsUnlaidTexts } from "./paths-unlaid-texts";
-import { Chip, LoadingLine, Notice } from "./ui/kit";
+import { pathsUnlaidTexts, type Tier } from "./paths-unlaid-texts";
+import { Chip, LoadingLine, Notice, type Tone } from "./ui/kit";
+
+/** The tone of a quality tier's chip. */
+export const TIER_TONE: Record<Tier, Tone> = {
+  good: "ok",
+  okay: "neutral",
+  experimental: "warning",
+};
 
 /** The prefix of such a place's key among the page's open cards. */
 const UNLAID = "unlaid:";
@@ -208,7 +215,9 @@ function BuildPaths({
     <>
       <Notice tone={found.lost.length > 0 ? "warning" : "info"}>
         <BuildResult check={found} />
-        <p className="aside">{s.experimental}</p>
+        {(found.quality == null || found.quality.tier === "experimental") && (
+          <p className="aside">{s.experimental}</p>
+        )}
       </Notice>
       <div className="paths-decide">
         <button type="button" className="primary" onClick={() => keep(true)}>
@@ -235,7 +244,20 @@ function BuildResult({ check }: { check: PathBuildCheck }) {
   const s = pathsUnlaidTexts[lang];
   return (
     <>
-      <p>{s.built(check.takenOut, check.laid, check.laidSquareMetres, check.joined)}</p>
+      <p>
+        {check.quality != null && (
+          <Chip tone={TIER_TONE[check.quality.tier]} title={s.tierHint[check.quality.tier]}>
+            {s.tier[check.quality.tier]}
+          </Chip>
+        )}{" "}
+        {s.built(
+          check.takenOut,
+          check.laid,
+          check.laidSquareMetres,
+          check.joined,
+          check.newMeshes ?? 0,
+        )}
+      </p>
       {check.reached.length > 0 && <p>{s.reached(check.reached.join(", "))}</p>}
       {check.lost.length > 0 && (
         <p>

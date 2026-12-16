@@ -428,18 +428,16 @@ const en: PathsBetweenTexts = {
     "take-back": "bring the paths back",
     graft: "graft the paths in",
     doors: "connect doors again",
-    build: "build paths (experimental)",
+    build: "build paths",
   },
   allBuildHeading: (count) =>
-    count === 1
-      ? "Build paths (experimental): 1 place, not ticked"
-      : `Build paths (experimental): the ${count} largest places, not ticked`,
+    count === 1 ? "Build paths: 1 place" : `Build paths: the ${count} largest places`,
   allBuildHint:
-    "Here mods placed things without paths. Building paths there is an experiment: it is not checked ahead, never ticked by itself, and Step by step never does it. Look at each place first; what you tick is built and checked when the patch is written.",
+    "Here mods placed things without paths, or paths could not be repaired. Mod Mallet builds paths for each place ahead and rates the result good, okay or experimental. Good ones are ticked, the others you look at first. What you tick is built again and checked when the patch is written.",
   allBuildButton: (count) =>
     count === 1
-      ? "Look at 1 place to build paths for (experimental)"
-      : `Look at ${count} places to build paths for (experimental)`,
+      ? "Look at 1 place to build paths for"
+      : `Look at ${count} places to build paths for`,
   allRestores: (restored, lost) =>
     restored === lost
       ? restored === 1
@@ -700,18 +698,16 @@ const de: PathsBetweenTexts = {
     "take-back": "Wege zurückholen",
     graft: "Wege einfügen",
     doors: "Türen wieder anschließen",
-    build: "Wege bauen (Versuch)",
+    build: "Wege bauen",
   },
   allBuildHeading: (count) =>
-    count === 1
-      ? "Wege bauen (Versuch): 1 Ort, nicht angehakt"
-      : `Wege bauen (Versuch): die ${count} größten Orte, nicht angehakt`,
+    count === 1 ? "Wege bauen: 1 Ort" : `Wege bauen: die ${count} größten Orte`,
   allBuildHint:
-    "Hier haben Mods Dinge ohne Wege aufgestellt. Dort Wege zu bauen ist ein Versuch: vorab nicht geprüft, nie von selbst angehakt, und Schritt für Schritt tut es nie. Sieh dir jeden Ort zuerst an; was du anhakst, wird beim Schreiben des Patches gebaut und geprüft.",
+    "Hier haben Mods Dinge ohne Wege aufgestellt, oder Wege ließen sich nicht reparieren. Mod Mallet berechnet die Wege für jeden Ort vorab und bewertet das Ergebnis als gut, ordentlich oder Versuch. Gute sind angehakt, bei den anderen siehst du zuerst hin. Was du anhakst, wird beim Schreiben des Patches neu gebaut und geprüft.",
   allBuildButton: (count) =>
     count === 1
-      ? "1 Ort ansehen, um dort Wege zu bauen (Versuch)"
-      : `${count} Orte ansehen, um dort Wege zu bauen (Versuch)`,
+      ? "1 Ort ansehen, um dort Wege zu bauen"
+      : `${count} Orte ansehen, um dort Wege zu bauen`,
   allRestores: (restored, lost) =>
     restored === lost
       ? restored === 1

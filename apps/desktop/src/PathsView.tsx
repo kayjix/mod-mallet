@@ -32,6 +32,7 @@ import { InfoTip } from "./info-tip";
 import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import type { Picked } from "./map-places";
+import { useNavmeshProposals } from "./navmesh-automation";
 import { patchTexts } from "./patch-texts";
 import { buildOffers, pathBuildKey } from "./path-builds";
 import { offerDoors, offeredDoor } from "./path-edit-tools";
@@ -63,7 +64,14 @@ import { usePathsMode, withPaths } from "./paths-mode";
 import { lostArea } from "./paths-relay";
 import { StackCard, stackKey, stackMiddle, stackOverlay } from "./paths-stacked";
 import { pathsStackedTexts } from "./paths-stacked-texts";
-import { buildOf, UnlaidCard, unlaidKey, unlaidMiddle, unlaidOverlay } from "./paths-unlaid";
+import {
+  buildOf,
+  TIER_TONE,
+  UnlaidCard,
+  unlaidKey,
+  unlaidMiddle,
+  unlaidOverlay,
+} from "./paths-unlaid";
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { reachTexts } from "./reach-texts";
 import { RelayPaths } from "./relay-paths";
@@ -1240,16 +1248,28 @@ function RepairAllSafe({
 }) {
   const { decisions, setChoices } = useDecisions();
   const { book, openPatch, lang, ignored } = useSession();
+  const u = pathsUnlaidTexts[lang];
   const [open, setOpen] = useState(false);
   // What the user changed against the ticks given in advance, by choice key.
   const [changed, setChanged] = useState<Map<string, boolean>>(new Map());
   const [kept, setKept] = useState<number | null>(null);
   const offers = openOffers(checks.result?.offers ?? [], decisions.choices);
-  // Places to build paths for (ADR 0118): offered, never ticked in advance.
-  const builds = openOffers(buildOffers(report.unlaidPaths ?? [], ignored), decisions.choices);
+  // Places to build paths for (ADR 0118, 0119): checked ahead in the
+  // background and rated; ticked in advance only where the tier is good.
+  const proposals = useNavmeshProposals(report);
+  const generated = proposals.proposals.filter(
+    (each) => each.kind === "build" || each.kind === "regenerate",
+  );
+  const builds = openOffers(
+    proposals.status === "done" && generated.length > 0
+      ? generated.map((each) => each.offer)
+      : buildOffers(report.unlaidPaths ?? [], ignored),
+    decisions.choices,
+  );
+  const generatedBy = new Map(generated.map((each) => [each.offer.decision.key, each]));
   const ticked = (offer: PathRepairOffer) =>
     changed.get(offer.decision.key) ?? tickedInAdvance(offer);
-  const safe = offers.filter(tickedInAdvance).length;
+  const safe = [...offers, ...builds].filter(tickedInAdvance).length;
   const patch = book === null ? undefined : activePatch(book);
   const conflicts = report.pathConflicts ?? [];
   // A place to build paths for, by its name for people and its mod.
@@ -1385,6 +1405,19 @@ function RepairAllSafe({
                   />
                   <span>
                     <strong>{buildPlaceOf(offer)}</strong> · {t.allKind[offer.kind]}
+                    {(() => {
+                      const found = generatedBy.get(offer.decision.key);
+                      const tier = found?.tier ?? null;
+                      return found === undefined || tier === null ? null : (
+                        <>
+                          {" "}
+                          <Chip tone={TIER_TONE[tier]} title={u.tierHint[tier]}>
+                            {u.tier[tier]}
+                          </Chip>
+                          {found.newMeshes > 0 && <> · {u.newMeshes(found.newMeshes)}</>}
+                        </>
+                      );
+                    })()}
                   </span>
                 </label>
                 <button

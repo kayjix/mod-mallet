@@ -122,21 +122,23 @@ test("a read-back proves a repair only when written as planned and nothing is lo
   assert.equal(isProven({ ...proof, written: false }), false);
 });
 
-test("paths to build are never ticked in advance, and repair all safe never keeps them", async () => {
-  // Even marked safe by mistake, a build is an experiment the user starts.
-  const build: PathRepairOffer = {
+test("paths to build are ticked in advance only where the generator rated them good", async () => {
+  // Offered as safe only for tier good (navmesh-automation.ts); any other build is looked at first.
+  const good: PathRepairOffer = {
     ...offer("skyrim.esm:00A1B6", { type: "safe" }),
     kind: "build",
     decision: { key: "pathbuild:walls.esp|inncell", value: "{}" },
   };
-  assert.equal(tickedInAdvance(build), false);
+  const okay: PathRepairOffer = { ...good, safety: { type: "look-first" } };
+  assert.equal(tickedInAdvance(good), true);
+  assert.equal(tickedInAdvance(okay), false);
   const api = {
-    safePathRepairs: async () => ({ checks: [], offers: [safe, build] }),
+    safePathRepairs: async () => ({ checks: [], offers: [safe, okay, good] }),
   } as unknown as Api;
   const report = {
     pathConflicts: [conflict("skyrim.esm:00A1B3")],
   } as unknown as RenderedReport;
   const { choices, kept } = await repairAllSafe(api, report, {});
-  assert.deepEqual(kept, [safe]);
-  assert.equal(choices["pathbuild:walls.esp|inncell"], undefined);
+  assert.deepEqual(kept, [safe, good]);
+  assert.equal(choices["pathbuild:walls.esp|inncell"], "{}");
 });
