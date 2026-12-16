@@ -3,7 +3,7 @@
 // button. Pages build from these instead of drawing their own, so that
 // every page looks and works like the others. The styles are in kit.css.
 
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { useSession } from "../Actions";
 import { ChevronIcon, SearchIcon, SortIcon, TickIcon, ToneIcon, UndoIcon } from "./icons";
 import { type Tone, uiTexts } from "./ui-texts";
@@ -453,13 +453,15 @@ export function LevelToggle({
    */
   onPreview?: (level: number | null) => void;
 }) {
+  // The level the button brings back: whatever was last on, whether set
+  // here or from elsewhere (the ring of tools shares the value).
   const [lastOn, setLastOn] = useState(level > 0 ? level : 1);
-  const set = (next: number) => {
-    if (next > 0) {
-      setLastOn(next);
+  useEffect(() => {
+    if (level > 0) {
+      setLastOn(level);
     }
-    onLevel(next);
-  };
+  }, [level]);
+  const set = onLevel;
   const top = levels.length - 1;
   return (
     <span className="level-toggle" data-on={level > 0 || undefined} title={levels[level]}>

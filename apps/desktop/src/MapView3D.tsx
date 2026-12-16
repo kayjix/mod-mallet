@@ -1810,7 +1810,7 @@ export function MapView3D({
   }, [shownPaths, move.carried, redraw]);
 
   // The ring of tools, the active tool's dials and their hints (ADR 0095).
-  const objectTools = useObjectTools({ picking, move });
+  const objectTools = useObjectTools({ picking, move, place: world.name });
   const extraTools = useExtraViewTools();
   const control = useToolControl({
     frame,
