@@ -90,6 +90,7 @@ import {
   useTreesShown,
 } from "./view-tools";
 import { ViewToolbar, WandTool } from "./wand";
+import { WhatIsHere } from "./what-is-here";
 
 interface MapView3DProps {
   world: MapWorld;
@@ -2110,6 +2111,7 @@ export function MapView3D({
         {!move.on && editing.target === "objects" && pickedObject !== null && (
           <div className="relief-object" role="status">
             <ObjectCardHead object={pickedObject} onClose={picking.clear} />
+            <WhatIsHere object={pickedObject} at={{ world: world.name }} />
             {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
             <RestoreObject
               object={pickedObject}

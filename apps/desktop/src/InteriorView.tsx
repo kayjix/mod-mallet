@@ -65,6 +65,7 @@ import { ToggleChip } from "./ui/kit";
 import { useExtraViewTools, useToolControl, useViewPaths } from "./view-tool-control";
 import { ActionsTool, CameraTools, MarkingsTool, TreesTool, useTreesShown } from "./view-tools";
 import { ViewToolbar, WandTool } from "./wand";
+import { WhatIsHere } from "./what-is-here";
 
 export interface InteriorViewProps {
   /** The interior cell, by its editor ID. */
@@ -965,6 +966,7 @@ export function InteriorView({
         {!move.on && editing.target === "objects" && picked !== null && (
           <div className="relief-object" role="status">
             <ObjectCardHead object={picked} onClose={picking.clear} />
+            <WhatIsHere object={picked} at={{ cell }} />
             {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
             <RestoreObject
               object={picked}

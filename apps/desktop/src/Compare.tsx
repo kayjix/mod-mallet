@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Check, Swords, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { tallyOf } from "./action-outcomes";
+import { AssetPlaces } from "./asset-places";
 import { useAssetsTexts } from "./assets-texts";
 import { DuelSameness, OtherFileStage } from "./CompareOtherFile";
 import { isPictured, kindOf, sameOnBothSides, sideVersionIndex } from "./compare-files";
@@ -606,6 +607,7 @@ function DuelWorkspace({
           <DuelSameness duel={duel} comparisons={compared} total={otherCount} />
         )}
         <TechnicalDuelNotice rendered={rendered} byId={byId} files={every} comparisons={compared} />
+        {path !== null && /\.nif$/i.test(path) && <AssetPlaces models={[path]} />}
         <DuelDecision rendered={rendered} byId={byId} />
       </section>
       <aside className="compare-right">
@@ -771,7 +773,7 @@ function FileRow({
 }
 
 /** The decision under the stage: who wins, and why Mod Mallet or the ranking would pick a side. */
-function DuelDecision({
+export function DuelDecision({
   rendered,
   byId,
 }: {

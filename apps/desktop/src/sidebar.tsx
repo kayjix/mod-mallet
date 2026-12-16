@@ -8,6 +8,7 @@ import {
   Library,
   ListTodo,
   Map as MapIcon,
+  MapPinned,
   Route,
   Settings,
   Toolbox,
@@ -29,6 +30,10 @@ import { Mallet } from "./Mallet";
 import { openFileDuels } from "./Overview";
 import { openPathConflicts } from "./paths-between";
 import { pathsBetweenTexts } from "./paths-between-texts";
+import { usePinned } from "./pinned-list";
+import { pinnedTexts } from "./pinned-texts";
+import { PinIcon } from "./pins";
+import { placeFileTexts } from "./place-file-texts";
 import { useReviewTexts } from "./review-texts";
 import { ScanProgressView } from "./scan-progress";
 import { scanTexts } from "./scan-texts";
@@ -81,6 +86,7 @@ export function Sidebar({
   const { decisions, decided, ignored, lang } = useSession();
   const c = catalogueTexts[lang];
   const assets = report === null ? null : openFileDuels(report, decisions);
+  const pinned = usePinned().length;
   // Two kinds of collisions side by side (ADR 0054): placed objects on the
   // map, and files of mods for the same thing.
   const game: NavEntry[] = [
@@ -116,6 +122,18 @@ export function Sidebar({
       badgeLabel: health === null ? undefined : j.spotsWaiting(health.spots.waiting),
     },
     { name: "map", label: t.viewMap, icon: <IconMap /> },
+    { name: "place", label: placeFileTexts[lang].nav, icon: <IconPlace /> },
+    ...(pinned > 0
+      ? [
+          {
+            name: "pinned" as const,
+            label: pinnedTexts[lang].nav,
+            icon: <PinIcon />,
+            badge: pinned,
+            badgeLabel: pinnedTexts[lang].button(pinned),
+          },
+        ]
+      : []),
     { name: "catalogue", label: c.nav, icon: <IconCatalogue /> },
     { name: "mods", label: t.viewMods, icon: <IconMods /> },
   ];
@@ -267,6 +285,10 @@ function IconPatch() {
 
 function IconMap() {
   return <Icon of={MapIcon} className="icon" size={20} />;
+}
+
+function IconPlace() {
+  return <Icon of={MapPinned} className="icon" size={20} />;
 }
 
 function IconAssets() {

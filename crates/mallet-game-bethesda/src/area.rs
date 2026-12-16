@@ -27,6 +27,8 @@ use crate::records::{
 use crate::terrain;
 
 mod interior;
+mod placed;
+pub use placed::PlacedIndex;
 
 /// The base objects that can be seen in the world, with a model.
 const MODEL_TYPES: [Signature; 19] = [

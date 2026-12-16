@@ -39,6 +39,7 @@ mod path_edits;
 mod paths;
 mod paths_between;
 mod paths_proof;
+mod placed;
 mod png;
 mod preview;
 mod raster;
@@ -76,7 +77,8 @@ pub use actions::{
 };
 pub use anchors::object_anchors;
 pub use area::{
-    area_land, area_mesh, area_objects, area_texture, game_icon, interior_objects, world_land,
+    area_land, area_mesh, area_objects, area_texture, game_icon, interior_cells, interior_objects,
+    world_land,
 };
 pub use area_paths::area_paths;
 pub use carry::moved_walkways;
@@ -93,6 +95,7 @@ pub use patch_archive::load_patch;
 pub use path_build::path_build;
 pub use path_edits::{path_doors, path_edit};
 pub use paths_between::{path_fix, safe_path_repairs, safe_path_repairs_kept};
+pub use placed::{model_places, search_files, search_objects};
 pub use preview::file_preview;
 pub use reach::{
     door_reach, spots_reach, walkway_reach, walkway_reach_after, walkway_repair_reach,
@@ -341,6 +344,7 @@ pub(crate) fn create_folder_of(path: &Path) -> Result<(), EngineError> {
 /// reads the setup as it now is. Every scan does this first.
 pub fn forget_setup_reads() {
     area::forget();
+    placed::forget();
     lod::forget();
     anchors::forget();
     area_paths::forget();

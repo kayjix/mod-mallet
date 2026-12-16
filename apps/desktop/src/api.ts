@@ -16,6 +16,7 @@ import type { Catalogue } from "./generated/catalogue";
 import type { DoorPreview } from "./generated/door-preview";
 import type { DoorReach } from "./generated/door-reach";
 import type { FileComparison } from "./generated/file-comparison";
+import type { FileHit } from "./generated/file-hit";
 import type { FilePreview } from "./generated/file-preview";
 import type { GameChoice, LastHealth } from "./generated/game-choice";
 import type { HiddenWalkways } from "./generated/hidden-walkways";
@@ -26,8 +27,10 @@ import type { MapImage } from "./generated/map-image";
 import type { MeshThumbnail } from "./generated/mesh-thumbnail";
 import type { MeshThumbnailRequest } from "./generated/mesh-thumbnail-request";
 import type { MeshView } from "./generated/mesh-view";
+import type { ModelPlaces } from "./generated/model-places";
 import type { MovedPaths } from "./generated/moved-paths";
 import type { ObjectAnchors } from "./generated/object-anchors";
+import type { ObjectHit } from "./generated/object-hit";
 import type { PatchBook } from "./generated/patch-book";
 import type { PathBuild, PathBuildCheck } from "./generated/path-build-check";
 import type { PathDoors } from "./generated/path-doors";
@@ -210,6 +213,14 @@ export interface Api {
   ): Promise<AreaLand | null>;
   /** Everything placed in an interior cell, by its editor ID. */
   interiorObjects(cell: string): Promise<AreaObjects | null>;
+  /** The editor IDs of the setup's interior cells, sorted, to find a place by name. */
+  interiorCells(): Promise<string[] | null>;
+  /** The placed objects whose editor ID or name holds the words of `query`; the first ask reads every plugin of the setup. */
+  searchObjects(query: string): Promise<ObjectHit[] | null>;
+  /** The files of the setup whose path holds the words of `query`. */
+  searchFiles(query: string): Promise<FileHit[] | null>;
+  /** The cells where objects use any of `models` (paths below the data directory), the ones with most first. */
+  modelPlaces(models: string[]): Promise<ModelPlaces | null>;
   /** A mesh of the setup in its own units, textures named by path. */
   areaMesh(path: string): Promise<LodMesh | null>;
   /** A texture of the setup, no larger than `maxSide`. */
@@ -487,6 +498,10 @@ const tauriApi: Api = {
   areaObjects: (world, x, y, radius) =>
     invoke<AreaObjects | null>("area_objects", { world, x, y, radius }),
   interiorObjects: (cell) => invoke<AreaObjects | null>("interior_objects", { cell }),
+  interiorCells: () => invoke<string[] | null>("interior_cells"),
+  searchObjects: (query) => invoke<ObjectHit[] | null>("search_objects", { query }),
+  searchFiles: (query) => invoke<FileHit[] | null>("search_files", { query }),
+  modelPlaces: (models) => invoke<ModelPlaces | null>("model_places", { models }),
   worldLand: (world, { west, south, east, north }) =>
     invoke<AreaLand | null>("world_land", { world, west, south, east, north }),
   areaLand: (world, x, y, radius) => invoke<AreaLand | null>("area_land", { world, x, y, radius }),

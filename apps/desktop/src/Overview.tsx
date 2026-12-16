@@ -9,6 +9,7 @@ import { type Health, type Target, weightOf } from "./health";
 import { InfoTip } from "./info-tip";
 import { useJourneyTexts } from "./journey-texts";
 import { useOverviewTexts } from "./overview-texts";
+import { PinnedSection } from "./pinned-list";
 import { storedReview } from "./Review";
 import { useReviewTexts } from "./review-texts";
 import { Disclosure } from "./ui/disclosure";
@@ -226,6 +227,7 @@ export function Overview({
       {banner}
       <VersionChanges report={report} onTasks={() => onOpen("tasks")} />
       <HealthPanel health={health} onOpen={onOpen} />
+      <PinnedSection />
       <div className="overview-tiles">
         {tiles.map((tile) => (
           <button

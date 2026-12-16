@@ -5,7 +5,8 @@
 /**
  * The pages of the window: all games, and the pages of the game in use,
  * starting with its overview. Assets is the home of the duels about files,
- * with the comparison stage and the ranking. `places` is the first run.
+ * with the comparison stage and the ranking. `places` is the first run. `place` is the place file of one place and `pinned` the
+ * list of spots pinned to solve later (package 6).
  */
 export const VIEWS = [
   "games",
@@ -14,6 +15,8 @@ export const VIEWS = [
   "tasks",
   "collisions",
   "patch",
+  "place",
+  "pinned",
   "map",
   "assets",
   "paths",

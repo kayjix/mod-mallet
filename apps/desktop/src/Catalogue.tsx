@@ -5,6 +5,7 @@
 import { Check, Pencil } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { ActionResult, useAction, useSession } from "./Actions";
+import { AssetPlaces } from "./asset-places";
 import { setInGroup } from "./catalogue-groups";
 import { refreshAfterChoice } from "./catalogue-refresh";
 import {
@@ -160,7 +161,14 @@ function matchesSearch(item: CatalogueItem, wanted: string): boolean {
   );
 }
 
-export function CatalogueView({ scannedAt }: { scannedAt: number }) {
+export function CatalogueView({
+  scannedAt,
+  start = null,
+}: {
+  scannedAt: number;
+  /** The thing the page opens at, by its identity (from the search or an object's card). */
+  start?: string | null;
+}) {
   const { api, lang, mods } = useSession();
   const c = useCatalogueTexts();
   const [catalogue, setCatalogue] = useState<Catalogue | null | "loading">("loading");
@@ -204,6 +212,15 @@ export function CatalogueView({ scannedAt }: { scannedAt: number }) {
           ),
     [catalogue, mods],
   );
+
+  // Opened at a thing: its group is shown and it is picked.
+  useEffect(() => {
+    const item = start === null ? undefined : index?.items.get(start);
+    if (item !== undefined) {
+      setGroup(GROUP_OF[item.category]);
+      setSelected({ kind: "item", id: item.id });
+    }
+  }, [start, index]);
 
   if (catalogue === "loading") {
     return <LoadingScreen title={c.loading} />;
@@ -864,6 +881,7 @@ function ItemPage({
             </>
           )}
         </dl>
+        <AssetPlaces models={item.models} />
         {(item.variants ?? 0) > 0 && (
           <p className="aside">{c.detailVariants(item.variants ?? 0)}</p>
         )}

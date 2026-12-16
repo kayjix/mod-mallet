@@ -14,13 +14,16 @@ import type {
   ModInfo,
   PathConflict,
   RefusedDoorMerge,
+  RenderedReport,
 } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
 import type { Lang, Texts } from "./i18n";
 import type { PatchChoices } from "./patch";
+import type { PlaceRef } from "./place-file";
 import type { Waiting } from "./switched-off";
 import { toolboxTexts } from "./toolbox-texts";
 import { Notice } from "./ui/notice";
+import type { ViewName } from "./views";
 
 /** What the components of a report need from the window around them. */
 export interface Session {
@@ -147,6 +150,16 @@ export interface Session {
    * dependency diagram (ADR 0068). Absent where the window has no Mods page.
    */
   showDependency?: (target: DependencyTarget) => void;
+  /** The report the window shows; null before the first scan. */
+  report?: RenderedReport | null;
+  /** Switches to the place file of a place (package 6). */
+  openPlace?: (place: PlaceRef, from?: PatchAt) => void;
+  /** Switches to the catalogue, at a thing by its identity. */
+  openAsset?: (id: string) => void;
+  /** Switches to the list of pinned spots. */
+  showPinList?: () => void;
+  /** Switches to a page without anything it opens at. */
+  openView?: (view: ViewName) => void;
 }
 
 /** An entry of a patch, as the patch page opens at it and the way back names it. */

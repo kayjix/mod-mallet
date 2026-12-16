@@ -1,0 +1,575 @@
+// The place file (package 6): one page per place, a cell outside or an
+// interior, that gathers everything going on there: collisions and doors,
+// paths, the game's version and moves, which meshes win, and what was found
+// in the game. Each item has its fix beside it, made by the component that
+// owns that decision elsewhere (the decisions, the paths' repair, the duel's
+// decision); nothing is decided differently here.
+
+import { useEffect, useMemo, useState } from "react";
+import { CopyButton, useDecisions, useSession } from "./Actions";
+import { DuelDecision } from "./Compare";
+import { duelNames, useFindings } from "./Duels";
+import { dayOf } from "./game-check-texts";
+import type { AreaObject } from "./generated/area-objects";
+import type { PathConflict, RenderedReport } from "./generated/rendered-report";
+import { LoadingLine } from "./LoadingMallet";
+import { CM_PER_UNIT } from "./moves";
+import { chooseSpot, pinsOf, undecideSpot } from "./patch";
+import { isProven, usePathChecks, useProof, withOffers } from "./path-repairs";
+import { pathFixKey } from "./paths-between";
+import { PinButton } from "./pins";
+import {
+  cellAt,
+  duelsAtModels,
+  isQuiet,
+  openCount,
+  type PlaceFile as PlaceFileData,
+  type PlaceRef,
+  type PlaceSpot,
+  placeFileOf,
+  placeName,
+  placesWithWork,
+} from "./place-file";
+import { placeFileTexts } from "./place-file-texts";
+import { withRestores } from "./restores";
+import { Badge } from "./ui/controls";
+import { Disclosure } from "./ui/disclosure";
+import { PageHeader } from "./ui/kit";
+import "./place-file.css";
+
+/** The place a page is opened at: nothing, or a cell. */
+export function PlaceFile({ report, place }: { report: RenderedReport; place: PlaceRef | null }) {
+  const { spots, patchChoices, decided, book } = useSession();
+  const p = placeFileTexts[useSession().lang];
+  const input = useMemo(
+    () => ({
+      spots: [...spots.values()].flat(),
+      pathConflicts: report.pathConflicts,
+      pathStacks: report.pathStacks,
+      unlaidPaths: report.unlaidPaths,
+      choices: patchChoices,
+      decisionOf: (spot: Parameters<typeof decided.decisionOf>[0]) => decided.decisionOf(spot),
+    }),
+    [spots, report, patchChoices, decided],
+  );
+  if (place === null) {
+    return <Pick input={input} />;
+  }
+  return <Here report={report} place={place} input={input} book={book} title={p.nav} />;
+}
+
+type Input = Omit<Parameters<typeof placeFileOf>[0], "place" | "book" | "mainWorld" | "pins">;
+
+/** Without a place: the places with the most open, to start from. */
+function Pick({ input }: { input: Input }) {
+  const { lang, openPlace } = useSession();
+  const p = placeFileTexts[lang];
+  const busy = useMemo(() => placesWithWork(input).slice(0, 24), [input]);
+  return (
+    <>
+      <PageHeader />
+      <div className="place-file">
+        <p className="aside">{p.pick}</p>
+        {busy.length > 0 && (
+          <>
+            <h2 className="place-section-title">{p.pickBusiest}</h2>
+            <ul className="place-busy">
+              {busy.map(({ place, open }) => (
+                <li key={placeName(place) + JSON.stringify(place)}>
+                  <button type="button" className="quiet" onClick={() => openPlace?.(place)}>
+                    {placeName(place)}
+                  </button>
+                  <Badge tone="warning">{p.openThere(open)}</Badge>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The objects standing at a place, read once; `undefined` while reading, `null` where they cannot be. */
+function usePlaceObjects(place: PlaceRef): AreaObject[] | null | undefined {
+  const { api, scannedAt } = useSession();
+  const [objects, setObjects] = useState<AreaObject[] | null | undefined>(undefined);
+  const id = JSON.stringify(place);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the place's text stands for the place
+  useEffect(() => {
+    let live = true;
+    setObjects(undefined);
+    const read =
+      place.type === "interior"
+        ? api.interiorObjects(place.cell)
+        : api.areaObjects(place.world, (place.x + 0.5) * 4096, (place.y + 0.5) * 4096, 2200);
+    read.then(
+      (found) =>
+        live &&
+        setObjects(
+          found === null
+            ? null
+            : place.type === "interior"
+              ? found.objects
+              : found.objects.filter(
+                  (object) =>
+                    cellAt(object.position[0]) === place.x &&
+                    cellAt(object.position[1]) === place.y,
+                ),
+        ),
+      () => live && setObjects(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, id, scannedAt]);
+  return objects;
+}
+
+function Here({
+  report,
+  place,
+  input,
+  book,
+  title,
+}: {
+  report: RenderedReport;
+  place: PlaceRef;
+  input: Input;
+  book: ReturnType<typeof useSession>["book"];
+  title: string;
+}) {
+  const { lang, showOnMap, patchChoices } = useSession();
+  const pins = useMemo(() => pinsOf(patchChoices), [patchChoices]);
+  const p = placeFileTexts[lang];
+  const mainWorld =
+    report.map.worlds.find((world) => world.name === "Tamriel")?.name ??
+    report.map.worlds[0]?.name ??
+    "Tamriel";
+  const file = useMemo(
+    () => placeFileOf({ ...input, place, book, mainWorld, pins }),
+    [input, place, book, mainWorld, pins],
+  );
+  const objects = usePlaceObjects(place);
+  const open = openCount(file, patchChoices);
+  const first = file.spots[0] ?? file.doors[0];
+  return (
+    <>
+      <PageHeader
+        status={
+          <Badge tone={open > 0 ? "warning" : "ok"}>{open > 0 ? p.open(open) : p.allDone}</Badge>
+        }
+        actions={
+          first !== undefined && (
+            <button type="button" onClick={() => showOnMap(first.spot)}>
+              {p.lookIn3d}
+            </button>
+          )
+        }
+      />
+      <div className="place-file" data-title={title}>
+        <header className="place-head">
+          <h2>{file.label}</h2>
+          <span className="place-console">
+            <span className="aside">{p.console}</span>{" "}
+            <code className="command">{file.command}</code>
+            <CopyButton text={file.command} />
+          </span>
+        </header>
+        {isQuiet(file) && (
+          <>
+            <p>{p.quiet}</p>
+            <p className="aside">{p.quietHint}</p>
+          </>
+        )}
+        <SpotSection title={p.collisions} entries={file.spots} />
+        <SpotSection title={p.doors} entries={file.doors} />
+        <PathSection file={file} report={report} />
+        <ChangeSection file={file} objects={objects} />
+        <AssetSection report={report} objects={objects} />
+        <ResultSection file={file} />
+      </div>
+    </>
+  );
+}
+
+function SpotSection({ title, entries }: { title: string; entries: PlaceSpot[] }) {
+  if (entries.length === 0) {
+    return null;
+  }
+  const open = entries.filter((entry) => !entry.decided).length;
+  return (
+    <Disclosure
+      defaultOpen={open > 0}
+      className="place-section"
+      title={title}
+      aside={<Count n={entries.length} open={open} />}
+    >
+      <ul className="place-rows">
+        {entries.map((entry) => (
+          <SpotRow key={entry.key ?? entry.spot.objects} entry={entry} />
+        ))}
+      </ul>
+    </Disclosure>
+  );
+}
+
+/** How many there are, and how many of them are open. */
+function Count({ n, open }: { n: number; open: number }) {
+  return (
+    <>
+      <Badge>{n}</Badge>
+      {open > 0 && <Badge tone="warning">{open}</Badge>}
+    </>
+  );
+}
+
+function SpotRow({ entry }: { entry: PlaceSpot }) {
+  const { lang, patchChoices, setPatchChoices, decideSpot, showOnMap } = useSession();
+  const p = placeFileTexts[lang];
+  const { spot, key } = entry;
+  const own = key !== null && key in patchChoices;
+  return (
+    <li className="place-row" data-state={entry.decided ? "decided" : "open"}>
+      <div className="place-row-main">
+        <strong>{spot.objects}</strong>
+        <Badge tone={entry.decided ? "ok" : "warning"}>
+          {entry.decided ? p.decided : p.undecided}
+        </Badge>
+        <span className="aside">
+          {[...new Set((spot.parts ?? []).map((part) => part.plugin))].join(" · ")}
+        </span>
+      </div>
+      <span className="place-row-actions">
+        {!entry.decided && (
+          <button type="button" className="small primary" onClick={() => decideSpot(spot)}>
+            {p.decideHere}
+          </button>
+        )}
+        {!entry.decided && entry.suggested !== null && key !== null && (
+          <button
+            type="button"
+            className="small"
+            title={p.takeSuggestionHint}
+            onClick={() => setPatchChoices(chooseSpot(patchChoices, key, entry.suggested))}
+          >
+            {p.takeSuggestion(entry.suggested)}
+          </button>
+        )}
+        {own && key !== null && (
+          <button
+            type="button"
+            className="small quiet"
+            onClick={() => setPatchChoices(undecideSpot(patchChoices, key))}
+          >
+            {p.undo}
+          </button>
+        )}
+        {!entry.decided && key !== null && <PinButton keys={[key]} />}
+        <button type="button" className="small quiet" onClick={() => showOnMap(spot)}>
+          {p.showOnMap}
+        </button>
+      </span>
+    </li>
+  );
+}
+
+function PathSection({ file, report }: { file: PlaceFileData; report: RenderedReport }) {
+  const { lang } = useSession();
+  const p = placeFileTexts[lang];
+  const total = file.conflicts.length + file.stacks.length + file.unlaid.length;
+  if (total === 0) {
+    return null;
+  }
+  return (
+    <Disclosure
+      defaultOpen
+      className="place-section"
+      title={p.paths}
+      aside={<Badge>{total}</Badge>}
+    >
+      <ul className="place-rows">
+        {file.conflicts.map((conflict) => (
+          <ConflictRow key={conflict.navmesh} conflict={conflict} report={report} />
+        ))}
+        {file.stacks.map((stack) => (
+          <PathLinkRow
+            key={`${stack.first}|${stack.second}|${stack.finding}`}
+            text={p.stacked(stack.first, stack.second)}
+            at={stack.finding}
+          />
+        ))}
+        {file.unlaid.map((unlaid) => (
+          <PathLinkRow
+            key={`${unlaid.plugin}|${unlaid.finding}`}
+            text={p.unlaid(unlaid.objects.length)}
+            at={unlaid.finding}
+          />
+        ))}
+      </ul>
+    </Disclosure>
+  );
+}
+
+function PathLinkRow({ text, at }: { text: string; at: string }) {
+  const { lang, showPaths } = useSession();
+  const p = placeFileTexts[lang];
+  return (
+    <li className="place-row">
+      <div className="place-row-main">{text}</div>
+      <span className="place-row-actions">
+        <button type="button" className="small" onClick={() => showPaths?.(at)}>
+          {p.openPaths}
+        </button>
+      </span>
+    </li>
+  );
+}
+
+function ConflictRow({ conflict, report }: { conflict: PathConflict; report: RenderedReport }) {
+  const { lang, showPaths, patchChoices, setPatchChoices } = useSession();
+  const { decisions: decided } = useDecisions();
+  const p = placeFileTexts[lang];
+  const checks = usePathChecks(report);
+  const proof = useProof(conflict.navmesh);
+  const decision = decided.pathDecision(conflict.navmesh);
+  const broken = conflict.state?.type === "broken";
+  const offer = (checks.result?.offers ?? []).find(
+    (each) => each.decision.key === pathFixKey(conflict.navmesh) && each.safety.type === "safe",
+  );
+  return (
+    <li className="place-row" data-state={decision !== undefined || !broken ? "decided" : "open"}>
+      <div className="place-row-main">
+        <strong>{conflict.navmesh}</strong>
+        <Badge tone={broken ? "warning" : "neutral"}>{broken ? p.brokenPath : p.worksPath}</Badge>
+        {broken && <span className="aside">{p.brokenWithDoors(conflict.doorsCutOff)}</span>}
+        {decision?.type === "repair" && (
+          <span className="aside">
+            {p.repairChosen}
+            {proof !== undefined && isProven(proof) ? ` · ${p.proven}` : ""}
+          </span>
+        )}
+        {decision?.type === "leave" && <span className="aside">{p.leftAsIs}</span>}
+      </div>
+      <span className="place-row-actions">
+        {broken && decision === undefined && offer !== undefined && (
+          <button
+            type="button"
+            className="small primary"
+            title={p.repairSafeHint}
+            onClick={() => setPatchChoices(withOffers(patchChoices, [offer]))}
+          >
+            {p.repairSafe}
+          </button>
+        )}
+        {broken && decision === undefined && (
+          <button
+            type="button"
+            className="small"
+            onClick={() => setPatchChoices(decided.decidePath(conflict.navmesh, { type: "leave" }))}
+          >
+            {p.leave}
+          </button>
+        )}
+        {decision !== undefined && (
+          <button
+            type="button"
+            className="small quiet"
+            onClick={() => setPatchChoices(decided.decidePath(conflict.navmesh, null))}
+          >
+            {p.undo}
+          </button>
+        )}
+        <button type="button" className="small quiet" onClick={() => showPaths?.(conflict.navmesh)}>
+          {p.openPaths}
+        </button>
+      </span>
+    </li>
+  );
+}
+
+/** Spells an object by what is known of it: its name at the place, else its plugin and number. */
+function nameOfObject(
+  object: { plugin: string; localId: number },
+  at: AreaObject[] | null | undefined,
+) {
+  const found = at?.find(
+    (each) =>
+      each.id.localId === object.localId &&
+      each.id.plugin.toLowerCase() === object.plugin.toLowerCase(),
+  );
+  return found?.name ?? `${object.plugin} ${object.localId.toString(16).toUpperCase()}`;
+}
+
+function ChangeSection({
+  file,
+  objects,
+}: {
+  file: PlaceFileData;
+  objects: AreaObject[] | null | undefined;
+}) {
+  const { lang, patchChoices, setPatchChoices } = useSession();
+  const { decisions } = useDecisions();
+  const p = placeFileTexts[lang];
+  const count = file.moves.length + file.restores.length;
+  return (
+    <Disclosure
+      defaultOpen={count > 0}
+      className="place-section"
+      title={p.changes}
+      aside={<Badge>{count}</Badge>}
+    >
+      {count === 0 && <p className="aside">{p.noChanges}</p>}
+      <ul className="place-rows">
+        {file.moves.map(({ object, move }) => {
+          const metres = (Math.hypot(move.dx, move.dy, move.dz) * CM_PER_UNIT) / 100;
+          return (
+            <li key={`${object.plugin}|${object.localId}`} className="place-row">
+              <div className="place-row-main" title={p.movedHint}>
+                {p.moved(nameOfObject(object, objects), `${metres.toFixed(2)} m`)}
+              </div>
+              <span className="place-row-actions">
+                <button
+                  type="button"
+                  className="small quiet"
+                  onClick={() => setPatchChoices(decisions.move([{ object, move: null }]))}
+                >
+                  {p.undoMove}
+                </button>
+              </span>
+            </li>
+          );
+        })}
+        {file.restores.map(({ object, restore }) => (
+          <li key={`r|${object.plugin}|${object.localId}`} className="place-row">
+            <div className="place-row-main">
+              {p.takenBack(
+                restore.name === "" ? nameOfObject(object, objects) : restore.name,
+                restore.from,
+              )}
+            </div>
+            <span className="place-row-actions">
+              <button
+                type="button"
+                className="small quiet"
+                onClick={() =>
+                  setPatchChoices(withRestores(patchChoices, [{ object, restore: null }]))
+                }
+              >
+                {p.undoTakeBack}
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="aside">{p.howToChange}</p>
+    </Disclosure>
+  );
+}
+
+function AssetSection({
+  report,
+  objects,
+}: {
+  report: RenderedReport;
+  objects: AreaObject[] | null | undefined;
+}) {
+  const { lang, mods, decisions, openCompare } = useSession();
+  const p = placeFileTexts[lang];
+  const byId = useFindings(report.findings);
+  const duels = useMemo(
+    () =>
+      duelsAtModels(
+        report.duels,
+        (objects ?? []).map((object) => object.model),
+      ),
+    [report.duels, objects],
+  );
+  const models = new Set((objects ?? []).map((object) => object.model.toLowerCase())).size;
+  return (
+    <Disclosure
+      defaultOpen={duels.length > 0}
+      className="place-section"
+      title={p.assets}
+      aside={objects === undefined ? undefined : <Badge>{duels.length}</Badge>}
+    >
+      {objects === undefined ? (
+        <LoadingLine text={p.assetsReading} />
+      ) : (
+        <>
+          <p className="aside">
+            {p.assetsCount(models)} {p.assetsHint}
+          </p>
+          {duels.length === 0 && <p>{p.assetsNone}</p>}
+          <ul className="place-rows">
+            {duels.map(({ rendered, files }) => {
+              const names = duelNames(rendered.duel, mods);
+              const side = decisions[rendered.duel.id];
+              return (
+                <li key={rendered.duel.id} className="place-duel">
+                  <div className="place-row-main">
+                    <strong>
+                      {names[0]} / {names[1]}
+                    </strong>
+                    <Badge tone={side === undefined ? "warning" : "ok"}>
+                      {side === undefined ? p.duelOpen : p.duelWins(names[side] ?? "")}
+                    </Badge>
+                    <span className="aside">
+                      {files.map((file) => file.split("/").pop()).join(", ")}
+                    </span>
+                    <button
+                      type="button"
+                      className="small quiet"
+                      onClick={() => openCompare(rendered.duel.id)}
+                    >
+                      {p.openCompare}
+                    </button>
+                  </div>
+                  <DuelDecision rendered={rendered} byId={byId} />
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Disclosure>
+  );
+}
+
+function ResultSection({ file }: { file: PlaceFileData }) {
+  const { lang, openPatch } = useSession();
+  const p = placeFileTexts[lang];
+  return (
+    <Disclosure
+      defaultOpen={file.results.length > 0}
+      className="place-section"
+      title={p.results}
+      aside={<Badge>{file.results.length}</Badge>}
+    >
+      {file.results.length === 0 && <p className="aside">{p.resultsNone}</p>}
+      <ul className="place-rows">
+        {file.results.map(({ patch, check }) => (
+          <li key={patch.id} className="place-row">
+            <div className="place-row-main">
+              <strong>{patch.name}</strong>
+              <Badge tone={check.fine ? "ok" : "danger"}>{check.fine ? p.fine : p.notFine}</Badge>
+              <span className="aside">
+                {p.checkedOn(dayOf(check.at, lang))}
+                {check.note ? ` · ${check.note}` : ""}
+              </span>
+            </div>
+            <span className="place-row-actions">
+              <button
+                type="button"
+                className="small quiet"
+                onClick={() => openPatch({ patch: patch.id, entry: null, label: patch.name })}
+              >
+                {p.openPatch}
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Disclosure>
+  );
+}

@@ -513,7 +513,8 @@ game were left standing, each a button that goes there.
   *doors* (violet), *inside each other* (orange), *cross deeply* (yellow),
   *touch* (grey). All but *touch* are on at first.
 - "Hide decided spots", "Pinned only (N)" (shown once something is
-  pinned), the grouping switch, a search over places, mods and objects with
+  pinned; the pins are also listed in the sidebar, the top bar and on the
+  Overview, see [The app around it](app-shell.md)), the grouping switch, a search over places, mods and objects with
   the sort as one button (most open spots first by default).
 - Groups come in this order: passages, groups with open spots, then by the
   sort, the worst kind, the spots that are not touches, all spots and the

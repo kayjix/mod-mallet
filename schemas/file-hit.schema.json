@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FileHit",
+  "description": "A file of the setup found by its path.",
+  "type": "object",
+  "properties": {
+    "modId": {
+      "description": "The folder of the mod that brought it, as the mod manager names it, where it says.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "path": {
+      "description": "The file below the data directory, lower case, with slashes.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path"
+  ]
+}

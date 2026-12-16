@@ -313,6 +313,14 @@ impl VortexDeployment {
     pub fn mod_count(&self) -> usize {
         self.mods.len()
     }
+
+    /// Every deployed file by the path the game sees it under, with the
+    /// folder of the mod that brought it, in no particular order.
+    pub fn deployed_files(&self) -> impl Iterator<Item = (&GamePath, &str)> {
+        self.by_path
+            .iter()
+            .filter_map(|(path, index)| Some((path, self.mods.get(*index)?.as_str())))
+    }
 }
 
 impl ModSource for VortexDeployment {

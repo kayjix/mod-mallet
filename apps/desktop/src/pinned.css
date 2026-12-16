@@ -1,0 +1,86 @@
+/* The pinned list (package 6): sidebar page, top bar menu and overview section. */
+
+.pinned-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+.pinned-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pinned-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pinned-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  text-align: left;
+}
+
+.pinned-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pinned-name strong,
+.pinned-name .aside {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pinned-actions {
+  display: inline-flex;
+  gap: var(--space-1);
+  flex: none;
+}
+
+.pinned-menu {
+  position: relative;
+  flex: none;
+}
+
+.pinned-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pinned-pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(360px, 80vw);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+}
+
+.pinned-pop h3,
+.pinned-section h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 0.95rem;
+}
+
+.pinned-section {
+  margin-top: var(--space-4);
+}
