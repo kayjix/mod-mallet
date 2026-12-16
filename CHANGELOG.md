@@ -6,6 +6,30 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
+### Added
+
+- Paths: where two mods' paths cannot be stitched together (two nets over
+  each other, a place both changed), the button *Lay the paths of this place
+  anew* works out new paths for a region from the world as your patch leaves it
+  (winners, hidden things gone, moved things where they stand), joins them to
+  the paths around, rates them *Good*, *Okay* or *Experimental*, proves them by
+  reading the written patch back, and keeps them only when you say so. On the
+  Paths page and in the place file.
+- "Fix my Skyrim" goes the whole way in one run: it asks first about the
+  mods that make the most trouble (remove, slim down, keep), then a few
+  hard pairs with a picture, whether to bring back the game's own version
+  where a kept mod stands on it, and where to move things apart. Then it
+  runs every step with progress, shows the health score before and after
+  and the check list for the game. Paths are taken only where the result
+  is rated good; okay ones are asked, experimental ones never. One button
+  takes the whole run back, including the rules it made for pairs.
+- What you found in the game shows on the places themselves: Map
+  collisions, the Paths page and the place file mark a place checked, and
+  "not fine" offers to take that change back or to look again. The
+  overview says how many places are still to check.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added
@@ -21,13 +45,6 @@ in [Releases](docs/src/contributing/releases.md).
   and "Next up" in place of the Tasks page, which is gone. Step by step is
   a guide with large cards.
 
-- Paths: where two mods' paths cannot be stitched together (two nets over
-  each other, a place both changed), the button *Lay the paths of this place
-  anew* works out new paths for a region from the world as your patch leaves it
-  (winners, hidden things gone, moved things where they stand), joins them to
-  the paths around, rates them *Good*, *Okay* or *Experimental*, proves them by
-  reading the written patch back, and keeps them only when you say so. On the
-  Paths page and in the place file.
 - Map collisions: where two mods' objects stand inside each other, a third
   way beside hiding and keeping: *Move one side apart*. Mod Mallet takes the
   smaller side with what stands on it, looks for a free place around it (on
@@ -438,7 +455,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/kayjix/mod-mallet/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/kayjix/mod-mallet/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/kayjix/mod-mallet/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/kayjix/mod-mallet/compare/v0.3.0...v0.4.0
