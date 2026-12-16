@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stepOf } from "../src/arrange.ts";
-import type { RenderedFinding, RenderedReport } from "../src/generated/rendered-report";
-import { healthOf, saturate, weightOf } from "../src/health.ts";
+import type { MapSpot, RenderedFinding, RenderedReport } from "../src/generated/rendered-report";
+import { collisionSpots, healthOf, saturate, weightOf } from "../src/health.ts";
 import { categoryOf, isCrashRisk } from "../src/task-plan.ts";
 
 type Severity = RenderedFinding["finding"]["severity"];
@@ -315,4 +315,36 @@ test("paths decided on their page count half until the patch, and not at all onc
   assert.ok(waiting.score < 100);
   assert.equal(accepted.score, 100);
   assert.equal(accepted.verdict, "good");
+});
+
+test("a guess the task page lists as a recommendation takes nothing off the score", () => {
+  const guess = finding("x.guess", { severity: "warning", confidence: "hint" });
+  assert.equal(stepOf(guess, none), "advice");
+  const health = healthOf(reportOf(guess), none, {});
+  assert.equal(health.score, 100);
+  assert.equal(health.advice, 1);
+  assert.deepEqual(health.reasons, []);
+});
+
+test("a spot decided in a way that hides nothing is not left waiting for a patch", () => {
+  const collision = finding("objects.overlapping");
+  const part = (plugin: string, hideable: boolean) => ({
+    hideable,
+    name: "Wall",
+    object: { plugin, id: 1 },
+    plugin,
+    suggested: false,
+  });
+  const spot = {
+    finding: collision.finding.id,
+    console: "coc x",
+    objects: 2,
+    parts: [part("A.esp", false), part("B.esp", true)],
+  } as unknown as MapSpot;
+  // A.esp's side is chosen, but nothing of A.esp may be hidden.
+  const stands = collisionSpots([collision], [spot], new Set(), none, {
+    [collision.finding.id]: "A.esp",
+  });
+  assert.equal(stands.length, 1);
+  assert.equal(stands[0]?.state, "kept");
 });

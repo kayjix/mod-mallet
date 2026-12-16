@@ -10,7 +10,7 @@ import type { RenderedReport } from "./generated/rendered-report";
 import { initialLive } from "./i18n";
 import { MAL_MODES, type MalMode, setMalMode, useMalMode } from "./mal-mode";
 import { type MalTexts, useMalTexts } from "./mal-texts";
-import { itemKey, type OpenItem, openItemsOf, shownOf } from "./open-items";
+import { itemKey, type OpenItem, openItemsOf, shownOf, sizeOf } from "./open-items";
 import { pairsOf } from "./patch";
 import { installedObjectsOf, stateOf } from "./patch-book";
 import { Segmented } from "./ui/kit";
@@ -75,7 +75,7 @@ function useSetupChanged(report: RenderedReport | null): boolean {
 export interface Nudges {
   /** The few things Mal names now. */
   shown: OpenItem[];
-  /** Puts one aside until it gets worse or the window starts again. */
+  /** Puts one aside until it gets bigger or the window starts again. */
   putAside: (item: OpenItem) => void;
 }
 
@@ -83,7 +83,7 @@ export interface Nudges {
 export function useNudges(report: RenderedReport | null): Nudges {
   const { book, patchChoices, ignored } = useSession();
   const setupChanged = useSetupChanged(report);
-  const [aside, setAside] = useState<ReadonlySet<string>>(new Set());
+  const [aside, setAside] = useState<ReadonlyMap<string, number>>(new Map());
   const pairs = useMemo(() => (report === null ? [] : pairsOf(report, ignored)), [report, ignored]);
   const items = useMemo(
     () =>
@@ -104,7 +104,7 @@ export function useNudges(report: RenderedReport | null): Nudges {
   const shown = useMemo(() => shownOf(items, aside), [items, aside]);
   return {
     shown,
-    putAside: (item) => setAside(new Set([...aside, itemKey(item)])),
+    putAside: (item) => setAside(new Map([...aside, [itemKey(item), sizeOf(item)]])),
   };
 }
 

@@ -279,13 +279,15 @@ export function FindingRow({
     ? pathFindingState(pathConflicts, patchChoices, rendered.finding.id)
     : null;
   const decided = paths === "waiting" || paths === "accepted";
-  const primary = primaryOf(
+  const chosen = primaryOf(
     rendered,
     groupShares ? ways.filter((way) => !way.shared) : ways,
     action,
     () => setOpen(true),
     ask,
   );
+  // A note asks for nothing: its button is a quiet one.
+  const primary = chosen !== null && calm ? { ...chosen, strong: false } : chosen;
   // What an action answers is shown at once; once handed on, only on the line.
   const showBody = open || (action.touched && !handed);
 

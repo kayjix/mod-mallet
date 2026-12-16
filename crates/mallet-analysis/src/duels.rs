@@ -183,8 +183,8 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
         add_files(&mut entry.files, finding, topic, &objects);
 
         // Actions that hand the win to one side, each once.
-        let mut resolutions = resolutions_of(finding, &entry.keys[0], context);
-        resolutions.extend(file_resolutions(finding, &entry.keys[0], context, &meshes));
+        let mut resolutions = resolutions_of(finding, &entry.keys, context);
+        resolutions.extend(file_resolutions(finding, &entry.keys, context, &meshes));
         add_once(&mut entry.resolutions, resolutions);
     }
 
@@ -229,11 +229,20 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
     duels
 }
 
+/// The side of a duel that has `key`: 0 or 1. None if neither has it, as when
+/// a plugin belongs to a third mod.
+fn side_with_key(keys: &[String; 2], key: &str) -> Option<u8> {
+    keys.iter()
+        .position(|candidate| candidate == key)
+        .map(|index| u8::from(index != 0))
+}
+
 /// The actions of `finding` that make one side win, with that side: 0 if
-/// it is the side with the key `first_key`.
+/// it is the side with the first of `keys`. An action of a plugin that
+/// belongs to neither side is left out.
 fn resolutions_of(
     finding: &Finding,
-    first_key: &str,
+    keys: &[String; 2],
     context: &Context<'_>,
 ) -> Vec<DuelResolution> {
     finding
@@ -251,7 +260,7 @@ fn resolutions_of(
                 |mod_ref| format!("mod:{}:{}", mod_ref.source, mod_ref.id),
             );
             Some(DuelResolution {
-                side: u8::from(key != first_key),
+                side: side_with_key(keys, &key)?,
                 finding: finding.id.clone(),
                 action: action.clone(),
             })
@@ -290,8 +299,8 @@ fn in_data(path: &GamePath) -> String {
 }
 
 /// The actions that make the side that loses a finding about files win it
-/// in the game (ADR 0115), with that side: 0 if it has the key
-/// `first_key`. The side that wins now needs none.
+/// in the game (ADR 0115), with that side: 0 if it has the first of
+/// `keys`. The side that wins now needs none.
 ///
 /// * Loose files over another mod's archive: the loose mod leaves those
 ///   files out, so that the archive's copies show.
@@ -302,7 +311,7 @@ fn in_data(path: &GamePath) -> String {
 ///   those meshes out, so that the meshes the textures were made for show.
 fn file_resolutions(
     finding: &Finding,
-    first_key: &str,
+    keys: &[String; 2],
     context: &Context<'_>,
     meshes: &Bypassed<'_>,
 ) -> Vec<DuelResolution> {
@@ -320,10 +329,12 @@ fn file_resolutions(
         None
     };
     found
-        .map(|(key, action)| DuelResolution {
-            side: u8::from(key != first_key),
-            finding: finding.id.clone(),
-            action,
+        .and_then(|(key, action)| {
+            Some(DuelResolution {
+                side: side_with_key(keys, &key)?,
+                finding: finding.id.clone(),
+                action,
+            })
         })
         .into_iter()
         .collect()
@@ -715,6 +726,22 @@ mod tests {
         // Loading the face plugin last makes the face mod win.
         assert_eq!(duel.resolutions.len(), 1);
         assert_eq!(duel.resolutions[0].side, 1);
+    }
+
+    #[test]
+    fn an_action_of_a_third_mods_plugin_hands_the_win_to_no_side() {
+        let facts = Facts::default();
+        let context = Context::new(&facts, &ByName);
+        // The finding's action loads Third.esp, which belongs to neither
+        // of the mods in the duel.
+        let mut finding = faces("Content.esp", "Faces.esp", 3);
+        finding.actions = vec![Action::LoadAfter {
+            plugin: "Third.esp".to_owned(),
+            after: "Content.esp".to_owned(),
+        }];
+        let found = duels(&[finding], &context);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].resolutions.is_empty());
     }
 
     #[test]

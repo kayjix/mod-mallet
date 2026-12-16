@@ -364,6 +364,7 @@ link-ready = Die Vortex-Erweiterung ist installiert und Vortex antwortet.
 link-not-running = Die Vortex-Erweiterung ist installiert, aber Vortex antwortet nicht. Starte Vortex, oder starte es neu, falls die Erweiterung gerade erst installiert wurde.
 link-restart-needed = In Vortex läuft noch eine ältere Fassung der Erweiterung. Starte Vortex neu, damit die neue geladen wird.
 link-missing = Die Vortex-Erweiterung ist nicht installiert.
+link-other-version = Vortex antwortet, aber über eine andere Version der Erweiterung als die, die dieses Mod Mallet mitbringt. Installiere die Erweiterung neu, um sie zu ersetzen, und starte Vortex dann neu.
 link-explanation = Mod Mallet verändert deine Mods nicht selbst. Damit Vortex das übernehmen kann, legt Mod Mallet eine kleine Erweiterung in Vortex' Plugin-Ordner. Die Erweiterung handelt nur, wenn du in Mod Mallet einen Knopf drückst, und tut dann dasselbe wie Vortex' eigener Menüeintrag.
 link-installed = Die Erweiterung wurde nach { $path } installiert. Starte Vortex neu, damit sie geladen wird.
 

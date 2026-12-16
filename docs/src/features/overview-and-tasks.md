@@ -149,10 +149,6 @@ Among the recommendations (a row whose details open to the advice); on the Mods 
 
 - The health weights were changed for ADR 0097 (doors cut off and broken paths are now "wrong in the game", 6 points, no longer crashes) and have not been compared with a real setup since. The figures in ADR 0045 (about 30 and 38 points) belong to the earlier formula. The score has a test suite (`apps/desktop/test/health.test.ts`, with `arrange.test.ts` for the counts); it checks the rules above, not the weights against a real setup. The weights of the `versions.*` kinds (12 and 20) were set by judgement and have never met a real game update.
 - The advice about whole mods was tried on one setup (about 400 plugins, Vortex); no mod there was mostly overridden (the lowest share reaching the game was 84 %) and none duplicated another, so those two checks have never fired on real data.
-- **Known inconsistencies in the code:**
-  - Hint-confidence warnings of the broken or quality impact (a missing texture without an action) are listed as recommendations and still count in the score at 0.4 × weight, and a broken one can set the verdict to "suffers".
-  - Calm lists (*Good to know*, *Set aside*) suppress the group's shared repair but a single note row still gets its ways and a strong primary button.
-  - A spot decided in a way that hides nothing stays "waiting" (half weight) forever, because it is `patched` only when it hides at least one object and all of them are in the installed patch. Not checked whether such a decision can exist.
 - The group *After removing* was seen with the sample data in the browser, not yet with a real removal in the app; several reinstalls in a row depend on Vortex queueing its installers.
 - Pictures of mods (from Vortex or Nexus) were left out on purpose (ADR 0082). A mod page's own summary of tasks is not on this page.
 - `docs/src/product/journey.md` still describes the earlier Home and Tasks pages.
@@ -170,6 +166,7 @@ Among the recommendations (a row whose details open to the advice); on the Mods 
 - **2026-11-28**: what a removed mod left behind is one group at the top of Tasks, with one step per mod and one question for all; switching a mod off previews what it would leave behind and how each would be taken out ([0113](../adr/0113-what-a-removed-mod-leaves-behind.md)).
 - **2026-11-29**: the steps after a removal say "handed on" only until the next scan, a request of more than 50 plugins answers only for its own steps, one installer for two removed mods is taken once, and a reinstall the running extension is too old for offers its update instead of counting as handed on.
 - **2026-11-29**: decisions on the Paths page reach Tasks and the score: a broken-paths task whose places are all decided says **Decided**, counts half while a repair waits for the patch and nothing once accepted; the group of path findings offers **Look at the paths** instead of the Creation Kit.
+- **2026-12-16**: bug round: a hint-confidence warning listed as a recommendation takes nothing off the score; a single note row's button is quiet; a spot decided so that it hides nothing counts as kept, not as waiting.
 - **Later**: ADR 0097 lowered doors cut off from crash to wrong-in-the-game and added broken paths; ADRs 0045, 0076 and 0082 still name the earlier weights.
 
 Where a decision record and the code disagree, this book follows the code: ADR 0022's five numbers and sections, ADR 0043 points 5 and 7 (replaced by 0061 for *collides widely*), ADR 0045's weights for doors and undone navigation meshes and its nine visible steps, ADR 0061's "shown first among the recommendations" (nothing orders it so on the Tasks page), and ADR 0076's summary line and its example of 26 doors that can crash the game.

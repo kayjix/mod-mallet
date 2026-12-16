@@ -153,19 +153,40 @@ export function openItemsOf(input: OpenInput): OpenItem[] {
   return items.filter((item): item is OpenItem => item !== null);
 }
 
-/** What identifies an item for being put aside: its kind and size, so that a worse state asks again. */
+/** What identifies an item for being put aside: its kind, and which patch it is about. */
 export function itemKey(item: OpenItem): string {
   switch (item.kind) {
     case "paths":
-      return `paths:${item.meshes}:${item.places}`;
+      return "paths";
     case "patch":
-      return `patch:${item.state}:${item.patches}:${item.missing}:${item.id}`;
+      return `patch:${item.state}:${item.id}`;
     case "rescan":
       return "rescan";
   }
 }
 
-/** The items that are not put aside, the first few. */
-export function shownOf(items: OpenItem[], putAside: ReadonlySet<string>): OpenItem[] {
-  return items.filter((item) => !putAside.has(itemKey(item))).slice(0, MOST_AT_ONCE);
+/** How much is open in an item, so that a bigger one than the one put aside asks again. */
+export function sizeOf(item: OpenItem): number {
+  switch (item.kind) {
+    case "paths":
+      return item.meshes + item.places;
+    case "patch":
+      return item.patches + item.missing;
+    case "rescan":
+      return 0;
+  }
+}
+
+/**
+ * The items that are not put aside, the first few. An item put aside
+ * (`putAside`: its key and its size then) comes back only when it is bigger
+ * than it was; it does not come back when it gets smaller.
+ */
+export function shownOf(items: OpenItem[], putAside: ReadonlyMap<string, number>): OpenItem[] {
+  return items
+    .filter((item) => {
+      const was = putAside.get(itemKey(item));
+      return was === undefined || sizeOf(item) > was;
+    })
+    .slice(0, MOST_AT_ONCE);
 }

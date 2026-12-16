@@ -15,6 +15,7 @@ import {
   openItemsOf,
   type PatchState,
   shownOf,
+  sizeOf,
 } from "../src/open-items.ts";
 import type { Pair } from "../src/patch.ts";
 import { LEAVE, pathFixKey } from "../src/paths-between.ts";
@@ -195,10 +196,20 @@ test("a changed setup advises a scan, after what is more pressing", () => {
 
 test("an item put aside stays aside until it gets worse, and few are shown at once", () => {
   const items = openItemsOf(input({ report: reportWith(1), setupChanged: true }));
-  const asideNow = new Set([itemKey(items[0] as OpenItem)]);
+  const first = items[0] as OpenItem;
+  const asideNow = new Map([[itemKey(first), sizeOf(first)]]);
   assert.deepEqual(kinds(shownOf(items, asideNow)), ["rescan"]);
   const worse = openItemsOf(input({ report: reportWith(4), setupChanged: true }));
   assert.deepEqual(kinds(shownOf(worse, asideNow)), ["paths", "rescan"]);
   const many = Array.from({ length: MOST_AT_ONCE + 2 }, () => ({ kind: "rescan" }) as OpenItem);
-  assert.equal(shownOf(many, new Set()).length, MOST_AT_ONCE);
+  assert.equal(shownOf(many, new Map()).length, MOST_AT_ONCE);
+});
+
+test("an item put aside does not come back when it gets smaller", () => {
+  const big = openItemsOf(input({ report: reportWith(4) }));
+  const first = big[0] as OpenItem;
+  const asideNow = new Map([[itemKey(first), sizeOf(first)]]);
+  const smaller = openItemsOf(input({ report: reportWith(2) }));
+  assert.deepEqual(kinds(smaller), ["paths"]);
+  assert.deepEqual(shownOf(smaller, asideNow), []);
 });
