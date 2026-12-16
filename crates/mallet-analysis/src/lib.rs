@@ -194,14 +194,32 @@ pub fn all() -> Vec<Box<dyn Analysis>> {
 /// Runs every analysis and returns the findings in report order: most
 /// severe first, then by identity so the order is the same on every run.
 pub fn run_all(context: &Context<'_>) -> Vec<Finding> {
-    let mut findings: Vec<Finding> = all()
+    in_report_order(run_each(context, None).into_iter().map(|(_, list)| list))
+}
+
+/// The findings of each analysis, by the analysis's [`Analysis::id`],
+/// each in the order it reported them. Only the analyses named in `only`
+/// run; `None` runs every one. A targeted re-check keeps what the others
+/// found before and replaces what these find (ADR 0120).
+pub fn run_each(context: &Context<'_>, only: Option<&[&str]>) -> Vec<(&'static str, Vec<Finding>)> {
+    all()
         .iter()
-        .flat_map(|analysis| analysis.run(context))
-        .collect();
+        .filter(|analysis| only.is_none_or(|ids| ids.contains(&analysis.id())))
+        .map(|analysis| (analysis.id(), analysis.run(context)))
+        .collect()
+}
+
+/// The findings of `lists` in report order, as [`run_all`] returns them.
+pub fn in_report_order(lists: impl IntoIterator<Item = Vec<Finding>>) -> Vec<Finding> {
+    let mut findings: Vec<Finding> = lists.into_iter().flatten().collect();
     findings
         .sort_by(|a, b| (a.severity, a.confidence, &a.id).cmp(&(b.severity, b.confidence, &b.id)));
     findings
 }
+
+/// The analyses whose findings depend on the objects Mod Mallet's patch
+/// hides in the game.
+pub const DEPEND_ON_HIDDEN_OBJECTS: &[&str] = &["hidden-walkways"];
 
 /// Whether the game takes the file at `path` from where it was read: the
 /// loose file if `archive` is `None`, that archive otherwise. A file in an

@@ -39,6 +39,35 @@ test("measured places are kept when the page is left, and forgotten with a new s
   assert.equal(measured.of({}).size, 0);
 });
 
+test("a re-check that read only the manager's part keeps what was measured", () => {
+  const measured = new MeasuredPlaces<object, string[]>();
+  const before = {};
+  const after = {};
+  measured.add(before, "village|fort", ["gate"]);
+  measured.carry(before, after);
+  assert.deepEqual(measured.of(after).get("village|fort"), ["gate"]);
+  // What the new report measured since is not overwritten by carrying.
+  const later = {};
+  measured.add(later, "village|fort", ["wall"]);
+  measured.carry(before, later);
+  assert.deepEqual(measured.of(later).get("village|fort"), ["wall"]);
+});
+
+test("what was kept on disk seeds a report and every new measurement is told", () => {
+  const measured = new MeasuredPlaces<object, string[]>();
+  const told: number[] = [];
+  measured.onChange = (places) => told.push(places.size);
+  const scan = {};
+  measured.seed(scan, [["a|b", ["x"]]]);
+  assert.equal(measured.of(scan).size, 1);
+  measured.add(scan, "c|d", ["y"]);
+  assert.deepEqual(told, [2]);
+  // Nothing kept: nothing seeded.
+  const empty = {};
+  measured.seed(empty, []);
+  assert.equal(measured.of(empty).size, 0);
+});
+
 test("an object of the game stays the game's own after a mod moved it", () => {
   // A wall of the game a mod moved: its record still comes from the game.
   assert.equal(isTheGamesOwn({ plugin: "Skyrim.esm" }), true);

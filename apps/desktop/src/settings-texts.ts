@@ -19,8 +19,6 @@ export interface SettingsTexts {
   /** Which graphics card draws the 3D views, and whether it is one at all. */
   aboutGraphics: (renderer: string | null, software: boolean) => string;
   settingsLanguage: string;
-  settingsLive: string;
-  settingsLiveLabel: string;
   settingsPlaces: string;
   settingsLog: string;
   settingsLogNote: string;
@@ -50,8 +48,6 @@ export const settingsTexts: Record<Lang, SettingsTexts> = {
           ? `3D views drawn without the graphics card, slowly: ${renderer}`
           : `3D views drawn by: ${renderer}`,
     settingsLanguage: "Language",
-    settingsLive: "Live",
-    settingsLiveLabel: "Scan again by myself when the setup changes",
     settingsPlaces: "Where Mod Mallet reads",
     settingsLog: "Log",
     settingsLogNote:
@@ -80,8 +76,6 @@ export const settingsTexts: Record<Lang, SettingsTexts> = {
           ? `3D-Ansichten ohne Grafikkarte gezeichnet, langsam: ${renderer}`
           : `3D-Ansichten gezeichnet von: ${renderer}`,
     settingsLanguage: "Sprache",
-    settingsLive: "Live",
-    settingsLiveLabel: "Selbst neu prüfen, wenn sich das Setup ändert",
     settingsPlaces: "Wo Mod Mallet liest",
     settingsLog: "Protokoll",
     settingsLogNote:

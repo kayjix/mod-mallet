@@ -32,11 +32,18 @@ export function assetTally(
 }
 
 /**
- * What was measured of the places, kept per scan while the window is open,
- * so that leaving the page does not forget it; a new scan starts afresh.
+ * What was measured of the places, kept per report while the window is open,
+ * so that leaving the page does not forget it. A new scan starts afresh,
+ * unless what it is built on is the same: a re-check that read only the
+ * mod manager's part carries the measurements over (`carry`), and the
+ * window keeps them on disk for as long as the setup looks the same
+ * (`onChange`, `seed`; ADR 0120).
  */
 export class MeasuredPlaces<S extends object, T> {
   private readonly kept = new WeakMap<S, Map<string, T>>();
+
+  /** Called with every new measurement, to keep it beyond this run. */
+  onChange: ((places: ReadonlyMap<string, T>) => void) | null = null;
 
   /** What is measured in `scan` so far. */
   of(scan: S): ReadonlyMap<string, T> {
@@ -47,6 +54,26 @@ export class MeasuredPlaces<S extends object, T> {
   add(scan: S, place: string, found: T): ReadonlyMap<string, T> {
     const next = new Map(this.of(scan)).set(place, found);
     this.kept.set(scan, next);
+    this.onChange?.(next);
     return next;
+  }
+
+  /** Takes the measurements of `from` over to `to`, which is built on the same setup. */
+  carry(from: S, to: S): void {
+    const known = this.kept.get(from);
+    if (known !== undefined && from !== to) {
+      this.kept.set(to, new Map([...known, ...this.of(to)]));
+    }
+  }
+
+  /** Adds what was kept on disk to `scan`, without overwriting what is measured. */
+  seed(scan: S, entries: Iterable<[string, T]>): void {
+    const next = new Map(entries);
+    for (const [place, found] of this.of(scan)) {
+      next.set(place, found);
+    }
+    if (next.size > 0) {
+      this.kept.set(scan, next);
+    }
   }
 }

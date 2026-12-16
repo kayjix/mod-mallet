@@ -42,6 +42,72 @@ fn scan(app: tauri::AppHandle, lang: String) -> Result<RenderedReport, String> {
     Ok(render(&report, &lang))
 }
 
+/// Reads parts of the last scan's report again instead of scanning the
+/// whole setup (ADR 0120). Fails if there is no scan of this run to build
+/// on; the window then scans in full.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn recheck(
+    app: tauri::AppHandle,
+    parts: Vec<mallet_core::RecheckPart>,
+    lang: String,
+) -> Result<RenderedReport, String> {
+    let options = settings()?.scan_options();
+    let forward = |progress: mallet_core::ScanProgress| {
+        let _ = app.emit("scan-progress", progress);
+    };
+    let progress = mallet_core::Progress::to(&forward);
+    let report = mallet_engine::recheck(
+        &options,
+        mallet_engine::default_cache_path().as_deref(),
+        &parts,
+        &progress,
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(render(&report, &lang))
+}
+
+/// Looks at whether the setup changed since the last report and, if it
+/// did, whether it has settled and how much to read again (ADR 0120).
+#[tauri::command(async)]
+fn watch_poll() -> Result<mallet_core::WatchPoll, String> {
+    Ok(mallet_engine::poll_changes(&settings()?.scan_options()))
+}
+
+/// What the window kept about the setup, if the setup still looks as it did
+/// (ADR 0120).
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn kept_get(namespace: String, key: String) -> Result<Option<String>, String> {
+    Ok(mallet_engine::kept_text(
+        &settings()?.scan_options(),
+        mallet_engine::default_cache_path().as_deref(),
+        &namespace,
+        &key,
+    ))
+}
+
+/// Keeps text about the setup for `kept_get`.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn kept_put(namespace: String, key: String, value: String) -> Result<(), String> {
+    mallet_engine::keep_text(
+        &settings()?.scan_options(),
+        mallet_engine::default_cache_path().as_deref(),
+        &namespace,
+        &key,
+        &value,
+    );
+    Ok(())
+}
+
+/// Takes the setup as it is as what the report just made is from.
+#[tauri::command(async)]
+fn watch_rebase() -> Result<(), String> {
+    mallet_engine::rebase_changes(&settings()?.scan_options());
+    Ok(())
+}
+
 /// Returns the result of the last scan in the language `lang`, or nothing
 /// if no scan has been stored yet.
 #[tauri::command(async)]
@@ -496,8 +562,9 @@ fn path_fix(
 fn safe_path_repairs(
     conflicts: Vec<mallet_core::paths_between::PathConflict>,
 ) -> Result<mallet_core::paths_between::SafePathRepairs, String> {
-    Ok(mallet_engine::safe_path_repairs(
+    Ok(mallet_engine::safe_path_repairs_kept(
         &settings()?.scan_options(),
+        mallet_engine::default_cache_path().as_deref(),
         &conflicts,
     ))
 }
@@ -1277,6 +1344,11 @@ pub fn run() -> tauri::Result<()> {
             set_decision,
             mesh_view,
             mesh_thumbnails,
+            recheck,
+            watch_poll,
+            watch_rebase,
+            kept_get,
+            kept_put,
             catalogue,
             asset_versions,
             asset_choices,

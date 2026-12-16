@@ -13,15 +13,17 @@ import { preferenceTexts } from "./preference-texts";
 import { PreferencesSection } from "./preferences-settings";
 import { graphicsCard } from "./render-stats";
 import { settingsTexts } from "./settings-texts";
-import { PageHeader, Segmented, Tabs, ToggleChip } from "./ui/kit";
+import { RECHECK_MODES, type RecheckMode } from "./setup-watch";
+import { watchTextsOf } from "./setup-watch-texts";
+import { PageHeader, Segmented, Tabs } from "./ui/kit";
 
 interface SettingsProps {
   places: RenderedPlaces | null;
   busy: boolean;
   onConfirmPlaces: (named: NamedPlaces, manager: string | null) => void;
   onLang: (lang: Lang) => void;
-  live: boolean;
-  onLive: (live: boolean) => void;
+  recheck: RecheckMode;
+  onRecheck: (mode: RecheckMode) => void;
 }
 
 type Tab = "general" | "places" | "keys" | "preferences" | "about";
@@ -49,11 +51,12 @@ export function SettingsView({
   busy,
   onConfirmPlaces,
   onLang,
-  live,
-  onLive,
+  recheck,
+  onRecheck,
 }: SettingsProps) {
   const { t, api, lang } = useSession();
   const s = settingsTexts[lang];
+  const watchText = watchTextsOf(lang);
   const [tab, setTab] = useState<Tab>("general");
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [logFile, setLogFile] = useState<string | null>(null);
@@ -116,8 +119,13 @@ export function SettingsView({
                   onChange={changeTheme}
                 />
               </Row>
-              <Row label={s.settingsLive} note={t.liveNote}>
-                <ToggleChip on={live} onChange={onLive} label={s.settingsLiveLabel} />
+              <Row label={watchText.setting} note={watchText.settingNote}>
+                <Segmented
+                  label={watchText.setting}
+                  items={RECHECK_MODES.map((id) => ({ id, label: watchText.modes[id] }))}
+                  value={recheck}
+                  onChange={onRecheck}
+                />
               </Row>
               <Row label={malTexts[lang].setting} note={malTexts[lang].settingNote}>
                 <MalSetting />

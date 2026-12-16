@@ -117,6 +117,10 @@ const DESKTOP_CONTRACTS: &[(&str, &str)] = &[
         "apps/desktop/src/generated/scan-progress.ts",
     ),
     (
+        "schemas/watch-poll.schema.json",
+        "apps/desktop/src/generated/watch-poll.ts",
+    ),
+    (
         "schemas/walkway-reach.schema.json",
         "apps/desktop/src/generated/walkway-reach.ts",
     ),
@@ -219,6 +223,7 @@ pub(crate) fn run(root: &Path, check: bool) -> Result<()> {
         schema_of::<mallet_core::anchors::ObjectAnchors>("schemas/object-anchors.schema.json")?,
         schema_of::<mallet_core::mesh::HiddenWalkways>("schemas/hidden-walkways.schema.json")?,
         schema_of::<mallet_core::ScanProgress>("schemas/scan-progress.schema.json")?,
+        schema_of::<mallet_core::WatchPoll>("schemas/watch-poll.schema.json")?,
         schema_of::<mallet_core::reach::WalkwayReach>("schemas/walkway-reach.schema.json")?,
         schema_of::<mallet_core::action_places::SpotsReach>("schemas/spots-reach.schema.json")?,
         schema_of::<mallet_core::reach::DoorReach>("schemas/door-reach.schema.json")?,

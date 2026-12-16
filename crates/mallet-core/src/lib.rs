@@ -42,6 +42,7 @@ pub mod paths_between;
 pub mod preferences;
 pub mod progress;
 pub mod reach;
+pub mod recheck;
 pub mod repair_proof;
 pub mod report;
 pub mod routes;
@@ -70,6 +71,7 @@ pub use patch::{
 pub use path::GamePath;
 pub use preferences::{PatchPreferences, PreferenceAnswer, PreferenceAnswerKind, PreferenceRule};
 pub use progress::{Progress, ScanProgress, ScanStep};
+pub use recheck::{ChangeSource, RecheckPart, RecheckPlan, WatchPoll};
 pub use report::{
     FilePreview, GameChoice, GameInfo, GameLack, GameSupport, HealthVerdict, InstalledPatch,
     KnownGame, LastHealth, LoadedPlugin, LocationOrigin, LocationRole, MapBounds, MapCell,

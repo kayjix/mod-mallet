@@ -4,72 +4,17 @@
 // `preference-offer.tsx`; this file holds what the panel shows for the
 // open items, and reads them from the report and the decisions.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useSession } from "./Actions";
 import type { RenderedReport } from "./generated/rendered-report";
-import { initialLive } from "./i18n";
 import { MAL_MODES, type MalMode, setMalMode, useMalMode } from "./mal-mode";
 import { type MalTexts, useMalTexts } from "./mal-texts";
 import { itemKey, type OpenItem, openItemsOf, shownOf, sizeOf } from "./open-items";
 import { pairsOf } from "./patch";
 import { installedObjectsOf, stateOf } from "./patch-book";
+import { useChangePending } from "./setup-watch";
 import { Segmented } from "./ui/kit";
 import "./mal.css";
-
-/** How often the window looks whether the setup changed, in milliseconds. */
-const WATCH_EVERY = 10_000;
-
-/**
- * Whether the setup changed since the report was made, for those who
- * switched live scanning off: with it on, the window scans by itself and
- * has nothing to advise.
- */
-function useSetupChanged(report: RenderedReport | null): boolean {
-  const { api } = useSession();
-  const [changed, setChanged] = useState(false);
-  const baseline = useRef<string | null>(null);
-  const askedAtStart = useRef(false);
-  useEffect(() => {
-    setChanged(false);
-    baseline.current = null;
-    let outdated = false;
-    api
-      .setupFingerprint()
-      .then((found) => {
-        if (!outdated) {
-          baseline.current = found;
-        }
-      })
-      .catch(() => {});
-    // A report the window opened with is from before a change made while
-    // the app was closed: its time tells. Later reports are fresh.
-    if (report !== null && !askedAtStart.current && !initialLive()) {
-      askedAtStart.current = true;
-      api
-        .setupChangedSince(report.scannedAt)
-        .then((changedSince) => {
-          if (!outdated && changedSince) {
-            setChanged(true);
-          }
-        })
-        .catch(() => {});
-    }
-    const timer = window.setInterval(async () => {
-      if (document.hidden || baseline.current === null || initialLive()) {
-        return;
-      }
-      const now = await api.setupFingerprint().catch(() => null);
-      if (!outdated && now !== null && now !== baseline.current) {
-        setChanged(true);
-      }
-    }, WATCH_EVERY);
-    return () => {
-      outdated = true;
-      window.clearInterval(timer);
-    };
-  }, [api, report]);
-  return changed;
-}
 
 /** What is open, and what the user put aside for now. */
 export interface Nudges {
@@ -82,7 +27,8 @@ export interface Nudges {
 /** The open items of the report and the decisions, without those put aside. */
 export function useNudges(report: RenderedReport | null): Nudges {
   const { book, patchChoices, ignored } = useSession();
-  const setupChanged = useSetupChanged(report);
+  // With "ask" in the setting, the window says when the setup changed.
+  const setupChanged = useChangePending();
   const [aside, setAside] = useState<ReadonlyMap<string, number>>(new Map());
   const pairs = useMemo(() => (report === null ? [] : pairsOf(report, ignored)), [report, ignored]);
   const items = useMemo(

@@ -164,6 +164,7 @@ export function TaskRow({
   onToggle,
   toggleLabel,
   nested = false,
+  fresh = false,
   children,
 }: {
   level: MarkLevel;
@@ -179,11 +180,19 @@ export function TaskRow({
   toggleLabel: string;
   /** Inside a group: no mark of its own when it says the same as the group's. */
   nested?: boolean;
+  /** Brought by the check that just ran: marked for a moment (ADR 0120). */
+  fresh?: boolean;
   children?: ReactNode;
 }) {
   const bodyId = useId();
   return (
-    <li className="task-row" data-level={level} data-open={open} data-nested={nested}>
+    <li
+      className="task-row"
+      data-level={level}
+      data-open={open}
+      data-nested={nested}
+      data-fresh={fresh}
+    >
       <div className="task-row-head">
         <SeverityMark level={level} label={levelLabel} />
         <div className="task-row-text">

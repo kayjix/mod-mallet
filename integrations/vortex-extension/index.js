@@ -25,7 +25,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const PROTOCOL = 1;
-const VERSION = "0.12.0";
+const VERSION = "0.13.0";
 
 /** How often status.json is refreshed. */
 const HEARTBEAT_MS = 5000;
@@ -1205,14 +1205,45 @@ function processRequests(api, dir, now, log) {
   }
 }
 
-/** Says "I am running" for Mod Mallet to read. */
-function writeStatus(dir, startedAt, now) {
+/**
+ * Says "I am running" for Mod Mallet to read. `deploying` is true while
+ * Vortex deploys (since 0.13.0): Mod Mallet does not read the setup again
+ * until it is over.
+ */
+function writeStatus(dir, startedAt, now, deploying = false) {
   writeJson(path.join(dir, "status.json"), {
     protocol: PROTOCOL,
     extensionVersion: VERSION,
     startedAt,
     heartbeatAt: now,
+    deploying: deploying === true,
   });
+}
+
+/** A deployment that was never reported as over is not believed after this. */
+const DEPLOY_STALE_MS = 15 * 60 * 1000;
+
+/**
+ * Follows Vortex's deployments through its `will-deploy` and `did-deploy`
+ * events. `onChange` is called when one starts or ends.
+ */
+function trackDeployments(api, onChange) {
+  let since;
+  const set = (value) => {
+    const was = since !== undefined;
+    since = value ? Date.now() : undefined;
+    if (was !== value) {
+      onChange();
+    }
+  };
+  if (typeof api.onAsync === "function") {
+    api.onAsync("will-deploy", async () => set(true));
+    api.onAsync("did-deploy", async () => set(false));
+  }
+  return {
+    active: (now = Date.now()) => since !== undefined && now - since < DEPLOY_STALE_MS,
+    set,
+  };
 }
 
 /**
@@ -1243,8 +1274,13 @@ function start(api, dir, log) {
     if (patches !== undefined) {
       fs.mkdirSync(patches, { recursive: true });
     }
-    writeStatus(dir, startedAt, startedAt);
+    writeStatus(dir, startedAt, startedAt, false);
   });
+  const deployments = trackDeployments(api, () =>
+    guarded("writing the status", () =>
+      writeStatus(dir, startedAt, Date.now(), deployments.active()),
+    ),
+  );
   log("info", "started", { version: VERSION });
   const writeState = () =>
     guarded("writing the state", () => {
@@ -1261,7 +1297,9 @@ function start(api, dir, log) {
   listTool();
 
   const heartbeat = setInterval(() => {
-    guarded("writing the status", () => writeStatus(dir, startedAt, Date.now()));
+    guarded("writing the status", () =>
+      writeStatus(dir, startedAt, Date.now(), deployments.active()),
+    );
     // Mod Mallet may have started, or moved, since.
     listTool();
   }, HEARTBEAT_MS);
@@ -1318,5 +1356,6 @@ module.exports = {
   handle,
   processRequests,
   writeStatus,
+  trackDeployments,
   start,
 };

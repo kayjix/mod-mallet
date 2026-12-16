@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WatchPoll",
+  "description": "What the watcher found at one look.",
+  "oneOf": [
+    {
+      "description": "Nothing changed since the last report, or what changed needs no\nre-check.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "idle"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "Something changed and has not been quiet for long enough, or the\nmod manager is deploying.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "settling"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "Something changed and has been quiet: time to read again.",
+      "type": "object",
+      "properties": {
+        "changed": {
+          "description": "What changed.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangeSource"
+          }
+        },
+        "plan": {
+          "description": "How much to read.",
+          "$ref": "#/$defs/RecheckPlan"
+        },
+        "type": {
+          "type": "string",
+          "const": "due"
+        }
+      },
+      "required": [
+        "type",
+        "plan",
+        "changed"
+      ]
+    }
+  ],
+  "$defs": {
+    "ChangeSource": {
+      "description": "A place whose content the watcher compares from one look to the next.",
+      "oneOf": [
+        {
+          "description": "The list of active plugins, by its content.",
+          "type": "string",
+          "const": "plugin-list"
+        },
+        {
+          "description": "Which mods the mod manager has installed and which are switched on.",
+          "type": "string",
+          "const": "mod-set"
+        },
+        {
+          "description": "What the mod manager records about the mods otherwise: versions,\nnewest versions, tools.",
+          "type": "string",
+          "const": "manager-records"
+        },
+        {
+          "description": "The mod manager's list of deployed files.",
+          "type": "string",
+          "const": "deployment"
+        },
+        {
+          "description": "What lies directly in the game's data directory, apart from the\nfiles of patches.",
+          "type": "string",
+          "const": "data-dir"
+        },
+        {
+          "description": "The files in the data directory that make up Mod Mallet's patches.",
+          "type": "string",
+          "const": "patches"
+        },
+        {
+          "description": "The folder the mod manager keeps the mods in.",
+          "type": "string",
+          "const": "staging"
+        },
+        {
+          "description": "The script extender's log.",
+          "type": "string",
+          "const": "extender-log"
+        },
+        {
+          "description": "The list of rules the plugins are checked against.",
+          "type": "string",
+          "const": "masterlist"
+        },
+        {
+          "description": "The files of another mod manager's profile.",
+          "type": "string",
+          "const": "manager-files"
+        }
+      ]
+    },
+    "RecheckPart": {
+      "description": "A part of the last report that can be read again without a full scan.",
+      "oneOf": [
+        {
+          "description": "The patches Mod Mallet wrote, as the game has them now, and the\nfindings that depend on the objects they hide.",
+          "type": "string",
+          "const": "patches"
+        },
+        {
+          "description": "What the mod manager says: which mod brings which file, the mods'\nrecords, and everything the analyses derive from it.",
+          "type": "string",
+          "const": "manager"
+        },
+        {
+          "description": "The list of active plugins and LOOT's rules about them, when the\nsame plugins are active in the same order: what depends on them is\nrebuilt. If the plugins are not the same, the check ends and the\nsetup is scanned in full.",
+          "type": "string",
+          "const": "plugins"
+        }
+      ]
+    },
+    "RecheckPlan": {
+      "description": "How much is to be read again.",
+      "oneOf": [
+        {
+          "description": "The change does not touch what a report says.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "nothing"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Only these parts of the last report are read again.",
+          "type": "object",
+          "properties": {
+            "parts": {
+              "description": "The parts, in the order they are read.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RecheckPart"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "targeted"
+            }
+          },
+          "required": [
+            "type",
+            "parts"
+          ]
+        },
+        {
+          "description": "The whole setup is scanned again.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "full"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    }
+  }
+}
