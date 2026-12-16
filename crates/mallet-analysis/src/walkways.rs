@@ -84,6 +84,22 @@ fn steep([a, b, c]: &[Point; 3]) -> bool {
 
 /// Whether two triangles meet: a side of one passes through the other.
 /// Triangles that lie in one plane do not.
+/// The triangles given by point numbers, by their corners; those with a
+/// point that does not exist are left out.
+fn triangles_over(points: &[Point], triangles: &[[u32; 3]]) -> Vec<[Point; 3]> {
+    let point = |index: u32| points.get(usize::try_from(index).ok()?).copied();
+    triangles
+        .iter()
+        .filter_map(|triangle| {
+            Some([
+                point(triangle[0])?,
+                point(triangle[1])?,
+                point(triangle[2])?,
+            ])
+        })
+        .collect()
+}
+
 fn triangles_meet(first: &[Point; 3], second: &[Point; 3]) -> bool {
     let sides = |corners: &[Point; 3]| {
         let [a, b, c] = *corners;
@@ -517,6 +533,21 @@ impl Surface {
         Self::new(triangles.iter().filter_map(corners).collect())
     }
 
+    /// The surface of what stops characters, as the game does it: the
+    /// collision of the model where it was read (a model without one
+    /// stops nobody, whatever is drawn), else the box of `hidden`. `None`
+    /// where nothing does.
+    pub(crate) fn of_collision(hidden: &Hidden<'_>) -> Option<Self> {
+        match (hidden.mesh, hidden.bounds) {
+            (Some(mesh), _) => {
+                let collision = mesh.collision.as_ref()?;
+                let points = placed_points(hidden.object, &collision.points)?;
+                Self::new(triangles_over(&points, &collision.triangles))
+            }
+            _ => Self::of(hidden),
+        }
+    }
+
     /// The same surface carried to where `carry` puts each of its points,
     /// as when its object is moved (ADR 0096).
     pub(crate) fn moved(&self, carry: impl Fn(Point) -> Point) -> Option<Self> {
@@ -833,6 +864,11 @@ impl Surface {
             }
         }
         span
+    }
+
+    /// Every triangle of the surface, by its corners.
+    pub(crate) fn triangles(&self) -> &[[Point; 3]] {
+        &self.triangles
     }
 
     /// The least and greatest corners of the box around the surface.

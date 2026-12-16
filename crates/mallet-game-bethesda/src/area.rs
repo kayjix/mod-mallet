@@ -37,6 +37,13 @@ const MODEL_TYPES: [Signature; 19] = [
     *b"AMMO",
 ];
 
+/// The base objects that do not stop paths: items that lie about, lights and
+/// plants. The Creation Kit lays paths around the world and not around them.
+const NOT_IN_THE_WAY: [Signature; 11] = [
+    *b"LIGH", *b"MISC", *b"WEAP", *b"ARMO", *b"BOOK", *b"ALCH", *b"INGR", *b"KEYM", *b"SLGM",
+    *b"AMMO", *b"FLOR",
+];
+
 /// A base object as far as drawing it goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BaseModel {
@@ -50,6 +57,10 @@ pub struct BaseModel {
     pub bounds: Option<mallet_core::facts::objects::Bounds>,
     /// What kind of base object it is.
     pub kind: Option<mallet_core::facts::objects::BaseKind>,
+    /// Whether it is an item, a light or a plant: something characters
+    /// walk through or push aside, that the Creation Kit lays no path
+    /// around.
+    pub passable: bool,
 }
 
 /// One object placed near the point.
@@ -144,6 +155,9 @@ struct Pass {
     /// What tells the worlds on the host's land apart, whatever area is
     /// read: see [`WorldRank`].
     ranks: HashMap<RecordId, WorldRank>,
+    /// The objects the game starts with switched off, which are not among
+    /// `objects`.
+    off: HashSet<RecordId>,
 }
 
 /// How a world that stands on its host's land counts when it and others
@@ -324,6 +338,19 @@ impl AreaReader {
         objects
     }
 
+    /// The objects within `radius` game units of `centre` in both directions
+    /// that the game starts with switched off, by their enable parent or
+    /// their own flag: [`Self::objects`] leaves them out.
+    pub fn switched_off(
+        &mut self,
+        world: &str,
+        centre: [f32; 2],
+        radius: f32,
+    ) -> HashSet<RecordId> {
+        let cells = cells_around(centre, radius);
+        self.part(world, cells, |pass| Some(pass.off.clone()))
+    }
+
     /// The navigation meshes and the ground of the cells `around`, every
     /// plugin's version (ADR 0051).
     pub fn navmeshes(
@@ -355,6 +382,17 @@ impl AreaReader {
         repaired: &[crate::navmesh_records::Repaired<'_>],
     ) -> Vec<crate::navmesh_records::NavmeshRecord> {
         crate::navmesh_records::repaired_records(&self.without_own(), around, repaired)
+    }
+
+    /// The records of the new navigation meshes `created` (ADR 0119), for the
+    /// plugin named `own`, in the cells the plugins other than Mod Mallet's
+    /// own have.
+    pub fn created_records(
+        &self,
+        created: &[crate::navmesh_created::Created<'_>],
+        own: &str,
+    ) -> Vec<crate::navmesh_records::NavmeshRecord> {
+        crate::navmesh_created::created_records(&self.without_own(), created, own)
     }
 
     /// The navigation meshes and the ground of the cells `around`, every
@@ -558,7 +596,7 @@ impl AreaReader {
             }
         }
         waters.give(&mut land);
-        switches.leave_out_off(&mut found);
+        let off = switches.leave_out_off(&mut found);
         game_versions.mark(self.game, &mut found);
         Pass {
             world: world.to_owned(),
@@ -567,6 +605,7 @@ impl AreaReader {
             objects: Some(found),
             land: Some(land.into_values().collect()),
             ranks,
+            off,
         }
     }
 }
@@ -909,13 +948,19 @@ impl Switches {
     }
 
     /// Forgets the objects among `found` that the game starts with
-    /// switched off.
-    pub(super) fn leave_out_off(&self, found: &mut HashMap<RecordId, Option<AreaObject>>) {
+    /// switched off, and says which they were.
+    pub(super) fn leave_out_off(
+        &self,
+        found: &mut HashMap<RecordId, Option<AreaObject>>,
+    ) -> HashSet<RecordId> {
+        let mut off = HashSet::new();
         for (id, object) in found.iter_mut() {
             if object.is_some() && !self.starts_on(id) {
                 *object = None;
+                off.insert(id.clone());
             }
         }
+        off
     }
 }
 
@@ -1025,6 +1070,7 @@ fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
                         BaseModel {
                             model,
                             name: shown.or_else(|| editor_id(record)),
+                            passable: NOT_IN_THE_WAY.contains(&record.signature),
                             bounds: box_is_solid(record.signature)
                                 .then(|| record.first(b"OBND").and_then(crate::objects::bounds))
                                 .flatten(),
@@ -1160,6 +1206,7 @@ mod tests {
             objects: Some(HashMap::new()),
             land: Some(Vec::new()),
             ranks: HashMap::new(),
+            off: HashSet::new(),
         });
         // Other cells or another world: read anew.
         assert!(

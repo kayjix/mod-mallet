@@ -24,7 +24,7 @@ use mallet_analysis::walkways::Hidden;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
-use mallet_core::facts::objects::PlacedObject;
+use mallet_core::facts::objects::{Place, PlacedObject};
 use mallet_core::navmesh_quality::{NavmeshQuality, PlaceQuality};
 use mallet_core::paths_between::PathLocation;
 use mallet_game_bethesda::area::{AreaObject, AreaReader};
@@ -35,6 +35,9 @@ use crate::walkways::{ObjectShape, placed_object};
 
 /// A cell's side, in game units.
 const CELL: f32 = 4096.0;
+
+/// The plugin the benchmark's new meshes belong to.
+const BENCHMARK_PLUGIN: &str = "Benchmark.esp";
 
 /// How far around the cell other objects are read, in game units: what new
 /// paths must not run through, and what they may lie on.
@@ -62,15 +65,28 @@ pub fn navmesh_benchmark(options: &ScanOptions, places: &[BenchmarkPlace]) -> Ve
     };
     let mut reader =
         AreaReader::open(game, &game_dir, options.local_dir.as_deref()).official_only();
+    let only = std::env::var("MALLET_BENCHMARK_ONLY").ok();
     places
         .iter()
+        .filter(|place| {
+            only.as_ref()
+                .is_none_or(|text| place.name.to_lowercase().contains(&text.to_lowercase()))
+        })
         .map(|place| {
             let started = std::time::Instant::now();
             let quality = match read_place(options, &mut reader, &place.location) {
                 Some(read) => PlaceQuality {
                     name: place.name.clone(),
-                    from_scratch: Some(run(&read, None)),
-                    regrown: Some(run(&read, Some(hole_of(&read)))),
+                    from_scratch: Some(run(
+                        &read,
+                        None,
+                        picture_of(&place.name, "from-scratch").as_deref(),
+                    )),
+                    regrown: Some(run(
+                        &read,
+                        Some(hole_of(&read)),
+                        picture_of(&place.name, "regrown").as_deref(),
+                    )),
                 },
                 None => PlaceQuality {
                     name: place.name.clone(),
@@ -112,6 +128,10 @@ struct Read {
     meshes: std::collections::BTreeMap<String, ModelMesh>,
     /// The cell outside; `None` inside.
     window: Option<Window>,
+    /// The worldspace or the cell the meshes lie in.
+    place: Place,
+    /// The cell outside, by its column and row.
+    cell: Option<(i32, i32)>,
 }
 
 /// Reads the cell `location` with `reader`: the game's meshes and
@@ -148,13 +168,11 @@ fn read_place(
     let (near, destinations) = reader.navmeshes_with_destinations(&around);
     let mut near = near;
     near.navmeshes.retain(|shape| shape.used);
-    if near.navmeshes.is_empty() {
-        return None;
-    }
+    let place = near.navmeshes.first()?.place.clone();
     let mut objects = Vec::new();
     for object in &placed {
         let shape = ObjectShape::of(reader, object);
-        if shape.model.is_none() && shape.bounds.is_none() {
+        if shape.passable || (shape.model.is_none() && shape.bounds.is_none()) {
             continue;
         }
         if let Some(found) = placed_object(object, cell.as_ref()) {
@@ -165,12 +183,18 @@ fn read_place(
         }
     }
     let meshes = crate::reach::meshes_of(options, &objects)?;
+    let cell = match location {
+        PathLocation::Exterior { x, y, .. } => Some((*x, *y)),
+        PathLocation::Interior { .. } => None,
+    };
     Some(Read {
         near,
         destinations,
         objects,
         meshes,
         window,
+        place,
+        cell,
     })
 }
 
@@ -208,7 +232,7 @@ fn hole_of(read: &Read) -> Window {
 /// One run: the generator on `read`, with the game's paths inside `hole`
 /// left out of what it is given (all of them without one), compared with
 /// the game's paths there.
-fn run(read: &Read, hole: Option<Window>) -> NavmeshQuality {
+fn run(read: &Read, hole: Option<Window>, picture: Option<&std::path::Path>) -> NavmeshQuality {
     let compared = hole.or(read.window);
     // What the generator is given: none of the game's paths, or those
     // outside the hole.
@@ -248,8 +272,47 @@ fn run(read: &Read, hole: Option<Window>) -> NavmeshQuality {
         .filter(|(object, _)| !standing_in(object) && near_window(object))
         .map(|(object, shape)| shape.hidden(object, &read.meshes))
         .collect();
-    let built = navmesh_repair::build(&near, &new, &around);
+    let built = if hole.is_none() {
+        let everything: Vec<Hidden<'_>> = read
+            .objects
+            .iter()
+            .map(|(object, shape)| shape.hidden(object, &read.meshes))
+            .collect();
+        let cells: BTreeSet<(i32, i32)> = read.cell.into_iter().collect();
+        navmesh_repair::generate(&navmesh_repair::Generation {
+            near: &near,
+            place: &read.place,
+            cells: &cells,
+            solids: &everything,
+            destinations: &read.destinations,
+            own: BENCHMARK_PLUGIN,
+        })
+    } else {
+        navmesh_repair::join(&near, &new, &around)
+    };
     let generated = generated_meshes(&near, &built);
+    if let Some(path) = picture {
+        let (min, max) = compared.map_or_else(
+            || extent(&read.near.navmeshes),
+            |window| (window.min, window.max),
+        );
+        crate::benchmark_picture::heights(
+            &path.with_extension("heights.png"),
+            min,
+            max,
+            &read.near.navmeshes,
+            &generated,
+        );
+        crate::benchmark_picture::write(
+            path,
+            min,
+            max,
+            &read.near.navmeshes,
+            &generated,
+            &read.near.ground,
+        );
+        crate::benchmark_picture::offsets(&read.near.navmeshes, &generated);
+    }
     navmesh_quality::compare(
         &read.near.navmeshes,
         &generated,
@@ -278,5 +341,37 @@ fn generated_meshes(given: &NearHidden, built: &Built) -> Vec<NavmeshShape> {
             None => meshes.push(mesh.after.clone()),
         }
     }
-    navmesh_quality::keep_only(&meshes, &keep)
+    let mut kept = navmesh_quality::keep_only(&meshes, &keep);
+    kept.extend(built.created.iter().map(|made| made.shape.clone()));
+    kept
+}
+
+/// Where the picture of a run goes, if the environment asks for pictures.
+fn picture_of(place: &str, run: &str) -> Option<std::path::PathBuf> {
+    let folder = std::env::var_os("MALLET_BENCHMARK_PICTURES")?;
+    let name: String = place
+        .chars()
+        .map(|each| {
+            if each.is_ascii_alphanumeric() {
+                each.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    std::fs::create_dir_all(&folder).ok()?;
+    Some(std::path::PathBuf::from(folder).join(format!("{name}-{run}.png")))
+}
+
+/// The box around the meshes.
+fn extent(shapes: &[NavmeshShape]) -> ([f64; 2], [f64; 2]) {
+    let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
+    for shape in shapes {
+        for [x, y, _] in &shape.vertices {
+            let (x, y) = (f64::from(*x), f64::from(*y));
+            low = [low[0].min(x), low[1].min(y)];
+            high = [high[0].max(x), high[1].max(y)];
+        }
+    }
+    (low, high)
 }

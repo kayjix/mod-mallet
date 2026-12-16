@@ -43,10 +43,14 @@ use crate::walkways::{Carried, Ground, Hidden, RAISED, Surface};
 
 mod build;
 mod carry;
+mod generate;
 
 pub use build::{Built, build};
 pub(crate) use build::{stood_in, unpathed_ground};
 pub use carry::{SLIDE, TOUCH};
+pub use generate::{
+    CreatedMesh, GeneratedQuality, Generation, cells_of_box, cells_with_meshes, generate, join,
+};
 
 /// How far from a hidden object, seen from above, new paths are laid and
 /// the paths around it are joined, in game units. The Creation Kit keeps

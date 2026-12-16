@@ -58,6 +58,24 @@
         "type": "string"
       }
     },
+    "newMeshes": {
+      "description": "How many navigation meshes are made new, for cells that had none (ADR\n0119).",
+      "type": "integer",
+      "format": "uint32",
+      "default": 0,
+      "minimum": 0
+    },
+    "quality": {
+      "description": "How far the result can be trusted, where the generator made it\n(ADR 0119); `None` where nothing is made by it.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathBuildQuality"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "reached": {
       "description": "The places characters walk to that they reach only with the new\npaths, by name.",
       "type": "array",
@@ -160,6 +178,54 @@
         "objects"
       ]
     },
+    "PathBuildQuality": {
+      "description": "The checks behind a [`PathQualityTier`].",
+      "type": "object",
+      "properties": {
+        "clearance": {
+          "description": "How much of what the new triangles cover is ground at their height,\naway from walls, in percent.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "coverage": {
+          "description": "How much of the walkable ground the new paths cover, in percent.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "lost": {
+          "description": "How many places characters reach today and no longer with the new\npaths.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "of": {
+          "description": "The doors and map markers of the place the new paths are to reach.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "reached": {
+          "description": "The doors and map markers of the place that characters reach over the\npaths with the new ones.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "tier": {
+          "description": "The tier the checks give.",
+          "$ref": "#/$defs/PathQualityTier"
+        }
+      },
+      "required": [
+        "tier",
+        "coverage",
+        "clearance",
+        "reached",
+        "of"
+      ]
+    },
     "PathBuildRefusal": {
       "description": "Why paths cannot be built for a place.",
       "oneOf": [
@@ -183,6 +249,19 @@
             "type": {
               "type": "string",
               "const": "not-read"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The game starts with the objects switched off (by their own flag or by\nan enable parent that is): a quest or a script brings them in later,\nand there is nothing to build paths for at the start.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "switched-off"
             }
           },
           "required": [
@@ -306,6 +385,26 @@
             "type",
             "cell"
           ]
+        }
+      ]
+    },
+    "PathQualityTier": {
+      "description": "How far paths the generator made can be trusted (ADR 0119): from the\nchecks that need no reference. Automatic keeps only *good* results,\nasks about *okay* ones and never keeps *experimental* ones.",
+      "oneOf": [
+        {
+          "description": "Covers the walkable ground, keeps its distance from walls and reaches\nevery door and map marker there.",
+          "type": "string",
+          "const": "good"
+        },
+        {
+          "description": "Covers most of it and reaches most doors and markers.",
+          "type": "string",
+          "const": "okay"
+        },
+        {
+          "description": "Anything else.",
+          "type": "string",
+          "const": "experimental"
         }
       ]
     }

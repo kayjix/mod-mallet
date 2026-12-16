@@ -132,6 +132,12 @@ pub(crate) fn run(game_dir: Option<PathBuf>, accept: bool, navmesh: bool) -> Res
         game_dir: Some(game_dir.clone()),
         ..mallet_engine::ScanOptions::default()
     };
+    // A developer's shortcut: only the benchmark, only the places whose name
+    // holds the text (see `mallet_engine::navmesh_benchmark`).
+    if std::env::var_os("MALLET_BENCHMARK_ONLY").is_some() {
+        let folder = dev_folder()?;
+        return navmesh_run(&options, &folder, false);
+    }
     let moved = decided_moves();
     let mut reader = AreaReader::open(game, &game_dir, None);
     let mut names = WorldNames::default();

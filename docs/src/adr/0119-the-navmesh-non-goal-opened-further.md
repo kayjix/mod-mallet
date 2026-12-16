@@ -91,6 +91,9 @@ collision.
   had them (none for a mesh without an entry). Entries of neighbours are
   not touched, and how the game merges `NVPP` of several plugins is not
   known: the copy is the winning version's.
+- Nothing of it is tried in the game. New meshes have no `NAVI` entry, and the game may not use a mesh missing there for long ways at all (from memory, unchecked): an open risk. `NAVI` needs research first; until
+  it is written, long ways may ignore what Mod Mallet changed (the books
+  say so).
 
 ## Alternatives considered
 

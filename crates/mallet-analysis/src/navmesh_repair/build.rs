@@ -115,6 +115,12 @@ pub struct Built {
     /// Whether the place was too large to look at ([`MOST_COLUMNS`]):
     /// nothing was changed.
     pub too_large: bool,
+    /// The meshes made new, for cells that had none (ADR 0119); the
+    /// meshes of the game that they link to change by those links in
+    /// [`Self::repair`].
+    pub created: Vec<super::generate::CreatedMesh>,
+    /// How well the new meshes follow the ground they were made for.
+    pub quality: Option<super::generate::GeneratedQuality>,
 }
 
 /// Builds paths for the `new` objects of a mod in one place, which it
@@ -199,6 +205,8 @@ pub fn build(near: &NearHidden, new: &[Hidden<'_>], around: &[Hidden<'_>]) -> Bu
         repair: work.finish(areas_laid, 0, Vec::new(), carry::Carry::default()),
         columns,
         too_large: false,
+        created: Vec::new(),
+        quality: None,
     }
 }
 

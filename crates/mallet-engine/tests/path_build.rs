@@ -302,3 +302,150 @@ fn a_build_of_things_not_there_is_refused() {
     let check = mallet_engine::path_build(&options, &missing);
     assert_eq!(check.refusal, Some(PathBuildRefusal::NotRead));
 }
+
+/// Like [`setup`], but the game has no paths in Tamriel 5,3, only land,
+/// flat at height 0: a cell a mod made paths for nowhere.
+fn setup_without_paths(root: &Path) -> mallet_engine::ScanOptions {
+    let options = setup(root);
+    let data = root.join("Game").join("Data");
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    // A starting height of 0 and 33 by 33 steps of 0, with the three
+    // bytes the field ends on.
+    let mut heights = 0f32.to_le_bytes().to_vec();
+    heights.extend(vec![0u8; 33 * 33 + 3]);
+    let land = RecordSpec::new(*b"LAND", 0x300).with(*b"VHGT", heights);
+    fs::write(
+        data.join("Skyrim.esm"),
+        fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[fixture::worldspace(&world(), &[(cell(), vec![land])])],
+        ),
+    )
+    .unwrap();
+    options
+}
+
+#[test]
+fn paths_are_made_new_for_a_cell_that_has_none() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_without_paths(root.path());
+
+    let check = mallet_engine::path_build(&options, &build());
+
+    assert_eq!(check.refusal, None, "{check:?}");
+    assert_eq!(check.new_meshes, 1);
+    assert!(check.laid > 0);
+    assert!(!check.added_triangles.iter().any(through_wall));
+    // Ground on both sides of the wall: more than a strip.
+    assert!(check.laid_square_metres > 100);
+    assert!(check.quality.is_some());
+}
+
+#[test]
+fn new_paths_are_written_as_a_record_of_the_patch_and_read_back() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_without_paths(root.path());
+    let patch = mallet_core::Patch {
+        name: "New Mesh Test".to_owned(),
+        repairs: Some(PathRepairs {
+            builds: vec![build()],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    let files = unzip(&fs::read(&created.path).unwrap());
+    assert_eq!(created.repair_proofs.len(), 1);
+    assert!(
+        created.repair_proofs[0].proven(),
+        "{:?}",
+        created.repair_proofs
+    );
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with("New Mesh Test - Mod Mallet Paths.esp"))
+        .unwrap();
+    let read = plugin::read_request(
+        &mut std::io::Cursor::new(bytes),
+        &plugin::Request {
+            flat: &[],
+            nested: &[*b"WRLD"],
+            nested_records: &[*b"WRLD", *b"CELL", *b"NAVM"],
+            nested_overrides: &[],
+        },
+    )
+    .unwrap();
+    // The patch has the cell and, in it, a mesh of its own.
+    let kinds: Vec<_> = read.records.iter().map(|record| record.signature).collect();
+    assert_eq!(kinds, vec![*b"WRLD", *b"CELL", *b"NAVM"]);
+    let record = read.records.last().unwrap();
+    assert!(record.form_id & 0x00FF_FFFF >= 0x800);
+    let written = NavmeshData::read(record.first(b"NVNM").unwrap()).unwrap();
+    assert!(written.triangles.len() > 10);
+    let corners = |triangle: &Triangle| {
+        triangle
+            .vertices
+            .map(|vertex| written.vertices[usize::from(vertex)].map(|value| value.round() as i32))
+    };
+    for triangle in &written.triangles {
+        assert!(!through_wall(&corners(triangle)));
+    }
+    // Every triangle is in the search grid.
+    let listed: std::collections::BTreeSet<u16> =
+        written.grid.cells.iter().flatten().copied().collect();
+    assert_eq!(listed.len(), written.triangles.len());
+}
+
+#[test]
+fn things_the_game_starts_switched_off_are_refused_as_such() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+    let data = root.path().join("Game").join("Data");
+    // The wall hangs on an enable parent that starts switched off.
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let wall_base = RecordSpec::new(*b"STAT", 0x0100_0900)
+        .with(*b"EDID", fixture::zstring("TestWall"))
+        .with(*b"OBND", bounds([-200, -8, 0], [200, 8, 200]))
+        .with(*b"MODL", fixture::zstring("test\\wall.nif"));
+    let mut parent = fixture::reference(
+        0x0100_0801,
+        0x0100_0900,
+        [WEST + 100.0, SOUTH + 100.0, 0.0],
+        [0.0; 3],
+        None,
+    );
+    // Initially disabled.
+    parent.flags |= 0x0800;
+    let mut xesp = 0x0100_0801u32.to_le_bytes().to_vec();
+    xesp.extend([0u8; 4]);
+    let wall = fixture::reference(
+        0x0100_0800,
+        0x0100_0900,
+        [WEST + 512.0, SOUTH + 640.0, 0.0],
+        [0.0; 3],
+        None,
+    )
+    .with(*b"XESP", xesp);
+    fs::write(
+        data.join("Walls.esp"),
+        fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[
+                fixture::group(*b"STAT", 0, &fixture::record(&wall_base)),
+                fixture::worldspace(&world(), &[(cell(), vec![parent, wall])]),
+            ],
+        ),
+    )
+    .unwrap();
+    let check = mallet_engine::path_build(&options, &build());
+    assert_eq!(check.refusal, Some(PathBuildRefusal::SwitchedOff));
+}
