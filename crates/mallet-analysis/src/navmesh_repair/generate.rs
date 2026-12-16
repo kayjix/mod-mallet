@@ -60,6 +60,9 @@ pub struct CreatedMesh {
     pub ledges: BTreeSet<(u32, usize)>,
     /// The edges (triangle, edge) that end at a wall.
     pub walls: BTreeSet<(u32, usize)>,
+    /// The edges (triangle, edge) that lead on into the next region, which
+    /// has the paths of the floor above or below, or of the next cell.
+    pub portals: BTreeSet<(u32, usize)>,
 }
 
 /// What to make paths of and for.
@@ -94,25 +97,13 @@ pub fn generate(generation: &Generation<'_>) -> Built {
     if outside && cells.is_empty() {
         return Built::default();
     }
-    // The doors' own leaves are no wall.
-    let door_ids: Vec<&RecordId> = generation
-        .destinations
-        .iter()
-        .filter(|destination| destination.kind == DestinationKind::Door)
-        .map(|destination| &destination.id)
-        .collect();
     let mut solids: Vec<Tri> = Vec::new();
     for hidden in generation.solids {
-        if door_ids.contains(&&hidden.object.id) {
-            continue;
-        }
-        if let Some(surface) = Surface::of(hidden) {
-            solids.extend(
-                surface
-                    .triangles()
-                    .iter()
-                    .map(|corners| Tri { corners: *corners }),
-            );
+        if let Some(surface) = Surface::of_collision(hidden) {
+            solids.extend(surface.triangles().iter().map(|corners| Tri {
+                corners: *corners,
+                land: false,
+            }));
         }
     }
     let (min, max) = if let (Some(first), Some(last)) = (cells.first(), cells.last()) {
@@ -151,7 +142,13 @@ pub fn generate(generation: &Generation<'_>) -> Built {
     let seeds: Vec<[f64; 3]> = generation
         .destinations
         .iter()
-        .filter(|destination| &destination.place == place)
+        .filter(|destination| {
+            &destination.place == place
+                && matches!(
+                    destination.kind,
+                    DestinationKind::Door | DestinationKind::MapMarker
+                )
+        })
         .map(|destination| destination.position.map(f64::from))
         .filter(|at| at[0] >= min[0] && at[0] <= max[0] && at[1] >= min[1] && at[1] <= max[1])
         .collect();
@@ -165,6 +162,7 @@ pub fn generate(generation: &Generation<'_>) -> Built {
             max,
             cell_side: outside.then_some(CELL_SIDE),
             seeds: &seeds,
+            rooted: true,
         },
     ) else {
         return Built {
@@ -225,8 +223,14 @@ fn land(ground: &[GroundCell], world: &RecordId, min: [f64; 2], max: [f64; 2]) -
                 ) else {
                     continue;
                 };
-                triangles.push(Tri { corners: [a, b, c] });
-                triangles.push(Tri { corners: [a, c, d] });
+                triangles.push(Tri {
+                    corners: [a, b, c],
+                    land: true,
+                });
+                triangles.push(Tri {
+                    corners: [a, c, d],
+                    land: true,
+                });
             }
         }
     }
@@ -271,6 +275,7 @@ fn assemble(generation: &Generation<'_>, regions: &[navmesh_gen::RegionMesh]) ->
         };
         let mut ledges = BTreeSet::new();
         let mut walls = BTreeSet::new();
+        let mut portals = BTreeSet::new();
         for region in members {
             let base = u32::try_from(shape.triangles.len()).unwrap_or(u32::MAX);
             let first = u32::try_from(shape.vertices.len()).unwrap_or(u32::MAX);
@@ -299,7 +304,9 @@ fn assemble(generation: &Generation<'_>, regions: &[navmesh_gen::RegionMesh]) ->
                         Side::Wall => {
                             walls.insert((number, edge));
                         }
-                        Side::Portal(_) => {}
+                        Side::Portal(_) => {
+                            portals.insert((number, edge));
+                        }
                     }
                 }
                 shape.edges.push(edges);
@@ -311,6 +318,7 @@ fn assemble(generation: &Generation<'_>, regions: &[navmesh_gen::RegionMesh]) ->
             water: BTreeSet::new(),
             ledges,
             walls,
+            portals,
         });
     }
     made
@@ -408,15 +416,62 @@ fn along(shape: &NavmeshShape, mesh: usize, triangle: u32, edge: usize) -> Optio
 /// Links the new meshes along cell borders, to each other and to the
 /// game's meshes of the neighbouring cells.
 fn link_borders(generation: &Generation<'_>, created: &mut [CreatedMesh]) -> PathsRepair {
-    if created.iter().all(|mesh| mesh.cell.is_none()) {
-        return PathsRepair::default();
+    let mut links: Vec<(usize, u32, usize, RecordId, u32)> = Vec::new();
+    // Edges that lead onto a triangle of the same mesh, on the other side
+    // of a border between two regions.
+    let mut inner: Vec<(usize, u32, usize, u32)> = Vec::new();
+    let mut done: BTreeSet<(usize, u32, usize)> = BTreeSet::new();
+    // The edges between two regions have the same ends on both sides.
+    type Key = ([i32; 2], [i32; 2]);
+    let mut by_ends: HashMap<Key, Vec<(usize, u32, usize, i32)>> = HashMap::new();
+    for (index, mesh) in created.iter().enumerate() {
+        for (number, edge) in &mesh.portals {
+            let Some((a, b)) = ends(&mesh.shape, *number, *edge) else {
+                continue;
+            };
+            let (low, high) = if (a[0], a[1]) <= (b[0], b[1]) {
+                ([a[0], a[1]], [b[0], b[1]])
+            } else {
+                ([b[0], b[1]], [a[0], a[1]])
+            };
+            by_ends.entry((low, high)).or_default().push((
+                index,
+                *number,
+                *edge,
+                (a[2] + b[2]) / 2,
+            ));
+        }
     }
-    // Every open edge of the new meshes along a cell border.
+    let mut pairs: Vec<_> = by_ends.into_values().collect();
+    pairs.sort();
+    for members in pairs {
+        let [first, second] = members.as_slice() else {
+            continue;
+        };
+        if (first.3 - second.3).abs() > BORDER_STEP {
+            continue;
+        }
+        let (Some(one), Some(other)) = (created.get(first.0), created.get(second.0)) else {
+            continue;
+        };
+        if first.0 == second.0 {
+            inner.push((first.0, first.1, first.2, second.1));
+            inner.push((second.0, second.1, second.2, first.1));
+        } else {
+            links.push((first.0, first.1, first.2, other.shape.id.clone(), second.1));
+            links.push((second.0, second.1, second.2, one.shape.id.clone(), first.1));
+        }
+        done.insert((first.0, first.1, first.2));
+        done.insert((second.0, second.1, second.2));
+    }
+    // Every open edge of the new meshes along a cell border that is not
+    // linked yet.
     let mut new_edges: Vec<Along> = Vec::new();
     for (index, mesh) in created.iter().enumerate() {
         for (number, edges) in (0u32..).zip(&mesh.shape.edges) {
             for (edge, beyond) in edges.iter().enumerate() {
                 if *beyond == Beyond::Nothing
+                    && !done.contains(&(index, number, edge))
                     && let Some(found) = along(&mesh.shape, index, number, edge)
                 {
                     new_edges.push(found);
@@ -424,45 +479,7 @@ fn link_borders(generation: &Generation<'_>, created: &mut [CreatedMesh]) -> Pat
             }
         }
     }
-    // The new edges with the same ends, in two meshes, are one way across.
-    let mut by_ends: HashMap<(bool, i32, i32, i32), Vec<usize>> = HashMap::new();
-    for (index, edge) in new_edges.iter().enumerate() {
-        by_ends
-            .entry((edge.horizontal, edge.line, edge.from, edge.to))
-            .or_default()
-            .push(index);
-    }
-    let mut linked: BTreeSet<usize> = BTreeSet::new();
-    let mut links: Vec<(usize, u32, usize, RecordId, u32)> = Vec::new();
-    for members in by_ends.values() {
-        for (position, first) in members.iter().enumerate() {
-            for second in members.iter().skip(position + 1) {
-                let (Some(a), Some(b)) = (new_edges.get(*first), new_edges.get(*second)) else {
-                    continue;
-                };
-                if a.mesh == b.mesh
-                    || (a.height - b.height).abs() > BORDER_STEP
-                    || linked.contains(first)
-                    || linked.contains(second)
-                {
-                    continue;
-                }
-                let (Some(one), Some(other)) = (created.get(a.mesh), created.get(b.mesh)) else {
-                    continue;
-                };
-                links.push((
-                    a.mesh,
-                    a.triangle,
-                    a.edge,
-                    other.shape.id.clone(),
-                    b.triangle,
-                ));
-                links.push((b.mesh, b.triangle, b.edge, one.shape.id.clone(), a.triangle));
-                linked.insert(*first);
-                linked.insert(*second);
-            }
-        }
-    }
+    let linked: BTreeSet<usize> = BTreeSet::new();
     // Then the game's meshes next door: its open edges along the border.
     let mut theirs: Vec<(usize, Along)> = Vec::new();
     for (index, shape) in generation.near.navmeshes.iter().enumerate() {
@@ -528,6 +545,15 @@ fn link_borders(generation: &Generation<'_>, created: &mut [CreatedMesh]) -> Pat
                 navmesh: new_id,
                 triangle: edge.triangle,
             };
+        }
+    }
+    for (mesh, triangle, edge, other) in inner {
+        if let Some(slot) = created
+            .get_mut(mesh)
+            .and_then(|mesh| mesh.shape.edges.get_mut(usize::try_from(triangle).ok()?))
+            .and_then(|edges| edges.get_mut(edge))
+        {
+            *slot = Beyond::Triangle(other);
         }
     }
     for (mesh, triangle, edge, navmesh, other) in links {

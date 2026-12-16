@@ -219,6 +219,7 @@ fn read_area(
                 ObjectShape {
                     model: shaped.model.clone(),
                     bounds: shaped.bounds,
+                    passable: false,
                 },
             )
         })

@@ -11,7 +11,16 @@ fn floor(min: [f64; 2], max: [f64; 2], z: f64) -> Vec<Tri> {
         [max[0], max[1], z],
         [min[0], max[1], z],
     );
-    vec![Tri { corners: [a, b, c] }, Tri { corners: [a, c, d] }]
+    vec![
+        Tri {
+            corners: [a, b, c],
+            land: true,
+        },
+        Tri {
+            corners: [a, c, d],
+            land: true,
+        },
+    ]
 }
 
 /// A closed box with its faces turned outwards.
@@ -24,7 +33,16 @@ fn block(min: [f64; 3], max: [f64; 3]) -> Vec<Tri> {
         ]
     };
     let quad = |a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]| {
-        vec![Tri { corners: [a, b, c] }, Tri { corners: [a, c, d] }]
+        vec![
+            Tri {
+                corners: [a, b, c],
+                land: true,
+            },
+            Tri {
+                corners: [a, c, d],
+                land: true,
+            },
+        ]
     };
     let mut all = Vec::new();
     // Top, bottom, then the four sides.
@@ -47,6 +65,7 @@ fn run(solids: &[Tri], min: [f64; 2], max: [f64; 2], cell_side: Option<f64>) -> 
             max,
             cell_side,
             seeds: &[],
+            rooted: false,
         },
     )
     .unwrap_or_default()
@@ -192,6 +211,7 @@ fn small_islands_are_dropped_unless_a_seed_stands_on_them() {
                 max: [1024.0, 1024.0],
                 cell_side: None,
                 seeds,
+                rooted: false,
             },
         )
         .unwrap()

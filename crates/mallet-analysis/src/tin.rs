@@ -21,6 +21,14 @@ const ON_EDGE: f64 = 0.5;
 /// At most this many edges are turned per point or kept edge.
 const MAX_TURNS: usize = 100_000;
 
+/// What one step of keeping an edge came to.
+enum Kept {
+    /// A point lies on the way: the edge is kept in two parts.
+    Split(usize),
+    /// Whether the edge is in the net and kept.
+    Done(bool),
+}
+
 /// A net of triangles over points.
 pub(crate) struct Tin {
     /// The points, then three far corners of a triangle around them all.
@@ -33,6 +41,10 @@ pub(crate) struct Tin {
     edges: HashMap<(usize, usize), usize>,
     /// The edges kept, both directions.
     kept: HashSet<(usize, usize)>,
+    /// A triangle with each point as a corner (it may have changed since).
+    corner_of: Vec<usize>,
+    /// The triangle made or changed last.
+    last: usize,
 }
 
 impl Tin {
@@ -56,6 +68,8 @@ impl Tin {
             triangles: Vec::new(),
             edges: HashMap::new(),
             kept: HashSet::new(),
+            corner_of: Vec::new(),
+            last: 0,
         };
         tin.points.extend([
             [centre[0] - 20.0 * span, centre[1] - 10.0 * span, 0.0],
@@ -82,11 +96,28 @@ impl Tin {
     /// it; where a point lies on the way, the edges to and from it. Whether
     /// it worked.
     pub(crate) fn keep(&mut self, a: usize, b: usize) -> bool {
+        let mut worked = true;
+        let mut stack = vec![(a, b)];
+        while let Some((a, b)) = stack.pop() {
+            match self.keep_one(a, b) {
+                Kept::Split(middle) => {
+                    stack.push((middle, b));
+                    stack.push((a, middle));
+                }
+                Kept::Done(done) => worked &= done,
+            }
+        }
+        worked
+    }
+
+    /// One step of [`Self::keep`]: the edge is kept, or it is split at a
+    /// point that lies on its way.
+    fn keep_one(&mut self, a: usize, b: usize) -> Kept {
         if a == b || a >= self.given || b >= self.given {
-            return false;
+            return Kept::Done(false);
         }
         let (Some(pa), Some(pb)) = (self.point(a), self.point(b)) else {
-            return false;
+            return Kept::Done(false);
         };
         // A point on the way splits the edge.
         let between = (0..self.given).find(|&other| {
@@ -97,41 +128,140 @@ impl Tin {
                     .is_some_and(|point| lies_between(pa, pb, point))
         });
         if let Some(middle) = between {
-            let first = self.keep(a, middle);
-            let second = self.keep(middle, b);
-            return first && second;
+            return Kept::Split(middle);
         }
-        for _ in 0..MAX_TURNS {
-            if self.edges.contains_key(&(a, b)) || self.edges.contains_key(&(b, a)) {
-                self.kept.insert((a, b));
-                self.kept.insert((b, a));
-                return true;
+        if self.edges.contains_key(&(a, b)) || self.edges.contains_key(&(b, a)) {
+            self.kept.insert((a, b));
+            self.kept.insert((b, a));
+            return Kept::Done(true);
+        }
+        // The edges the new one crosses, found by walking along it.
+        let Some(crossing) = self.crossing(a, b) else {
+            return Kept::Done(false);
+        };
+        let allowed = 20 * crossing.len() + 100;
+        let mut queue: std::collections::VecDeque<(usize, usize)> = crossing.into();
+        let mut turns = 0usize;
+        while let Some((u, v)) = queue.pop_front() {
+            turns += 1;
+            if turns > allowed.min(MAX_TURNS) || self.kept.contains(&(u, v)) {
+                return Kept::Done(false);
             }
-            let crossing = self
-                .triangles
-                .iter()
-                .enumerate()
-                .find_map(|(index, triangle)| {
-                    (0..3).find_map(|edge| {
-                        let u = *triangle.get(edge)?;
-                        let v = *triangle.get((edge + 1) % 3)?;
-                        if [u, v].iter().any(|corner| *corner == a || *corner == b)
-                            || self.kept.contains(&(u, v))
-                        {
-                            return None;
-                        }
-                        let (pu, pv) = (self.point(u)?, self.point(v)?);
-                        let crosses = orient(pa, pb, pu) * orient(pa, pb, pv) < 0.0
-                            && orient(pu, pv, pa) * orient(pu, pv, pb) < 0.0;
-                        (crosses && self.can_turn(index, u, v)).then_some((u, v))
+            let (Some(&first), Some(&second)) = (self.edges.get(&(u, v)), self.edges.get(&(v, u)))
+            else {
+                continue;
+            };
+            if !self.can_turn(first, u, v) {
+                queue.push_back((u, v));
+                // Nothing can be turned: stop rather than go round for ever.
+                if turns > queue.len() * 4 + 16
+                    && queue.iter().all(|(x, y)| {
+                        self.edges
+                            .get(&(*x, *y))
+                            .is_none_or(|index| !self.can_turn(*index, *x, *y))
                     })
-                });
-            let Some((u, v)) = crossing else {
-                return false;
+                {
+                    return Kept::Done(false);
+                }
+                continue;
+            }
+            let (Some(c), Some(d)) = (self.opposite(first, u, v), self.opposite(second, v, u))
+            else {
+                return Kept::Done(false);
             };
             self.turn(u, v);
+            if (c == a && d == b) || (c == b && d == a) {
+                continue;
+            }
+            let (Some(pc), Some(pd)) = (self.point(c), self.point(d)) else {
+                return Kept::Done(false);
+            };
+            if orient(pa, pb, pc) * orient(pa, pb, pd) < 0.0
+                && orient(pc, pd, pa) * orient(pc, pd, pb) < 0.0
+            {
+                queue.push_back((c, d));
+            }
         }
-        false
+        if self.edges.contains_key(&(a, b)) || self.edges.contains_key(&(b, a)) {
+            self.kept.insert((a, b));
+            self.kept.insert((b, a));
+            return Kept::Done(true);
+        }
+        Kept::Done(false)
+    }
+
+    /// The edges of the net that the segment from `a` to `b` crosses, found
+    /// by walking from `a` to `b` through the triangles on its way.
+    fn crossing(&self, a: usize, b: usize) -> Option<Vec<(usize, usize)>> {
+        let (pa, pb) = (self.point(a)?, self.point(b)?);
+        // The triangle around `a` that the segment leaves through.
+        let start = self.corner_of.get(a).copied().filter(|index| {
+            self.triangles
+                .get(*index)
+                .is_some_and(|triangle| triangle.contains(&a))
+        });
+        let mut current = match start {
+            Some(index) => index,
+            None => self
+                .triangles
+                .iter()
+                .position(|triangle| triangle.contains(&a))?,
+        };
+        let mut crossing = None;
+        for _ in 0..self.triangles.len() + 8 {
+            let triangle = *self.triangles.get(current)?;
+            let at = triangle.iter().position(|corner| *corner == a)?;
+            let (u, v) = (*triangle.get((at + 1) % 3)?, *triangle.get((at + 2) % 3)?);
+            let (pu, pv) = (self.point(u)?, self.point(v)?);
+            if orient(pa, pu, pb) >= 0.0 && orient(pa, pv, pb) <= 0.0 {
+                crossing = Some((u, v));
+                break;
+            }
+            // The next triangle around `a`: across its edge from `a` to `v`.
+            current = *self.edges.get(&(a, v))?;
+        }
+        let (mut right, mut left) = crossing?;
+        let mut found = vec![(right, left)];
+        for _ in 0..self.triangles.len() + 8 {
+            let next = *self.edges.get(&(left, right))?;
+            let w = self.opposite(next, left, right)?;
+            if w == b {
+                return Some(found);
+            }
+            let pw = self.point(w)?;
+            let side = orient(pa, pb, pw);
+            if side > 0.0 {
+                left = w;
+            } else if side < 0.0 {
+                right = w;
+            } else {
+                return None;
+            }
+            found.push((right, left));
+        }
+        None
+    }
+
+    /// The triangle that holds `at`, found by walking from the one made
+    /// last; `None` if the walk does not end.
+    fn locate(&self, at: Point) -> Option<usize> {
+        let mut current = self.last.min(self.triangles.len().checked_sub(1)?);
+        for _ in 0..self.triangles.len() + 8 {
+            let [a, b, c] = *self.triangles.get(current)?;
+            let (pa, pb, pc) = (self.point(a)?, self.point(b)?, self.point(c)?);
+            let mut next = None;
+            for (u, v, pu, pv) in [(a, b, pa, pb), (b, c, pb, pc), (c, a, pc, pa)] {
+                if orient(pu, pv, at) < -EPSILON {
+                    next = Some(*self.edges.get(&(v, u))?);
+                    break;
+                }
+            }
+            match next {
+                Some(other) => current = other,
+                None => return Some(current),
+            }
+        }
+        None
     }
 
     /// Makes the net even again after edges were kept.
@@ -149,6 +279,7 @@ impl Tin {
     fn add(&mut self, triangle: [usize; 3]) -> usize {
         let index = self.triangles.len();
         self.triangles.push(triangle);
+        self.note(index, triangle);
         for edge in 0..3 {
             if let (Some(&a), Some(&b)) = (triangle.get(edge), triangle.get((edge + 1) % 3)) {
                 self.edges.insert((a, b), index);
@@ -170,9 +301,23 @@ impl Tin {
         if let Some(slot) = self.triangles.get_mut(index) {
             *slot = triangle;
         }
+        self.note(index, triangle);
         for edge in 0..3 {
             if let (Some(&a), Some(&b)) = (triangle.get(edge), triangle.get((edge + 1) % 3)) {
                 self.edges.insert((a, b), index);
+            }
+        }
+    }
+
+    /// Remembers that triangle `index` has the corners `triangle`.
+    fn note(&mut self, index: usize, triangle: [usize; 3]) {
+        self.last = index;
+        for corner in triangle {
+            if corner >= self.corner_of.len() {
+                self.corner_of.resize(corner + 1, 0);
+            }
+            if let Some(slot) = self.corner_of.get_mut(corner) {
+                *slot = index;
             }
         }
     }
@@ -191,17 +336,22 @@ impl Tin {
         let Some(at) = self.point(point) else {
             return;
         };
+        let holds = |index: usize, triangle: &[usize; 3]| {
+            let [a, b, c] = *triangle;
+            let (pa, pb, pc) = (self.point(a)?, self.point(b)?, self.point(c)?);
+            let inside = orient(pa, pb, at) >= -EPSILON
+                && orient(pb, pc, at) >= -EPSILON
+                && orient(pc, pa, at) >= -EPSILON;
+            inside.then_some((index, *triangle))
+        };
         let found = self
-            .triangles
-            .iter()
-            .enumerate()
-            .find_map(|(index, triangle)| {
-                let [a, b, c] = *triangle;
-                let (pa, pb, pc) = (self.point(a)?, self.point(b)?, self.point(c)?);
-                let inside = orient(pa, pb, at) >= -EPSILON
-                    && orient(pb, pc, at) >= -EPSILON
-                    && orient(pc, pa, at) >= -EPSILON;
-                inside.then_some((index, *triangle))
+            .locate(at)
+            .and_then(|index| holds(index, self.triangles.get(index)?))
+            .or_else(|| {
+                self.triangles
+                    .iter()
+                    .enumerate()
+                    .find_map(|(index, triangle)| holds(index, triangle))
             });
         let Some((index, [a, b, c])) = found else {
             return;

@@ -19,6 +19,14 @@ use crate::tin::Tin;
 /// outline.
 const GAP: f64 = 2.0;
 
+/// How many times the net is made again with points where it lies far
+/// above or below the ground.
+const REFINE_ROUNDS: usize = 5;
+
+/// How far, in game units, a triangle may lie above or below the ground
+/// before a point is added there.
+const HEIGHT_ERROR_DEFAULT: f64 = 20.0;
+
 /// The most points one region is triangulated through; a region needing
 /// more is left out of the paths (it is no place for an experiment).
 const MOST_POINTS: usize = 12_000;
@@ -68,7 +76,17 @@ pub(crate) fn triangulate(
         if loops.is_empty() {
             continue;
         }
-        if let Some(mesh) = one(field, floors, index, loops, settings) {
+        let started = std::time::Instant::now();
+        let made = one(field, floors, index, loops, settings);
+        if std::env::var_os("MALLET_GEN_DEBUG").is_some() {
+            eprintln!(
+                "region {index}: {} loops {:?} -> {} triangles",
+                loops.len(),
+                started.elapsed(),
+                made.as_ref().map_or(0, |mesh| mesh.triangles.len())
+            );
+        }
+        if let Some(mesh) = made {
             meshes.push(RegionMesh {
                 cell: region.cell,
                 region: index,
@@ -167,29 +185,70 @@ fn one(
     if points.len() > MOST_POINTS || points.len() < 3 {
         return None;
     }
-    let mut tin = Tin::new(points)?;
-    for (from, to, _) in &constraints {
-        let _ = tin.keep(*from, *to);
-    }
-    tin.even_out();
-    let kept: Vec<[usize; 3]> = tin
-        .triangles()
-        .into_iter()
-        .filter(|triangle| {
-            let corners: Vec<[f64; 3]> = triangle
-                .iter()
-                .filter_map(|corner| tin.points.get(*corner).copied())
-                .collect();
-            let [a, b, c] = corners.as_slice() else {
-                return false;
-            };
-            if crate::tin::orient(*a, *b, *c) / 2.0 < 1.0 {
-                return false;
+    let mut tin;
+    let mut kept: Vec<[usize; 3]>;
+    let mut extra: Vec<[f64; 3]> = Vec::new();
+    let mut round = 0;
+    loop {
+        let mut all = points.clone();
+        all.extend(extra.iter().copied());
+        if all.len() > MOST_POINTS {
+            return None;
+        }
+        let started = std::time::Instant::now();
+        let count = all.len();
+        tin = Tin::new(all)?;
+        let built = started.elapsed();
+        let mut failed = 0;
+        for (from, to, _) in &constraints {
+            if !tin.keep(*from, *to) {
+                failed += 1;
             }
-            let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
-            inside(&polygons, middle)
-        })
-        .collect();
+        }
+        let keeping = started.elapsed();
+        tin.even_out();
+        if std::env::var_os("MALLET_GEN_DEBUG").is_some() {
+            eprintln!(
+                "  round {round}: {count} points, {} constraints ({failed} failed): net {built:?}, kept {keeping:?}, even {:?}",
+                constraints.len(),
+                started.elapsed()
+            );
+        }
+        kept = tin
+            .triangles()
+            .into_iter()
+            .filter(|triangle| {
+                let corners: Vec<[f64; 3]> = triangle
+                    .iter()
+                    .filter_map(|corner| tin.points.get(*corner).copied())
+                    .collect();
+                let [a, b, c] = corners.as_slice() else {
+                    return false;
+                };
+                if crate::tin::orient(*a, *b, *c) / 2.0 < 1.0 {
+                    return false;
+                }
+                let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
+                inside(&polygons, middle)
+            })
+            .collect();
+        round += 1;
+        if round > REFINE_ROUNDS {
+            break;
+        }
+        let wrong = off_the_ground(field, floors, region, &tin.points, &kept, settings);
+        if std::env::var_os("MALLET_GEN_DEBUG").is_some() {
+            eprintln!(
+                "  {} triangles kept, {} points wrong",
+                kept.len(),
+                wrong.len()
+            );
+        }
+        if wrong.is_empty() {
+            break;
+        }
+        extra.extend(wrong);
+    }
     if kept.is_empty() {
         return None;
     }
@@ -284,4 +343,100 @@ fn to_f64(value: i64) -> f64 {
 #[allow(clippy::cast_possible_truncation)]
 fn whole(value: f64) -> i64 {
     value.floor().clamp(-9.0e15, 9.0e15) as i64
+}
+
+/// Points where the triangles `kept` lie farther than [`HEIGHT_ERROR`]
+/// from the ground of the region: one per triangle, at the worst spot, at
+/// the ground's height.
+fn off_the_ground(
+    field: &Heightfield,
+    floors: &Floors,
+    region: usize,
+    points: &[[f64; 3]],
+    kept: &[[usize; 3]],
+    settings: &Settings,
+) -> Vec<[f64; 3]> {
+    let cell = settings.cell;
+    let mut found: Vec<[f64; 3]> = Vec::new();
+    let tolerance = super::tuned("MALLET_GEN_ERROR", HEIGHT_ERROR_DEFAULT);
+    // No two points closer than about 3 units: the net would have
+    // triangles with no area.
+    let mut taken: std::collections::HashSet<(i64, i64)> = points
+        .iter()
+        .map(|point| (whole(point[0] / 3.0), whole(point[1] / 3.0)))
+        .collect();
+    for triangle in kept {
+        let corners: Vec<[f64; 3]> = triangle
+            .iter()
+            .filter_map(|corner| points.get(*corner).copied())
+            .collect();
+        let [a, b, c] = corners.as_slice() else {
+            continue;
+        };
+        let low = [a[0].min(b[0]).min(c[0]), a[1].min(b[1]).min(c[1])];
+        let high = [a[0].max(b[0]).max(c[0]), a[1].max(b[1]).max(c[1])];
+        // Steps of about two columns, at most 7 each way.
+        let steps = [
+            (((high[0] - low[0]) / (2.0 * cell)).ceil()).clamp(1.0, 7.0),
+            (((high[1] - low[1]) / (2.0 * cell)).ceil()).clamp(1.0, 7.0),
+        ];
+        let mut worst: Option<(f64, [f64; 3])> = None;
+        let total = crate::tin::orient(*a, *b, *c);
+        let mut row = 0.0;
+        while row <= steps[1] {
+            let mut column = 0.0;
+            while column <= steps[0] {
+                let x = low[0] + (high[0] - low[0]) * (column + 0.5) / (steps[0] + 1.0);
+                let y = low[1] + (high[1] - low[1]) * (row + 0.5) / (steps[1] + 1.0);
+                column += 1.0;
+                let p = [x, y, 0.0];
+                let (u, v) = (
+                    crate::tin::orient(*b, *c, p) / total,
+                    crate::tin::orient(*c, *a, p) / total,
+                );
+                let w = 1.0 - u - v;
+                if u < 0.0 || v < 0.0 || w < 0.0 {
+                    continue;
+                }
+                let here = u * a[2] + v * b[2] + w * c[2];
+                let Some(ground) = ground_at(field, floors, region, x, y, here) else {
+                    continue;
+                };
+                let off = (ground - here).abs();
+                if off > tolerance && worst.is_none_or(|(known, _)| off > known) {
+                    worst = Some((off, [x, y, ground]));
+                }
+            }
+            row += 1.0;
+        }
+        if let Some((_, at)) = worst
+            && (-1..=1).all(|dx| {
+                (-1..=1)
+                    .all(|dy| !taken.contains(&(whole(at[0] / 3.0) + dx, whole(at[1] / 3.0) + dy)))
+            })
+        {
+            taken.insert((whole(at[0] / 3.0), whole(at[1] / 3.0)));
+            found.push(at);
+        }
+    }
+    found
+}
+
+/// The height of the ground of `region` at `x`, `y` that lies nearest to
+/// `near`, if the region has ground there.
+fn ground_at(
+    field: &Heightfield,
+    floors: &Floors,
+    region: usize,
+    x: f64,
+    y: f64,
+    near: f64,
+) -> Option<f64> {
+    let (column, row) = field.column_at(x, y)?;
+    floors
+        .column(column, row)
+        .iter()
+        .filter(|floor| floors.region_of_floor(floor) == Some(region))
+        .map(|floor| field.z_of(floor.floor))
+        .min_by(|a, b| (a - near).abs().total_cmp(&(b - near).abs()))
 }

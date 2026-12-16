@@ -247,6 +247,8 @@ pub(crate) struct ObjectShape {
     pub(crate) model: Option<String>,
     /// The box its record gives, for the kinds whose box is solid.
     pub(crate) bounds: Option<Bounds>,
+    /// Whether it is an item, a light or a plant: no path is laid around it.
+    pub(crate) passable: bool,
 }
 
 impl ObjectShape {
@@ -256,6 +258,7 @@ impl ObjectShape {
         reader.base(&object.base).map_or_default(|base| Self {
             model: (!base.model.is_empty()).then(|| base.model.clone()),
             bounds: base.bounds,
+            passable: base.passable,
         })
     }
 

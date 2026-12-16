@@ -280,42 +280,41 @@ fn simplify(
 
 /// Which of the inner points of `path` (the first and the last are its
 /// ends) stay: those farther from the line between the ends than
-/// `tolerance` columns, and so on recursively.
+/// `tolerance` columns, and so on for the stretches between those kept.
 fn douglas(raw: &[Raw], path: &[usize], tolerance: f64) -> Vec<usize> {
-    let (Some(&first), Some(&last)) = (path.first(), path.last()) else {
-        return Vec::new();
-    };
-    let (Some(a), Some(b)) = (raw.get(first), raw.get(last)) else {
-        return Vec::new();
-    };
-    let mut worst: Option<(f64, usize)> = None;
-    for (position, index) in path.iter().enumerate().skip(1) {
-        if position + 1 == path.len() {
-            break;
-        }
-        let Some(point) = raw.get(*index) else {
+    let mut keep = vec![false; path.len()];
+    let mut stack = vec![(0usize, path.len().saturating_sub(1))];
+    while let Some((from, to)) = stack.pop() {
+        let (Some(&first), Some(&last)) = (path.get(from), path.get(to)) else {
             continue;
         };
-        let off = distance_to_segment((a.x, a.y), (b.x, b.y), (point.x, point.y));
-        if worst.is_none_or(|(known, _)| off > known) {
-            worst = Some((off, position));
+        let (Some(a), Some(b)) = (raw.get(first), raw.get(last)) else {
+            continue;
+        };
+        let mut worst: Option<(f64, usize)> = None;
+        for position in from + 1..to {
+            let Some(point) = path.get(position).and_then(|index| raw.get(*index)) else {
+                continue;
+            };
+            let off = distance_to_segment((a.x, a.y), (b.x, b.y), (point.x, point.y));
+            if worst.is_none_or(|(known, _)| off > known) {
+                worst = Some((off, position));
+            }
+        }
+        if let Some((off, position)) = worst
+            && off > tolerance
+        {
+            if let Some(slot) = keep.get_mut(position) {
+                *slot = true;
+            }
+            stack.push((from, position));
+            stack.push((position, to));
         }
     }
-    let Some((off, position)) = worst else {
-        return Vec::new();
-    };
-    if off <= tolerance {
-        return Vec::new();
-    }
-    let (Some(head), Some(tail)) = (path.get(..=position), path.get(position..)) else {
-        return Vec::new();
-    };
-    let mut kept = douglas(raw, head, tolerance);
-    if let Some(index) = path.get(position) {
-        kept.push(*index);
-    }
-    kept.extend(douglas(raw, tail, tolerance));
-    kept
+    path.iter()
+        .zip(keep)
+        .filter_map(|(index, kept)| kept.then_some(*index))
+        .collect()
 }
 
 /// How far `point` lies from the segment from `a` to `b`, in columns.

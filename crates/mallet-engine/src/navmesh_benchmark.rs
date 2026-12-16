@@ -65,15 +65,28 @@ pub fn navmesh_benchmark(options: &ScanOptions, places: &[BenchmarkPlace]) -> Ve
     };
     let mut reader =
         AreaReader::open(game, &game_dir, options.local_dir.as_deref()).official_only();
+    let only = std::env::var("MALLET_BENCHMARK_ONLY").ok();
     places
         .iter()
+        .filter(|place| {
+            only.as_ref()
+                .is_none_or(|text| place.name.to_lowercase().contains(&text.to_lowercase()))
+        })
         .map(|place| {
             let started = std::time::Instant::now();
             let quality = match read_place(options, &mut reader, &place.location) {
                 Some(read) => PlaceQuality {
                     name: place.name.clone(),
-                    from_scratch: Some(run(&read, None)),
-                    regrown: Some(run(&read, Some(hole_of(&read)))),
+                    from_scratch: Some(run(
+                        &read,
+                        None,
+                        picture_of(&place.name, "from-scratch").as_deref(),
+                    )),
+                    regrown: Some(run(
+                        &read,
+                        Some(hole_of(&read)),
+                        picture_of(&place.name, "regrown").as_deref(),
+                    )),
                 },
                 None => PlaceQuality {
                     name: place.name.clone(),
@@ -159,7 +172,7 @@ fn read_place(
     let mut objects = Vec::new();
     for object in &placed {
         let shape = ObjectShape::of(reader, object);
-        if shape.model.is_none() && shape.bounds.is_none() {
+        if shape.passable || (shape.model.is_none() && shape.bounds.is_none()) {
             continue;
         }
         if let Some(found) = placed_object(object, cell.as_ref()) {
@@ -219,7 +232,7 @@ fn hole_of(read: &Read) -> Window {
 /// One run: the generator on `read`, with the game's paths inside `hole`
 /// left out of what it is given (all of them without one), compared with
 /// the game's paths there.
-fn run(read: &Read, hole: Option<Window>) -> NavmeshQuality {
+fn run(read: &Read, hole: Option<Window>, picture: Option<&std::path::Path>) -> NavmeshQuality {
     let compared = hole.or(read.window);
     // What the generator is given: none of the game's paths, or those
     // outside the hole.
@@ -278,6 +291,37 @@ fn run(read: &Read, hole: Option<Window>) -> NavmeshQuality {
         navmesh_repair::build(&near, &new, &around)
     };
     let generated = generated_meshes(&near, &built);
+    if picture.is_some() && hole.is_none() {
+        report_without_collision(read);
+    }
+    if let Some(path) = picture {
+        let (min, max) = compared.map_or_else(
+            || extent(&read.near.navmeshes),
+            |window| (window.min, window.max),
+        );
+        crate::benchmark_picture::heights(
+            &path.with_extension("heights.png"),
+            min,
+            max,
+            &read.near.navmeshes,
+            &generated,
+        );
+        crate::benchmark_picture::write(
+            path,
+            min,
+            max,
+            &read.near.navmeshes,
+            &generated,
+            &read.near.ground,
+        );
+        crate::benchmark_picture::offsets(&read.near.navmeshes, &generated);
+        crate::benchmark_picture::levels(&read.near.navmeshes, &generated);
+        crate::benchmark_picture::slopes(
+            &path.display().to_string(),
+            &read.near.navmeshes,
+            &generated,
+        );
+    }
     navmesh_quality::compare(
         &read.near.navmeshes,
         &generated,
@@ -309,4 +353,76 @@ fn generated_meshes(given: &NearHidden, built: &Built) -> Vec<NavmeshShape> {
     let mut kept = navmesh_quality::keep_only(&meshes, &keep);
     kept.extend(built.created.iter().map(|made| made.shape.clone()));
     kept
+}
+
+/// Where the picture of a run goes, if the environment asks for pictures.
+fn picture_of(place: &str, run: &str) -> Option<std::path::PathBuf> {
+    let folder = std::env::var_os("MALLET_BENCHMARK_PICTURES")?;
+    let name: String = place
+        .chars()
+        .map(|each| {
+            if each.is_ascii_alphanumeric() {
+                each.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    std::fs::create_dir_all(&folder).ok()?;
+    Some(std::path::PathBuf::from(folder).join(format!("{name}-{run}.png")))
+}
+
+/// The box around the meshes.
+fn extent(shapes: &[NavmeshShape]) -> ([f64; 2], [f64; 2]) {
+    let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
+    for shape in shapes {
+        for [x, y, _] in &shape.vertices {
+            let (x, y) = (f64::from(*x), f64::from(*y));
+            low = [low[0].min(x), low[1].min(y)];
+            high = [high[0].max(x), high[1].max(y)];
+        }
+    }
+    (low, high)
+}
+
+/// Lists the models without a collision that stand in the place and are
+/// large: what the generator ignores.
+fn report_without_collision(read: &Read) {
+    let mut seen: std::collections::BTreeMap<String, (usize, i64)> =
+        std::collections::BTreeMap::new();
+    for (object, shape) in &read.objects {
+        let Some(model) = &shape.model else {
+            *seen.entry("(no model, box only)".to_owned()).or_default() = (0, 0);
+            continue;
+        };
+        let Some(mesh) = read.meshes.get(model) else {
+            let entry = seen.entry(format!("{model} (not read)")).or_default();
+            entry.0 += 1;
+            continue;
+        };
+        if std::env::var_os("MALLET_BENCH_WITH").is_some() == mesh.collision.is_some() {
+            let (low, high) =
+                mesh.points
+                    .iter()
+                    .fold(([i32::MAX; 3], [i32::MIN; 3]), |(l, h), p| {
+                        (
+                            [l[0].min(p[0]), l[1].min(p[1]), l[2].min(p[2])],
+                            [h[0].max(p[0]), h[1].max(p[1]), h[2].max(p[2])],
+                        )
+                    });
+            let size = i64::from(high[0] - low[0]).max(0) * i64::from(high[1] - low[1]).max(0);
+            let entry = seen.entry(model.clone()).or_default();
+            entry.0 += 1;
+            entry.1 = size;
+        }
+    }
+    let mut list: Vec<_> = seen.into_iter().collect();
+    list.sort_by_key(|(_, (_, size))| std::cmp::Reverse(*size));
+    println!(
+        "models listed ({} objects; count, footprint in square units):",
+        read.objects.len()
+    );
+    for (model, (count, size)) in list.into_iter().take(25) {
+        println!("  {count:>4} {size:>12} {model}");
+    }
 }

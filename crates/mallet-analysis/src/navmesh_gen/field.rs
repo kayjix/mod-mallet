@@ -38,6 +38,8 @@ pub(crate) struct Floor {
     pub(crate) region: u32,
     /// Whether it stays after erosion.
     pub(crate) alive: bool,
+    /// Whether the ground is the land.
+    pub(crate) land: bool,
 }
 
 /// What is known of a region of floors.
@@ -49,6 +51,8 @@ pub(crate) struct Region {
     pub(crate) size: usize,
     /// Whether a seed (a door, a marker) stands on it.
     pub(crate) seeded: bool,
+    /// Whether it holds floors of the land.
+    pub(crate) land: bool,
 }
 
 /// All the floors of a heightfield.
@@ -101,6 +105,7 @@ impl Floors {
                         links: [None; 4],
                         region: 0,
                         alive: true,
+                        land: span.land,
                     });
                 }
                 let count = u32::try_from(floors.all.len())
@@ -263,26 +268,56 @@ impl Floors {
             ((x / side).floor() as i32, (y / side).floor() as i32)
         };
         let cells: Vec<(i32, i32)> = self.all.iter().map(cell_of).collect();
+        // How many floors lie below each floor in its column.
+        let mut layers: Vec<u8> = Vec::with_capacity(self.all.len());
+        let mut below = 0u8;
+        let mut column = (i64::MIN, i64::MIN);
+        for floor in &self.all {
+            if (floor.x, floor.y) != column {
+                column = (floor.x, floor.y);
+                below = 0;
+            }
+            layers.push(below);
+            below = below.saturating_add(1);
+        }
+        let layer_of = |number: usize| layers.get(number).copied().unwrap_or(u8::MAX);
+        let mut order: Vec<usize> = (0..self.all.len()).collect();
+        order.sort_by_key(|number| (layer_of(*number), *number));
+        let width = self.width;
+        let column_of = |floor: &Floor| usize::try_from(floor.x + floor.y * width).unwrap_or(0);
+        // The region that last took a floor of each column: a region has
+        // only one floor in a column, so that regions do not lie over each
+        // other seen from above.
+        let mut owner: Vec<u32> = vec![0; usize::try_from(self.width * self.depth).unwrap_or(0)];
         let mut next = 1u32;
-        for start in 0..self.all.len() {
-            let alive = self
+        for start in order {
+            let free = self
                 .all
                 .get(start)
                 .is_some_and(|floor| floor.alive && floor.region == 0);
-            if !alive {
+            if !free {
                 continue;
             }
             let cell = cells.get(start).copied().unwrap_or((0, 0));
-            let mut stack = vec![start];
+            // Lower floors first: what lies on the ground is one region, the
+            // floors over it are others.
+            let mut heap = std::collections::BinaryHeap::new();
+            let mut sequence = 0u32;
             let mut size = 0usize;
+            let mut land = false;
             if let Some(floor) = self.all.get_mut(start) {
                 floor.region = next;
+                if let Some(slot) = owner.get_mut(column_of(floor)) {
+                    *slot = next;
+                }
             }
-            while let Some(number) = stack.pop() {
+            heap.push(std::cmp::Reverse((layer_of(start), sequence, start)));
+            while let Some(std::cmp::Reverse((_, _, number))) = heap.pop() {
                 size += 1;
                 let Some(floor) = self.all.get(number) else {
                     continue;
                 };
+                land |= floor.land;
                 let neighbours = floor.links;
                 for neighbour in neighbours.into_iter().flatten() {
                     let Ok(neighbour) = usize::try_from(neighbour) else {
@@ -291,12 +326,21 @@ impl Floors {
                     if cells.get(neighbour).copied() != Some(cell) {
                         continue;
                     }
-                    if let Some(other) = self.all.get_mut(neighbour)
-                        && other.alive
-                        && other.region == 0
-                    {
+                    let Some(other) = self.all.get_mut(neighbour) else {
+                        continue;
+                    };
+                    let used = owner.get(column_of(other)).copied() == Some(next);
+                    if other.alive && other.region == 0 && !used {
                         other.region = next;
-                        stack.push(neighbour);
+                        if let Some(slot) = owner.get_mut(column_of(other)) {
+                            *slot = next;
+                        }
+                        sequence += 1;
+                        heap.push(std::cmp::Reverse((
+                            layer_of(neighbour),
+                            sequence,
+                            neighbour,
+                        )));
                     }
                 }
             }
@@ -304,6 +348,7 @@ impl Floors {
                 cell,
                 size,
                 seeded: false,
+                land,
             });
             next += 1;
         }
@@ -341,11 +386,16 @@ impl Floors {
 
     /// Drops the regions of fewer than `least` floors that no seed stands
     /// on.
-    pub(crate) fn drop_small(&mut self, least: usize) {
+    pub(crate) fn drop_small(&mut self, least: usize, reached: Option<&[bool]>) {
         let keep: Vec<bool> = self
             .regions
             .iter()
-            .map(|region| region.size >= least || region.seeded)
+            .enumerate()
+            .map(|(index, region)| {
+                (region.size >= least
+                    && reached.is_none_or(|reached| reached.get(index) == Some(&true)))
+                    || region.seeded
+            })
             .collect();
         for floor in &mut self.all {
             let kept = usize::try_from(floor.region)
@@ -384,5 +434,72 @@ impl Floors {
     /// The region of `floor`, counting from 0, if it has one.
     pub(crate) fn region_of_floor(&self, floor: &Floor) -> Option<usize> {
         usize::try_from(floor.region).ok()?.checked_sub(1)
+    }
+}
+
+impl Floors {
+    /// Which regions count as part of the paths: the groups of regions
+    /// linked to each other (across cell borders, or up a stair) that are
+    /// large (a tenth of the largest group) or have a seed (a door, a marker)
+    /// on them. Ground that is walled in, roofs and ledges that nobody
+    /// climbs are small groups without a seed and are not among them.
+    pub(crate) fn reached(&self) -> Vec<bool> {
+        let count = self.regions.len();
+        let mut next: Vec<Vec<usize>> = vec![Vec::new(); count];
+        for floor in &self.all {
+            let Some(own) = self.region_of_floor(floor) else {
+                continue;
+            };
+            for beyond in floor.links.iter().flatten() {
+                let Some(other) = self.region_of(*beyond) else {
+                    continue;
+                };
+                if other != own
+                    && let Some(list) = next.get_mut(own)
+                {
+                    list.push(other);
+                }
+            }
+        }
+        let mut group_of = vec![usize::MAX; count];
+        let mut groups: Vec<(usize, bool, Vec<usize>)> = Vec::new();
+        for start in 0..count {
+            if group_of.get(start).copied() != Some(usize::MAX) {
+                continue;
+            }
+            let number = groups.len();
+            let (mut weight, mut seeded) = (0usize, false);
+            let mut members = Vec::new();
+            let mut stack = vec![start];
+            while let Some(region) = stack.pop() {
+                match group_of.get_mut(region) {
+                    Some(slot) if *slot == usize::MAX => *slot = number,
+                    _ => continue,
+                }
+                members.push(region);
+                if let Some(known) = self.regions.get(region) {
+                    weight += known.size;
+                    seeded |= known.seeded;
+                }
+                stack.extend(next.get(region).into_iter().flatten().copied());
+            }
+            groups.push((weight, seeded, members));
+        }
+        let largest = groups
+            .iter()
+            .map(|(weight, _, _)| *weight)
+            .max()
+            .unwrap_or(0);
+        let mut reached = vec![false; count];
+        for (weight, seeded, members) in &groups {
+            if *seeded || weight.saturating_mul(10) >= largest {
+                for region in members {
+                    if let Some(slot) = reached.get_mut(*region) {
+                        *slot = true;
+                    }
+                }
+            }
+        }
+        reached
     }
 }

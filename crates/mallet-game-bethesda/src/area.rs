@@ -35,6 +35,13 @@ const MODEL_TYPES: [Signature; 19] = [
     *b"AMMO",
 ];
 
+/// The base objects that do not stop paths: items that lie about, lights and
+/// plants. The Creation Kit lays paths around the world and not around them.
+const NOT_IN_THE_WAY: [Signature; 11] = [
+    *b"LIGH", *b"MISC", *b"WEAP", *b"ARMO", *b"BOOK", *b"ALCH", *b"INGR", *b"KEYM", *b"SLGM",
+    *b"AMMO", *b"FLOR",
+];
+
 /// A base object as far as drawing it goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BaseModel {
@@ -46,6 +53,10 @@ pub struct BaseModel {
     /// kinds of objects whose box is solid (see [`box_is_solid`]): its shape
     /// where the model cannot be read (ADR 0096).
     pub bounds: Option<mallet_core::facts::objects::Bounds>,
+    /// Whether it is an item, a light or a plant: something characters
+    /// walk through or push aside, that the Creation Kit lays no path
+    /// around.
+    pub passable: bool,
 }
 
 /// One object placed near the point.
@@ -976,6 +987,7 @@ fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
                         BaseModel {
                             model,
                             name: shown.or_else(|| editor_id(record)),
+                            passable: NOT_IN_THE_WAY.contains(&record.signature),
                             bounds: box_is_solid(record.signature)
                                 .then(|| record.first(b"OBND").and_then(crate::objects::bounds))
                                 .flatten(),

@@ -31,6 +31,8 @@ pub(crate) use triangulate::{RegionMesh, Side};
 pub(crate) struct Tri {
     /// Its corners.
     pub(crate) corners: [[f64; 3]; 3],
+    /// Whether it is a piece of the land: a floor it makes is ground.
+    pub(crate) land: bool,
 }
 
 /// What the generator is told about the characters and its own detail.
@@ -68,13 +70,13 @@ impl Settings {
         Self {
             cell,
             height: 4.0,
-            agent_height: 128.0,
-            agent_radius: 24.0,
-            climb: 44.0,
-            slope: 48.0,
-            simplify: 1.3,
-            sample: 12,
-            min_region: 24,
+            agent_height: tuned("MALLET_GEN_HEIGHT", 128.0),
+            agent_radius: tuned("MALLET_GEN_RADIUS", 24.0),
+            climb: tuned("MALLET_GEN_CLIMB", 44.0),
+            slope: tuned("MALLET_GEN_SLOPE", 44.0),
+            simplify: tuned("MALLET_GEN_SIMPLIFY", 2.0),
+            sample: tuned("MALLET_GEN_SAMPLE", 16.0) as i64,
+            min_region: tuned("MALLET_GEN_MIN", 24.0) as usize,
             both_ways: false,
         }
     }
@@ -94,6 +96,9 @@ pub(crate) struct Input<'a> {
     /// Places characters are to be able to stand at: doors, markers. Regions
     /// they stand on are kept however small.
     pub(crate) seeds: &'a [[f64; 3]],
+    /// Whether a region has to hold some of the land (or a seed) to stay:
+    /// the roofs and ledges nobody gets to are left out.
+    pub(crate) rooted: bool,
 }
 
 /// The most columns of the heightfield: a square of about 4 cells at 8
@@ -118,6 +123,16 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Vec<Reg
     if !(low.is_finite() && high.is_finite() && low <= high) {
         return None;
     }
+    let cells = input.cell_side.map(|side| {
+        let cell = |value: f64| whole_cell(value / side);
+        // The box's far edge belongs to the cell before it.
+        (
+            cell(input.min[0]),
+            cell(input.min[1]),
+            cell(input.max[0] - 1.0),
+            cell(input.max[1] - 1.0),
+        )
+    });
     let mut field = raster::Heightfield::new(
         settings,
         [input.min[0] - MARGIN, input.min[1] - MARGIN],
@@ -130,26 +145,59 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Vec<Reg
         field.add(settings, tri);
     }
     field.step_over_low_obstacles(units(settings.climb / settings.height));
+    let started = std::time::Instant::now();
+    let debug = std::env::var_os("MALLET_GEN_DEBUG").is_some();
     let mut floors = field::Floors::of(&field, settings, input.cell_side);
+    if debug {
+        eprintln!("floors {} in {:?}", floors.all.len(), started.elapsed());
+    }
     floors.seed(
         &field,
         input.seeds,
         units(settings.agent_height / settings.height),
     );
-    floors.drop_small(settings.min_region);
+    let target = |cell: (i32, i32)| match cells {
+        Some((west, south, east, north)) => {
+            cell.0 >= west && cell.0 <= east && cell.1 >= south && cell.1 <= north
+        }
+        None => true,
+    };
+    let reached = floors.reached();
+    if std::env::var_os("MALLET_GEN_DEBUG").is_some() {
+        for (index, region) in floors.regions.iter().enumerate() {
+            let zs: Vec<i32> = floors
+                .all
+                .iter()
+                .filter(|floor| floors.region_of_floor(floor) == Some(index))
+                .map(|floor| floor.floor)
+                .collect();
+            let (lo, hi) = zs
+                .iter()
+                .fold((i32::MAX, i32::MIN), |(a, b), z| (a.min(*z), b.max(*z)));
+            eprintln!(
+                "region {index}: {} floors seeded {} reached {} z {}..{}",
+                region.size,
+                region.seeded,
+                reached.get(index).copied().unwrap_or(false),
+                field.z_of(lo),
+                field.z_of(hi)
+            );
+        }
+    }
+    floors.drop_small(
+        settings.min_region,
+        input.rooted.then_some(reached.as_slice()),
+    );
     let outlines = contour::outlines(&field, &floors, settings);
+    if debug {
+        eprintln!("outlines in {:?}", started.elapsed());
+    }
     let mut meshes = triangulate::triangulate(&field, &floors, &outlines, settings);
-    if let Some(side) = input.cell_side {
-        let cells = |value: f64| -> i32 { whole_cell(value / side) };
-        let (west, south) = (cells(input.min[0]), cells(input.min[1]));
-        // The box's far edge belongs to the cell before it.
-        let (east, north) = (cells(input.max[0] - 1.0), cells(input.max[1] - 1.0));
-        meshes.retain(|mesh| {
-            mesh.cell.0 >= west
-                && mesh.cell.0 <= east
-                && mesh.cell.1 >= south
-                && mesh.cell.1 <= north
-        });
+    if debug {
+        eprintln!("triangles in {:?}", started.elapsed());
+    }
+    if cells.is_some() {
+        meshes.retain(|mesh| target(mesh.cell));
     }
     Some(meshes)
 }
@@ -168,3 +216,10 @@ fn whole_cell(value: f64) -> i32 {
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn tuned(name: &str, default: f64) -> f64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}

@@ -18,6 +18,7 @@ mod actions;
 mod anchors;
 mod area;
 mod area_paths;
+mod benchmark_picture;
 mod carry;
 mod catalogue;
 mod compare;
