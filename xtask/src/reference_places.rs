@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use mallet_core::facts::RecordId;
 use mallet_core::grid::cell_of;
+use mallet_core::navmesh_quality::{NavmeshQuality, PlaceQuality};
+use mallet_core::paths_between::PathLocation;
+use mallet_engine::BenchmarkPlace;
 use mallet_formats_bethesda::plugin;
 use mallet_game_bethesda::Game;
 use mallet_game_bethesda::area::{AreaObject, AreaReader, is_reduced_model};
@@ -115,7 +118,7 @@ struct Summary {
 /// summaries with the baseline. With `accept`, the summaries become the
 /// new baseline. Fails if the setup cannot be found, or if a summary
 /// differs from the baseline and `accept` is not given.
-pub(crate) fn run(game_dir: Option<PathBuf>, accept: bool) -> Result<()> {
+pub(crate) fn run(game_dir: Option<PathBuf>, accept: bool, navmesh: bool) -> Result<()> {
     let game = Game::default();
     let game_dir = match game_dir {
         Some(dir) => dir,
@@ -158,7 +161,7 @@ pub(crate) fn run(game_dir: Option<PathBuf>, accept: bool) -> Result<()> {
     let before: Option<Vec<Summary>> = std::fs::read_to_string(&baseline)
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok());
-    match before {
+    let places = match before {
         None => {
             write(&baseline, &summaries)?;
             println!("No baseline yet; this run is kept as the baseline.");
@@ -173,17 +176,204 @@ pub(crate) fn run(game_dir: Option<PathBuf>, accept: bool) -> Result<()> {
             let changes = compare(&before, &summaries);
             if changes.is_empty() {
                 println!("Same as the baseline.");
-                return Ok(());
+                Ok(())
+            } else {
+                println!("\nChanged against the baseline ({}):", baseline.display());
+                for line in &changes {
+                    println!("{line}");
+                }
+                Err(anyhow::anyhow!(
+                    "the reference places differ from the baseline; if every change is intended, run `cargo xtask reference-places --accept`"
+                ))
             }
-            println!("\nChanged against the baseline ({}):", baseline.display());
-            for line in &changes {
-                println!("{line}");
+        }
+    };
+    // The benchmark of the generator has its own baseline file, so that
+    // the one above never has to change for it.
+    let benchmark = if navmesh {
+        navmesh_run(&options, &folder, accept)
+    } else {
+        Ok(())
+    };
+    places.and(benchmark)
+}
+
+/// The cells the benchmark of the generator's paths is run on (ADR 0118):
+/// the game's own plugins only, so that mods installed do not change them.
+fn benchmark_places() -> Vec<BenchmarkPlace> {
+    let outside = |name: &str, x: i32, y: i32| BenchmarkPlace {
+        name: name.to_owned(),
+        location: PathLocation::Exterior {
+            world: "Tamriel".to_owned(),
+            x,
+            y,
+        },
+    };
+    vec![
+        outside("Whiterun, the city (Tamriel 5,-2)", 5, -2),
+        outside("Whiterun, stables and gate (Tamriel 4,-3)", 4, -3),
+        outside("Whiterun, plains east of the gate (Tamriel 6,-2)", 6, -2),
+        outside("Riverwood (Tamriel 7,-3)", 7, -3),
+        BenchmarkPlace {
+            name: "Breezehome, a small house (WhiterunBreezehome)".to_owned(),
+            location: PathLocation::Interior {
+                cell: "WhiterunBreezehome".to_owned(),
+            },
+        },
+    ]
+}
+
+/// Runs the benchmark of the paths the generator builds against the game's
+/// own, prints each place's scores and compares them with the baseline of
+/// their own file (`reference-places-navmesh-baseline.json`), which an
+/// older baseline of the places does not hold: a missing one is made by
+/// this run, a place or a score the baseline lacks is told about without
+/// failing, a score that changed fails unless `accept` keeps it.
+fn navmesh_run(options: &mallet_engine::ScanOptions, folder: &Path, accept: bool) -> Result<()> {
+    println!("\nNavigation mesh benchmark (the game's own plugins only):");
+    let started = std::time::Instant::now();
+    let scores = mallet_engine::navmesh_benchmark(options, &benchmark_places());
+    println!("({} s)", started.elapsed().as_secs());
+    let report = navmesh_text(&scores);
+    println!("{report}");
+    let last = folder.join("reference-places-navmesh-last.json");
+    std::fs::write(&last, serde_json::to_string_pretty(&scores)?)
+        .with_context(|| format!("{} could not be written", last.display()))?;
+    let readable = folder.join("reference-places-navmesh-last.txt");
+    std::fs::write(&readable, &report)
+        .with_context(|| format!("{} could not be written", readable.display()))?;
+
+    let baseline = folder.join("reference-places-navmesh-baseline.json");
+    let keep = |scores: &[PlaceQuality]| -> Result<()> {
+        std::fs::write(&baseline, serde_json::to_string_pretty(scores)?)
+            .with_context(|| format!("{} could not be written", baseline.display()))
+    };
+    let Ok(text) = std::fs::read_to_string(&baseline) else {
+        keep(&scores)?;
+        println!("No benchmark baseline yet; this run is kept as the baseline.");
+        return Ok(());
+    };
+    if accept {
+        keep(&scores)?;
+        println!("The benchmark of this run is kept as the new baseline.");
+        return Ok(());
+    }
+    let before: Vec<PlaceQuality> = serde_json::from_str(&text).with_context(|| {
+        format!(
+            "{} could not be read; run `cargo xtask reference-places --accept` to write it anew",
+            baseline.display()
+        )
+    })?;
+    let (changes, news) = navmesh_compare(&before, &scores);
+    for line in &news {
+        println!("{line}");
+    }
+    if changes.is_empty() {
+        println!("The benchmark is the same as the baseline.");
+        return Ok(());
+    }
+    println!(
+        "\nBenchmark changed against the baseline ({}):",
+        baseline.display()
+    );
+    for line in &changes {
+        println!("{line}");
+    }
+    anyhow::bail!(
+        "the navigation mesh benchmark differs from the baseline; if every change is intended, run `cargo xtask reference-places --accept`"
+    )
+}
+
+/// The benchmark as text, one block per place.
+fn navmesh_text(scores: &[PlaceQuality]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for place in scores {
+        out.push(format!("## {}", place.name));
+        for (title, quality) in [
+            ("from scratch", &place.from_scratch),
+            ("regrown", &place.regrown),
+        ] {
+            match quality {
+                None => out.push(format!("{title}: place not read")),
+                Some(quality) => out.push(format!("{title}: {}", quality_line(quality))),
             }
-            anyhow::bail!(
-                "the reference places differ from the baseline; if every change is intended, run `cargo xtask reference-places --accept`"
-            )
         }
     }
+    out.join("\n")
+}
+
+fn quality_line(quality: &NavmeshQuality) -> String {
+    let walls = quality.wall_distance.map_or_else(
+        || "no walls".to_owned(),
+        |far| format!("walls {far} units apart"),
+    );
+    let reach = quality.reach.map_or_else(
+        || "no doors or markers".to_owned(),
+        |reach| format!("reach {}/{}", reach.kept, reach.reference),
+    );
+    format!(
+        "score {:.1} (triangles {} of {}, area {:.3}, overlap {:.3}, {walls}, {reach})",
+        quality.score,
+        quality.generated_triangles,
+        quality.reference_triangles,
+        quality.area_ratio,
+        quality.overlap,
+    )
+}
+
+/// What changed from `before` to `now`: the changes, which fail, and what
+/// the baseline does not hold, which only is told.
+fn navmesh_compare(before: &[PlaceQuality], now: &[PlaceQuality]) -> (Vec<String>, Vec<String>) {
+    let mut changes = Vec::new();
+    let mut news = Vec::new();
+    for place in now {
+        let Some(old) = before.iter().find(|old| old.name == place.name) else {
+            news.push(format!(
+                "{}: not in the baseline yet (kept with --accept)",
+                place.name
+            ));
+            continue;
+        };
+        for (title, was, is) in [
+            ("from scratch", &old.from_scratch, &place.from_scratch),
+            ("regrown", &old.regrown, &place.regrown),
+        ] {
+            match (was, is) {
+                (Some(was), Some(is)) if !same_numbers(was, is) => {
+                    let direction = match is.score.partial_cmp(&was.score) {
+                        Some(std::cmp::Ordering::Greater) => "better",
+                        Some(std::cmp::Ordering::Less) => "worse",
+                        _ => "same score",
+                    };
+                    changes.push(format!("{}, {title}: {direction}", place.name));
+                    changes.push(format!("  was {}", quality_line(was)));
+                    changes.push(format!("  now {}", quality_line(is)));
+                }
+                (Some(was), Some(is)) => {
+                    for key in is.extra.keys().filter(|key| !was.extra.contains_key(*key)) {
+                        news.push(format!(
+                            "{}, {title}: {key} not in the baseline yet (kept with --accept)",
+                            place.name
+                        ));
+                    }
+                }
+                (None, Some(_)) => news.push(format!(
+                    "{}, {title}: not in the baseline yet (kept with --accept)",
+                    place.name
+                )),
+                (Some(_), None) => {
+                    changes.push(format!("{}, {title}: not read any more", place.name));
+                }
+                _ => {}
+            }
+        }
+    }
+    for old in before {
+        if !now.iter().any(|place| place.name == old.name) {
+            news.push(format!("{}: no longer measured", old.name));
+        }
+    }
+    (changes, news)
 }
 
 /// Where the summaries are kept: `mod-mallet\dev` in the local application
@@ -581,6 +771,21 @@ fn items(changes: &mut Vec<String>, what: &str, old: &[String], new: &[String]) 
     }
 }
 
+/// Whether two runs of a place have the same numbers: those both hold. A
+/// number the older one does not have (`extra`) is no difference.
+fn same_numbers(was: &NavmeshQuality, is: &NavmeshQuality) -> bool {
+    let shared = |quality: &NavmeshQuality, other: &NavmeshQuality| NavmeshQuality {
+        extra: quality
+            .extra
+            .iter()
+            .filter(|(key, _)| other.extra.contains_key(*key))
+            .map(|(key, value)| (key.clone(), *value))
+            .collect(),
+        ..quality.clone()
+    };
+    shared(was, is) == shared(is, was)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -599,6 +804,70 @@ mod tests {
     fn the_same_summary_shows_no_change() {
         let before = vec![summary(10, &["a"])];
         assert_eq!(compare(&before, &before), Vec::<String>::new());
+    }
+
+    fn quality(score: f64) -> NavmeshQuality {
+        NavmeshQuality {
+            score,
+            reference_triangles: 10,
+            ..NavmeshQuality::default()
+        }
+    }
+
+    fn place(score: f64) -> PlaceQuality {
+        PlaceQuality {
+            name: "Town".to_owned(),
+            from_scratch: Some(quality(0.0)),
+            regrown: Some(quality(score)),
+        }
+    }
+
+    #[test]
+    fn a_changed_score_is_told_as_better_or_worse() {
+        let (same, _) = navmesh_compare(&[place(10.0)], &[place(10.0)]);
+        assert_eq!(same, Vec::<String>::new());
+        let (changes, _) = navmesh_compare(&[place(10.0)], &[place(12.5)]);
+        assert_eq!(
+            changes.first().map(String::as_str),
+            Some("Town, regrown: better")
+        );
+        let (changes, _) = navmesh_compare(&[place(10.0)], &[place(4.0)]);
+        assert_eq!(
+            changes.first().map(String::as_str),
+            Some("Town, regrown: worse")
+        );
+    }
+
+    #[test]
+    fn a_new_place_or_number_is_told_and_does_not_change_anything() {
+        let (changes, news) = navmesh_compare(&[], &[place(10.0)]);
+        assert_eq!(changes, Vec::<String>::new());
+        assert_eq!(news.len(), 1);
+        let mut newer = place(10.0);
+        if let Some(regrown) = newer.regrown.as_mut() {
+            regrown.extra.insert("height".to_owned(), 3.0);
+        }
+        let (changes, news) = navmesh_compare(&[place(10.0)], &[newer.clone()]);
+        assert_eq!(changes, Vec::<String>::new());
+        assert_eq!(news.len(), 1);
+        // Once the baseline holds it, a change of it counts.
+        let mut louder = newer.clone();
+        if let Some(regrown) = louder.regrown.as_mut() {
+            regrown.extra.insert("height".to_owned(), 4.0);
+        }
+        let (changes, _) = navmesh_compare(&[newer], &[louder]);
+        assert_ne!(changes, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_baseline_without_the_numbers_added_later_still_reads() {
+        let old = r#"[{"name":"Town","regrown":{"referenceTriangles":4,"score":1.5}}]"#;
+        let read: Vec<PlaceQuality> = serde_json::from_str(old).unwrap();
+        assert_eq!(read.first().map(|place| place.name.as_str()), Some("Town"));
+        assert!(
+            read.first()
+                .is_some_and(|place| place.from_scratch.is_none())
+        );
     }
 
     #[test]
