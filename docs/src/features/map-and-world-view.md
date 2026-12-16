@@ -34,6 +34,7 @@ Everything is read from the user's own installation; nothing is generated or wri
 - **A world without level of detail** but with at most 1,024 land cells is drawn from its full `LAND` grid instead (`world_land`, `MAX_WORLD_CELLS` in `crates/mallet-engine/src/area.rs`).
 - **Textures of the relief** are read through an index of the setup's meshes and textures, made once per setup, not by opening every archive again (ADR 0085). Pictures asked for at 1024 pixels or more are kept in the cache store between runs (namespace `lod-texture`); single land blocks are cheap to make and are not kept. Sides are clamped to 16–2048 pixels. While blocks and textures arrive, the "Game detail" switch says how many of them are there.
 - **Pins** stand on the land for places and collisions; picking one flies the camera to it.
+- **Names of objects** up close are drawn by the toolbar's **Names (T)** switch (ADR 0121), the same in every 3D view and off at first: with it off, an object's name shows only while the pointer is on it (looked up a few times a second), or while it is in the page's focus; with it on, every marked object is named. The names of places on the map are not affected.
 
 ### A place up close (ADR 0038)
 
@@ -126,3 +127,4 @@ Where the records and the code differ, the code is described above:
 - [0038](../adr/0038-a-place-up-close.md): items lying about are drawn (misc items, weapons, books and the rest are among the 19 kinds); objects reaching in from outside the square are left out whole, not cut at the edge; instancing per model gave way to one call per material ([0075](../adr/0075-one-call-per-material-for-a-place-up-close.md)).
 - [0047](../adr/0047-the-ground-painted-as-the-game-paints-it.md) says "up to about eight layers"; the engine keeps 16 and the window draws 8.
 - [0085](../adr/0085-pictures-of-meshes-and-a-faster-relief.md) says the pictures use the 3D viewer's starting angle; the pitch differs slightly (0.3 against 0.25).
+- **2026-12-16** The names of objects over the 3D views are the one **T** switch, off at first with the name on the pointer, instead of showing with the markings and, on the Paths page, a chip of its own ([0121](../adr/0121-ui-building-blocks.md)).

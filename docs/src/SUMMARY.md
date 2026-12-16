@@ -145,6 +145,7 @@
   - [0116 Automatic decisions the user chose, and a patch that keeps working](adr/0116-automatic-decisions-and-patch-housekeeping.md)
   - [0117 Objects of the game brought back](adr/0117-objects-of-the-game-brought-back.md)
   - [0118 Paths built for things placed without any](adr/0118-paths-built-for-things-placed-without-any.md)
+  - [0121 UI building blocks](adr/0121-ui-building-blocks.md)
   - [Template](adr/template.md)
 
 # Reference
