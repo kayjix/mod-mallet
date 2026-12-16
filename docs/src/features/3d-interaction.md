@@ -50,7 +50,8 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
 5. **Trees** (off at first: models in tree, plant, flora and grass folders
    are left out), **Names (T)** (off at first: an object's name shows
    while the pointer is on it, in the 3D relief and in places up close;
-   on, every marked object is named; the same switch in every view, kept
+   on, every marked object is named; the switch is in the 3D map views only
+   (the interior and compare views draw no names), kept
    in the window's storage, its key `view.names` can be set like the
    others; ADR 0121), **places to sit, lean, work** (on at first) and
    **Markings** (on at first; off shows the place as the game would,
@@ -480,6 +481,8 @@ changed.
   game a mod changed: the wand picks by structure while it is open, a check
   names what would float or stand inside, and the game's version can be
   shown in place before deciding (ADR 0117).
-- 2026-12-16: Names are one switch, **T**, in the toolbar of every 3D view,
+- 2026-12-16: Names are one switch, **T**, in the toolbar of the 3D map views (the interior and compare views draw no names and have no switch),
   off at first, a name showing while the pointer is on its object; the
   Paths page's own *Names* chip is gone (ADR 0121).
+- 2026-12-16: the Names switch was taken out of the interior and compare
+  views, which draw no names.
