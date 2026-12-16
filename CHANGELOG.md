@@ -6,7 +6,20 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 ### Added
+
+- The game's map of paths (NAVI) is written for every mesh a patch
+  changes or lays anew, proved byte for byte against the game's own.
+- Search everywhere with Ctrl+K: places, mods, objects, files, findings.
+  A place file shows everything going on at one place, each with its fix.
+  "What is going on here?" on any object in 3D: which mod places it,
+  which version of its model and textures wins, and the alternatives.
+  Pinned spots have their own list.
+- Overview: "Fix my Skyrim" and "Just fix one thing" as the two ways in,
+  and "Next up" in place of the Tasks page, which is gone. Step by step is
+  a guide with large cards.
 
 - Map collisions: where two mods' objects stand inside each other, a third
   way beside hiding and keeping: *Move one side apart*. Mod Mallet takes the
@@ -28,6 +41,18 @@ in [Releases](docs/src/contributing/releases.md).
 
 ### Changed
 
+- Map collisions: one compact decision area (mod A, the spot tinted by
+  its kind, mod B) with the wand's level in reach, the bigger decision
+  (passage, pair, whole mod) as one line, and the 3D view taking the rest.
+  Filters in one button, grouping in one list, navigation under the list.
+- The page name appears only in the top bar. Explanations moved into
+  tooltips. No page scrolls as a whole; only lists scroll inside.
+- The Patch page is compact: one main action, notices gathered in one
+  line, entries grouped and folded. A mod on the Mods page opens in a
+  side panel with tabs.
+- Asset collisions: technical files (menu texts, settings, scripts) are
+  folded and decided automatically where it is clear; the chosen version
+  of an asset is marked; previews are faster.
 - Places where a mod's things start switched off in the game (a quest or a
   script brings them in later) are no longer reported as unreadable when
   you ask for paths: they are named as such, and there is nothing to build.
@@ -406,7 +431,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/kayjix/mod-mallet/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/kayjix/mod-mallet/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/kayjix/mod-mallet/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/kayjix/mod-mallet/compare/v0.2.2...v0.3.0
