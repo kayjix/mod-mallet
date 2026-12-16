@@ -8,15 +8,21 @@ import type {
   LoadedPlugin,
   MissingMaster,
   ModInfo,
+  ModTrouble,
   RenderedDuel,
   RenderedFinding,
+  RenderedReport,
 } from "./generated/rendered-report";
-import { type CollisionSpot, collisionSpots, weightOf } from "./health";
+import { type CollisionSpot, collisionSpots, reportSpots, weightOf } from "./health";
 import { DependencyContext, ModDependencies, ModsTabs } from "./ModDependencies";
 import type { WorkKind } from "./map-places";
 import { type ModFilter, type ModSort, useOverviewTexts } from "./overview-texts";
+import { type Cluster, collisionClusters } from "./review-clusters";
 import { LEFT_BEHIND, STILL_LOADED, StillLoadedHelp } from "./still-loaded";
 import { FindingRow } from "./Tasks";
+import { byTrouble, gradeRank, troubleById } from "./trouble";
+import { GradeChip, TroubleSection } from "./trouble-panel";
+import { useTroubleTexts } from "./trouble-texts";
 import { Chip, EmptyState, SearchField, Segmented, Toolbar } from "./ui/kit";
 import { COLLIDES_WIDELY, toneOf, WideAdvice, WideTag } from "./wide-advice";
 import "./overview.css";
@@ -52,6 +58,8 @@ interface ModState {
   crash: boolean;
   /** The mod is switched off, but its plugin still loaded, or files of it left (ADR 0073). */
   stillLoaded?: RenderedFinding;
+  /** What it does to the rest of the setup; none where the scan has nothing to report. */
+  trouble?: ModTrouble;
 }
 
 /** Arguments in which findings name mods (or plugins, where no mod is known). */
@@ -120,9 +128,12 @@ export function ModsView({
   loadOrder = [],
   missingMasters = [],
   at = null,
+  report,
 }: {
   mods: ModInfo[];
   findings: RenderedFinding[];
+  /** The whole report, for the trouble of each mod and the ways out of it. */
+  report?: RenderedReport;
   /** The duels between two mods, for what of a mod wins or loses. */
   duels?: RenderedDuel[];
   /** The active plugins in load order, for which plugin needs which (ADR 0068). */
@@ -170,7 +181,7 @@ export function ModsView({
       {tab === "dependencies" ? (
         <DependencyView />
       ) : (
-        <ModList mods={mods} findings={findings} duels={duels} show={show} />
+        <ModList mods={mods} findings={findings} duels={duels} show={show} report={report} />
       )}
     </DependencyContext>
   );
@@ -182,16 +193,19 @@ function ModList({
   findings,
   duels,
   show,
+  report,
 }: {
   mods: ModInfo[];
   findings: RenderedFinding[];
   duels: RenderedDuel[];
+  report?: RenderedReport;
   /** A mod whose page to show, asked for from a dependency. */
   show: { id: string } | null;
 }) {
   const session = useSession();
   const { ignored, patchChoices, spots } = session;
   const o = useOverviewTexts();
+  const x = useTroubleTexts();
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<ModSort>("problems");
   const [filter, setFilter] = useState<ModFilter>("all");
@@ -211,6 +225,18 @@ function ModList({
     );
   }, [show]);
 
+  const troubles = useMemo(
+    () => (report === undefined ? new Map<string, ModTrouble>() : troubleById(report)),
+    [report],
+  );
+  // The places of every pair of mods, for trimming a mod or letting it win.
+  const clusters = useMemo(
+    () =>
+      report === undefined
+        ? []
+        : collisionClusters(reportSpots(report, ignored, patchChoices), report.map.passages ?? []),
+    [report, ignored, patchChoices],
+  );
   const states = useMemo(() => {
     const byName = new Map(mods.map((info) => [info.mod.name.toLowerCase(), info]));
     // Collisions name the plugin of a mod switched off but still loaded by
@@ -236,6 +262,7 @@ function ModList({
           collisions: [],
           openSpots: 0,
           crash: false,
+          trouble: troubles.get(info.mod.id),
         },
       ]),
     );
@@ -322,7 +349,7 @@ function ModList({
       state.collisions.sort((a, b) => b.open - a.open || b.spots.length - a.spots.length);
     }
     return [...found.values()];
-  }, [mods, findings, duels, ignored, patchChoices, spots]);
+  }, [mods, findings, duels, ignored, patchChoices, spots, troubles]);
 
   const needle = search.trim().toLowerCase();
   const shown = states
@@ -330,7 +357,8 @@ function ModList({
       (state) =>
         filter === "all" ||
         (filter === "disabled" && !state.info.enabled) ||
-        (filter === "problems" && (state.problems.length > 0 || state.openSpots > 0)),
+        (filter === "problems" && (state.problems.length > 0 || state.openSpots > 0)) ||
+        (filter === "trouble" && gradeRank(state.trouble?.grade ?? "fine") >= gradeRank("minor")),
     )
     .filter(
       ({ info }) =>
@@ -342,6 +370,9 @@ function ModList({
       const byName = a.info.mod.name.localeCompare(b.info.mod.name);
       if (sort === "name") {
         return byName;
+      }
+      if (sort === "trouble") {
+        return byTrouble(a.trouble, b.trouble) || byName;
       }
       if (sort === "collisions") {
         return b.openSpots - a.openSpots || b.problems.length - a.problems.length || byName;
@@ -360,7 +391,11 @@ function ModList({
         <SearchField value={search} onChange={setSearch} placeholder={o.modsSearch} />
         <Segmented
           label={o.colState}
-          items={(["all", "problems", "disabled"] as ModFilter[]).map((value) => ({
+          items={(
+            (report === undefined
+              ? ["all", "problems", "disabled"]
+              : ["all", "problems", "trouble", "disabled"]) as ModFilter[]
+          ).map((value) => ({
             id: value,
             label: o.modsFilter[value],
           }))}
@@ -370,7 +405,11 @@ function ModList({
         <label className="control">
           {o.modsSort}
           <select value={sort} onChange={(event) => setSort(event.target.value as ModSort)}>
-            {(["problems", "collisions", "name"] as ModSort[]).map((value) => (
+            {(
+              (report === undefined
+                ? ["problems", "collisions", "name"]
+                : ["problems", "trouble", "collisions", "name"]) as ModSort[]
+            ).map((value) => (
               <option key={value} value={value}>
                 {o.modsSortBy[value]}
               </option>
@@ -390,6 +429,7 @@ function ModList({
             <span>{o.colVersion}</span>
             <span>{o.colState}</span>
             <span>{o.colProblems}</span>
+            <span>{report === undefined ? "" : x.column}</span>
             <span />
           </div>
           <ul className="mod-list">
@@ -397,6 +437,8 @@ function ModList({
               <ModRow
                 key={state.info.mod.id}
                 state={state}
+                report={report}
+                clusters={clusters}
                 open={opened === state.info.mod.id}
                 onToggle={() => setOpened(opened === state.info.mod.id ? null : state.info.mod.id)}
               />
@@ -411,10 +453,14 @@ function ModList({
 /** One mod: a line like in a mod manager, and behind it what is open about it. */
 function ModRow({
   state,
+  report,
+  clusters,
   open,
   onToggle,
 }: {
   state: ModState;
+  report?: RenderedReport;
+  clusters: readonly Cluster[];
   open: boolean;
   onToggle: () => void;
 }) {
@@ -472,6 +518,9 @@ function ModRow({
             </>
           )}
         </span>
+        <span className="mod-trouble-cell">
+          {report !== undefined && <GradeChip trouble={state.trouble} />}
+        </span>
         <span className="mod-page-cell">
           {page?.startsWith("https://www.nexusmods.com/") && (
             <button type="button" className="small quiet" onClick={() => api.openPage(page)}>
@@ -482,7 +531,7 @@ function ModRow({
       </div>
       {open && (
         <div className="mod-body" id={bodyId}>
-          <ModDetails state={state} />
+          <ModDetails state={state} report={report} clusters={clusters} />
         </div>
       )}
     </li>
@@ -494,7 +543,15 @@ const wideOf = (state: ModState) =>
   state.advice.find((rendered) => rendered.finding.kind === COLLIDES_WIDELY);
 
 /** What is open about a mod: findings, collisions, what others cover, suggestions. */
-function ModDetails({ state }: { state: ModState }) {
+function ModDetails({
+  state,
+  report,
+  clusters,
+}: {
+  state: ModState;
+  report?: RenderedReport;
+  clusters: readonly Cluster[];
+}) {
   const { t, decideSpot, mods, showModOnMap } = useSession();
   const wide = wideOf(state);
   // The mod switched off but still in the game leads its page (ADR 0073).
@@ -509,6 +566,7 @@ function ModDetails({ state }: { state: ModState }) {
     state.collisions.length === 0 &&
     state.overridden.length === 0 &&
     state.duels.length === 0 &&
+    state.trouble === undefined &&
     state.advice.length === 0;
   if (nothing) {
     return (
@@ -521,6 +579,9 @@ function ModDetails({ state }: { state: ModState }) {
   return (
     <>
       {still !== undefined && <StillLoadedHelp rendered={still} lead spots={spotCount} />}
+      {report !== undefined && (
+        <TroubleSection report={report} trouble={state.trouble} clusters={clusters} />
+      )}
       {wide !== undefined && (
         <WideAdvice
           rendered={wide}

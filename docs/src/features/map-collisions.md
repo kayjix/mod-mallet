@@ -805,3 +805,4 @@ collision on the map opens here.
   parts stand on (a tick turns it off), and a small *Original game* button
   keeps the place as the game had it. The view's switch has *The game's*.
   The views draw a version taken back, the patch writes it.
+- 2026-12-16: Trimming a mod or letting it win (Mods page, see [Overview and tasks](overview-and-tasks.md)) write the same spot and object decisions as *Take suggestions*, through the same function with the side to keep given; the collisions list shows them like any other decision.

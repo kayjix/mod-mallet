@@ -242,7 +242,9 @@
 
 .mod-row {
   display: grid;
-  grid-template-columns: 32px minmax(180px, 2.4fr) minmax(90px, 1fr) 80px minmax(150px, 1.4fr) 64px;
+  grid-template-columns:
+    32px minmax(180px, 2.4fr) minmax(90px, 1fr) 80px minmax(150px, 1.4fr) minmax(84px, 0.7fr)
+    64px;
   align-items: center;
   gap: var(--space-3);
   padding: 6px var(--space-3) 6px 4px;
@@ -407,6 +409,7 @@
   .mod-head span:nth-child(n + 3),
   .mod-version,
   .mod-state-cell,
+  .mod-trouble-cell,
   .mod-page-cell {
     display: none;
   }

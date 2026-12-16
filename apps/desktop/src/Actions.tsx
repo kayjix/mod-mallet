@@ -94,6 +94,8 @@ export interface Session {
   book: PatchBook | null;
   /** Replaces the user's patches, and keeps them. */
   setBook: (book: PatchBook) => void;
+  /** Changes the latest state of the book, also after a change made in the same handler. */
+  changeBook: (change: (book: PatchBook) => PatchBook) => void;
   /** The patch and entry the patch page is to open at, until the user goes elsewhere. */
   patchAt: PatchAt | null;
   /** The tools the setup has, once looked at; null until then. */

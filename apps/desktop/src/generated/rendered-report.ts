@@ -3212,7 +3212,7 @@ export interface ModRef5 {
 }
 /**
  * The trouble each mod makes and the pairs that meet at many places
- * (ADR 0120).
+ * .
  */
 export interface TroubleReport {
   /**

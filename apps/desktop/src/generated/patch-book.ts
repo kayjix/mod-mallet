@@ -142,7 +142,7 @@ export interface PatchBook {
   leftOnPurpose?: string[];
   /**
    * The answers to questions about a pair of mods, kept as rules with a
-   * region (ADR 0120): after a new scan they are offered again for the
+   * region: after a new scan they are offered again for the
    * places of that region that are open. A rule is no decision: it
    * changes nothing in the game until the window applies it.
    */
@@ -194,7 +194,7 @@ export interface HiddenWith {
 }
 /**
  * An answer to "which of these two mods here?", kept with the region it
- * was given for (ADR 0120).
+ * was given for.
  */
 export interface PairRule {
   /**

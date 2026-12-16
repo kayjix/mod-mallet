@@ -200,12 +200,24 @@ export default function App({ api, startLang }: AppProps) {
   }, [api, setFailure]);
   const setBook = useCallback(
     (next: PatchBook) => {
+      bookRef.current = next;
       setBookNow(next);
       unsaved.current = next;
       window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(saveBook, SAVE_CHOICES_AFTER);
     },
     [saveBook],
+  );
+  // Changes the latest state of the book, also within one handler that has
+  // changed it before (a pair rule kept with the choices it answers).
+  const changeBook = useCallback(
+    (change: (now: PatchBook) => PatchBook) => {
+      const now = bookRef.current;
+      if (now !== null) {
+        setBook(change(now));
+      }
+    },
+    [setBook],
   );
   const setPatchChoices = useCallback(
     (wanted: PatchChoices, notes?: HiddenWithNotes) => {
@@ -686,6 +698,7 @@ export default function App({ api, startLang }: AppProps) {
       pinnedAsked,
       book,
       setBook,
+      changeBook,
       patchAt,
     }),
     [
@@ -727,6 +740,7 @@ export default function App({ api, startLang }: AppProps) {
       pinnedAsked,
       book,
       setBook,
+      changeBook,
       patchAt,
     ],
   );
@@ -925,6 +939,8 @@ export default function App({ api, startLang }: AppProps) {
               <ModsView
                 mods={report.mods}
                 findings={report.findings}
+                duels={report.duels}
+                report={report}
                 loadOrder={report.loadOrder}
                 missingMasters={report.missingMasters}
                 at={modsAt}
