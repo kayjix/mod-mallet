@@ -490,6 +490,19 @@ fn scan_with(
 
     progress.step(ScanStep::Checking);
     let started = Instant::now();
+    // The plugins that come with the game, which no mod manager deploys.
+    let shipped = mallet_game_bethesda::locate::shipped_plugins(game, &game_dir);
+    facts.game_plugins = facts
+        .plugins
+        .iter()
+        .filter(|plugin| {
+            game.is_official(&plugin.name)
+                || shipped
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(&plugin.name))
+        })
+        .map(|plugin| plugin.name.to_lowercase())
+        .collect();
     let context = Context::new(&facts, mods.as_ref());
     let findings = mallet_analysis::run_all(&context);
     let version_changes = facts
@@ -507,10 +520,10 @@ fn scan_with(
             conflict.repairable = false;
         }
     }
+    let trouble = mallet_analysis::assessment::assess(&context, &map, &path_conflicts, &duels);
     let path_stacks = mallet_analysis::paths_stacked::stacks(&context);
     let unlaid_paths = mallet_analysis::paths_unlaid::unlaid(&context);
     let door_merges_refused = mallet_analysis::doors::refused_merges(&context);
-    let shipped = mallet_game_bethesda::locate::shipped_plugins(game, &game_dir);
     let load_order = mallet_analysis::dependencies::load_order(&context, &|plugin| {
         mallet_game_bethesda::ingest::origin(game, &shipped, plugin)
     });
@@ -561,6 +574,7 @@ fn scan_with(
         unlaid_paths,
         door_merges_refused,
         missing_masters,
+        trouble,
     })
 }
 

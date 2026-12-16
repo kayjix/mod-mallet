@@ -57,6 +57,7 @@ Every kind of finding Mod Mallet can report. `mallet explain <kind>` prints the 
 | `plugins.switched-off-but-loaded` | Warning | certain | A mod you switched off is still in the game |
 | `plugins.switched-off-left-behind` | Note | certain | Files of a switched-off mod are still in the Data folder |
 | `plugins.game-rewrote-load-order` | Warning | likely | The game rewrote your load order and switched plugins off |
+| `plugins.stray-in-data` | Note | likely | A plugin lies in the Data folder that no mod manager put there |
 
 ## extender.plugin-incompatible
 
@@ -669,3 +670,15 @@ A copy that was in the Data folder before a mod manager installed the mod is set
 Before the game starts, your mod manager writes the list of plugins the game loads, Plugins.txt. When the game finds a plugin it cannot load, most often one that needs another plugin that is missing, it switches that plugin off and writes the list again itself. The next time your mod manager starts, it finds a list it did not write and says that another program changed your load order. That program was the game, not Mod Mallet: Mod Mallet only reads the list. Until this is settled, the game skips these plugins every time it starts, and whatever they change is not in your game.
 
 **What to do:** If the plugin needs another plugin that is missing, switch on or install the mod that contains it. If you do not need the plugin, switch it off in your mod manager instead. Either way, your mod manager then writes the list again, and the game leaves it alone. Where the mod manager asks whether to keep the change another program made, you can let it: the game only switched off what it could not load.
+
+## plugins.stray-in-data
+
+**A plugin lies in the Data folder that no mod manager put there**
+
+- Severity: Note
+- Confidence: likely
+- Message arguments: `plugin`, `fileCount`, `files`, `fileList`, `twin`, `twinCount`
+
+Files in the Data folder that came before the mod manager, or that were copied there by hand, stay there when the mod manager installs mods. The most common case is an old copy of a mod that the mod manager now installs again: the game then loads two versions of the same mod, and what one of them changes, the other can undo. Mod Mallet cannot tell a forgotten copy from something you want, which is why it says so instead of acting.
+
+**What to do:** If you do not know the file, move {$plugin} out of the game's Data folder, for example into a folder next to it, and scan again. Keep it until you are sure nothing is missing. If you want the mod, install it through your mod manager instead.

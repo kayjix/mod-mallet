@@ -149,6 +149,37 @@ pub struct PatchBook {
     /// 0116): the journal its *Undo this run* reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub runs: Vec<StepRun>,
+    /// The answers to questions about a pair of mods, kept as rules with a
+    /// region (ADR 0120): after a new scan they are offered again for the
+    /// places of that region that are open. A rule is no decision: it
+    /// changes nothing in the game until the window applies it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pair_rules: Vec<PairRule>,
+}
+
+/// An answer to "which of these two mods here?", kept with the region it
+/// was given for (ADR 0120).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PairRule {
+    /// Its identity: the two mods and the region, which do not depend on
+    /// the load order.
+    pub id: String,
+    /// The two mods, by the names the mod manager shows, sorted by name.
+    pub mods: [String; 2],
+    /// The mod to keep in the region; `None` to keep both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefer: Option<String>,
+    /// The region by the window's key: `inside` for closed spaces,
+    /// `world:<worldspace>|<place>` for the land around a city or town,
+    /// `world:<worldspace>` where there is none.
+    pub area: String,
+    /// The worldspace it lies in, for people; `None` for closed spaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world: Option<String>,
+    /// The city or town it lies around, for people.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub near: Option<String>,
 }
 
 /// How an object hidden on its own came to be hidden (ADR 0102).

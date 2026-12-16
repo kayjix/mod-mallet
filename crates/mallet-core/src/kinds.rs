@@ -555,6 +555,7 @@ pub const ALL: &[KindInfo] = &[
     PLUGINS_SWITCHED_OFF_LOADED,
     PLUGINS_SWITCHED_OFF_LEFT_BEHIND,
     PLUGINS_GAME_REWROTE_LOAD_ORDER,
+    PLUGINS_STRAY_IN_DATA,
 ];
 
 /// A mod whose placed objects collide with many spots of other mods: a
@@ -688,6 +689,23 @@ pub const PLUGINS_GAME_REWROTE_LOAD_ORDER: KindInfo = KindInfo {
         "masterCount",
         "masterMods",
         "masterModCount",
+    ],
+};
+
+/// A plugin the game loads that lies in the game's Data folder although no
+/// mod manager put it there: a copy left from before the mod manager, or
+/// put there by hand (ADR 0120).
+pub const PLUGINS_STRAY_IN_DATA: KindInfo = KindInfo {
+    id: "plugins.stray-in-data",
+    severity: Severity::Info,
+    confidence: Confidence::Likely,
+    args: &[
+        "plugin",
+        "fileCount",
+        "files",
+        "fileList",
+        "twin",
+        "twinCount",
     ],
 };
 

@@ -390,6 +390,7 @@ fn report(scanned_at: u64, versions: VersionSnapshot, mods: Vec<ModInfo>) -> Sca
         unlaid_paths: Vec::new(),
         door_merges_refused: Vec::new(),
         missing_masters: Vec::new(),
+        trouble: mallet_core::TroubleReport::default(),
     }
 }
 

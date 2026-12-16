@@ -141,6 +141,13 @@ export interface PatchBook {
    */
   leftOnPurpose?: string[];
   /**
+   * The answers to questions about a pair of mods, kept as rules with a
+   * region (ADR 0120): after a new scan they are offered again for the
+   * places of that region that are open. A rule is no decision: it
+   * changes nothing in the game until the window applies it.
+   */
+  pairRules?: PairRule[];
+  /**
    * The patches, in the order in which they count: on the same decision
    * the later one wins.
    */
@@ -184,6 +191,42 @@ export interface HiddenWith {
    * The worldspace or interior cell it stands in, if the window knew.
    */
   place?: string | null;
+}
+/**
+ * An answer to "which of these two mods here?", kept with the region it
+ * was given for (ADR 0120).
+ */
+export interface PairRule {
+  /**
+   * The region by the window's key: `inside` for closed spaces,
+   * `world:<worldspace>|<place>` for the land around a city or town,
+   * `world:<worldspace>` where there is none.
+   */
+  area: string;
+  /**
+   * Its identity: the two mods and the region, which do not depend on
+   * the load order.
+   */
+  id: string;
+  /**
+   * The two mods, by the names the mod manager shows, sorted by name.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  mods: [string, string];
+  /**
+   * The city or town it lies around, for people.
+   */
+  near?: string | null;
+  /**
+   * The mod to keep in the region; `None` to keep both.
+   */
+  prefer?: string | null;
+  /**
+   * The worldspace it lies in, for people; `None` for closed spaces.
+   */
+  world?: string | null;
 }
 /**
  * One patch of the [`PatchBook`].

@@ -23,6 +23,13 @@
         "type": "string"
       }
     },
+    "pairRules": {
+      "description": "The answers to questions about a pair of mods, kept as rules with a\nregion (ADR 0120): after a new scan they are offered again for the\nplaces of that region that are open. A rule is no decision: it\nchanges nothing in the game until the window applies it.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PairRule"
+      }
+    },
     "patches": {
       "description": "The patches, in the order in which they count: on the same decision\nthe later one wins.",
       "type": "array",
@@ -845,6 +852,55 @@
         "group",
         "option",
         "description"
+      ]
+    },
+    "PairRule": {
+      "description": "An answer to \"which of these two mods here?\", kept with the region it\nwas given for (ADR 0120).",
+      "type": "object",
+      "properties": {
+        "area": {
+          "description": "The region by the window's key: `inside` for closed spaces,\n`world:<worldspace>|<place>` for the land around a city or town,\n`world:<worldspace>` where there is none.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Its identity: the two mods and the region, which do not depend on\nthe load order.",
+          "type": "string"
+        },
+        "mods": {
+          "description": "The two mods, by the names the mod manager shows, sorted by name.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "near": {
+          "description": "The city or town it lies around, for people.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prefer": {
+          "description": "The mod to keep in the region; `None` to keep both.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "world": {
+          "description": "The worldspace it lies in, for people; `None` for closed spaces.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "mods",
+        "area"
       ]
     },
     "Patch": {

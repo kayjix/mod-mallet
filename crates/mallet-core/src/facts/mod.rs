@@ -89,6 +89,10 @@ pub struct Facts {
     /// The list of active plugins, if the game itself last wrote it and
     /// switched plugins off (ADR 0089).
     pub game_rewrite: Option<plugin_list::GameRewrite>,
+    /// The active plugins that come with the game or its Creation Club
+    /// content, by file name in lower case: no mod manager deploys them
+    /// (ADR 0120). Empty where that is not known.
+    pub game_plugins: Vec<String>,
 }
 
 /// The surface textures a mesh names.

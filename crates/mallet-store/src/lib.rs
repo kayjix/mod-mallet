@@ -260,6 +260,7 @@ mod tests {
             unlaid_paths: Vec::new(),
             door_merges_refused: Vec::new(),
             missing_masters: Vec::new(),
+            trouble: mallet_core::TroubleReport::default(),
             findings: file_names
                 .iter()
                 .map(|file_name| {
