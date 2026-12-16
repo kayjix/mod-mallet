@@ -24,6 +24,7 @@ import type { Action, ModRef } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { LoadingLine, LoadingScreen } from "./LoadingMallet";
 import { MeshThumb } from "./mesh-thumb";
+import { Select } from "./ui/controls";
 import { DisclosureMark } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { Stage, type StageItem } from "./Viewer3D";
@@ -235,7 +236,7 @@ export function CatalogueView({ scannedAt }: { scannedAt: number }) {
             <SearchField value={search} onChange={setSearch} placeholder={c.search} wide />
             <label className="catalogue-field">
               <span>{c.originLabel}</span>
-              <select value={origin} onChange={(event) => setOrigin(event.target.value as Origin)}>
+              <Select value={origin} onChange={(event) => setOrigin(event.target.value as Origin)}>
                 <option value="all">{c.originAll}</option>
                 <option value="chosen">{c.originChosen}</option>
                 <option value="game">{c.originGame}</option>
@@ -251,7 +252,7 @@ export function CatalogueView({ scannedAt }: { scannedAt: number }) {
                     ))}
                   </optgroup>
                 )}
-              </select>
+              </Select>
             </label>
             <Segmented
               label={c.arrangeLabel}

@@ -4,7 +4,7 @@ import type { RenderedTool, RenderedToolbox } from "./generated/rendered-toolbox
 import { InfoTip } from "./info-tip";
 import { toolboxTexts } from "./toolbox-texts";
 import "./toolbox.css";
-import { LoadingScreen, Note } from "./ui/kit";
+import { LoadingScreen, Notice } from "./ui/kit";
 
 interface ToolboxProps {
   toolbox: RenderedToolbox | null;
@@ -171,14 +171,14 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
   return (
     <section className="toolbox">
       {note !== null && (
-        <Note tone="ok" role="status">
+        <Notice tone="ok" role="status">
           <p>{note}</p>
-        </Note>
+        </Notice>
       )}
       {failure !== null && (
-        <Note tone="danger" role="alert">
+        <Notice tone="danger" role="alert">
           <p>{failure}</p>
-        </Note>
+        </Notice>
       )}
       <ul className="tool-list">{needed.map(row)}</ul>
       {listed.length > 0 && (

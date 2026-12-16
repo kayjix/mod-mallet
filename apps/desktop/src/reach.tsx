@@ -9,9 +9,8 @@ import { FollowHiding } from "./action-places";
 import type { ObjectRef } from "./generated/rendered-report";
 import type { ReachChange, Route, WalkwayReach } from "./generated/walkway-reach";
 import { reachTexts } from "./reach-texts";
-import { Note } from "./spot-notes";
 import { spotNotesTexts } from "./spot-notes-texts";
-import { Note as NoteBox } from "./ui/kit";
+import { Notice } from "./ui/notice";
 import "./reach.css";
 
 /** How many changes a note lists before it counts the rest. */
@@ -134,24 +133,26 @@ export function ReachNote({
   if (reach.changes.length === 0) {
     const all = r.allReached(reach.checked);
     return (
-      <Note tone="ok" summary={n.reachAll(reach.checked)} hint={all}>
-        <NoteBox tone="ok" compact>
+      <Notice tone="ok" badge={{ summary: n.reachAll(reach.checked), hint: all }}>
+        <Notice tone="ok" row>
           <p>{all}</p>
-        </NoteBox>
-      </Note>
+        </Notice>
+      </Notice>
     );
   }
   const listed = reach.changes.slice(0, LISTED);
   const rest = reach.changes.length - listed.length;
   return (
-    <Note
-      tone="bad"
-      onShow={onShow}
-      shown={shown}
-      summary={n.reachChanges(reach.changes.length)}
-      hint={reach.changes.map(sentence).join("\n")}
+    <Notice
+      tone="danger"
+      badge={{
+        onShow,
+        shown,
+        summary: n.reachChanges(reach.changes.length),
+        hint: reach.changes.map(sentence).join("\n"),
+      }}
     >
-      <NoteBox tone="warning">
+      <Notice tone="warning">
         <ul className="reach-list">
           {listed.map((change) => (
             <li
@@ -164,9 +165,9 @@ export function ReachNote({
         </ul>
         {rest > 0 && <p className="reach-more">{r.more(rest)}</p>}
         <p className="reach-legend">{r.legend}</p>
-      </NoteBox>
+      </Notice>
       {offers}
-    </Note>
+    </Notice>
   );
 }
 

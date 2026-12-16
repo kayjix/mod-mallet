@@ -40,7 +40,7 @@ import { registerPathEditTools, usePathEditTools } from "./path-edit-tools";
 import type { PathGroup, PathMarks, PathsOverlay } from "./paths-layer";
 import type { PickHow } from "./selection";
 import { type PathToolContext, type RegisteredTool, useRegisteredTools } from "./tool-registry";
-import { IconBadge, IconButton, IconToggle } from "./ui/icon-badge";
+import { IconBadge, IconToggle, SignButton } from "./ui/icon-badge";
 import { EdgeIcon, HouseIcon, RoadIcon, TriangleIcon } from "./ui/view-icons";
 import { useViewControlTexts } from "./view-control-texts";
 import type { EditTarget, ToolControl, ViewPathsSource, ViewToolSpec } from "./view-tool-control";
@@ -444,7 +444,7 @@ function PathPickTools({
       {tools.length > 0 && (
         <span className="view-tool path-tools">
           {tools.map(({ tool, ready }) => (
-            <IconButton
+            <SignButton
               key={tool.id}
               icon={tool.icon()}
               label={ready === true ? tool.label(lang) : `${tool.label(lang)}: ${ready}`}

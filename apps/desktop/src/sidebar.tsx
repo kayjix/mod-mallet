@@ -34,6 +34,7 @@ import { pathsBetweenTexts } from "./paths-between-texts";
 import { useReviewTexts } from "./review-texts";
 import { ScanProgressView } from "./scan-progress";
 import { scanTexts } from "./scan-texts";
+import { Count } from "./ui/controls";
 import { Icon } from "./ui/icon";
 import { sidebarFootParts, type ViewName } from "./views";
 
@@ -148,12 +149,7 @@ export function Sidebar({
           title={item.badgeLabel}
         />
       ) : (
-        item.badge != null &&
-        item.badge > 0 && (
-          <span className="badge" title={item.badgeLabel}>
-            {item.badge}
-          </span>
-        )
+        <Count value={item.badge} title={item.badgeLabel} />
       )}
     </button>
   );

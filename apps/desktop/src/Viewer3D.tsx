@@ -2,6 +2,7 @@ import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "
 import { useSession } from "./Actions";
 import type { MeshShape, MeshView } from "./generated/mesh-view";
 import { LoadingLine } from "./LoadingMallet";
+import { Select } from "./ui/controls";
 
 /** One thing to show: a mesh of the setup, or a texture on a ball. */
 export type StageItem =
@@ -142,7 +143,7 @@ export function Stage({ items }: { items: StageItem[] }) {
         {slider(t.stageLightHeight, "elevation", -20, 85, 5)}
         <label className="stage-control">
           <span>{t.stageScene}</span>
-          <select
+          <Select
             value={lighting.scene}
             onChange={(event) => setLighting({ ...lighting, scene: event.target.value as Scene })}
           >
@@ -151,7 +152,7 @@ export function Stage({ items }: { items: StageItem[] }) {
                 {sceneLabel[scene]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
     </div>

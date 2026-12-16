@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSession } from "./Actions";
 import { useShareTexts } from "./share-texts";
-import { Note } from "./ui/kit";
+import { Notice } from "./ui/kit";
 import "./share-report.css";
 
 /** What became of the last press of a button. */
@@ -83,17 +83,17 @@ export function ShareReport() {
         </button>
       </div>
       {outcome !== null && outcome.kind === "failed" && (
-        <Note tone="danger" role="alert">
+        <Notice tone="danger" role="alert">
           {s.failed(outcome.error)}
-        </Note>
+        </Notice>
       )}
       {outcome !== null && outcome.kind === "no-scan" && (
-        <Note tone="warning" role="status">
+        <Notice tone="warning" role="status">
           <p>{s.noScan}</p>
-        </Note>
+        </Notice>
       )}
       {outcome !== null && outcome.kind !== "failed" && outcome.kind !== "no-scan" && (
-        <Note
+        <Notice
           tone={outcome.kind === "not-copied" ? "warning" : "ok"}
           role="status"
           actions={saveButtons}
@@ -106,7 +106,7 @@ export function ShareReport() {
                 : s.saved(outcome.path)}{" "}
             {outcome.removed}
           </p>
-        </Note>
+        </Notice>
       )}
     </section>
   );

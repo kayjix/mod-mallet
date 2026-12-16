@@ -17,6 +17,7 @@ import type { WorkKind } from "./map-places";
 import { type ModFilter, type ModSort, useOverviewTexts } from "./overview-texts";
 import { LEFT_BEHIND, STILL_LOADED, StillLoadedHelp } from "./still-loaded";
 import { FindingRow } from "./Tasks";
+import { Select } from "./ui/controls";
 import { Chip, EmptyState, SearchField, Segmented, Toolbar } from "./ui/kit";
 import { COLLIDES_WIDELY, toneOf, WideAdvice, WideTag } from "./wide-advice";
 import "./overview.css";
@@ -369,13 +370,13 @@ function ModList({
         />
         <label className="control">
           {o.modsSort}
-          <select value={sort} onChange={(event) => setSort(event.target.value as ModSort)}>
+          <Select value={sort} onChange={(event) => setSort(event.target.value as ModSort)}>
             {(["problems", "collisions", "name"] as ModSort[]).map((value) => (
               <option key={value} value={value}>
                 {o.modsSortBy[value]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <span className="aside">{o.modsShown(shown.length, mods.length)}</span>
       </Toolbar>

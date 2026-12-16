@@ -5,6 +5,7 @@
 import { useSession } from "./Actions";
 import { activePatch, isForeign, withNewPatch } from "./patch-book";
 import { patchTexts } from "./patch-texts";
+import { Select } from "./ui/controls";
 import "./editing-chip.css";
 
 /** The value of the choice that starts a new patch. */
@@ -30,7 +31,7 @@ export function EditingChip() {
       >
         {p.chipLabel}
       </button>
-      <select
+      <Select
         aria-label={p.chipLabel}
         value={edited.id}
         onChange={(event) => {
@@ -49,7 +50,7 @@ export function EditingChip() {
           </option>
         ))}
         <option value={NEW}>+ {p.newPatch}</option>
-      </select>
+      </Select>
     </div>
   );
 }

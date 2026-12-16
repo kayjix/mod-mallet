@@ -32,7 +32,7 @@ import { decisionsDiff, handedOn, undoDecisions, undoRequests, withRun } from ".
 import type { StageSegment } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
 import { takeEverySuggestion } from "./take-suggestions-run";
-import { Note } from "./ui/kit";
+import { Notice } from "./ui/kit";
 
 /** Where a step stands. */
 type StepState = "waiting" | "running" | "done" | "skipped" | "left";
@@ -468,7 +468,7 @@ export function AutomaticRun({
       {progress?.waiting === true && <p role="status">{s.waitingForVortex}</p>}
       {!running && progress !== null && <RunReport progress={progress} onGuided={onGuided} />}
       {!running && lastRun !== null && !lastRun.undone && (
-        <Note
+        <Notice
           actions={
             <button type="button" title={s.undoRunHint} onClick={() => void undo(lastRun)}>
               {s.undoRun}
@@ -481,7 +481,7 @@ export function AutomaticRun({
               ? ` · ${s.score(lastRun.scoreBefore, lastRun.scoreAfter)}`
               : ""}
           </p>
-        </Note>
+        </Notice>
       )}
       {undone !== null && <p role="status">{undone}</p>}
     </section>

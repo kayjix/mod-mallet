@@ -10,7 +10,7 @@ import type { RenderedReport } from "./generated/rendered-report";
 import { PatchCare } from "./patch-care";
 import { stateOf } from "./patch-names";
 import { type StepModesTexts, useStepModesTexts } from "./step-modes-texts";
-import { Note } from "./ui/kit";
+import { Notice } from "./ui/kit";
 
 /** How Step by step goes through the setup. */
 export type ReviewMode = "guided" | "automatic";
@@ -122,7 +122,7 @@ export function ModeChoice({ onMode }: { onMode: (mode: ReviewMode) => void }) {
         <div className="review-start-card">
           <h3>{s.automatic}</h3>
           <p>{s.automaticText}</p>
-          <Note tone="warning" role="alert">
+          <Notice tone="warning" role="alert">
             <p>
               <strong>{s.warningTitle}</strong>
             </p>
@@ -132,7 +132,7 @@ export function ModeChoice({ onMode }: { onMode: (mode: ReviewMode) => void }) {
             </ol>
             <p>{s.warningUntried}</p>
             <p>{s.warningUndo}</p>
-          </Note>
+          </Notice>
           <label className="review-start-tick">
             <input
               type="checkbox"

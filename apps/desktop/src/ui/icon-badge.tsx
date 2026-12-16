@@ -96,7 +96,7 @@ export function IconToggle({
 }
 
 /** A button that is one sign, its words in the tooltip. */
-export function IconButton({
+export function SignButton({
   icon,
   label,
   onClick,

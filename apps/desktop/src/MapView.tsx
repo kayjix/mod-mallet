@@ -53,6 +53,7 @@ import { ObjectReasonProvider } from "./object-reason";
 import { pinsOf, spotKey } from "./patch";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { drawPin, PIN_COLOUR } from "./pins";
+import { Select } from "./ui/controls";
 import { Icon } from "./ui/icon";
 import { EmptyState, Segmented, ToggleChip, Toolbar } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
@@ -174,7 +175,7 @@ export function MapView({ map, headlines, focus }: MapViewProps) {
       <Toolbar className="controls">
         <label className="control">
           {t.mapWorld}
-          <select value={worldIndex} onChange={(event) => chooseWorld(Number(event.target.value))}>
+          <Select value={worldIndex} onChange={(event) => chooseWorld(Number(event.target.value))}>
             {worldGroups(map.worlds).map((group) => (
               <optgroup key={group.key} label={own.group[group.key](group.worlds.length)}>
                 {group.worlds.map(({ world: candidate, index }) => (
@@ -184,18 +185,18 @@ export function MapView({ map, headlines, focus }: MapViewProps) {
                 ))}
               </optgroup>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="control">
           {t.mapMod}
-          <select value={owner} onChange={(event) => setOwner(Number(event.target.value))}>
+          <Select value={owner} onChange={(event) => setOwner(Number(event.target.value))}>
             <option value={-1}>{t.mapAllMods}</option>
             {map.owners.map((name, index) => (
               <option key={name} value={index}>
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <Segmented
           label={t.mapRelief}

@@ -32,7 +32,7 @@ import { useReviewStepTexts } from "./review-step-texts";
 import { useReviewTexts } from "./review-texts";
 import { FindingRow } from "./Tasks";
 import { Icon } from "./ui/icon";
-import { Chip, Note, Tabs } from "./ui/kit";
+import { Chip, Notice, Tabs } from "./ui/kit";
 import "./review-steps.css";
 
 /** How many rows of a group the installation step shows before it leads to the tasks. */
@@ -103,9 +103,9 @@ export function InstallStep({
         />
       </div>
       {mods.length + plugins.length === 0 ? (
-        <Note tone="ok" compact>
+        <Notice tone="ok" row>
           <p>{s.nothingToFix}</p>
-        </Note>
+        </Notice>
       ) : (
         <>
           <FindingGroup title={s.groupMods} findings={mods} onMore={onTasks} />
@@ -257,9 +257,9 @@ export function AssetsStep({
         </button>
       </div>
       {open.length === 0 ? (
-        <Note tone="ok" compact>
+        <Notice tone="ok" row>
           <p>{s.allAssetsDecided}</p>
-        </Note>
+        </Notice>
       ) : (
         <>
           <h4 className="review-subhead">{s.biggest}</h4>

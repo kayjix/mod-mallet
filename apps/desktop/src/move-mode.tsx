@@ -87,6 +87,7 @@ import {
   selectionOf,
   summaryOf,
 } from "./selection";
+import { Select } from "./ui/controls";
 import { Icon } from "./ui/icon";
 import { BadgeRow, IconBadge, IconToggle, IconValue } from "./ui/icon-badge";
 import { UndoButton } from "./ui/kit";
@@ -909,7 +910,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
           <label title={`${m.step}${key("move.stepSmaller")}${key("move.stepBigger")}`}>
             <RulerIcon />
             <span className="visually-hidden">{m.step}</span>
-            <select
+            <Select
               value={state.step}
               onChange={(event) => state.setStep(Number(event.target.value))}
             >
@@ -918,12 +919,12 @@ export function MovePanel({ state }: { state: MovePanelState }) {
                   {stepLabel(units)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label title={m.turnStep}>
             <TurnIcon />
             <span className="visually-hidden">{m.turnStep}</span>
-            <select
+            <Select
               value={state.turn}
               onChange={(event) => state.setTurn(Number(event.target.value))}
             >
@@ -932,7 +933,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
                   {degrees}°
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
       </div>

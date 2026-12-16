@@ -11,6 +11,7 @@ import { useJourneyTexts } from "./journey-texts";
 import { useOverviewTexts } from "./overview-texts";
 import { storedReview } from "./Review";
 import { useReviewTexts } from "./review-texts";
+import { Disclosure } from "./ui/disclosure";
 import "./journey.css";
 import "./overview.css";
 import { LoadingScreen } from "./LoadingMallet";
@@ -253,8 +254,7 @@ export function Overview({
             meshes: report.meshesChecked,
           })}
         </p>
-        <details className="sources">
-          <summary className="more">{t.whatWasRead}</summary>
+        <Disclosure className="sources" title={t.whatWasRead}>
           <dl>
             {report.locations.map(({ location, roleLabel, originLabel }) => (
               <div key={location.role}>
@@ -266,7 +266,7 @@ export function Overview({
               </div>
             ))}
           </dl>
-        </details>
+        </Disclosure>
       </section>
       <ShareReport />
     </div>

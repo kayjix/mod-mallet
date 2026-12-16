@@ -1,17 +1,8 @@
 /* A mod switched off but still loaded, or its files left behind (ADR 0073). */
 
+/* A notice (ADR 0121); only its place on the page is its own. */
 .still-loaded {
-  display: grid;
-  gap: var(--space-2);
   margin: 0 0 var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--warning);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-}
-
-.still-loaded[data-kind="left"] {
-  border-color: var(--border);
 }
 
 .still-loaded p {

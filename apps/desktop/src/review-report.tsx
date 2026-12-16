@@ -16,8 +16,9 @@ import { type Cluster, decidedOf, openIn } from "./review-clusters";
 import { useReviewStepTexts } from "./review-step-texts";
 import { managerOf } from "./review-steps";
 import type { ReviewStep } from "./review-texts";
+import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
-import { Chip, Note } from "./ui/kit";
+import { Chip, Notice } from "./ui/kit";
 
 /** How many places a list of the report shows before it says how many more. */
 const SHOWN = 8;
@@ -240,9 +241,9 @@ export function ReportStep({
       <section className="review-report-part">
         <h4>{s.openTitle}</h4>
         {openPlaces.length + openDuels + install + pinned === 0 ? (
-          <Note tone="ok" compact>
+          <Notice tone="ok" row>
             <p>{s.nothingOpen}</p>
-          </Note>
+          </Notice>
         ) : (
           <ul className="review-report-open">
             {openPlaces.length > 0 && (
@@ -323,10 +324,9 @@ export function ReportStep({
         {tried.length > 0 && <p className="aside">{s.tryConsole}</p>}
       </section>
 
-      <details className="review-report-full">
-        <summary className="more">{s.fullReport}</summary>
+      <Disclosure className="review-report-full" title={s.fullReport}>
         <PairReport report={report} game={game} />
-      </details>
+      </Disclosure>
     </div>
   );
 }

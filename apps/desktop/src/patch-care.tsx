@@ -9,7 +9,7 @@ import type { RenderedReport } from "./generated/rendered-report";
 import { someNames, usePatchCareTexts } from "./patch-care-texts";
 import { loadedAfter, loadLastAction, staleness } from "./patch-housekeeping";
 import { stateOf } from "./patch-names";
-import { Note } from "./ui/kit";
+import { Notice } from "./ui/kit";
 
 export function PatchCare({
   report,
@@ -46,7 +46,7 @@ export function PatchCare({
   return (
     <div className="patch-care">
       {stale !== null && (
-        <Note
+        <Notice
           tone="warning"
           actions={
             <button type="button" title={c.writeAgainHint} disabled={busy} onClick={onWriteAgain}>
@@ -57,10 +57,10 @@ export function PatchCare({
           <p>
             {c.stale} {changes.join(" · ")}.
           </p>
-        </Note>
+        </Notice>
       )}
       {last !== null && (
-        <Note
+        <Notice
           tone="warning"
           actions={
             <button
@@ -74,7 +74,7 @@ export function PatchCare({
           }
         >
           <p>{c.notLast(after.length, someNames(after))}</p>
-        </Note>
+        </Notice>
       )}
       <ActionResult state={action} />
     </div>

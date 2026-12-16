@@ -31,14 +31,7 @@
 }
 
 .walk-warning {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
   margin: 6px 0;
-  padding: 6px 10px;
-  border-left: 3px solid #f0e442;
-  border-radius: 4px;
-  background: var(--surface);
 }
 
 .walk-warning .path-icon {

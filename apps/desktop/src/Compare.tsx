@@ -19,8 +19,10 @@ import {
   usePick,
 } from "./Duels";
 import { LoadingLine } from "./LoadingMallet";
-import { DisclosureMark } from "./ui/disclosure";
+import { IconButton } from "./ui/controls";
+import { Disclosure, DisclosureMark } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
+import { Notice } from "./ui/notice";
 
 import "./assets.css";
 import type { FileComparison } from "./generated/file-comparison";
@@ -791,8 +793,7 @@ function DuelDecision({
       </p>
       <p className="aside">{rendered.topicLabels.join(" · ")}</p>
       {picksDo.some(({ steps, none }) => steps.length > 0 || none !== null) && (
-        <details className="duel-picks-do">
-          <summary>{t.duelWhatPicksDo}</summary>
+        <Disclosure className="duel-picks-do" title={t.duelWhatPicksDo}>
           {picksDo.map(({ index, steps, none }) =>
             steps.length === 0 && none === null ? null : (
               <div key={index} className="duel-pick-does">
@@ -809,7 +810,7 @@ function DuelDecision({
               </div>
             ),
           )}
-        </details>
+        </Disclosure>
       )}
       {decided !== undefined && <UndoButton label={t.duelUndo} onClick={decideAgain} />}
       {decided === undefined &&
@@ -819,7 +820,7 @@ function DuelDecision({
           </p>
         ))}
       {applied !== null && (
-        <div className="duel-applied" role="status">
+        <Notice tone="ok" role="status" className="duel-applied">
           {applied.messages.map((message) => (
             <p key={message}>{message}</p>
           ))}
@@ -829,7 +830,7 @@ function DuelDecision({
             </button>
           )}
           {applied.restart && <RestartVortexButton />}
-        </div>
+        </Notice>
       )}
     </div>
   );
@@ -993,52 +994,17 @@ function RankingPanel({
             <li key={key} className="ranking-row ranking-others">
               <span>{t.rankingOthers(unplaced.length)}</span>
               <span className="ranking-buttons">
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-label={t.rankingUp}
-                  onClick={() => move(index, -1)}
-                >
-                  <Icon of={ArrowUp} />
-                </button>
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-label={t.rankingDown}
-                  onClick={() => move(index, 1)}
-                >
-                  <Icon of={ArrowDown} />
-                </button>
+                <IconButton icon={ArrowUp} label={t.rankingUp} onClick={() => move(index, -1)} />
+                <IconButton icon={ArrowDown} label={t.rankingDown} onClick={() => move(index, 1)} />
               </span>
             </li>
           ) : (
             <li key={key} className="ranking-row">
               <span className="ranking-name">{everyMod.get(key)?.name ?? key}</span>
               <span className="ranking-buttons">
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-label={t.rankingUp}
-                  onClick={() => move(index, -1)}
-                >
-                  <Icon of={ArrowUp} />
-                </button>
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-label={t.rankingDown}
-                  onClick={() => move(index, 1)}
-                >
-                  <Icon of={ArrowDown} />
-                </button>
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-label={t.rankingRemove}
-                  onClick={() => remove(key)}
-                >
-                  <Icon of={X} />
-                </button>
+                <IconButton icon={ArrowUp} label={t.rankingUp} onClick={() => move(index, -1)} />
+                <IconButton icon={ArrowDown} label={t.rankingDown} onClick={() => move(index, 1)} />
+                <IconButton icon={X} label={t.rankingRemove} onClick={() => remove(key)} />
               </span>
             </li>
           ),

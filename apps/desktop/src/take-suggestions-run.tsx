@@ -22,7 +22,8 @@ import {
   takeSuggestions,
 } from "./take-suggestions";
 import { UndoButton } from "./ui/kit";
-import { PathIcon, useWalkTexts, walkedOn } from "./walkways";
+import { Notice } from "./ui/notice";
+import { useWalkTexts, walkedOn } from "./walkways";
 
 /**
  * What was measured of the places, per scan, while the window is open:
@@ -195,7 +196,7 @@ export function TakenNote({
     ...result.taken.filter((place) => place.open.length > 0).map((place) => place.key),
   ];
   return (
-    <div className="taken-note" role="status">
+    <Notice tone="ok" role="status" className="taken-note">
       <p>
         {c.takeDone(result.taken.length, counts)}
         {onUndo !== null && (
@@ -206,18 +207,17 @@ export function TakenNote({
         )}
       </p>
       {walked.length > 0 && (
-        <div className="walk-warning walk-doubtful">
-          <PathIcon />
+        <Notice tone="warning" row className="walk-doubtful">
           <span>{w.doubtfulTitle(walked.length)}</span>
           {list(walked)}
-        </div>
+        </Notice>
       )}
       {tied.length > 0 && (
-        <div className="walk-warning taken-tied">
+        <Notice tone="warning" row className="taken-tied">
           <span>{c.takeTiedTitle(tied.length)}</span>
           {list(tied)}
-        </div>
+        </Notice>
       )}
-    </div>
+    </Notice>
   );
 }

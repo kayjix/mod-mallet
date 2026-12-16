@@ -21,7 +21,7 @@ import { PinIcon } from "./pins";
 import { type Provenance, provenanceOf, type Whereabouts } from "./provenance";
 import { passageKey } from "./review-clusters";
 import { Icon } from "./ui/icon";
-import { IconButton } from "./ui/icon-badge";
+import { SignButton } from "./ui/icon-badge";
 import { TickIcon } from "./ui/icons";
 import { DoorIcon, MoveIcon, OverlapIcon } from "./ui/view-icons";
 import { Eye } from "./view-tools";
@@ -239,7 +239,7 @@ export function ObjectReason({
         )}
         <span className="object-reason-go">
           {target !== null && (
-            <IconButton icon={<GoToIcon />} label={r.goToConflict} onClick={() => goTo(target)} />
+            <SignButton icon={<GoToIcon />} label={r.goToConflict} onClick={() => goTo(target)} />
           )}
         </span>
       </p>

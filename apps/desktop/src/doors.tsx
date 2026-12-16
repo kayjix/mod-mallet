@@ -24,8 +24,8 @@ import type {
 } from "./generated/rendered-report";
 import { decisionAt, keptBy, matchKey, type PatchChoices, spotKey } from "./patch";
 import { ReachNote, useReach } from "./reach";
-import { Note, NoteRow, useNotesInFull } from "./spot-notes";
 import { spotNotesTexts } from "./spot-notes-texts";
+import { Notice, NoticeRow, useNotesInFull } from "./ui/notice";
 
 /** Game units in a centimetre. */
 const UNITS_PER_CENTIMETRE = 0.7;
@@ -415,10 +415,12 @@ function PlanNotes({
   return (
     <>
       {changes.length > 0 && (
-        <Note
-          tone={lost > 0 ? "bad" : "info"}
-          summary={lost > 0 ? n.doorLost(lost) : n.doorChanges(changes.length)}
-          hint={changes.map((change) => change.text).join("\n")}
+        <Notice
+          tone={lost > 0 ? "danger" : "info"}
+          badge={{
+            summary: lost > 0 ? n.doorLost(lost) : n.doorChanges(changes.length),
+            hint: changes.map((change) => change.text).join("\n"),
+          }}
         >
           <div className="door-plan">
             <ul>
@@ -433,7 +435,7 @@ function PlanNotes({
             )}
             {navmeshDoors > 0 && <p className="aside">{d.viaPaths}</p>}
           </div>
-        </Note>
+        </Notice>
       )}
       {full && changes.length === 0 && <p className="aside">{d.nothingElse}</p>}
       <DoorReach place={place} centre={centre} hide={plan.hide} />
@@ -544,19 +546,22 @@ function KeptDoorReach({
   }
   if (!reach.reached && !anyWalked) {
     return (
-      <Note tone="info" summary={d.reachOtherShort} hint={d.reachNoneAll}>
+      <Notice tone="info" badge={{ summary: d.reachOtherShort, hint: d.reachNoneAll }}>
         <p className="door-reach">{d.reachNoneAll}</p>
-      </Note>
+      </Notice>
     );
   }
   const ok = reach.reached && reach.through;
   const text = ok ? d.reachOk(name) : reach.reached ? d.reachNotThrough(name) : d.reachNone(name);
   return (
-    <Note tone={ok ? "ok" : "bad"} summary={ok ? d.reachOkShort : d.reachBadShort} hint={text}>
+    <Notice
+      tone={ok ? "ok" : "danger"}
+      badge={{ summary: ok ? d.reachOkShort : d.reachBadShort, hint: text }}
+    >
       <p className="door-reach" data-ok={ok}>
         {text}
       </p>
-    </Note>
+    </Notice>
   );
 }
 
@@ -675,7 +680,7 @@ function DoorCard({
             n.otherSideNot,
           ])}
       </ul>
-      <NoteRow>{notes}</NoteRow>
+      <NoticeRow>{notes}</NoticeRow>
       <button
         type="button"
         className="work-choice"

@@ -5,7 +5,7 @@
 // and gestures that stay as they are. The rules are in `key-bindings.ts`.
 
 import { X } from "lucide-react";
-import { Icon } from "./ui/icon";
+import { IconButton, Select } from "./ui/controls";
 import "./key-settings.css";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -235,7 +235,7 @@ export function KeySettings() {
                 <span>{k.modifiers[modifier]}</span>
               </div>
               <div className="row-control">
-                <select
+                <Select
                   aria-label={k.modifiers[modifier]}
                   value={modifierOf(bindings, modifier)}
                   onChange={(event) =>
@@ -247,7 +247,7 @@ export function KeySettings() {
                       {k.modifierNames[name]}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             </div>
           ))}
@@ -320,11 +320,10 @@ export function KeySettings() {
                               {isWaiting ? k.press : label}
                             </button>
                             {keys.length > 1 && !isWaiting && (
-                              <button
-                                type="button"
-                                className="small quiet key-remove"
-                                aria-label={k.remove(label)}
-                                title={k.remove(label)}
+                              <IconButton
+                                icon={X}
+                                label={k.remove(label)}
+                                className="key-remove"
                                 onClick={() =>
                                   setBindings(
                                     withKeys(
@@ -334,9 +333,7 @@ export function KeySettings() {
                                     ),
                                   )
                                 }
-                              >
-                                <Icon of={X} />
-                              </button>
+                              />
                             )}
                           </span>
                         );

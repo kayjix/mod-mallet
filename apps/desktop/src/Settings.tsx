@@ -13,6 +13,7 @@ import { preferenceTexts } from "./preference-texts";
 import { PreferencesSection } from "./preferences-settings";
 import { graphicsCard } from "./render-stats";
 import { settingsTexts } from "./settings-texts";
+import { Select } from "./ui/controls";
 import { PageHeader, Segmented, Tabs, ToggleChip } from "./ui/kit";
 
 interface SettingsProps {
@@ -96,7 +97,7 @@ export function SettingsView({
           <section className="panel">
             <div className="panel-body">
               <Row label={s.settingsLanguage}>
-                <select
+                <Select
                   aria-label={s.settingsLanguage}
                   value={lang}
                   onChange={(event) => onLang(event.target.value as Lang)}
@@ -106,7 +107,7 @@ export function SettingsView({
                       {name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Row>
               <Row label={s.settingsTheme}>
                 <Segmented

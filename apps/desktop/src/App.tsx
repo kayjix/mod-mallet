@@ -70,7 +70,7 @@ import { withWaiting } from "./switched-off";
 import { TasksPage } from "./Tasks";
 import { ToolboxView } from "./Toolbox";
 import { NotDrawnHere, UnrealPaks } from "./Unreal";
-import { EmptyState, Note } from "./ui/kit";
+import { EmptyState, Notice } from "./ui/kit";
 import type { ViewName } from "./views";
 
 interface AppProps {
@@ -836,16 +836,16 @@ export default function App({ api, startLang }: AppProps) {
             </p>
           )}
           {pinNote !== null && (
-            <Note tone="ok" role="status">
+            <Notice tone="ok" role="status">
               <p>{pinTexts[lang].cleared(pinNote)}</p>
-            </Note>
+            </Notice>
           )}
           {failure !== null && (
-            <Note tone="danger" role="alert">
+            <Notice tone="danger" role="alert">
               <p>
                 <strong>{failureTitle(t, failure.what)}:</strong> {failure.error}
               </p>
-            </Note>
+            </Notice>
           )}
 
           {current === "places" && places !== null ? (

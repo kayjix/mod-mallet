@@ -69,12 +69,12 @@ import {
   TakenNote,
   takeEverySuggestion,
 } from "./take-suggestions-run";
-import { DisclosureMark } from "./ui/disclosure";
+import { Disclosure, DisclosureMark } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { Eye } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
 import "./review.css";
-import { Chip, Note, UndoButton } from "./ui/kit";
+import { Chip, Notice, UndoButton } from "./ui/kit";
 
 /** The places measured, per scan, while the window is open. */
 
@@ -1285,9 +1285,9 @@ export function CollisionsStep({
         );
       })}
       {note !== null && (
-        <Note role="status" compact>
+        <Notice role="status" row>
           <p>{note}</p>
-        </Note>
+        </Notice>
       )}
       {taken !== null && (
         <TakenNote
@@ -1367,9 +1367,9 @@ export function CollisionsStep({
           {r.keepBothHere}
         </button>
         {leftovers !== null && (
-          <Note
+          <Notice
             tone="warning"
-            compact
+            row
             className="review-left"
             actions={
               <>
@@ -1424,7 +1424,7 @@ export function CollisionsStep({
             }
           >
             <p>{c.left(leftovers.parts.length, short(leftovers.loser))}</p>
-          </Note>
+          </Notice>
         )}
       </div>
       <section className="review-segments">
@@ -1604,9 +1604,9 @@ export function CollisionsStep({
                     )}
                   </div>
                   {sectionNote?.index === index && (
-                    <Note
+                    <Notice
                       role="status"
-                      compact
+                      row
                       className="review-section-note"
                       actions={
                         <>
@@ -1631,13 +1631,15 @@ export function CollisionsStep({
                         {sectionNote.stays.length > 0 &&
                           ` ${c.sectionStaysWhy(sectionNote.stays.length, sectionNote.loser)}`}
                       </p>
-                    </Note>
+                    </Notice>
                   )}
                   {parts.length > 0 && (
-                    <details className="review-section-parts">
-                      <summary className="more">{c.sectionParts(parts.length)}</summary>
+                    <Disclosure
+                      className="review-section-parts"
+                      title={c.sectionParts(parts.length)}
+                    >
                       {partList(parts)}
-                    </details>
+                    </Disclosure>
                   )}
                 </div>
               </li>
@@ -1981,9 +1983,9 @@ function SideColumn({
       ) : (
         effect.parts.length > 0 && (
           <>
-            <Note
+            <Notice
               tone={nothing ? "warning" : "info"}
-              compact
+              row
               className="review-side-effect"
               actions={
                 effect.go.length > 0 && (
@@ -2007,7 +2009,7 @@ function SideColumn({
               ) : (
                 <p>{c.effectGo(other, effect.go.length, effect.parts.length)}</p>
               )}
-            </Note>
+            </Notice>
             {badges.length > 0 && (
               <div className="review-side-badges">
                 {badges.map((badge) => (
@@ -2040,17 +2042,14 @@ function SideColumn({
                 )}
                 {opened.id === "walked" && (
                   <>
-                    <p className="walk-warning">
-                      <PathIcon />
-                      <span>
-                        {w.keepWarning(
-                          other,
-                          counted(effect.walked.map((part) => part.name)),
-                          effect.walked.length,
-                          pieces,
-                        )}
-                      </span>
-                    </p>
+                    <Notice tone="warning" row className="walk-warning">
+                      {w.keepWarning(
+                        other,
+                        counted(effect.walked.map((part) => part.name)),
+                        effect.walked.length,
+                        pieces,
+                      )}
+                    </Notice>
                     <ReachNote
                       reach={reach}
                       follow={

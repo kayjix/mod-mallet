@@ -23,7 +23,7 @@ import { chooseObject, matchKey } from "./patch";
 import { useRestoreTexts } from "./restore-texts";
 import { type Restore, restoresOf, withRestores } from "./restores";
 import type { PickHow } from "./selection";
-import { Note as NoteBox, UndoButton } from "./ui/kit";
+import { Notice, UndoButton } from "./ui/kit";
 import { RESTORE_LEVELS } from "./wand-chain";
 
 /** How deep a version brought back must stand in a kept object to name it, in game units (about 35 cm). */
@@ -174,10 +174,10 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
     return (
       <div className="restore-object">
         {done !== null && (
-          <NoteBox
+          <Notice
             tone="ok"
             role="status"
-            compact
+            row
             actions={
               <UndoButton
                 onClick={() => {
@@ -188,7 +188,7 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
             }
           >
             <p>{s.done(done.back, done.hidden)}</p>
-          </NoteBox>
+          </Notice>
         )}
         {already ? (
           <button
@@ -275,9 +275,9 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
       <p className="aside">{s.summary(plan.back.length, plan.hide.length, object.plugin)}</p>
       <p className="aside">{s.clickHint}</p>
       {check.floating.length > 0 && (
-        <NoteBox
+        <Notice
           tone="warning"
-          compact
+          row
           actions={
             <button type="button" className="small" onClick={() => addAll(check.floating)}>
               {s.add}
@@ -285,12 +285,12 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
           }
         >
           <p>{s.floating(check.floating.length, names(check.floating))}</p>
-        </NoteBox>
+        </Notice>
       )}
       {check.inside.length > 0 && (
-        <NoteBox
+        <Notice
           tone="warning"
-          compact
+          row
           actions={
             <button type="button" className="small" onClick={() => addAll(check.inside)}>
               {s.add}
@@ -298,7 +298,7 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
           }
         >
           <p>{s.inside(check.inside.length, names(check.inside))}</p>
-        </NoteBox>
+        </Notice>
       )}
       {check.waiting && <p className="aside">{s.checking}</p>}
       {!check.waiting && check.floating.length === 0 && check.inside.length === 0 && (

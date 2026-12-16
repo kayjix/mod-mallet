@@ -41,7 +41,7 @@ import {
 } from "./task-plan";
 import { useTaskRowTexts } from "./task-row-texts";
 import { ToolHint } from "./tool-hint";
-import { EmptyState, Note, PageHeader, UndoButton } from "./ui/kit";
+import { EmptyState, Notice, PageHeader, UndoButton } from "./ui/kit";
 import { ModLine, SeverityMark, TaskGroup, TaskPart, TaskRow } from "./ui/rows";
 import { type Tile, TileTabs } from "./ui/tiles";
 import { COLLIDES_WIDELY, toneOf, WideAdvice } from "./wide-advice";
@@ -418,7 +418,7 @@ function FindingBody({
   return (
     <>
       {asking !== null && (
-        <div className="removal-confirm" role="alertdialog">
+        <Notice tone="warning" role="alertdialog" className="removal-confirm">
           <ChainPreview mod={asked} chain={chain} />
           <span className="removal-buttons">
             <button
@@ -436,7 +436,7 @@ function FindingBody({
               {rt.cancel}
             </button>
           </span>
-        </div>
+        </Notice>
       )}
       <ActionResult state={action} />
       {wide ? (
@@ -1015,9 +1015,9 @@ function ListOf({
       duels.length > 0 && !parts.some(({ id }) => id === "decide") ? insertDecide(parts) : parts;
     if (nothingOpen && withDuels.length === 0) {
       return (
-        <Note tone="ok" className="tasks-clear">
+        <Notice tone="ok" className="tasks-clear">
           {r.allClearNote}
-        </Note>
+        </Notice>
       );
     }
     return (
