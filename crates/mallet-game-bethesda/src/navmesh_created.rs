@@ -358,6 +358,56 @@ mod tests {
     }
 
     #[test]
+    fn a_new_mesh_inside_names_its_cell() {
+        use mallet_formats_bethesda::fixture::{self, RecordSpec};
+        let room = RecordSpec::new(*b"CELL", 0x300).with(*b"EDID", fixture::zstring("TestRoom"));
+        let game = fixture::plugin_with_raw_groups(
+            &[],
+            0,
+            &[fixture::interior_cells(&[(room, Vec::new())])],
+        );
+        let (_folder, plugins) = crate::test_support::plugin_files(&[("Skyrim.esm", game)]);
+        let own = "Mod Mallet - Paths.esp";
+        let mut shape = square(own);
+        shape.place = Place::Interior {
+            cell: RecordId::new("skyrim.esm", 0x300),
+        };
+        shape.edges[0][2] = Beyond::Nothing;
+        shape.doors.clear();
+        let water = BTreeSet::new();
+        let created = [Created {
+            shape: &shape,
+            grid: None,
+            water: &water,
+        }];
+        let records = created_records(&plugins, &created, own);
+        assert_eq!(records.len(), 1);
+        let built = paths_plugin::build(Game::SkyrimSe, &plugins, &records, &|_, _| None, own)
+            .expect("written");
+        assert_eq!(built.refused, Vec::new());
+        let bytes = built.bytes.expect("a plugin");
+        let read = plugin::read_request(
+            &mut Cursor::new(bytes),
+            &plugin::Request {
+                flat: &[*b"CELL"],
+                nested: &[*b"CELL"],
+                nested_records: &[*b"CELL", *b"NAVM"],
+                nested_overrides: &[],
+            },
+        )
+        .unwrap();
+        let navmesh = read
+            .records
+            .iter()
+            .find(|record| &record.signature == b"NAVM")
+            .expect("the mesh is written");
+        let data = NavmeshData::read(navmesh.first(b"NVNM").unwrap()).unwrap();
+        // Inside, the field names the cell and no worldspace.
+        assert_eq!(data.worldspace, 0);
+        assert_eq!(data.parent & 0x00FF_FFFF, 0x300);
+    }
+
+    #[test]
     fn a_cell_nobody_has_leaves_the_mesh_out() {
         let (_directory, plugins) = setup();
         let own = "Mod Mallet - Paths.esp";

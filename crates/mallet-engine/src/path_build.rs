@@ -39,7 +39,7 @@ const MOST_OBJECTS_FOR_NEW_MESHES: usize = 4_000;
 
 /// The most new triangles one build may lay: more is a place too large
 /// to build at once, and a sign it is laying ground the game never had.
-const MOST_LAID: usize = 6_000;
+const MOST_LAID: usize = 12_000;
 
 /// The places of a build read and worked out.
 struct Made {
