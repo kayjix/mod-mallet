@@ -29,6 +29,7 @@ pub mod material;
 pub mod navmesh;
 pub mod navmesh_write;
 pub mod nif;
+pub mod nif_collision;
 pub mod nif_geometry;
 mod nif_oblivion;
 pub mod pex;

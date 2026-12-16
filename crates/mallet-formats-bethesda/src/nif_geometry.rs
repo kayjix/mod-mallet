@@ -17,7 +17,8 @@
 //! Nodes place their children; their transforms are applied, so the shapes
 //! come out in the mesh's own space. Skinned shapes are taken as they are
 //! stored, which for heads and most armour is the pose they were made in.
-//! Everything else in a mesh (collision, animation, effects) is skipped.
+//! Everything else in a mesh (animation, effects) is skipped; its
+//! collision is read by `nif_collision`.
 //! Like everything that reads files of mods, nothing here trusts a size or
 //! an index in the file (ADR 0013).
 
@@ -66,7 +67,7 @@ impl Transform {
         scale: 1.0,
     };
 
-    fn apply(&self, point: [f32; 3]) -> [f32; 3] {
+    pub(crate) fn apply(&self, point: [f32; 3]) -> [f32; 3] {
         let [first, second, third] = self.rotation;
         let [tx, ty, tz] = self.translation;
         [
@@ -98,16 +99,18 @@ pub(crate) fn read_rotation(bytes: &mut Bytes<'_>) -> Option<[[f32; 3]; 3]> {
 }
 
 /// The parts of a block of the `NiAVObject` family the reader needs.
-struct Placed {
-    transform: Transform,
+pub(crate) struct Placed {
+    pub(crate) transform: Transform,
     /// Whether the block is hidden: the game does not draw it, nor
     /// anything below it.
-    hidden: bool,
+    pub(crate) hidden: bool,
+    /// The block of its collision, if it has one.
+    pub(crate) collision: Option<usize>,
 }
 
 /// Reads name, extra data, controller, flags and transform, and the
 /// collision reference: what every node and shape starts with.
-fn read_av_object(bytes: &mut Bytes<'_>, bs_version: u32) -> Option<Placed> {
+pub(crate) fn read_av_object(bytes: &mut Bytes<'_>, bs_version: u32) -> Option<Placed> {
     bytes.u32()?; // name
     let extra = bytes.u32()?;
     for _ in 0..extra.min(4096) {
@@ -128,7 +131,7 @@ fn read_av_object(bytes: &mut Bytes<'_>, bs_version: u32) -> Option<Placed> {
             bytes.u32()?;
         }
     }
-    bytes.u32()?; // collision object
+    let collision = reference(bytes.u32()?);
     let scale = if scale.is_finite() && scale != 0.0 {
         scale
     } else {
@@ -141,10 +144,11 @@ fn read_av_object(bytes: &mut Bytes<'_>, bs_version: u32) -> Option<Placed> {
             scale,
         },
         hidden: flags & 0x1 != 0,
+        collision,
     })
 }
 
-fn reference(value: u32) -> Option<usize> {
+pub(crate) fn reference(value: u32) -> Option<usize> {
     let index = i32::from_le_bytes(value.to_le_bytes());
     usize::try_from(index).ok()
 }
@@ -164,7 +168,7 @@ fn node_children(block: &[u8], bs_version: u32) -> Option<(Placed, Vec<usize>)> 
 }
 
 /// A half-precision float.
-fn half(bits: u16) -> f32 {
+pub(crate) fn half(bits: u16) -> f32 {
     let sign = if bits & 0x8000 == 0 { 1.0 } else { -1.0 };
     let exponent = i32::from((bits >> 10) & 0x1f);
     let fraction = f32::from(bits & 0x3ff);
@@ -697,7 +701,7 @@ fn first_texture(set: &[u8]) -> Option<String> {
 /// first block. Blocks below a hidden node keep their place, since bones
 /// may be among them, but are not counted as hanging there to be drawn.
 #[allow(clippy::type_complexity)]
-fn place<'a>(
+pub(crate) fn place<'a>(
     block: &dyn Fn(usize) -> Option<(&'a str, &'a [u8])>,
     bs_version: u32,
 ) -> (HashMap<usize, Transform>, Vec<(usize, Transform)>) {
