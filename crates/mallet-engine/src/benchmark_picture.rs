@@ -2,6 +2,14 @@
 //! red, the generated paths in blue, both in white, seen from above. Made
 //! only where the environment names a folder (`MALLET_BENCHMARK_PICTURES`).
 
+// A tool for the developer, not for the app: pictures are made of many small
+// numbers.
+#![allow(
+    clippy::many_single_char_names,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+
 use std::path::Path;
 
 use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape};
@@ -223,91 +231,6 @@ fn land_at(ground: &[GroundCell], x: f64, y: f64) -> Option<f64> {
     }
     None
 }
-
-/// Prints how steep the triangles are: those of the game's paths, and those
-/// of the generated paths that the game's do not cover, in steps of five
-/// degrees, weighted by area.
-pub(crate) fn slopes(name: &str, reference: &[NavmeshShape], generated: &[NavmeshShape]) {
-    let histogram = |shapes: &[NavmeshShape], only_new: Option<&[NavmeshShape]>| {
-        let mut bins = [0.0f64; 19];
-        for shape in shapes {
-            for triangle in &shape.triangles {
-                let corners: Vec<[f64; 3]> = triangle
-                    .iter()
-                    .filter_map(|corner| {
-                        Some(
-                            shape
-                                .vertices
-                                .get(usize::try_from(*corner).ok()?)?
-                                .map(f64::from),
-                        )
-                    })
-                    .collect();
-                let [a, b, c] = corners.as_slice() else {
-                    continue;
-                };
-                let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
-                if let Some(others) = only_new
-                    && covered(others, middle)
-                {
-                    continue;
-                }
-                let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-                let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-                let n = [
-                    u[1] * v[2] - u[2] * v[1],
-                    u[2] * v[0] - u[0] * v[2],
-                    u[0] * v[1] - u[1] * v[0],
-                ];
-                let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-                if length < 1e-9 {
-                    continue;
-                }
-                let degrees = (n[2].abs() / length).clamp(0.0, 1.0).acos().to_degrees();
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let bin = ((degrees / 5.0) as usize).min(18);
-                if let Some(slot) = bins.get_mut(bin) {
-                    *slot += length / 2.0;
-                }
-            }
-        }
-        bins
-    };
-    let show = |bins: [f64; 19]| {
-        let total: f64 = bins.iter().sum::<f64>().max(1.0);
-        bins.iter()
-            .map(|bin| format!("{:.0}", 100.0 * bin / total))
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    println!("slopes of {name} (percent of area, 0-5, 5-10, ... degrees)");
-    println!("  game's paths:      {}", show(histogram(reference, None)));
-    println!("  generated paths:   {}", show(histogram(generated, None)));
-    println!(
-        "  generated, not in the game's: {}",
-        show(histogram(generated, Some(reference)))
-    );
-}
-
-/// Whether a triangle of `shapes` lies over `at`, seen from above.
-fn covered(shapes: &[NavmeshShape], at: [f64; 2]) -> bool {
-    shapes.iter().any(|shape| {
-        shape.triangles.iter().any(|triangle| {
-            let corners: Vec<[f64; 2]> = triangle
-                .iter()
-                .filter_map(|corner| {
-                    let vertex = shape.vertices.get(usize::try_from(*corner).ok()?)?;
-                    Some([f64::from(vertex[0]), f64::from(vertex[1])])
-                })
-                .collect();
-            let [a, b, c] = corners.as_slice() else {
-                return false;
-            };
-            inside(*a, *b, *c, at)
-        })
-    })
-}
-
 /// Writes two pictures side by side, the game's paths and the generated
 /// ones, each coloured by height.
 pub(crate) fn heights(
@@ -386,52 +309,6 @@ pub(crate) fn heights(
         }
     }
     let _ = std::fs::write(path, png(wide * 2, high, &raw));
-}
-
-/// Prints the share of the area of each set of meshes by height, in steps
-/// of 64 units.
-pub(crate) fn levels(reference: &[NavmeshShape], generated: &[NavmeshShape]) {
-    let histogram = |shapes: &[NavmeshShape]| {
-        let mut bins: std::collections::BTreeMap<i64, f64> = std::collections::BTreeMap::new();
-        for shape in shapes {
-            for triangle in &shape.triangles {
-                let corners: Vec<[f64; 3]> = triangle
-                    .iter()
-                    .filter_map(|corner| {
-                        Some(
-                            shape
-                                .vertices
-                                .get(usize::try_from(*corner).ok()?)?
-                                .map(f64::from),
-                        )
-                    })
-                    .collect();
-                let [a, b, c] = corners.as_slice() else {
-                    continue;
-                };
-                let area =
-                    ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])).abs() / 2.0;
-                let z = (a[2] + b[2] + c[2]) / 3.0;
-                #[allow(clippy::cast_possible_truncation)]
-                let bin = (z / 64.0).floor() as i64;
-                *bins.entry(bin).or_default() += area;
-            }
-        }
-        bins
-    };
-    let (reference, generated) = (histogram(reference), histogram(generated));
-    let keys: std::collections::BTreeSet<i64> =
-        reference.keys().chain(generated.keys()).copied().collect();
-    println!("levels (square metres of 64-unit bins of height): bin game generated");
-    for key in keys {
-        let metres = |value: Option<&f64>| value.copied().unwrap_or(0.0) / (70.0 * 70.0);
-        println!(
-            "  {:>6}: {:>8.1} {:>8.1}",
-            key * 64,
-            metres(reference.get(&key)),
-            metres(generated.get(&key))
-        );
-    }
 }
 
 /// Prints how far the generated paths lie above or below the game's where

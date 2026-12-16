@@ -11,6 +11,9 @@ export type PathBuildRefusal =
       type: "not-read";
     }
   | {
+      type: "switched-off";
+    }
+  | {
       type: "nothing-to-do";
     }
   | {
@@ -58,6 +61,16 @@ export interface PathBuildCheck {
    * [`crate::walkway_repair::RepairedPaths::navmesh`], sorted.
    */
   navmeshes: string[];
+  /**
+   * How many navigation meshes are made new, for cells that had none (ADR
+   * 0119).
+   */
+  newMeshes?: number;
+  /**
+   * How far the result can be trusted, where the generator made it
+   * (ADR 0119); `None` where nothing is made by it.
+   */
+  quality?: PathBuildQuality | null;
   /**
    * The places characters walk to that they reach only with the new
    * paths, by name.
@@ -130,4 +143,36 @@ export interface ObjectRef {
    * The plugin's file name.
    */
   plugin: string;
+}
+/**
+ * The checks behind a [`PathQualityTier`].
+ */
+export interface PathBuildQuality {
+  /**
+   * How much of what the new triangles cover is ground at their height,
+   * away from walls, in percent.
+   */
+  clearance: number;
+  /**
+   * How much of the walkable ground the new paths cover, in percent.
+   */
+  coverage: number;
+  /**
+   * How many places characters reach today and no longer with the new
+   * paths.
+   */
+  lost?: number;
+  /**
+   * The doors and map markers of the place the new paths are to reach.
+   */
+  of: number;
+  /**
+   * The doors and map markers of the place that characters reach over the
+   * paths with the new ones.
+   */
+  reached: number;
+  /**
+   * The tier the checks give.
+   */
+  tier: "good" | "okay" | "experimental";
 }

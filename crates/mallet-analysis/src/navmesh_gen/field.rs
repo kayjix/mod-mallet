@@ -22,6 +22,7 @@ pub(crate) const DIRECTIONS: [(i64, i64); 4] = [(-1, 0), (0, 1), (1, 0), (0, -1)
 const SKY: i32 = i32::MAX / 4;
 
 /// One floor of a column.
+#[allow(clippy::struct_field_names)]
 #[derive(Debug, Clone)]
 pub(crate) struct Floor {
     /// Its column, west to east.
@@ -38,8 +39,6 @@ pub(crate) struct Floor {
     pub(crate) region: u32,
     /// Whether it stays after erosion.
     pub(crate) alive: bool,
-    /// Whether the ground is the land.
-    pub(crate) land: bool,
 }
 
 /// What is known of a region of floors.
@@ -51,8 +50,6 @@ pub(crate) struct Region {
     pub(crate) size: usize,
     /// Whether a seed (a door, a marker) stands on it.
     pub(crate) seeded: bool,
-    /// Whether it holds floors of the land.
-    pub(crate) land: bool,
 }
 
 /// All the floors of a heightfield.
@@ -73,7 +70,12 @@ impl Floors {
     /// The floors of `field`, linked, with those within the radius of an
     /// edge taken away, cut into regions. `cell_side` is the width of an
     /// outside cell, `None` inside; `world_origin` gives where column 0 lies.
-    pub(crate) fn of(field: &Heightfield, settings: &Settings, cell_side: Option<f64>) -> Self {
+    pub(crate) fn of(
+        field: &Heightfield,
+        settings: &Settings,
+        cell_side: Option<f64>,
+        covered: Option<&dyn Fn([f64; 3]) -> bool>,
+    ) -> Self {
         let agent = whole_up(settings.agent_height / settings.height);
         let climb = whole_up(settings.climb / settings.height);
         let mut floors = Self {
@@ -105,7 +107,6 @@ impl Floors {
                         links: [None; 4],
                         region: 0,
                         alive: true,
-                        land: span.land,
                     });
                 }
                 let count = u32::try_from(floors.all.len())
@@ -116,6 +117,20 @@ impl Floors {
         }
         floors.link(agent, climb);
         floors.erode(whole_up(settings.agent_radius / settings.cell));
+        // Floors where paths run already are left to them, after the erosion
+        // that was made with them there.
+        if let Some(covered) = covered {
+            for floor in &mut floors.all {
+                let at = [
+                    field.origin[0] + (to_f64(floor.x) + 0.5) * settings.cell,
+                    field.origin[1] + (to_f64(floor.y) + 0.5) * settings.cell,
+                    field.z_of(floor.floor),
+                ];
+                if covered(at) {
+                    floor.alive = false;
+                }
+            }
+        }
         floors.link(agent, climb);
         floors.cut_regions(field, settings, cell_side);
         floors
@@ -265,7 +280,7 @@ impl Floors {
             };
             let x = field.origin[0] + (to_f64(floor.x) + 0.5) * settings.cell;
             let y = field.origin[1] + (to_f64(floor.y) + 0.5) * settings.cell;
-            ((x / side).floor() as i32, (y / side).floor() as i32)
+            (cell_number(x / side), cell_number(y / side))
         };
         let cells: Vec<(i32, i32)> = self.all.iter().map(cell_of).collect();
         // How many floors lie below each floor in its column.
@@ -304,7 +319,6 @@ impl Floors {
             let mut heap = std::collections::BinaryHeap::new();
             let mut sequence = 0u32;
             let mut size = 0usize;
-            let mut land = false;
             if let Some(floor) = self.all.get_mut(start) {
                 floor.region = next;
                 if let Some(slot) = owner.get_mut(column_of(floor)) {
@@ -317,7 +331,6 @@ impl Floors {
                 let Some(floor) = self.all.get(number) else {
                     continue;
                 };
-                land |= floor.land;
                 let neighbours = floor.links;
                 for neighbour in neighbours.into_iter().flatten() {
                     let Ok(neighbour) = usize::try_from(neighbour) else {
@@ -348,7 +361,6 @@ impl Floors {
                 cell,
                 size,
                 seeded: false,
-                land,
             });
             next += 1;
         }
@@ -433,7 +445,8 @@ fn to_f64(value: i64) -> f64 {
 impl Floors {
     /// The region of `floor`, counting from 0, if it has one.
     pub(crate) fn region_of_floor(&self, floor: &Floor) -> Option<usize> {
-        usize::try_from(floor.region).ok()?.checked_sub(1)
+        let region = usize::try_from(floor.region).ok()?.checked_sub(1)?;
+        (region < self.regions.len()).then_some(region)
     }
 }
 
@@ -502,4 +515,11 @@ impl Floors {
         }
         reached
     }
+}
+
+/// The number of the outside cell a coordinate counted in cells lies in.
+#[allow(clippy::cast_possible_truncation)]
+fn cell_number(value: f64) -> i32 {
+    // Worlds lie within a few hundred cells of their origin.
+    value.floor().clamp(-32_768.0, 32_767.0) as i32
 }

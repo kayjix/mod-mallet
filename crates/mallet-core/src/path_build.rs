@@ -162,17 +162,22 @@ pub struct PathBuildQuality {
     pub reached: u32,
     /// The doors and map markers of the place the new paths are to reach.
     pub of: u32,
+    /// How many places characters reach today and no longer with the new
+    /// paths.
+    #[serde(default)]
+    pub lost: u32,
 }
 
 impl PathBuildQuality {
     /// The result of the checks: *good* where the paths cover at least 85 %
     /// of the ground, at least 90 % of what they cover is ground away from
-    /// walls and every door and marker is reached; *okay* from 65 %, 80 % and
-    /// two thirds of the doors and markers; else *experimental*.
-    pub fn rate(coverage: u32, clearance: u32, reached: u32, of: u32) -> Self {
+    /// walls, every door and marker is reached and no place that characters
+    /// reach today is lost; *okay* from 65 %, 80 % and two thirds of the doors
+    /// and markers (a place lost is for the user to judge); else *experimental*.
+    pub fn rate(coverage: u32, clearance: u32, reached: u32, of: u32, lost: u32) -> Self {
         let all_reached = reached >= of;
         let most_reached = reached.saturating_mul(3) >= of.saturating_mul(2);
-        let tier = if coverage >= 85 && clearance >= 90 && all_reached {
+        let tier = if coverage >= 85 && clearance >= 90 && all_reached && lost == 0 {
             PathQualityTier::Good
         } else if coverage >= 65 && clearance >= 80 && most_reached {
             PathQualityTier::Okay
@@ -185,6 +190,7 @@ impl PathBuildQuality {
             clearance,
             reached,
             of,
+            lost,
         }
     }
 }
@@ -197,6 +203,10 @@ pub enum PathBuildRefusal {
     OtherGame,
     /// The place, its paths or its objects could not be read.
     NotRead,
+    /// The game starts with the objects switched off (by their own flag or by
+    /// an enable parent that is): a quest or a script brings them in later,
+    /// and there is nothing to build paths for at the start.
+    SwitchedOff,
     /// The objects stand on no paths and carry no ground to lay: nothing
     /// to do.
     NothingToDo,
@@ -218,29 +228,34 @@ mod tests {
     #[test]
     fn the_tiers_follow_the_checks() {
         assert_eq!(
-            PathBuildQuality::rate(90, 95, 3, 3).tier,
+            PathBuildQuality::rate(90, 95, 3, 3, 0).tier,
             PathQualityTier::Good
         );
         assert_eq!(
-            PathBuildQuality::rate(90, 95, 2, 3).tier,
+            PathBuildQuality::rate(90, 95, 2, 3, 0).tier,
             PathQualityTier::Okay
         );
         assert_eq!(
-            PathBuildQuality::rate(70, 85, 3, 3).tier,
+            PathBuildQuality::rate(70, 85, 3, 3, 0).tier,
             PathQualityTier::Okay
         );
         assert_eq!(
-            PathBuildQuality::rate(50, 95, 3, 3).tier,
+            PathBuildQuality::rate(50, 95, 3, 3, 0).tier,
             PathQualityTier::Experimental
         );
         assert_eq!(
-            PathBuildQuality::rate(90, 95, 0, 3).tier,
+            PathBuildQuality::rate(90, 95, 0, 3, 0).tier,
             PathQualityTier::Experimental
         );
         // Nothing to reach: the other checks decide.
         assert_eq!(
-            PathBuildQuality::rate(90, 95, 0, 0).tier,
+            PathBuildQuality::rate(90, 95, 0, 0, 0).tier,
             PathQualityTier::Good
+        );
+        // A place lost keeps the result from being good.
+        assert_eq!(
+            PathBuildQuality::rate(95, 95, 3, 3, 1).tier,
+            PathQualityTier::Okay
         );
     }
 

@@ -402,3 +402,50 @@ fn new_paths_are_written_as_a_record_of_the_patch_and_read_back() {
         written.grid.cells.iter().flatten().copied().collect();
     assert_eq!(listed.len(), written.triangles.len());
 }
+
+#[test]
+fn things_the_game_starts_switched_off_are_refused_as_such() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path());
+    let data = root.path().join("Game").join("Data");
+    // The wall hangs on an enable parent that starts switched off.
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let wall_base = RecordSpec::new(*b"STAT", 0x0100_0900)
+        .with(*b"EDID", fixture::zstring("TestWall"))
+        .with(*b"OBND", bounds([-200, -8, 0], [200, 8, 200]))
+        .with(*b"MODL", fixture::zstring("test\\wall.nif"));
+    let mut parent = fixture::reference(
+        0x0100_0801,
+        0x0100_0900,
+        [WEST + 100.0, SOUTH + 100.0, 0.0],
+        [0.0; 3],
+        None,
+    );
+    // Initially disabled.
+    parent.flags |= 0x0800;
+    let mut xesp = 0x0100_0801u32.to_le_bytes().to_vec();
+    xesp.extend([0u8; 4]);
+    let wall = fixture::reference(
+        0x0100_0800,
+        0x0100_0900,
+        [WEST + 512.0, SOUTH + 640.0, 0.0],
+        [0.0; 3],
+        None,
+    )
+    .with(*b"XESP", xesp);
+    fs::write(
+        data.join("Walls.esp"),
+        fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[
+                fixture::group(*b"STAT", 0, &fixture::record(&wall_base)),
+                fixture::worldspace(&world(), &[(cell(), vec![parent, wall])]),
+            ],
+        ),
+    )
+    .unwrap();
+    let check = mallet_engine::path_build(&options, &build());
+    assert_eq!(check.refusal, Some(PathBuildRefusal::SwitchedOff));
+}

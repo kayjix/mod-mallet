@@ -6,6 +6,22 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+### Added
+
+- Paths for things a mod placed without any are now made by a generator of
+  Mod Mallet's own: from the collision of the models and the land, with
+  distance from walls, several floors, and door triangles. Where a cell has
+  no paths at all it gets paths of its own, linked to the cells next to it;
+  where it has, the new paths join the ones that are there. Each result is
+  rated good, okay or experimental. Still an experiment: nothing of it has
+  been tried in the game.
+
+### Changed
+
+- Places where a mod's things start switched off in the game (a quest or a
+  script brings them in later) are no longer reported as unreadable when
+  you ask for paths: they are named as such, and there is nothing to build.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added

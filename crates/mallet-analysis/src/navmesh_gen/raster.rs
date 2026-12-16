@@ -23,8 +23,6 @@ pub(crate) struct Span {
     pub(crate) max: i32,
     /// Whether one can stand on the top.
     pub(crate) walk: bool,
-    /// Whether the top is the land.
-    pub(crate) land: bool,
 }
 
 /// The solid world in columns.
@@ -78,14 +76,15 @@ impl Heightfield {
             columns: vec![Vec::new(); count],
             cell,
             height: settings.height,
-            top: whole((ceiling - floor) / settings.height).clamp(1, i64::from(i32::MAX / 2))
-                as i32,
+            top: narrow(
+                whole((ceiling - floor) / settings.height).clamp(1, i64::from(i32::MAX / 2)),
+            ),
         })
     }
 
     /// The height unit that `z` falls in.
     pub(crate) fn unit(&self, z: f64) -> i32 {
-        whole(((z - self.floor) / self.height).floor()).clamp(0, i64::from(self.top)) as i32
+        narrow(whole(((z - self.floor) / self.height).floor()).clamp(0, i64::from(self.top)))
     }
 
     /// The height in game units of the top of height unit `unit`.
@@ -126,7 +125,6 @@ impl Heightfield {
     pub(crate) fn add(&mut self, settings: &Settings, tri: &Tri) {
         let corners = tri.corners;
         let walk = walkable(&corners, settings);
-        let land = tri.land;
         let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
         for corner in &corners {
             low = [low[0].min(corner[0]), low[1].min(corner[1])];
@@ -144,13 +142,13 @@ impl Heightfield {
             return;
         }
         for row in from[1]..=to[1] {
-            let south = self.origin[1] + row as f64 * self.cell;
+            let south = self.origin[1] + to_f64(row) * self.cell;
             let strip = clip(&clip(&corners, 1, south, true), 1, south + self.cell, false);
             if strip.len() < 3 {
                 continue;
             }
             for column in from[0]..=to[0] {
-                let west = self.origin[0] + column as f64 * self.cell;
+                let west = self.origin[0] + to_f64(column) * self.cell;
                 let piece = clip(&clip(&strip, 0, west, true), 0, west + self.cell, false);
                 if piece.len() < 3 {
                     continue;
@@ -169,15 +167,7 @@ impl Heightfield {
                     .ok()
                     .and_then(|index| self.columns.get_mut(index))
                 {
-                    insert(
-                        spans,
-                        Span {
-                            min,
-                            max,
-                            walk,
-                            land,
-                        },
-                    );
+                    insert(spans, Span { min, max, walk });
                 }
             }
         }
@@ -206,6 +196,7 @@ impl Heightfield {
 /// Whether a face with these corners is a floor: it points up (or either
 /// way, where the settings say models are drawn both ways) no steeper than
 /// the walkable slope.
+#[allow(clippy::many_single_char_names)]
 fn walkable(corners: &[[f64; 3]; 3], settings: &Settings) -> bool {
     let [a, b, c] = *corners;
     let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -236,18 +227,17 @@ fn insert(spans: &mut Vec<Span>, mut new: Span) {
             break;
         }
         // They overlap or touch: one span, of the higher top's kind.
-        let (walk, land) = if (span.max - new.max).abs() <= MERGE {
-            (span.walk || new.walk, span.land || new.land)
+        let walk = if (span.max - new.max).abs() <= MERGE {
+            span.walk || new.walk
         } else if span.max > new.max {
-            (span.walk, span.land)
+            span.walk
         } else {
-            (new.walk, new.land)
+            new.walk
         };
         new = Span {
             min: new.min.min(span.min),
             max: new.max.max(span.max),
             walk,
-            land,
         };
         spans.remove(at);
     }
@@ -301,4 +291,15 @@ fn whole(value: f64) -> i64 {
     } else {
         value.clamp(-9.0e15, 9.0e15) as i64
     }
+}
+
+/// A whole number that was clamped to the range of an `i32`.
+fn narrow(value: i64) -> i32 {
+    i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX })
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn to_f64(value: i64) -> f64 {
+    // Column numbers are far below 2^52.
+    value as f64
 }

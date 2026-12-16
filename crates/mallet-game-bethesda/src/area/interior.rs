@@ -102,7 +102,7 @@ impl AreaReader {
         }
         // Enable parents in other cells are not read; their children count
         // as switched on.
-        switches.leave_out_off(&mut found);
+        let _ = switches.leave_out_off(&mut found);
         game_versions.mark(self.game, &mut found);
         let mut objects: Vec<AreaObject> = found.into_values().flatten().collect();
         objects.sort_by(|a, b| a.id.cmp(&b.id));

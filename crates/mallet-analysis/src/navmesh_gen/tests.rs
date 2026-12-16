@@ -11,16 +11,7 @@ fn floor(min: [f64; 2], max: [f64; 2], z: f64) -> Vec<Tri> {
         [max[0], max[1], z],
         [min[0], max[1], z],
     );
-    vec![
-        Tri {
-            corners: [a, b, c],
-            land: true,
-        },
-        Tri {
-            corners: [a, c, d],
-            land: true,
-        },
-    ]
+    vec![Tri { corners: [a, b, c] }, Tri { corners: [a, c, d] }]
 }
 
 /// A closed box with its faces turned outwards.
@@ -33,16 +24,7 @@ fn block(min: [f64; 3], max: [f64; 3]) -> Vec<Tri> {
         ]
     };
     let quad = |a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]| {
-        vec![
-            Tri {
-                corners: [a, b, c],
-                land: true,
-            },
-            Tri {
-                corners: [a, c, d],
-                land: true,
-            },
-        ]
+        vec![Tri { corners: [a, b, c] }, Tri { corners: [a, c, d] }]
     };
     let mut all = Vec::new();
     // Top, bottom, then the four sides.
@@ -66,10 +48,10 @@ fn run(solids: &[Tri], min: [f64; 2], max: [f64; 2], cell_side: Option<f64>) -> 
             cell_side,
             seeds: &[],
             rooted: false,
+            seams: None,
         },
     )
-    .map(|made| made.meshes)
-    .unwrap_or_default()
+    .map_or_else(Vec::new, |made| made.meshes)
 }
 
 fn area(mesh: &RegionMesh) -> f64 {
@@ -165,6 +147,7 @@ fn a_wall_cuts_the_region_and_paths_stop_at_a_drop() {
     }
 }
 
+#[allow(clippy::cast_possible_truncation)]
 #[test]
 fn cells_are_cut_at_their_border_with_the_same_corners_on_both_sides() {
     let solids = floor([0.0, 0.0], [8192.0, 4096.0], 0.0);
@@ -213,6 +196,7 @@ fn small_islands_are_dropped_unless_a_seed_stands_on_them() {
                 cell_side: None,
                 seeds,
                 rooted: false,
+                seams: None,
             },
         )
         .unwrap()
@@ -220,4 +204,52 @@ fn small_islands_are_dropped_unless_a_seed_stands_on_them() {
     };
     assert_eq!(made(&[]).len(), 1);
     assert_eq!(made(&[[132.0, 132.0, 100.0]]).len(), 2);
+}
+
+mod never_panics {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn point() -> impl Strategy<Value = [f64; 3]> {
+        (-100.0f64..700.0, -100.0f64..700.0, -50.0f64..400.0).prop_map(|(x, y, z)| [x, y, z])
+    }
+
+    proptest! {
+        #[test]
+        fn on_any_soup_of_triangles(
+            corners in prop::collection::vec([point(), point(), point()], 0..40),
+            seed in prop::collection::vec(point(), 0..3),
+            side in prop::option::of(Just(256.0f64)),
+        ) {
+            let mut solids = floor([0.0, 0.0], [512.0, 512.0], 0.0);
+            solids.extend(corners.into_iter().map(|corners| Tri { corners }));
+            let settings = Settings::skyrim(16.0);
+            let made = generate(
+                &settings,
+                &Input {
+                    solids: &solids,
+                    min: [0.0, 0.0],
+                    max: [512.0, 512.0],
+                    cell_side: side,
+                    seeds: &seed,
+                    rooted: false,
+                    seams: None,
+                },
+            );
+            if let Some(made) = made {
+                for mesh in &made.meshes {
+                    for triangle in &mesh.triangles {
+                        for corner in triangle {
+                            prop_assert!(mesh.vertices.get(*corner).is_some());
+                        }
+                    }
+                    prop_assert_eq!(mesh.triangles.len(), mesh.sides.len());
+                    for vertex in &mesh.vertices {
+                        prop_assert!(vertex.iter().all(|value| value.is_finite()));
+                    }
+                }
+            }
+        }
+    }
 }

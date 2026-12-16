@@ -63,7 +63,7 @@ const en: PathsUnlaidTexts = {
     "Mod Mallet cuts the paths around the mod's things and lays new ones around them and onto their floors, joined to the paths around. Nothing changes until you keep it and write the patch.",
   checking: "Working out the paths…",
   experimental:
-    "Experimental: the new paths follow the models you see, not the collision the game uses, and have not been tried in the game yet. Look at them in the view before you keep them.",
+    "Experimental: the new paths follow the collision of the models (what stops characters in the game) and have not been tried in the game yet. Look at them in the view before you keep them.",
   built: (takenOut, laid, squareMetres, joined) =>
     `${takenOut} pieces of path taken out, ${laid} laid anew (about ${squareMetres} m²), joined to the paths around in ${joined} ${joined === 1 ? "place" : "places"}.`,
   reached: (names) => `Characters then reach: ${names}.`,
@@ -80,6 +80,8 @@ const en: PathsUnlaidTexts = {
         return "Mod Mallet writes no plugins for this game.";
       case "not-read":
         return "The place, its paths or the mod's things could not be read.";
+      case "switched-off":
+        return "The game starts with these things switched off; a quest or script brings them in later. Nothing to build for them now.";
       case "nothing-to-do":
         return "The mod's things stand on no paths and carry no ground to lay: nothing to build.";
       case "too-large":
@@ -120,7 +122,7 @@ const de: PathsUnlaidTexts = {
     "Mod Mallet schneidet die Wege um die Dinge der Mod heraus und legt neue um sie herum und auf ihre Böden, verbunden mit den Wegen ringsum. Nichts ändert sich, bis du es behältst und den Patch schreibst.",
   checking: "Die Wege werden berechnet …",
   experimental:
-    "Ein Versuch: Die neuen Wege folgen den Modellen, die man sieht, nicht der Kollision, die das Spiel nutzt, und sind im Spiel noch nicht ausprobiert. Sieh sie dir in der Ansicht an, bevor du sie behältst.",
+    "Ein Versuch: Die neuen Wege folgen der Kollision der Modelle (dem, was im Spiel Figuren aufhält) und sind im Spiel noch nicht ausprobiert. Sieh sie dir in der Ansicht an, bevor du sie behältst.",
   built: (takenOut, laid, squareMetres, joined) =>
     `${takenOut} Wegstücke herausgenommen, ${laid} neu gelegt (etwa ${squareMetres} m²), an ${joined} ${joined === 1 ? "Stelle" : "Stellen"} mit den Wegen ringsum verbunden.`,
   reached: (names) => `Figuren erreichen dann: ${names}.`,
@@ -137,6 +139,8 @@ const de: PathsUnlaidTexts = {
         return "Für dieses Spiel schreibt Mod Mallet keine Plugins.";
       case "not-read":
         return "Der Ort, seine Wege oder die Dinge der Mod ließen sich nicht lesen.";
+      case "switched-off":
+        return "Das Spiel beginnt mit diesen Dingen ausgeschaltet; eine Quest oder ein Skript bringt sie später herein. Dafür gibt es jetzt nichts zu bauen.";
       case "nothing-to-do":
         return "Die Dinge der Mod stehen auf keinen Wegen und tragen keinen Boden zum Belegen: nichts zu bauen.";
       case "too-large":

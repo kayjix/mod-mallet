@@ -9,10 +9,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::Settings;
 use super::contour::{Corner, Edge};
 use super::field::Floors;
 use super::raster::Heightfield;
+use super::{Seams, Settings};
 use crate::tin::Tin;
 
 /// How far, in columns, an inner point keeps from a corner of the
@@ -25,7 +25,7 @@ const REFINE_ROUNDS: usize = 5;
 
 /// How far, in game units, a triangle may lie above or below the ground
 /// before a point is added there.
-const HEIGHT_ERROR_DEFAULT: f64 = 20.0;
+const HEIGHT_ERROR: f64 = 20.0;
 
 /// The most points one region is triangulated through; a region needing
 /// more is left out of the paths (it is no place for an experiment).
@@ -67,8 +67,20 @@ pub(crate) fn triangulate(
     floors: &Floors,
     outlines: &[Vec<Vec<Corner>>],
     settings: &Settings,
+    seams: Option<&Seams<'_>>,
 ) -> Vec<RegionMesh> {
     let mut meshes = Vec::new();
+    // The floors of each region, and the ends of open edges beside it.
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); floors.regions.len()];
+    for (number, floor) in floors.all.iter().enumerate() {
+        if let Some(list) = floors
+            .region_of_floor(floor)
+            .and_then(|region| members.get_mut(region))
+        {
+            list.push(number);
+        }
+    }
+    let beside = seams.map(|seams| seam_points_by_region(field, floors, seams, settings));
     for (index, loops) in outlines.iter().enumerate() {
         let Some(region) = floors.regions.get(index) else {
             continue;
@@ -76,17 +88,20 @@ pub(crate) fn triangulate(
         if loops.is_empty() {
             continue;
         }
-        let started = std::time::Instant::now();
-        let made = one(field, floors, index, loops, settings);
-        if std::env::var_os("MALLET_GEN_DEBUG").is_some() {
-            eprintln!(
-                "region {index}: {} loops {:?} -> {} triangles",
-                loops.len(),
-                started.elapsed(),
-                made.as_ref().map_or(0, |mesh| mesh.triangles.len())
-            );
-        }
-        if let Some(mesh) = made {
+        let near: &[usize] = beside
+            .as_ref()
+            .and_then(|beside| beside.get(index))
+            .map_or(&[], Vec::as_slice);
+        let floors_of = members.get(index).map_or(&[][..], Vec::as_slice);
+        if let Some(mesh) = one(
+            field,
+            floors,
+            floors_of,
+            index,
+            loops,
+            settings,
+            seams.zip(Some(near)),
+        ) {
             meshes.push(RegionMesh {
                 cell: region.cell,
                 region: index,
@@ -100,12 +115,18 @@ pub(crate) fn triangulate(
 
 type Xy = [f64; 2];
 
+/// The seams of a region: those of all seams that lie beside it.
+type Beside<'a> = (&'a Seams<'a>, &'a [usize]);
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn one(
     field: &Heightfield,
     floors: &Floors,
+    members: &[usize],
     region: usize,
     loops: &[Vec<Corner>],
     settings: &Settings,
+    seams: Option<Beside<'_>>,
 ) -> Option<RegionMesh> {
     let cell = settings.cell;
     let mut points: Vec<[f64; 3]> = Vec::new();
@@ -154,10 +175,7 @@ fn one(
             .push([point[0], point[1]]);
     }
     let absolute = field.column_origin();
-    for floor in &floors.all {
-        if floors.region_of_floor(floor) != Some(region) {
-            continue;
-        }
+    for floor in members.iter().filter_map(|number| floors.all.get(*number)) {
         if (floor.x + absolute[0]).rem_euclid(every) != 0
             || (floor.y + absolute[1]).rem_euclid(every) != 0
             || floor.links.iter().any(Option::is_none)
@@ -182,6 +200,50 @@ fn one(
         bucket.entry((column, row)).or_default().push([x, y]);
         points.push([x, y, field.z_of(floor.floor)]);
     }
+    // The ends of the open edges of the paths beside this region, and
+    // those edges: the triangles beside them join the paths.
+    let mut seam_pairs: HashSet<(usize, usize)> = HashSet::new();
+    let mut seam_edges: Vec<(usize, usize)> = Vec::new();
+    if let Some((seams, near)) = seams {
+        let mut at: HashMap<usize, usize> = HashMap::new();
+        for number in near {
+            let Some(point) = seams.points.get(*number) else {
+                continue;
+            };
+            let existing = points.iter().position(|other| {
+                (other[0] - point[0]).abs() < 0.75 && (other[1] - point[1]).abs() < 0.75
+            });
+            let index = existing.unwrap_or_else(|| {
+                points.push(*point);
+                points.len() - 1
+            });
+            // The paths that exist say how high the ground is there.
+            if let Some(slot) = points.get_mut(index) {
+                *slot = *point;
+            }
+            at.insert(*number, index);
+        }
+        for (first, second) in seams.segments {
+            if let (Some(from), Some(to)) = (at.get(first), at.get(second))
+                && from != to
+                && let (Some(a), Some(b)) = (points.get(*from), points.get(*to))
+            {
+                // Only an edge with ground of this region on its open side (the
+                // left, as it runs from its first end to its second).
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let length = dx.hypot(dy).max(1e-9);
+                let probe = [
+                    f64::midpoint(a[0], b[0]) - dy / length * cell,
+                    f64::midpoint(a[1], b[1]) + dx / length * cell,
+                ];
+                if inside(&polygons, probe) || near_polygon(&polygons, probe, 1.5 * cell) {
+                    seam_edges.push((*from, *to));
+                    seam_pairs.insert((*from, *to));
+                    seam_pairs.insert((*to, *from));
+                }
+            }
+        }
+    }
     if points.len() > MOST_POINTS || points.len() < 3 {
         return None;
     }
@@ -195,25 +257,14 @@ fn one(
         if all.len() > MOST_POINTS {
             return None;
         }
-        let started = std::time::Instant::now();
-        let count = all.len();
         tin = Tin::new(all)?;
-        let built = started.elapsed();
-        let mut failed = 0;
+        for (from, to) in &seam_edges {
+            let _ = tin.keep(*from, *to);
+        }
         for (from, to, _) in &constraints {
-            if !tin.keep(*from, *to) {
-                failed += 1;
-            }
+            let _ = tin.keep(*from, *to);
         }
-        let keeping = started.elapsed();
         tin.even_out();
-        if std::env::var_os("MALLET_GEN_DEBUG").is_some() {
-            eprintln!(
-                "  round {round}: {count} points, {} constraints ({failed} failed): net {built:?}, kept {keeping:?}, even {:?}",
-                constraints.len(),
-                started.elapsed()
-            );
-        }
         kept = tin
             .triangles()
             .into_iter()
@@ -229,7 +280,18 @@ fn one(
                     return false;
                 }
                 let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
-                inside(&polygons, middle)
+                let on_region = inside(&polygons, middle);
+                let at_seam = !seam_pairs.is_empty()
+                    && triangle
+                        .iter()
+                        .zip(triangle.iter().cycle().skip(1))
+                        .any(|(from, to)| seam_pairs.contains(&(*from, *to)));
+                if !(on_region || (at_seam && near_polygon(&polygons, middle, 3.0 * cell))) {
+                    return false;
+                }
+                seams.is_none_or(|(seams, _)| {
+                    !(seams.covered)([middle[0], middle[1], (a[2] + b[2] + c[2]) / 3.0])
+                })
             })
             .collect();
         round += 1;
@@ -237,13 +299,6 @@ fn one(
             break;
         }
         let wrong = off_the_ground(field, floors, region, &tin.points, &kept, settings);
-        if std::env::var_os("MALLET_GEN_DEBUG").is_some() {
-            eprintln!(
-                "  {} triangles kept, {} points wrong",
-                kept.len(),
-                wrong.len()
-            );
-        }
         if wrong.is_empty() {
             break;
         }
@@ -358,7 +413,6 @@ fn off_the_ground(
 ) -> Vec<[f64; 3]> {
     let cell = settings.cell;
     let mut found: Vec<[f64; 3]> = Vec::new();
-    let tolerance = super::tuned("MALLET_GEN_ERROR", HEIGHT_ERROR_DEFAULT);
     // No two points closer than about 3 units: the net would have
     // triangles with no area.
     let mut taken: std::collections::HashSet<(i64, i64)> = points
@@ -403,7 +457,7 @@ fn off_the_ground(
                     continue;
                 };
                 let off = (ground - here).abs();
-                if off > tolerance && worst.is_none_or(|(known, _)| off > known) {
+                if off > HEIGHT_ERROR && worst.is_none_or(|(known, _)| off > known) {
                     worst = Some((off, [x, y, ground]));
                 }
             }
@@ -506,7 +560,7 @@ pub(crate) fn fidelity(
                         .map(|floor| (floor.floor, (field.z_of(floor.floor) - here).abs()))
                         .min_by(|a, b| a.1.total_cmp(&b.1));
                     if let Some((floor, off)) = nearest
-                        && off <= 2.0 * HEIGHT_ERROR_DEFAULT
+                        && off <= 2.0 * HEIGHT_ERROR
                     {
                         stats.on_floor += 1;
                         covered.insert((mesh.region, column, row, floor));
@@ -517,4 +571,58 @@ pub(crate) fn fidelity(
     }
     stats.covered = covered.len();
     stats
+}
+
+/// Whether `point` lies within `distance` of an edge of the loops.
+fn near_polygon(polygons: &[Vec<Xy>], point: Xy, distance: f64) -> bool {
+    polygons.iter().any(|polygon| {
+        polygon.iter().enumerate().any(|(index, a)| {
+            let Some(b) = polygon.get((index + 1) % polygon.len()) else {
+                return false;
+            };
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let length = dx * dx + dy * dy;
+            let share = if length < 1e-9 {
+                0.0
+            } else {
+                (((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length).clamp(0.0, 1.0)
+            };
+            (point[0] - (a[0] + dx * share)).hypot(point[1] - (a[1] + dy * share)) <= distance
+        })
+    })
+}
+
+/// The ends of open edges that lie beside each region, by region: within
+/// two columns of one of its floors, a step apart in height at most.
+fn seam_points_by_region(
+    field: &Heightfield,
+    floors: &Floors,
+    seams: &Seams<'_>,
+    settings: &Settings,
+) -> Vec<Vec<usize>> {
+    let mut beside: Vec<Vec<usize>> = vec![Vec::new(); floors.regions.len()];
+    let climb = settings.climb + 8.0;
+    for (number, point) in seams.points.iter().enumerate() {
+        let Some((column, row)) = field.column_at(point[0], point[1]) else {
+            continue;
+        };
+        let mut regions: HashSet<usize> = HashSet::new();
+        for dy in -2..=2 {
+            for dx in -2..=2 {
+                for floor in floors.column(column + dx, row + dy) {
+                    if (field.z_of(floor.floor) - point[2]).abs() <= climb
+                        && let Some(region) = floors.region_of_floor(floor)
+                    {
+                        regions.insert(region);
+                    }
+                }
+            }
+        }
+        for region in regions {
+            if let Some(list) = beside.get_mut(region) {
+                list.push(number);
+            }
+        }
+    }
+    beside
 }

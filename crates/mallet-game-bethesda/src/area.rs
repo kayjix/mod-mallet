@@ -149,6 +149,9 @@ struct Pass {
     /// What tells the worlds on the host's land apart, whatever area is
     /// read: see [`WorldRank`].
     ranks: HashMap<RecordId, WorldRank>,
+    /// The objects the game starts with switched off, which are not among
+    /// `objects`.
+    off: HashSet<RecordId>,
 }
 
 /// How a world that stands on its host's land counts when it and others
@@ -327,6 +330,19 @@ impl AreaReader {
         let mut objects: Vec<AreaObject> = placed.into_iter().filter(within).collect();
         objects.sort_by(|a, b| a.id.cmp(&b.id));
         objects
+    }
+
+    /// The objects within `radius` game units of `centre` in both directions
+    /// that the game starts with switched off, by their enable parent or
+    /// their own flag: [`Self::objects`] leaves them out.
+    pub fn switched_off(
+        &mut self,
+        world: &str,
+        centre: [f32; 2],
+        radius: f32,
+    ) -> HashSet<RecordId> {
+        let cells = cells_around(centre, radius);
+        self.part(world, cells, |pass| Some(pass.off.clone()))
     }
 
     /// The navigation meshes and the ground of the cells `around`, every
@@ -565,7 +581,7 @@ impl AreaReader {
                 }
             }
         }
-        switches.leave_out_off(&mut found);
+        let off = switches.leave_out_off(&mut found);
         game_versions.mark(self.game, &mut found);
         Pass {
             world: world.to_owned(),
@@ -574,6 +590,7 @@ impl AreaReader {
             objects: Some(found),
             land: Some(land.into_values().collect()),
             ranks,
+            off,
         }
     }
 }
@@ -883,13 +900,19 @@ impl Switches {
     }
 
     /// Forgets the objects among `found` that the game starts with
-    /// switched off.
-    pub(super) fn leave_out_off(&self, found: &mut HashMap<RecordId, Option<AreaObject>>) {
+    /// switched off, and says which they were.
+    pub(super) fn leave_out_off(
+        &self,
+        found: &mut HashMap<RecordId, Option<AreaObject>>,
+    ) -> HashSet<RecordId> {
+        let mut off = HashSet::new();
         for (id, object) in found.iter_mut() {
             if object.is_some() && !self.starts_on(id) {
                 *object = None;
+                off.insert(id.clone());
             }
         }
+        off
     }
 }
 
@@ -1103,6 +1126,7 @@ mod tests {
             objects: Some(HashMap::new()),
             land: Some(Vec::new()),
             ranks: HashMap::new(),
+            off: HashSet::new(),
         });
         // Other cells or another world: read anew.
         assert!(

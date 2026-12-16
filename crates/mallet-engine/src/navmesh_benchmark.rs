@@ -288,12 +288,9 @@ fn run(read: &Read, hole: Option<Window>, picture: Option<&std::path::Path>) -> 
             own: BENCHMARK_PLUGIN,
         })
     } else {
-        navmesh_repair::build(&near, &new, &around)
+        navmesh_repair::join(&near, &new, &around)
     };
     let generated = generated_meshes(&near, &built);
-    if picture.is_some() && hole.is_none() {
-        report_without_collision(read);
-    }
     if let Some(path) = picture {
         let (min, max) = compared.map_or_else(
             || extent(&read.near.navmeshes),
@@ -315,12 +312,6 @@ fn run(read: &Read, hole: Option<Window>, picture: Option<&std::path::Path>) -> 
             &read.near.ground,
         );
         crate::benchmark_picture::offsets(&read.near.navmeshes, &generated);
-        crate::benchmark_picture::levels(&read.near.navmeshes, &generated);
-        crate::benchmark_picture::slopes(
-            &path.display().to_string(),
-            &read.near.navmeshes,
-            &generated,
-        );
     }
     navmesh_quality::compare(
         &read.near.navmeshes,
@@ -383,46 +374,4 @@ fn extent(shapes: &[NavmeshShape]) -> ([f64; 2], [f64; 2]) {
         }
     }
     (low, high)
-}
-
-/// Lists the models without a collision that stand in the place and are
-/// large: what the generator ignores.
-fn report_without_collision(read: &Read) {
-    let mut seen: std::collections::BTreeMap<String, (usize, i64)> =
-        std::collections::BTreeMap::new();
-    for (object, shape) in &read.objects {
-        let Some(model) = &shape.model else {
-            *seen.entry("(no model, box only)".to_owned()).or_default() = (0, 0);
-            continue;
-        };
-        let Some(mesh) = read.meshes.get(model) else {
-            let entry = seen.entry(format!("{model} (not read)")).or_default();
-            entry.0 += 1;
-            continue;
-        };
-        if std::env::var_os("MALLET_BENCH_WITH").is_some() == mesh.collision.is_some() {
-            let (low, high) =
-                mesh.points
-                    .iter()
-                    .fold(([i32::MAX; 3], [i32::MIN; 3]), |(l, h), p| {
-                        (
-                            [l[0].min(p[0]), l[1].min(p[1]), l[2].min(p[2])],
-                            [h[0].max(p[0]), h[1].max(p[1]), h[2].max(p[2])],
-                        )
-                    });
-            let size = i64::from(high[0] - low[0]).max(0) * i64::from(high[1] - low[1]).max(0);
-            let entry = seen.entry(model.clone()).or_default();
-            entry.0 += 1;
-            entry.1 = size;
-        }
-    }
-    let mut list: Vec<_> = seen.into_iter().collect();
-    list.sort_by_key(|(_, (_, size))| std::cmp::Reverse(*size));
-    println!(
-        "models listed ({} objects; count, footprint in square units):",
-        read.objects.len()
-    );
-    for (model, (count, size)) in list.into_iter().take(25) {
-        println!("  {count:>4} {size:>12} {model}");
-    }
 }

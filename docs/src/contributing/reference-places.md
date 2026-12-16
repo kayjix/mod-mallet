@@ -82,11 +82,11 @@ with `--accept`.
 ## The benchmark of the generator
 
 The generator that builds paths ([Paths characters walk](../features/paths.md),
-`navmesh_repair/build.rs`) is measured on the game's own cells, so that a
-change to it shows as better or worse in numbers. After the places above,
-`reference-places` runs `mallet_engine::navmesh_benchmark` and prints a
-block per cell. Skip it with `--no-navmesh` (it reads the game's plugins
-and takes about twenty seconds).
+`navmesh_gen`, `navmesh_repair/generate.rs`) is measured on the game's own
+cells, so that a change to it shows as better or worse in numbers. After the
+places above, `reference-places` runs `mallet_engine::navmesh_benchmark` and
+prints a block per cell. Skip it with `--no-navmesh` (it reads the game's
+plugins and takes about two minutes in a release build).
 
 It reads **the game's own plugins only** (`AreaReader::official_only`), so
 mods installed do not change the numbers; models that the game folder holds
@@ -101,16 +101,18 @@ as loose files still count. The cells (`benchmark_places` in
 
 Each is run twice:
 
-- **from scratch**: the generator is given the models and the land and none
-  of Bethesda's paths, as for a cell a mod made without any. The generator
-  only lays paths joined to paths that are there, so today it lays nothing
-  and every place scores 0. This line is the one meant to rise once new
-  meshes can be made (the benchmark takes whatever meshes the generator
-  makes, `generated_meshes`).
+- **from scratch**: the generator is given the models' collision and the land
+  and none of Bethesda's paths, as for a cell a mod made without any. It makes
+  whole new meshes for the cell (`generate`, ADR 0119), with door triangles for
+  the doors there, and the benchmark takes them as they are
+  (`generated_meshes`).
 - **regrown**: the paths in the middle of the cell (half its side; inside,
   the middle half of what the mesh covers) are cut out of Bethesda's, the
   objects standing there are handed over as new ones, and what it lays
-  joins what is left. This shows what the generator does today.
+  joins what is left (`join`).
+
+Items, lights and plants are left out of what stops paths, as the Creation Kit
+does it; a model without collision stops nobody.
 
 What is measured, against Bethesda's mesh of the same square
 (`crates/mallet-analysis/src/navmesh_quality.rs`):
@@ -124,19 +126,45 @@ What is measured, against Bethesda's mesh of the same square
 | reach | doors and map markers the game's paths reach that the generated paths reach too (`reach_spots`: from where the paths lead out into the world) |
 | score | 0 to 100: overlap 50 %, walls 25 % (nothing at 128 units apart or more), reach 25 %; a part that cannot be measured (no walls, no doors or markers there) is left out and the rest counts in full |
 
-The numbers on the reference machine when the benchmark was added (the
-generator's algorithm unchanged), from scratch 0.0 everywhere; regrown:
+The numbers on the reference machine, from scratch and regrown. When the
+benchmark was added (the builder of ADR 0118; from scratch it laid nothing):
 
-| Place | Score | Overlap | Area | Walls | Reach |
-|---|---|---|---|---|---|
-| Whiterun, the city | 45.0 | 0.27 | 0.42 | 95 | 3/3 |
-| Whiterun, stables and gate | 45.4 | 0.29 | 0.34 | 96 | 4/4 |
-| Whiterun, plains east of the gate | 18.5 | 0.12 | 0.27 | 153 | 1/2 |
-| Riverwood | 47.0 | 0.38 | 0.46 | 113 | 2/2 |
-| Breezehome | 68.2 | 0.61 | 1.16 | 23 | none |
+| Place | From scratch | Regrown |
+|---|---|---|
+| Whiterun, the city | 0.0 | 40.2 |
+| Whiterun, stables and gate | 0.0 | 45.5 |
+| Whiterun, plains east of the gate | 0.0 | 18.6 |
+| Riverwood | 0.0 | 46.1 |
+| Breezehome | 0.0 | 66.7 |
+
+With the generator of ADR 0119 (2026-12-16):
+
+| Place | From scratch | Overlap | Area | Walls | Reach | Regrown | Overlap | Area | Walls | Reach |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Whiterun, the city | 58.2 | 0.47 | 1.75 | 47 | 9/12 | 62.4 | 0.49 | 0.97 | 62 | 3/3 |
+| Whiterun, stables and gate | 63.7 | 0.65 | 1.14 | 97 | 4/4 | 72.4 | 0.69 | 1.19 | 62 | 4/4 |
+| Whiterun, plains east of the gate | 55.0 | 0.48 | 1.38 | 55 | 6/9 | 65.9 | 0.56 | 1.04 | 61 | 2/2 |
+| Riverwood | 92.8 | 0.96 | 0.99 | 26 | 4/4 | 88.2 | 0.89 | 0.98 | 32 | 2/2 |
+| Breezehome | 77.5 | 0.64 | 1.02 | 23 | 5/5 | 65.2 | 0.57 | 1.08 | 23 | none |
+
+What keeps the scores down: ground between buildings that Bethesda left out
+by hand (the generated area is 1.0 to 1.8 times theirs and the overlap counts
+both), the doors of a city that no group of paths reaches in a mesh of one
+cell, and walls where a mod's or the game's building has a doorway or a gap
+narrower than 48 units.
 
 Re-run the benchmark for today's numbers: they are in
 `reference-places-navmesh-last.txt` and the baseline.
+
+### Looking at a run
+
+Two environment variables are aids for a developer tuning the generator; both
+only read:
+
+| Variable | Effect |
+|---|---|
+| `MALLET_BENCHMARK_ONLY=<text>` | `reference-places` runs only the benchmark and only the places whose name holds the text (about 25 seconds for a place) |
+| `MALLET_BENCHMARK_PICTURES=<folder>` | writes, per place and run, a picture seen from above (the game's paths red, the generated blue, both white; violet where a generated triangle lies more than 120 units over the land) and `.heights.png` with both coloured by height, and prints how far the generated paths lie above or below the game's where both cover a spot |
 
 ### How it is kept and compared
 

@@ -19,6 +19,8 @@
 //! records belong to the callers (`navmesh_repair::generate`); this
 //! module knows nothing of navigation meshes.
 
+#![allow(clippy::many_single_char_names)]
+
 pub(crate) mod contour;
 pub(crate) mod field;
 pub(crate) mod raster;
@@ -31,8 +33,6 @@ pub(crate) use triangulate::{RegionMesh, Side};
 pub(crate) struct Tri {
     /// Its corners.
     pub(crate) corners: [[f64; 3]; 3],
-    /// Whether it is a piece of the land: a floor it makes is ground.
-    pub(crate) land: bool,
 }
 
 /// What the generator is told about the characters and its own detail.
@@ -70,13 +70,13 @@ impl Settings {
         Self {
             cell,
             height: 4.0,
-            agent_height: tuned("MALLET_GEN_HEIGHT", 128.0),
-            agent_radius: tuned("MALLET_GEN_RADIUS", 24.0),
-            climb: tuned("MALLET_GEN_CLIMB", 44.0),
-            slope: tuned("MALLET_GEN_SLOPE", 44.0),
-            simplify: tuned("MALLET_GEN_SIMPLIFY", 2.0),
-            sample: tuned("MALLET_GEN_SAMPLE", 16.0) as i64,
-            min_region: tuned("MALLET_GEN_MIN", 24.0) as usize,
+            agent_height: 128.0,
+            agent_radius: 24.0,
+            climb: 44.0,
+            slope: 44.0,
+            simplify: 2.0,
+            sample: 16,
+            min_region: 24,
             both_ways: false,
         }
     }
@@ -96,9 +96,23 @@ pub(crate) struct Input<'a> {
     /// Places characters are to be able to stand at: doors, markers. Regions
     /// they stand on are kept however small.
     pub(crate) seeds: &'a [[f64; 3]],
-    /// Whether a region has to hold some of the land (or a seed) to stay:
-    /// the roofs and ledges nobody gets to are left out.
+    /// Whether a region has to be part of a large group of regions or have a
+    /// seed on it to stay: the roofs and ledges nobody gets to are left out.
     pub(crate) rooted: bool,
+    /// Paths that exist already, to join: none for a place without any.
+    pub(crate) seams: Option<&'a Seams<'a>>,
+}
+
+/// The paths that exist where new ones are laid, which the new ones are to
+/// join (ADR 0119): where they run no floors are made, and the ends of their
+/// open edges are corners of the triangles beside them.
+pub(crate) struct Seams<'a> {
+    /// Whether a point lies on paths that exist.
+    pub(crate) covered: &'a dyn Fn([f64; 3]) -> bool,
+    /// The ends of the open edges.
+    pub(crate) points: &'a [[f64; 3]],
+    /// The open edges, as numbers of [`Self::points`].
+    pub(crate) segments: &'a [(usize, usize)],
 }
 
 /// The most columns of the heightfield: a square of about 4 cells at 8
@@ -145,12 +159,8 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
         field.add(settings, tri);
     }
     field.step_over_low_obstacles(units(settings.climb / settings.height));
-    let started = std::time::Instant::now();
-    let debug = std::env::var_os("MALLET_GEN_DEBUG").is_some();
-    let mut floors = field::Floors::of(&field, settings, input.cell_side);
-    if debug {
-        eprintln!("floors {} in {:?}", floors.all.len(), started.elapsed());
-    }
+    let covered = input.seams.map(|seams| seams.covered);
+    let mut floors = field::Floors::of(&field, settings, input.cell_side, covered);
     floors.seed(
         &field,
         input.seeds,
@@ -163,39 +173,12 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
         None => true,
     };
     let reached = floors.reached();
-    if std::env::var_os("MALLET_GEN_DEBUG").is_some() {
-        for (index, region) in floors.regions.iter().enumerate() {
-            let zs: Vec<i32> = floors
-                .all
-                .iter()
-                .filter(|floor| floors.region_of_floor(floor) == Some(index))
-                .map(|floor| floor.floor)
-                .collect();
-            let (lo, hi) = zs
-                .iter()
-                .fold((i32::MAX, i32::MIN), |(a, b), z| (a.min(*z), b.max(*z)));
-            eprintln!(
-                "region {index}: {} floors seeded {} reached {} z {}..{}",
-                region.size,
-                region.seeded,
-                reached.get(index).copied().unwrap_or(false),
-                field.z_of(lo),
-                field.z_of(hi)
-            );
-        }
-    }
     floors.drop_small(
         settings.min_region,
         input.rooted.then_some(reached.as_slice()),
     );
     let outlines = contour::outlines(&field, &floors, settings);
-    if debug {
-        eprintln!("outlines in {:?}", started.elapsed());
-    }
-    let mut meshes = triangulate::triangulate(&field, &floors, &outlines, settings);
-    if debug {
-        eprintln!("triangles in {:?}", started.elapsed());
-    }
+    let mut meshes = triangulate::triangulate(&field, &floors, &outlines, settings, input.seams);
     if cells.is_some() {
         meshes.retain(|mesh| target(mesh.cell));
     }
@@ -238,10 +221,3 @@ fn whole_cell(value: f64) -> i32 {
 
 #[cfg(test)]
 mod tests;
-
-pub(crate) fn tuned(name: &str, default: f64) -> f64 {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(default)
-}

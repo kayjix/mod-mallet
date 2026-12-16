@@ -29,6 +29,10 @@ const OBJECTS_AROUND: f32 = 512.0;
 /// The most other objects read around a build: their models are read.
 const MOST_OBJECTS: usize = 800;
 
+/// The most triangles new meshes may have together: a cell of a city has
+/// up to about 8,000 and a mesh holds 65,000 at most.
+const MOST_CREATED: usize = 40_000;
+
 /// The most objects read where new meshes are made: everything that stands in
 /// the cells is a wall or a floor to them.
 const MOST_OBJECTS_FOR_NEW_MESHES: usize = 4_000;
@@ -140,6 +144,7 @@ fn records(
 /// Reads the place of `build` and builds its paths: new meshes for the cells
 /// that have none (ADR 0119), and, where the cells have meshes, the
 /// repair of ADR 0118.
+#[allow(clippy::too_many_lines)]
 fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, PathBuildRefusal> {
     let game = options.game().map_err(|_| PathBuildRefusal::NotRead)?;
     if mallet_game_bethesda::moves::plugin_format(game).is_none() {
@@ -178,6 +183,19 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
         .filter(|object| wanted.contains(&object.id))
         .collect();
     if new.is_empty() {
+        // Things the game starts switched off (by their own flag or by an
+        // enable parent that is) are not in the world: nothing to build for.
+        if let PathLocation::Exterior { world, x, y } = &build.location {
+            #[allow(clippy::cast_precision_loss)]
+            let centre = [
+                (x.saturating_mul(4096).saturating_add(2048)) as f32,
+                (y.saturating_mul(4096).saturating_add(2048)) as f32,
+            ];
+            let off = reader.switched_off(world, centre, 4096.0);
+            if wanted.iter().any(|id| off.contains(id)) {
+                return Err(PathBuildRefusal::SwitchedOff);
+            }
+        }
         return Err(PathBuildRefusal::NotRead);
     }
     let (near, destinations) = reader.navmeshes_to_repair_with_destinations(&around);
@@ -308,17 +326,20 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
         if in_cells_with_meshes || !outside && !missing_inside {
             merged(
                 fresh_built,
-                navmesh_repair::build(&near, &new_hidden, &around_hidden),
+                navmesh_repair::join(&near, &new_hidden, &around_hidden),
             )
         } else {
             fresh_built
         }
     } else {
-        navmesh_repair::build(&near, &new_hidden, &around_hidden)
+        navmesh_repair::join(&near, &new_hidden, &around_hidden)
     };
     drop(new_hidden);
     drop(around_hidden);
-    if result.too_large || result.repair.added() + created_triangles(&result) > MOST_LAID {
+    if result.too_large
+        || result.repair.added() > MOST_LAID
+        || created_triangles(&result) > MOST_CREATED
+    {
         return Err(PathBuildRefusal::TooLarge);
     }
     // New meshes: the ones that are in the way of nobody are no loss.
@@ -394,6 +415,7 @@ fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
         .collect();
     after.extend(made.built.created.iter().map(|mesh| mesh.shape.clone()));
     let lost = lost_between(&before, &after, &made.destinations);
+    let lost_count = lost.len();
     let reached = lost_between(&after, &before, &made.destinations);
     let triangles = |shape: &NavmeshShape, numbers: &mut dyn Iterator<Item = u32>| {
         numbers
@@ -417,7 +439,7 @@ fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
     for mesh in &made.built.created {
         added_triangles.extend(triangles(
             &mesh.shape,
-            &mut (0..count_u32(mesh.shape.triangles.len())),
+            &mut (0..count(mesh.shape.triangles.len())),
         ));
         navmeshes.insert(mesh.shape.id.to_string());
     }
@@ -443,33 +465,52 @@ fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
         removed_triangles,
         added_triangles,
         new_meshes: count(made_new),
-        quality: rate(made, &after),
+        quality: rate(made, &after, lost_count),
     }
 }
 
 /// How far the new meshes of `made` can be trusted: what the generator says
 /// of how well they follow the ground, and how many of the doors and map
 /// markers they are to reach characters reach over `after`.
-fn rate(made: &Made, after: &[NavmeshShape]) -> Option<PathBuildQuality> {
+fn rate(made: &Made, after: &[NavmeshShape], lost: usize) -> Option<PathBuildQuality> {
     let generated = made.built.quality?;
-    if made.built.created.is_empty() {
-        return None;
-    }
-    let created: Vec<&NavmeshShape> = made.built.created.iter().map(|mesh| &mesh.shape).collect();
+    // Where the new triangles lie: the new meshes, and what is laid into the
+    // meshes of the game.
     let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
-    for shape in &created {
-        for [x, y, _] in &shape.vertices {
-            let (x, y) = (f64::from(*x), f64::from(*y));
-            low = [low[0].min(x), low[1].min(y)];
-            high = [high[0].max(x), high[1].max(y)];
+    let mut place = None;
+    let mut note = |shape: &NavmeshShape, numbers: &mut dyn Iterator<Item = u32>| {
+        for number in numbers {
+            let Some(corners) = usize::try_from(number)
+                .ok()
+                .and_then(|number| shape.triangles.get(number))
+            else {
+                continue;
+            };
+            for corner in corners {
+                if let Some([x, y, _]) = usize::try_from(*corner)
+                    .ok()
+                    .and_then(|corner| shape.vertices.get(corner))
+                {
+                    let (x, y) = (f64::from(*x), f64::from(*y));
+                    low = [low[0].min(x), low[1].min(y)];
+                    high = [high[0].max(x), high[1].max(y)];
+                    place.get_or_insert_with(|| shape.place.clone());
+                }
+            }
         }
+    };
+    for mesh in &made.built.created {
+        note(&mesh.shape, &mut (0..count(mesh.shape.triangles.len())));
     }
-    let place = created.first().map(|shape| &shape.place)?;
+    for mesh in &made.built.repair.navmeshes {
+        note(&mesh.after, &mut mesh.added.iter().copied());
+    }
+    let place = place?;
     let chosen: Vec<PlacedDestination> = made
         .destinations
         .iter()
         .filter(|destination| {
-            &destination.place == place
+            destination.place == place
                 && matches!(
                     destination.kind,
                     mallet_core::reach::DestinationKind::Door
@@ -495,11 +536,8 @@ fn rate(made: &Made, after: &[NavmeshShape]) -> Option<PathBuildQuality> {
         generated.clearance,
         count(reached),
         count(chosen.len()),
+        count(lost),
     ))
-}
-
-fn count_u32(value: usize) -> u32 {
-    u32::try_from(value).unwrap_or(u32::MAX)
 }
 
 /// The names of the destinations characters reach with the paths `before`

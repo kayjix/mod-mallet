@@ -170,7 +170,11 @@ fn data_of(
         _ => (0, form_id(cell)?),
     };
     let size = GRID_SIZE;
-    let side = |axis: usize| ((high[axis] - low[axis]) / as_f32_count(size)).max(1.0);
+    let squares = as_f32_count(size);
+    let square = [
+        ((high[0] - low[0]) / squares).max(1.0),
+        ((high[1] - low[1]) / squares).max(1.0),
+    ];
     let mut data = NavmeshData {
         version: SKYRIM_VERSION,
         checksum: 0,
@@ -183,7 +187,7 @@ fn data_of(
         cover_triangles: Vec::new(),
         grid: Grid {
             size,
-            square: [side(0), side(1)],
+            square,
             min: low,
             max: high,
             cells: vec![Vec::new(); usize::try_from(size * size).ok()?],
@@ -364,6 +368,58 @@ mod tests {
             grid: Some((40, 40)),
             water: &water,
         }];
-        assert!(created_records(&plugins, &created, own).is_empty());
+        assert_eq!(created_records(&plugins, &created, own), Vec::new());
+    }
+}
+
+#[cfg(test)]
+mod never_panics {
+    use mallet_core::facts::navmeshes::Beyond;
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        #[test]
+        fn on_any_mesh(
+            vertices in prop::collection::vec([any::<i32>(), any::<i32>(), any::<i32>()], 0..8),
+            triangles in prop::collection::vec([0u32..12, 0u32..12, 0u32..12], 0..8),
+            links in prop::collection::vec((0u32..12, 0u32..4), 0..8),
+            doors in prop::collection::vec(0u32..12, 0..4),
+        ) {
+            let own = "Mod Mallet - Paths.esp";
+            let edges: Vec<[Beyond; 3]> = triangles
+                .iter()
+                .enumerate()
+                .map(|(index, _)| {
+                    let (to, plugin) = links.get(index).copied().unwrap_or((0, 0));
+                    [
+                        Beyond::Triangle(to),
+                        Beyond::Link {
+                            navmesh: RecordId::new(["a.esm", own, "b.esp", "c.esl"][plugin as usize % 4], 0x800),
+                            triangle: to,
+                        },
+                        Beyond::Nothing,
+                    ]
+                })
+                .collect();
+            let shape = NavmeshShape {
+                id: RecordId::new(own, 0x900),
+                plugin: own.to_owned(),
+                used: true,
+                place: Place::Interior { cell: RecordId::new("a.esm", 0x100) },
+                place_name: None,
+                vertices,
+                triangles,
+                edges,
+                doors: doors.into_iter().map(|triangle| (triangle, RecordId::new("a.esm", 0x500))).collect(),
+            };
+            let water = BTreeSet::new();
+            let mesh = Created { shape: &shape, grid: None, water: &water };
+            let masters = vec!["a.esm".to_owned(), "b.esp".to_owned(), "c.esl".to_owned()];
+            let form_id = |id: &RecordId| form_id_in(id, &masters, own);
+            let _ = data_of(&shape, &mesh, None, &RecordId::new("a.esm", 0x100), &form_id)
+                .and_then(|data| data.write());
+        }
     }
 }

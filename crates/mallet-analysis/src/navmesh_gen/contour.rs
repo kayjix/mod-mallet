@@ -246,20 +246,16 @@ fn simplify(
         let length = (last + count - first) % count;
         if length > 1 {
             let inner: Vec<usize> = (1..length).map(|step| (first + step) % count).collect();
-            match kind {
-                Edge::Portal(_) => {
-                    between.extend(inner.iter().copied().filter(|index| {
-                        raw.get(*index).is_some_and(|corner| {
-                            (corner.x + corner.y + offset) % BORDER_EVERY == 0
-                        })
-                    }));
-                }
-                _ => {
-                    let mut path = vec![*first];
-                    path.extend(inner);
-                    path.push(*last);
-                    between.extend(douglas(raw, &path, tolerance));
-                }
+            if matches!(kind, Edge::Portal(_)) {
+                between.extend(inner.iter().copied().filter(|index| {
+                    raw.get(*index)
+                        .is_some_and(|corner| (corner.x + corner.y + offset) % BORDER_EVERY == 0)
+                }));
+            } else {
+                let mut path = vec![*first];
+                path.extend(inner);
+                path.push(*last);
+                between.extend(douglas(raw, &path, tolerance));
             }
         }
         chosen.extend(between);
