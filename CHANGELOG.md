@@ -6,6 +6,44 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+### Added
+
+- Mod Mallet no longer scans everything again after each small change. It
+  waits until your setup has been quiet for a few seconds and Vortex has
+  finished deploying, and after its own requests to Vortex it only reads
+  again what they changed. A change of the load order alone is read in
+  part. While it updates, the page stays as it was, with a small
+  "Updating …" line; new findings are marked. Settings → *Check again
+  after changes*: automatically, ask first, or off. Needs Vortex extension
+  0.13.0 to know when Vortex deploys.
+- Each mod gets a trouble report on the Mods page: how many places and
+  other mods it clashes with, how spread over the world, which paths it
+  breaks, what it overrides and loses, with a grade and the places as a
+  heat map. For a troublemaker there are three ways out, each with a
+  preview: remove it, slim it down (keep only what clashes with nothing)
+  or let it win. Answers like "Lux Via over JK's around Whiterun" are
+  kept as rules for that area. Plugins lying in the game's Data folder
+  that no mod manager put there are named.
+- After writing a patch, a check list for the game: for each place one
+  console command to copy, what to look for, and "fine" or "not fine".
+  What you found is kept with the patch.
+- Paths and walls now use the game's own collision of a model where it
+  has one, not only what is drawn: an invisible wall blocks, a banner no
+  longer does. Every kind of path repair is read back after writing and
+  proved.
+- A top bar with back and forward, where you are, the patch being edited
+  and the scan state. One set of icons throughout, notes as slim lines.
+  In the 3D views a "T" switch shows or hides the names over objects.
+
+### Fixed
+
+- About twenty smaller faults: the ring and the wand in 3D, small worlds
+  without fine land, zoom limits, the link's wording, mods listed without
+  a deployment manifest, a change deep inside a mod's folder going
+  unnoticed, and others listed in the feature books.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added
@@ -342,7 +380,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/kayjix/mod-mallet/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/kayjix/mod-mallet/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/kayjix/mod-mallet/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/kayjix/mod-mallet/compare/v0.2.1...v0.2.2
