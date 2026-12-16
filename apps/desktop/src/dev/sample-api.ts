@@ -2153,6 +2153,11 @@ export const sampleApi: Api = {
     return later([...ignoredIds]);
   },
   setupFingerprint: () => later("unchanged"),
+  watchPoll: () => later({ type: "idle" }),
+  watchRebase: () => later(undefined),
+  recheck: () => Promise.reject(new Error("no earlier scan in the sample")),
+  keptGet: () => later(null),
+  keptPut: () => later(undefined),
   setupChangedSince: () => later(false),
   openPage: async () => {},
   createPatch: (patch) =>

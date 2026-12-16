@@ -44,13 +44,14 @@ import type { RenderedPlaces } from "./generated/rendered-places";
 import type { MapSpot, RenderedReport } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
 import { healthOf } from "./health";
-import { initialLive, type Lang, rememberLang, rememberLive, type Texts, texts } from "./i18n";
+import { type Lang, rememberLang, type Texts, texts } from "./i18n";
 import { journeyTexts } from "./journey-texts";
 import { pageKeyOf } from "./key-bindings";
 import { currentBindings } from "./key-settings";
 import { LoadingMallet, LoadingScreen } from "./LoadingMallet";
 import { MapView } from "./MapView";
 import { ModsView } from "./ModsView";
+import { keepMeasured, seedMeasured } from "./measured-kept";
 import { NavSteps } from "./nav-bar";
 import { Overview } from "./Overview";
 import { reportFile } from "./PairReport";
@@ -65,10 +66,22 @@ import { PreferencesHost } from "./preferences-ui";
 import { Review } from "./Review";
 import { SettingsView } from "./Settings";
 import { scanStepLine, useScanProgress } from "./scan-progress";
+import {
+  findingChanges,
+  initialRecheck,
+  type RecheckMode,
+  rememberRecheck,
+  setChangePending,
+  setFreshFindings,
+  stepFor,
+  type WatchStep,
+} from "./setup-watch";
+import { updatedNote, updateLine } from "./setup-watch-texts";
 import { GameCard, ScanBox, Sidebar } from "./sidebar";
 import { withWaiting } from "./switched-off";
 import { TasksPage } from "./Tasks";
 import { ToolboxView } from "./Toolbox";
+import { measuredPlaces } from "./take-suggestions-run";
 import { NotDrawnHere, UnrealPaks } from "./Unreal";
 import { EmptyState, Note } from "./ui/kit";
 import type { ViewName } from "./views";
@@ -130,6 +143,9 @@ function failureTitle(t: Texts, what: Failed): string {
 /** How often the window looks whether the setup changed, in milliseconds. */
 const WATCH_EVERY = 5000;
 
+/** How long what a re-check changed is marked, in milliseconds. */
+const MARK_FOR = 8000;
+
 /** How often the toolbox is looked at again, in milliseconds. */
 const TOOLBOX_EVERY = 15000;
 
@@ -157,7 +173,11 @@ export default function App({ api, startLang }: AppProps) {
     [],
   );
   const [toolbox, setToolbox] = useState<RenderedToolbox | null>(null);
-  const [liveWanted, setLiveWanted] = useState(initialLive);
+  const [recheckMode, setRecheckMode] = useState<RecheckMode>(initialRecheck);
+  // A part of the report is being read again, not the whole setup (ADR 0120).
+  const [updating, setUpdating] = useState(false);
+  // What the last re-check changed, for a few seconds.
+  const [updated, setUpdated] = useState<{ added: number; gone: number } | null>(null);
   const games = useGames(api);
   // What the decisions depend on besides the book: the spots, passages and
   // switched-off mods of the report, and the findings set aside.
@@ -352,9 +372,12 @@ export default function App({ api, startLang }: AppProps) {
     return () => clearInterval(timer);
   }, [refreshToolbox]);
 
-  const changeLive = (next: boolean) => {
-    setLiveWanted(next);
-    rememberLive(next);
+  const changeRecheck = (next: RecheckMode) => {
+    setRecheckMode(next);
+    rememberRecheck(next);
+    if (next !== "ask") {
+      setChangePending(false);
+    }
   };
 
   useEffect(() => {
@@ -378,6 +401,12 @@ export default function App({ api, startLang }: AppProps) {
     api.places(lang).then(unlessOutdated(setPlaces)).catch(failed);
     api
       .lastReport(lang)
+      .then(async (last) => {
+        if (last !== null) {
+          await seedMeasured(api, last);
+        }
+        return last;
+      })
       .then(unlessOutdated((last) => last !== null && setReport(last)))
       .catch(failed);
     api
@@ -400,75 +429,134 @@ export default function App({ api, startLang }: AppProps) {
       .catch(() => {});
   }, [api, lang]);
 
-  // What the setup looked like at the last scan, to notice a change.
-  const fingerprint = useRef<string | null>(null);
   const scanningNow = useRef(false);
-
-  const scan = useCallback(async () => {
-    if (scanningNow.current) {
-      return;
-    }
-    scanningNow.current = true;
-    setScanning(true);
-    setFailureOf(null);
-    try {
-      fingerprint.current = await api.setupFingerprint().catch(() => null);
-      setReport(await api.scan(lang));
-    } catch (error: unknown) {
-      setFailure("scan")(error);
-    } finally {
-      scanningNow.current = false;
-      setScanning(false);
-      setChanged(false);
-      refreshLink();
-    }
-  }, [api, lang, refreshLink, setFailure]);
-
-  // Live: when a file the scan starts from changes, for example because
-  // Vortex deployed, scan again. A scan only reads, so it is safe to do
-  // without asking; it is what the person would do next anyway.
-  const confirmed = places?.confirmed === true;
-  const live = confirmed && liveWanted;
+  // The findings of the report on show, to tell what a re-check changed.
+  const shownIds = useRef<string[]>([]);
+  const markTimer = useRef<number | undefined>(undefined);
+  const shown = useRef<RenderedReport | null>(null);
   useEffect(() => {
-    if (!live) {
+    shown.current = report;
+    shownIds.current = report?.findings.map((rendered) => rendered.finding.id) ?? [];
+  }, [report]);
+  // What was measured of the places outlives a restart for as long as the
+  // setup looks the same.
+  useEffect(() => keepMeasured(api), [api]);
+
+  // Reads the setup again, all of it or the parts a change touches (ADR
+  // 0120). The report on show stays until the new one is there.
+  const check = useCallback(
+    async (step: WatchStep & { kind: "scan" | "recheck" }) => {
+      if (scanningNow.current) {
+        return;
+      }
+      scanningNow.current = true;
+      setScanning(true);
+      setUpdating(step.kind === "recheck");
+      setFailureOf(null);
+      try {
+        let next: RenderedReport;
+        if (step.kind === "recheck") {
+          try {
+            next = await api.recheck(step.parts, lang);
+          } catch {
+            // Nothing to build on in this run, or something could not be
+            // read: the whole setup it is.
+            setUpdating(false);
+            next = await api.scan(lang);
+          }
+        } else {
+          next = await api.scan(lang);
+        }
+        const ids = next.findings.map((rendered) => rendered.finding.id);
+        if (step.kind === "recheck" && shown.current !== null) {
+          // What it read again does not change what was measured of the places.
+          measuredPlaces.carry(shown.current, next);
+        } else {
+          await seedMeasured(api, next);
+        }
+        if (step.kind === "recheck") {
+          const changes = findingChanges(shownIds.current, ids);
+          setFreshFindings(changes.added);
+          setUpdated({ added: changes.added.size, gone: changes.gone.size });
+          window.clearTimeout(markTimer.current);
+          markTimer.current = window.setTimeout(() => {
+            setFreshFindings(new Set());
+            setUpdated(null);
+          }, MARK_FOR);
+        } else {
+          setFreshFindings(new Set());
+          setUpdated(null);
+        }
+        setReport(next);
+      } catch (error: unknown) {
+        setFailure("scan")(error);
+      } finally {
+        // What the setup looks like now is what this report is from.
+        await api.watchRebase().catch(() => {});
+        scanningNow.current = false;
+        setScanning(false);
+        setUpdating(false);
+        setChanged(false);
+        setChangePending(false);
+        refreshLink();
+      }
+    },
+    [api, lang, refreshLink, setFailure],
+  );
+  const scan = useCallback(() => check({ kind: "scan" }), [check]);
+
+  // When the setup changed and has settled, for example because Vortex
+  // deployed, the engine says how much of it to read again; in "automatic"
+  // that is done at once, as a scan only reads and it is what the person
+  // would do next anyway. With "ask" Mal says so; with "off" nothing happens.
+  const confirmed = places?.confirmed === true;
+  const watching = confirmed && recheckMode !== "off";
+  useEffect(() => {
+    if (!watching) {
       return;
     }
     const timer = setInterval(async () => {
       if (scanningNow.current || document.hidden) {
         return;
       }
-      const now = await api.setupFingerprint().catch(() => null);
-      if (now === null) {
+      const poll = await api.watchPoll().catch(() => null);
+      if (poll === null) {
         return;
       }
-      if (fingerprint.current === null) {
-        fingerprint.current = now;
-      } else if (now !== fingerprint.current) {
-        setChanged(true);
-        await scan();
+      const step = stepFor(poll, recheckMode);
+      if (step.kind === "nudge") {
+        setChangePending(true);
+      } else if (step.kind === "scan" || step.kind === "recheck") {
+        setChanged(step.kind === "scan");
+        await check(step);
       }
     }, WATCH_EVERY);
     return () => clearInterval(timer);
-  }, [api, live, scan]);
+  }, [api, watching, recheckMode, check]);
 
   // A setup changed while the app was closed: the report it opens with is
   // from before. Looked at once, when the last report has come.
   const checkedAtStart = useRef(false);
   useEffect(() => {
-    if (checkedAtStart.current || !live || report === null) {
+    if (checkedAtStart.current || !watching || report === null) {
       return;
     }
     checkedAtStart.current = true;
     api
       .setupChangedSince(report.scannedAt)
       .then(async (changedSince) => {
-        if (changedSince) {
+        if (!changedSince) {
+          return;
+        }
+        if (recheckMode === "auto") {
           setChanged(true);
           await scan();
+        } else {
+          setChangePending(true);
         }
       })
       .catch(() => {});
-  }, [api, live, report, scan]);
+  }, [api, watching, recheckMode, report, scan]);
 
   const confirmPlaces = async (named: NamedPlaces, manager: string | null) => {
     try {
@@ -809,7 +897,7 @@ export default function App({ api, startLang }: AppProps) {
               {!askFirst && (
                 <ScanBox
                   scannedAt={report?.scannedAt ?? null}
-                  live={live}
+                  live={recheckMode === "auto"}
                   scanning={scanning}
                   progress={scanProgress}
                   onScan={scan}
@@ -832,8 +920,19 @@ export default function App({ api, startLang }: AppProps) {
             <p className="progress" role="status">
               <span className="bar" aria-hidden="true" />
               <LoadingMallet size={34} />
-              {changed ? t.changedRescanning : t.scanningNote}
+              {updating
+                ? updateLine(scanProgress, lang)
+                : changed
+                  ? t.changedRescanning
+                  : scanProgress === null
+                    ? t.scanningNote
+                    : scanStepLine(scanProgress, lang)}
             </p>
+          )}
+          {updated !== null && !scanning && (updated.added > 0 || updated.gone > 0) && (
+            <Note tone="ok" role="status">
+              <p>{updatedNote(updated, lang)}</p>
+            </Note>
           )}
           {pinNote !== null && (
             <Note tone="ok" role="status">
@@ -877,8 +976,8 @@ export default function App({ api, startLang }: AppProps) {
               busy={scanning}
               onConfirmPlaces={confirmPlaces}
               onLang={setLang}
-              live={liveWanted}
-              onLive={changeLive}
+              recheck={recheckMode}
+              onRecheck={changeRecheck}
             />
           ) : report === null && scanning ? (
             // The first scan: nothing to show yet but that Mod Mallet works.

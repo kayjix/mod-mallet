@@ -1288,7 +1288,6 @@ export function initialLang(): Lang {
   return navigator.language.toLowerCase().startsWith("de") ? "de" : "en";
 }
 
-const LIVE_KEY = "mod-mallet.live";
 const THEME_KEY = "mod-mallet.theme";
 
 /** Light, dark, or whatever Windows uses. */
@@ -1316,23 +1315,6 @@ export function applyTheme(theme: Theme): void {
   }
   try {
     localStorage.setItem(THEME_KEY, theme);
-  } catch {
-    // Not being able to remember the choice is not worth an error.
-  }
-}
-
-/** Whether the app scans again by itself; on unless switched off. */
-export function initialLive(): boolean {
-  try {
-    return localStorage.getItem(LIVE_KEY) !== "off";
-  } catch {
-    return true;
-  }
-}
-
-export function rememberLive(live: boolean): void {
-  try {
-    localStorage.setItem(LIVE_KEY, live ? "on" : "off");
   } catch {
     // Not being able to remember the choice is not worth an error.
   }

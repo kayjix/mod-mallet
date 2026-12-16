@@ -58,6 +58,7 @@ import type { ScanProgress } from "./generated/scan-progress";
 import type { SpotsReach } from "./generated/spots-reach";
 import type { WalkwayReach } from "./generated/walkway-reach";
 import type { WalkwayRepair } from "./generated/walkway-repair";
+import type { RecheckPart, WatchPoll } from "./generated/watch-poll";
 import type { Lang } from "./i18n";
 import type { PlaceKind } from "./place-kinds";
 
@@ -144,6 +145,22 @@ export interface Api {
   setIgnored(id: string, ignored: boolean): Promise<string[]>;
   /** A short text that changes whenever the setup changes. */
   setupFingerprint(): Promise<string>;
+  /**
+   * Whether the setup changed since the last report and has settled, and how
+   * much to read again (ADR 0120). Quiet while changes go on.
+   */
+  watchPoll(): Promise<WatchPoll>;
+  /** Takes the setup as it is now as what the report just made is from. */
+  watchRebase(): Promise<void>;
+  /**
+   * Reads parts of the last report again instead of scanning the whole
+   * setup. Fails if there is no scan of this run to build on.
+   */
+  recheck(parts: RecheckPart[], lang: Lang): Promise<RenderedReport>;
+  /** What the window kept about the setup, if the setup still looks as it did. */
+  keptGet(namespace: string, key: string): Promise<string | null>;
+  /** Keeps text about the setup for `keptGet`. */
+  keptPut(namespace: string, key: string, value: string): Promise<void>;
   /** Whether the setup changed after `since` (seconds since 1970): while the app was closed. */
   setupChangedSince(since: number): Promise<boolean>;
   /** Opens a mod's page in the browser. */
@@ -423,6 +440,11 @@ const tauriApi: Api = {
   ignored: () => invoke<string[]>("ignored"),
   setIgnored: (id, ignored) => invoke<string[]>("set_ignored", { id, ignored }),
   setupFingerprint: () => invoke<string>("setup_fingerprint"),
+  watchPoll: () => invoke<WatchPoll>("watch_poll"),
+  watchRebase: () => invoke<void>("watch_rebase"),
+  recheck: (parts, lang) => invoke<RenderedReport>("recheck", { parts, lang }),
+  keptGet: (namespace, key) => invoke<string | null>("kept_get", { namespace, key }),
+  keptPut: (namespace, key, value) => invoke<void>("kept_put", { namespace, key, value }),
   setupChangedSince: (since) => invoke<boolean>("setup_changed_since", { since }),
   openPage: (url) => invoke<void>("open_page", { url }),
   createPatch: (patch) => invoke<WrittenPatch>("create_patch", { patch }),

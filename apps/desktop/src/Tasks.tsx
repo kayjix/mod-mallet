@@ -49,6 +49,7 @@ import "./overview.css";
 import "./tasks.css";
 import { pathFindingState } from "./paths-between";
 import { pathsBetweenTexts } from "./paths-between-texts";
+import { useFreshFindings } from "./setup-watch";
 
 /** Whether a finding is about a switched-off mod that is still loaded or left files behind. */
 const isStillLoaded = (kind: string) => kind === STILL_LOADED || kind === LEFT_BEHIND;
@@ -249,6 +250,7 @@ export function FindingRow({
   groupShares?: boolean;
 }) {
   const { t, mods, rescan, pathConflicts, patchChoices } = useSession();
+  const fresh = useFreshFindings().has(rendered.finding.id);
   const o = useOverviewTexts();
   const r = useTaskRowTexts();
   const [open, setOpen] = useState(false);
@@ -292,6 +294,7 @@ export function FindingRow({
   return (
     <TaskRow
       level={handed || decided ? "done" : impact}
+      fresh={fresh}
       levelLabel={handed ? r.handedOn : decided ? r.pathsDecided : o.impact[impact]}
       title={rendered.headline}
       meta={
