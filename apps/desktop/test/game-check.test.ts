@@ -12,6 +12,7 @@ import {
   withCheck,
   withoutCheck,
   withTakenBack,
+  worldOfCell,
 } from "../src/game-check.ts";
 import type { BookPatch } from "../src/generated/patch-book";
 import type { Patch, RenderedReport } from "../src/generated/rendered-report";
@@ -234,3 +235,60 @@ test("a passage shows the latest day any of its spots was found fine", () => {
   assert.equal(latestCheck(days, ["spot:c"]), null);
   assert.equal(latestCheck(days, []), null);
 });
+
+test("an exterior move gets the world its cell lies in, not Tamriel by assumption", () => {
+  const cell = (x: number, y: number, owners: number[], objects = 1) => ({ x, y, owners, objects });
+  const setup = {
+    map: {
+      owners: ["Mod C", "Other"],
+      worlds: [
+        { name: "Tamriel", main: true, cells: [cell(1, 1, [1], 9)] },
+        { name: "ModLand", cells: [cell(8, -4, [0], 3), cell(1, 1, [0], 2)] },
+        { name: "Bigger", cells: [cell(8, -4, [1], 50)] },
+      ],
+      spots: [],
+    },
+  } as unknown as RenderedReport;
+  const modOf = (plugin: string) => (plugin === "c.esp" ? "Mod C" : plugin);
+  const rows = checkListOf(setup, written(), {}, modOf);
+  // The move's object belongs to Mod C, which places objects in ModLand's cell.
+  assert.ok(rows.some((row) => row.command === "cow ModLand 8 -4"));
+  // Without knowing the mod, the world with most objects there wins.
+  const unknown = checkListOf(setup, written(), {});
+  assert.ok(unknown.some((row) => row.command === "cow Bigger 8 -4"));
+  assert.equal(worldOfCell(setup, 1, 1), "Tamriel");
+  // A cell nobody placed anything in: the world whose bounds hold it, else the main world.
+  const bounded = {
+    map: {
+      owners: [],
+      worlds: [
+        { name: "Tamriel", main: true, cells: [] },
+        { name: "Small", cells: [], bounds: { west: 0, east: 3, south: 0, north: 3 } },
+      ],
+      spots: [],
+    },
+  } as unknown as RenderedReport;
+  assert.equal(worldOfCell(bounded, 2, 2), "Small");
+  assert.equal(worldOfCell(bounded, 40, 40), "Tamriel");
+});
+
+test("objects hidden on their own that no spot places get a row per mod, without a command", () => {
+  const own = {
+    ...written(),
+    parts: [{ plugin: "d.esp", against: "", objects: [obj("d.esp", 7), obj("d.esp", 8)] }],
+  } as unknown as Patch;
+  const choices = { "object:d.esp|7": "d.esp", "object:d.esp|8": "d.esp" };
+  const rows = checkListOf(report(), own, choices);
+  const row = rows.find((each) => each.key === "objects:d.esp");
+  assert.ok(row !== undefined);
+  assert.equal(row.command, "");
+  assert.deepEqual(row.changes, [{ kind: "hidden", count: 2 }]);
+  assert.deepEqual(row.decisions, ["object:d.esp|7", "object:d.esp|8"]);
+  // Taken back, both decisions are unticked and nothing is left to find fine.
+  const back = withTakenBack(patchWith(choices), row);
+  assert.deepEqual(back.unticked, ["object:d.esp|7", "object:d.esp|8"]);
+});
+
+function patchWith(decisions: Record<string, string | null>): BookPatch {
+  return { id: "p", name: "Roads", decisions };
+}

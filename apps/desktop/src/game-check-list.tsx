@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { CopyButton, useSession } from "./Actions";
+import { takeCheckListIntent } from "./check-list-intent";
 import {
   type CheckRow,
   checkListOf,
@@ -18,6 +19,7 @@ import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { BookPatch, PatchBook } from "./generated/patch-book";
 import type { Patch, RenderedReport } from "./generated/rendered-report";
 import { withPatch } from "./patch-book";
+import { modNamer } from "./patch-entries";
 import { Disclosure } from "./ui/disclosure";
 import { Notice } from "./ui/kit";
 import { CappedList } from "./ui/pager";
@@ -48,9 +50,18 @@ export function GameCheck({
 }) {
   const { lang } = useSession();
   const g = gameCheckTexts[lang];
-  const rows = useMemo(() => checkListOf(report, written, ticked), [report, written, ticked]);
+  const modOf = useMemo(() => modNamer(report), [report]);
+  const rows = useMemo(
+    () => checkListOf(report, written, ticked, modOf),
+    [report, written, ticked, modOf],
+  );
   const summary = summaryOf(rows, patch);
   const [open, setOpen] = useState(offered || summary.notFine > 0);
+  useEffect(() => {
+    if (takeCheckListIntent()) {
+      setOpen(true);
+    }
+  }, []);
   useEffect(() => {
     if (offered) {
       setOpen(true);
@@ -150,7 +161,9 @@ function CheckRowView({
   return (
     <li className="game-check-row" data-state={state.status}>
       <div className="game-check-place">
-        <strong>{row.label}</strong>
+        <strong title={row.place.type === "unplaced" ? g.unplacedHint : undefined}>
+          {row.label}
+        </strong>
         <ul className="game-check-did">
           {row.changes.map((change) => (
             <li key={change.kind}>
@@ -164,10 +177,12 @@ function CheckRowView({
           ))}
         </ul>
       </div>
-      <div className="console">
-        <span className="aside">{g.inGame}</span> <code className="command">{row.command}</code>
-        <CopyButton text={row.command} />
-      </div>
+      {row.command !== "" && (
+        <div className="console">
+          <span className="aside">{g.inGame}</span> <code className="command">{row.command}</code>
+          <CopyButton text={row.command} />
+        </div>
+      )}
       {state.status === "fine" && (
         <p className="game-check-result">
           ✓ {g.checkedOn(dayOf(state.check.at, lang))}

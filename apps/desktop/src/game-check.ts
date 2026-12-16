@@ -50,7 +50,9 @@ export interface CheckChange {
 /** A place the game's console can take the player to. */
 export type CheckPlace =
   | { type: "interior"; cell: string }
-  | { type: "exterior"; world: string; x: number; y: number };
+  | { type: "exterior"; world: string; x: number; y: number }
+  /** Objects hidden on their own that no spot places: no console command takes the player there. */
+  | { type: "unplaced"; plugin: string };
 
 /** One row of the list. */
 export interface CheckRow {
@@ -73,19 +75,38 @@ const CELL = 4096;
 
 /** The key of a place. */
 export function placeKey(place: CheckPlace): string {
-  return place.type === "interior" ? `cell:${place.cell}` : `${place.world}|${place.x},${place.y}`;
+  switch (place.type) {
+    case "interior":
+      return `cell:${place.cell}`;
+    case "exterior":
+      return `${place.world}|${place.x},${place.y}`;
+    case "unplaced":
+      return `objects:${place.plugin}`;
+  }
 }
 
 /** The console command that takes the player to a place. */
 export function consoleCommand(place: CheckPlace): string {
-  return place.type === "interior"
-    ? `coc ${place.cell}`
-    : `cow ${place.world} ${place.x} ${place.y}`;
+  switch (place.type) {
+    case "interior":
+      return `coc ${place.cell}`;
+    case "exterior":
+      return `cow ${place.world} ${place.x} ${place.y}`;
+    case "unplaced":
+      return "";
+  }
 }
 
 /** A place in words: an interior by its name, outside by world and cell. */
 export function placeLabel(place: CheckPlace): string {
-  return place.type === "interior" ? place.cell : `${place.world} ${place.x}, ${place.y}`;
+  switch (place.type) {
+    case "interior":
+      return place.cell;
+    case "exterior":
+      return `${place.world} ${place.x}, ${place.y}`;
+    case "unplaced":
+      return place.plugin;
+  }
 }
 
 const placeOfSpot = (location: MapSpot["location"]): CheckPlace =>
@@ -96,10 +117,71 @@ const placeOfSpot = (location: MapSpot["location"]): CheckPlace =>
 /** The cell a point outside lies in. */
 const cellAt = (value: number) => Math.floor(value / CELL);
 
-/** The world used where a move outside does not say which: the main one, else the first. */
+/** The world used where none of the scan's data places a cell: the main one, else the first. */
 function defaultWorld(report: RenderedReport): string {
   const worlds = report.map?.worlds ?? [];
-  return worlds.find((world) => world.name === "Tamriel")?.name ?? worlds[0]?.name ?? "Tamriel";
+  return (
+    worlds.find((world) => world.main === true)?.name ??
+    worlds.find((world) => world.name === "Tamriel")?.name ??
+    worlds[0]?.name ??
+    "Tamriel"
+  );
+}
+
+/** Names the mod of a plugin; the plugin itself where none is known. */
+export type ModOf = (plugin: string) => string;
+
+/**
+ * The world a cell outside lies in, for the console's `cow` command, looked
+ * up in the scan's data: the worlds in which mods place objects in that cell
+ * (the one where the object's own mod places some first, then the main one,
+ * then the one with most objects there), else the worlds whose bounds hold the
+ * cell, else the main world.
+ */
+export function worldOfCell(
+  report: RenderedReport,
+  x: number,
+  y: number,
+  plugin?: string,
+  modOf?: ModOf,
+): string {
+  const worlds = report.map?.worlds ?? [];
+  const owners = report.map?.owners ?? [];
+  const wanted = new Set(
+    plugin === undefined ? [] : [plugin.toLowerCase(), (modOf?.(plugin) ?? plugin).toLowerCase()],
+  );
+  const scored = worlds.flatMap((world) => {
+    const cell = (world.cells ?? []).find((each) => each.x === x && each.y === y);
+    if (cell === undefined) {
+      return [];
+    }
+    const own = (cell.owners ?? []).some((owner) =>
+      wanted.has((owners[owner] ?? "").toLowerCase()),
+    );
+    return [{ name: world.name, own, main: world.main === true, objects: cell.objects }];
+  });
+  const best = scored.sort(
+    (a, b) =>
+      Number(b.own) - Number(a.own) ||
+      Number(b.main) - Number(a.main) ||
+      b.objects - a.objects ||
+      a.name.localeCompare(b.name),
+  )[0];
+  if (best !== undefined) {
+    return best.name;
+  }
+  const bounded = worlds.filter(
+    (world) =>
+      world.bounds !== null &&
+      world.bounds !== undefined &&
+      x >= world.bounds.west &&
+      x <= world.bounds.east &&
+      y >= world.bounds.south &&
+      y <= world.bounds.north,
+  );
+  return (
+    bounded.find((world) => world.main === true)?.name ?? bounded[0]?.name ?? defaultWorld(report)
+  );
 }
 
 /** Where every object of a spot stands, by the object's {@link matchKey}. */
@@ -169,10 +251,15 @@ export function checkListOf(
   report: RenderedReport,
   written: Patch,
   ticked: PatchChoices,
+  modOf?: ModOf,
 ): CheckRow[] {
   const rows = new Rows();
   const where = spotsOfObjects(report);
-  const world = defaultWorld(report);
+  const exteriorOf = (point: readonly number[], plugin: string): CheckPlace => {
+    const x = cellAt(point[0] ?? 0);
+    const y = cellAt(point[1] ?? 0);
+    return { type: "exterior", world: worldOfCell(report, x, y, plugin, modOf), x, y };
+  };
 
   // Objects hidden at collision spots and passages; doors of stacked doors apart.
   for (const part of written.parts) {
@@ -180,6 +267,9 @@ export function checkListOf(
       const spot = where.get(matchKey(object));
       if (spot !== undefined) {
         rows.add(placeOfSpot(spot.location), spot.doors ? "doors" : "hidden", 1);
+      } else {
+        // No spot places it: one row for the mod's objects hidden on their own.
+        rows.add({ type: "unplaced", plugin: object.plugin }, "hidden", 1);
       }
     }
   }
@@ -192,7 +282,7 @@ export function checkListOf(
         ? { type: "interior", cell: move.cell }
         : spot !== undefined
           ? placeOfSpot(spot.location)
-          : { type: "exterior", world, x: cellAt(move.from[0]), y: cellAt(move.from[1]) };
+          : exteriorOf(move.from, move.object.plugin);
     const kind: CheckKind =
       move.restore !== null && move.restore !== undefined
         ? "restored"
@@ -239,7 +329,7 @@ export function checkListOf(
   }
   const moves = movesOf(ticked);
   for (const [key, value] of Object.entries(ticked)) {
-    const places = placesOfDecision(key, value, { world, where, finding, bySpotKey, moves });
+    const places = placesOfDecision(key, value, { exteriorOf, where, finding, bySpotKey, moves });
     for (const place of places) {
       const row = rows.rows.get(placeKey(place));
       if (row !== undefined && !row.decisions.includes(key)) {
@@ -262,7 +352,7 @@ export function checkListOf(
 }
 
 interface Finders {
-  world: string;
+  exteriorOf: (point: readonly number[], plugin: string) => CheckPlace;
   where: Map<string, MapSpot>;
   finding: Map<string, MapSpot[]>;
   bySpotKey: Map<string, MapSpot>;
@@ -301,9 +391,11 @@ function placesOfDecision(key: string, value: string | null, find: Finders): Che
     if (typeof cell === "string") {
       return [{ type: "interior", cell }];
     }
-    return point === null
-      ? []
-      : [{ type: "exterior", world: find.world, x: cellAt(point[0]), y: cellAt(point[1]) }];
+    if (point !== null) {
+      return [find.exteriorOf(point, object.plugin)];
+    }
+    // An object hidden on its own that no spot places.
+    return key.startsWith("object:") ? [{ type: "unplaced", plugin: object.plugin }] : [];
   }
   // A collision decided as a whole: every place of its spots.
   return (find.finding.get(key) ?? []).map((each) => placeOfSpot(each.location));

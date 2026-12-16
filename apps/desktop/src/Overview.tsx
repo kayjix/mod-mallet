@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { useGameArt } from "./AllGames";
 import { isFileDuel } from "./arrange";
+import { GameChecksLine } from "./game-checks-line";
 import type { Games } from "./games";
 import type { RenderedReport } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
@@ -251,6 +252,7 @@ export function Overview({
             <h2>{n.title}</h2>
             <div className="overview-next-body">
               <PinnedSection />
+              <GameChecksLine report={report} />
               <NextUp report={report} toolboxAttention={attention} onAll={showOpen} />
               <Disclosure
                 className="overview-everything"
