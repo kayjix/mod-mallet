@@ -7,11 +7,12 @@
 // these.
 
 import { Move as MoveIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import {
   type ApartSide,
   canMoveApart,
+  generationGuard,
   metres,
   movedKeys,
   previewMoves,
@@ -21,14 +22,20 @@ import {
 import { type ApartTexts, useApartTexts } from "./apart-texts";
 import { reachLost } from "./carried-paths";
 import type { SeparationProposals } from "./generated/separation-proposals";
-import type { Move } from "./moves";
+import { type Move, withMoves } from "./moves";
 import { useMovesTexts } from "./moves-texts";
-import { matchKey } from "./patch";
+import { matchKey, pairsOf } from "./patch";
+import { mergedRelay, pathBuildKey, withPathBuild } from "./path-builds";
+import { type RelayArea, relayBuild, worldOf } from "./paths-relay";
+import { RelayPaths } from "./relay-paths";
 import { Icon } from "./ui/icon";
 import { ToggleChip } from "./ui/kit";
 import { Notice } from "./ui/notice";
 
 import "./apart.css";
+
+/** The width of a cell in game units. */
+const CELL = 4096;
 
 /** What the spot knows that the third choice needs. */
 export interface MoveApartArgs {
@@ -60,6 +67,10 @@ export interface MoveApart {
   accepted: number | null;
   accept: () => void;
   putBack: () => void;
+  /** The region of the move, for laying its paths anew; null before it. */
+  layArea: RelayArea | null;
+  /** Whether the paths were laid anew by themselves, rated good. */
+  pathsLaid: boolean;
   /** The moves the view draws while a variant is shown; null where none. */
   preview: Map<string, Move> | null;
   /** The objects of the variant shown, to light up in the view; null where none. */
@@ -69,8 +80,11 @@ export interface MoveApart {
 
 /** The state of "Move apart" for one collision. */
 export function useMoveApart(args: MoveApartArgs): MoveApart {
-  const { api } = useSession();
+  const { api, report, ignored } = useSession();
   const { decisions, setChoices } = useDecisions();
+  // The choices as they are now, for what finishes after the user went on.
+  const choicesNow = useRef(decisions.choices);
+  choicesNow.current = decisions.choices;
   const { kind, place, centre, sides, resetKey } = args;
   const offered = canMoveApart(kind, place !== null && centre !== null);
   const [open, setOpen] = useState(false);
@@ -79,6 +93,13 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
   const [before, setBefore] = useState(false);
   const [accepted, setAccepted] = useState<number | null>(null);
   const [moved, setMoved] = useState<ReturnType<typeof variantChanges>>([]);
+  // What accepting decided besides the moves (the spots of the moved
+  // objects, kept as both), to take back with them.
+  const [decided, setDecided] = useState<Record<string, string | null>>({});
+  const [layArea, setLayArea] = useState<RelayArea | null>(null);
+  const [laid, setLaid] = useState<string | null>(null);
+  // Stale once the moves were put back or another collision is shown.
+  const laying = useRef(generationGuard());
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new collision starts closed.
   useEffect(() => {
     setOpen(false);
@@ -87,6 +108,10 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
     setBefore(false);
     setAccepted(null);
     setMoved([]);
+    setDecided({});
+    setLayArea(null);
+    setLaid(null);
+    laying.current.next();
   }, [resetKey]);
   const engineSides = useMemo(() => sidesForEngine(sides), [sides]);
   const sidesKey = engineSides.map((side) => side.map(matchKey).join(",")).join("|");
@@ -142,16 +167,74 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
         return;
       }
       const changes = variantChanges(variant);
-      setChoices(decisions.move(changes));
+      const after = decisions.move(changes);
+      const movesOnly = withMoves(decisions.choices, changes);
+      setDecided(
+        Object.fromEntries(
+          Object.keys(after)
+            .filter((key) => movesOnly[key] !== after[key])
+            .map((key) => [key, after[key] ?? null]),
+        ),
+      );
+      setChoices(after);
       setMoved(changes);
       setAccepted(changes.length);
       setBefore(false);
+      // The paths of the place are laid anew around the move: by themselves
+      // where the result is rated good, else offered under the buttons.
+      if (place !== null && centre !== null) {
+        const area: RelayArea = {
+          location: {
+            type: "exterior",
+            world: place,
+            x: Math.floor(centre[0] / CELL),
+            y: Math.floor(centre[1] / CELL),
+          },
+          objects: changes.map(({ object }) => object),
+          points: [[centre[0], centre[1]]],
+        };
+        setLayArea(area);
+        setLaid(null);
+        const ticket = laying.current.next();
+        const world = report == null ? undefined : worldOf(pairsOf(report, ignored), after);
+        api
+          .pathBuild(relayBuild(area, world))
+          .then((found) => {
+            if (
+              laying.current.current(ticket) &&
+              found !== null &&
+              found.refusal == null &&
+              found.quality?.tier === "good" &&
+              found.lost.length === 0
+            ) {
+              const kept = mergedRelay(choicesNow.current, relayBuild(area));
+              setChoices(withPathBuild(choicesNow.current, kept, true));
+              setLaid(pathBuildKey(kept));
+            }
+          })
+          .catch(() => undefined);
+      }
     },
     putBack: () => {
-      setChoices(decisions.move(moved.map(({ object }) => ({ object, move: null }))));
+      laying.current.next();
+      let next = decisions.move(moved.map(({ object }) => ({ object, move: null })));
+      for (const [key, value] of Object.entries(decided)) {
+        if (next[key] === value) {
+          delete next[key];
+        }
+      }
+      if (laid !== null && layArea !== null) {
+        next = withPathBuild(next, relayBuild(layArea), false);
+      }
+      setChoices(next);
       setMoved([]);
+      setDecided({});
       setAccepted(null);
+      setLayArea(null);
+      setLaid(null);
     },
+    layArea,
+    pathsLaid: laid !== null,
     preview,
     focus,
     sides,
@@ -315,7 +398,9 @@ function Variants({
           <>
             <span className="aside" role="status">
               {a.accepted(apart.accepted)}
+              {apart.pathsLaid && ` ${a.pathsLaid}`}
             </span>
+            {apart.layArea !== null && <RelayPaths area={apart.layArea} />}
             <button type="button" className="small" onClick={apart.putBack}>
               {a.putBack}
             </button>

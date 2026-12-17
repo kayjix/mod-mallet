@@ -6,6 +6,13 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix my Skyrim and Repair all safe now lay conflict regions anew when the result is rated good and ask about okay ones; places set aside are no longer proposed.
+- After *Move apart* the paths of the place are laid anew by itself (good results) or offered; *Put it all back* also takes back the decisions the move made.
+- Taking suggestions in a batch no longer deletes decisions made meanwhile and leaves spots pinned for later alone; undoing a pair answer takes its rule back.
+- Several rows of one place no longer share one *Kept* state for the region laid anew; a copied file path in the search is confirmed.
+
 ## [0.7.0] - 2026-12-17
 
 ### Added

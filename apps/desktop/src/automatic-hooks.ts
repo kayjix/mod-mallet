@@ -30,6 +30,11 @@ export interface PathsRepaired {
 
 /** The hooks; each is absent until the part that owns it sets it. */
 export const automaticHooks: {
-  repairPaths?: (api: Api, report: RenderedReport, choices: PatchChoices) => Promise<PathsRepaired>;
+  repairPaths?: (
+    api: Api,
+    report: RenderedReport,
+    choices: PatchChoices,
+    ignored?: ReadonlySet<string>,
+  ) => Promise<PathsRepaired>;
   gameVersion?: (passage: MapPassage, kept: 0 | 1) => GameVersionRestore[];
 } = { repairPaths: repairAllSafeAndGood, gameVersion: safeGameVersion };

@@ -71,7 +71,7 @@ import { type ReviewStep, useReviewTexts } from "./review-texts";
 import { findSegments } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
 import { type Suggestion, suggestionOf, suggestionOfPassage } from "./suggest";
-import { placeSuggestion, type TakeResult } from "./take-suggestions";
+import { placeSuggestion, type TakeResult, withBatch } from "./take-suggestions";
 import {
   measuredPlaces,
   suggestedPlaces,
@@ -532,6 +532,9 @@ export function CollisionsStep({
   const p = usePassageTexts();
   const w = useWalkTexts();
   const [history, setHistory] = useState<PatchChoices[]>([]);
+  // The choices as they are now, for a batch that ends after the user went on.
+  const latestChoices = useRef(patchChoices);
+  latestChoices.current = patchChoices;
   // What the last batch of suggestions taken did, with the choices before it.
   const [taken, setTaken] = useState<{ result: TakeResult; before: PatchChoices } | null>(null);
   // How far "Take suggestions" has come: it asks the game about each place in turn.
@@ -1021,12 +1024,14 @@ export function CollisionsStep({
       worlds: report.map.worlds,
       onProgress: (done, total) => setTaking({ done, total }),
     }).finally(() => setTaking(null));
+    const after =
+      result.choices === before ? before : withBatch(latestChoices.current, before, result.choices);
     if (result.choices !== before) {
       setHistory([...history, before]);
-      setPatchChoices(result.choices);
+      setPatchChoices(after);
     }
     setNote(null);
-    setTaken({ result, before });
+    setTaken({ result: { ...result, choices: after }, before });
   };
   /** Hides one object on its own, or shows it again (ADR 0040). */
   const toggle = (part: Part) => {

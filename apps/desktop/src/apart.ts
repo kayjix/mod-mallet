@@ -139,3 +139,19 @@ export async function listApartQuestions(
   }
   return questions;
 }
+
+/**
+ * Tells whether work that finishes later still belongs to the state it
+ * started in: every `next()` (a new accept, putting back, a new collision)
+ * makes earlier tickets stale.
+ */
+export function generationGuard(): { next: () => number; current: (ticket: number) => boolean } {
+  let now = 0;
+  return {
+    next: () => {
+      now += 1;
+      return now;
+    },
+    current: (ticket) => ticket === now,
+  };
+}

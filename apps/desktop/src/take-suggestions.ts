@@ -18,6 +18,7 @@ import {
   hiddenAt,
   matchKey,
   type PatchChoices,
+  pinsOf,
   spotKey,
 } from "./patch.ts";
 import type { StageSegment } from "./segments";
@@ -234,6 +235,7 @@ function ownChoices(choices: PatchChoices): Set<string> {
  * - tied-in and needed parts stay, and a spot that holds one stays open,
  *   since deciding it would hide them;
  * - the game's own objects never go;
+ * - a spot pinned to solve later by hand stays open, with its parts;
  * - spots already decided keep their decision, their parts are left
  *   alone, and so is every part hidden or shown again by hand.
  *
@@ -246,12 +248,17 @@ export function takeSuggestions(input: {
   let next = input.choices;
   const taken: TakenPlace[] = [];
   const left: LeftPlace[] = [];
+  const pinned = pinsOf(input.choices);
   for (const place of input.places) {
     const own = ownChoices(next);
     // A spot without a key of its own cannot be decided on its own.
     const open = place.spots.filter(({ spot }) => {
       const key = spotKey(spot);
-      return key !== null && decisionAt(next, spot.finding, key, spot.parts ?? []) === undefined;
+      return (
+        key !== null &&
+        !pinned.has(key) &&
+        decisionAt(next, spot.finding, key, spot.parts ?? []) === undefined
+      );
     });
     if (open.length === 0) {
       continue;
@@ -345,4 +352,31 @@ export function sameChoices(first: PatchChoices, second: PatchChoices): boolean 
     keys.length === Object.keys(second).length &&
     keys.every((key) => key in second && first[key] === second[key])
   );
+}
+
+/**
+ * The choices `now` with a batch that started from `before` and ended at
+ * `after` laid over them: only the keys the batch changed. A decision made
+ * while the batch ran (a key the batch did not touch) is kept.
+ */
+export function withBatch(
+  now: PatchChoices,
+  before: PatchChoices,
+  after: PatchChoices,
+): PatchChoices {
+  if (now === before) {
+    return after;
+  }
+  const next = { ...now };
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (before[key] === after[key]) {
+      continue;
+    }
+    if (key in after) {
+      next[key] = after[key] ?? null;
+    } else {
+      delete next[key];
+    }
+  }
+  return next;
 }

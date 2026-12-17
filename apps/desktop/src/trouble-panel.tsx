@@ -3,13 +3,14 @@
 // (a heat map), the mods it meets at many places, and remove / trim / let
 // it win, each with a preview of what it does before it is taken.
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import "./trouble.css";
 import { ActionResult, useAction, useSession } from "./Actions";
+import { activePatch } from "./book";
 import type { ModTrouble, PairTrouble, RenderedReport } from "./generated/rendered-report";
 import { ChainPreview, useChain } from "./removal-panel";
 import type { Cluster } from "./review-clusters";
-import { sameChoices } from "./take-suggestions";
+import { sameChoices, withBatch } from "./take-suggestions";
 import { measuredPlaces, TakenNote, takeEverySuggestion } from "./take-suggestions-run";
 import {
   brokenPathsAt,
@@ -222,6 +223,8 @@ function PatchWay({
 }) {
   const x = useTroubleTexts();
   const { api, patchChoices, setPatchChoices, book } = useSession();
+  const latest = useRef(patchChoices);
+  latest.current = patchChoices;
   const modOf = useMemo(() => pluginMods(report), [report]);
   const places = useMemo(
     () => placesOfMod(clusters, trouble.mod.id, modOf),
@@ -239,7 +242,7 @@ function PatchWay({
     before: typeof patchChoices;
     after: typeof patchChoices;
   } | null>(null);
-  const patch = book?.patches.find((each) => each.id === book.active)?.name ?? "";
+  const patch = (book === null ? undefined : activePatch(book))?.name ?? "";
   const text = x[way];
   const take = async () => {
     setBusy(true);
@@ -257,8 +260,10 @@ function PatchWay({
         },
         takeEverySuggestion,
       );
-      setPatchChoices(result.choices);
-      setDone({ result, before, after: result.choices });
+      const after =
+        result.choices === before ? before : withBatch(latest.current, before, result.choices);
+      setPatchChoices(after);
+      setDone({ result: { ...result, choices: after }, before, after });
       setAsking(false);
     } finally {
       setBusy(false);
