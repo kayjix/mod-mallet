@@ -73,6 +73,7 @@ import { objectOverOnPin } from "./object-over";
 import { useObjectTools } from "./object-tools";
 import { matchKey, pinsOf, spotKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
+import { carriedShown } from "./paths-game-view";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { drawPin, PIN_COLOUR } from "./pins";
 import { cellAt } from "./place-file";
@@ -1879,9 +1880,9 @@ export function MapView3D({
   }, [move.drawn, previewMoves, redraw]);
   // The paths mode draws what the move does to the paths (ADR 0096).
   useEffect(() => {
-    pathsLayer.current?.set(withCarried(shownPaths, move.carried));
+    pathsLayer.current?.set(withCarried(shownPaths, carriedShown(previewMoves, move.carried)));
     redraw();
-  }, [shownPaths, move.carried, redraw]);
+  }, [shownPaths, move.carried, previewMoves, redraw]);
 
   // The ring of tools, the active tool's dials and their hints (ADR 0095).
   const objectTools = useObjectTools({ picking, move, place: world.name });

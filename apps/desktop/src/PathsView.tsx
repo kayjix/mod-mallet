@@ -62,7 +62,7 @@ import {
 } from "./paths-between";
 import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
 import { CardHead, ClampedText, consoleOf, type FilterChip, FilterChips } from "./paths-card";
-import { stillMoves } from "./paths-game-view";
+import { sceneHidden, stillMoves } from "./paths-game-view";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { lostArea } from "./paths-relay";
@@ -101,9 +101,6 @@ import "./paths-between.css";
 /** The groups of places the list can show, in the order of its chips. */
 type Section = "broken" | "stacked" | "unlaid" | "repaired" | "unchecked" | "works";
 const SECTIONS: Section[] = ["broken", "stacked", "unlaid", "repaired", "unchecked", "works"];
-
-/** Nothing left out in the view: the page is about paths. */
-const NO_KEYS = new Set<string>();
 
 /** How far from the place the camera comes, in cells. */
 const CLOSE = 0.9;
@@ -1224,7 +1221,7 @@ function PathsStage({
             cell={location.cell}
             centre={centre}
             focus={focus}
-            hidden={NO_KEYS}
+            hidden={sceneHidden(asInGame, decisions.hiddenKeys)}
             plain={false}
             onArea={onArea}
             tools={pathsMode.tool}
@@ -1262,6 +1259,7 @@ function PathsStage({
           spotDistance={CLOSE}
           plain={false}
           focus={focus}
+          hidden={sceneHidden(asInGame, decisions.hiddenKeys)}
           onArea={onArea}
           tools={tools}
           paths={paths}

@@ -389,8 +389,9 @@ const en: PathsBetweenTexts = {
   viewGame: "As in the game now",
   viewRepair: "With the repair",
   viewGameHint:
-    "Shows the place as the game has it today: the paths the game uses, without the repair, new paths or the patch’s changes, and the objects where the game puts them (moved ones back at their old spot, hidden ones shown).",
-  viewRepairHint: "Shows the paths as they will be with the repair.",
+    "Shows the place as the game has it today: its own paths and objects, without the repair and without the patch.",
+  viewRepairHint:
+    "Shows the place as the patch makes it: with the repair, hidden objects gone, moved ones at their new spot.",
   legendRepairHint: "Click to keep it lit.",
   repairDetails: "Details of the repair",
   cannotRepair: "Mod Mallet cannot repair this safely.",
@@ -668,8 +669,9 @@ const de: PathsBetweenTexts = {
   viewGame: "So ist es im Spiel",
   viewRepair: "Mit Reparatur",
   viewGameHint:
-    "Zeigt den Ort so, wie das Spiel ihn heute hat: die Wege, die das Spiel nutzt, ohne Reparatur, neue Wege oder Änderungen des Patches, und die Objekte dort, wo das Spiel sie hinstellt (verschobene wieder an ihrer alten Stelle, versteckte sichtbar).",
-  viewRepairHint: "Zeigt die Wege so, wie sie mit der Reparatur sein werden.",
+    "Zeigt den Ort so, wie das Spiel ihn heute hat: mit seinen eigenen Wegen und Objekten, ohne Reparatur und ohne den Patch.",
+  viewRepairHint:
+    "Zeigt den Ort so, wie der Patch ihn macht: mit der Reparatur, versteckte Objekte weg, verschobene an ihrem neuen Platz.",
   legendRepairHint: "Klick, damit sie hervorgehoben bleibt.",
   repairDetails: "Einzelheiten der Reparatur",
   cannotRepair: "Mod Mallet kann das nicht sicher reparieren.",
