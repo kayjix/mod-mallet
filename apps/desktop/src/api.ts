@@ -60,6 +60,7 @@ import type { RenderedShare } from "./generated/rendered-share";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
 import type { ScanProgress } from "./generated/scan-progress";
 import type { SpotsReach } from "./generated/spots-reach";
+import type { SteamAchievements } from "./generated/steam-achievements";
 import type { WalkwayReach } from "./generated/walkway-reach";
 import type { WalkwayRepair } from "./generated/walkway-repair";
 import type { RecheckPart, WatchPoll } from "./generated/watch-poll";
@@ -182,6 +183,8 @@ export interface Api {
   showDataFile(name: string): Promise<void>;
   /** Where the app writes its log. */
   logFile(): Promise<string | null>;
+  /** How many of the game's Steam achievements the player has, from Steam's local files (ADR 0123). */
+  steamAchievements(): Promise<SteamAchievements>;
   /** What the setup needs besides its mods, and how each of those stands. */
   toolbox(lang: Lang): Promise<RenderedToolbox>;
   /** Closes Vortex and starts it again. */
@@ -487,6 +490,7 @@ const tauriApi: Api = {
   openFolder: (which) => invoke<void>("open_folder", { which }),
   showDataFile: (name) => invoke<void>("show_data_file", { name }),
   logFile: () => invoke<string | null>("log_file"),
+  steamAchievements: () => invoke<SteamAchievements>("steam_achievements"),
   sharedReport: (lang) => invoke<RenderedShare | null>("shared_report", { lang }),
   saveSharedReport: (lang, format) => invoke<string>("save_shared_report", { lang, format }),
   toolbox: (lang) => invoke<RenderedToolbox>("toolbox", { lang }),

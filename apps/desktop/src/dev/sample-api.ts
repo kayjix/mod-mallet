@@ -2984,6 +2984,13 @@ export const sampleApi: Api = {
         };
       }),
     ),
+  steamAchievements: () =>
+    later({
+      status: "read",
+      total: 75,
+      earned: 74,
+      missing: ["Dragonslayer"],
+    }),
   logFile: () => later("C:\\Users\\you\\AppData\\Local\\mod-mallet\\logs\\mod-mallet.log"),
   sharedReport: (lang) =>
     later({

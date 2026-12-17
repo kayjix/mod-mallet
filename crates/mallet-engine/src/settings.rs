@@ -15,7 +15,7 @@ use std::sync::{Mutex, PoisonError};
 use mallet_core::{
     GameChoice, KnownGame, LocationOrigin, LocationRole, ManagerChoice, ScanLocation,
 };
-use mallet_game_bethesda::{Game, ingest, locate};
+use mallet_game_bethesda::{Game, ingest, locate, steam_stats};
 use mallet_unpack::Unpacker;
 use serde::{Deserialize, Serialize};
 
@@ -373,6 +373,13 @@ pub fn known_games(path: &Path) -> Result<GameChoice, EngineError> {
         active: file.active_game().id().to_owned(),
         games,
     })
+}
+
+/// How many of the achievements of the game the user looks at the player
+/// has on Steam, read from Steam's local files and nothing else (ADR 0123).
+pub fn steam_achievements(path: &Path) -> Result<mallet_core::SteamAchievements, EngineError> {
+    let file = SettingsFile::load(path)?;
+    Ok(steam_stats::read(file.active_game()))
 }
 
 /// The places a scan with `options` would read, how each was found and

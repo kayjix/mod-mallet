@@ -89,6 +89,10 @@ const DESKTOP_CONTRACTS: &[(&str, &str)] = &[
         "apps/desktop/src/generated/game-choice.ts",
     ),
     (
+        "schemas/steam-achievements.schema.json",
+        "apps/desktop/src/generated/steam-achievements.ts",
+    ),
+    (
         "schemas/lod-tiles.schema.json",
         "apps/desktop/src/generated/lod-tiles.ts",
     ),
@@ -234,6 +238,7 @@ pub(crate) fn run(root: &Path, check: bool) -> Result<()> {
             "schemas/mesh-thumbnail-request.schema.json",
         )?,
         schema_of::<mallet_core::GameChoice>("schemas/game-choice.schema.json")?,
+        schema_of::<mallet_core::SteamAchievements>("schemas/steam-achievements.schema.json")?,
         schema_of::<mallet_core::mesh::LodTiles>("schemas/lod-tiles.schema.json")?,
         schema_of::<mallet_core::mesh::LodMesh>("schemas/lod-mesh.schema.json")?,
         schema_of::<mallet_core::mesh::AreaObjects>("schemas/area-objects.schema.json")?,

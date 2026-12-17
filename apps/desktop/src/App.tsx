@@ -19,6 +19,7 @@ import "./journey.css";
 import "./review.css";
 import { type PatchAt, type RunControl, type Session, SessionContext } from "./Actions";
 import { AllGames } from "./AllGames";
+import { AchievementsHost } from "./achievements-host";
 import type { Api, NamedPlaces } from "./api";
 import { countFindings, duelsOnTasks, modsByName } from "./arrange";
 import { CatalogueView } from "./Catalogue";
@@ -947,6 +948,11 @@ export default function App({ api, startLang }: AppProps) {
     return () => window.clearTimeout(timer);
   }, [api, report, health, book, activeGame]);
 
+  // The games that have a score, for the achievements (the one in use counts once it has a report).
+  const scannedGames = (games.choice?.games ?? []).filter(
+    (known) => known.lastHealth != null || (known.id === activeGame?.id && report !== null),
+  ).length;
+
   // Nothing is read before the user has seen where Mod Mallet looks.
   const askFirst = places !== null && !places.confirmed;
   const current: ViewName = askFirst ? "places" : view;
@@ -954,6 +960,12 @@ export default function App({ api, startLang }: AppProps) {
   return (
     <SessionContext value={session}>
       <PreferencesHost report={askFirst ? null : report} />
+      <AchievementsHost
+        report={askFirst ? null : report}
+        health={health?.score ?? null}
+        games={scannedGames}
+        game={game}
+      />
       <div className="shell">
         <Sidebar
           view={current}
