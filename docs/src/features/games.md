@@ -45,7 +45,7 @@ Behaviour that applies to some games only is a `const fn` of the table, so the a
 |---|---|---|
 | `support()` | `Full` for Skyrim Special Edition and Enderal Special Edition, `Basic` for the others | the start page's line for a game |
 | `has_object_swapper()` | Skyrim SE, Skyrim VR, Enderal SE | patches that hide objects (they are read by Base Object Swapper); the toolbox line for the swapper |
-| `writes_plugins()` | Skyrim SE, Enderal SE | moves, repaired paths, merged doors: written in Skyrim SE's record layout |
+| `writes_plugins()` | Skyrim SE, Enderal SE | moves, repaired and generated paths (including regions laid anew and the game's map of paths, `NAVI`), merged doors: written in Skyrim SE's record layout |
 | `reads_walkways()` | Skyrim, Fallout 4, Fallout 3 families (not Oblivion: path grids) | walkways, paths mode, reachability, doors of passages |
 | `has_catalogue()` | Skyrim and Fallout 4 families | the catalogue of weapons, armour, clothes |
 | `has_face_meshes()` | Skyrim and Fallout 4 families | faces compared with their records (`npcs.face-mismatch`) |
@@ -114,6 +114,8 @@ Never checked on a real installation (see the matrix, marked ✔°): Enderal Spe
 - **Oblivion Remastered with LOOT** was checked against a masterlist written for the check; no real one was on the machine. OBSE64 has never written a log on the reference machine; the log's place and lines come from its library.
 - **Fallout 4's guns built from parts** show only their receiver in the catalogue.
 - **Fallout 4 has no patches and no plugin writer.** Everything else is there.
+- **Everything new in 0.5.0 to 0.7.0 that writes (generated paths, laying a region anew, the map of paths, moving objects apart) works for Skyrim Special Edition and Enderal Special Edition only**; the other games get the reading side: the reports, the trouble report of a mod, the place file, search. None of it was tried on another game, and nothing of it in the game at all.
+- **The overview's button reads "Fix my Skyrim" for every game** (`overview-home-texts.ts`); Step by step's automatic run was built and tested for Skyrim Special Edition, and for a game that lacks patches or a plugin writer its steps are not adapted by the window beyond the sentence that a page does not apply.
 - **The map's picture** for the older games (their distant land is in another form), **Morrowind**, **Game Pass installs** of Oblivion Remastered, and **Unreal packages checked against each other** (two packages replacing the same asset; it needs the packages' tables of contents and the order Unreal loads them in) are not done.
 - **Crash reports** are made for Skyrim Special Edition's loggers. Buffout 4 (Fallout 4) writes the same shape, tested with a made-up report; Skyrim (2011) is looked at in the same places, unchecked. Which plugin a DLL crash belongs to is looked up in the game's own extender folder (`CrashFacts::plugin_dir`, see the versions book); only made-up facts have run through it.
 - **Places page for Oblivion Remastered.** `planned_vortex` now names the manifest a scan reads (`data_manifest_path_for`), the data folder's, as for every game; tested, not seen on a machine.
@@ -140,6 +142,7 @@ One entry in `Game` (every `match` in `game.rs` is exhaustive, so the compiler l
 - **2026-11-21** — Oblivion Remastered: the old game's data below the installation, Unreal mods beside it ([0065](../adr/0065-oblivion-remastered.md)).
 - **2026-11-22** — Nobody had looked at which features already worked for the other games, and the window offered Skyrim's tools where they do not fit. Fallout 4's navigation meshes, Enderal Special Edition as a game of its own, a sentence for what does not apply, and the matrix page ([0078](../adr/0078-other-games-closer-to-skyrim.md)).
 - **2026-11-26** — The gaps that paid off most: LOOT's rules for Oblivion Remastered, the catalogue for Fallout 4, the older games' navigation meshes, OBSE64's log, and a start page that says per game what works ([0092](../adr/0092-closing-gaps-in-the-games-matrix.md)).
+- **2026-12-17** — Brought up to date with 0.7.x: the game table did not change since 0.4.0; the book now says what the writing features of 0.5.0 to 0.7.0 mean for other games and names the open points.
 
 ### Where the decision records no longer hold
 

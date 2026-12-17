@@ -28,6 +28,20 @@ A line of the extension's log:
 2026-11-15T20:22:55.456Z info request {"id":"1a1e…","action":"install-archive","code":"installing"}
 ```
 
+Other lines worth knowing:
+
+- "the setup changed and has settled" says which sources changed
+  (plugin list, mod set, deployment, data folder and so on), which part is
+  read again and which own actions were announced. "re-checked the setup"
+  says what was read again, how many findings there are and how long it took.
+  "the files of the game changed: the setup is scanned in full" says why a
+  re-check turned into a full scan.
+- "asking Vortex to ..." is every request to the mod manager; "Vortex
+  answered" with a code is its reply.
+- The extension also logs a deployment that failed ("deployment failed",
+  "deployment after the install failed"); since 0.13.1 it then also ends the
+  deployment flag in `status.json`.
+
 To follow a request from one side to the other, look for the same time:
 the app writes "asking Vortex to …" just before the extension writes
 "request", and "Vortex answered" just after.
