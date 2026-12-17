@@ -124,7 +124,16 @@ impl Heightfield {
     /// Adds `tri` to the heightfield: its span in every column it covers.
     pub(crate) fn add(&mut self, settings: &Settings, tri: &Tri) {
         let corners = tri.corners;
-        let walk = walkable(&corners, settings);
+        let land = is_land(&corners, settings.land_grid);
+        let walk = walkable(
+            &corners,
+            if land {
+                settings.land_slope
+            } else {
+                settings.slope
+            },
+            settings.both_ways,
+        );
         let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
         for corner in &corners {
             low = [low[0].min(corner[0]), low[1].min(corner[1])];
@@ -193,11 +202,41 @@ impl Heightfield {
     }
 }
 
+/// Whether a triangle is a piece of the game's land: half of a square of
+/// `grid` units on a side, axis-aligned, with its corners on the grid (the
+/// height grid is the only thing in the game laid out so). A model whose
+/// corners happen to lie on the grid is a different shape and stays a model.
+pub(crate) fn is_land(corners: &[[f64; 3]; 3], grid: f64) -> bool {
+    if grid <= 0.0 {
+        return false;
+    }
+    let on_grid = |value: f64| (value / grid).fract() == 0.0;
+    if !corners
+        .iter()
+        .all(|corner| on_grid(corner[0]) && on_grid(corner[1]))
+    {
+        return false;
+    }
+    let [a, b, c] = *corners;
+    let (low, high) = corners
+        .iter()
+        .fold(([f64::MAX; 2], [f64::MIN; 2]), |(low, high), corner| {
+            (
+                [low[0].min(corner[0]), low[1].min(corner[1])],
+                [high[0].max(corner[0]), high[1].max(corner[1])],
+            )
+        });
+    let twice = ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])).abs();
+    (high[0] - low[0] - grid).abs() < 1e-6
+        && (high[1] - low[1] - grid).abs() < 1e-6
+        && (twice - grid * grid).abs() < 1e-6
+}
+
 /// Whether a face with these corners is a floor: it points up (or either
 /// way, where the settings say models are drawn both ways) no steeper than
 /// the walkable slope.
 #[allow(clippy::many_single_char_names)]
-fn walkable(corners: &[[f64; 3]; 3], settings: &Settings) -> bool {
+fn walkable(corners: &[[f64; 3]; 3], slope: f64, both_ways: bool) -> bool {
     let [a, b, c] = *corners;
     let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -211,8 +250,8 @@ fn walkable(corners: &[[f64; 3]; 3], settings: &Settings) -> bool {
         return false;
     }
     let up = normal[2] / length;
-    let up = if settings.both_ways { up.abs() } else { up };
-    up >= settings.slope.to_radians().cos()
+    let up = if both_ways { up.abs() } else { up };
+    up >= slope.to_radians().cos()
 }
 
 /// Adds `new` to the spans of a column, which stay sorted and apart.

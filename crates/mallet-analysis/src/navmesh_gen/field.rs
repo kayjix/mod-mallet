@@ -399,14 +399,46 @@ impl Floors {
     /// Drops the regions of fewer than `least` floors that no seed stands
     /// on.
     pub(crate) fn drop_small(&mut self, least: usize, reached: Option<&[bool]>) {
+        let large: Vec<bool> = self
+            .regions
+            .iter()
+            .enumerate()
+            .map(|(index, region)| {
+                region.size >= least
+                    && reached.is_none_or(|reached| reached.get(index) == Some(&true))
+            })
+            .collect();
+        // A small region that joins two larger ones (a stair between
+        // floors, a gap in a wall) is no patch to leave out: it keeps them
+        // one net.
+        let mut touching: Vec<Vec<usize>> = vec![Vec::new(); self.regions.len()];
+        for floor in &self.all {
+            let Some(own) = self.region_of_floor(floor) else {
+                continue;
+            };
+            if large.get(own) == Some(&true) {
+                continue;
+            }
+            for beyond in floor.links.iter().flatten() {
+                if let Some(other) = self.region_of(*beyond)
+                    && other != own
+                    && large.get(other) == Some(&true)
+                    && let Some(list) = touching.get_mut(own)
+                    && !list.contains(&other)
+                {
+                    list.push(other);
+                }
+            }
+        }
         let keep: Vec<bool> = self
             .regions
             .iter()
             .enumerate()
             .map(|(index, region)| {
-                (region.size >= least
-                    && reached.is_none_or(|reached| reached.get(index) == Some(&true)))
+                large.get(index) == Some(&true)
                     || region.seeded
+                    || (reached.is_none_or(|reached| reached.get(index) == Some(&true))
+                        && touching.get(index).is_some_and(|list| list.len() >= 2))
             })
             .collect();
         for floor in &mut self.all {

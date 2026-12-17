@@ -38,6 +38,17 @@ fn block(min: [f64; 3], max: [f64; 3]) -> Vec<Tri> {
 }
 
 fn run(solids: &[Tri], min: [f64; 2], max: [f64; 2], cell_side: Option<f64>) -> Vec<RegionMesh> {
+    run_rooted(solids, min, max, cell_side, false)
+}
+
+/// As [`run`], for paths made from nothing (`rooted`) or not.
+fn run_rooted(
+    solids: &[Tri],
+    min: [f64; 2],
+    max: [f64; 2],
+    cell_side: Option<f64>,
+    rooted: bool,
+) -> Vec<RegionMesh> {
     let settings = Settings::skyrim(16.0);
     generate(
         &settings,
@@ -47,7 +58,7 @@ fn run(solids: &[Tri], min: [f64; 2], max: [f64; 2], cell_side: Option<f64>) -> 
             max,
             cell_side,
             seeds: &[],
-            rooted: false,
+            rooted,
             seams: None,
         },
     )
@@ -371,4 +382,325 @@ mod never_panics {
             }
         }
     }
+}
+
+/// The meshes reached from the mesh `start` by walking over the triangles
+/// of a region and over the portals that lead from one region to the next
+/// (a stair between two floors).
+fn net_of(meshes: &[RegionMesh], start: usize) -> std::collections::BTreeSet<usize> {
+    let mut seen = std::collections::BTreeSet::from([start]);
+    let mut queue = vec![start];
+    while let Some(number) = queue.pop() {
+        let Some(mesh) = meshes.get(number) else {
+            continue;
+        };
+        for side in mesh.sides.iter().flatten() {
+            if let Side::Portal(region) = side
+                && let Some(other) = meshes
+                    .iter()
+                    .position(|other| other.region == *region && other.cell == mesh.cell)
+                && seen.insert(other)
+            {
+                queue.push(other);
+            }
+        }
+    }
+    seen
+}
+
+/// The height of the triangle `corners` over the point `at`.
+fn height_at(corners: [[f64; 3]; 3], at: [f64; 2]) -> f64 {
+    let [a, b, c] = corners;
+    let total = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if total.abs() < 1e-9 {
+        return a[2];
+    }
+    let v = ((at[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (at[1] - a[1])) / total;
+    let w = ((b[0] - a[0]) * (at[1] - a[1]) - (at[0] - a[0]) * (b[1] - a[1])) / total;
+    a[2] * (1.0 - v - w) + b[2] * v + c[2] * w
+}
+
+/// The number of the mesh that has a triangle over `at` (seen from above)
+/// at about `z`.
+fn mesh_at(meshes: &[RegionMesh], at: [f64; 2], z: f64) -> Option<usize> {
+    meshes.iter().position(|mesh| {
+        mesh.triangles.iter().any(|triangle| {
+            let corners = triangle.map(|corner| mesh.vertices[corner]);
+            contains(corners, at) && (height_at(corners, at) - z).abs() < 30.0
+        })
+    })
+}
+
+/// Whether no triangle of the mesh is steeper than `degrees`: a stair read as a
+/// slope is no steeper than a character walks.
+fn slope_within(mesh: &RegionMesh, degrees: f64) -> bool {
+    mesh.triangles.iter().all(|triangle| {
+        let [a, b, c] = triangle.map(|corner| mesh.vertices[corner]);
+        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let normal = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        let length = normal.iter().map(|part| part * part).sum::<f64>().sqrt();
+        let steep = (normal[2].abs() / length).acos().to_degrees();
+        if steep > degrees {
+            eprintln!("STEEP {steep} at {a:?} {b:?} {c:?}");
+        }
+        length < 1e-9 || (normal[2].abs() / length).acos().to_degrees() <= degrees
+    })
+}
+
+/// A hall with a floor above half of it and a flight of steps inside, from
+/// the ground floor up to the upper floor: both floors have paths, the
+/// steps join them where a character steps from one onto the other, and no
+/// step is higher than a climb.
+fn interior_stair(rooted: bool) {
+    let mut solids = floor([0.0, 0.0], [1536.0, 1024.0], 0.0);
+    // The upper floor: a slab 8 thick with its top 256 up, over the east
+    // third of the hall.
+    solids.extend(block([1024.0, 0.0, 248.0], [1536.0, 1024.0, 256.0]));
+    // The flight climbs east along the south side, 16 a step, to meet it.
+    solids.extend(stairs(512.0, 128.0, 192.0, 0.0, 256.0, 16.0, 32.0));
+    let meshes = run_rooted(&solids, [0.0, 0.0], [1536.0, 1024.0], None, rooted);
+    let ground = mesh_at(&meshes, [300.0, 500.0], 0.0).expect("paths on the ground floor");
+    let under = mesh_at(&meshes, [1280.0, 500.0], 0.0).expect("paths under the upper floor");
+    let upper = mesh_at(&meshes, [1280.0, 500.0], 256.0).expect("paths on the upper floor");
+    assert_ne!(under, upper, "two levels over each other are two regions");
+    let net = net_of(&meshes, ground);
+    assert!(
+        net.contains(&upper),
+        "the stair leads up to the upper floor"
+    );
+    assert!(
+        net.contains(&under),
+        "and the floor under it is reached too"
+    );
+    // The stair itself is read as a slope that holds the heights between.
+    let climbing = meshes
+        .iter()
+        .flat_map(|mesh| mesh.vertices.iter())
+        .filter(|corner| {
+            corner[0] > 540.0 && corner[0] < 1000.0 && corner[2] > 30.0 && corner[2] < 230.0
+        })
+        .count();
+    assert!(climbing > 0, "the steps hold their heights");
+    for number in &net {
+        assert!(
+            slope_within(&meshes[*number], 45.0),
+            "no triangle is steeper than a climb allows"
+        );
+    }
+}
+
+/// A tower with a square stair of four flights around a core, one turn, up
+/// to a landing 640 high: paths at every height of the turn, one net from
+/// the foot to the landing, nothing laid inside the walls or the core.
+fn spiral_stair(rooted: bool) {
+    let mut solids = floor([-256.0, -256.0], [768.0, 768.0], 0.0);
+    // Walls 32 thick and 1,000 high around a 512 square tower, and a core
+    // 192 square in the middle.
+    // The south wall has a doorway 128 wide into a hall on the ground, where
+    // the first flight begins.
+    solids.extend(block([0.0, 0.0, 0.0], [32.0, 32.0, 1000.0]));
+    solids.extend(block([160.0, 0.0, 0.0], [512.0, 32.0, 1000.0]));
+    solids.extend(block([0.0, 480.0, 0.0], [512.0, 512.0, 1000.0]));
+    solids.extend(block([0.0, 32.0, 0.0], [32.0, 480.0, 1000.0]));
+    solids.extend(block([480.0, 32.0, 0.0], [512.0, 480.0, 1000.0]));
+    solids.extend(block([160.0, 160.0, 0.0], [352.0, 352.0, 1000.0]));
+    // A flight of steps 16 high and 32 deep each, 128 wide, from `from` in
+    // `direction`, `count` steps, the first one `rise` above `start`.
+    let flight = |from: [f64; 2], direction: [f64; 2], count: u32, start: f64| {
+        let mut steps = Vec::new();
+        for step in 0..count {
+            let along = f64::from(step) * 32.0;
+            let (x, y) = (
+                from[0] + direction[0] * along,
+                from[1] + direction[1] * along,
+            );
+            let top = start + f64::from(step + 1) * 16.0;
+            let (x0, x1) = if direction[0] == 0.0 {
+                (from[0], from[0] + 128.0)
+            } else {
+                (
+                    x.min(x + direction[0] * 32.0),
+                    x.max(x + direction[0] * 32.0),
+                )
+            };
+            let (y0, y1) = if direction[1] == 0.0 {
+                (from[1], from[1] + 128.0)
+            } else {
+                (
+                    y.min(y + direction[1] * 32.0),
+                    y.max(y + direction[1] * 32.0),
+                )
+            };
+            steps.extend(block([x0, y0, 0.0], [x1, y1, top]));
+        }
+        steps
+    };
+    // Four legs around the core with a landing at each corner: six steps
+    // east along the south, a landing, six north along the east, a landing,
+    // six west along the north, a landing, six south along the west.
+    solids.extend(flight([160.0, 32.0], [1.0, 0.0], 6, 0.0));
+    solids.extend(block([352.0, 32.0, 0.0], [480.0, 160.0, 112.0]));
+    solids.extend(flight([352.0, 160.0], [0.0, 1.0], 6, 112.0));
+    solids.extend(block([352.0, 352.0, 0.0], [480.0, 480.0, 224.0]));
+    solids.extend(flight([352.0, 352.0], [-1.0, 0.0], 6, 224.0));
+    solids.extend(block([32.0, 352.0, 0.0], [160.0, 480.0, 336.0]));
+    solids.extend(flight([32.0, 352.0], [0.0, -1.0], 6, 336.0));
+    let meshes = run_rooted(&solids, [-256.0, -256.0], [768.0, 768.0], None, rooted);
+    let foot = mesh_at(&meshes, [-100.0, 256.0], 0.0).expect("paths at the foot of the tower");
+    let net = net_of(&meshes, foot);
+    // Paths on every level of the turn, in the ring between wall and core.
+    for (at, z) in [
+        ([250.0, 96.0], 48.0),
+        ([416.0, 250.0], 160.0),
+        ([250.0, 416.0], 288.0),
+        ([96.0, 250.0], 400.0),
+    ] {
+        let found = mesh_at(&meshes, at, z);
+        assert!(
+            found.is_some_and(|mesh| net.contains(&mesh)),
+            "{at:?} at {z}: {found:?}"
+        );
+    }
+    for number in &net {
+        assert!(
+            slope_within(&meshes[*number], 45.0),
+            "no triangle is steeper than a climb allows"
+        );
+    }
+    // Nothing reached from the foot is laid inside the core (the hollow of a
+    // closed box is a pocket nobody gets into, and its top is a roof of its
+    // own).
+    for mesh in net.iter().map(|number| &meshes[*number]) {
+        for triangle in &mesh.triangles {
+            let corners = triangle.map(|corner| mesh.vertices[corner]);
+            if corners[0][2] > 900.0 {
+                continue;
+            }
+            let (x, y) = (
+                (corners[0][0] + corners[1][0] + corners[2][0]) / 3.0,
+                (corners[0][1] + corners[1][1] + corners[2][1]) / 3.0,
+            );
+            assert!(
+                !(x > 200.0 && x < 312.0 && y > 200.0 && y < 312.0),
+                "a triangle in the core at {x},{y}: {corners:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_interior_stair_joins_the_floors_of_two_levels() {
+    interior_stair(false);
+}
+
+#[test]
+fn an_interior_stair_stays_in_paths_made_from_nothing() {
+    interior_stair(true);
+}
+
+#[test]
+fn a_spiral_stair_in_a_tower_is_one_net_from_the_foot_to_the_landing() {
+    spiral_stair(false);
+}
+
+#[test]
+fn a_spiral_stair_stays_in_paths_made_from_nothing() {
+    spiral_stair(true);
+}
+
+/// A ramp rising `slope` degrees from `x0` over `length`, as the pieces of
+/// the land's grid (`land`: 128 unit squares in halves) or as one quad with
+/// its corners on the same grid.
+fn ramp(x0: f64, length: f64, width: f64, slope: f64, land: bool) -> Vec<Tri> {
+    let z = |x: f64| (x - x0) * slope.to_radians().tan();
+    if !land {
+        let (a, b, c, d) = (
+            [x0, 0.0, 0.0],
+            [x0 + length, 0.0, z(x0 + length)],
+            [x0 + length, width, z(x0 + length)],
+            [x0, width, 0.0],
+        );
+        return vec![Tri { corners: [a, b, c] }, Tri { corners: [a, c, d] }];
+    }
+    let mut all = Vec::new();
+    let mut x = x0;
+    while x < x0 + length - 1.0 {
+        let mut y = 0.0;
+        while y < width - 1.0 {
+            let (a, b, c, d) = (
+                [x, y, z(x)],
+                [x + 128.0, y, z(x + 128.0)],
+                [x + 128.0, y + 128.0, z(x + 128.0)],
+                [x, y + 128.0, z(x)],
+            );
+            all.push(Tri { corners: [a, b, c] });
+            all.push(Tri { corners: [a, c, d] });
+            y += 128.0;
+        }
+        x += 128.0;
+    }
+    all
+}
+
+#[test]
+fn land_steeper_than_36_degrees_is_no_floor_but_a_model_ramp_of_40_degrees_is() {
+    for (land, nets) in [(true, 2), (false, 1)] {
+        let top = 512.0 * 40f64.to_radians().tan();
+        let mut solids = floor([0.0, 0.0], [512.0, 1024.0], 0.0);
+        solids.extend(ramp(512.0, 512.0, 1024.0, 40.0, land));
+        solids.extend(floor([1024.0, 0.0], [1536.0, 1024.0], top));
+        let meshes = run(&solids, [0.0, 0.0], [1536.0, 1024.0], None);
+        assert_eq!(meshes.len(), nets, "land: {land}");
+    }
+}
+
+#[test]
+fn only_half_squares_of_the_grid_are_land() {
+    let grid = 128.0;
+    let half = [[0.0, 0.0, 5.0], [128.0, 0.0, 9.0], [128.0, 128.0, 3.0]];
+    assert!(raster::is_land(&half, grid));
+    // On the grid but larger, or not a half square: models.
+    let large = [[0.0, 0.0, 0.0], [256.0, 0.0, 0.0], [256.0, 256.0, 0.0]];
+    assert!(!raster::is_land(&large, grid));
+    let thin = [[0.0, 0.0, 0.0], [128.0, 0.0, 0.0], [128.0, 256.0, 0.0]];
+    assert!(!raster::is_land(&thin, grid));
+    let off = [[1.0, 0.0, 0.0], [129.0, 0.0, 0.0], [129.0, 128.0, 0.0]];
+    assert!(!raster::is_land(&off, grid));
+    assert!(!raster::is_land(&half, 0.0));
+}
+
+#[test]
+fn a_patch_under_the_least_area_is_left_out_of_paths_made_from_nothing() {
+    // A plateau of about 60 floors: more than the 24 a region needs, fewer
+    // than the 100 of 25,600 square units.
+    let mut solids = floor([0.0, 0.0], [1024.0, 1024.0], 0.0);
+    solids.extend(block([700.0, 700.0, 0.0], [876.0, 876.0, 300.0]));
+    let high = |meshes: &[RegionMesh]| {
+        meshes
+            .iter()
+            .filter(|mesh| mesh.vertices.iter().all(|corner| corner[2] > 200.0))
+            .count()
+    };
+    let kept = run_rooted(&solids, [0.0, 0.0], [1024.0, 1024.0], None, false);
+    assert_eq!(high(&kept), 1);
+    let made = generate(
+        &Settings::skyrim(16.0),
+        &Input {
+            solids: &solids,
+            min: [0.0, 0.0],
+            max: [1024.0, 1024.0],
+            cell_side: None,
+            seeds: &[[100.0, 100.0, 0.0]],
+            rooted: true,
+            seams: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(high(&made.meshes), 0);
+    assert_eq!(made.meshes.len(), 1);
 }

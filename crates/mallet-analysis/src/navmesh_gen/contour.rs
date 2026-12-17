@@ -234,7 +234,15 @@ fn simplify(
         }
         kept.sort_unstable();
     }
-    let tolerance = settings.simplify;
+    // A small loop (an island a door stands on) is simplified the less, so that
+    // it keeps its shape and does not shrink to nothing.
+    let (mut low, mut high) = ((i64::MAX, i64::MAX), (i64::MIN, i64::MIN));
+    for corner in raw {
+        low = (low.0.min(corner.x), low.1.min(corner.y));
+        high = (high.0.max(corner.x), high.1.max(corner.y));
+    }
+    let extent = (high.0 - low.0).max(high.1 - low.1);
+    let tolerance = settings.simplify.min(to_columns(extent) / 6.0);
     let mut chosen: Vec<usize> = Vec::new();
     for (position, first) in kept.iter().enumerate() {
         let Some(last) = kept.get((position + 1) % kept.len()) else {
@@ -311,6 +319,11 @@ fn douglas(raw: &[Raw], path: &[usize], tolerance: f64) -> Vec<usize> {
         .zip(keep)
         .filter_map(|(index, kept)| kept.then_some(*index))
         .collect()
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn to_columns(value: i64) -> f64 {
+    value as f64
 }
 
 /// How far `point` lies from the segment from `a` to `b`, in columns.
