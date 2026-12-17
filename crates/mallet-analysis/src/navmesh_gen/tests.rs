@@ -704,3 +704,65 @@ fn a_patch_under_the_least_area_is_left_out_of_paths_made_from_nothing() {
     assert_eq!(high(&made.meshes), 0);
     assert_eq!(made.meshes.len(), 1);
 }
+
+/// A house on open ground: four walls and a roof over a hollow 640 square,
+/// 300 high. Nobody gets in (the doorway is not made).
+fn closed_house() -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [2048.0, 2048.0], 0.0);
+    solids.extend(block([700.0, 700.0, 0.0], [716.0, 1340.0, 300.0]));
+    solids.extend(block([1324.0, 700.0, 0.0], [1340.0, 1340.0, 300.0]));
+    solids.extend(block([716.0, 700.0, 0.0], [1324.0, 716.0, 300.0]));
+    solids.extend(block([716.0, 1324.0, 0.0], [1324.0, 1340.0, 300.0]));
+    solids.extend(block([700.0, 700.0, 300.0], [1340.0, 1340.0, 308.0]));
+    solids
+}
+
+/// The meshes lying on the ground inside the house.
+fn hollow(meshes: &[RegionMesh]) -> usize {
+    meshes
+        .iter()
+        .filter(|mesh| {
+            mesh.vertices
+                .iter()
+                .all(|corner| corner[2] < 20.0 && corner[0] > 716.0 && corner[0] < 1324.0)
+                && mesh
+                    .vertices
+                    .iter()
+                    .all(|corner| corner[1] > 716.0 && corner[1] < 1324.0)
+        })
+        .count()
+}
+
+#[test]
+fn the_hollow_of_a_closed_house_is_left_out_of_paths_made_from_nothing() {
+    let solids = closed_house();
+    let window = ([0.0, 0.0], [2048.0, 2048.0]);
+    let kept = run_rooted(&solids, window.0, window.1, None, false);
+    assert_eq!(hollow(&kept), 1, "a join keeps the floor under the roof");
+    let made = run_rooted(&solids, window.0, window.1, None, true);
+    assert_eq!(hollow(&made), 0, "nobody reaches it from nothing");
+    assert!(
+        made.iter()
+            .any(|mesh| mesh.vertices.iter().all(|corner| corner[2] < 20.0)),
+        "the ground around it stays"
+    );
+}
+
+#[test]
+fn a_door_standing_in_the_hollow_keeps_it() {
+    let solids = closed_house();
+    let made = generate(
+        &Settings::skyrim(16.0),
+        &Input {
+            solids: &solids,
+            min: [0.0, 0.0],
+            max: [2048.0, 2048.0],
+            cell_side: None,
+            seeds: &[[1020.0, 1020.0, 0.0]],
+            rooted: true,
+            seams: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(hollow(&made.meshes), 1);
+}

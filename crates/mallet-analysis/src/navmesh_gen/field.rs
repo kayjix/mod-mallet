@@ -396,15 +396,24 @@ impl Floors {
         }
     }
 
-    /// Drops the regions of fewer than `least` floors that no seed stands
+    /// Drops the regions of fewer than `least` floors, and those that lie
+    /// under a roof (`roof`: its height and the share of the floors it must
+    /// cover), that no seed stands
     /// on.
-    pub(crate) fn drop_small(&mut self, least: usize, reached: Option<&[bool]>) {
+    pub(crate) fn drop_small(
+        &mut self,
+        least: usize,
+        reached: Option<&[bool]>,
+        roof: Option<(i32, f64)>,
+    ) {
+        let roofed = self.roofed(roof);
         let large: Vec<bool> = self
             .regions
             .iter()
             .enumerate()
             .map(|(index, region)| {
                 region.size >= least
+                    && !(region.seeded == false && roofed.get(index) == Some(&true))
                     && reached.is_none_or(|reached| reached.get(index) == Some(&true))
             })
             .collect();
@@ -437,7 +446,8 @@ impl Floors {
             .map(|(index, region)| {
                 large.get(index) == Some(&true)
                     || region.seeded
-                    || (reached.is_none_or(|reached| reached.get(index) == Some(&true))
+                    || (roofed.get(index) != Some(&true)
+                        && reached.is_none_or(|reached| reached.get(index) == Some(&true))
                         && touching.get(index).is_some_and(|list| list.len() >= 2))
             })
             .collect();
@@ -454,6 +464,35 @@ impl Floors {
             }
         }
         self.link(self.agent, self.climb);
+    }
+
+    /// Which regions lie under a roof: at least `share` of their floors have
+    /// something solid within `height` units above. The hollow inside a
+    /// closed building is such a region, a floor of its own that nobody
+    /// reaches and the game's paths leave out. None where `roof` is `None`.
+    fn roofed(&self, roof: Option<(i32, f64)>) -> Vec<bool> {
+        let Some((height, share)) = roof else {
+            return vec![false; self.regions.len()];
+        };
+        let mut counts: Vec<(usize, usize)> = vec![(0, 0); self.regions.len()];
+        for floor in &self.all {
+            if let Some(own) = self.region_of_floor(floor)
+                && let Some(slot) = counts.get_mut(own)
+            {
+                slot.0 += 1;
+                if floor.ceiling.saturating_sub(floor.floor) < height {
+                    slot.1 += 1;
+                }
+            }
+        }
+        counts
+            .into_iter()
+            .map(|(all, under)| {
+                all > 0
+                    && to_f64(i64::try_from(under).unwrap_or(0))
+                        >= share * to_f64(i64::try_from(all).unwrap_or(0))
+            })
+            .collect()
     }
 
     /// The region of a floor, counting from 0, if it has one.
