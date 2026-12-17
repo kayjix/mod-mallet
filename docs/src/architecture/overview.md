@@ -18,21 +18,19 @@ flowchart LR
     game[(Game installation<br/>plugins, archives, logs)]
     manager[(Mod manager<br/>Vortex)]
     loot[(LOOT masterlist)]
-    xedit[xEdit]
     ingame[The running game]
 
     user --> cli
     user --> app
     mallet -- reads --> game
     mallet -- reads --> manager
-    mallet -. reads, planned .-> loot
+    mallet -- reads --> loot
     mallet -- asks to act, through an extension --> manager
-    mallet -. generates patch scripts, planned .-> xedit
     mallet -. shows a finding, planned .-> ingame
 ```
 
 Solid arrows exist today. Dashed arrows are on the
-[roadmap](../product/roadmap.md). Mod Mallet never writes into the game
+[roadmap](../product/roadmap.md) and none of them has been tried in a game. Mod Mallet never writes into the game
 installation or a mod directly: changes go through the tools that own them
 ([ADR 0005](../adr/0005-read-only-and-reversible.md)). A finding lists the
 actions that would address it, and an action is handed to the mod manager
@@ -102,6 +100,16 @@ flowchart LR
    archive that are replaced by loose files or by a later archive.
 7. Sort the findings, most severe first, and cache the report.
 
+A scan is not the only way in. After a scan the window watches the places
+it started from and, once they have been quiet for a few seconds and the mod
+manager has finished deploying, the engine reads again only what the change
+touches (the patches, what the mod manager says, the load order) from the
+facts of the last scan, instead of everything
+([ADR 0120](../adr/0120-a-changed-setup-is-read-again-in-parts.md)). The
+scan also checks the paths between mods in the background and builds the
+trouble report of every mod from what it found anyway; these results are
+kept in the cache under what they were made from.
+
 On a setup with several hundred plugins and archives, reading the game's
 files takes a few seconds, because only directories and the requested
 record groups are read, never whole files. Those facts are held in memory.
@@ -117,7 +125,8 @@ through the `TextCache` trait of `mallet-core` and do not depend on it.
 | What | Where | Lifetime |
 |---|---|---|
 | Result of the last scan, installer descriptions read from archives, textures of compared meshes | SQLite cache in the user's local application data | Rebuilt at will ([ADR 0006](../adr/0006-store-is-a-cache.md)) |
-| Decisions such as "ignore this finding" | A separate versioned file (not built yet) | Must survive updates |
+| Decisions, patches, findings set aside, the ranking, the places the user confirmed | `settings.json` under `%APPDATA%\mod-mallet`, one record per game | Must survive updates |
+| What Mod Mallet writes for the game: patch plugins, their installer parts | A folder of its own that the mod manager installs as a mod | Switched off or removed in the mod manager |
 | Anything in the game or mod directories | Never written by Mod Mallet | |
 
 [`Facts`]: ../adr/0004-pipeline.md

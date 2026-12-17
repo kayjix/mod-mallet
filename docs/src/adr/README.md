@@ -72,7 +72,7 @@ used; no record with these numbers was ever committed. The same holds for
 | [0018](0018-ask-before-reading.md) | The app says where it looks, and asks first | accepted |
 | [0019](0019-archives-through-7zip.md) | Mod archives are read with a 7-Zip that is already there | accepted |
 | [0020](0020-actions-through-the-mod-manager.md) | Actions are handed to the mod manager through a link | accepted |
-| [0021](0021-state-from-the-link.md) | The link hands over the mod manager's current state | accepted |
+| [0021](0021-state-from-the-link.md) | The link hands over the mod manager's current state | accepted; changed by 0120 |
 | [0022](0022-the-report-is-a-task-list.md) | The desktop app shows a report as a task list | accepted; changed by 0045 |
 | [0023](0023-placed-objects-by-their-bounds.md) | Placed objects are compared by the boxes around their models | accepted; changed by 0039, 0040 |
 | [0024](0024-views-map-and-live-scans.md) | The desktop app has views, a map, and scans again by itself | accepted |
@@ -120,14 +120,14 @@ used; no record with these numbers was ever committed. The same holds for
 | [0067](0067-stacked-doors-are-merged-into-one.md) | Stacked doors are found and merged into one | accepted; changed by 0088 |
 | [0068](0068-which-plugin-needs-which.md) | The report carries which plugin needs which, drawn as arcs | accepted |
 | [0069](0069-places-where-characters-do-something.md) | Places where characters do something can be seen, removed and moved | accepted |
-| [0070](0070-several-patches-that-say-what-they-decide.md) | Several patches, each its own mod, that say what they decide | accepted; amended 2026-11-22 |
+| [0070](0070-several-patches-that-say-what-they-decide.md) | Several patches, each its own mod, that say what they decide | accepted; amended 2026-11-22; changed by 0121 |
 | [0071](0071-the-paths-mode-of-the-3d-views.md) | The paths mode of the 3D views shows where characters walk | accepted |
 | [0072](0072-passages-where-two-mods-build-the-same.md) | Passages: where two mods build the same thing, decided as one | accepted; amended 2026-11-22 |
 | [0073](0073-switched-off-mods-taken-out-through-vortex.md) | Switched-off mods still loaded are taken out through Vortex's plugin list | accepted |
 | [0074](0074-level-of-detail-makes-room-for-real-objects.md) | The level of detail makes room for the real objects up close | accepted |
 | [0075](0075-one-call-per-material-for-a-place-up-close.md) | A place up close is drawn with one call per material | accepted |
 | [0076](0076-task-rows-crash-risks-first.md) | Task rows: crash risks first, one thing to do per row | accepted; changed by 0082 |
-| [0077](0077-one-ui-kit-for-every-page.md) | One UI kit for every page | accepted; amended 2026-11-25 |
+| [0077](0077-one-ui-kit-for-every-page.md) | One UI kit for every page | accepted; amended 2026-11-25; changed by 0121 |
 | [0078](0078-other-games-closer-to-skyrim.md) | Other games closer to Skyrim: Enderal, Fallout 4's paths, and saying what does not apply | accepted |
 | [0079](0079-version-changes.md) | Version changes are read from the files, and compared with the last scan | accepted |
 | [0080](0080-collisions-decided-by-side-with-the-pictures.md) | The collisions step is decided by side, with the pictures | accepted; changed by 0083 |
@@ -160,9 +160,9 @@ used; no record with these numbers was ever committed. The same holds for
 | [0113](0113-what-a-removed-mod-leaves-behind.md) | A reinstall can untick options that no longer fit, and the report carries what a removed mod left behind | accepted |
 | [0114](0114-an-earlier-mods-paths-grafted-into-the-winners.md) | Where both mods changed a mesh, the earlier mod's own paths are grafted into the winner's, its neighbours renumbered, and proved before it is offered | accepted |
 | [0115](0115-a-decided-duel-reaches-the-game.md) | A decided duel about files reaches the game: file overrides or a plugin rule, one deployment, a choice in Assets kept, extension 0.11.0 | accepted |
-| [0116](0116-automatic-decisions-and-patch-housekeeping.md) | Step by step asks which patch and which mode; Automatic, chosen after a warning, takes only what is safe and keeps a journal; a patch is switched on, loaded last and marked when it should be written again; extension 0.12.0 | accepted |
+| [0116](0116-automatic-decisions-and-patch-housekeeping.md) | Step by step asks which patch and which mode; Automatic, chosen after a warning, takes only what is safe and keeps a journal; a patch is switched on, loaded last and marked when it should be written again; extension 0.12.0 | accepted; changed by 0119 |
 | [0117](0117-objects-of-the-game-brought-back.md) | Objects of the game brought back as an earlier version had them: per passage and per object, written by the plugin of moves | accepted |
-| [0118](0118-paths-built-for-things-placed-without-any.md) | Paths are built, as an experiment on the user's click, for things a mod placed without any; the scan finds such places | accepted |
+| [0118](0118-paths-built-for-things-placed-without-any.md) | Paths are built, as an experiment on the user's click, for things a mod placed without any; the scan finds such places | accepted; changed by 0119 |
 | [0119](0119-the-navmesh-non-goal-opened-further.md) | The navmesh non-goal opens further: regenerating a conflict region, new meshes for cells and mods without one, `NAVI`; on the user's click or in Automatic only for results rated good; the game's Havok collision is read and preferred | accepted |
 | [0120](0120-a-changed-setup-is-read-again-in-parts.md) | A changed setup is read again in parts once it is quiet: content fingerprints, settling, announced own actions, targeted re-checks of the patches and the manager's part on the last scan's facts, a setting for automatic, ask or off | accepted |
 | [0121](0121-ui-building-blocks.md) | UI building blocks: notices are rows, optional actions behind an overflow menu, one icon set (Lucide), colours from tokens, a head on every page, a top bar for back, forward, breadcrumb, patch and scan, and one T switch for names in the 3D views | accepted |

@@ -1,6 +1,6 @@
 # The journey through the app
 
-> **Snapshot of 2026-11-26, touched up 2026-12-16.** Pages, panels and controls have changed since (Step by step with its modes, the Tasks page (dissolved into the Overview on 2026-12-16) and the old *Home* that became the Overview and the start page, Settings with five tabs, Mal, the 3D tools). The sketches below show the structure, not the exact labels. How each part works **now** is described in the [feature books](../features/README.md); this page keeps the reasoning behind one job per page and the order a user meets the pages.
+> **Snapshot of 2026-11-26, brought up to date on 2026-12-17 (0.7.x).** This page keeps the reasoning behind *one job per page* and the order in which a user meets the pages. Labels and controls have changed since; the sketches show the structure, not the exact words. The Tasks page no longer exists (its parts moved into the Overview on 2026-12-16). How each part works **now** is described in the [feature books](../features/README.md), which win where they differ from this page.
 
 The desktop app grew one view at a time, each added for a problem found in
 a real setup. By November 2026 the same things were shown and decided in
@@ -11,24 +11,29 @@ most two ways to do something on it, and links instead of copies. The
 decisions are recorded in [ADR 0048](../adr/0048-one-job-per-page.md), and
 the structure has been built.
 
-The page describes the window as it stands on 2026-11-26. Two parts are
-history and say so: "Where it started" (the window before ADR 0048, kept
-as the reason for the structure) and the work packages at the end (done).
-Since the structure was set, ADR 0050 added the guided review, now *Step by
-step* (ADR 0083); ADR 0054 split the file duels (*Asset collisions*) from
-the catalogue of the game's things (*Assets*); ADR 0072 made *passages* the
+The page describes the structure, not every label. Two parts are history
+and say so: "Where it started" (the window before ADR 0048, kept as the
+reason for the structure) and the work packages at the end (done). Since
+the structure was set, ADR 0050 added the guided review, now *Step by step*
+(ADR 0083); ADR 0054 split the file duels (*Asset collisions*) from the
+catalogue of the game's things (*Assets*); ADR 0072 made *passages* the
 unit of a collision and removed the *Mod against mod* tab of the collisions
 page; ADR 0070 made the patch several patches, each its own mod; ADR 0077
-gave every page one UI kit; and ADR 0086 added a small helper, Mal the
-Rubber Mallet, who ADR 0107 made always present and gave a word for what is
-still open.
+and 0121 gave every page one UI kit and a top bar; ADR 0086 added a small
+helper, Mal the Rubber Mallet, who ADR 0107 made always present; and in
+0.6.0 the Tasks page was dissolved into the Overview (*Next up*), and a
+search (Ctrl+K) and a *Place file* were added.
 
 The sidebar and the pages are, from the top: *Overview* (the home of the
-game in use), *Step by step*, *Tasks*, *Map collisions*, *Asset
-collisions*, *Paths* (only where mods undo each other's paths, ADR 0093),
-*Patch*, *Map*, *Assets* (the catalogue of things), *Mods*;
-beside them *Toolbox* and *Settings*; and the start page behind the name
-*Mod Mallet*, which lists all games.
+game in use, with *Next up* and the two ways in, *Fix my Skyrim* and *Just
+fix one thing*), *Step by step*, *Map collisions*, *Asset collisions*,
+*Paths* (listed only where mods undo each other's paths, stack paths or
+leave things without any, ADR 0093), *Patch*, *Map*, *Place file* (all that
+goes on at one place), *Pinned* (listed only while something is pinned),
+*Assets* (the catalogue of things) and *Mods*; beside them *Toolbox* and
+*Settings*; and the start page behind the name *Mod Mallet*, which lists all
+games. The top bar above every page holds back and forward, the breadcrumb,
+the search, the patch being edited and the state of the scan.
 
 ## Where it started
 
@@ -111,7 +116,6 @@ scan finds belongs to one game, so every page but *all games* and
 
 ```text
 All games ──▶ Overview of a game ──▶ Step by step  (the guided review, ADR 0083)
-                      │             ├─▶ Tasks
                       │             ├─▶ Map collisions    (grouped by region, mod pair or passage)
                       │             ├─▶ Asset collisions  (Duels | Ranking)
                       │             ├─▶ Paths             (meshes where one mod undoes another's, ADR 0093)
@@ -132,15 +136,16 @@ Toolbox, Settings: beside the game's pages, always reachable
 │ │ [art] Skyrim SE      │ │  ← the game in use (click: Overview)
 │ │ [ Scan ]  14:02 ·live│ │
 │ └──────────────────────┘ │
-│ ▣ Overview               │
+│ ▣ Overview           12  │  ← open tasks, shown as Next up
 │ ➜ Step by step           │  ← the guided review (ADR 0050, 0083)
-│ ☑ Tasks              12  │  ← open tasks (ADR 0045 counts.tasks)
 │ ⧉ Map collisions     37  │  ← open spots
 │ ▨ Asset collisions    4  │  ← duels about files without a side picked
 │ ⤳ Paths               3  │  ← meshes between mods not yet decided (ADR 0093)
 │ ✎ Patch               ●  │  ← dot: decided but not in the patch
 │   [editing: Patch 1]     │  ← the patch being edited, on the pages that decide
 │ ⌖ Map                    │
+│ ◎ Place file             │  ← everything going on at one place
+│ ⚲ Pinned              2  │  ← only while something is pinned
 │ ▥ Assets                 │  ← every thing of the game and the mods
 │ ≡ Mods                   │
 │ ──────────────────────── │
@@ -157,7 +162,7 @@ Toolbox, Settings: beside the game's pages, always reachable
 - The game's card shows its name and art; version and script extender
   move to the overview.
 - Badges count what the page itself lists first, so the numbers agree:
-  Tasks the open tasks, Map collisions the open spots, Patch a dot when
+  the Overview the open tasks, Map collisions the open spots, Patch a dot when
   choices are not yet in the installed patch, Asset collisions the duels
   about files with no side picked, Toolbox the tools needing attention. The toolbox pill goes; the manager line stays.
 - Before a scan, every game page shows the same empty state with the scan
@@ -169,9 +174,9 @@ Toolbox, Settings: beside the game's pages, always reachable
 | Page | Its one job | The ways to do it (at most two) | It does not |
 |---|---|---|---|
 | **Start** (all games) | Choose what to do and which game | the game in use with its state and the way to what is open; a card per game to switch | list findings, decide anything |
-| **Overview** | Say how the game stands and where to go | the health with its reasons; a tile per page | list findings, decide anything |
+| **Overview** | Say how the game stands, what is next, and where to go | the health with its reasons; *Next up* (at most five things, each with its button) over *Everything that is open*; a tile per page | decide collisions or duels (they have pages of their own) |
+| **Place file** | Show everything going on at one place, each with its fix | search, a pin or an object's card leads here | own any decision: it is a view of the homes |
 | **Step by step** | Lead through the setup step by step, and remember how far | the steps in order; a step's own items, shown by the homes' own rows | own any item: it is a path through the homes (ADR 0050) |
-| **Tasks** | Work through what is to do, except collisions and duels | by step | list collisions or duels (one line each leads to them) |
 | **Map collisions** | Decide every collision spot | the worklist grouped by region, by pair of mods or by passage (ADR 0072), one spot at a time in 3D; a passage or a whole pair decided from the stage | build the patch |
 | **Patch** | Keep, build and install the patches: one patch is the one being edited, the others keep their decisions (ADR 0070) | the list of a patch's decisions (undo, or *change* in the page it was made on); create, load, switch off and install | make new decisions |
 | **Map** | Look at the places of any worldspace | flat or relief | decide; a spot links to the worklist |
@@ -199,19 +204,19 @@ Every kind of thing has one **home**, where it is shown in full and
 decided. Elsewhere it appears as a **count** or a **link** to its home,
 never as a second full copy with its own buttons. The one exception is a
 mod's details on the mods page, which shows the mod's findings as the
-same rows as Tasks: looking at one mod is the second way to work through
+same rows as the Overview's list: looking at one mod is the second way to work through
 them.
 
 | Thing | Home | Elsewhere, only as |
 |---|---|---|
-| Finding (not a collision) | Tasks, in its step | a reason on the overview; a row in a mod's details |
-| Recommendation about a mod (ADR 0043) | Tasks, *recommendations* | a line in the mod's details |
-| Collision spot | Map collisions | counts (sidebar, overview, Tasks' collisions tile, a mod's details); a pin on the map with *open in the worklist* |
+| Finding (not a collision) | Overview (*Next up* and *Everything that is open*) | a reason on the overview; a row in a mod's details |
+| Recommendation about a mod (ADR 0043) | Overview, in its own tile | a line in the mod's details |
+| Collision spot | Map collisions | counts (sidebar, overview, a mod's details); a pin on the map with *open in the worklist* |
 | Passage (places where two mods build the same thing, ADR 0072) | Map collisions, when grouped by passage; Step by step, in its collisions step (ADR 0080) | the spots it holds |
 | Pair of mods whose objects collide | the pair's panel under the stage in Map collisions | a line in each mod's details with *open the pair*; the report per pair in Step by step |
 | Duel about placed objects | merged into its pair | – |
-| Paths one mod undoes of another (`navmeshes.door-cut-off`, `navmeshes.changes-undone`) | Paths | the finding in Tasks with *Look at the paths*; the decision in Patch |
-| Duel about files (textures, meshes, faces) | Asset collisions · Duels | a count on the overview and in Tasks' *choose* step, a line in each mod's details, each with *compare*, which opens Asset collisions at the duel |
+| Paths one mod undoes of another (`navmeshes.door-cut-off`, `navmeshes.changes-undone`) | Paths | the finding on the Overview with *Look at the paths*; the decision in Patch |
+| Duel about files (textures, meshes, faces) | Asset collisions · Duels | a count on the overview, a line in each mod's details, each with *compare*, which opens Asset collisions at the duel |
 | The comparison stage | Asset collisions · Duels | the same stage shows a thing's versions on Assets |
 | Ranking of mods | Asset collisions · Ranking | the reason given under a duel's decision |
 | Patch choices | made in Map collisions, Asset collisions, Paths, Step by step and the 3D views, into the patch being edited; listed in Patch (ADR 0070, 0081) | the dot on Patch; *waiting* spots in the worklist |
@@ -316,7 +321,7 @@ writes. ADR 0050 records the rules.
 │                              │ [crash]  door cut off          −8  │
 │                              │ (each line: [ Go ] to its page)    │
 ├──────────────┬───────────────┼──────────────┬─────────────────────┤
-│ Tasks     12 │ Collisions 37 │ Assets     4 │ Patch           214 │
+│ Next up   12 │ Collisions 37 │ Assets     4 │ Patch           214 │
 │ 1 can crash  │ 8 decided,    │ pairs to     │ objects hidden      │
 │              │ not in patch  │ compare      │ ● not current       │
 ├──────────────┼───────────────┼──────────────┼─────────────────────┤
@@ -337,25 +342,23 @@ and what it did to the setup), and the scan statistics folded at the bottom.
 Each tile is one button to its page; nothing on the overview is decided.
 Before a scan it only offers the scan.
 
-#### Tasks
+#### Next up (formerly Tasks)
 
-The tasks of ADR 0045, laid out as ADR 0076 and 0082 set it out: a headline
-with the number of open things, and over one list a row of **tiles by
-category**: everything open (crash risks first), collisions, one click
-(the mod manager does it), decisions (which of two mods wins, with the
-duels about files), things to do yourself, advice, notes, and what was set
-aside. Each tile says in a few words what it means and how many of its
-rows can crash the game; a tile chooses what the list below shows. The
-scan statistics and *what was read* are on the overview; a collision
-finding never appears here, only the tile that leads to Map collisions; the
-duels about files are one line that leads to Asset collisions.
+There is no Tasks page any more. The open work sits on the overview as
+*Next up*: at most five things, crash risks first, each with the one button
+that deals with it (what a removed mod left behind, what was set aside and
+can be undone, clicks for the mod manager, decisions, tools that need a
+look). One fold under it, *Everything that is open*, holds the full list
+by category (ADR 0076 and 0082): crash risks, one click (the mod manager
+does it), decisions, things to do yourself, advice, notes, and what was set
+aside. Collisions are decided only on Map collisions and duels about files
+on Asset collisions; the overview shows them as a count and a way there.
+[Overview, health and tasks](../features/overview-and-tasks.md) has the
+details.
 
-An opened task row is compact: what the finding is, then one row of
-buttons right under it (the mod manager's action, the way to where it is
-decided, the mod's page, the map, *leave it as it is*). Everything else,
-the places, the mods' versions, what to do and what it means, is under
-*more about it*. The page explains nothing in hint lines: its tile names
-and buttons say what they are for.
+An opened row is compact: what the finding is, then one row of buttons (the
+mod manager's action, the way to where it is decided, the mod's page, the
+map, *leave it as it is*). The rest is under *more about it*.
 
 #### Map collisions
 
@@ -469,7 +472,7 @@ duel list is grouped by what the mods compete for (faces, textures,
 meshes, and other files). Meshes are shown as pictures drawn in the engine
 (ADR 0085); a file that is neither texture nor mesh, such as a script or a
 configuration file, is compared side by side as text, by its functions or
-by size and date (ADR 0066). A duel opened from elsewhere (Tasks, a mod's details) opens here,
+by size and date (ADR 0066). A duel opened from elsewhere (the Overview, a mod's details) opens here,
 at that duel; the page has no *back* button, since the sidebar is the way
 back.
 
@@ -496,7 +499,7 @@ things, not whole pairs of mods.
 │ [ List | Dependencies ]                                           │
 │ search…   [all|problems|off]   sort ▾                             │
 │ ▾ JK's Riverwood   2.1  on   1 problem · 5 open spots   [page]    │
-│     Problems: (the same rows as on Tasks)                         │
+│     Problems: (the same rows as on the Overview)                         │
 │     Collides with: Riverwood Trader 5 open  [open the pair]       │
 │     Its files against: Ethereal Elven Overhaul   [compare ▸]      │
 │     Covered by others: 12 files                                   │
