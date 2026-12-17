@@ -100,14 +100,16 @@ export async function decidePlaces(
       }
     }
   }
-  const open = clusters.filter((cluster) =>
-    cluster.spots.some(({ item }) => item.state === "open"),
-  ).length;
+  // What is still open in the choices as they are now, which includes the
+  // places taken that keep a spot open because a part stays.
+  const open = input
+    .clustersOf(choices)
+    .filter((cluster) => cluster.spots.some(({ item }) => item.state === "open")).length;
   return {
     choices,
     byRules,
     taken: result.taken.length,
-    left: Math.max(0, open - result.taken.length),
+    left: open,
     restored,
   };
 }

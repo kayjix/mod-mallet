@@ -67,7 +67,7 @@ export function ReportStep({
   onStep: (step: ReviewStep) => void;
 }) {
   const s = useReviewStepTexts();
-  const { patchChoices, showPinned } = useSession();
+  const { patchChoices, showPinned, showPatch } = useSession();
   const { decisions } = useDecisions();
   const manager = managerOf(report);
   const hidden = decisions.hiddenKeys;
@@ -257,16 +257,20 @@ export function ReportStep({
                       type="button"
                       key={place.key}
                       className="small"
-                      title={pairName(pair)}
+                      title={`${pairName(pair)} · ${place.console}`}
                       onClick={() => onCluster(place.key)}
                     >
-                      {place.name}
+                      {place.named ? place.name : pairName(pair)}
                     </button>
                   ))}
                   {openPlaces.length > SHOWN && (
                     <span className="aside">+{openPlaces.length - SHOWN}</span>
                   )}
                 </span>
+                <span className="spacer" />
+                <button type="button" className="small quiet" onClick={() => onStep("collisions")}>
+                  {s.goThere} <Icon of={ArrowRight} />
+                </button>
               </li>
             )}
             {openDuels > 0 && (
@@ -305,7 +309,12 @@ export function ReportStep({
       <section className="review-report-part">
         <h4>{s.tryTitle}</h4>
         <ol className="review-report-try">
-          <li>{s.tryPatch(manager)}</li>
+          <li>
+            <span>{s.tryPatch(manager)}</span>{" "}
+            <button type="button" className="small quiet" onClick={showPatch}>
+              {s.writePatch} <Icon of={ArrowRight} />
+            </button>
+          </li>
           <li>{s.tryStart}</li>
           {tried.map(({ pair, place }) => {
             const where = place.named ? place.name : pairName(pair);

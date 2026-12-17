@@ -25,6 +25,27 @@ import { toolboxTexts } from "./toolbox-texts";
 import { Notice } from "./ui/notice";
 import type { ViewName } from "./views";
 
+/**
+ * What Step by step's automatic run needs of the window around it: the run
+ * outlives its page, so it reads the session and report as they are now, and
+ * it asks the window to look at what the mod manager changed instead of
+ * scanning everything.
+ */
+export interface RunControl {
+  /** The session and the report on show right now, not those of the last render of a page. */
+  live: () => { session: Session; report: RenderedReport | null };
+  /** Whether a run is going; the setup watcher is quiet while one is. */
+  active: () => boolean;
+  /** Says that a run began or ended. */
+  setActive: (on: boolean) => void;
+  /**
+   * Looks at what changed since the last report and reads as little of it
+   * again as the engine says is needed: "checked" once it did, "settling"
+   * while changes still go on, "idle" when nothing changed.
+   */
+  checkChanged: () => Promise<"checked" | "settling" | "idle">;
+}
+
 /** What the components of a report need from the window around them. */
 export interface Session {
   /**
@@ -46,6 +67,8 @@ export interface Session {
   t: Texts;
   /** Scans again, for after an action was finished in the mod manager. */
   rescan: () => void;
+  /** The window's side of the automatic run; absent where there is none. */
+  run?: RunControl;
   /** Tells the window that the state of the link may have changed. */
   linkChanged: () => void;
   /** The findings the user has set aside, by identity. */

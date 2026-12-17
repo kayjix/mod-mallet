@@ -90,6 +90,16 @@ export interface StepModesTexts {
   writeAgainAfterUndo: string;
   lastRun: (when: string) => string;
   failed: (count: number) => string;
+  runFailed: (message: string) => string;
+  notStarted: string;
+  startRun: string;
+  runGoing: string;
+  confirmUndo: string;
+  keepRun: string;
+  notFineInGame: (place: string) => string;
+  installFirst: string;
+  toPatchPage: string;
+  goThere: string;
 }
 
 const en: StepModesTexts = {
@@ -174,10 +184,10 @@ const en: StepModesTexts = {
   stepSkipped: "nothing to do",
   stepLeft: "left for you",
   patchNotInstalled:
-    "The patch was not installed: Vortex cannot be asked, or Base Object Swapper is missing. Install it on the patch page once that is solved.",
+    "The patch was not installed: Mod Mallet is not connected to Vortex, or Base Object Swapper is missing. Install it by hand on the patch page.",
   waitingForVortex: "Waiting for Vortex and the next scan…",
   noLink:
-    "Vortex cannot be asked: the Mod Mallet link is not running in the version this Mod Mallet needs. The run decides only what goes into the patch and lists the rest.",
+    "Mod Mallet is not connected to Vortex (the link is not running in the version this Mod Mallet needs). The run decides only what goes into the patch and lists the rest.",
   noSwapper:
     "Base Object Swapper is not installed, so the patch cannot hide anything yet. The run decides, but does not install the patch.",
   running: "Running…",
@@ -228,6 +238,16 @@ const en: StepModesTexts = {
   lastRun: (when) => `Last automatic run: ${when}`,
   failed: (count) =>
     count === 1 ? "1 request was not carried out." : `${count} requests were not carried out.`,
+  runFailed: (message) => `The run stopped early: ${message}. What was done so far can be undone.`,
+  notStarted: "The run has not started.",
+  startRun: "Start the run",
+  runGoing: "A run is going on. It continues while you look at other pages.",
+  keepRun: "Keep it",
+  notFineInGame: (place) => `Not fine in the game: ${place}`,
+  confirmUndo: "Undo this run? Every decision of it is taken back.",
+  installFirst: "The patch is not in the game yet. Install it first, then check it there.",
+  toPatchPage: "Open the patch page",
+  goThere: "Go there",
 };
 
 const de: StepModesTexts = {
@@ -315,10 +335,10 @@ const de: StepModesTexts = {
   stepSkipped: "nichts zu tun",
   stepLeft: "bleibt für dich",
   patchNotInstalled:
-    "Der Patch wurde nicht installiert: Vortex lässt sich nicht bitten, oder Base Object Swapper fehlt. Installiere ihn auf der Patch-Seite, sobald das gelöst ist.",
+    "Der Patch wurde nicht installiert: Mod Mallet ist nicht mit Vortex verbunden, oder Base Object Swapper fehlt. Installiere ihn von Hand auf der Patch-Seite.",
   waitingForVortex: "Warte auf Vortex und die nächste Prüfung…",
   noLink:
-    "Vortex lässt sich nicht bitten: Die Mod-Mallet-Verbindung läuft nicht in der Fassung, die dieses Mod Mallet braucht. Der Lauf entscheidet nur, was in den Patch kommt, und listet den Rest auf.",
+    "Mod Mallet ist nicht mit Vortex verbunden (die Verbindung läuft nicht in der Fassung, die dieses Mod Mallet braucht). Der Lauf entscheidet nur, was in den Patch kommt, und listet den Rest auf.",
   noSwapper:
     "Base Object Swapper ist nicht installiert, deshalb kann der Patch noch nichts ausblenden. Der Lauf entscheidet, installiert den Patch aber nicht.",
   running: "Läuft…",
@@ -378,6 +398,18 @@ const de: StepModesTexts = {
     count === 1
       ? "1 Anfrage wurde nicht ausgeführt."
       : `${count} Anfragen wurden nicht ausgeführt.`,
+  runFailed: (message) =>
+    `Der Lauf ist früher stehen geblieben: ${message}. Was bis dahin getan wurde, lässt sich zurücknehmen.`,
+  notStarted: "Der Lauf hat nicht begonnen.",
+  startRun: "Lauf starten",
+  runGoing: "Ein Lauf ist im Gange. Er geht weiter, während du andere Seiten ansiehst.",
+  keepRun: "Behalten",
+  notFineInGame: (place) => `Im Spiel passt es nicht: ${place}`,
+  confirmUndo: "Diesen Lauf zurücknehmen? Jede seiner Entscheidungen wird zurückgenommen.",
+  installFirst:
+    "Der Patch ist noch nicht im Spiel. Installiere ihn zuerst und prüfe ihn dann dort.",
+  toPatchPage: "Patch-Seite öffnen",
+  goThere: "Hingehen",
 };
 
 export const stepModesTexts: Record<Lang, StepModesTexts> = { en, de };

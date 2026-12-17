@@ -768,6 +768,11 @@ mod tests {
                 before: None,
                 after: None,
             }],
+            unticked: vec![mallet_core::RunUnticked {
+                patch: "own".to_owned(),
+                added: vec!["object:a.esp|1".to_owned()],
+                removed: Vec::new(),
+            }],
             score_before: Some(40),
             score_after: Some(70),
             undone: false,

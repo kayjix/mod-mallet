@@ -18,6 +18,7 @@ import {
 import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { BookPatch, PatchBook } from "./generated/patch-book";
 import type { Patch, RenderedReport } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import { withPatch } from "./patch-book";
 import { modNamer } from "./patch-entries";
 import { Disclosure } from "./ui/disclosure";
@@ -120,7 +121,9 @@ export function GameCheck({
             </Notice>
           );
         })}
-        <p className="aside">{g.intro}</p>
+        <p className="game-check-tip">
+          <InfoTip text={g.intro} />
+        </p>
         <CappedList
           className="game-check-rows"
           items={rows}
@@ -167,12 +170,10 @@ function CheckRowView({
         <ul className="game-check-did">
           {row.changes.map((change) => (
             <li key={change.kind}>
-              {g.did(change.kind, change.count)}
-              <span className="aside">
-                {" "}
-                · {g.look(change.kind)} {g.beforeLabel}: {g.before(change.kind, change.count)}.{" "}
-                {g.afterLabel}: {g.after(change.kind)}.
-              </span>
+              {g.did(change.kind, change.count)}{" "}
+              <InfoTip
+                text={`${g.look(change.kind)} ${g.beforeLabel}: ${g.before(change.kind, change.count)}. ${g.afterLabel}: ${g.after(change.kind)}.`}
+              />
             </li>
           ))}
         </ul>
