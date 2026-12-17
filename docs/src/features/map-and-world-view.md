@@ -34,7 +34,7 @@ Everything is read from the user's own installation; nothing is generated or wri
 - **A world without level of detail** but with at most 1,024 land cells is drawn from its full `LAND` grid instead (`world_land`, `MAX_WORLD_CELLS` in `crates/mallet-engine/src/area.rs`).
 - **Textures of the relief** are read through an index of the setup's meshes and textures, made once per setup, not by opening every archive again (ADR 0085). Pictures asked for at 1024 pixels or more are kept in the cache store between runs (namespace `lod-texture`); single land blocks are cheap to make and are not kept. Sides are clamped to 16–2048 pixels. While blocks and textures arrive, the "Game detail" switch says how many of them are there.
 - **Pins** stand on the land for places and collisions; picking one flies the camera to it.
-- **Names of objects** up close are drawn by the toolbar's **Names (T)** switch (ADR 0121), the same in every 3D view and off at first: with it off, only the object under the pointer is named (looked up a few times a second); with it on, every marked object is named, and so is the one under the pointer. The names of places on the map are not affected.
+- **Names of objects** up close are drawn by the toolbar's **Names (T)** switch (ADR 0121), in the 3D map views only (the interior view and the comparison stage have no such switch) and off at first: with it off, only the object under the pointer is named (looked up a few times a second); with it on, every marked object is named, and so is the one under the pointer. The names of places on the map are not affected.
 
 ### A place up close (ADR 0038)
 
