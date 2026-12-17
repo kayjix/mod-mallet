@@ -62,7 +62,7 @@ import {
 } from "./paths-between";
 import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
 import { CardHead, ClampedText, consoleOf, type FilterChip, FilterChips } from "./paths-card";
-import { sceneHidden, stillMoves } from "./paths-game-view";
+import { sceneProps, stillMoves } from "./paths-game-view";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { lostArea } from "./paths-relay";
@@ -1221,7 +1221,7 @@ function PathsStage({
             cell={location.cell}
             centre={centre}
             focus={focus}
-            hidden={sceneHidden(asInGame, decisions.hiddenKeys)}
+            {...sceneProps(asInGame, decisions.hiddenKeys)}
             plain={false}
             onArea={onArea}
             tools={pathsMode.tool}
@@ -1259,7 +1259,7 @@ function PathsStage({
           spotDistance={CLOSE}
           plain={false}
           focus={focus}
-          hidden={sceneHidden(asInGame, decisions.hiddenKeys)}
+          {...sceneProps(asInGame, decisions.hiddenKeys)}
           onArea={onArea}
           tools={tools}
           paths={paths}

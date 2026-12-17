@@ -56,7 +56,6 @@ import { ObjectCardHead } from "./object-card";
 import { useObjectTools } from "./object-tools";
 import { matchKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
-import { carriedShown } from "./paths-game-view";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { usePointerTip } from "./pointer-tip";
 import { watchView } from "./render-stats";
@@ -100,6 +99,8 @@ export interface InteriorViewProps {
   plain: boolean;
   /** Moves drawn over the decided ones without being recorded, by object key. */
   previewMoves?: ReadonlyMap<string, Move> | null;
+  /** The game's own picture: the paths a move being made carries are not drawn. */
+  carriedUndone?: boolean;
   /** What the markings mean here, beside their switch; a general sentence where none. */
   markingsLegend?: ReactNode;
   /** More for the card of a picked object, such as what to do with it. */
@@ -164,6 +165,7 @@ export function InteriorView({
   hidden,
   restores = null,
   previewMoves = null,
+  carriedUndone = false,
   plain,
   markingsLegend,
   objectExtra,
@@ -727,9 +729,9 @@ export function InteriorView({
   }, [move.drawn, previewMoves, redraw]);
   // The paths mode draws what the move does to the paths (ADR 0096).
   useEffect(() => {
-    pathsLayer.current?.set(withCarried(shownPaths, carriedShown(previewMoves, move.carried)));
+    pathsLayer.current?.set(withCarried(shownPaths, carriedUndone ? null : move.carried));
     redraw();
-  }, [shownPaths, move.carried, previewMoves, redraw]);
+  }, [shownPaths, move.carried, carriedUndone, redraw]);
 
   // The ring of tools, the active tool's dials and their hints (ADR 0095).
   const objectTools = useObjectTools({ picking, move, place: cell });

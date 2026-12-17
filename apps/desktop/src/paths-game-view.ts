@@ -21,21 +21,14 @@ export function stillMoves(choices: PatchChoices): Map<string, Move> {
 const NO_KEYS: ReadonlySet<string> = new Set<string>();
 
 /**
- * The objects the scene leaves out: those the patch hides, as the other
- * pages draw them; none in the game view, where the game still has them.
+ * What the scene of the page is told besides the moves: the objects it leaves
+ * out (those the patch hides, as the other pages draw them; none in the game
+ * view, where the game still has them) and whether the paths a move being
+ * made carries are undone (in the game view, where the game has no such move).
  */
-export function sceneHidden(asInGame: boolean, hidden: Set<string>): Set<string> {
-  return asInGame ? (NO_KEYS as Set<string>) : hidden;
-}
-
-/**
- * What a move being made does to the paths it carries, as the view draws it:
- * not in the game view (`previewMoves` is set there), where the game has no
- * such move.
- */
-export function carriedShown<T>(
-  previewMoves: ReadonlyMap<string, Move> | null | undefined,
-  carried: T | null | undefined,
-): T | null | undefined {
-  return previewMoves === null || previewMoves === undefined ? carried : null;
+export function sceneProps(
+  asInGame: boolean,
+  hidden: Set<string>,
+): { hidden: Set<string>; carriedUndone: boolean } {
+  return { hidden: asInGame ? (NO_KEYS as Set<string>) : hidden, carriedUndone: asInGame };
 }
