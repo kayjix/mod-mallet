@@ -290,7 +290,17 @@ mod tests {
             .join("a")
             .join("b");
         std::fs::create_dir_all(&deep).unwrap();
-        let before = fingerprint(&directory.path().join("Sky 1")).unwrap();
+        // Windows may still touch a fresh folder's times for a moment (the
+        // indexer, a virus scanner): wait until two readings agree.
+        let mut before = fingerprint(&directory.path().join("Sky 1")).unwrap();
+        for _ in 0..50 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            let again = fingerprint(&directory.path().join("Sky 1")).unwrap();
+            if again == before {
+                break;
+            }
+            before = again;
+        }
         assert_eq!(
             before,
             fingerprint(&directory.path().join("Sky 1")).unwrap()
