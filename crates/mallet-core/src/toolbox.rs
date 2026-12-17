@@ -35,6 +35,30 @@ pub struct Tool {
     /// words of its own for.
     #[serde(default)]
     pub label: Option<String>,
+    /// The version that is running, when it is not the one in `version`:
+    /// the link in Vortex until Vortex is restarted.
+    #[serde(default)]
+    pub running_version: Option<String>,
+    /// Why a tool is not ready, where it says more than the state.
+    #[serde(default)]
+    pub reason: Option<ToolReason>,
+}
+
+/// Why a tool is in the state it is in, for the words under it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum ToolReason {
+    /// The files of the link in the mod manager are an older version than
+    /// the one this Mod Mallet brings.
+    FilesOlder,
+    /// The files of the link are a newer version than the one this Mod
+    /// Mallet brings.
+    FilesNewer,
+    /// The files of the link are the same version with other content.
+    FilesDiffer,
+    /// The files are right, but the mod manager still runs older code and
+    /// has to be restarted.
+    RestartNeeded,
 }
 
 /// What kind of tool a tool is.
@@ -93,6 +117,8 @@ impl Tool {
             page: None,
             provided_by: None,
             label: None,
+            running_version: None,
+            reason: None,
         }
     }
 
@@ -107,6 +133,20 @@ impl Tool {
     #[must_use]
     pub fn in_group(mut self, group: ToolGroup) -> Self {
         self.group = group;
+        self
+    }
+
+    /// The same tool with the version that is running, if another.
+    #[must_use]
+    pub fn with_running_version(mut self, version: Option<String>) -> Self {
+        self.running_version = version;
+        self
+    }
+
+    /// The same tool with the reason for its state.
+    #[must_use]
+    pub fn with_reason(mut self, reason: Option<ToolReason>) -> Self {
+        self.reason = reason;
         self
     }
 

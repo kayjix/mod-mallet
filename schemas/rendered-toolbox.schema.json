@@ -110,6 +110,26 @@
           ],
           "default": null
         },
+        "reason": {
+          "description": "Why a tool is not ready, where it says more than the state.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "runningVersion": {
+          "description": "The version that is running, when it is not the one in `version`:\nthe link in Vortex until Vortex is restarted.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "state": {
           "description": "How it stands right now.",
           "$ref": "#/$defs/ToolState"
@@ -175,6 +195,31 @@
           "description": "Useful for some tasks, not needed to play.",
           "type": "string",
           "const": "optional"
+        }
+      ]
+    },
+    "ToolReason": {
+      "description": "Why a tool is in the state it is in, for the words under it.",
+      "oneOf": [
+        {
+          "description": "The files of the link in the mod manager are an older version than\nthe one this Mod Mallet brings.",
+          "type": "string",
+          "const": "files-older"
+        },
+        {
+          "description": "The files of the link are a newer version than the one this Mod\nMallet brings.",
+          "type": "string",
+          "const": "files-newer"
+        },
+        {
+          "description": "The files of the link are the same version with other content.",
+          "type": "string",
+          "const": "files-differ"
+        },
+        {
+          "description": "The files are right, but the mod manager still runs older code and\nhas to be restarted.",
+          "type": "string",
+          "const": "restart-needed"
         }
       ]
     },

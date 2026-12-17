@@ -90,16 +90,21 @@ pub struct ManagerLink {
 pub fn manager_link(options: &ManagerOptions) -> ManagerLink {
     let installed = options
         .vortex_data_dir()
-        .is_some_and(|dir| link::extension_is_current(&dir));
-    let running = options
-        .link_dir()
-        .and_then(|dir| Link::new(dir).running_extension());
+        .map(|dir| link::installed_extension(&dir));
+    let running = options.link_dir().and_then(|dir| Link::new(dir).running());
+    let current = installed
+        .as_ref()
+        .is_some_and(|found| found.files == link::ExtensionFiles::Current);
     ManagerLink {
-        installed,
-        restart_needed: installed
-            && running
+        installed: current,
+        // The files are right, but Vortex loaded older code: another
+        // version, or the same version string with code written after
+        // Vortex started.
+        restart_needed: current
+            && installed
                 .as_ref()
-                .is_some_and(|version| Some(version) != link::extension_version().as_ref()),
+                .zip(running.as_ref())
+                .is_some_and(|(installed, running)| link::runs_older_code(installed, running)),
         running: running.is_some(),
     }
 }

@@ -2,7 +2,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use mallet_core::{Tool, ToolGroup, ToolNeed, ToolState};
+use mallet_core::{Tool, ToolGroup, ToolNeed, ToolReason, ToolState};
 use std::path::Path;
 
 use mallet_game_bethesda::tools::ListedTool;
@@ -334,28 +334,48 @@ fn vortex(options: &ManagerOptions) -> Vec<Tool> {
     .with_page(VORTEX_PAGE)
     .with_path(program.as_ref().map(|path| path.display().to_string()));
 
+    vec![vortex, link_tool(options)]
+}
+
+/// Mod Mallet's link in Vortex. It shows the version that *lies in Vortex's
+/// plugin folder*, not the bundled one, and the version Vortex runs when
+/// that is another. It needs an update only when the files in the folder
+/// are not the bundled ones; the reason is in `reason`.
+fn link_tool(options: &ManagerOptions) -> Tool {
     let data_dir = options.vortex_data_dir();
-    let present = data_dir
+    let installed = data_dir
         .as_ref()
-        .is_some_and(|dir| link::extension_dir(dir).join("info.json").is_file());
-    let state = crate::manager_link(options);
-    let answering = options
-        .link_dir()
-        .and_then(|dir| Link::new(dir).running_extension());
-    let link_state = if !present {
-        ToolState::Missing
-    } else if !state.installed || state.restart_needed {
-        ToolState::Outdated
-    } else if !state.running {
-        ToolState::Stopped
-    } else {
-        ToolState::Ready
+        .map(|dir| link::installed_extension(dir))
+        .unwrap_or(link::InstalledExtension {
+            version: None,
+            files: link::ExtensionFiles::Missing,
+            written_at_ms: None,
+        });
+    let running = options.link_dir().and_then(|dir| Link::new(dir).running());
+    let restart = running
+        .as_ref()
+        .is_some_and(|running| link::runs_older_code(&installed, running));
+    let (state, reason) = match installed.files {
+        link::ExtensionFiles::Missing => (ToolState::Missing, None),
+        link::ExtensionFiles::Older => (ToolState::Outdated, Some(ToolReason::FilesOlder)),
+        link::ExtensionFiles::Newer => (ToolState::Outdated, Some(ToolReason::FilesNewer)),
+        link::ExtensionFiles::Different => (ToolState::Outdated, Some(ToolReason::FilesDiffer)),
+        link::ExtensionFiles::Current if restart => {
+            (ToolState::Outdated, Some(ToolReason::RestartNeeded))
+        }
+        link::ExtensionFiles::Current if running.is_none() => (ToolState::Stopped, None),
+        link::ExtensionFiles::Current => (ToolState::Ready, None),
     };
-    let link = Tool::new("mallet-link", ToolNeed::Recommended, link_state)
+    // The running version is only named where it differs from the files.
+    let running_version = running
+        .map(|running| running.version)
+        .filter(|version| installed.version.as_ref() != Some(version));
+    Tool::new("mallet-link", ToolNeed::Recommended, state)
         .in_group(ToolGroup::ManagerLink)
-        .with_version(answering.or_else(link::extension_version))
-        .with_path(data_dir.map(|dir| link::extension_dir(&dir).display().to_string()));
-    vec![vortex, link]
+        .with_version(installed.version)
+        .with_running_version(running_version)
+        .with_reason(reason)
+        .with_path(data_dir.map(|dir| link::extension_dir(&dir).display().to_string()))
 }
 
 /// The picture of a game as a `data:` address for the window, taken from
@@ -470,6 +490,54 @@ mod tests {
         assert!(tools.iter().all(|tool| tool.group == ToolGroup::ModTool));
     }
 
+    #[test]
+    fn the_link_shows_what_lies_in_vortex_and_says_why_it_needs_an_update() {
+        let vortex = tempfile::tempdir().unwrap();
+        let options = ManagerOptions {
+            vortex_data_dir: Some(vortex.path().to_path_buf()),
+            link_dir: Some(vortex.path().join("bridge")),
+            ..ManagerOptions::default()
+        };
+        let missing = link_tool(&options);
+        assert_eq!(missing.state, ToolState::Missing);
+        assert_eq!(missing.version, None);
+
+        let dir = link::install_extension(vortex.path()).unwrap();
+        let stopped = link_tool(&options);
+        assert_eq!(stopped.state, ToolState::Stopped);
+        assert_eq!(stopped.version, link::extension_version());
+        assert_eq!(stopped.reason, None);
+
+        // Older files: the installed version is shown, not the bundled one.
+        std::fs::write(dir.join("info.json"), r#"{"version":"0.1.0"}"#).unwrap();
+        let older = link_tool(&options);
+        assert_eq!(older.state, ToolState::Outdated);
+        assert_eq!(older.version.as_deref(), Some("0.1.0"));
+        assert_eq!(older.reason, Some(ToolReason::FilesOlder));
+
+        // The same version with other code.
+        link::install_extension(vortex.path()).unwrap();
+        std::fs::write(dir.join("index.js"), "// other").unwrap();
+        assert_eq!(link_tool(&options).reason, Some(ToolReason::FilesDiffer));
+
+        // Right files, but Vortex runs an older version of them.
+        link::install_extension(vortex.path()).unwrap();
+        let bridge = vortex.path().join("bridge");
+        std::fs::create_dir_all(&bridge).unwrap();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        std::fs::write(
+            bridge.join("status.json"),
+            format!(r#"{{"extensionVersion":"0.0.1","heartbeatAt":{now}}}"#),
+        )
+        .unwrap();
+        let restart = link_tool(&options);
+        assert_eq!(restart.state, ToolState::Outdated);
+        assert_eq!(restart.reason, Some(ToolReason::RestartNeeded));
+        assert_eq!(restart.running_version.as_deref(), Some("0.0.1"));
+    }
     #[test]
     fn loot_counts_as_built_into_vortex_when_vortex_keeps_its_masterlist() {
         let vortex = tempfile::tempdir().unwrap();
