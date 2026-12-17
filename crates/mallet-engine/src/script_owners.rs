@@ -18,13 +18,9 @@ use mallet_game_bethesda::{locate, scripts};
 /// The duels among `findings`, the scripts among them settled by the
 /// plugin that attaches them. `game_dir` is where the plugins lie.
 pub(crate) fn duels(findings: &[Finding], context: &Context<'_>, game_dir: &Path) -> Vec<ModDuel> {
-    let found = mallet_analysis::duels::duels(findings, context);
-    let owners = owners_of(&found, context, game_dir);
-    if owners.is_empty() {
-        return found;
-    }
-    context.set_script_owners(owners);
-    mallet_analysis::duels::duels(findings, context)
+    mallet_analysis::duels::duels_learning(findings, context, |found| {
+        owners_of(found, context, game_dir)
+    })
 }
 
 /// The plugins that attach each script some duel is about, in load order.

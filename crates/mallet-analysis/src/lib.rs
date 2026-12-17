@@ -101,8 +101,6 @@ pub struct Context<'a> {
     /// What removing or switching off mods left behind, made when first
     /// asked for.
     removal: OnceCell<removal::Removal>,
-    /// Which plugins attach which script, where it was read.
-    script_owners: OnceCell<ScriptOwners>,
 }
 
 impl<'a> Context<'a> {
@@ -118,22 +116,7 @@ impl<'a> Context<'a> {
             stacked: OnceCell::new(),
             unlaid: OnceCell::new(),
             removal: OnceCell::new(),
-            script_owners: OnceCell::new(),
         }
-    }
-
-    /// Tells the context which plugins attach which scripts, so that a
-    /// duel over a script is settled by the plugin that uses it. Only the
-    /// first call counts.
-    pub fn set_script_owners(&self, owners: ScriptOwners) {
-        let _ = self.script_owners.set(owners);
-    }
-
-    /// Which plugins attach which script; empty where it was not read.
-    pub fn script_owners(&self) -> &ScriptOwners {
-        static NONE: std::sync::LazyLock<ScriptOwners> =
-            std::sync::LazyLock::new(ScriptOwners::new);
-        self.script_owners.get().unwrap_or(&NONE)
     }
 
     /// What removing or switching off mods left behind: missing masters,

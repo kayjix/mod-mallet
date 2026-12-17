@@ -21,9 +21,9 @@ use mallet_core::duel::{
 use mallet_core::facts::PluginFacts;
 use mallet_core::{Action, Facts, Finding, GamePath, ModRef, Party, Subject, kinds};
 
-use crate::Context;
 use crate::meshes::{Bypassed, bypassed};
 use crate::technical;
+use crate::{Context, ScriptOwners};
 
 /// How much larger one side's share of a topic must be than the other's
 /// for it to count as the specialist.
@@ -146,8 +146,30 @@ struct Gathered {
     files: Vec<DuelFile>,
 }
 
+/// What is needed to settle a duel's technical files once the owners of
+/// its scripts are known.
+struct Settling {
+    /// The suggestion before the technical files had their say.
+    base: Option<DuelSuggestion>,
+    /// The plugin names of each side, without ending, lower case.
+    stems: [BTreeSet<String>; 2],
+}
+
 /// The duels among `findings`, most disputed first.
 pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
+    duels_learning(findings, context, |_| ScriptOwners::new())
+}
+
+/// The duels among `findings`, most disputed first, the duels over scripts
+/// settled by the plugin that attaches the script. `learn` is given the
+/// duels as they stand without that knowledge and returns which plugins
+/// attach the scripts they are about; everything else is computed once.
+#[allow(clippy::too_many_lines)]
+pub fn duels_learning(
+    findings: &[Finding],
+    context: &Context<'_>,
+    learn: impl FnOnce(&[ModDuel]) -> ScriptOwners,
+) -> Vec<ModDuel> {
     let mut gathered: BTreeMap<(String, String), Gathered> = BTreeMap::new();
     // How many things each side disagrees about, per topic, with any mod.
     let mut footprint: HashMap<String, BTreeMap<Topic, u32>> = HashMap::new();
@@ -213,6 +235,7 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
 
     let built_on = masters_by_side(context);
     let plugin_stems = plugin_stems_by_side(context);
+    let mut settling: HashMap<String, Settling> = HashMap::new();
     let mut duels: Vec<ModDuel> = gathered
         .into_iter()
         .filter_map(|((first_key, second_key), mut gathered)| {
@@ -229,16 +252,28 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
                 })
                 .collect();
             topics.sort_by(|a, b| b.count.cmp(&a.count).then(a.topic.cmp(&b.topic)));
+            let none = BTreeSet::new();
+            let stems = [
+                plugin_stems.get(&first_key).unwrap_or(&none).clone(),
+                plugin_stems.get(&second_key).unwrap_or(&none).clone(),
+            ];
+            let base = suggest(
+                [&first_key, &second_key],
+                topics.first().map(|topic| topic.topic),
+                &footprint,
+                &built_on,
+            );
+            let id = format!("duel:{first_key}|{second_key}");
             let suggestion = suggest_for(
-                context,
                 &mut gathered.files,
                 &topics,
-                [&first_key, &second_key],
-                &plugin_stems,
-                |main_topic| suggest([&first_key, &second_key], main_topic, &footprint, &built_on),
+                &stems,
+                &ScriptOwners::new(),
+                base.clone(),
             );
+            settling.insert(id.clone(), Settling { base, stems });
             Some(ModDuel {
-                id: format!("duel:{first_key}|{second_key}"),
+                id,
                 sides: [first, second],
                 topics,
                 findings: gathered.findings,
@@ -248,6 +283,20 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
             })
         })
         .collect();
+    let owners = learn(&duels);
+    if !owners.is_empty() {
+        for duel in &mut duels {
+            if let Some(settled) = settling.get(&duel.id) {
+                duel.suggestion = suggest_for(
+                    &mut duel.files,
+                    &duel.topics,
+                    &settled.stems,
+                    &owners,
+                    settled.base.clone(),
+                );
+            }
+        }
+    }
     duels.sort_by(|a, b| {
         let total = |duel: &ModDuel| duel.topics.iter().map(|topic| topic.count).sum::<u32>();
         total(b).cmp(&total(a)).then(a.id.cmp(&b.id))
@@ -632,36 +681,30 @@ fn plugin_stems_by_side(context: &Context<'_>) -> HashMap<String, BTreeSet<Strin
     }))
 }
 
-/// The suggestion for a duel: the one `suggest` gives, unless it is "built
-/// on" and every file is a technical one a clear rule gives to one side
-/// (which also marks each file with what the rule says of it).
+/// The suggestion for a duel: `base` (the one `suggest` gives), unless it
+/// is "built on" and every file is a technical one a clear rule gives to one
+/// side (which also marks each file with what the rule says of it).
 fn suggest_for(
-    context: &Context<'_>,
     files: &mut [DuelFile],
     topics: &[DuelTopic],
-    keys: [&String; 2],
-    plugin_stems: &HashMap<String, BTreeSet<String>>,
-    suggest: impl FnOnce(Option<Topic>) -> Option<DuelSuggestion>,
+    stems: &[BTreeSet<String>; 2],
+    owners: &ScriptOwners,
+    base: Option<DuelSuggestion>,
 ) -> Option<DuelSuggestion> {
-    let none = BTreeSet::new();
     technical::annotate(
         files,
-        &[
-            plugin_stems.get(keys[0]).unwrap_or(&none).clone(),
-            plugin_stems.get(keys[1]).unwrap_or(&none).clone(),
-        ],
+        stems,
         topics
             .iter()
             .find(|topic| topic.topic == Topic::Files)
             .and_then(|topic| topic.winning),
-        context.script_owners(),
+        owners,
     );
     let only_files = topics.iter().all(|topic| topic.topic == Topic::Files);
     let files_count = topics.first().map_or(0, |topic| topic.count);
-    let suggestion = suggest(topics.first().map(|topic| topic.topic));
     // Files nobody has taste about come after what the plugins say and
     // before the specialist, which says nothing of them.
-    if suggestion
+    if base
         .as_ref()
         .is_none_or(|found| found.reason != SuggestionReason::BuiltOn)
         && let Some(side) = technical::agreed_side(files, only_files, files_count)
@@ -672,7 +715,7 @@ fn suggest_for(
             topic: Some(Topic::Files),
         });
     }
-    suggestion
+    base
 }
 
 fn suggest(
@@ -952,6 +995,52 @@ mod tests {
                 ),
                 ("scripts/werewolf.pex", Topic::Files),
             ]
+        );
+    }
+
+    #[test]
+    fn learning_the_script_owners_settles_the_duel_without_a_second_run() {
+        let facts = Facts {
+            plugins: vec![plugin("Base.esp", &[]), plugin("Patch.esp", &[])],
+            ..Facts::default()
+        };
+        let context = Context::new(&facts, &ByName);
+        let finding = Finding::new(
+            &kinds::ASSETS_ARCHIVE_OVER_ARCHIVE,
+            Subject::Override {
+                winner: file("Base.bsa"),
+                loser: file("Patch.bsa"),
+            },
+        )
+        .with_arg("count", 1)
+        .with_arg("meshes", 0)
+        .with_arg("textures", 0)
+        .with_previews(vec![GamePath::new("data/scripts/gate.pex")]);
+        let findings = [finding];
+        let plain = duels(&findings, &context);
+        assert_eq!(plain.len(), 1);
+
+        // Nothing learned: the same as the plain run.
+        let mut asked = 0;
+        let same = duels_learning(&findings, &context, |_| {
+            asked += 1;
+            ScriptOwners::new()
+        });
+        assert_eq!(asked, 1);
+        assert_eq!(same, plain);
+
+        // The patch's plugin attaches the script: the duel is settled by it.
+        let mut seen = Vec::new();
+        let settled = duels_learning(&findings, &context, |found| {
+            seen = found.to_vec();
+            ScriptOwners::from([("gate".to_owned(), vec!["patch".to_owned()])])
+        });
+        assert_eq!(seen, plain);
+        let side = |duel: &ModDuel| duel.files[0].technical.and_then(|call| call.side);
+        assert_eq!(side(&settled[0]), Some(1));
+        assert_eq!(
+            settled[0].suggestion.as_ref().map(|found| found.side),
+            Some(1)
         );
     }
 

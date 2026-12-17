@@ -155,4 +155,76 @@ mod tests {
         );
         assert_eq!(kept_on_disk(None, "skyrim-se|C:/Game|en", "c1|aa"), None);
     }
+
+    /// The size of the reference setup's catalogue (397 plugins): about
+    /// 22,800 things and 1,260 outfits, made up.
+    fn catalogue_of_realistic_size() -> Catalogue {
+        use mallet_core::catalogue::{CatalogueItem, CatalogueOutfit, CatalogueSource};
+        use mallet_core::{ModRef, WorldOrigin};
+        let items = (0..22_800_u32)
+            .map(|number| CatalogueItem {
+                id: format!("mod{}.esp/{number:08x}", number % 397),
+                category: mallet_core::catalogue::ItemCategory::Sword,
+                name: Some(format!("Made-up thing number {number}")),
+                editor_id: Some(format!("MadeUpThing{number}")),
+                material: Some("Steel".to_owned()),
+                plugin: format!("mod{}.esp", number % 397),
+                changed_by: vec![format!("patch{}.esp", number % 7)],
+                models: vec![
+                    format!("meshes/made up/thing{number}.nif"),
+                    format!("meshes/made up/thing{number}_gnd.nif"),
+                ],
+                variants: number % 3,
+                race: None,
+                outfit: None,
+            })
+            .collect();
+        let outfits = (0..1_260_u32)
+            .map(|number| CatalogueOutfit {
+                id: format!("mod{}.esp/{number:08x}", number % 397),
+                editor_id: Some(format!("MadeUpOutfit{number}")),
+                plugin: format!("mod{}.esp", number % 397),
+                worn: (0..4)
+                    .map(|part| format!("mod{}.esp/{:08x}", number % 397, number * 4 + part))
+                    .collect(),
+                weapons: vec![format!("mod{}.esp/{number:08x}", number % 397)],
+                characters: number % 40,
+            })
+            .collect();
+        let sources = (0..397_u32)
+            .map(|number| CatalogueSource {
+                plugin: format!("mod{number}.esp"),
+                origin: WorldOrigin::Mod,
+                mod_ref: Some(ModRef {
+                    source: "vortex".to_owned(),
+                    id: format!("made-up-{number}"),
+                    name: format!("Made-up mod {number}"),
+                }),
+            })
+            .collect();
+        Catalogue {
+            items,
+            outfits,
+            sources,
+        }
+    }
+
+    /// The Assets page opens from the kept catalogue in under two seconds
+    /// (ADR 0122), for a catalogue as large as the reference setup's.
+    #[test]
+    fn a_kept_catalogue_of_realistic_size_is_read_back_within_two_seconds() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache.sqlite");
+        let catalogue = catalogue_of_realistic_size();
+        keep_on_disk(Some(&cache), "skyrim-se|C:/Game|en", "c1|aa", &catalogue);
+        let started = std::time::Instant::now();
+        let back = kept_on_disk(Some(&cache), "skyrim-se|C:/Game|en", "c1|aa");
+        let took = started.elapsed();
+        println!("a kept catalogue of 22,800 things was read back in {took:?}");
+        assert_eq!(back.as_ref(), Some(&catalogue));
+        assert!(
+            took < std::time::Duration::from_secs(2),
+            "reading the kept catalogue took {took:?}"
+        );
+    }
 }
