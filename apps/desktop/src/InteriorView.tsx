@@ -105,6 +105,11 @@ export interface InteriorViewProps {
   tools?: ReactNode;
   /** The repair of paths to show over the view (ADR 0058), if any. */
   paths?: PathsOverlay | null;
+  /** Draws more over the view after everything else; see `MapView3D`. */
+  paint?: (
+    context: CanvasRenderingContext2D,
+    toScreen: (point: [number, number, number]) => { x: number; y: number } | null,
+  ) => void;
 }
 
 /**
@@ -153,6 +158,7 @@ export function InteriorView({
   children,
   tools,
   paths = null,
+  paint,
 }: InteriorViewProps) {
   const { api, lang, patchChoices, scannedAt } = useSession();
   // The choices, for a layer of objects made later (moves, ADR 0060).
@@ -164,6 +170,8 @@ export function InteriorView({
   const layer = useRef<AreaLayer | null>(null);
   // The repair of paths shown, taken out and laid new (ADR 0058).
   const pathsLayer = useRef<PathsLayer | null>(null);
+  const paintNow = useRef(paint);
+  paintNow.current = paint;
   const pathsNow = useRef<PathsOverlay | null>(paths);
   pathsNow.current = paths;
   const [height, setHeight] = useState(520);
@@ -301,6 +309,7 @@ export function InteriorView({
     };
     // The ways characters walk, under the places (ADR 0106).
     paintRoutes(context, toScreen, pathsNow.current?.routes);
+    paintNow.current?.(context, toScreen);
     const shown = layer.current?.area;
     actionHits.current =
       actionsShownNow.current && shown != null
@@ -388,6 +397,11 @@ export function InteriorView({
   }, [draw]);
   const redrawNow = useRef(redraw);
   redrawNow.current = redraw;
+  // What the page draws over the view shows at once.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new painter triggers a redraw.
+  useEffect(() => {
+    redraw();
+  }, [paint, redraw]);
   const drawNow = useRef(draw);
   drawNow.current = draw;
 

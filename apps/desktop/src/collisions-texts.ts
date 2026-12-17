@@ -44,7 +44,7 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
     also: "Also",
     alsoNote: "Collisions of these mods that name no spot to look at.",
     notShown: (count, kinds) =>
-      `+ ${count} open ${count === 1 ? "spot" : "spots"} of kinds switched off (${kinds}), counted in the sidebar`,
+      `${count} more open ${count === 1 ? "spot" : "spots"} of kinds switched off in the filter (${kinds}), counted in the sidebar`,
     openThePair: "Decide this pair as a whole",
     showOnMap: "Show on the map",
     compareFiles: "Compare their files",
@@ -90,7 +90,7 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
     also: "Außerdem",
     alsoNote: "Kollisionen dieser Mods, die keine Stelle zum Ansehen nennen.",
     notShown: (count, kinds) =>
-      `+ ${count} offene ${count === 1 ? "Stelle" : "Stellen"} ausgeschalteter Arten (${kinds}), in der Seitenleiste mitgezählt`,
+      `${count} weitere offene ${count === 1 ? "Stelle" : "Stellen"} im Filter ausgeschalteter Arten (${kinds}), in der Seitenleiste mitgezählt`,
     openThePair: "Dieses Paar als Ganzes entscheiden",
     showOnMap: "Auf der Karte zeigen",
     compareFiles: "Ihre Dateien vergleichen",

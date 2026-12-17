@@ -155,6 +155,7 @@ import { Eye, useMarkings } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery, walkedOn } from "./walkways";
 import { useLayerArrivals, useWandLevel, useWandTexts, wandLevelSay } from "./wand";
 import { WAND_TOP } from "./wand-chain";
+import { paintGlowBox } from "./wand-glow";
 import { takenWith } from "./wand-parts";
 import { WideAdvice, wideFindings } from "./wide-advice";
 import { ListFooter, ListProgress } from "./work-list-bits";
@@ -1591,23 +1592,23 @@ export function Collisions({
           <Toolbar stacked className="work-filters">
             <div className="work-actions">
               {takeSuggestions}
-              <span className="spacer" />
               {toPatch}
+              <ListProgress
+                decided={decidedCount}
+                total={ordered.length}
+                asideCount={notShownCount}
+                aside={
+                  notShownCount > 0
+                    ? own.notShown(
+                        notShownCount,
+                        notShown
+                          .map((entry) => `${t.spotKinds[entry.kind]} ${entry.open}`)
+                          .join(", "),
+                      )
+                    : null
+                }
+              />
             </div>
-            <ListProgress
-              decided={decidedCount}
-              total={ordered.length}
-              aside={
-                notShownCount > 0
-                  ? own.notShown(
-                      notShownCount,
-                      notShown
-                        .map((entry) => `${t.spotKinds[entry.kind]} ${entry.open}`)
-                        .join(", "),
-                    )
-                  : null
-              }
-            />
             {wideBanners}
             <div className="work-filter-row">
               <FilterMenu
@@ -1712,6 +1713,12 @@ export function Collisions({
             onPrevious={() => go(step(-1, shown))}
             onNext={() => go(step(1, shown))}
             onNextOpen={() => go(step(1, (item) => decision(item) === undefined))}
+            advance={{
+              on: advance,
+              label: t.workAfterDecide,
+              hint: t.workAfterDecideHint,
+              onChange: changeAdvance,
+            }}
           />
           {also}
         </div>
@@ -1831,8 +1838,6 @@ export function Collisions({
               hiddenObjects={hiddenObjects}
               preview={preview}
               marks={marks}
-              advance={advance}
-              onAdvance={changeAdvance}
               notesInFull={notesInFull}
               onNotesInFull={(next) => {
                 setNotesInFull(next);
@@ -2252,8 +2257,6 @@ interface SpotProps {
   hiddenObjects: ObjectRef[];
   preview: Set<string>;
   marks: boolean;
-  advance: boolean;
-  onAdvance: (advance: boolean) => void;
   /** Whether the notes are shown in full rather than as badges in their cards. */
   notesInFull: boolean;
   onNotesInFull: (inFull: boolean) => void;
@@ -2377,6 +2380,51 @@ function Spot(props: SpotProps & SpotFrameProps) {
     return all;
   }, [nearby, letGo]);
   const previewObjects = aroundPreview === null ? [] : (around.get(aroundPreview)?.objects ?? []);
+  // A turn of the wand's knob makes what it takes glow for a moment.
+  const wandBefore = useRef(wandLevel);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a turn of the knob lights them.
+  useEffect(() => {
+    if (wandBefore.current === wandLevel) {
+      return;
+    }
+    wandBefore.current = wandLevel;
+    const lit = [...around.values()].flatMap((found) => found?.objects ?? []);
+    if (layer !== null && lit.length > 0) {
+      layer.pulse(lit);
+    }
+  }, [wandLevel]);
+  // What the wand took stays lit in the colour of its mod (C7).
+  const wandGlow = useMemo(() => {
+    if (layer === null || area === null || wandLevel === 0) {
+      return undefined;
+    }
+    const byKey = new Map(
+      area.objects.map((object) => [objectKey(object.id.plugin, object.id.localId), object]),
+    );
+    const groups = item.sides.map((side, at) => ({
+      at,
+      objects: around.get(side.plugin.toLowerCase())?.objects ?? [],
+    }));
+    if (groups.every((group) => group.objects.length === 0)) {
+      return undefined;
+    }
+    return (
+      context: CanvasRenderingContext2D,
+      toScreen: (point: [number, number, number]) => { x: number; y: number } | null,
+    ) => {
+      const style = getComputedStyle(document.documentElement);
+      for (const group of groups) {
+        const colour = style.getPropertyValue(group.at === 0 ? "--cb-blue" : "--cb-green").trim();
+        for (const object of group.objects) {
+          const placed = byKey.get(objectKey(object.plugin, object.localId));
+          const box = placed === undefined ? null : layer.boxOf(placed, layer.drawnMove(placed.id));
+          if (box !== null) {
+            paintGlowBox(context, toScreen, box, colour || "#ffd54a");
+          }
+        }
+      }
+    };
+  }, [layer, area, wandLevel, item.sides, around]);
   const [first, second] = modSides;
   // The paths characters walk on over the parts a choice here would hide
   // (ADR 0051), asked where the stage reads the place: a city inside its
@@ -2451,6 +2499,21 @@ function Spot(props: SpotProps & SpotFrameProps) {
     leftWalked === undefined ? [] : walkedOf(leftWalked).parts.map((part) => part.object),
   );
   const paintReach = usePaintReach(leftReach);
+  const paintOver = useMemo(
+    () =>
+      paintReach === undefined
+        ? wandGlow
+        : wandGlow === undefined
+          ? paintReach
+          : (
+              context: CanvasRenderingContext2D,
+              toScreen: (point: [number, number, number]) => { x: number; y: number } | null,
+            ) => {
+              paintReach(context, toScreen);
+              wandGlow(context, toScreen);
+            },
+    [paintReach, wandGlow],
+  );
   const n = spotNotesTexts[lang];
   // What the lines the view then draws mean, in one line over the view.
   const routesLegend =
@@ -2601,9 +2664,15 @@ function Spot(props: SpotProps & SpotFrameProps) {
             disabled={wandLevel === 0}
             onClick={() => setWandLevel(wandLevel - 1)}
           />
-          <span className="spot-wand-level">
+          <span
+            className="spot-wand-level"
+            title={bar.wandTakes(objects.length, shortName(side.plugin))}
+          >
             <Icon of={WandSparkles} size={14} />
             {wandLevel}
+            {taken !== null && wandLevel > 0 && (
+              <span className="spot-wand-count">{objects.length}</span>
+            )}
           </span>
           <IconButton
             icon={Plus}
@@ -2804,12 +2873,6 @@ function Spot(props: SpotProps & SpotFrameProps) {
       why: n.showNotesHint,
       onClick: () => props.onNotesInFull(!props.notesInFull),
     },
-    {
-      label: t.workAfterDecide,
-      icon: props.advance ? <Icon of={Check} /> : undefined,
-      why: t.workAfterDecideHint,
-      onClick: () => props.onAdvance(!props.advance),
-    },
   ];
   const titleTip = [
     t.spotKinds[item.kind],
@@ -2827,21 +2890,15 @@ function Spot(props: SpotProps & SpotFrameProps) {
         {passageView === null ? (
           <div className="spot-panel" data-kind={item.kind}>
             <div className="spot-strip">
-              <span
-                className="spot-kind-mark"
-                title={`${t.spotKinds[item.kind]}. ${t.spotKindHints[item.kind]}`}
-                role="img"
-                aria-label={t.spotKinds[item.kind]}
-              />
-              <PinIconButton keys={decided === undefined ? [item.key] : []} />
+              <PinIconButton keys={[item.key]} decided={decided !== undefined} />
               <OverflowMenu align="start" items={spotMenu} />
             </div>
             {item.sides[0] !== undefined && sideColumn(item.sides[0], 0)}
             <div className="spot-mid">
+              <span className="spot-kind-line" title={t.spotKindHints[item.kind]}>
+                {t.spotKinds[item.kind]}
+              </span>
               <div className="spot-title">
-                <Chip colour={`var(--spot-${item.kind})`} title={t.spotKindHints[item.kind]}>
-                  {t.spotKinds[item.kind]}
-                </Chip>
                 <strong className="spot-title-text" title={titleTip}>
                   {item.region.label}
                 </strong>
@@ -2860,9 +2917,17 @@ function Spot(props: SpotProps & SpotFrameProps) {
                 hint={spotKeysHint(bindings, k)}
                 choices={barChoices}
                 undecide={
-                  props.ownChoice ? { label: t.workReset, onClick: props.onUndecide } : null
+                  props.ownChoice
+                    ? { label: t.workReset, onClick: props.onUndecide, inside: true }
+                    : null
                 }
               />
+              {(escalation !== null || apart.offered) && (
+                <div className="spot-up">
+                  <MoveApartChoice apart={apart} />
+                  {escalation}
+                </div>
+              )}
               {item.sides.every((side) => !side.hideable) && (
                 <Notice row>
                   <p>{t.workBothNeeded}</p>
@@ -2914,12 +2979,6 @@ function Spot(props: SpotProps & SpotFrameProps) {
                         );
                   }}
                 />
-              </div>
-            )}
-            {(escalation !== null || apart.offered) && (
-              <div className="spot-up">
-                <MoveApartChoice apart={apart} />
-                {escalation}
               </div>
             )}
             {(apart.offered && apart.open) || waysOpen || props.pairPanel ? (
@@ -2975,7 +3034,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
           focusKeys={passageView?.focus ?? apart.focus}
           previewMoves={apart.preview}
           plain={passageView?.plain ?? !marks}
-          paint={passageView === null ? paintReach : undefined}
+          paint={passageView === null ? paintOver : undefined}
           paths={shownPaths}
           lookAt={doorLook}
           legend={
@@ -3028,10 +3087,16 @@ function objectsWithWand(
 ): Map<string, { free: ObjectRef[]; tied: ObjectRef[] } | null> {
   const found = new Map<string, { free: ObjectRef[]; tied: ObjectRef[] } | null>();
   for (const side of sides) {
+    // A mod's wand takes that mod's objects only: what the chain reaches of
+    // the other mod's, or of the game's, stays where it is.
+    const own = side.plugin.toLowerCase();
     const taken = takenWith(
       side.parts.map((part) => matchKey(part.object)),
       area?.objects ?? [],
-      (object) => layer?.wand(object, level) ?? [object],
+      (object) =>
+        (layer?.wand(object, level) ?? [object]).filter(
+          (found) => found.id.plugin.toLowerCase() === own,
+        ),
       (object) => matchKey(object.id),
     );
     found.set(
@@ -3296,6 +3361,7 @@ function Stage({
         onLayer={onLayer}
         tools={tools}
         paths={paths}
+        paint={paint}
       >
         {legend}
       </InteriorView>

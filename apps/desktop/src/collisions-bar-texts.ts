@@ -30,6 +30,8 @@ export interface CollisionsBarTexts {
   /** The wand's level knob beside a mod's objects. */
   wandLess: string;
   wandMore: string;
+  /** What the knob's count says: how many of this mod's objects the wand takes. */
+  wandTakes: (count: number, mod: string) => string;
   /** The button that hides what the wand took. */
   hideNear: (count: number) => string;
   /** The line that escalates to a whole mod, and the button that opens its ways out. */
@@ -62,6 +64,8 @@ const en: CollisionsBarTexts = {
   touched: (mod) => `${mod}'s part`,
   wandLess: "Take fewer objects with the magic wand",
   wandMore: "Take more objects with the magic wand",
+  wandTakes: (count, mod) =>
+    `The wand takes ${count} ${count === 1 ? "object" : "objects"} of ${mod} here, and none of another mod's`,
   hideNear: (count) => `Hide ${count}`,
   troubleLine: (mod, grade) => `${mod} is a troublemaker (${grade})`,
   troubleWays: "Ways out",
@@ -93,6 +97,8 @@ const de: CollisionsBarTexts = {
   touched: (mod) => `Teil von ${mod}`,
   wandLess: "Mit dem Zauberstab weniger Objekte nehmen",
   wandMore: "Mit dem Zauberstab mehr Objekte nehmen",
+  wandTakes: (count, mod) =>
+    `Der Zauberstab nimmt hier ${count} ${count === 1 ? "Objekt" : "Objekte"} von ${mod}, keins einer anderen Mod`,
   hideNear: (count) => `${count} ausblenden`,
   troubleLine: (mod, grade) => `${mod} macht Ärger (${grade})`,
   troubleWays: "Auswege",

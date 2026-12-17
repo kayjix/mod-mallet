@@ -616,7 +616,7 @@
 .spot-panel {
   --kind: var(--spot-focus);
   display: grid;
-  grid-template-columns: auto minmax(8rem, 1.1fr) minmax(0, 2.6fr) minmax(8rem, 1.1fr);
+  grid-template-columns: auto minmax(8.5rem, 1fr) minmax(0, 2.6fr) minmax(8.5rem, 1fr);
   align-items: stretch;
   min-width: 0;
 }
@@ -647,21 +647,13 @@
   border-right: 1px solid var(--border);
 }
 
-.spot-kind-mark {
-  width: 8px;
-  flex: 1;
-  min-height: 12px;
-  border-radius: 999px;
-  background: var(--kind);
-}
-
 .spot-side,
 .spot-side-rest {
   display: grid;
-  gap: 4px;
-  align-content: start;
+  gap: 6px;
+  align-content: center;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 10px 12px;
 }
 
 .spot-side-rest {
@@ -669,7 +661,7 @@
 }
 
 .spot-side-rest .spot-side {
-  height: 100%;
+  align-content: center;
 }
 
 .spot-side[data-side="b"] {
@@ -834,15 +826,13 @@
   border-color: var(--brand);
 }
 
+/* The line that escalates sits in the middle column, right under the decision. */
 .spot-up {
   display: flex;
-  grid-column: 2 / -1;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 4px 10px;
-  padding: 3px 10px;
-  border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--kind) 14%, var(--surface));
+  gap: 2px 10px;
   max-width: 100%;
   font-size: 0.82rem;
 }
@@ -946,7 +936,7 @@
 }
 
 .passage-head > .spot-panel {
-  grid-template-columns: auto minmax(8rem, 1.1fr) minmax(0, 2.6fr) minmax(8rem, 1.1fr);
+  grid-template-columns: auto minmax(8.5rem, 1fr) minmax(0, 2.6fr) minmax(8.5rem, 1fr);
 }
 
 .passage-notes {
@@ -979,4 +969,175 @@
   overflow-wrap: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---- the polish of the decision (package 12) --------------------------------- */
+
+/* One accent only: the tint of the middle column. The two mods keep two plain colours. */
+.spot-side[data-side="a"] {
+  --side: var(--cb-blue);
+}
+
+.spot-side[data-side="b"] {
+  --side: var(--cb-green);
+}
+
+.spot-side-head strong {
+  border-bottom: 2px solid var(--side, transparent);
+  padding-bottom: 1px;
+}
+
+.spot-strip {
+  justify-content: flex-start;
+  padding: 6px 1px;
+}
+
+.spot-strip .icon-button,
+.spot-strip .overflow-trigger {
+  padding: 3px;
+}
+
+.spot-kind-line {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.spot-mid {
+  gap: 4px;
+  padding: 8px 14px;
+}
+
+.spot-title {
+  justify-content: center;
+  width: 100%;
+  text-align: center;
+}
+
+/* The decision: one segmented control across the middle, 44 px high, equal fields. */
+.spot-decision {
+  width: 100%;
+}
+
+.spot-decision .decision-bar-row {
+  flex-wrap: nowrap;
+  width: 100%;
+  gap: 0;
+}
+
+.spot-decision .segmented.decision-segments {
+  flex-wrap: nowrap;
+  width: 100%;
+  min-height: 44px;
+}
+
+.spot-decision .decision-segments button {
+  flex: 1 1 0;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 6px;
+  font-size: 0.85rem;
+}
+
+.spot-decision .decision-segments .decision-label {
+  display: -webkit-box;
+  overflow: hidden;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+}
+
+.spot-decision [data-choice="game"] .decision-label {
+  display: -webkit-box;
+}
+
+.spot-decision .decision-segments .view-sign,
+.spot-decision .decision-segments svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* Taking the decision back is a small icon at the end of the control. */
+.spot-decision .decision-segments .decision-undecide-icon {
+  flex: none;
+  min-width: 36px;
+  padding: 4px 8px;
+  color: var(--muted);
+}
+
+.spot-decision .decision-segments .decision-undecide-icon:hover {
+  color: var(--text);
+}
+
+.spot-decision .decision-segments .decision-undecide-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The wand's count sits at the knob, in the colour of its mod. */
+.spot-wand-count {
+  min-width: 1.4em;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--side, var(--muted));
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.work-actions .work-progress {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-width: 0;
+}
+
+.work-actions .work-meter {
+  flex: 1 1 0;
+  min-width: 40px;
+}
+
+.work-progress-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.work-footer-gap {
+  width: 8px;
+}
+
+/* The game's field: its icon above the word, so that both fit an equal field. */
+.spot-decision .decision-segments [data-choice="game"] {
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 4px;
+}
+
+.spot-decision .decision-segments [data-choice="game"] svg {
+  width: 16px;
+  height: 16px;
+}
+
+.spot-decision .decision-segments [data-choice="game"] .decision-label {
+  font-size: 0.72rem;
+  -webkit-line-clamp: 1;
 }

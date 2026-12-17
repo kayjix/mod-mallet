@@ -273,12 +273,6 @@ export function PassageHead({
     <div className="passage-head">
       <div className="spot-panel passage-panel" data-kind={cluster.kind}>
         <div className="spot-strip">
-          <span
-            className="spot-kind-mark"
-            title={`${p.kind[passage.severity]}. ${p.why[passage.severity]} ${p.bounded}`}
-            role="img"
-            aria-label={p.kind[passage.severity]}
-          />
           <OverflowMenu
             align="start"
             items={[
@@ -351,7 +345,7 @@ export function PassageHead({
             undecide={
               decided.type === "open" && !gameKept
                 ? null
-                : { label: r2.workReset, onClick: onUndecide }
+                : { label: r2.workReset, onClick: onUndecide, inside: true }
             }
           />
           {canBringBack && (
@@ -364,9 +358,9 @@ export function PassageHead({
               />
             </span>
           )}
+          {up !== null && up !== undefined && <div className="spot-up">{up}</div>}
         </div>
         {sideNames(1)}
-        {up !== null && up !== undefined && <div className="spot-up">{up}</div>}
         <div className="passage-notes">
           {pending && (
             <Notice tone="neutral" role="status" row>

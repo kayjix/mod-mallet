@@ -7,7 +7,9 @@
 // the decision back is a small link. The number keys stay as they were;
 // the bar only shows them.
 
+import { Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Icon } from "./ui/icon";
 import "./decision-bar.css";
 
 /** One segment of the bar. */
@@ -45,7 +47,12 @@ export function DecisionBar({
   label: string;
   choices: DecisionChoice[];
   /** The small link that takes the decision back, shown where there is one to take back. */
-  undecide?: { label: string; onClick: () => void } | null;
+  undecide?: {
+    label: string;
+    onClick: () => void;
+    /** Shown as a small icon button inside the segmented control, not as a link beside it. */
+    inside?: boolean;
+  } | null;
   /** The objects the choices touch, listed below. */
   affected?: ReactNode;
   /** The second row: the ways around the choice. */
@@ -88,8 +95,19 @@ export function DecisionBar({
               {choice.keycap !== undefined && choice.keycap !== "" && <kbd>{choice.keycap}</kbd>}
             </button>
           ))}
+          {undecide !== null && undecide.inside === true && (
+            <button
+              type="button"
+              className="decision-undecide-icon"
+              title={undecide.label}
+              aria-label={undecide.label}
+              onClick={undecide.onClick}
+            >
+              <Icon of={Undo2} />
+            </button>
+          )}
         </fieldset>
-        {undecide !== null && (
+        {undecide !== null && undecide.inside !== true && (
           <button
             type="button"
             className="link-button decision-undecide"
