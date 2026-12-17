@@ -64,7 +64,7 @@ doing the work of a page's frame.
    the slot where the global search will sit, the patch decisions go to, the
    mod manager and where the scan stands. The sidebar keeps only the pages
    and the game's card.
-9. **Names in the 3D views are one switch, T.** Every 3D view's toolbar has
+9. **Names in the 3D views are one switch, T.** The toolbar of the 3D map views has
    it; off, an object's name shows while the pointer is on it; on, every
    marked object is named. It is remembered for the window and the key can
    be set like the other keys of the views.
