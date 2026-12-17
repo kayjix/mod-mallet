@@ -84,7 +84,7 @@ pub use area::{
 };
 pub use area_paths::area_paths;
 pub use carry::moved_walkways;
-pub use catalogue::catalogue;
+pub use catalogue::{catalogue, catalogue_cached};
 pub use compare::compare_files;
 pub use dashboard::announce_app;
 pub use door_merges::door_merge;

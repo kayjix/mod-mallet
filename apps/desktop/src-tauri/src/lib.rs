@@ -1041,8 +1041,12 @@ fn spots_reach(
 #[tauri::command(async)]
 #[allow(clippy::needless_pass_by_value)]
 fn catalogue(lang: String) -> Result<Option<mallet_core::catalogue::Catalogue>, String> {
-    Ok(mallet_engine::catalogue(&settings()?.scan_options(), &lang)
-        .map(|catalogue| (*catalogue).clone()))
+    Ok(mallet_engine::catalogue_cached(
+        &settings()?.scan_options(),
+        mallet_engine::default_cache_path().as_deref(),
+        &lang,
+    )
+    .map(|catalogue| (*catalogue).clone()))
 }
 
 /// Every version of a thing of the catalogue whose models are `models`:
