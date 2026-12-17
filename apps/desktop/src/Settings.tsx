@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useSession } from "./Actions";
+import { achievementUiTexts } from "./achievement-texts";
+import { AchievementsTab } from "./achievements-settings";
 import type { NamedPlaces } from "./api";
 import type { RenderedPlaces } from "./generated/rendered-places";
 import { applyTheme, initialTheme, type Lang, languages, type Theme } from "./i18n";
@@ -27,7 +29,7 @@ interface SettingsProps {
   onRecheck: (mode: RecheckMode) => void;
 }
 
-type Tab = "general" | "places" | "keys" | "preferences" | "about";
+type Tab = "general" | "places" | "keys" | "preferences" | "achievements" | "about";
 
 /** One setting: what it is on the left, the control on the right. */
 function Row({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
@@ -81,6 +83,7 @@ export function SettingsView({
     { id: "places", label: s.settingsTabPlaces },
     { id: "keys", label: keyTexts[lang].tab },
     { id: "preferences", label: preferenceTexts[lang].tab },
+    { id: "achievements", label: achievementUiTexts[lang].tab },
     { id: "about", label: s.settingsTabAbout },
   ];
   const themes: { id: Theme; label: string }[] = [
@@ -156,6 +159,8 @@ export function SettingsView({
         {tab === "keys" && <KeySettings />}
 
         {tab === "preferences" && <PreferencesSection />}
+
+        {tab === "achievements" && <AchievementsTab />}
 
         {tab === "about" && (
           <section className="panel">

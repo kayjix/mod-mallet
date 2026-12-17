@@ -6,6 +6,7 @@ import { HomeSheet } from "./home-sheet";
 import { usePromiseTexts } from "./overview-promise-texts";
 import { ShareReport } from "./share-report";
 import { useShareTexts } from "./share-texts";
+import { SteamLine } from "./steam-line";
 import { Icon } from "./ui/icon";
 import { OverflowMenu } from "./ui/overflow-menu";
 
@@ -65,6 +66,7 @@ export function OverviewHead({
           )}
         </div>
         <h2 className="home-greeting">{greeting}</h2>
+        <SteamLine gameName={name} />
       </div>
       {sheet === "share" && (
         <HomeSheet title={s.title} onClose={close}>
