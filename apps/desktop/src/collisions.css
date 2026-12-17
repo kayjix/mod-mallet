@@ -528,7 +528,6 @@
 
 .work-list-footer {
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
 }
@@ -617,7 +616,7 @@
 .spot-panel {
   --kind: var(--spot-focus);
   display: grid;
-  grid-template-columns: auto minmax(7.5rem, 1fr) minmax(0, 2.4fr) minmax(7.5rem, 1fr);
+  grid-template-columns: auto minmax(9rem, 1.3fr) minmax(0, 2.4fr) minmax(9rem, 1.3fr);
   align-items: stretch;
   min-width: 0;
 }
@@ -947,7 +946,7 @@
 }
 
 .passage-head > .spot-panel {
-  grid-template-columns: auto minmax(7.5rem, 1fr) minmax(0, 2.4fr) minmax(7.5rem, 1fr);
+  grid-template-columns: auto minmax(9rem, 1.3fr) minmax(0, 2.4fr) minmax(9rem, 1.3fr);
 }
 
 .passage-notes {

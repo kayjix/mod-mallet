@@ -7,7 +7,7 @@ import { useSession } from "./Actions";
 import { collisionsBarTexts } from "./collisions-bar-texts";
 import { pageKeyHints, useKeyBindings } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
-import { Icon } from "./ui/icon";
+import { IconButton } from "./ui/controls";
 
 /**
  * How far the list is decided, as a thin bar. Its figures are said once, in
@@ -52,33 +52,26 @@ export function ListFooter({
   onNext: () => void;
   onNextOpen: () => void;
 }) {
-  const { t, lang } = useSession();
+  const { lang } = useSession();
   const b = collisionsBarTexts[lang];
   const k = useKeyTexts();
   const [bindings] = useKeyBindings();
   const keys = pageKeyHints(bindings, k);
-  const tip = (words: string, chords: string) => (chords === "" ? words : `${words} (${chords})`);
   return (
     <div className="work-list-footer">
-      <button
-        type="button"
-        className="small"
-        title={tip(b.previousTip, keys.previous)}
+      <IconButton
+        icon={ChevronLeft}
+        label={b.previousTip}
+        keys={keys.previous}
         onClick={onPrevious}
-      >
-        <Icon of={ChevronLeft} /> {t.workPrevious}
-      </button>
-      <button type="button" className="small" title={tip(b.nextTip, keys.next)} onClick={onNext}>
-        {t.workNext} <Icon of={ChevronRight} />
-      </button>
-      <button
-        type="button"
-        className="small"
-        title={tip(b.nextOpenTip, keys.nextOpen)}
+      />
+      <IconButton icon={ChevronRight} label={b.nextTip} keys={keys.next} onClick={onNext} />
+      <IconButton
+        icon={ChevronsRight}
+        label={b.nextOpenTip}
+        keys={keys.nextOpen}
         onClick={onNextOpen}
-      >
-        {t.workNextOpen} <Icon of={ChevronsRight} />
-      </button>
+      />
     </div>
   );
 }

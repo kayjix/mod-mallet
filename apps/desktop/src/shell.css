@@ -18,7 +18,7 @@
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  padding: 16px 12px 0;
+  padding: 16px 12px 8px;
   background: var(--side-bg);
   color: var(--side-text);
   scrollbar-width: thin;
@@ -166,15 +166,26 @@
   scrollbar-color: rgb(255 255 255 / 20%) transparent;
 }
 
-@media (max-height: 820px) {
+@media (max-height: 800px) {
   .nav-item {
-    padding: 5px 10px;
+    padding: 4px 10px;
+    font-size: 0.9rem;
+  }
+  .sidebar nav {
+    gap: 1px;
   }
   .nav-bottom {
     padding-top: var(--space-2);
   }
   .scan-box {
     margin-bottom: 6px;
+  }
+  .side-game {
+    margin: 12px 4px 8px;
+  }
+  .side-game-quip,
+  .side-game-words .brand-tagline {
+    display: none;
   }
 }
 
@@ -204,6 +215,10 @@
 
 .nav-label {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .icon {
