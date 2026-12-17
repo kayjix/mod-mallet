@@ -4,12 +4,14 @@
 // paths there on the user's click, checked and drawn before it is kept.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { CopyButton, useDecisions, useSession } from "./Actions";
+import { useDecisions, useSession } from "./Actions";
 import type { PathBuildCheck } from "./generated/path-build-check";
 import type { RenderedReport, UnlaidPaths } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import { isBuilt, withPathBuild } from "./path-builds";
 import { readablePlace } from "./paths-between";
 import type { PathsBetweenTexts } from "./paths-between-texts";
+import { CardHead, ClampedText, consoleOf } from "./paths-card";
 import type { PathsOverlay } from "./paths-layer";
 import { pathsUnlaidTexts, type Tier } from "./paths-unlaid-texts";
 import { Chip, LoadingLine, Notice, type Tone } from "./ui/kit";
@@ -86,10 +88,6 @@ export function UnlaidCard({
       card.current?.scrollIntoView({ block: "nearest" });
     }
   }, [open]);
-  const console =
-    place.location.type === "exterior"
-      ? `cow ${place.location.world} ${place.location.x} ${place.location.y}`
-      : `coc ${place.location.cell}`;
   return (
     <li ref={card} className="paths-card" data-open={open || undefined}>
       <button
@@ -112,24 +110,20 @@ export function UnlaidCard({
       {open && (
         <div className="paths-card-body" id={bodyId}>
           <div className="paths-info">
-            <p>
-              {s.what(
+            <CardHead command={consoleOf(place.location)} t={t} />
+            <ClampedText
+              text={s.what(
                 place.plugin,
                 place.objects.length,
                 place.blockedSquareMetres,
                 place.groundSquareMetres,
               )}
-            </p>
-            <p>{s.why}</p>
-            <ul className="paths-next">
-              <li>{s.nextPatch(place.plugin)}</li>
-              <li className="aside">{s.nextNothing}</li>
-            </ul>
+              t={t}
+            />
             <BuildPaths place={place} onCheck={onCheck} />
-            <div className="console">
-              <span className="aside">{t.inGame}</span> <code className="command">{console}</code>
-              <CopyButton text={console} />
-            </div>
+            <p className="paths-cannot">
+              <InfoTip text={[s.why, s.nextPatch(place.plugin), s.nextNothing].join(" ")} />
+            </p>
           </div>
         </div>
       )}
@@ -197,8 +191,7 @@ function BuildPaths({
   if (found === null) {
     return (
       <div className="paths-decide">
-        <p className="aside">{s.buildHint}</p>
-        <button type="button" onClick={run}>
+        <button type="button" title={s.buildHint} onClick={run}>
           {s.build}
         </button>
       </div>

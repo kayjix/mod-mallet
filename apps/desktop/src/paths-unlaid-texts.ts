@@ -9,10 +9,7 @@ import type { Lang } from "./i18n";
 export type Tier = "good" | "okay" | "experimental";
 
 export interface PathsUnlaidTexts {
-  /** Their part of the page's status line. */
-  status: (count: number) => string;
-  /** The heading of their group, and what it is about. */
-  heading: (count: number) => string;
+  /** What the group is about, in a tooltip. */
   hint: string;
   /** Whose things, in a row of the list. */
   who: (plugin: string) => string;
@@ -55,8 +52,6 @@ export interface PathsUnlaidTexts {
 }
 
 const en: PathsUnlaidTexts = {
-  status: (count) => (count === 1 ? "1 without paths" : `${count} without paths`),
-  heading: (count) => `Things placed without paths (${count})`,
   hint: "Here a mod placed buildings, walls or platforms without changing the paths characters walk: the game's paths run through them, or their floors have none.",
   who: (plugin) => plugin,
   area: (squareMetres) => `${squareMetres} m²`,
@@ -125,14 +120,12 @@ const en: PathsUnlaidTexts = {
         return "The changed paths cannot be copied into the patch's plugin.";
     }
   },
-  legendBlocked: (plugin) => `red: paths through ${plugin}'s things`,
-  legendRemoved: "red: taken out",
-  legendAdded: "green: laid anew",
+  legendBlocked: (plugin) => `paths through ${plugin}'s things`,
+  legendRemoved: "taken out",
+  legendAdded: "laid anew",
 };
 
 const de: PathsUnlaidTexts = {
-  status: (count) => (count === 1 ? "1 ohne Wege" : `${count} ohne Wege`),
-  heading: (count) => `Ohne Wege aufgestellt (${count})`,
   hint: "Hier hat eine Mod Gebäude, Mauern oder Plattformen aufgestellt, ohne die Wege der Figuren zu ändern: Die Wege des Spiels laufen hindurch, oder ihre Böden haben keine.",
   who: (plugin) => plugin,
   area: (squareMetres) => `${squareMetres} m²`,
@@ -201,9 +194,9 @@ const de: PathsUnlaidTexts = {
         return "Die geänderten Wege lassen sich nicht ins Plugin des Patches kopieren.";
     }
   },
-  legendBlocked: (plugin) => `rot: Wege durch die Dinge von ${plugin}`,
-  legendRemoved: "rot: herausgenommen",
-  legendAdded: "grün: neu gelegt",
+  legendBlocked: (plugin) => `Wege durch die Dinge von ${plugin}`,
+  legendRemoved: "herausgenommen",
+  legendAdded: "neu gelegt",
 };
 
 export const pathsUnlaidTexts: Record<Lang, PathsUnlaidTexts> = { en, de };

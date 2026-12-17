@@ -4,10 +4,7 @@
 import type { Lang } from "./i18n";
 
 export interface PathsStackedTexts {
-  /** Their part of the page's status line. */
-  status: (count: number) => string;
-  /** The heading of their group, and what it is about. */
-  heading: (count: number) => string;
+  /** What the group is about, in a tooltip. */
   hint: string;
   /** Who laid the paths, in a row of the list. */
   who: (first: string, second: string, game: boolean) => string;
@@ -25,8 +22,6 @@ export interface PathsStackedTexts {
 }
 
 const en: PathsStackedTexts = {
-  status: (count) => (count === 1 ? "1 laid over another" : `${count} laid over each other`),
-  heading: (count) => `Paths laid over each other (${count})`,
   hint: "Here two mods, or a mod and the game, laid paths of their own on the same floor, one over the other, without joining them.",
   who: (first, second, game) =>
     game ? `${first} over the game’s paths` : `${first} and ${second}`,
@@ -43,14 +38,12 @@ const en: PathsStackedTexts = {
       ? "If characters get stuck here, report it to the mod’s author."
       : "Or decide which of the two mods you want to keep for this place.",
   nextNothing: "Nothing needs doing if characters walk well here.",
-  legendFirst: (first) => `green: ${first}’s paths`,
+  legendFirst: (first) => `${first}’s paths`,
   legendSecond: (second, game) =>
-    game ? "red: the game’s paths in the same place" : `red: ${second}’s paths in the same place`,
+    game ? "the game’s paths in the same place" : `${second}’s paths in the same place`,
 };
 
 const de: PathsStackedTexts = {
-  status: (count) => (count === 1 ? "1 übereinander gelegt" : `${count} übereinander gelegt`),
-  heading: (count) => `Wege übereinander gelegt (${count})`,
   hint: "Hier haben zwei Mods, oder eine Mod und das Spiel, eigene Wege auf denselben Boden gelegt, übereinander, ohne sie zu verbinden.",
   who: (first, second, game) =>
     game ? `${first} über den Wegen des Spiels` : `${first} und ${second}`,
@@ -67,11 +60,9 @@ const de: PathsStackedTexts = {
       ? "Bleiben Figuren hier hängen, melde es dem Autor der Mod."
       : "Oder entscheide, welche der beiden Mods du für diesen Ort behalten willst.",
   nextNothing: "Laufen die Figuren hier gut, ist nichts zu tun.",
-  legendFirst: (first) => `grün: Wege von ${first}`,
+  legendFirst: (first) => `Wege von ${first}`,
   legendSecond: (second, game) =>
-    game
-      ? "rot: die Wege des Spiels an derselben Stelle"
-      : `rot: Wege von ${second} an derselben Stelle`,
+    game ? "die Wege des Spiels an derselben Stelle" : `Wege von ${second} an derselben Stelle`,
 };
 
 export const pathsStackedTexts: Record<Lang, PathsStackedTexts> = { en, de };

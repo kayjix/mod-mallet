@@ -549,6 +549,11 @@ export function usePathsMode(input: {
    * are shown, and the triangles only while clicks pick paths (ADR 0106).
    */
   mesh?: boolean;
+  /**
+   * What the view adds to the one legend of the mode, as on the page of
+   * paths where the repair is part of it; shown with the triangles only.
+   */
+  extra?: ReactNode;
 }): PathsMode {
   const { lang, patchChoices } = useSession();
   const p = pathsModeTexts[lang];
@@ -831,6 +836,7 @@ export function usePathsMode(input: {
     legend = (
       <section className="paths-mode-legend" aria-label={p.title}>
         <strong className="paths-legend-title">{p.title}</strong>
+        {input.extra}
         {body}
       </section>
     );
