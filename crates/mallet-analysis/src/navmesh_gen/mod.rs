@@ -179,7 +179,7 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
     );
     let outlines = contour::outlines(&field, &floors, settings);
     let (mut meshes, too_big) =
-        triangulate::triangulate(&field, &floors, &outlines, settings, input.seams);
+        triangulate::triangulate(&field, &floors, &outlines, settings, input.seams, &target);
     if cells.is_some() {
         meshes.retain(|mesh| target(mesh.cell));
     }

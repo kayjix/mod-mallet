@@ -68,6 +68,7 @@ pub(crate) fn triangulate(
     outlines: &[Vec<Vec<Corner>>],
     settings: &Settings,
     seams: Option<&Seams<'_>>,
+    wanted: &dyn Fn((i32, i32)) -> bool,
 ) -> (Vec<RegionMesh>, bool) {
     let mut meshes = Vec::new();
     let mut too_big = false;
@@ -94,7 +95,8 @@ pub(crate) fn triangulate(
             .and_then(|beside| beside.get(index))
             .map_or(&[], Vec::as_slice);
         let floors_of = members.get(index).map_or(&[][..], Vec::as_slice);
-        if let Some(mesh) = one(
+        let mut region_too_big = false;
+        let made = one(
             field,
             floors,
             floors_of,
@@ -102,8 +104,11 @@ pub(crate) fn triangulate(
             loops,
             settings,
             seams.zip(Some(near)),
-            &mut too_big,
-        ) {
+            &mut region_too_big,
+        );
+        // A region outside the asked-for cells is dropped later anyway.
+        too_big |= region_too_big && wanted(region.cell);
+        if let Some(mesh) = made {
             meshes.push(RegionMesh {
                 cell: region.cell,
                 region: index,
