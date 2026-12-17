@@ -102,4 +102,29 @@ mod tests {
             ["myquestscript"]
         );
     }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+        /// A file of any bytes attaches some scripts or none; reading it
+        /// never panics.
+        #[test]
+        fn a_file_of_any_bytes_is_read_or_declined(
+            bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..400),
+        ) {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("Any.esp");
+            std::fs::write(&path, &bytes).unwrap();
+            let _ = scripts_of_plugin(&path);
+        }
+
+        /// The same for the field the names are read from.
+        #[test]
+        fn a_field_of_any_bytes_names_some_scripts_or_none(
+            data in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..400),
+            quest in proptest::prelude::any::<bool>(),
+        ) {
+            let _ = script_names(&data, quest);
+        }
+    }
 }

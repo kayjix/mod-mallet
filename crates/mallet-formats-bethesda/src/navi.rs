@@ -756,4 +756,25 @@ mod tests {
         links.sort_unstable();
         links
     }
+
+    proptest::proptest! {
+        /// Whatever the fields hold, in whatever order, reading the map of a
+        /// record answers or declines; it never panics.
+        #[test]
+        fn a_record_of_any_fields_is_read_or_declined(
+            fields in proptest::collection::vec(
+                (
+                    proptest::sample::select(vec![*b"EDID", *b"NVER", *b"NVMI", *b"NVPP", *b"NVSI", *b"XXXX"]),
+                    proptest::collection::vec(proptest::prelude::any::<u8>(), 0..200),
+                ),
+                0..8,
+            ),
+        ) {
+            let fields = fields
+                .into_iter()
+                .map(|(signature, data)| Subrecord { signature, data })
+                .collect();
+            let _ = Navi::read(&record(fields));
+        }
+    }
 }

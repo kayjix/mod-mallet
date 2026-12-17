@@ -1188,4 +1188,28 @@ mod tests {
     fn the_protocol_number_matches_the_extension() {
         assert!(EXTENSION_INDEX.contains(&format!("const PROTOCOL = {PROTOCOL};")));
     }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+        /// Whatever the extension left in its status file and its
+        /// `info.json`, reading them answers or declines; it never panics.
+        #[test]
+        fn status_and_info_of_any_text_are_read_or_declined(
+            status in ".{0,200}",
+            info in ".{0,200}",
+            version in "[0-9a-z.+-]{0,20}",
+        ) {
+            let dir = tempfile::tempdir().unwrap();
+            fs::write(dir.path().join("status.json"), &status).unwrap();
+            let _ = Link::new(dir.path().to_path_buf()).running();
+            let vortex = tempfile::tempdir().unwrap();
+            let folder = vortex.path().join("plugins").join(EXTENSION_FOLDER);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("info.json"), &info).unwrap();
+            let found = installed_extension(vortex.path());
+            let running = RunningExtension { version, started_at_ms: Some(1) };
+            let _ = runs_older_code(&found, &running);
+        }
+    }
 }

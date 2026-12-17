@@ -1246,6 +1246,7 @@ mod tests {
             data in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..300),
         ) {
             let _ = script_objects(&data, true);
+            let _ = script_names(&data, true);
             let _ = large_references(&data);
             let keys = Keys(&[0, 1]);
             let mut record = Record {
