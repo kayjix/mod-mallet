@@ -36,6 +36,7 @@ pub(crate) fn scene_of(objects: Vec<SceneObject<'static>>) -> Scene<'static> {
         place: "Tamriel".to_owned(),
         objects,
         ground: Ground::default(),
+        carryables: Vec::new(),
     }
 }
 
@@ -433,4 +434,101 @@ mod never_panics {
             prop_assert!(found.variants.len() <= MOST_VARIANTS);
         }
     }
+}
+
+/// A mesh of the box `boxed` makes, kept for the whole run.
+fn cuboid(size: [f64; 3]) -> &'static ModelMesh {
+    #[allow(clippy::cast_possible_truncation)]
+    let (w, d, t) = (
+        (size[0] / 2.0) as i32,
+        (size[1] / 2.0) as i32,
+        size[2] as i32,
+    );
+    let mesh = cube_mesh(1.0, 1.0);
+    let points: Vec<[i32; 3]> = mesh
+        .points
+        .iter()
+        .map(|[x, y, z]| [x * w, y * d, *z * t])
+        .collect();
+    Box::leak(Box::new(ModelMesh {
+        points: points.clone(),
+        triangles: mesh.triangles.clone(),
+        collision: Some(CollisionMesh {
+            points,
+            triangles: mesh.triangles.clone(),
+        }),
+    }))
+}
+
+fn thing(local_id: u32, position: [f64; 3]) -> Carryable {
+    Carryable {
+        id: reference("spot", local_id),
+        position,
+        heading: 0.0,
+        links: Vec::new(),
+    }
+}
+
+#[test]
+fn what_stands_on_the_moved_boat_goes_with_it() {
+    let mut scene = harbour();
+    for (at, size) in [(0, [700.0, 160.0, 100.0]), (3, [300.0, 120.0, 80.0])] {
+        if let Some(object) = scene.objects.get_mut(at) {
+            object.mesh = Some(cuboid(size));
+        }
+    }
+    scene.carryables = vec![
+        // A chair on the small boat's deck.
+        thing(1, [2200.0, 2050.0, 80.0]),
+        // A chair on the big boat's deck, over the small boat's box.
+        thing(2, [2300.0, 2000.0, 100.0]),
+        // A marker far off on the pier.
+        thing(3, [1000.0, 2300.0, 20.0]),
+        // A marker in the water beside the boat.
+        thing(4, [2200.0, 2120.0, 0.0]),
+    ];
+    let found = propose(&scene, [&[reference("big", 1)], &[reference("small", 4)]]);
+    assert_eq!(found.moving, Some(1));
+    let variant = found.variants.first().expect("a variant");
+    let moved: Vec<u32> = variant
+        .moves
+        .iter()
+        .filter(|moved| moved.object.plugin == "spot.esp")
+        .map(|moved| moved.object.local_id)
+        .collect();
+    assert_eq!(moved, vec![1], "{variant:?}");
+    // It goes by the same shift and turn as the boat's own parts.
+    let chair = variant
+        .moves
+        .iter()
+        .find(|moved| moved.object.local_id == 1)
+        .expect("chair");
+    let deck = variant
+        .moves
+        .iter()
+        .find(|moved| moved.object.local_id == 5)
+        .expect("crate on the deck");
+    assert_eq!(chair.turn, variant.turn);
+    assert_eq!(chair.from, [2200, 2050, 80]);
+    assert_eq!(chair.offset, deck.offset);
+}
+
+#[test]
+fn a_thing_linked_to_the_boat_with_nothing_under_it_goes_with_it() {
+    let mut scene = harbour();
+    if let Some(object) = scene.objects.get_mut(3) {
+        object.mesh = Some(cuboid([300.0, 120.0, 80.0]));
+    }
+    let mut spawn = thing(7, [2200.0, 2050.0, 140.0]);
+    spawn.links = vec![reference("small", 4)];
+    scene.carryables = vec![spawn, thing(8, [2200.0, 2050.0, 140.0])];
+    let found = propose(&scene, [&[reference("big", 1)], &[reference("small", 4)]]);
+    let variant = found.variants.first().expect("a variant");
+    let moved: Vec<u32> = variant
+        .moves
+        .iter()
+        .filter(|moved| moved.object.plugin == "spot.esp")
+        .map(|moved| moved.object.local_id)
+        .collect();
+    assert_eq!(moved, vec![7]);
 }

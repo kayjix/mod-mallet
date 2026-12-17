@@ -9,8 +9,8 @@ use mallet_core::ObjectRef;
 use mallet_core::action_places::ActionPlace;
 use mallet_core::encoding::base64;
 use mallet_core::mesh::{
-    AreaLand, AreaObject, AreaObjects, GameVersion, LandCell, LandQuarter, LandTextureLayer,
-    LodMesh,
+    AreaCharacter, AreaLand, AreaMarker, AreaObject, AreaObjects, GameVersion, LandCell,
+    LandQuarter, LandTextureLayer, LodMesh,
 };
 use mallet_game_bethesda::area::AreaReader;
 use mallet_game_bethesda::files;
@@ -111,6 +111,8 @@ pub fn area_objects(
     let mut reader = reader.lock().ok()?;
     let placed = reader.objects(world, centre, radius);
     let actions = action_places(&mut reader, &placed);
+    let markers = markers_of(&mut reader, &placed);
+    let characters = characters_of(&mut reader, world, centre, radius);
     let objects = drawable(&mut reader, placed);
     tracing::info!(
         world,
@@ -124,6 +126,8 @@ pub fn area_objects(
         radius,
         objects,
         actions,
+        characters,
+        markers,
     })
 }
 
@@ -155,6 +159,8 @@ pub fn interior_objects(options: &ScanOptions, cell: &str) -> Option<AreaObjects
         radius,
         objects,
         actions,
+        characters: Vec::new(),
+        markers: Vec::new(),
     })
 }
 
@@ -214,6 +220,7 @@ fn action_places(
                 base: base.editor_id,
                 position: object.position,
                 rotation: object.rotation,
+                links: links_of(&object.links),
             })
         })
         .collect()
@@ -440,6 +447,71 @@ fn land_textures(options: &ScanOptions) -> Option<Arc<LandTextures>> {
     Some(textures)
 }
 
+/// The references an object is linked to, as the window names them.
+fn links_of(links: &[mallet_core::facts::RecordId]) -> Vec<ObjectRef> {
+    links
+        .iter()
+        .map(|link| ObjectRef {
+            plugin: link.plugin.clone(),
+            local_id: link.local_id,
+        })
+        .collect()
+}
+
+/// The markers among `placed` that the game does not draw and that are not
+/// places where characters do something (those are in [`action_places`]).
+fn markers_of(
+    reader: &mut mallet_game_bethesda::area::AreaReader,
+    placed: &[mallet_game_bethesda::area::AreaObject],
+) -> Vec<AreaMarker> {
+    placed
+        .iter()
+        .filter(|object| {
+            reader.is_marker(&object.base) && reader.action_base(&object.base).is_none()
+        })
+        .map(|object| AreaMarker {
+            object: ObjectRef {
+                plugin: object.id.plugin.clone(),
+                local_id: object.id.local_id,
+            },
+            plugin: object.plugin.clone(),
+            position: object.position,
+            rotation: object.rotation,
+            links: links_of(&object.links),
+        })
+        .collect()
+}
+
+/// The characters placed within `radius` of `centre`, with who they are
+/// and what they do.
+fn characters_of(
+    reader: &mut mallet_game_bethesda::area::AreaReader,
+    world: &str,
+    centre: [f32; 2],
+    radius: f32,
+) -> Vec<AreaCharacter> {
+    reader
+        .characters(world, centre, radius)
+        .into_iter()
+        .map(|character| {
+            let object = character.object;
+            let base = character.base;
+            AreaCharacter {
+                object: ObjectRef {
+                    plugin: object.id.plugin.clone(),
+                    local_id: object.id.local_id,
+                },
+                plugin: object.plugin,
+                who: base.as_ref().and_then(|base| base.name.clone()),
+                base: base.as_ref().and_then(|base| base.editor_id.clone()),
+                doing: base.and_then(|base| base.package),
+                position: object.position,
+                rotation: object.rotation,
+                links: links_of(&object.links),
+            }
+        })
+        .collect()
+}
 #[cfg(test)]
 mod tests {
     use super::*;

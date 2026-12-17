@@ -70,6 +70,9 @@ pub struct ActionPlace {
     /// Turned about the x, y and z axes, in radians; the turn about z is
     /// the way characters face there.
     pub rotation: [f32; 3],
+    /// The objects it is linked to, such as the boat a marker belongs to.
+    #[serde(default)]
+    pub links: Vec<ObjectRef>,
 }
 
 /// Whether characters can reach places where they do something, with the

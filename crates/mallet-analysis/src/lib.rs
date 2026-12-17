@@ -21,6 +21,7 @@ pub(crate) fn offer_disabling(finding: mallet_core::Finding) -> mallet_core::Fin
 
 pub mod assessment;
 pub mod assets;
+pub mod carry;
 mod contact;
 pub mod crashes;
 pub mod dependencies;

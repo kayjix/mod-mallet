@@ -20,6 +20,16 @@ export interface AreaObjects {
    */
   centre: [number, number];
   /**
+   * The characters placed in the place (`ACHR`), in no particular order.
+   */
+  characters?: AreaCharacter[];
+  /**
+   * The markers placed in the place that the game does not draw: X
+   * markers and the like, in no particular order. They are not shown;
+   * a move carries them along with what they stand on.
+   */
+  markers?: AreaMarker[];
+  /**
    * The objects, with a model, in no particular order.
    */
   objects: AreaObject[];
@@ -56,10 +66,14 @@ export interface ActionPlace {
   kind:
     "sit" | "lean" | "sleep" | "chop-wood" | "mine" | "smith" | "craft" | "cook" | "pray" | "work" | "stand" | "other";
   /**
+   * The objects it is linked to, such as the boat a marker belongs to.
+   */
+  links?: ObjectRef[];
+  /**
    * The name players see, where there is one.
    */
   name?: string | null;
-  object: ObjectRef;
+  object: ObjectRef1;
   /**
    * The plugin whose version the game uses.
    */
@@ -81,10 +95,126 @@ export interface ActionPlace {
   rotation: [number, number, number];
 }
 /**
- * The placed object: the plugin that placed it first and its number
- * there.
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
  */
 export interface ObjectRef {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef1 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * A character placed in the world (`ACHR`): who it is, what it does, and
+ * where it stands, which is also where it starts.
+ */
+export interface AreaCharacter {
+  /**
+   * The internal name of the base character.
+   */
+  base?: string | null;
+  /**
+   * The internal name of the first package it follows: what it does.
+   */
+  doing?: string | null;
+  /**
+   * The objects it is linked to.
+   */
+  links?: ObjectRef[];
+  object: ObjectRef2;
+  /**
+   * The plugin whose version the game uses.
+   */
+  plugin: string;
+  /**
+   * Where, in game units.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  position: [number, number, number];
+  /**
+   * Turned about the x, y and z axes, in radians.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  rotation: [number, number, number];
+  /**
+   * The name players see, where the plugin spells it out.
+   */
+  who?: string | null;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef2 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * A marker placed in the world that the game does not draw, such as an X
+ * marker.
+ */
+export interface AreaMarker {
+  /**
+   * The objects it is linked to.
+   */
+  links?: ObjectRef[];
+  object: ObjectRef3;
+  /**
+   * The plugin whose version the game uses.
+   */
+  plugin: string;
+  /**
+   * Where, in game units.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  position: [number, number, number];
+  /**
+   * Turned about the x, y and z axes, in radians.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  rotation: [number, number, number];
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef3 {
   /**
    * The object's number in that plugin.
    */
@@ -110,7 +240,7 @@ export interface AreaObject {
    * for every other object.
    */
   game?: GameVersion | null;
-  id: ObjectRef1;
+  id: ObjectRef4;
   /**
    * Its model, below the data directory.
    */
@@ -186,9 +316,11 @@ export interface GameVersion {
   swapped: boolean;
 }
 /**
- * The reference: the plugin that placed it first and its number there.
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
  */
-export interface ObjectRef1 {
+export interface ObjectRef4 {
   /**
    * The object's number in that plugin.
    */

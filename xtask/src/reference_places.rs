@@ -42,45 +42,62 @@ struct Reference {
     name: &'static str,
     world: &'static str,
     centre: [f32; 2],
+    /// Whether to also say what the harbour rule carries along with the ships there.
+    boats: bool,
 }
 
 /// The reference places: where regressions of the 3D views showed on a
 /// real setup. The points are where the game's own plugins put them.
-const PLACES: [Reference; 7] = [
+const PLACES: [Reference; 8] = [
     Reference {
         name: "Windhelm, Candlehearth Hall",
         world: "Tamriel",
         centre: [134_700.0, 37_000.0],
+        boats: false,
     },
     Reference {
         name: "Whiterun, Breezehome",
         world: "Tamriel",
         centre: [21_950.0, -8_150.0],
+        boats: false,
     },
     Reference {
         name: "Whiterun, stables and gate",
         world: "Tamriel",
         centre: [19_100.0, -9_050.0],
+        boats: false,
     },
     Reference {
         name: "Heljarchen and Nightgate Inn",
         world: "Tamriel",
         centre: [74_000.0, 46_800.0],
+        boats: false,
     },
     Reference {
         name: "Heljarchen Hall",
         world: "Tamriel",
         centre: [31_440.0, 38_620.0],
+        boats: false,
     },
     Reference {
         name: "Sky Haven Temple",
         world: "KarthspireRedoubtWorld",
         centre: [130_400.0, -2_040.0],
+        boats: false,
     },
     Reference {
         name: "Honningbrew Meadery",
         world: "Tamriel",
         centre: [30_930.0, -17_710.0],
+        boats: false,
+    },
+    // Cell -16,22 of Tamriel: the harbour of Solitude, near the East Empire
+    // Company Warehouse, where a boat stands inside a pier (package 16).
+    Reference {
+        name: "Solitude harbour (East Empire Company Warehouse)",
+        world: "Tamriel",
+        centre: [-63_488.0, 92_160.0],
+        boats: true,
     },
 ];
 
@@ -112,6 +129,10 @@ struct Summary {
     moved: Vec<String>,
     /// Outside cells with land read for the fine ground.
     land_cells: usize,
+    /// What the harbour rule would carry along with the ships there, one
+    /// line per model; only where it is asked (package 16).
+    #[serde(default)]
+    harbour: Vec<String>,
 }
 
 /// Runs the command: sums up every reference place and compares the
@@ -449,6 +470,10 @@ fn summarize(
     summary.duplicates = duplicates;
     summary.across_worlds = across;
     summary.lod_blocks = lod_blocks(options, place);
+    if place.boats {
+        summary.harbour =
+            mallet_engine::carried_by_boats(options, place.world, place.centre).unwrap_or_default();
+    }
     summary
 }
 
@@ -643,6 +668,9 @@ fn text(summaries: &[Summary]) -> String {
                 .map(|line| format!("  {line}")),
         );
         list(&mut out, "moved by decisions", &summary.moved);
+        if !summary.harbour.is_empty() {
+            list(&mut out, "carried along with ships", &summary.harbour);
+        }
         out.push(String::new());
     }
     out.join("\n")
@@ -723,6 +751,12 @@ fn compare(before: &[Summary], now: &[Summary]) -> Vec<String> {
             &summary.duplicates,
         );
         items(&mut changes, "moved", &old.moved, &summary.moved);
+        items(
+            &mut changes,
+            "carried along with ships",
+            &old.harbour,
+            &summary.harbour,
+        );
         if !changes.is_empty() {
             lines.push(format!("{}:", summary.name));
             lines.extend(changes.into_iter().map(|change| format!("  {change}")));

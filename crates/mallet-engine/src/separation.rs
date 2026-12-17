@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use mallet_analysis::separation::{self, Ground, LandCell, Scene, SceneObject};
+use mallet_analysis::separation::{self, Carryable, Ground, LandCell, Scene, SceneObject};
 use mallet_core::ObjectRef;
 use mallet_core::facts::models::ModelMesh;
 use mallet_core::moves::ObjectMove;
@@ -69,47 +69,9 @@ pub fn separation_proposals(
             ..empty()
         });
     };
-    let mut found = {
-        let reader = reader(options)?;
-        let mut reader = reader.lock().ok()?;
-        let library = library(options)?;
-        let placed = reader.objects(place, centre, RADIUS);
-        let shapes: Vec<ObjectShape> = models_of(&mut reader, &library, &placed).0;
-        let meshes: BTreeMap<String, ModelMesh> = meshes_of_models(&library, &shapes);
-        let kinds: Vec<Option<mallet_core::facts::objects::BaseKind>> = placed
-            .iter()
-            .map(|object| reader.base(&object.base).and_then(|base| base.kind))
-            .collect();
-        let land: Vec<LandCell> = reader
-            .land(place, centre, RADIUS)
-            .into_iter()
-            .map(|cell| LandCell {
-                x: cell.x,
-                y: cell.y,
-                heights: cell.heights,
-                water: cell.water,
-            })
-            .collect();
-        let objects: Vec<SceneObject<'_>> = placed
-            .iter()
-            .zip(&shapes)
-            .zip(&kinds)
-            .filter_map(|((object, shape), kind)| {
-                scene_object(
-                    object,
-                    shape,
-                    *kind,
-                    shape.model.as_ref().and_then(|m| meshes.get(m)),
-                )
-            })
-            .collect();
-        let scene = Scene {
-            place: place.to_owned(),
-            objects,
-            ground: Ground::new(land),
-        };
-        separation::propose(&scene, [first.as_slice(), second.as_slice()])
-    };
+    let mut found = read_scene(options, place, centre, |scene, _| {
+        separation::propose(scene, [first.as_slice(), second.as_slice()])
+    })?;
     tracing::info!(
         place,
         variants = found.variants.len(),
@@ -217,4 +179,225 @@ fn ask_paths(
         variant.score = variant.score.saturating_sub(15).max(1);
     }
     variant.paths = paths;
+}
+
+/// A placed thing that goes with what it stands on, as the search sees it.
+fn carryable(
+    id: &mallet_core::facts::RecordId,
+    position: [f32; 3],
+    rotation: [f32; 3],
+    links: &[mallet_core::facts::RecordId],
+) -> Carryable {
+    Carryable {
+        id: ObjectRef {
+            plugin: id.plugin.clone(),
+            local_id: id.local_id,
+        },
+        position: position.map(f64::from),
+        heading: f64::from(rotation[2]),
+        links: links
+            .iter()
+            .map(|link| ObjectRef {
+                plugin: link.plugin.clone(),
+                local_id: link.local_id,
+            })
+            .collect(),
+    }
+}
+
+/// What `read_scene` hands over besides the scene: each placed object's id
+/// and model, and what each of its carryables is.
+pub(crate) struct SceneNotes {
+    /// Every placed object read, with its model where it has one.
+    pub models: Vec<(ObjectRef, Option<String>)>,
+    /// The ids of the carryables that are furniture or idle markers.
+    pub places: Vec<ObjectRef>,
+    /// The ids of the carryables that are placed characters.
+    pub characters: Vec<ObjectRef>,
+}
+
+/// Reads what stands around `centre` in the worldspace `place` as the
+/// search sees it and hands it to `then`. `None` if the setup cannot be
+/// read.
+fn read_scene<R>(
+    options: &ScanOptions,
+    place: &str,
+    centre: [f32; 2],
+    then: impl FnOnce(&Scene<'_>, &SceneNotes) -> R,
+) -> Option<R> {
+    let reader = reader(options)?;
+    let mut reader = reader.lock().ok()?;
+    let library = library(options)?;
+    let placed = reader.objects(place, centre, RADIUS);
+    let shapes: Vec<ObjectShape> = models_of(&mut reader, &library, &placed).0;
+    let meshes: BTreeMap<String, ModelMesh> = meshes_of_models(&library, &shapes);
+    let kinds: Vec<Option<mallet_core::facts::objects::BaseKind>> = placed
+        .iter()
+        .map(|object| reader.base(&object.base).and_then(|base| base.kind))
+        .collect();
+    let mut things: Vec<Carryable> = Vec::new();
+    let mut spots: Vec<ObjectRef> = Vec::new();
+    for object in &placed {
+        let is_place = reader.action_base(&object.base).is_some();
+        if is_place || reader.is_marker(&object.base) {
+            let thing = carryable(&object.id, object.position, object.rotation, &object.links);
+            if is_place {
+                spots.push(thing.id.clone());
+            }
+            things.push(thing);
+        }
+    }
+    let mut characters: Vec<ObjectRef> = Vec::new();
+    for character in reader.characters(place, centre, RADIUS) {
+        let object = character.object;
+        let thing = carryable(&object.id, object.position, object.rotation, &object.links);
+        characters.push(thing.id.clone());
+        things.push(thing);
+    }
+    let land: Vec<LandCell> = reader
+        .land(place, centre, RADIUS)
+        .into_iter()
+        .map(|cell| LandCell {
+            x: cell.x,
+            y: cell.y,
+            heights: cell.heights,
+            water: cell.water,
+        })
+        .collect();
+    let notes = SceneNotes {
+        models: placed
+            .iter()
+            .zip(&shapes)
+            .map(|(object, shape)| {
+                (
+                    ObjectRef {
+                        plugin: object.id.plugin.clone(),
+                        local_id: object.id.local_id,
+                    },
+                    shape.model.clone(),
+                )
+            })
+            .collect(),
+        places: spots,
+        characters,
+    };
+    let objects: Vec<SceneObject<'_>> = placed
+        .iter()
+        .zip(&shapes)
+        .zip(&kinds)
+        .filter_map(|((object, shape), kind)| {
+            scene_object(
+                object,
+                shape,
+                *kind,
+                shape.model.as_ref().and_then(|m| meshes.get(m)),
+            )
+        })
+        .collect();
+    let scene = Scene {
+        place: place.to_owned(),
+        objects,
+        ground: Ground::new(land),
+        carryables: things,
+    };
+    Some(then(&scene, &notes))
+}
+
+/// What the harbour rule would carry along with each model of the ships
+/// and boats around `centre`: one line per model, read-only, for the
+/// reference places (`cargo xtask reference-places`). Every ship counts as
+/// a group of its own. The first line counts what could be carried at all.
+#[must_use]
+pub fn carried_by_boats(
+    options: &ScanOptions,
+    place: &str,
+    centre: [f32; 2],
+) -> Option<Vec<String>> {
+    read_scene(options, place, centre, |scene, notes| {
+        let model_of: std::collections::HashMap<(String, u32), &str> = notes
+            .models
+            .iter()
+            .filter_map(|(id, model)| {
+                Some(((id.plugin.to_lowercase(), id.local_id), model.as_deref()?))
+            })
+            .collect();
+        let key = |id: &ObjectRef| (id.plugin.to_lowercase(), id.local_id);
+        let is_place: std::collections::HashSet<(String, u32)> =
+            notes.places.iter().map(key).collect();
+        let is_character: std::collections::HashSet<(String, u32)> =
+            notes.characters.iter().map(key).collect();
+        let mut lines = vec![format!(
+            "things that can go along: {} ({} places for characters, {} characters, {} markers)",
+            scene.carryables.len(),
+            notes.places.len(),
+            notes.characters.len(),
+            scene.carryables.len() - notes.places.len() - notes.characters.len(),
+        )];
+        // model -> (ships, places, characters, markers, ships that carry nothing)
+        let mut by_model: BTreeMap<String, [usize; 5]> = BTreeMap::new();
+        for object in &scene.objects {
+            let Some(model) = model_of.get(&key(&object.id)) else {
+                continue;
+            };
+            let lower = model.to_ascii_lowercase();
+            if !["ship", "boat", "galleon", "vessel"]
+                .iter()
+                .any(|word| lower.contains(word))
+            {
+                continue;
+            }
+            let carried = separation::carried_along(scene, std::slice::from_ref(&object.id));
+            let row = by_model.entry((*model).to_owned()).or_default();
+            row[0] += 1;
+            for each in &carried {
+                if is_place.contains(&key(each)) {
+                    row[1] += 1;
+                } else if is_character.contains(&key(each)) {
+                    row[2] += 1;
+                } else {
+                    row[3] += 1;
+                }
+            }
+            if carried.is_empty() {
+                row[4] += 1;
+            }
+        }
+        // All of them as one group: a boat is many parts.
+        let together: Vec<ObjectRef> = scene
+            .objects
+            .iter()
+            .filter(|object| {
+                model_of.get(&key(&object.id)).is_some_and(|model| {
+                    let lower = model.to_ascii_lowercase();
+                    ["ship", "boat", "galleon", "vessel"]
+                        .iter()
+                        .any(|word| lower.contains(word))
+                })
+            })
+            .map(|object| object.id.clone())
+            .collect();
+        let carried = separation::carried_along(scene, &together);
+        let count = |wanted: &std::collections::HashSet<(String, u32)>| {
+            carried
+                .iter()
+                .filter(|each| wanted.contains(&key(each)))
+                .count()
+        };
+        lines.insert(
+            1,
+            format!(
+                "all {} ship parts as one group: {} places, {} characters, {} markers",
+                together.len(),
+                count(&is_place),
+                count(&is_character),
+                carried.len() - count(&is_place) - count(&is_character),
+            ),
+        );
+        for (model, [ships, spots, people, markers, bare]) in by_model {
+            lines.push(format!(
+                "{model}: {ships} placed, carrying {spots} places, {people} characters, {markers} markers ({bare} carry nothing)"
+            ));
+        }
+        lines
+    })
 }
