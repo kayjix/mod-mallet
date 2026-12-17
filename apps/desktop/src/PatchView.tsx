@@ -343,11 +343,6 @@ function PatchDetail({
       pick("check");
     }
   }, [pick]);
-  useEffect(() => {
-    if (offered) {
-      pick("check");
-    }
-  }, [offered, pick]);
   const inGroup = (group: TileId) => entries.filter((each) => each.group === group);
   const proofs = written === null ? 0 : Math.max(1, proofSummary(written).total);
   const tiles = tilesOf({
@@ -409,6 +404,7 @@ function PatchDetail({
     );
     change(withPatch(book, patch.id, (each) => ({ ...each, written })));
     setOffered(true);
+    pick("check");
     void action.run({ type: "hide-objects", patch: toWrite });
   };
   const writeOnly = async () => {

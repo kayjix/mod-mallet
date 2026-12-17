@@ -31,3 +31,10 @@ test("the choice is remembered for each patch", () => {
   assert.equal(rememberedTile("a"), "report");
   assert.equal(rememberedTile("b"), "files");
 });
+
+test("the written tile, once chosen after writing, is kept next to the check list", () => {
+  const tiles = tilesOf({ check: 2, written: 1, objects: 1 });
+  assert.equal(chosenTile("written", tiles), "written");
+  // Without proofs the missing tile falls back to the first that holds something.
+  assert.equal(chosenTile("written", tilesOf({ check: 2, objects: 1 })), "objects");
+});
