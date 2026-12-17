@@ -307,43 +307,63 @@
 
 /* ---- notes ------------------------------------------------------------------ */
 
-/* Something the page says about itself: a hint, a warning, a problem. */
+/* Something the page says about itself. The tones differ by form: info and
+   ok are one quiet line with a small sign and no box; warning is a box with
+   an amber edge; danger is a red box, kept for "the game crashes" and "the
+   patch does not work". */
 .note {
   --tone: var(--info);
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--border));
-  border-left: 3px solid var(--tone);
-  border-radius: var(--radius-small);
-  background: color-mix(in srgb, var(--tone) 7%, var(--surface));
-  color: var(--text);
+  gap: 8px;
+  padding: 2px 0;
+  border: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 .note[data-tone="ok"] {
   --tone: var(--ok);
 }
 
+.note[data-tone="neutral"] {
+  --tone: var(--muted);
+}
+
 .note[data-tone="warning"] {
   --tone: var(--warning);
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--border));
+  border-left: 4px solid var(--tone);
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--tone) 8%, var(--surface));
+  color: var(--text);
+  font-size: inherit;
 }
 
 .note[data-tone="danger"] {
   --tone: var(--error);
-}
-
-.note[data-tone="neutral"] {
-  --tone: var(--muted);
-  background: var(--sunken);
+  padding: 8px 12px;
+  border: 1px solid var(--tone);
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--tone) 14%, var(--surface));
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 500;
 }
 
 .note > .tone-icon {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   margin-top: 2px;
   color: var(--tone);
+}
+
+.note[data-tone="warning"] > .tone-icon,
+.note[data-tone="danger"] > .tone-icon {
+  width: 18px;
+  height: 18px;
 }
 
 .note-body {
@@ -357,9 +377,30 @@
   margin: 0;
 }
 
+/* The sentence, its (i) and its one button flow on one line, and wrap
+   together where room is short. */
+.note-text {
+  display: block;
+}
+
+.note-text > p {
+  display: inline;
+  margin: 0 6px 0 0;
+}
+
+.note-text > .note-actions {
+  display: inline-flex;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
 /* Compact: the text and its buttons on one line, as long as they fit. */
 .note[data-compact] {
   align-items: center;
+}
+
+.note[data-tone="warning"][data-compact],
+.note[data-tone="danger"][data-compact] {
   padding: 4px 10px;
 }
 

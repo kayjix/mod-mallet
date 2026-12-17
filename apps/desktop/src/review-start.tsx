@@ -177,16 +177,12 @@ export function ModeChoice({
       </div>
       {picked === "automatic" && (
         <div className="review-start-card">
-          <Notice tone="warning" role="alert">
-            <p>
-              <strong>{s.warningTitle}</strong>
-            </p>
-            <ol className="review-start-warning">
-              <li>{s.warningLook}</li>
-              <li>{s.warningProblems}</li>
-            </ol>
-            <p>{s.warningUntried}</p>
-            <p>{s.warningUndo}</p>
+          <Notice
+            tone="warning"
+            role="alert"
+            details={[s.warningLook, s.warningProblems, s.warningUndo].join(" ")}
+          >
+            <p>{s.warningTitle}</p>
           </Notice>
           <label className="review-start-tick">
             <input

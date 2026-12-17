@@ -1,6 +1,11 @@
 // The one component for what a page says about itself (ADR 0121). A notice
 // is a row, not a banner: it sits as one compact line at the head of what it
-// is about, with its tone's sign. It has three forms: the block (a sign and
+// is about, with its tone's sign. The tones differ by form, not only by
+// colour: info and ok are one quiet line with a small sign and no box,
+// warning is a box with an amber edge, danger a red box that is kept for
+// "the game crashes" and "the patch does not work". One sentence in player
+// words, at most one button; names and numbers go into `details`, behind
+// an (i). It has three forms: the block (a sign and
 // its text, the default), the row (the text and its buttons on one line) and
 // the folded one (`summary`: one line that opens to the rest). In a card
 // that keeps its height (`badge`) it is a small badge that opens or shows
@@ -9,6 +14,7 @@
 
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { useSession } from "../Actions";
+import { InfoTip } from "../info-tip";
 import { spotNotesTexts } from "../spot-notes-texts";
 import { DisclosureMark } from "./disclosure";
 import { ChevronIcon, ToneIcon } from "./icons";
@@ -56,6 +62,7 @@ export function Notice({
   summary,
   badge,
   actions,
+  details,
   className,
   children,
 }: {
@@ -69,6 +76,8 @@ export function Notice({
   badge?: NoticeBadge;
   /** Buttons that do something about it, below the text. */
   actions?: ReactNode;
+  /** Names and numbers the sentence leaves out, in a tooltip behind an (i). */
+  details?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -114,6 +123,7 @@ export function Notice({
         </summary>
         <div className="note-body">
           {children}
+          {details !== undefined && <InfoTip text={details} />}
           {actions && <div className="note-actions">{actions}</div>}
         </div>
       </details>
@@ -124,8 +134,18 @@ export function Notice({
       <ToneIcon tone={tone} />
       <div className="note-body">
         {said !== "" && <span className="visually-hidden">{said}: </span>}
-        {children}
-        {actions && <div className="note-actions">{actions}</div>}
+        {details === undefined ? (
+          <>
+            {children}
+            {actions && <div className="note-actions">{actions}</div>}
+          </>
+        ) : (
+          <div className="note-text">
+            {children}
+            <InfoTip text={details} />
+            {actions && <div className="note-actions">{actions}</div>}
+          </div>
+        )}
       </div>
     </div>
   );
