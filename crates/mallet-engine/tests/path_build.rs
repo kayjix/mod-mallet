@@ -810,3 +810,172 @@ fn a_region_laid_anew_replaces_the_repair_over_what_the_patch_hides() {
     assert_eq!(both, vec![mallet_core::repair_proof::RepairKind::Relay]);
     assert!(proven);
 }
+
+/// Like [`setup_with_land`], with the game's paths over the two southern rows
+/// of squares flagged as water: characters swim there.
+fn setup_swimming(root: &Path) -> mallet_engine::ScanOptions {
+    let options = setup_with_land(root);
+    let data = root.join("Game").join("Data");
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let mut wet = ground();
+    for triangle in wet.triangles.iter_mut().take(16) {
+        triangle.flags |= flags::WATER;
+    }
+    let mut heights = 0f32.to_le_bytes().to_vec();
+    heights.extend(vec![0u8; 33 * 33 + 3]);
+    let land = RecordSpec::new(*b"LAND", 0x300).with(*b"VHGT", heights);
+    let mesh = RecordSpec::new(*b"NAVM", 0x210)
+        .with(*b"NVNM", wet.write().unwrap())
+        .compressed();
+    fs::write(
+        data.join("Skyrim.esm"),
+        fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[fixture::worldspace(&world(), &[(cell(), vec![land, mesh])])],
+        ),
+    )
+    .unwrap();
+    options
+}
+
+#[test]
+fn paths_laid_anew_where_characters_swam_are_written_as_water() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_swimming(root.path());
+    let patch = mallet_core::Patch {
+        name: "Swim Test".to_owned(),
+        repairs: Some(PathRepairs {
+            builds: vec![stacked_region()],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert!(
+        created.repair_proofs[0].proven(),
+        "{:?}",
+        created.repair_proofs
+    );
+    let files = unzip(&fs::read(&created.path).unwrap());
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with("Swim Test - Mod Mallet Paths.esp"))
+        .unwrap();
+    let read = plugin::read_request(
+        &mut std::io::Cursor::new(bytes),
+        &plugin::Request {
+            flat: &[],
+            nested: &[*b"WRLD"],
+            nested_records: &[*b"WRLD", *b"CELL", *b"NAVM"],
+            nested_overrides: &[],
+        },
+    )
+    .unwrap();
+    let record = read
+        .records
+        .iter()
+        .find(|record| &record.signature == b"NAVM" && record.form_id == 0x210)
+        .unwrap();
+    let written = NavmeshData::read(record.first(b"NVNM").unwrap()).unwrap();
+    let (mut wet, mut dry) = (0, 0);
+    for triangle in written.triangles.iter().skip(ground().triangles.len()) {
+        let middle_y = triangle
+            .vertices
+            .iter()
+            .map(|vertex| written.vertices[usize::from(*vertex)][1])
+            .sum::<f32>()
+            / 3.0
+            - SOUTH;
+        let swims = triangle.flags & flags::WATER != 0;
+        if middle_y < 500.0 {
+            assert!(swims, "a triangle at {middle_y} lies where characters swam");
+            wet += 1;
+        } else if middle_y > 520.0 {
+            assert!(!swims, "a triangle at {middle_y} lies on dry ground");
+            dry += 1;
+        }
+    }
+    assert!(wet > 0 && dry > 0, "wet {wet}, dry {dry}");
+}
+
+#[test]
+fn the_proposal_for_a_place_is_the_real_check_of_its_region() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+    let location = PathLocation::Exterior {
+        world: "Tamriel".to_owned(),
+        x: 5,
+        y: 3,
+    };
+
+    // The objects in conflict say where the region lies.
+    let proposal =
+        mallet_engine::relay_proposal(&options, location.clone(), &[], &[the_wall()]).unwrap();
+
+    assert_eq!(proposal.build.key(), "relay|tamriel 5,3");
+    assert_eq!(proposal.build.relay.as_ref().unwrap().within, None);
+    // It is the check the build gets by itself, not a stand-in.
+    let again = mallet_engine::path_build(&options, &proposal.build);
+    assert_eq!(proposal.check.refusal, None, "{:?}", proposal.check);
+    assert_eq!(proposal.check.taken_out, again.taken_out);
+    assert_eq!(proposal.check.laid, again.laid);
+    assert_eq!(proposal.check.quality, again.quality);
+    assert!(proposal.check.taken_out > 0 && proposal.check.laid > 0);
+    // And the same as a build written out by hand, not made by the proposal:
+    // the region of the wall alone (no box), nothing hidden or moved.
+    let by_hand = mallet_core::path_build::PathBuild {
+        location: PathLocation::Exterior {
+            world: "Tamriel".to_owned(),
+            x: 5,
+            y: 3,
+        },
+        plugin: String::new(),
+        objects: vec![the_wall()],
+        relay: Some(mallet_core::path_build::PathRelay::default()),
+    };
+    let hand = mallet_engine::path_build(&options, &by_hand);
+    assert_eq!(hand.refusal, None, "{hand:?}");
+    assert_eq!(proposal.check.taken_out, hand.taken_out);
+    assert_eq!(proposal.check.laid, hand.laid);
+    assert_eq!(proposal.check.inside_buildings, hand.inside_buildings);
+    let tier = proposal.tier.expect("the generator rated it");
+    assert_eq!(proposal.tier, proposal.check.quality.map(|q| q.tier));
+    assert_eq!(
+        proposal.offer_first,
+        matches!(
+            tier,
+            mallet_core::path_build::PathQualityTier::Good
+                | mallet_core::path_build::PathQualityTier::Okay
+        )
+    );
+
+    // Places that say where take 512 units more on each side. Here that is the
+    // whole net, which leaves nothing to join the new paths to: refused by
+    // the build's own check, and never offered first.
+    let at = [WEST as i32 + 512, SOUTH as i32 + 512];
+    let refused = mallet_engine::relay_proposal(&options, location, &[at], &[]).unwrap();
+    assert_eq!(
+        refused.build.relay.as_ref().unwrap().within,
+        Some([at[0] - 512, at[1] - 512, at[0] + 512, at[1] + 512])
+    );
+    assert_eq!(refused.check.refusal, Some(PathBuildRefusal::NothingJoins));
+    assert!(!refused.offer_first);
+    assert_eq!(refused.tier, None);
+
+    // A place the setup has no paths for is refused as well.
+    let far = PathLocation::Exterior {
+        world: "Tamriel".to_owned(),
+        x: 40,
+        y: 40,
+    };
+    let none = mallet_engine::relay_proposal(&options, far, &[[163_840, 163_840]], &[]).unwrap();
+    assert!(none.check.refusal.is_some());
+    assert!(!none.offer_first);
+}

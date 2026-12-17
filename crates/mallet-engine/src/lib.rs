@@ -108,7 +108,9 @@ pub use recheck::{
     Announced, announce_changes, begin_look, finish_announced, keep_text, kept_text, poll_changes,
     rebase_changes, recheck,
 };
-pub use relay_proposal::{relay_build, relay_proposal};
+pub use relay_proposal::{
+    CONFLICT_REACH, conflict_points, relay_build, relay_build_around, relay_proposal,
+};
 pub use routes::area_routes;
 pub use separation::{carried_by_boats, separation_proposals};
 pub use settings::{

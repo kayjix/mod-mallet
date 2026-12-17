@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { conflictPoints } from "../src/dev/conflict-points.ts";
 import type { PathConflict, PathStack } from "../src/generated/rendered-report";
-import { conflictPoints } from "../src/paths-relay.ts";
 
 const here = { type: "exterior", world: "Tamriel", x: -16, y: 22 } as const;
 const elsewhere = { type: "exterior", world: "Tamriel", x: 0, y: 0 } as const;
@@ -47,4 +48,19 @@ test("the conflicts of the cell near the move give their points, others none", (
 test("a conflict whose winner works has no points of its own", () => {
   const works = { location: here, state: { type: "works" } } as unknown as PathConflict;
   assert.deepEqual(conflictPoints(here, [works], [], [0, 0]), []);
+});
+
+// The engine reads the same file (`conflict_points` in relay_proposal.rs), so that
+// the region the window keeps in a choice is the region the engine lays.
+test("the window and the engine find the same points in the shared cases", () => {
+  const shared = JSON.parse(
+    readFileSync(
+      new URL("../../../crates/mallet-engine/tests/data/conflict-points.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(
+    conflictPoints(shared.location, shared.conflicts, shared.stacks, shared.around),
+    shared.expected,
+  );
 });

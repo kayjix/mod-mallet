@@ -1145,6 +1145,12 @@ impl Solids {
             .any(|surface| surface.encloses_triangle(corners))
     }
 
+    /// Whether the point lies inside any of them.
+    #[must_use]
+    pub fn holds_point(&self, point: [f64; 3]) -> bool {
+        self.0.iter().any(|surface| surface.encloses(point))
+    }
+
     /// The least and greatest corner of the box around all of them, if any.
     #[must_use]
     pub fn bounds(&self) -> Option<([f64; 3], [f64; 3])> {

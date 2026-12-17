@@ -36,7 +36,7 @@ import type { PathBuild, PathBuildCheck } from "./generated/path-build-check";
 import type { PathDoors } from "./generated/path-doors";
 import type { PathEdit, PathEditCheck } from "./generated/path-edit-check";
 import type { PathFixCheck } from "./generated/path-fix-check";
-import type { PathConflict } from "./generated/rendered-report";
+import type { PathConflict, PathStack } from "./generated/rendered-report";
 import type { SafePathRepairs } from "./generated/safe-path-repairs";
 import type { SeparationProposals } from "./generated/separation-proposals";
 import type { WrittenPatch } from "./generated/written-patch";
@@ -298,6 +298,16 @@ export interface Api {
    */
   pathBuild(build: PathBuild): Promise<PathBuildCheck | null>;
   /**
+   * The points (east, north) of the paths conflicts of a cell near a move
+   * that the region laid anew around it takes in; the engine owns the rule.
+   */
+  relayConflictPoints(
+    location: PathBuild["location"],
+    conflicts: PathConflict[],
+    stacks: PathStack[],
+    around: [number, number],
+  ): Promise<[number, number][]>;
+  /**
    * What an edit of the paths by hand would do after the `earlier` edits
    * of the patch being edited, or why it is refused (ADR 0098); see
    * `path-edits.ts`. `null` if the setup cannot be read.
@@ -523,6 +533,8 @@ const tauriApi: Api = {
   pathFix: (navmesh, location) => invoke<PathFixCheck | null>("path_fix", { navmesh, location }),
   safePathRepairs: (conflicts) => invoke<SafePathRepairs>("safe_path_repairs", { conflicts }),
   pathBuild: (build) => invoke<PathBuildCheck | null>("path_build", { build }),
+  relayConflictPoints: (location, conflicts, stacks, around) =>
+    invoke<[number, number][]>("relay_conflict_points", { location, conflicts, stacks, around }),
   pathEdit: (edit, earlier) => invoke<PathEditCheck | null>("path_edit", { edit, earlier }),
   pathDoors: (location) => invoke<PathDoors | null>("path_doors", { location }),
   walkwayRepair: (worldOrCell, x, y, objects) =>

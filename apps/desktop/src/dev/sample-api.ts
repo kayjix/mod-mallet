@@ -43,6 +43,7 @@ import type { RenderedTool, RenderedToolbox, Tool } from "../generated/rendered-
 import type { SafePathRepairs } from "../generated/safe-path-repairs";
 import type { PathProof, RepairProof } from "../generated/written-patch";
 import type { Lang } from "../i18n";
+import { conflictPoints } from "./conflict-points";
 import { heavyMesh, heavyObjects, heavyTexture, SAMPLE_HEAVY } from "./sample-heavy";
 import {
   houseBox,
@@ -2637,6 +2638,8 @@ export const sampleApi: Api = {
   // Edits of the paths by hand (made up, ADR 0098), on the paths last read.
   pathEdit: (edit) => later(sampleEdit(edit)),
   // Two doors near the paths last read (made up): one no path leads through.
+  relayConflictPoints: async (location, conflicts, stacks, around) =>
+    conflictPoints(location, conflicts, stacks, around),
   pathDoors: () => later(sampleDoors()),
   // The repair of the dock's paths (made up): two pieces on the planks
   // taken out, four laid on the bed of the water below.

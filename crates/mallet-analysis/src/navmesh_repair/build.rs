@@ -641,7 +641,7 @@ fn clip_by(polygon: &[Point], axis: usize, bound: f64, keep_below: bool) -> Vec<
 /// The height of the plane of a triangle at `x`, `y`, if the point lies in
 /// it seen from above.
 #[allow(clippy::many_single_char_names)]
-fn plane_at([a, b, c]: &[Point; 3], x: f64, y: f64) -> Option<f64> {
+pub(super) fn plane_at([a, b, c]: &[Point; 3], x: f64, y: f64) -> Option<f64> {
     let det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
     if det.abs() < f64::EPSILON {
         return None;
