@@ -14,6 +14,9 @@ export interface PinTexts {
   pin: string;
   unpin: string;
   pinHint: string;
+  /** The pin of a spot that is decided already: to look at it again. */
+  pinAgain: string;
+  pinAgainHint: string;
   pinned: string;
   filter: (count: number) => string;
   cleared: (count: number) => string;
@@ -26,6 +29,9 @@ const en: PinTexts = {
   unpin: "Unpin",
   pinHint:
     "Pinned spots stay open; once one is pinned, the filter “Pinned only” appears on the collisions page; they also show as flags on the map.",
+  pinAgain: "Pin to look at again later",
+  pinAgainHint:
+    "The spot is decided. The pin stays, as a reminder to look at it again, until you unpin it.",
   pinned: "pinned",
   filter: (count) => `Pinned only (${count})`,
   cleared: (count) =>
@@ -42,6 +48,9 @@ const de: PinTexts = {
   unpin: "Nicht mehr merken",
   pinHint:
     "Gemerkte Stellen bleiben offen; sobald eine gemerkt ist, erscheint in den Kollisionen der Filter „Nur gemerkte“; auf der Karte zeigen sie sich als Fähnchen.",
+  pinAgain: "Merken, später noch einmal ansehen",
+  pinAgainHint:
+    "Die Stelle ist entschieden. Die Markierung bleibt als Erinnerung, bis du sie wieder wegnimmst.",
   pinned: "gemerkt",
   filter: (count) => `Nur gemerkte (${count})`,
   cleared: (count) =>
@@ -91,22 +100,24 @@ export function PinButton({ keys, small = true }: { keys: string[]; small?: bool
 /**
  * The pin as an icon button with a tooltip, for a head where room is short:
  * it pins the spots `keys` or clears their pins, as {@link PinButton} does.
+ * On a spot that is `decided` it pins to look at it again later, a pin that
+ * stays until it is taken off (ADR 0050). It is never disabled.
  */
-export function PinIconButton({ keys }: { keys: string[] }) {
+export function PinIconButton({ keys, decided = false }: { keys: string[]; decided?: boolean }) {
   const { patchChoices, setPatchChoices } = useSession();
   const p = usePinTexts();
   const pins = pinsOf(patchChoices);
   const pinned = keys.length > 0 && keys.every((key) => pins.has(key));
-  const label = pinned ? p.unpin : p.pin;
+  const label = pinned ? p.unpin : decided ? p.pinAgain : p.pin;
+  const hint = !pinned && decided ? p.pinAgainHint : p.pinHint;
   return (
     <button
       type="button"
       className="small quiet icon-button pin-button"
       aria-pressed={pinned}
       aria-label={label}
-      title={`${label}. ${p.pinHint}`}
-      disabled={keys.length === 0}
-      onClick={() => setPatchChoices(setPins(patchChoices, keys, !pinned))}
+      title={`${label}. ${hint}`}
+      onClick={() => setPatchChoices(setPins(patchChoices, keys, !pinned, decided))}
     >
       <PinIcon filled={pinned} />
     </button>

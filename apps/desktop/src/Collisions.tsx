@@ -1591,23 +1591,23 @@ export function Collisions({
           <Toolbar stacked className="work-filters">
             <div className="work-actions">
               {takeSuggestions}
-              <span className="spacer" />
               {toPatch}
+              <ListProgress
+                decided={decidedCount}
+                total={ordered.length}
+                asideCount={notShownCount}
+                aside={
+                  notShownCount > 0
+                    ? own.notShown(
+                        notShownCount,
+                        notShown
+                          .map((entry) => `${t.spotKinds[entry.kind]} ${entry.open}`)
+                          .join(", "),
+                      )
+                    : null
+                }
+              />
             </div>
-            <ListProgress
-              decided={decidedCount}
-              total={ordered.length}
-              aside={
-                notShownCount > 0
-                  ? own.notShown(
-                      notShownCount,
-                      notShown
-                        .map((entry) => `${t.spotKinds[entry.kind]} ${entry.open}`)
-                        .join(", "),
-                    )
-                  : null
-              }
-            />
             {wideBanners}
             <div className="work-filter-row">
               <FilterMenu
@@ -1712,6 +1712,12 @@ export function Collisions({
             onPrevious={() => go(step(-1, shown))}
             onNext={() => go(step(1, shown))}
             onNextOpen={() => go(step(1, (item) => decision(item) === undefined))}
+            advance={{
+              on: advance,
+              label: t.workAfterDecide,
+              hint: t.workAfterDecideHint,
+              onChange: changeAdvance,
+            }}
           />
           {also}
         </div>
@@ -1831,8 +1837,6 @@ export function Collisions({
               hiddenObjects={hiddenObjects}
               preview={preview}
               marks={marks}
-              advance={advance}
-              onAdvance={changeAdvance}
               notesInFull={notesInFull}
               onNotesInFull={(next) => {
                 setNotesInFull(next);
@@ -2252,8 +2256,6 @@ interface SpotProps {
   hiddenObjects: ObjectRef[];
   preview: Set<string>;
   marks: boolean;
-  advance: boolean;
-  onAdvance: (advance: boolean) => void;
   /** Whether the notes are shown in full rather than as badges in their cards. */
   notesInFull: boolean;
   onNotesInFull: (inFull: boolean) => void;
@@ -2377,6 +2379,19 @@ function Spot(props: SpotProps & SpotFrameProps) {
     return all;
   }, [nearby, letGo]);
   const previewObjects = aroundPreview === null ? [] : (around.get(aroundPreview)?.objects ?? []);
+  // A turn of the wand's knob makes what it takes glow for a moment.
+  const wandBefore = useRef(wandLevel);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a turn of the knob lights them.
+  useEffect(() => {
+    if (wandBefore.current === wandLevel) {
+      return;
+    }
+    wandBefore.current = wandLevel;
+    const lit = [...around.values()].flatMap((found) => found?.objects ?? []);
+    if (layer !== null && lit.length > 0) {
+      layer.pulse(lit);
+    }
+  }, [wandLevel]);
   const [first, second] = modSides;
   // The paths characters walk on over the parts a choice here would hide
   // (ADR 0051), asked where the stage reads the place: a city inside its
@@ -2601,9 +2616,15 @@ function Spot(props: SpotProps & SpotFrameProps) {
             disabled={wandLevel === 0}
             onClick={() => setWandLevel(wandLevel - 1)}
           />
-          <span className="spot-wand-level">
+          <span
+            className="spot-wand-level"
+            title={bar.wandTakes(objects.length, shortName(side.plugin))}
+          >
             <Icon of={WandSparkles} size={14} />
             {wandLevel}
+            {taken !== null && wandLevel > 0 && (
+              <span className="spot-wand-count">{objects.length}</span>
+            )}
           </span>
           <IconButton
             icon={Plus}
@@ -2804,12 +2825,6 @@ function Spot(props: SpotProps & SpotFrameProps) {
       why: n.showNotesHint,
       onClick: () => props.onNotesInFull(!props.notesInFull),
     },
-    {
-      label: t.workAfterDecide,
-      icon: props.advance ? <Icon of={Check} /> : undefined,
-      why: t.workAfterDecideHint,
-      onClick: () => props.onAdvance(!props.advance),
-    },
   ];
   const titleTip = [
     t.spotKinds[item.kind],
@@ -2827,21 +2842,15 @@ function Spot(props: SpotProps & SpotFrameProps) {
         {passageView === null ? (
           <div className="spot-panel" data-kind={item.kind}>
             <div className="spot-strip">
-              <span
-                className="spot-kind-mark"
-                title={`${t.spotKinds[item.kind]}. ${t.spotKindHints[item.kind]}`}
-                role="img"
-                aria-label={t.spotKinds[item.kind]}
-              />
-              <PinIconButton keys={decided === undefined ? [item.key] : []} />
+              <PinIconButton keys={[item.key]} decided={decided !== undefined} />
               <OverflowMenu align="start" items={spotMenu} />
             </div>
             {item.sides[0] !== undefined && sideColumn(item.sides[0], 0)}
             <div className="spot-mid">
+              <span className="spot-kind-line" title={t.spotKindHints[item.kind]}>
+                {t.spotKinds[item.kind]}
+              </span>
               <div className="spot-title">
-                <Chip colour={`var(--spot-${item.kind})`} title={t.spotKindHints[item.kind]}>
-                  {t.spotKinds[item.kind]}
-                </Chip>
                 <strong className="spot-title-text" title={titleTip}>
                   {item.region.label}
                 </strong>
@@ -2860,9 +2869,17 @@ function Spot(props: SpotProps & SpotFrameProps) {
                 hint={spotKeysHint(bindings, k)}
                 choices={barChoices}
                 undecide={
-                  props.ownChoice ? { label: t.workReset, onClick: props.onUndecide } : null
+                  props.ownChoice
+                    ? { label: t.workReset, onClick: props.onUndecide, inside: true }
+                    : null
                 }
               />
+              {(escalation !== null || apart.offered) && (
+                <div className="spot-up">
+                  <MoveApartChoice apart={apart} />
+                  {escalation}
+                </div>
+              )}
               {item.sides.every((side) => !side.hideable) && (
                 <Notice row>
                   <p>{t.workBothNeeded}</p>
@@ -2914,12 +2931,6 @@ function Spot(props: SpotProps & SpotFrameProps) {
                         );
                   }}
                 />
-              </div>
-            )}
-            {(escalation !== null || apart.offered) && (
-              <div className="spot-up">
-                <MoveApartChoice apart={apart} />
-                {escalation}
               </div>
             )}
             {(apart.offered && apart.open) || waysOpen || props.pairPanel ? (
@@ -3028,10 +3039,16 @@ function objectsWithWand(
 ): Map<string, { free: ObjectRef[]; tied: ObjectRef[] } | null> {
   const found = new Map<string, { free: ObjectRef[]; tied: ObjectRef[] } | null>();
   for (const side of sides) {
+    // A mod's wand takes that mod's objects only: what the chain reaches of
+    // the other mod's, or of the game's, stays where it is.
+    const own = side.plugin.toLowerCase();
     const taken = takenWith(
       side.parts.map((part) => matchKey(part.object)),
       area?.objects ?? [],
-      (object) => layer?.wand(object, level) ?? [object],
+      (object) =>
+        (layer?.wand(object, level) ?? [object]).filter(
+          (found) => found.id.plugin.toLowerCase() === own,
+        ),
       (object) => matchKey(object.id),
     );
     found.set(

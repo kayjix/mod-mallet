@@ -8,7 +8,6 @@
 import {
   Anchor,
   Armchair,
-  ArrowDownToLine,
   ArrowUp,
   ArrowUpDown,
   Bed,
@@ -29,6 +28,7 @@ import {
   RotateCw,
   Route,
   Ruler,
+  ScanEye,
   Shield,
   Spline,
   Sprout,
@@ -150,9 +150,9 @@ export function PickedIcon() {
   return <Icon of={SquareDashedMousePointer} className="view-sign" />;
 }
 
-/** An arrow down onto the ground: looking from above. */
+/** An eye in a frame: looking at the place from above. */
 export function FromAboveIcon() {
-  return <Icon of={ArrowDownToLine} className="view-sign" />;
+  return <Icon of={ScanEye} className="view-sign" />;
 }
 
 /** Four corners: everything in view. */

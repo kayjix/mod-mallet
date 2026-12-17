@@ -727,23 +727,53 @@ export function spotsByKey(report: RenderedReport): Map<string, MapSpot> {
  */
 const PIN = "pin:";
 
+/**
+ * The marker after the prefix of a second entry that says a pin was set on
+ * a spot that was already decided: "look again later". Such a pin stays
+ * until the user takes it off (ADR 0050).
+ */
+const LOOK_AGAIN = "~";
+
 /** The spots pinned to solve later, by their keys (see {@link spotKey}). */
 export function pinsOf(choices: PatchChoices): Set<string> {
   return new Set(
     Object.keys(choices)
-      .filter((key) => key.startsWith(PIN))
+      .filter((key) => key.startsWith(PIN) && !key.startsWith(`${PIN}${LOOK_AGAIN}`))
       .map((key) => key.slice(PIN.length)),
   );
 }
 
-/** The choices with the spots `keys` pinned, or no longer. */
-export function setPins(choices: PatchChoices, keys: string[], pinned: boolean): PatchChoices {
+/** The pinned spots whose pin was set to look at them again, though decided. */
+export function lookAgainOf(choices: PatchChoices): Set<string> {
+  const prefix = `${PIN}${LOOK_AGAIN}`;
+  return new Set(
+    Object.keys(choices)
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length)),
+  );
+}
+
+/**
+ * The choices with the spots `keys` pinned, or no longer. With `lookAgain`
+ * the pin is for a spot that is decided already and stays until it is taken
+ * off.
+ */
+export function setPins(
+  choices: PatchChoices,
+  keys: string[],
+  pinned: boolean,
+  lookAgain = false,
+): PatchChoices {
   const next = { ...choices };
   for (const key of keys) {
     if (pinned) {
       next[`${PIN}${key}`] = "pinned";
+      if (lookAgain) {
+        next[`${PIN}${LOOK_AGAIN}${key}`] = "pinned";
+      }
     } else {
       delete next[`${PIN}${key}`];
+      delete next[`${PIN}${LOOK_AGAIN}${key}`];
     }
   }
   return next;
@@ -763,7 +793,8 @@ export function withoutDecidedPins(
   choices: PatchChoices,
   spots: Map<string, MapSpot[]>,
 ): { choices: PatchChoices; cleared: number } {
-  const pinned = pinsOf(choices);
+  const lookAgain = lookAgainOf(choices);
+  const pinned = new Set([...pinsOf(choices)].filter((key) => !lookAgain.has(key)));
   if (pinned.size === 0) {
     return { choices, cleared: 0 };
   }
