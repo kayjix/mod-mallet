@@ -46,6 +46,14 @@
           "description": "What it is for, in a sentence or two.",
           "type": "string"
         },
+        "reasonLabel": {
+          "description": "Why it is in that state, for a tooltip, where the state alone does\nnot say it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "stateLabel": {
           "description": "Its state in a word or two.",
           "type": "string"

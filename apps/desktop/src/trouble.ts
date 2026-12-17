@@ -231,19 +231,19 @@ export function cellsOf(places: readonly ModPlace[]): Set<string> {
 
 /**
  * The broken meshes of paths whose version the game takes from one of
- * `plugins` and that lie in one of `cells`: what trimming takes back, as
- * the mod's changes to paths there.
+ * `plugins` and that lie in one of `cells`, or anywhere with `null`:
+ * what trimming takes back, as the mod's changes to paths.
  */
 export function brokenPathsAt(
   report: RenderedReport,
   plugins: readonly string[],
-  cells: ReadonlySet<string>,
+  cells: ReadonlySet<string> | null,
 ): PathConflict[] {
   const own = new Set(plugins.map((plugin) => plugin.toLowerCase()));
   return (report.pathConflicts ?? []).filter(
     (conflict) =>
       conflict.state?.type === "broken" &&
       own.has(conflict.winner.toLowerCase()) &&
-      cells.has(cellKey(conflict.location)),
+      (cells === null || cells.has(cellKey(conflict.location))),
   );
 }

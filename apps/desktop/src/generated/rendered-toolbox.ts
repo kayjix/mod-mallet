@@ -39,6 +39,11 @@ export interface RenderedTool {
    */
   purpose: string;
   /**
+   * Why it is in that state, for a tooltip, where the state alone does
+   * not say it.
+   */
+  reasonLabel?: string | null;
+  /**
    * Its state in a word or two.
    */
   stateLabel: string;

@@ -14,7 +14,7 @@ use mallet_core::duel::{ModDuel, SuggestionReason, Topic};
 use mallet_core::{
     Action, ActionOutcome, ActionStatus, ArgValue, Confidence, Finding, GameInfo, InstalledPatch,
     KindInfo, LoadedPlugin, LocationOrigin, LocationRole, ManagerChoice, ModInfo, OptionToTick,
-    ScanLocation, ScanReport, Severity, Tool, ToolGroup, ToolNeed, ToolState, WorldMap,
+    ScanLocation, ScanReport, Severity, Tool, ToolGroup, ToolNeed, ToolReason, ToolState, WorldMap,
 };
 
 /// The mod manager that knows the mod an action is about, if the action is
@@ -366,6 +366,10 @@ pub struct RenderedTool {
     pub need_label: String,
     /// Which tool brings it along, in words, if one does.
     pub provided_label: Option<String>,
+    /// Why it is in that state, for a tooltip, where the state alone does
+    /// not say it.
+    #[serde(default)]
+    pub reason_label: Option<String>,
 }
 
 /// Everything the setup needs besides its mods, in words.
@@ -889,6 +893,27 @@ impl Messages {
                         &[("tool", ArgValue::from(provider.as_str()))],
                     )
                 }),
+                reason_label: tool.reason.map(|reason| {
+                    let key = match reason {
+                        ToolReason::FilesOlder => "tool-reason-files-older",
+                        ToolReason::FilesNewer => "tool-reason-files-newer",
+                        ToolReason::FilesDiffer => "tool-reason-files-differ",
+                        ToolReason::RestartNeeded => "tool-reason-restart-needed",
+                    };
+                    self.text(
+                        key,
+                        &[
+                            (
+                                "installed",
+                                ArgValue::from(tool.version.as_deref().unwrap_or("?")),
+                            ),
+                            (
+                                "running",
+                                ArgValue::from(tool.running_version.as_deref().unwrap_or("?")),
+                            ),
+                        ],
+                    )
+                }),
             })
             .collect();
         let attention = tools.iter().filter(|tool| tool.wants_attention()).count();
@@ -1116,6 +1141,22 @@ mod tests {
     use mallet_core::{GamePath, Subject, kinds};
 
     use super::*;
+
+    #[test]
+    fn a_tool_that_needs_an_update_says_why_in_both_languages() {
+        let tool = Tool::new("mallet-link", ToolNeed::Recommended, ToolState::Outdated)
+            .with_version(Some("0.13.1".to_owned()))
+            .with_running_version(Some("0.13.0".to_owned()))
+            .with_reason(Some(ToolReason::RestartNeeded));
+        for locale in [Locale::En, Locale::De] {
+            let rendered = Messages::new(locale).render_toolbox(std::slice::from_ref(&tool));
+            let reason = rendered.tools[0].reason_label.clone().unwrap_or_default();
+            assert!(
+                reason.contains("0.13.0") && reason.contains("0.13.1"),
+                "{reason}"
+            );
+        }
+    }
 
     /// The ids of all messages and attributes in a Fluent source, as
     /// `message` and `message.attribute`. Good enough for comparing catalogs;

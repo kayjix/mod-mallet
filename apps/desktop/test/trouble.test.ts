@@ -226,6 +226,11 @@ test("a mod's broken paths are those its plugin wins in the cells of its places"
     brokenPathsAt(withPaths, [ROADS, OWN], cells).map((each) => each.navmesh),
     ["skyrim.esm:4"],
   );
+  // Trimming closes the gap: the mod's broken paths outside its places too.
+  assert.deepEqual(
+    brokenPathsAt(withPaths, [ROADS, OWN], null).map((each) => each.navmesh),
+    ["skyrim.esm:4", "skyrim.esm:5"],
+  );
 });
 
 /**

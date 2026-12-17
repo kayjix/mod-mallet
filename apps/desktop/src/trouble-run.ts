@@ -15,7 +15,7 @@ import { openOffers, tickedInAdvance, withOffers } from "./path-repairs.ts";
 import type { Cluster } from "./review-clusters";
 import type { StageSegment } from "./segments";
 import type { TakeResult } from "./take-suggestions.ts";
-import { brokenPathsAt, cellsOf, keepFor, type ModPlace, type Way } from "./trouble.ts";
+import { brokenPathsAt, keepFor, type ModPlace, type Way } from "./trouble.ts";
 
 /** What a way did. */
 export interface WayResult {
@@ -84,7 +84,7 @@ export async function takeWay(
   let choices = result.choices;
   let paths: PathRepairOffer[] = [];
   if (input.way === "trim") {
-    const broken = brokenPathsAt(input.report, input.plugins, cellsOf(input.places));
+    const broken = brokenPathsAt(input.report, input.plugins, null);
     if (broken.length > 0) {
       const found = await api.safePathRepairs(broken).catch(() => null);
       paths = found === null ? [] : takeBackOffers(found.offers, choices);
