@@ -242,14 +242,19 @@ can send Mal away in the settings.
 
 ## The link to Vortex
 
-Mod Mallet reads Vortex's data but never opens it while it runs and never
-writes into it. When a decision needs Vortex to do something (install the
-patch, reinstall a mod with other options, switch a mod or plugin off, let
-one file win over another), Mod Mallet asks Vortex through a small
-extension of its own, and Vortex does it, as if you had clicked it there.
-The extension is installed only when you ask for it, and only into Vortex's
-own plugin folder. Without it, the same steps are shown as instructions
-for you to follow.
+A scan only reads: the list of mods comes from the state file that the
+Vortex extension keeps up to date, or from Vortex's own hourly backup,
+whichever is newer. Mod Mallet never opens Vortex's database and never
+writes into Vortex's data. When a decision needs Vortex to do something
+(install the patch, reinstall a mod with other options, switch a mod or
+plugin off, let one file win over another), Mod Mallet asks Vortex through
+a small extension of its own, and Vortex does it, as if you had clicked it
+there, but only after you pressed the button. The extension is installed
+only when you ask for it, and only into Vortex's own plugin folder. Without
+it, Vortex's actions cannot be run and the window offers to install the
+extension (or to update it, or to restart Vortex if it still runs an older
+one). Only Mod Organizer 2 gets the steps as instructions to follow by
+hand, because Mod Mallet cannot ask it for anything.
 
 ## What it does not do
 
