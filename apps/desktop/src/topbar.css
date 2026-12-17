@@ -113,7 +113,13 @@
   .topbar {
     flex-wrap: wrap;
   }
+  /* A narrow window keeps the search as its icon; the palette opens as wide. */
   .topbar-search {
+    flex: none;
+    min-width: 0;
+  }
+  .topbar-search .global-search-label,
+  .topbar-search kbd {
     display: none;
   }
 }

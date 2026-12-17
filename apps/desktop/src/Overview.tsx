@@ -7,6 +7,7 @@ import { GameChecksLine } from "./game-checks-line";
 import type { Games } from "./games";
 import type { RenderedReport } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
+import { openGlobalSearch } from "./global-search";
 import type { Health, Target } from "./health";
 import { InfoTip } from "./info-tip";
 import { useJourneyTexts } from "./journey-texts";
@@ -49,11 +50,6 @@ interface OverviewProps {
   scanning: boolean;
   onScan: () => void;
   onOpen: (view: OverviewTarget) => void;
-}
-
-/** The search field of the top bar, if the app has one, else nothing. */
-function globalSearchInput(): HTMLInputElement | null {
-  return document.querySelector<HTMLInputElement>('[data-slot="global-search"] input');
 }
 
 /**
@@ -99,11 +95,8 @@ export function Overview({
     onOpen("review");
   };
   const fixOne = () => {
-    const field = globalSearchInput();
-    if (field === null) {
+    if (!openGlobalSearch()) {
       onOpen("map");
-    } else {
-      field.focus();
     }
   };
 

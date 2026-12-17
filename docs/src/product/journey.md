@@ -117,7 +117,7 @@ scan finds belongs to one game, so every page but *all games* and
 ```text
 All games ──▶ Overview of a game ──▶ Step by step  (the guided review, ADR 0083)
                       │             ├─▶ Map collisions    (grouped by region, mod pair or passage)
-                      │             ├─▶ Asset collisions  (Duels | Ranking)
+                      │             ├─▶ Asset collisions  (Pairs | Ranking)
                       │             ├─▶ Paths             (meshes where one mod undoes another's, ADR 0093)
                       │             ├─▶ Patch             (several patches, ADR 0070)
                       │             ├─▶ Map
@@ -134,7 +134,7 @@ Toolbox, Settings: beside the game's pages, always reachable
 │ ◆ Mod Mallet             │  ← the name opens the start page
 │ ┌──────────────────────┐ │
 │ │ [art] Skyrim SE      │ │  ← the game in use (click: Overview)
-│ │ [ Scan ]  14:02 ·live│ │
+│ │ (scan progress)      │ │  ← while a scan runs; time and live are in the top bar
 │ └──────────────────────┘ │
 │ ▣ Overview           12  │  ← open tasks, shown as Next up
 │ ➜ Step by step           │  ← the guided review (ADR 0050, 0083)
@@ -142,7 +142,6 @@ Toolbox, Settings: beside the game's pages, always reachable
 │ ▨ Asset collisions    4  │  ← duels about files without a side picked
 │ ⤳ Paths               3  │  ← meshes between mods not yet decided (ADR 0093)
 │ ✎ Patch               ●  │  ← dot: decided but not in the patch
-│   [editing: Patch 1]     │  ← the patch being edited, on the pages that decide
 │ ⌖ Map                    │
 │ ◎ Place file             │  ← everything going on at one place
 │ ⚲ Pinned              2  │  ← only while something is pinned
@@ -151,8 +150,6 @@ Toolbox, Settings: beside the game's pages, always reachable
 │ ──────────────────────── │
 │ ⚒ Toolbox             2  │  ← tools needing attention
 │ ⚙ Settings               │
-│ ──────────────────────── │
-│ ● Vortex · link ready    │  ← opens Toolbox
 └──────────────────────────┘
 ```
 
@@ -181,11 +178,11 @@ Toolbox, Settings: beside the game's pages, always reachable
 | **Patch** | Keep, build and install the patches: one patch is the one being edited, the others keep their decisions (ADR 0070) | the list of a patch's decisions (undo, or *change* in the page it was made on); create, load, switch off and install | make new decisions |
 | **Map** | Look at the places of any worldspace | flat or relief | decide; a spot links to the worklist |
 | **Paths** | Decide, mesh by mesh, the paths one mod undoes of another (ADR 0093) | the list with what the game does now; one mesh in 3D with what the repair takes away and brings back, *Repair* or *Leave* | repair what is not safe (it says why and sends to the Creation Kit) |
-| **Asset collisions** | Decide whose textures, meshes and faces the game shows where two mods bring their own | *Duels*: two mods side by side on the comparison stage; *Ranking*: which mods to prefer, which suggests every duel's side | decide placed objects (Map collisions does) |
+| **Asset collisions** | Decide whose textures, meshes and faces the game shows where two mods bring their own | *Pairs*: two mods side by side on the comparison stage; *Ranking*: which mods to prefer, which suggests every duel's side | decide placed objects (Map collisions does) |
 | **Assets** | Look at every thing of the game and the mods, and choose the version of one thing (ADR 0054) | the list, by kind, material or as sets; a thing's versions side by side | decide whole pairs of mods (Asset collisions does) |
 | **Mods** | Know the mods, one at a time | *List*: the mods and a mod's details; *Dependencies*: which plugin needs which, as arcs (ADR 0068) | decide collisions or duels in place |
 | **Toolbox** | Have the tools the setup needs | the list; the one button a tool offers | – |
-| **Settings** | Where Mod Mallet reads, language, theme, which preferences it may offer | tabs: *General*, *Places*, *Preferences* (ADR 0086), *About* | – |
+| **Settings** | Where Mod Mallet reads, language, theme, which preferences it may offer | tabs: *General*, *Places*, *Keys*, *Preferences* (ADR 0086), *About* | – |
 
 ### Explanations
 
@@ -216,8 +213,8 @@ them.
 | Pair of mods whose objects collide | the pair's panel under the stage in Map collisions | a line in each mod's details with *open the pair*; the report per pair in Step by step |
 | Duel about placed objects | merged into its pair | – |
 | Paths one mod undoes of another (`navmeshes.door-cut-off`, `navmeshes.changes-undone`) | Paths | the finding on the Overview with *Look at the paths*; the decision in Patch |
-| Duel about files (textures, meshes, faces) | Asset collisions · Duels | a count on the overview, a line in each mod's details, each with *compare*, which opens Asset collisions at the duel |
-| The comparison stage | Asset collisions · Duels | the same stage shows a thing's versions on Assets |
+| Duel about files (textures, meshes, faces) | Asset collisions · Pairs | a count on the overview, a line in each mod's details, each with *compare*, which opens Asset collisions at the duel |
+| The comparison stage | Asset collisions · Pairs | the same stage shows a thing's versions on Assets |
 | Ranking of mods | Asset collisions · Ranking | the reason given under a duel's decision |
 | Patch choices | made in Map collisions, Asset collisions, Paths, Step by step and the 3D views, into the patch being edited; listed in Patch (ADR 0070, 0081) | the dot on Patch; *waiting* spots in the worklist |
 | A preference between mods, learned from the decisions | Settings, *Preferences*; offered by Mal in the corner (ADR 0086) | – |
@@ -420,7 +417,7 @@ the mod manager with its own decisions and says what it decides: it hides
 objects (through Base Object Swapper, needed only for that), moves them
 through a plugin of overrides, repairs paths, and keeps file choices.
 One patch is *being edited*: the decisions made anywhere go into it, and a
-chip in the sidebar names it on the pages that decide. A patch somebody
+chip in the top bar names it on every page. A patch somebody
 shared can be loaded; Mod Mallet does not change its decisions, but it can
 be made one's own. A patch is installed in Vortex, written only as an
 archive to share or install by hand, or switched off, which keeps its
@@ -453,7 +450,7 @@ nothing. The worldspaces are named and grouped as set out in
 
 ```text
 ┌─ Asset collisions ────────────────────────────────────────────────┐
-│ [ Duels 6 | Ranking ]                                             │
+│ [ Pairs 6 | Ranking ]                                             │
 ├──────────────────┬─────────────────────────────┬──────────────────┤
 │ search · open ▾  │  Cut Content ⟷ Face Overhaul│ What they share  │
 │ ▾ Faces (2)      │  ┌──────────┐ ┌──────────┐  │  Lydia  face     │
@@ -679,9 +676,9 @@ None of that needs the Creation Kit. What remains for it:
   someone who wants more than the close-up.
 - **Making mods of one's own.**
 
-Its row says this, and *not needed to play or to use Mod Mallet*. (The
-text of that row in `crates/mallet-messages/locales/*/ui.ftl` still says
-that Mod Mallet can only point at the navigation meshes to repair.) The rule
+Its row says this, and *not needed to play or to use Mod Mallet*; it
+also says which paths Mod Mallet repairs and builds itself and which need
+the editor (`tool-creation-kit-purpose` in `ui.ftl`). The rule
 for every tool: the toolbox lists a tool only when the game or a feature of
 Mod Mallet needs it, says what for, and folds the optional ones under
 *optional*. xEdit is not listed until Mod Mallet writes xEdit scripts.
@@ -712,7 +709,7 @@ handled by rule:
 | E | **Task rows.** A collision finding offers *open in the worklist* instead of *hide*; *show on map* only for findings that are not collisions; the step *choose* shows one line to Assets instead of the duel cards. | `Tasks.tsx` (`FindingRow`, `Choices`, `Spots`, `TasksPage`) | S | A | done; the task page is now tiles by category (ADR 0076, 0082) |
 | F | **Worldspaces.** WRLD read on every scan (EDID, FULL, WNAM, flags, MNAM, NAM0/NAM9), worlds listed by land or places, `title`, `origin`, `parent`, `bounds`, `small`; terrain over the bounds; picker grouped; density colouring of cells removed; sample worlds (a DLC world, a mod world, a small one, a child). | `crates/mallet-game-bethesda` (`objects.rs`, `ingest.rs`, `terrain.rs`), `crates/mallet-core/src/report.rs`, `crates/mallet-analysis/src/map.rs`, generated, `MapView.tsx`, the world part of `dev/sample-api.ts` | L | – | done (ADR 0048, point 7) |
 | G | **Relief for every world.** LOD textures from archives for the flat picture and the relief's colours, water by flags, height by range, relief from the land where there is no LOD, child worlds; Blackreach checked on the reference setup first. | `MapView3D.tsx`, `lod-layer.ts`, `land-layer.ts`, `crates/mallet-game-bethesda/src/lod.rs`, `lod_library.rs` | L | F, and the area terrain session's work on `MapView3D.tsx` merged | done (ADR 0037, 0041, 0074, 0085) |
-| H | **Toolbox.** LOOT inside Vortex; the Creation Kit's purpose; optional tools folded; tools in the sample. | `crates/mallet-game-bethesda/src/tools.rs`, `crates/mallet-engine/src/toolbox.rs`, `crates/mallet-core/src/toolbox.rs` (a *provided by* field), `crates/mallet-messages/locales/*/ui.ftl`, `Toolbox.tsx`, the tools part of `dev/sample-api.ts` | S | – | done; the row of the Creation Kit still says Mod Mallet cannot repair navigation meshes (see the toolbox section) |
+| H | **Toolbox.** LOOT inside Vortex; the Creation Kit's purpose; optional tools folded; tools in the sample. | `crates/mallet-game-bethesda/src/tools.rs`, `crates/mallet-engine/src/toolbox.rs`, `crates/mallet-core/src/toolbox.rs` (a *provided by* field), `crates/mallet-messages/locales/*/ui.ftl`, `Toolbox.tsx`, the tools part of `dev/sample-api.ts` | S | – | done; the row of the Creation Kit now says what Mod Mallet repairs and builds itself (see the toolbox section) |
 
 Order in which they were built:
 

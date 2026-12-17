@@ -5,6 +5,7 @@
 
 import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { type Session, useSession } from "./Actions";
 import type { Catalogue } from "./generated/catalogue";
 import type { FileHit } from "./generated/file-hit";
@@ -75,6 +76,24 @@ export function openResult(session: Session, entry: SearchEntry): void {
   }
 }
 
+/** The event another part of the window sends to open the search palette. */
+const OPEN_SEARCH = "mallet:open-search";
+
+/** How many search buttons are drawn; the top bar draws one on every page. */
+let searchesShown = 0;
+
+/**
+ * Opens the search palette of the top bar, as Ctrl+K does. Says whether
+ * there was one to open (the first run draws no top bar).
+ */
+export function openGlobalSearch(): boolean {
+  if (searchesShown === 0) {
+    return false;
+  }
+  window.dispatchEvent(new Event(OPEN_SEARCH));
+  return true;
+}
+
 /** The search field of the top bar: a button that opens the palette, also by Ctrl+K. */
 export function GlobalSearch() {
   const { lang } = useSession();
@@ -87,8 +106,15 @@ export function GlobalSearch() {
         setOpen((was) => !was);
       }
     };
+    const onAsked = () => setOpen(true);
+    searchesShown += 1;
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN_SEARCH, onAsked);
+    return () => {
+      searchesShown -= 1;
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_SEARCH, onAsked);
+    };
   }, []);
   return (
     <>
@@ -103,7 +129,8 @@ export function GlobalSearch() {
         <span className="global-search-label">{w.button}</span>
         <kbd>{w.shortcut}</kbd>
       </button>
-      {open && <SearchPalette onClose={() => setOpen(false)} />}
+      {/* Over the whole window, not inside the top bar, which may hide its slot. */}
+      {open && createPortal(<SearchPalette onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }

@@ -191,7 +191,7 @@ when the edit target switches to paths.
 
 ### Keys
 
-Every key is an action with up to two chords (`key-bindings.ts`, tested),
+Every key is an action with up to three chords (`key-bindings.ts`, tested),
 in four groups. The settings' tab *Keys* (`key-settings.tsx`) lists them all.
 
 | Group | Action | Keys as they come |
@@ -204,7 +204,7 @@ in four groups. The settings' tab *Keys* (`key-settings.tsx`) lists them all.
 | | undo / record / leave | Ctrl+Z / Enter, Num Enter / Esc |
 | Every 3D view | pick nothing / ring of tools / move what is picked / objects or paths / paths on or off / names on or off | Esc / Space / G / P / W / T |
 | | paths of the floor above / below (interiors) | PageUp, Num9 / PageDown, Num3 |
-| Map collisions | previous / next spot | ←, ↑ / →, ↓ |
+| Map collisions | previous / next spot | ←, ↑, K / →, ↓, J |
 | | next open / keep both / hide left / hide right | N / 0, Num0 / 1, Num1 / 2, Num2 |
 | | markings / fast forward | V / F |
 | The window | back / forward | Alt+← / Alt+→ |
@@ -213,8 +213,8 @@ in four groups. The settings' tab *Keys* (`key-settings.tsx`) lists them all.
 - **A conflict** is two actions on one key in groups that work at the same
   time: the view, the spots and the window work together; the move mode
   works alone and conflicts only within itself. Both rows are marked.
-- A click on a key waits for the new one (Esc keeps the old); + adds a
-  second key; *As it came* resets a row; *All keys as they came* resets
+- A click on a key waits for the new one (Esc keeps the old); + adds
+  another key (up to three); *As it came* resets a row; *All keys as they came* resets
   keys and modifiers. Only changes are kept, in the window's storage
   (`mallet.keys`, the arrows' direction in `mallet.arrows`).
 - Below the list, the keys and gestures that stay as they are, in plain
@@ -494,3 +494,4 @@ changed.
 - 2026-12-16: Follow the ground: a boat or dock piece afloat in shallow water keeps its height instead of following the seabed (the land read now carries each cell's water height).
 - 2026-12-17: Step by step's three views have the wand, picking and the object card (`SelectionTools` takes the move mode as optional).
 - 2026-12-17: brought up to date with 0.7.x: the table and the open points no longer say Step by step's views lack the wand and the card; the card there is the short one. Checked against the code: keys, steps (10 cm, 50 cm, 1 m, 5 m; 1, 5, 15, 90 degrees), the ring's size and the wand's reach and limits are as above. Not tried in the real window by the developer, nor in the game.
+- 2026-12-17: books checked against the code after 0.7.1: up to three keys per action, and K and J for the spots.

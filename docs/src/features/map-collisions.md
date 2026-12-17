@@ -597,11 +597,14 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   notes where characters walk on it, what the hiding does to the ways
   characters walk, and the places to sit, lean or work that lose their
   footing (*Onto the ground*, *Hide too*); a repair of the paths and the
-  note on moving a part aside. A second row holds the ways around the
-  choice, per mod: *Hide it in this passage (N spots)* and the wand's offer
-  ("Hide it with the whole building: 14 objects", with an eye to look
-  first). With the wand off it says to raise it; while the view does not
-  hold the spot's parts it says to come close first. Under the bar: a
+  note on moving a part aside. Each mod's column also carries the ways
+  around the choice: the **wand knob** (− and + beside the wand and its
+  level, "Take fewer/more objects with the magic wand"); from level 1 on,
+  an eye to look first and *Hide N*, which hides what the wand takes with
+  the part (the long sentence, such as "Hide it with the whole building:
+  14 objects", is its tooltip), with a warning where some of it is needed
+  by the game. *Hide it in this passage (N spots)* is in the column's ⋯
+  menu. Under the bar: a
   note where both parts are needed, and, where the pair collides at more
   than one spot, "A and B collide at N spots" with *Decide this pair as a
   whole* (a warning from 20 spots on). The pair's panel opens below: *Hide
@@ -675,7 +678,8 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   the game had it), with *Undecide* beside it where something is decided
   (it opens the passage's spots and the parts decided with it again, and
   what it brought back goes), the tick *Bring back what it stands on* under the row where
-  a version would bring something back, and its sections once measured. A
+  a version would bring something back, and its sections once measured (the passage's ⋯ menu shows or hides them:
+  *Sections (N)*, *Measuring…* while they are measured). A
   switch in the view's bar shows *Now*, *A's version*, *B's version* or *The
   game's*: the place exactly as keeping that version would leave it, the
   objects of the game it brings back drawn as that version has them (the
@@ -954,3 +958,4 @@ not known to be right, or not built yet:
 - 2026-12-17: audit fixes: the wand row wraps inside its own column, so *Hide N* never covers the decision bar; decision labels and a passage's title wrap instead of being cut; with *Names* off only the object under the pointer is named, also in a passage; the pair panel says "N of M spots decided"; the pin's tooltip names the filter *Pinned only* as appearing once a spot is pinned; a spot's list row names a mod's object once where both sides share the name; *Also here* and the objects hidden without a conflict are `Disclosure`s, as is the pair report; *Bring back what it stands on* is a `ToggleChip`.
 - 2026-12-17: "Go to conflict" stopped switching off *Hide decided spots* for a spot whose passage lists it anyway (earlier text of the worklist said so in its rules).
 - 2026-12-17: brought up to date with 0.7.x: the top of the list, the filter and the escalation line are described as built (the head and the filter text had been left twice); *Take suggestions* leaves pinned spots open and keeps decisions made while it runs; the other ways a decision gets here and the pages that open this one (search, place file, *Next up*) are named; the Tasks page is no longer mentioned as a way in.
+- 2026-12-17: books checked against the code after 0.7.1: the wand knob, eye and *Hide N* in each mod's column, and the passage's ⋯ menu, as built.
