@@ -1,51 +1,29 @@
-/* The banner about what a game or mod update changed (ADR 0079). */
+/* The line about what a game or mod update changed (ADR 0079). */
 
 .version-changes {
   --tone: var(--ok);
-  border-left: 4px solid var(--tone);
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-}
-
-.version-changes-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 2px var(--space-3);
+  border-left: 3px solid var(--tone);
+  font-size: 0.85rem;
 }
 
 .version-changes[data-tone="error"] {
   --tone: var(--error);
 }
 
-.version-changes h2 {
-  font-size: 0.95rem;
-  margin: 0;
-}
-
-.version-changes p {
-  margin: 0;
-}
-
-.version-changes-foundation {
-  color: var(--error);
-  font-weight: 600;
-}
-
-.version-changes-list,
-.version-changes-updated {
-  margin: 0;
-  padding-left: 1.25rem;
-}
-
-.version-changes-mod {
-  color: var(--muted);
+.version-changes-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .version-changes-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-1);
+  margin-left: auto;
 }

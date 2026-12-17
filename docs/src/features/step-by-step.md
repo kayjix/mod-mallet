@@ -384,6 +384,8 @@ says to write the patch again. The run is marked undone.
 
 ### Report
 
+- **Forecast against real**: the line under the health before and after says "Forecast: about ‹X›. Real: ‹Y›." The forecast is the one the overview showed as *After one click*, made again from the setup when the run starts (`forecastOf`, `rememberForecast`; see [Overview](overview-and-tasks.md)); the last run's line in the start card shows it too. Where the real score ended below the forecast, the places the run was careful with are the usual reason.
+
 - Four numbers: places decided (with their passages, as in the
   collisions step), asset collisions decided of all (both counted among
   the duels about files, as the assets step counts them), things to fix
@@ -616,3 +618,4 @@ from the first step*.
 - 2026-12-17: brought up to date with 0.7.x: how the run waits (re-check in parts, 4 minutes, 45 s idle), what the report lists as left, undo and failure, the extension version, and the open points (nothing of Step by step was tried in the game).
 - 2026-12-17: notices from one mould: the patch notes and Automatic's warning are one sentence each with their names behind an ⓘ; the report's pairs use `Disclosure` instead of a raw `<details>`.
 - 2026-12-17: notices from one mould, the step pages: the walk warning, the leftovers, the section note and a side's effect are one sentence with at most one button (the rest behind the overflow menu) and the mod and part names behind an ⓘ.
+- 2026-12-17: the run's report shows the forecast made when it started next to the real health after it (package 10b; the forecast is described in [Overview and next up](overview-and-tasks.md)).

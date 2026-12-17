@@ -1,0 +1,343 @@
+/* The overview as a greeting with a promise (package 10): a head with the
+   game's picture, the health with its forecast, the two promises and what
+   waits. It fits 1280x720 without scrolling the page. */
+
+.overview.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  height: 100%;
+}
+
+.overview.home > * {
+  flex: none;
+}
+
+.overview.home > .welcome {
+  align-self: start;
+}
+
+/* ---- the head ------------------------------------------------------------ */
+
+.home-head {
+  display: flex;
+  align-items: flex-end;
+  /* About a third of the window's height; less in a very low window. */
+  height: clamp(120px, 31vh, 340px);
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--side-bg), var(--brand)) center / cover;
+}
+
+.home-head-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3) var(--space-4);
+  background: linear-gradient(to top, rgb(7 19 23 / 92%), rgb(7 19 23 / 10%));
+  color: var(--on-dark);
+}
+
+.home-head-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.home-head-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  font-size: 0.85rem;
+  color: var(--on-dark-muted, var(--on-dark));
+}
+
+.home-head-name strong {
+  color: var(--on-dark);
+  font-size: 0.95rem;
+}
+
+.home-head .overflow-menu button {
+  color: var(--on-dark);
+}
+
+.home-greeting {
+  font-size: clamp(1.4rem, 3.2vh, 2rem);
+  line-height: 1.2;
+}
+
+/* ---- the body ------------------------------------------------------------- */
+
+.overview.home > .home-main {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  min-height: 0;
+  /* The mascot sits in the corner, over the page: keep its room free. */
+  padding-right: 64px;
+}
+
+.home-health {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--verdict);
+  overflow: hidden;
+}
+
+.home-health-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.home-health-words {
+  display: grid;
+  flex: 1 1 0;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.home-health .score-ring {
+  flex: none;
+  width: clamp(84px, 17vh, 130px);
+  height: clamp(84px, 17vh, 130px);
+}
+
+.home-health .score-value strong {
+  font-size: clamp(1.5rem, 3.4vh, 2.2rem);
+}
+
+.home-verdict {
+  color: var(--verdict);
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.home-ladder {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-ladder li {
+  display: grid;
+  flex: 1 1 0;
+  gap: 2px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.home-ladder li[data-step="click"] {
+  border-color: var(--brand);
+}
+
+.home-ladder li[data-faded="true"] {
+  opacity: 0.55;
+}
+
+.home-ladder strong {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-ladder-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.home-ladder li.home-ladder-tip {
+  flex: none;
+  align-content: center;
+  padding: 0;
+  border: none;
+}
+
+.home-rows {
+  display: grid;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.home-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.home-row-count,
+.home-row-points {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.home-row-points {
+  color: var(--muted);
+}
+
+.home-stubborn {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* ---- the promises and what waits ---------------------------------------- */
+
+.home-right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.home-promises {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.home-promise-column {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.home-promise {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 88px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+
+.home-promise:hover {
+  border-color: var(--brand);
+}
+
+.home-promise[data-primary="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand, #fff);
+}
+
+.home-promise-text {
+  display: grid;
+  gap: 2px;
+}
+
+.home-promise-text strong {
+  font-size: 1.1rem;
+}
+
+.home-promise-text span {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.home-waits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.home-waits h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.home-wait-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.home-wait {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas: "icon count label";
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+}
+
+.home-wait > :first-child {
+  grid-area: icon;
+  color: var(--brand);
+}
+
+.home-wait strong {
+  grid-area: count;
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-wait span {
+  grid-area: label;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.25;
+}
+
+.home-everything {
+  align-self: flex-end;
+  margin-top: auto;
+}
+
+/* What was read, in its popover. */
+.home-read {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.home-read > div {
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.home-read dt {
+  color: var(--text);
+}
+
+.home-read dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .home-main {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+    padding-right: 0;
+  }
+}

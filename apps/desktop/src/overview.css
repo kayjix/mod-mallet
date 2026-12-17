@@ -40,49 +40,19 @@
   color: var(--text);
 }
 
-/* ---- the health on the home page ---------------------------------------- */
+/* ---- the score ring ------------------------------------------------------- */
 
-.health {
+/* The ring takes its colour from the verdict of the box around it. */
+.home-health[data-verdict] {
   --verdict: var(--ok);
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-left: 4px solid var(--verdict);
 }
 
-.health[data-verdict="suffers"] {
+.home-health[data-verdict="suffers"] {
   --verdict: var(--warning);
 }
 
-.health[data-verdict="crashes"] {
+.home-health[data-verdict="crashes"] {
   --verdict: var(--error);
-}
-
-@media (max-width: 900px) {
-  .health {
-    grid-template-columns: 1fr;
-  }
-}
-
-.health-verdict {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.health-words {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.health-words h2 {
-  color: var(--verdict);
-  font-size: 1.2rem;
-  line-height: 1.25;
-}
-
-.health-words p {
-  color: var(--muted);
 }
 
 .score-ring {
@@ -136,55 +106,6 @@
 .score-value span {
   color: var(--muted);
   font-size: 0.7rem;
-}
-
-.health-reasons {
-  display: grid;
-  align-content: start;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.health-reasons h3 {
-  font-size: 0.95rem;
-}
-
-.health-reasons ul {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.health-reason {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 4px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.health-reason-text {
-  display: -webkit-box;
-  overflow: hidden;
-  font-size: 0.88rem;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-.health-reason .icon-button {
-  flex: none;
-}
-
-.health-points {
-  color: var(--muted);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---- the task page ------------------------------------------------------- */
@@ -421,99 +342,4 @@
 .duels-line {
   margin-bottom: var(--space-2);
   border-left-color: var(--brand);
-}
-
-/* ---- the home of a game --------------------------------------- */
-
-.overview-banner-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  margin-top: var(--space-3);
-}
-
-/* The home's two main buttons: fix everything, or just one thing. */
-.overview-banner-actions {
-  margin-top: 0;
-}
-
-.overview-banner-actions button.big {
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  padding: 7px 14px;
-  font-weight: 600;
-}
-
-/* The home fills the window (ADR 0121): the banner, a row for what changed,
-   the health and the next steps side by side, a slim row of ways in. Only the
-   two columns scroll, each inside itself. */
-.overview {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-height: 0;
-}
-
-/* Whatever children are present (the version row is often absent), the main
-   block takes the remaining height. */
-.overview > * {
-  flex: none;
-}
-
-.overview > .welcome {
-  align-self: start;
-}
-
-.overview-main {
-  flex: 1 1 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-3);
-  min-height: 0;
-}
-
-.overview-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.overview-side > * {
-  flex: none;
-}
-
-.overview-next {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-height: 0;
-  padding: var(--space-3) var(--space-4);
-}
-
-.overview-next-body {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.overview-next h2 {
-  margin: 0;
-}
-
-.next-up {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.next-up-more {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  justify-content: flex-end;
 }

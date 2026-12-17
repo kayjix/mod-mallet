@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { useShareTexts } from "./share-texts";
 import { Notice } from "./ui/kit";
@@ -15,7 +15,9 @@ type Outcome =
 /**
  * The last report for someone who helps (ADR 0091): copied to the
  * clipboard as text, or saved as a file, with the user name and the
- * folders of this computer replaced. Says what was removed.
+ * folders of this computer replaced. Says what was removed. It opens from
+ * the head's menu and copies at once, as the menu entry says; what became of
+ * it, and the way to save it as a file, is shown here.
  */
 export function ShareReport() {
   const { api, lang } = useSession();
@@ -71,8 +73,17 @@ export function ShareReport() {
     </>
   );
 
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: copies once, when the sheet opens.
+  useEffect(() => {
+    if (!started.current) {
+      started.current = true;
+      void share();
+    }
+  }, []);
+
   return (
-    <section className="panel share-report">
+    <section className="share-report">
       <div className="share-report-head">
         <button type="button" title={s.note} disabled={busy} onClick={share}>
           {s.share}

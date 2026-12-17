@@ -1,38 +1,46 @@
-import { ArrowRight, Hammer, Search } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { useGameArt } from "./AllGames";
 import { isFileDuel } from "./arrange";
+import { askForCheckList } from "./check-list-intent";
+import { useActiveChecks } from "./checked-marks";
+import { forecastOf } from "./forecast";
+import { summaryOf } from "./game-check";
 import { GameChecksLine } from "./game-checks-line";
 import type { Games } from "./games";
 import type { RenderedReport } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
 import { openGlobalSearch } from "./global-search";
-import type { Health, Target } from "./health";
-import { InfoTip } from "./info-tip";
+import { type Health, reportSpots, type Target } from "./health";
+import { HomeSheet } from "./home-sheet";
 import { useJourneyTexts } from "./journey-texts";
-import { useOverviewTexts } from "./overview-texts";
+import { LoadingScreen } from "./LoadingMallet";
+import { greetingOf } from "./overview-greeting";
+import { OverviewHead } from "./overview-head";
+import { OverviewHealth } from "./overview-health";
+import { PromiseCards, type Wait, WaitTiles } from "./overview-promise";
+import { usePromiseTexts } from "./overview-promise-texts";
+import { usePathChecks } from "./path-repairs";
+import { isBroken, pathDecisionOf } from "./paths-between";
 import { PinnedSection } from "./pinned-list";
 import { storedReview } from "./Review";
+import { collisionClusters } from "./review-clusters";
 import { askForAutomatic } from "./review-start";
 import { useReviewTexts } from "./review-texts";
 import { NextUp, OpenWork, TaskAside } from "./Tasks";
-import { IconButton } from "./ui/controls";
-import { Disclosure } from "./ui/disclosure";
-import { Term } from "./ui/glossary";
-import type { TermId } from "./ui/glossary-texts";
-import { Icon } from "./ui/icon";
-import { useNextUpTexts, useOverviewHomeTexts } from "./use-home-texts";
+import { useNextUpTexts } from "./use-home-texts";
+import { VersionChanges } from "./version-changes";
 import "./journey.css";
 import "./overview.css";
-import { LoadingScreen } from "./LoadingMallet";
-import { ShareReport } from "./share-report";
-import { VersionChanges } from "./version-changes";
+import "./overview-home.css";
+
+export { ScoreRing } from "./score-ring";
 
 /** The pages the overview leads to. */
-export type OverviewTarget = Exclude<Target, "tasks"> | "map" | "assets" | "toolbox" | "review";
+export type OverviewTarget =
+  Exclude<Target, "tasks"> | "map" | "assets" | "toolbox" | "review" | "paths";
 
-/** The duels about files (textures, meshes, faces), whose home is the assets page. */
+/** The duels about files, whose home is the assets page. */
 export function fileDuels(report: RenderedReport): RenderedReport["duels"] {
   return report.duels.filter(isFileDuel);
 }
@@ -53,8 +61,11 @@ interface OverviewProps {
 }
 
 /**
- * How the game in use stands, and the way to each of its pages (ADR 0048).
- * Nothing is decided here; every tile is the button to its page.
+ * The overview as a greeting with a promise: the game's picture and Mal's
+ * word, the health with a forecast of how far one click and your own help
+ * get, the two ways to start, and what waits for you in player words. The
+ * lists with names are one step further, under "Everything that is open".
+ * Nothing is decided here (ADR 0048).
  */
 export function Overview({
   games,
@@ -65,30 +76,42 @@ export function Overview({
   onScan,
   onOpen,
 }: OverviewProps) {
-  const { t, decisions, ranking } = useSession();
+  const { t, decisions, ignored, patchChoices, showPatch } = useSession();
   const j = useJourneyTexts();
   const r = useReviewTexts();
-  const h = useOverviewHomeTexts();
   const n = useNextUpTexts();
+  const p = usePromiseTexts();
   const activeId = games.choice?.active;
   const review = activeId === undefined ? null : storedReview(activeId);
   const art = useGameArt(activeId === undefined ? [] : [activeId]);
   const name = t.games.find((game) => game.id === activeId)?.name ?? games.active?.id ?? "";
   const picture = activeId === undefined ? undefined : art[activeId];
-  // "Next up" is where the old Tasks page went; links that said "tasks" land here.
   const [everything, setEverything] = useState(false);
-  const nextUp = useRef<HTMLElement>(null);
-  const [scrollTo, setScrollTo] = useState(0);
-  useEffect(() => {
-    if (scrollTo > 0) {
-      nextUp.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }, [scrollTo]);
-  const showOpen = () => {
-    setEverything(true);
-    setScrollTo((before) => before + 1);
-  };
-  const open = (view: OverviewTarget | Target) => (view === "tasks" ? showOpen() : onOpen(view));
+  const openList = useRef<HTMLDivElement>(null);
+  const pathChecks = usePathChecks(report);
+  const checks = useActiveChecks(
+    report ?? ({ findings: [], map: { spots: [] } } as unknown as RenderedReport),
+    "installed",
+  );
+  const pathOffers = pathChecks.result?.offers;
+
+  const forecast = useMemo(
+    () =>
+      report === null
+        ? null
+        : forecastOf({
+            report,
+            ignored,
+            choices: patchChoices,
+            decisions,
+            pathOffers,
+            clusters: collisionClusters(
+              reportSpots(report, ignored, patchChoices),
+              report.map.passages ?? [],
+            ),
+          }),
+    [report, ignored, patchChoices, decisions, pathOffers],
+  );
 
   const fixMine = () => {
     askForAutomatic();
@@ -99,46 +122,18 @@ export function Overview({
       onOpen("map");
     }
   };
+  const open = () => setEverything(true);
 
-  const banner = (
-    <section
-      className="panel overview-banner"
-      style={picture === undefined ? undefined : { backgroundImage: `url(${picture})` }}
-    >
-      <div className="overview-banner-text">
-        <div className="overview-banner-name">
-          <h2>{name}</h2>
-          {report !== null && (
-            <span>
-              {report.game.version ?? t.versionUnknown}
-              {report.game.extenderVersion != null &&
-                ` · ${games.active?.scriptExtender ?? t.scriptExtender} ${report.game.extenderVersion}`}
-            </span>
-          )}
-        </div>
-        {report !== null && (
-          <div className="overview-banner-actions">
-            <button type="button" className="primary big" title={h.fixMineHint} onClick={fixMine}>
-              <Icon of={Hammer} size={20} /> {h.fixMine}
-            </button>
-            <button type="button" className="big" title={h.fixOneHint} onClick={fixOne}>
-              <Icon of={Search} size={20} /> {h.fixOne}
-            </button>
-            {review !== null && (
-              <button type="button" className="quiet" onClick={() => onOpen("review")}>
-                {h.continueAt(r.step[review.step].title)}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-
-  if (report === null || health === null) {
+  if (report === null || health === null || forecast === null) {
     return (
-      <div className="overview">
-        {banner}
+      <div className="overview home">
+        <OverviewHead
+          name={name}
+          picture={picture}
+          report={null}
+          extender={games.active?.scriptExtender ?? t.scriptExtender}
+          greeting={p.greetScan(name)}
+        />
         {scanning ? (
           <LoadingScreen title={t.scanning} note={t.scanningNote} />
         ) : (
@@ -153,229 +148,85 @@ export function Overview({
     );
   }
 
-  const installed = report.installedPatch?.objects.length;
-  const enabled = report.mods.filter((info) => info.enabled).length;
-  const newer = report.mods.filter((info) => info.newerVersion != null).length;
-  const attention = toolbox?.attention ?? 0;
-  const duels = fileDuels(report).length;
   const openDuels = openFileDuels(report, decisions);
-  const spotsTotal =
-    health.spots.open + health.spots.kept + health.spots.waiting + health.spots.patched;
-  // Four tiles: each states what it counts in words, and the number once.
-  const tiles: {
-    target: OverviewTarget;
-    title: string;
-    /** The word of the title that has an explanation. */
-    term?: TermId;
-    value: string;
-    lines: ReactNode[];
-    tone?: string;
-  }[] = [
+  const openPaths = (report.pathConflicts ?? []).filter(
+    (conflict) =>
+      isBroken(conflict) && pathDecisionOf(patchChoices, conflict.navmesh) === undefined,
+  ).length;
+  const toCheck =
+    checks === null
+      ? 0
+      : (({ open: left, notFine }) => left + notFine)(summaryOf(checks.rows, checks.patch));
+  const waits: Wait[] = [
+    { id: "spots", count: health.spots.open, onOpen: () => onOpen("collisions") },
+    { id: "files", count: openDuels, onOpen: () => onOpen("assets") },
+    { id: "paths", count: openPaths, onOpen: () => onOpen("paths") },
     {
-      target: "collisions",
-      title: t.viewCollisions,
-      term: "spot",
-      value: String(health.spots.open),
-      lines: [
-        spotsTotal === 0 ? j.spotsNone : health.spots.open === 0 ? j.spotsAllDecided : j.startSpots,
-      ],
-      tone: health.spots.open > 0 ? "warning" : "ok",
-    },
-    {
-      target: "assets",
-      title: j.navAssets,
-      term: "duel",
-      value: String(openDuels),
-      lines: [
-        duels === 0 ? j.assetsNone : openDuels === 0 ? j.assetsAllDecided : j.startAssets,
-        ranking.length > 0 ? j.assetsRanked(ranking.length) : null,
-      ],
-      tone: openDuels > 0 ? "warning" : duels > 0 ? "ok" : undefined,
-    },
-    {
-      target: "patch",
-      title: t.viewPatch,
-      term: "patch",
-      value: installed === undefined ? "–" : String(installed),
-      lines: [
-        installed === undefined ? j.patchNone : j.startPatch,
-        health.spots.waiting > 0
-          ? j.spotsWaiting(health.spots.waiting)
-          : installed === undefined
-            ? null
-            : j.patchCurrent,
-      ],
-      tone: health.spots.waiting > 0 ? "warning" : undefined,
-    },
-    {
-      target: "mods",
-      title: t.viewMods,
-      value: `${enabled}/${report.mods.length}`,
-      lines: [newer > 0 ? j.modsNewer(newer) : null],
+      id: "checks",
+      count: toCheck,
+      onOpen: () => {
+        askForCheckList();
+        showPatch();
+      },
     },
   ];
+  const waiting = waits.reduce((sum, wait) => sum + wait.count, 0);
+  const greeting = greetingOf({
+    scanned: true,
+    verdict: health.verdict,
+    score: health.score,
+    waiting,
+    promises: forecast.oneClick - forecast.now >= 5,
+  });
+  const words =
+    greeting.kind === "crash"
+      ? p.greetCrash(name)
+      : greeting.kind === "done"
+        ? p.greetDone(name)
+        : greeting.kind === "almost"
+          ? p.greetAlmost(greeting.left)
+          : p.greet(name);
+  const attention = toolbox?.attention ?? 0;
 
   return (
-    <div className="overview">
-      {banner}
-      <VersionChanges report={report} onTasks={showOpen} />
-      <div className="overview-main">
-        <div className="overview-side">
-          <HealthPanel health={health} onOpen={open} />
-          <section className="panel overview-sources">
-            <p className="meta">
-              {t.scanStats({
-                plugins: report.pluginsChecked,
-                archives: report.archivesChecked,
-                installers: report.installersChecked,
-                meshes: report.meshesChecked,
-              })}
-            </p>
-            <Disclosure className="sources" title={t.whatWasRead}>
-              <dl>
-                {report.locations.map(({ location, roleLabel, originLabel }) => (
-                  <div key={location.role}>
-                    <dt>{roleLabel}</dt>
-                    <dd>
-                      <code>{location.path}</code>
-                      <span className="origin">{location.found ? originLabel : t.notFound}</span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </Disclosure>
-          </section>
-          <ShareReport />
+    <div className="overview home">
+      <OverviewHead
+        name={name}
+        picture={picture}
+        report={report}
+        extender={games.active?.scriptExtender ?? t.scriptExtender}
+        greeting={words}
+      />
+      <VersionChanges report={report} onTasks={open} />
+      <div className="home-main">
+        <OverviewHealth health={health} forecast={forecast} />
+        <div className="home-right">
+          <PromiseCards
+            forecast={forecast}
+            continueAt={review === null ? null : r.step[review.step].title}
+            onFixMine={fixMine}
+            onFixOne={fixOne}
+            onContinue={() => onOpen("review")}
+          />
+          <WaitTiles waits={waits} onEverything={open} />
         </div>
-        <TaskAside>
-          <section className="panel overview-next" ref={nextUp} aria-label={n.title}>
-            <h2>{n.title}</h2>
-            <div className="overview-next-body">
-              <PinnedSection />
-              <GameChecksLine report={report} />
-              <NextUp report={report} toolboxAttention={attention} onAll={showOpen} />
-              <Disclosure
-                className="overview-everything"
-                title={n.allTitle}
-                open={everything}
-                onToggle={setEverything}
-              >
-                <OpenWork report={report} />
-              </Disclosure>
+      </div>
+      {everything && (
+        <HomeSheet wide title={n.allTitle} onClose={() => setEverything(false)}>
+          <TaskAside>
+            <PinnedSection />
+            <GameChecksLine report={report} />
+            <NextUp
+              report={report}
+              toolboxAttention={attention}
+              onAll={() => openList.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            />
+            <div ref={openList}>
+              <OpenWork report={report} />
             </div>
-          </section>
-        </TaskAside>
-      </div>
-      <div className="overview-tiles">
-        {tiles.map((tile) => (
-          <button
-            type="button"
-            className="panel overview-tile"
-            key={tile.target}
-            data-tone={tile.tone}
-            title={tile.lines.filter((line) => typeof line === "string").join("\n")}
-            onClick={() => onOpen(tile.target)}
-          >
-            <span className="overview-tile-title">
-              {tile.term === undefined ? tile.title : <Term id={tile.term}>{tile.title}</Term>}
-            </span>
-            <strong className="overview-tile-value">{tile.value}</strong>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** How many reasons the overview names. */
-const REASON_LIMIT = 4;
-
-/**
- * The health of the setup: a verdict in words, a score, and the few
- * reasons that lower it most, each with the way to where it is dealt with.
- */
-function HealthPanel({ health, onOpen }: { health: Health; onOpen: (view: Target) => void }) {
-  const o = useOverviewTexts();
-  const reasons = health.reasons.slice(0, REASON_LIMIT);
-  const notes = [
-    health.incomplete ? o.incomplete : null,
-    health.setAside > 0 ? o.setAside(health.setAside) : null,
-    health.advice > 0 ? o.adviceNotCounted(health.advice) : null,
-  ].filter((note): note is string => note !== null);
-
-  return (
-    <section className="panel health" data-verdict={health.verdict}>
-      <div className="health-verdict">
-        <ScoreRing score={health.score} />
-        <div className="health-words">
-          <h2>
-            {o.verdict[health.verdict]}{" "}
-            <InfoTip text={[o.verdictNote[health.verdict], o.howCountedText, ...notes].join(" ")} />
-          </h2>
-        </div>
-      </div>
-      <div className="health-reasons">
-        <h3>{o.reasonsTitle}</h3>
-        {reasons.length === 0 ? (
-          <p className="aside">{o.nothingLowers}</p>
-        ) : (
-          <ul>
-            {reasons.map((reason) => (
-              <li key={reason.key} className="health-reason" data-impact={reason.impact}>
-                <span className="impact-chip" data-impact={reason.impact}>
-                  {o.impact[reason.impact]}
-                </span>
-                <span
-                  className="health-reason-text"
-                  title={
-                    reason.kind === "open-spots" || reason.kind === "waiting-spots"
-                      ? undefined
-                      : o.reasonFindings(reason.title, reason.count)
-                  }
-                >
-                  {reason.kind === "open-spots"
-                    ? o.reasonOpenSpots
-                    : reason.kind === "waiting-spots"
-                      ? o.reasonWaitingSpots
-                      : o.reasonFindings(reason.title, reason.count)}
-                </span>
-                <span className="health-points">{o.points(Math.round(reason.points))}</span>
-                <IconButton
-                  icon={ArrowRight}
-                  label={o.go[reason.target]}
-                  onClick={() => onOpen(reason.target)}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
-  );
-}
-
-/** The score as a ring that fills up to it. */
-export function ScoreRing({ score }: { score: number }) {
-  const o = useOverviewTexts();
-  const radius = 42;
-  const length = 2 * Math.PI * radius;
-  return (
-    <div className="score-ring" role="img" aria-label={`${score} ${o.scoreOf}`}>
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle className="score-track" cx="50" cy="50" r={radius} />
-        <circle
-          className="score-fill"
-          cx="50"
-          cy="50"
-          r={radius}
-          strokeDasharray={`${(length * score) / 100} ${length}`}
-          transform="rotate(-90 50 50)"
-        />
-      </svg>
-      <span className="score-value">
-        <strong>{score}</strong>
-        <span>{o.scoreOf}</span>
-      </span>
+          </TaskAside>
+        </HomeSheet>
+      )}
     </div>
   );
 }

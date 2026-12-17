@@ -1,0 +1,53 @@
+/* The panel that opens over the overview on demand: a popover from the
+   head's menu, or the drawer with everything that is open. */
+
+.home-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(0 0 0 / 28%);
+}
+
+.home-sheet {
+  position: fixed;
+  z-index: 41;
+  top: 56px;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(30rem, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-3) var(--space-4);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 35%);
+}
+
+.home-sheet[data-wide="true"] {
+  width: min(48rem, calc(100vw - 2 * var(--space-4)));
+}
+
+.home-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.home-sheet-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.home-sheet-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* A popover is as tall as what it holds; only the drawer takes the height. */
+.home-sheet[data-wide="false"] {
+  bottom: auto;
+  max-height: calc(100vh - 72px);
+}
