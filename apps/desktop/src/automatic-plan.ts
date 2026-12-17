@@ -7,6 +7,7 @@
 
 import { stepOf } from "./arrange.ts";
 import type { Action, ModDuel, RenderedDuel, RenderedFinding } from "./generated/rendered-report";
+import type { ViewName } from "./views.ts";
 
 /** The steps of an automatic run, in the order they must run (§2.4). */
 export const AUTO_STEPS = [
@@ -24,6 +25,25 @@ export const AUTO_STEPS = [
 ] as const;
 
 export type AutoStep = (typeof AUTO_STEPS)[number];
+
+/** The page where what a step left can be dealt with. */
+export function viewOfStep(step: AutoStep): ViewName {
+  switch (step) {
+    case "mods":
+      return "mods";
+    case "order":
+    case "files":
+      return "assets";
+    case "places":
+      return "collisions";
+    case "paths":
+      return "paths";
+    case "patch":
+      return "patch";
+    default:
+      return "overview";
+  }
+}
 
 /** Why a request is taken without asking. */
 export type SafeWhy =

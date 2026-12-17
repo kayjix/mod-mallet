@@ -17,12 +17,12 @@ import { type ApartQuestion, type ApartSpot, canMoveApart, variantChanges } from
 import type { Api } from "./api";
 import { askedGameVersion, type GameVersionRestore, withGameVersion } from "./game-version.ts";
 import type { PairRule } from "./generated/patch-book";
-import type { ModTrouble, RenderedReport } from "./generated/rendered-report";
+import type { ModTrouble, ObjectRef, RenderedReport } from "./generated/rendered-report";
 import { withMoves } from "./moves.ts";
 import type { NavmeshProposal } from "./navmesh-automation.ts";
 import type { PairArea } from "./pair-areas.ts";
 import { type RuleHit, ruleOf } from "./pair-rules.ts";
-import type { PatchChoices } from "./patch.ts";
+import { chooseSpot, decisionAt, matchKey, type PatchChoices, spotKey } from "./patch.ts";
 import { withOffers } from "./path-repairs.ts";
 import type { Cluster } from "./review-clusters";
 import type { StageSegment } from "./segments";
@@ -310,7 +310,11 @@ export async function applyAnswers(
         break;
       case "apart":
         if (answer === "yes") {
-          choices = withMoves(choices, variantChanges(question.apart.best));
+          choices = keepBothAtMoved(
+            withMoves(choices, variantChanges(question.apart.best)),
+            input.clusters,
+            variantChanges(question.apart.best),
+          );
           counts.moved += question.apart.best.moves.length;
         }
         break;
@@ -323,6 +327,36 @@ export async function applyAnswers(
     }
   }
   return { choices, rules, removes, counts };
+}
+
+/**
+ * What the Map's collisions panel does when it moves objects apart
+ * (`decisions.move`): every open spot that holds a moved object is decided
+ * as "keep both", so that no step after it hides one side of what was moved.
+ */
+export function keepBothAtMoved(
+  choices: PatchChoices,
+  clusters: readonly Cluster[],
+  changes: readonly { object: ObjectRef; move: unknown }[],
+): PatchChoices {
+  const moved = new Set(
+    changes.filter((change) => change.move !== null).map((change) => matchKey(change.object)),
+  );
+  let next = choices;
+  for (const cluster of clusters) {
+    for (const { item } of cluster.spots) {
+      const key = spotKey(item.spot);
+      const parts = item.spot.parts ?? [];
+      if (
+        key !== null &&
+        parts.some((part) => moved.has(matchKey(part.object))) &&
+        decisionAt(next, item.finding, key, parts) === undefined
+      ) {
+        next = chooseSpot(next, key, null);
+      }
+    }
+  }
+  return next;
 }
 
 /** The mod a pair's answer prefers, or null for both or later. */

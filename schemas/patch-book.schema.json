@@ -1693,6 +1693,35 @@
         "id"
       ]
     },
+    "RunUnticked": {
+      "description": "What a run did to one patch's list of unticked decisions.",
+      "type": "object",
+      "properties": {
+        "added": {
+          "description": "Keys the run unticked.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "patch": {
+          "description": "The patch, by identity.",
+          "type": "string"
+        },
+        "removed": {
+          "description": "Keys the run ticked again.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "patch"
+      ]
+    },
     "StepRun": {
       "description": "One run of Step by step's automatic mode, kept so that one button takes\nit back (ADR 0116): every decision it changed, and every request it\nhanded to the mod manager with the request that takes it back.",
       "type": "object",
@@ -1756,6 +1785,13 @@
           "description": "Whether it was taken back.",
           "type": "boolean",
           "default": false
+        },
+        "unticked": {
+          "description": "What it did to the patches' lists of unticked decisions, so that\ntaking the run back restores them too.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunUnticked"
+          }
         }
       },
       "required": [

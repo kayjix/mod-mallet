@@ -17,13 +17,19 @@ import { automaticHooks } from "../src/automatic-hooks.ts";
 import {
   type AutoQuestion,
   applyAnswers,
+  keepBothAtMoved,
   MAX_QUESTIONS,
   planQuestions,
 } from "../src/automatic-questions.ts";
 import { decidePlaces, type TakeAll } from "../src/automatic-steps.ts";
+import { bytePicks } from "../src/automatic-technical.ts";
 import type { PatchBook } from "../src/generated/patch-book.ts";
 import type { PathBuildCheck } from "../src/generated/path-build-check.ts";
-import type { PathConflict, RenderedReport } from "../src/generated/rendered-report.ts";
+import type {
+  PathConflict,
+  RenderedDuel,
+  RenderedReport,
+} from "../src/generated/rendered-report.ts";
 import type { PathRepairOffer } from "../src/generated/safe-path-repairs.ts";
 import {
   proposalsFor,
@@ -544,4 +550,55 @@ test("repair all safe keeps the repairs and the generated paths rated good, not 
     ["OkayCellar"],
   );
   void hiddenKeysOf;
+});
+
+test("an apart answer also keeps both at the spots of the objects it moved", () => {
+  const cluster = clustersOf({})[0];
+  assert.ok(cluster !== undefined);
+  const spot = cluster.spots[0]?.item.spot;
+  const object = spot?.parts?.[0]?.object;
+  assert.ok(spot !== undefined && object !== undefined);
+  const key = spotKey(spot);
+  assert.ok(key !== null);
+  const moved = keepBothAtMoved({}, [cluster], [{ object, move: { dx: 1, dy: 0, dz: 0 } }]);
+  assert.equal(moved[key], null);
+  assert.ok(key in moved);
+  // Nothing moved, nothing decided.
+  assert.deepEqual(keepBothAtMoved({}, [cluster], [{ object, move: null }]), {});
+});
+
+test("a duel whose files are identical is not picked when no side wins now", async () => {
+  const mod = (id: string) => ({ source: "vortex", id, name: id });
+  const make = (winning: number | null): RenderedDuel =>
+    ({
+      duel: {
+        id: "duel:ab",
+        findings: [],
+        resolutions: [],
+        sides: [
+          { name: "A", mod: mod("a") },
+          { name: "B", mod: mod("b") },
+        ],
+        topics: [{ topic: "files", count: 1, winning }],
+        files: [{ path: "scripts/a.pex", topic: "files" }],
+      },
+    }) as unknown as RenderedDuel;
+  const same = async () => [
+    {
+      path: "scripts/a.pex",
+      versions: [
+        { archive: null, provider: mod("a"), size: 1, staged: false },
+        { archive: null, provider: mod("b"), size: 1, staged: false, sameAs: 0 },
+      ],
+    },
+  ];
+  const item = { id: "duel:ab", label: "A ⟷ B", why: "taste", step: "files" } as const;
+  const unknown = await bytePicks(same as never, [make(null)], [item]);
+  assert.equal(unknown.picks.length, 0);
+  assert.equal(unknown.left.length, 1);
+  const known = await bytePicks(same as never, [make(1)], [item]);
+  assert.deepEqual(
+    known.picks.map((pick) => pick.side),
+    [1],
+  );
 });

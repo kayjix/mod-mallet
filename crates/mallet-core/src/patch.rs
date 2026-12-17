@@ -337,6 +337,10 @@ pub struct StepRun {
     /// run back takes the rules back too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<RunRule>,
+    /// What it did to the patches' lists of unticked decisions, so that
+    /// taking the run back restores them too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unticked: Vec<RunUnticked>,
     /// The health score before it, out of 100, if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub score_before: Option<u32>,
@@ -346,6 +350,20 @@ pub struct StepRun {
     /// Whether it was taken back.
     #[serde(default)]
     pub undone: bool,
+}
+
+/// What a run did to one patch's list of unticked decisions.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RunUnticked {
+    /// The patch, by identity.
+    pub patch: String,
+    /// Keys the run unticked.
+    #[serde(default)]
+    pub added: Vec<String>,
+    /// Keys the run ticked again.
+    #[serde(default)]
+    pub removed: Vec<String>,
 }
 
 /// A pair rule a run wrote: its identity and the rule it replaced, if any.

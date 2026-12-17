@@ -8,6 +8,7 @@ import type {
   RunDecision,
   RunRequest,
   RunRule,
+  RunUnticked,
   StepRun,
 } from "./generated/patch-book";
 import type { Action } from "./generated/rendered-report";
@@ -29,6 +30,22 @@ export function decisionsDiff(
     const now = has ? (after[key] ?? null) : null;
     if (had !== has || was !== now) {
       changed.push({ key, had, before: was, after: now, removed: !has });
+    }
+  }
+  return changed;
+}
+
+/** What a run did to each patch's list of unticked decisions, between two states of the book. */
+export function untickedDiff(before: PatchBook, after: PatchBook): RunUnticked[] {
+  const was = new Map(before.patches.map((patch) => [patch.id, patch.unticked ?? []]));
+  const changed: RunUnticked[] = [];
+  for (const patch of after.patches) {
+    const now = patch.unticked ?? [];
+    const had = was.get(patch.id) ?? [];
+    const added = now.filter((key) => !had.includes(key));
+    const removed = had.filter((key) => !now.includes(key));
+    if (added.length > 0 || removed.length > 0) {
+      changed.push({ patch: patch.id, added, removed });
     }
   }
   return changed;
@@ -56,7 +73,19 @@ function asRunLeft(decisions: Record<string, string | null>, change: RunDecision
  */
 export function undoDecisions(book: PatchBook, run: StepRun): { book: PatchBook; kept: number } {
   let kept = 0;
+  const unticked = new Map((run.unticked ?? []).map((change) => [change.patch, change]));
   const patches = book.patches.map((patch) => {
+    const ticks = unticked.get(patch.id);
+    if (ticks !== undefined) {
+      // What the run unticked is ticked again, what it ticked is unticked again.
+      const back = (patch.unticked ?? []).filter((key) => !(ticks.added ?? []).includes(key));
+      for (const key of ticks.removed ?? []) {
+        if (!back.includes(key)) {
+          back.push(key);
+        }
+      }
+      patch = { ...patch, unticked: back };
+    }
     if (patch.id !== run.patch) {
       return patch;
     }

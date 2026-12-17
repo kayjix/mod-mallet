@@ -12,6 +12,7 @@ import {
   undoDecisions,
   undoRequests,
   undoRules,
+  untickedDiff,
   withRun,
 } from "../src/run-journal.ts";
 
@@ -112,4 +113,29 @@ test("a rule the user changed after the run is left", () => {
   const { book: back, kept } = undoRules(since, { ...run(), rules: changes });
   assert.equal(kept, 1);
   assert.equal(back.pairRules?.[0]?.prefer, "A");
+});
+
+test("undoing a run ticks again what it unticked and unticks what it ticked", () => {
+  const was: PatchBook = {
+    active: "p",
+    patches: [
+      { id: "p", name: "P", decisions: {}, unticked: ["spot:a"] },
+      { id: "q", name: "Q", decisions: {}, unticked: [] },
+    ],
+  };
+  const now: PatchBook = {
+    active: "p",
+    patches: [
+      { id: "p", name: "P", decisions: {}, unticked: [] },
+      { id: "q", name: "Q", decisions: {}, unticked: ["spot:b"] },
+    ],
+  };
+  const changes = untickedDiff(was, now);
+  assert.deepEqual(changes, [
+    { patch: "p", added: [], removed: ["spot:a"] },
+    { patch: "q", added: ["spot:b"], removed: [] },
+  ]);
+  const { book: undone } = undoDecisions(now, { ...run(), unticked: changes });
+  assert.deepEqual(undone.patches[0]?.unticked, ["spot:a"]);
+  assert.deepEqual(undone.patches[1]?.unticked, []);
 });

@@ -227,7 +227,7 @@ const de: GameCheckTexts = {
   before: (kind, count) => {
     switch (kind) {
       case "hidden":
-        return `${count === 1 ? "1 Objekt" : `${count} Objekte`} überschnitten sich`;
+        return count === 1 ? "1 Objekt überschnitt sich" : `${count} Objekte überschnitten sich`;
       case "doors":
         return "Türen standen übereinander";
       case "moved":

@@ -85,10 +85,10 @@ const en: AutomaticQuestionTexts = {
   hardPlaces: (count) =>
     count === 1 ? "1 place without a clear side" : `${count} places without a clear side`,
   gameAsk: (first, second, objects) =>
-    `${first} ⟷ ${second}: bring back the game's own version of ${objects === 1 ? "1 object" : `${objects} objects`}?`,
-  gameYes: "Bring back",
+    `${first} and ${second} both change ${objects === 1 ? "1 object" : `${objects} objects`} of the original game. Should the original game's version apply there?`,
+  gameYes: "Use the original game",
   gameYesHint: "Puts the objects as the game would have them without either mod.",
-  gameNo: "Leave",
+  gameNo: "Keep the mods' version",
   apartAsk: (first, second, metres) => `Move ${first} and ${second} about ${metres} m apart?`,
   apartYes: "Move apart",
   apartYesHint: "Moves one side by the proposed distance; nothing is hidden.",
@@ -144,10 +144,10 @@ const de: AutomaticQuestionTexts = {
   hardPlaces: (count) =>
     count === 1 ? "1 Ort ohne klare Seite" : `${count} Orte ohne klare Seite`,
   gameAsk: (first, second, objects) =>
-    `${first} ⟷ ${second}: die Version des Spiels für ${objects === 1 ? "1 Objekt" : `${objects} Objekte`} zurückholen?`,
-  gameYes: "Zurückholen",
+    `${first} und ${second} verändern beide ${objects === 1 ? "1 Objekt" : `${objects} Objekte`} des ursprünglichen Spiels. Soll dort die Version des ursprünglichen Spiels gelten?`,
+  gameYes: "Ursprüngliches Spiel nehmen",
   gameYesHint: "Stellt die Objekte so hin, wie das Spiel sie ohne beide Mods hätte.",
-  gameNo: "Lassen",
+  gameNo: "Version der Mods behalten",
   apartAsk: (first, second, metres) =>
     `${first} und ${second} um etwa ${metres} m auseinanderschieben?`,
   apartYes: "Auseinanderschieben",

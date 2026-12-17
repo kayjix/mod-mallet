@@ -399,6 +399,11 @@ export interface StepRun {
    * Whether it was taken back.
    */
   undone?: boolean;
+  /**
+   * What it did to the patches' lists of unticked decisions, so that
+   * taking the run back restores them too.
+   */
+  unticked?: RunUnticked[];
 }
 /**
  * A decision a run changed: its key, and its value before and after.
@@ -1319,4 +1324,21 @@ export interface RunRule {
    * The rule's identity, as in [`PairRule::id`].
    */
   id: string;
+}
+/**
+ * What a run did to one patch's list of unticked decisions.
+ */
+export interface RunUnticked {
+  /**
+   * Keys the run unticked.
+   */
+  added?: string[];
+  /**
+   * The patch, by identity.
+   */
+  patch: string;
+  /**
+   * Keys the run ticked again.
+   */
+  removed?: string[];
 }

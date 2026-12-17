@@ -17,7 +17,7 @@ import "./settings.css";
 import "./collisions.css";
 import "./journey.css";
 import "./review.css";
-import { type PatchAt, type Session, SessionContext } from "./Actions";
+import { type PatchAt, type RunControl, type Session, SessionContext } from "./Actions";
 import { AllGames } from "./AllGames";
 import type { Api, NamedPlaces } from "./api";
 import { countFindings, duelsOnTasks, modsByName } from "./arrange";
@@ -452,6 +452,8 @@ export default function App({ api, startLang }: AppProps) {
   }, [api, lang]);
 
   const scanningNow = useRef(false);
+  // Whether an automatic run is going: the watcher keeps out of its way.
+  const runActive = useRef(false);
   // The findings of the report on show, to tell what a re-check changed.
   const shownIds = useRef<string[]>([]);
   const markTimer = useRef<number | undefined>(undefined);
@@ -526,6 +528,23 @@ export default function App({ api, startLang }: AppProps) {
     [api, lang, refreshLink, setFailure],
   );
   const scan = useCallback(() => check({ kind: "scan" }), [check]);
+  /** What an automatic run does after the mod manager acted: the engine's own plan for what changed. */
+  const checkChanged = useCallback(async (): Promise<"checked" | "settling" | "idle"> => {
+    const poll = await api.watchPoll().catch(() => null);
+    if (poll === null || poll.type === "idle") {
+      return "idle";
+    }
+    if (poll.type === "settling") {
+      return "settling";
+    }
+    const step = stepFor(poll, "auto");
+    if (step.kind === "scan" || step.kind === "recheck") {
+      setChanged(step.kind === "scan");
+      await check(step);
+      return "checked";
+    }
+    return "idle";
+  }, [api, check]);
 
   // When the setup changed and has settled, for example because Vortex
   // deployed, the engine says how much of it to read again; in "automatic"
@@ -538,7 +557,8 @@ export default function App({ api, startLang }: AppProps) {
       return;
     }
     const timer = setInterval(async () => {
-      if (scanningNow.current || document.hidden) {
+      // An automatic run decides itself when to look (`run.checkChanged`).
+      if (scanningNow.current || document.hidden || runActive.current) {
         return;
       }
       const poll = await api.watchPoll().catch(() => null);
@@ -774,6 +794,18 @@ export default function App({ api, startLang }: AppProps) {
     }
   }, [api, report]);
   const scannedAt = report?.scannedAt ?? null;
+  const liveNow = useRef<{ session: Session; report: RenderedReport | null } | null>(null);
+  const runControl = useMemo<RunControl>(
+    () => ({
+      live: () => liveNow.current as { session: Session; report: RenderedReport | null },
+      active: () => runActive.current,
+      setActive: (on) => {
+        runActive.current = on;
+      },
+      checkChanged,
+    }),
+    [checkChanged],
+  );
   const session = useMemo<Session>(
     () => ({
       api: sessionApi,
@@ -783,6 +815,7 @@ export default function App({ api, startLang }: AppProps) {
       lacks: report?.game.lacks ?? [],
       t,
       rescan: scan,
+      run: runControl,
       linkChanged: refreshLink,
       ignored,
       setIgnored,
@@ -872,8 +905,10 @@ export default function App({ api, startLang }: AppProps) {
       openPlace,
       openAsset,
       showPinList,
+      runControl,
     ],
   );
+  liveNow.current = { session, report };
   const counts = useMemo(
     () =>
       report === null

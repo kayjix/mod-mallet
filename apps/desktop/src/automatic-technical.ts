@@ -54,11 +54,16 @@ export async function bytePicks(
     if (verdict.kind === "decided") {
       picks.push({ duel, side: verdict.side, why: "technical-files" });
     } else if (verdict.kind === "identical") {
-      // The same files either way: the side that wins now keeps winning.
+      // The same files either way: the side that wins now keeps winning. When
+      // no topic says which side that is, nothing is decided here.
       const now =
         duel.topics.find((topic) => topic.topic === "files")?.winning ??
         duel.topics.find((topic) => topic.winning != null)?.winning;
-      picks.push({ duel, side: now === 1 ? 1 : 0, why: "identical-files" });
+      if (now === 0 || now === 1) {
+        picks.push({ duel, side: now, why: "identical-files" });
+      } else {
+        kept.push(item);
+      }
     } else {
       kept.push(item);
     }

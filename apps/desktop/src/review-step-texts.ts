@@ -67,6 +67,7 @@ export interface ReviewStepTexts {
   pinned: (count: number) => string;
   nothingOpen: string;
   goThere: string;
+  writePatch: string;
   tryTitle: string;
   tryPatch: (manager: string) => string;
   tryStart: string;
@@ -139,6 +140,7 @@ const en: ReviewStepTexts = {
   pinned: (count) => `${count} pinned to solve later`,
   nothingOpen: "Nothing is open.",
   goThere: "Go there",
+  writePatch: "Write and install the patch",
   tryTitle: "Try it in the game",
   tryPatch: (manager) => `Switch the patch on in ${manager} and let it deploy.`,
   tryStart: "Start the game and load a save: it should reach the world without a crash.",
@@ -213,6 +215,7 @@ const de: ReviewStepTexts = {
   pinned: (count) => `${count} gemerkt, später selbst lösen`,
   nothingOpen: "Nichts ist offen.",
   goThere: "Hingehen",
+  writePatch: "Patch schreiben und installieren",
   tryTitle: "Im Spiel ausprobieren",
   tryPatch: (manager) => `Schalte den Patch in ${manager} ein und lass ihn einspielen.`,
   tryStart:

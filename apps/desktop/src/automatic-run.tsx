@@ -17,6 +17,7 @@ import {
   findingsPlan,
   type LeftItem,
   undoOf,
+  viewOfStep,
 } from "./automatic-plan";
 import {
   type Answer,
@@ -31,6 +32,7 @@ import { decidePlaces } from "./automatic-steps";
 import { bytePicks } from "./automatic-technical.ts";
 import { activePatch, tickedOf, withPatch } from "./book";
 import { resolveDuel } from "./Duels";
+import { checkListOf, stateOfRow } from "./game-check";
 import { GameCheck } from "./game-check-list";
 import type { BookPatch, PatchBook, RunRequest, RunRule, StepRun } from "./generated/patch-book";
 import type { Action, Patch, RenderedReport } from "./generated/rendered-report";
@@ -41,9 +43,11 @@ import { pairAreas } from "./pair-areas";
 import { hitsOf, withRule } from "./pair-rules";
 import { usePairRuleTexts } from "./pair-rules-texts";
 import { pairsOf } from "./patch";
-import { patchMod, stateOf, writtenPatch } from "./patch-book";
+import { installedName, patchMod, stateOf, writtenPatch } from "./patch-book";
+import { usePatchCompactTexts } from "./patch-compact-texts";
 import { modNamer } from "./patch-entries";
 import { loadLastAction, writtenAgainst } from "./patch-housekeeping";
+import { proofSummary } from "./repair-proofs";
 import { collisionClusters, openIn } from "./review-clusters";
 import {
   decisionsDiff,
@@ -52,6 +56,7 @@ import {
   undoDecisions,
   undoRequests,
   undoRules,
+  untickedDiff,
   withRun,
 } from "./run-journal";
 import type { StageSegment } from "./segments";
@@ -75,6 +80,10 @@ interface Progress {
   scoreBefore: number | null;
   scoreAfter: number | null;
   failed: number;
+  /** What went wrong, where the run stopped early. */
+  error: string | null;
+  /** What the read-back of the written patch proved, once it was read. */
+  proofs: { proven: number; total: number } | null;
   /** How far the places have been looked at, while they are. */
   taking: { done: number; total: number; rules: boolean } | null;
 }
@@ -94,6 +103,8 @@ const fresh = (): Progress => ({
   scoreBefore: null,
   scoreAfter: null,
   failed: 0,
+  error: null,
+  proofs: null,
   taking: null,
 });
 
@@ -109,8 +120,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** How many collisions the engine is asked to propose moving apart for, before the questions. */
 const APART_LOOKED_AT = 6;
 
-/** How long the run waits for Vortex and the scan after it before it goes on. */
-const SCAN_WAIT_MS = 180_000;
+/** How long the run waits for Vortex's changes to settle (its deployments take two to three minutes). */
+const SCAN_WAIT_MS = 240_000;
+/** How long it waits for a first sign of change before it takes it that nothing changed. */
+const IDLE_GIVE_UP_MS = 45_000;
+/** How often it asks the engine whether the changes settled. */
+const POLL_MS = 2_000;
 /** How long Vortex is given before the scan is asked for. */
 const SETTLE_MS = 3_000;
 
@@ -144,11 +159,22 @@ export function AutomaticRun({
   const session = useSession();
   // Every step reads the latest report, choices and book: they change as
   // the run decides and as Vortex acts.
-  const latest = useRef({ session, report });
-  latest.current = { session, report };
+  // The run outlives its page: the user may go elsewhere while Vortex works,
+  // so it reads the window's latest state, not that of this page's last render.
+  const rendered = useRef({ session, report });
+  rendered.current = { session, report };
+  const latest = useRef({
+    get current(): { session: Session; report: RenderedReport } {
+      const live = rendered.current.session.run?.live();
+      return live?.report == null
+        ? rendered.current
+        : { session: live.session, report: live.report };
+    },
+  }).current as { current: { session: Session; report: RenderedReport } };
   const [progress, setProgress] = useState<Progress | null>(null);
   const [running, setRunning] = useState(false);
   const [undone, setUndone] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const started = useRef(false);
   const q = useAutomaticQuestionTexts();
   // The questions before the run, and what the user answered.
@@ -223,15 +249,45 @@ export function AutomaticRun({
     }));
   /** Lets React commit what the run just changed, so the next step reads it. */
   const settle = () => sleep(60);
-  /** Waits for Vortex to act and the scan after it. */
+  /**
+   * Waits for Vortex to act, then has the window read again what changed,
+   * as much of it as the engine says (ADR 0120), not the whole setup.
+   */
   const waitForScan = async () => {
     update((before) => ({ ...before, waiting: true }));
+    const control = latest.current.session.run;
     const since = latest.current.session.scannedAt;
     await sleep(SETTLE_MS);
-    latest.current.session.rescan();
-    const until = Date.now() + SCAN_WAIT_MS;
-    while (latest.current.session.scannedAt === since && Date.now() < until) {
-      await sleep(500);
+    if (control === undefined) {
+      latest.current.session.rescan();
+      const until = Date.now() + SCAN_WAIT_MS;
+      while (latest.current.session.scannedAt === since && Date.now() < until) {
+        await sleep(500);
+      }
+    } else {
+      const from = Date.now();
+      const until = from + SCAN_WAIT_MS;
+      let seen = false;
+      let checked = false;
+      while (Date.now() < until) {
+        const state = await control.checkChanged();
+        if (state === "checked") {
+          checked = true;
+          break;
+        }
+        seen ||= state === "settling";
+        if (!seen && Date.now() - from > IDLE_GIVE_UP_MS) {
+          // Nothing changed: there is nothing to read again.
+          checked = true;
+          break;
+        }
+        await sleep(POLL_MS);
+      }
+      if (!checked) {
+        // Changes went on, but the engine never said they settled: look at all of it.
+        latest.current.session.rescan();
+        await sleep(SETTLE_MS);
+      }
     }
     await settle();
     update((before) => ({ ...before, waiting: false }));
@@ -243,6 +299,7 @@ export function AutomaticRun({
     setUndone(null);
     setProgress(fresh());
     const { session: first, report: atStart } = latest.current;
+    const session0 = first;
     const { api, lang, ignored } = first;
     const book = first.book;
     const patch = book === null ? undefined : activePatch(book);
@@ -250,6 +307,7 @@ export function AutomaticRun({
       setRunning(false);
       return;
     }
+    const bookBefore = book;
     const beforeDecisions = { ...patch.decisions };
     const requests: RunRequest[] = [];
     let ruleLog: RunRule[] = [];
@@ -286,290 +344,340 @@ export function AutomaticRun({
       return taken;
     };
 
-    // 0. Ready check.
-    mark("ready", "running");
-    const link = await api.managerLink(lang).catch(() => null);
-    const byHand = atStart.mods.some((info) => info.mod.source === "mo2");
-    const vortex =
-      !byHand && link !== null && link.installed && link.running && !link.restartNeeded;
-    const lines = [];
-    if (!vortex) {
-      lines.push(s.noLink);
-    }
-    if (!atStart.objectSwapper) {
-      lines.push(s.noSwapper);
-    }
-    mark("ready", "done", ...lines);
+    session0.run?.setActive(true);
+    let crashed: string | null = null;
+    // Where the run stood when something went wrong: what was done is still journaled.
+    try {
+      // 0. Ready check.
+      mark("ready", "running");
+      const link = await api.managerLink(lang).catch(() => null);
+      const byHand = atStart.mods.some((info) => info.mod.source === "mo2");
+      const vortex =
+        !byHand && link !== null && link.installed && link.running && !link.restartNeeded;
+      const lines = [];
+      if (!vortex) {
+        lines.push(s.noLink);
+      }
+      if (!atStart.objectSwapper) {
+        lines.push(s.noSwapper);
+      }
+      mark("ready", "done", ...lines);
 
-    // The user's answers: carried out first, inside the run, so that the
-    // journal holds them and one button takes them back.
-    let carried = "";
-    if (questions.length > 0) {
-      const clustersOf = (choices: typeof first.patchChoices) =>
-        collisionClusters(reportSpots(atStart, ignored, choices), atStart.map.passages ?? []);
-      const applied = await applyAnswers(api, {
-        report: atStart,
-        questions,
-        answers: given,
-        choices: first.patchChoices,
-        clusters: clustersOf(first.patchChoices),
-        survey,
-        takeEvery: takeEverySuggestion,
-      });
-      first.setPatchChoices(applied.choices);
-      const bookNow = latest.current.session.book ?? book;
-      let nextBook = bookNow;
-      for (const rule of applied.rules) {
-        nextBook = withRule(nextBook, rule);
+      // The user's answers: carried out first, inside the run, so that the
+      // journal holds them and one button takes them back.
+      let carried = "";
+      let modsMarked = false;
+      if (questions.length > 0) {
+        const clustersOf = (choices: typeof first.patchChoices) =>
+          collisionClusters(reportSpots(atStart, ignored, choices), atStart.map.passages ?? []);
+        const applied = await applyAnswers(api, {
+          report: atStart,
+          questions,
+          answers: given,
+          choices: first.patchChoices,
+          clusters: clustersOf(first.patchChoices),
+          survey,
+          takeEvery: takeEverySuggestion,
+        });
+        first.setPatchChoices(applied.choices);
+        const bookNow = latest.current.session.book ?? book;
+        let nextBook = bookNow;
+        for (const rule of applied.rules) {
+          nextBook = withRule(nextBook, rule);
+        }
+        if (applied.rules.length > 0) {
+          // Kept in the journal, so that the one button takes the rules back too.
+          ruleLog = ruleChanges(bookNow, applied.rules);
+          latest.current.session.setBook(nextBook);
+        }
+        await settle();
+        if (applied.removes.length > 0) {
+          if (vortex) {
+            await ask(
+              applied.removes.map((mod) => ({
+                action: { type: "disable-mod", mod } as Action,
+                undo: { type: "enable-mod", mod } as Action,
+              })),
+            );
+            mark("mods", "done", s.requests(applied.removes.length));
+            modsMarked = true;
+            await waitForScan();
+          } else {
+            update((before) => ({
+              ...before,
+              left: [
+                ...before.left,
+                ...applied.removes.map((mod) => ({
+                  id: `remove:${mod.id}`,
+                  label: mod.name,
+                  why: "no-link" as const,
+                  step: "mods" as const,
+                })),
+              ],
+            }));
+            mark("mods", "left", q.removeNotAsked(applied.removes.length));
+            modsMarked = true;
+          }
+        }
+        carried = q.carried(applied.counts);
       }
-      if (applied.rules.length > 0) {
-        // Kept in the journal, so that the one button takes the rules back too.
-        ruleLog = ruleChanges(bookNow, applied.rules);
-        latest.current.session.setBook(nextBook);
+
+      // 1.–4. What the findings say: blockers, clean-up, installers, whole mods.
+      // After answers that removed mods the scan is a new one: what follows
+      // reads it, never the report of the run's start.
+      const { report: afterAnswers, session: afterSession } = latest.current;
+      const findings = findingsPlan(afterAnswers.findings, afterSession.ignored);
+      const leftOf = (step: AutoStep) => findings.left.filter((item) => item.step === step);
+      for (const step of ["blockers", "installers", "mods"] as const) {
+        if (step === "mods" && modsMarked) {
+          // The answers already switched mods off or left them: that stays.
+          continue;
+        }
+        mark(step, leftOf(step).length > 0 ? "left" : "skipped");
       }
-      await settle();
-      if (applied.removes.length > 0) {
-        if (vortex) {
-          await ask(
-            applied.removes.map((mod) => ({
-              action: { type: "disable-mod", mod } as Action,
-              undo: { type: "enable-mod", mod } as Action,
-            })),
-          );
-          mark("mods", "done", s.requests(applied.removes.length));
+      // Without the link, what would be asked of Vortex is left too.
+      const unasked: LeftItem[] = vortex
+        ? []
+        : findings.requests.flatMap((request) => {
+            const rendered = afterAnswers.findings.find(
+              (each) => each.finding.id === request.finding,
+            );
+            return rendered === undefined
+              ? []
+              : [
+                  {
+                    id: rendered.finding.id,
+                    label: rendered.headline,
+                    why: "no-link",
+                    step: "cleanup",
+                  },
+                ];
+          });
+      update((before) => ({
+        ...before,
+        left: [...before.left, ...findings.left, ...unasked],
+      }));
+      mark("cleanup", "running");
+      if (vortex && findings.requests.length > 0) {
+        // One deployment, after the rest, however many findings ask for it.
+        const deploys = findings.requests.some((request) => request.action.type === "deploy");
+        const taken = await ask([
+          ...findings.requests.filter((request) => request.action.type !== "deploy"),
+          ...(deploys ? [{ action: { type: "deploy" } as Action, undo: null }] : []),
+        ]);
+        mark("cleanup", "done", s.requests(findings.requests.length));
+        if (taken || deploys) {
           await waitForScan();
-        } else {
+        }
+      } else {
+        mark("cleanup", unasked.length > 0 ? "left" : "skipped");
+      }
+
+      // 5.–6. Load order and files: a sort with LOOT, then the duels that are safe.
+      mark("order", "running");
+      mark("files", "running");
+      const now = latest.current;
+      const byId = new Map(now.report.findings.map((rendered) => [rendered.finding.id, rendered]));
+      const planned = duelsPlan(fileDuels(now.report), now.session.decisions, byId);
+      // What the files' bytes settle (identical copies, the DLL that fits the game).
+      const bytes = await bytePicks(
+        (paths, mods) => api.compareFiles(paths, mods),
+        fileDuels(now.report),
+        planned.left,
+      );
+      const duels = { picks: [...planned.picks, ...bytes.picks], left: bytes.left };
+      update((before) => ({ ...before, left: [...before.left, ...duels.left] }));
+      if (vortex) {
+        await ask([{ action: { type: "sort-plugins" }, undo: null }]);
+        let toDeploy = false;
+        let decided = 0;
+        for (const pick of duels.picks) {
+          const current = latest.current.session;
+          const rendered = fileDuels(latest.current.report).find(
+            (each) => each.duel.id === pick.duel.id,
+          );
+          const applied = await resolveDuel(
+            current,
+            pick.duel,
+            byId,
+            pick.side,
+            current.patchChoices,
+            { deploy: false, steps: rendered?.resolutionSteps },
+          );
+          if (applied.hidden > 0) {
+            current.setPatchChoices(applied.choices);
+          }
+          current.decide(pick.duel.id, pick.side);
+          await settle();
+          for (const sent of applied.sent) {
+            const request: RunRequest = { action: sent.action, status: sent.status };
+            const undo = undoOf(sent.action);
+            if (undo !== null) {
+              request.undo = undo;
+            }
+            keep(request);
+          }
+          toDeploy ||= applied.toDeploy;
+          decided += 1;
+        }
+        if (toDeploy) {
+          await ask([{ action: { type: "deploy" }, undo: null }]);
+        }
+        mark("order", "done");
+        mark("files", decided > 0 ? "done" : "skipped", s.duelsDecided(decided));
+        await waitForScan();
+      } else {
+        // Without the link, the duels it would decide are left too.
+        const unaskedDuels: LeftItem[] = duels.picks.map((pick) => ({
+          id: pick.duel.id,
+          label: `${pick.duel.sides[0].name} ⟷ ${pick.duel.sides[1].name}`,
+          why: "no-link",
+          step: "files",
+        }));
+        update((before) => ({ ...before, left: [...before.left, ...unaskedDuels] }));
+        mark("order", "skipped");
+        mark("files", unaskedDuels.length > 0 ? "left" : "skipped");
+      }
+
+      // 7. Places: first what the user's rules answer (the same function the
+      // questions use), then every clear suggestion, the careful way, then the
+      // game's version where the kept mod stands on a swapped game object.
+      mark("places", "running");
+      {
+        const { session: current, report: scanned } = latest.current;
+        const modOf = modNamer(scanned);
+        const done = await decidePlaces(api, takeEverySuggestion, {
+          report: scanned,
+          choices: current.patchChoices,
+          rules: current.book?.pairRules ?? [],
+          clustersOf: (choices) =>
+            collisionClusters(
+              reportSpots(scanned, current.ignored, choices),
+              scanned.map.passages ?? [],
+            ),
+          survey,
+          modOf,
+          onProgress: (finished, total, rules) =>
+            update((before) => ({ ...before, taking: { done: finished, total, rules } })),
+        });
+        update((before) => ({ ...before, taking: null }));
+        current.setPatchChoices(done.choices);
+        await settle();
+        update((before) => ({ ...before, placesLeft: done.left }));
+        mark(
+          "places",
+          done.taken > 0 || done.byRules !== null ? "done" : "skipped",
+          ...(carried === "" ? [] : [carried]),
+          ...(done.byRules === null ? [] : [pr.applied(done.byRules.places, done.byRules.kept)]),
+          s.placesDecided(done.taken),
+          ...(done.restored > 0 ? [q.gameBack(done.restored)] : []),
+          ...(done.left > 0 ? [s.placesLeft(done.left)] : []),
+        );
+      }
+
+      // 8. Paths: "repair all safe" through its hook; the patch's own repairs always.
+      mark("paths", "running");
+      {
+        const lines = [s.pathsOwn];
+        const repair = automaticHooks.repairPaths;
+        let repairedCount = 0;
+        if (repair !== undefined) {
+          const { session: current, report: scanned } = latest.current;
+          const repaired = await repair(api, scanned, current.patchChoices).catch(() => null);
+          if (repaired !== null) {
+            current.setPatchChoices(repaired.choices);
+            await settle();
+            repairedCount = repaired.kept.length;
+            lines.push(s.pathsRepaired(repaired.kept.length));
+          }
+        }
+        // What the repairs did not cover stays for the Paths page, and the report says so.
+        const open = latest.current.report.findings.filter(
+          (rendered) =>
+            PATH_KINDS.has(rendered.finding.kind) &&
+            !latest.current.session.ignored.has(rendered.finding.id),
+        ).length;
+        const stillOpen = Math.max(0, open - repairedCount);
+        if (stillOpen > 0) {
+          lines.push(s.pathsLeft(stillOpen));
           update((before) => ({
             ...before,
             left: [
               ...before.left,
-              ...applied.removes.map((mod) => ({
-                id: `remove:${mod.id}`,
-                label: mod.name,
-                why: "no-link" as const,
-                step: "mods" as const,
-              })),
+              {
+                id: "paths:open",
+                label: s.pathsLeft(stillOpen),
+                why: "by-page" as const,
+                step: "paths" as const,
+              },
             ],
           }));
-          mark("mods", "left", q.removeNotAsked(applied.removes.length));
         }
+        mark("paths", stillOpen > 0 ? "left" : "done", ...lines);
       }
-      carried = q.carried(applied.counts);
-    }
 
-    // 1.–4. What the findings say: blockers, clean-up, installers, whole mods.
-    // After answers that removed mods the scan is a new one: what follows
-    // reads it, never the report of the run's start.
-    const { report: afterAnswers, session: afterSession } = latest.current;
-    const findings = findingsPlan(afterAnswers.findings, afterSession.ignored);
-    const leftOf = (step: AutoStep) => findings.left.filter((item) => item.step === step);
-    for (const step of ["blockers", "installers", "mods"] as const) {
-      mark(step, leftOf(step).length > 0 ? "left" : "skipped");
-    }
-    // Without the link, what would be asked of Vortex is left too.
-    const unasked: LeftItem[] = vortex
-      ? []
-      : findings.requests.flatMap((request) => {
-          const rendered = afterAnswers.findings.find(
-            (each) => each.finding.id === request.finding,
-          );
-          return rendered === undefined
-            ? []
-            : [
-                {
-                  id: rendered.finding.id,
-                  label: rendered.headline,
-                  why: "no-link",
-                  step: "cleanup",
-                },
-              ];
-        });
-    update((before) => ({
-      ...before,
-      left: [...before.left, ...findings.left, ...unasked],
-    }));
-    mark("cleanup", "running");
-    if (vortex && findings.requests.length > 0) {
-      // One deployment, after the rest, however many findings ask for it.
-      const deploys = findings.requests.some((request) => request.action.type === "deploy");
-      const taken = await ask([
-        ...findings.requests.filter((request) => request.action.type !== "deploy"),
-        ...(deploys ? [{ action: { type: "deploy" } as Action, undo: null }] : []),
-      ]);
-      mark("cleanup", "done", s.requests(findings.requests.length));
-      if (taken || deploys) {
-        await waitForScan();
-      }
-    } else {
-      mark("cleanup", unasked.length > 0 ? "left" : "skipped");
-    }
-
-    // 5.–6. Load order and files: a sort with LOOT, then the duels that are safe.
-    mark("order", "running");
-    mark("files", "running");
-    const now = latest.current;
-    const byId = new Map(now.report.findings.map((rendered) => [rendered.finding.id, rendered]));
-    const planned = duelsPlan(fileDuels(now.report), now.session.decisions, byId);
-    // What the files' bytes settle (identical copies, the DLL that fits the game).
-    const bytes = await bytePicks(
-      (paths, mods) => api.compareFiles(paths, mods),
-      fileDuels(now.report),
-      planned.left,
-    );
-    const duels = { picks: [...planned.picks, ...bytes.picks], left: bytes.left };
-    update((before) => ({ ...before, left: [...before.left, ...duels.left] }));
-    if (vortex) {
-      await ask([{ action: { type: "sort-plugins" }, undo: null }]);
-      let toDeploy = false;
-      let decided = 0;
-      for (const pick of duels.picks) {
-        const current = latest.current.session;
-        const rendered = fileDuels(latest.current.report).find(
-          (each) => each.duel.id === pick.duel.id,
-        );
-        const applied = await resolveDuel(
-          current,
-          pick.duel,
-          byId,
-          pick.side,
-          current.patchChoices,
-          { deploy: false, steps: rendered?.resolutionSteps },
-        );
-        if (applied.hidden > 0) {
-          current.setPatchChoices(applied.choices);
-        }
-        current.decide(pick.duel.id, pick.side);
-        await settle();
-        for (const sent of applied.sent) {
-          const request: RunRequest = { action: sent.action, status: sent.status };
-          const undo = undoOf(sent.action);
-          if (undo !== null) {
-            request.undo = undo;
-          }
-          keep(request);
-        }
-        toDeploy ||= applied.toDeploy;
-        decided += 1;
-      }
-      if (toDeploy) {
-        await ask([{ action: { type: "deploy" }, undo: null }]);
-      }
-      mark("order", "done");
-      mark("files", decided > 0 ? "done" : "skipped", s.duelsDecided(decided));
-      await waitForScan();
-    } else {
-      // Without the link, the duels it would decide are left too.
-      const unaskedDuels: LeftItem[] = duels.picks.map((pick) => ({
-        id: pick.duel.id,
-        label: `${pick.duel.sides[0].name} ⟷ ${pick.duel.sides[1].name}`,
-        why: "no-link",
-        step: "files",
-      }));
-      update((before) => ({ ...before, left: [...before.left, ...unaskedDuels] }));
-      mark("order", "skipped");
-      mark("files", unaskedDuels.length > 0 ? "left" : "skipped");
-    }
-
-    // 7. Places: first what the user's rules answer (the same function the
-    // questions use), then every clear suggestion, the careful way, then the
-    // game's version where the kept mod stands on a swapped game object.
-    mark("places", "running");
-    {
-      const { session: current, report: scanned } = latest.current;
-      const modOf = modNamer(scanned);
-      const done = await decidePlaces(api, takeEverySuggestion, {
-        report: scanned,
-        choices: current.patchChoices,
-        rules: current.book?.pairRules ?? [],
-        clustersOf: (choices) =>
-          collisionClusters(
-            reportSpots(scanned, current.ignored, choices),
-            scanned.map.passages ?? [],
-          ),
-        survey,
-        modOf,
-        onProgress: (finished, total, rules) =>
-          update((before) => ({ ...before, taking: { done: finished, total, rules } })),
+      // 9. Write the patch, install it, switch it on, load it last.
+      mark("patch", "running");
+      await installPatch({
+        latest,
+        patchId: patch.id,
+        vortex,
+        ask,
+        keep,
+        waitForScan,
+        mark,
+        onProofs: (proven, total) => update((before) => ({ ...before, proofs: { proven, total } })),
+        texts: s,
       });
-      update((before) => ({ ...before, taking: null }));
-      current.setPatchChoices(done.choices);
-      await settle();
-      update((before) => ({ ...before, placesLeft: done.left }));
-      mark(
-        "places",
-        done.taken > 0 || done.byRules !== null ? "done" : "skipped",
-        ...(carried === "" ? [] : [carried]),
-        ...(done.byRules === null ? [] : [pr.applied(done.byRules.places, done.byRules.kept)]),
-        s.placesDecided(done.taken),
-        ...(done.restored > 0 ? [q.gameBack(done.restored)] : []),
-        ...(done.left > 0 ? [s.placesLeft(done.left)] : []),
-      );
+    } catch (error: unknown) {
+      crashed = error instanceof Error ? error.message : String(error);
+      update((before) => ({
+        ...before,
+        error: crashed,
+        states: Object.fromEntries(
+          AUTO_STEPS.map((step) => [
+            step,
+            before.states[step] === "running" ? "left" : before.states[step],
+          ]),
+        ) as Record<AutoStep, StepState>,
+      }));
     }
-
-    // 8. Paths: "repair all safe" through its hook; the patch's own repairs always.
-    mark("paths", "running");
-    {
-      const lines = [s.pathsOwn];
-      const repair = automaticHooks.repairPaths;
-      if (repair !== undefined) {
-        const { session: current, report: scanned } = latest.current;
-        const repaired = await repair(api, scanned, current.patchChoices).catch(() => null);
-        if (repaired !== null) {
-          current.setPatchChoices(repaired.choices);
-          await settle();
-          lines.push(s.pathsRepaired(repaired.kept.length));
-        }
-      } else {
-        const open = latest.current.report.findings.filter(
-          (rendered) => PATH_KINDS.has(rendered.finding.kind) && !ignored.has(rendered.finding.id),
-        ).length;
-        if (open > 0) {
-          lines.push(s.pathsLeft(open));
-        }
+    // 10. Check: the score after, the journal; also after a failure, so that
+    // what was done so far can be taken back.
+    try {
+      mark("check", "running");
+      const end = latest.current;
+      const scoreAfter = healthOf(end.report, end.session.ignored, end.session.patchChoices).score;
+      const endBook = end.session.book;
+      const endPatch = endBook?.patches.find((each) => each.id === patch.id);
+      const journal: StepRun = {
+        id: `run-${Date.now().toString(36)}`,
+        at: Math.floor(Date.now() / 1000),
+        patch: patch.id,
+        decisions: decisionsDiff(beforeDecisions, endPatch?.decisions ?? beforeDecisions),
+        requests,
+        rules: ruleLog,
+        unticked: untickedDiff(bookBefore, endBook ?? bookBefore),
+        scoreBefore: Math.round(scoreBefore),
+        scoreAfter: Math.round(scoreAfter),
+        undone: false,
+      };
+      if (endBook !== null) {
+        end.session.setBook(withRun(endBook, journal));
       }
-      mark("paths", "done", ...lines);
+      update((before) => ({ ...before, scoreAfter, failed }));
+      mark("check", "done");
+    } catch {
+      // The journal could not be kept; the report below still says what happened.
+    } finally {
+      session0.run?.setActive(false);
+      setRunning(false);
     }
-
-    // 9. Write the patch, install it, switch it on, load it last.
-    mark("patch", "running");
-    await installPatch({
-      latest,
-      patchId: patch.id,
-      vortex,
-      ask,
-      keep,
-      waitForScan,
-      mark,
-      texts: s,
-    });
-
-    // 10. Check: the score after, the journal.
-    mark("check", "running");
-    const end = latest.current;
-    const scoreAfter = healthOf(end.report, end.session.ignored, end.session.patchChoices).score;
-    const endBook = end.session.book;
-    const endPatch = endBook?.patches.find((each) => each.id === patch.id);
-    const journal: StepRun = {
-      id: `run-${Date.now().toString(36)}`,
-      at: Math.floor(Date.now() / 1000),
-      patch: patch.id,
-      decisions: decisionsDiff(beforeDecisions, endPatch?.decisions ?? beforeDecisions),
-      requests,
-      rules: ruleLog,
-      scoreBefore: Math.round(scoreBefore),
-      scoreAfter: Math.round(scoreAfter),
-      undone: false,
-    };
-    if (endBook !== null) {
-      end.session.setBook(withRun(endBook, journal));
-    }
-    update((before) => ({ ...before, scoreAfter, failed }));
-    mark("check", "done");
-    setRunning(false);
   };
 
   const lastRun = (session.book?.runs ?? []).at(-1) ?? null;
   const undo = async (journal: StepRun) => {
+    setConfirming(false);
     const { session: current, report: now } = latest.current;
     const book = current.book;
     if (book === null) {
@@ -604,6 +712,8 @@ export function AutomaticRun({
       (request) => request.action.type === "hide-objects",
     );
     setUndone(`${s.undone(kept, without)}${installed ? ` ${s.writeAgainAfterUndo}` : ""}`);
+    // The result is no longer in effect: it is not shown as if it were.
+    setProgress(null);
   };
 
   if (preparing) {
@@ -625,11 +735,17 @@ export function AutomaticRun({
       />
     );
   }
-  if (progress === null && lastRun === null) {
-    return null;
+  const goingElsewhere = progress === null && !running && session.run?.active() === true;
+  if (progress === null && !running && lastRun === null && undone === null && !goingElsewhere) {
+    return (
+      <section className="automatic-run" aria-label={s.automatic}>
+        <NotRunning text={s.notStarted} onStart={() => void prepare()} onGuided={onGuided} />
+      </section>
+    );
   }
   return (
     <section className="automatic-run" aria-label={s.automatic}>
+      {goingElsewhere && <LoadingLine text={s.runGoing} />}
       {progress !== null && (
         <div className="automatic-progress">
           <BatchProgress
@@ -685,32 +801,82 @@ export function AutomaticRun({
         </ol>
       )}
       {progress?.waiting === true && <p role="status">{s.waitingForVortex}</p>}
-      {!running && progress !== null && <RunReport progress={progress} onGuided={onGuided} />}
+      {progress?.error != null && <p role="alert">{s.runFailed(progress.error)}</p>}
+      {!running && progress !== null && (
+        <RunReport report={report} progress={progress} onGuided={onGuided} />
+      )}
       {!running && progress !== null && <RunCheckList report={report} />}
+      {progress === null && !running && !goingElsewhere && (
+        <NotRunning
+          text={undone ?? s.notStarted}
+          onStart={() => void prepare()}
+          onGuided={onGuided}
+        />
+      )}
       {!running && lastRun !== null && !lastRun.undone && (
         <Notice
           actions={
-            <button type="button" title={s.undoRunHint} onClick={() => void undo(lastRun)}>
-              {s.undoRun}
-            </button>
+            confirming ? (
+              <>
+                <button type="button" className="danger" onClick={() => void undo(lastRun)}>
+                  {s.undoRun}
+                </button>
+                <button type="button" onClick={() => setConfirming(false)}>
+                  {s.keepRun}
+                </button>
+              </>
+            ) : (
+              <button type="button" title={s.undoRunHint} onClick={() => setConfirming(true)}>
+                {s.undoRun}
+              </button>
+            )
           }
         >
           <p>
-            {s.lastRun(new Date(lastRun.at * 1000).toLocaleString())}
-            {lastRun.scoreBefore != null && lastRun.scoreAfter != null
+            {confirming ? s.confirmUndo : s.lastRun(new Date(lastRun.at * 1000).toLocaleString())}
+            {!confirming && lastRun.scoreBefore != null && lastRun.scoreAfter != null
               ? ` · ${s.score(lastRun.scoreBefore, lastRun.scoreAfter)}`
               : ""}
           </p>
         </Notice>
       )}
-      {undone !== null && <p role="status">{undone}</p>}
     </section>
+  );
+}
+
+/** What the page shows when no result is on it: a short word and the two ways on. */
+function NotRunning({
+  text,
+  onStart,
+  onGuided,
+}: {
+  text: string;
+  onStart: () => void;
+  onGuided: () => void;
+}) {
+  const s = useStepModesTexts();
+  return (
+    <Notice
+      actions={
+        <>
+          <button type="button" className="primary" onClick={onStart}>
+            {s.startRun}
+          </button>
+          <button type="button" onClick={onGuided}>
+            {s.toGuided}
+          </button>
+        </>
+      }
+    >
+      <p role="status">{text}</p>
+    </Notice>
   );
 }
 
 /** The in-game check list of the patch the run wrote: where to look, with a console command each. */
 function RunCheckList({ report }: { report: RenderedReport }) {
-  const { book, setBook, ignored } = useSession();
+  const { book, setBook, ignored, showPatch } = useSession();
+  const s = useStepModesTexts();
   const patch = book === null ? undefined : activePatch(book);
   const written = useMemo(
     () =>
@@ -721,6 +887,20 @@ function RunCheckList({ report }: { report: RenderedReport }) {
   );
   if (book === null || patch === undefined || written === null) {
     return null;
+  }
+  // The patch is tested in the game only once it is in it.
+  if (stateOf(report, patch) !== "in-game") {
+    return (
+      <Notice
+        actions={
+          <button type="button" onClick={showPatch}>
+            {s.toPatchPage}
+          </button>
+        }
+      >
+        <p>{s.installFirst}</p>
+      </Notice>
+    );
   }
   return (
     <GameCheck
@@ -737,19 +917,53 @@ function RunCheckList({ report }: { report: RenderedReport }) {
 }
 
 /** What the run left for the user, grouped by why, with the way on in Guided. */
-function RunReport({ progress, onGuided }: { progress: Progress; onGuided: () => void }) {
+function RunReport({
+  report,
+  progress,
+  onGuided,
+}: {
+  report: RenderedReport;
+  progress: Progress;
+  onGuided: () => void;
+}) {
   const s = useStepModesTexts();
+  const c = usePatchCompactTexts();
+  const { openView, book, ignored, showPatch } = useSession();
+  // What the user said did not fit in the game comes back as something left.
+  const notFine = useMemo(() => {
+    const patch = book === null ? undefined : activePatch(book);
+    if (patch === undefined) {
+      return [];
+    }
+    const written = writtenPatch(report, pairsOf(report, ignored), patch, modNamer(report));
+    return checkListOf(report, written, tickedOf(patch), modNamer(report))
+      .filter((row) => stateOfRow(row, patch).status === "notFine")
+      .map((row) => row.label);
+  }, [report, book, ignored]);
   const byWhy = new Map<string, LeftItem[]>();
   for (const item of progress.left) {
     byWhy.set(item.why, [...(byWhy.get(item.why) ?? []), item]);
   }
-  const total = progress.left.length + (progress.placesLeft > 0 ? 1 : 0);
+  const total = progress.left.length + (progress.placesLeft > 0 ? 1 : 0) + notFine.length;
   const groups: ReactNode[] = [...byWhy.entries()].map(([why, items]) => (
     <li key={why}>
       <strong>{s.leftWhy[why as LeftItem["why"]]}</strong>
       <ul>
         {items.slice(0, 8).map((item) => (
-          <li key={item.id}>{item.label}</li>
+          <li key={item.id}>
+            {openView === undefined ? (
+              item.label
+            ) : (
+              <button
+                type="button"
+                className="quiet small"
+                title={s.goThere}
+                onClick={() => openView(viewOfStep(item.step))}
+              >
+                {item.label}
+              </button>
+            )}
+          </li>
         ))}
         {items.length > 8 && <li>…</li>}
       </ul>
@@ -764,11 +978,40 @@ function RunReport({ progress, onGuided }: { progress: Progress; onGuided: () =>
         </p>
       )}
       {progress.failed > 0 && <p>{s.failed(progress.failed)}</p>}
+      {progress.proofs !== null && (
+        <p>
+          {progress.proofs.proven === progress.proofs.total
+            ? c.proofsAll(progress.proofs.total)
+            : c.proofsSome(progress.proofs.proven, progress.proofs.total)}
+        </p>
+      )}
       {total > 0 && (
         <>
           <h4>{s.leftTitle(total)}</h4>
           <ul className="automatic-left">
-            {progress.placesLeft > 0 && <li>{s.leftPlaces(progress.placesLeft)}</li>}
+            {progress.placesLeft > 0 && (
+              <li>
+                {openView === undefined ? (
+                  s.leftPlaces(progress.placesLeft)
+                ) : (
+                  <button
+                    type="button"
+                    className="quiet small"
+                    title={s.goThere}
+                    onClick={() => openView("collisions")}
+                  >
+                    {s.leftPlaces(progress.placesLeft)}
+                  </button>
+                )}
+              </li>
+            )}
+            {notFine.map((label) => (
+              <li key={`not-fine:${label}`}>
+                <button type="button" className="quiet small" title={s.goThere} onClick={showPatch}>
+                  {s.notFineInGame(label)}
+                </button>
+              </li>
+            ))}
             {groups}
           </ul>
         </>
@@ -789,6 +1032,7 @@ async function installPatch({
   keep,
   waitForScan,
   mark,
+  onProofs,
   texts: s,
 }: {
   latest: { current: { session: Session; report: RenderedReport } };
@@ -798,6 +1042,7 @@ async function installPatch({
   keep: (request: RunRequest) => void;
   waitForScan: () => Promise<void>;
   mark: (step: AutoStep, state: StepState, ...lines: string[]) => void;
+  onProofs: (proven: number, total: number) => void;
   texts: ReturnType<typeof useStepModesTexts>;
 }) {
   const { session, report } = latest.current;
@@ -834,6 +1079,15 @@ async function installPatch({
     before === "not-installed"
       ? { type: "disable-mod", mod: { id: "", name: patch.name, source: "vortex" } }
       : null;
+  // The patch is read back as the game will read it, so that the report can
+  // say how many repairs were proven; the install then writes it as before.
+  if (plugins) {
+    const made = await session.api.createPatch(toWrite).catch(() => null);
+    const proofs = made === null ? null : proofSummary(made);
+    if (proofs !== null && proofs.total > 0) {
+      onProofs(proofs.proven, proofs.total);
+    }
+  }
   const outcomes = await session.api
     .runAction({ type: "hide-objects", patch: toWrite }, session.lang)
     .catch(() => null);
@@ -854,7 +1108,7 @@ async function installPatch({
   const now = latest.current.session.book?.patches.find((each) => each.id === patchId) ?? patch;
   const state = stateOf(after, now);
   if (state === "switched-off") {
-    const mod = patchMod(after, patch.name);
+    const mod = patchMod(after, installedName(after, now));
     if (mod !== null) {
       const ref = { id: mod.id, name: mod.name, source: mod.source };
       await ask([
