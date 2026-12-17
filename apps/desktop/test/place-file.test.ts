@@ -12,6 +12,7 @@ import type {
 } from "../src/generated/rendered-report.ts";
 import { spotKey } from "../src/patch.ts";
 import {
+  decisionSource,
   duelsAtModels,
   isQuiet,
   modelKey,
@@ -22,6 +23,7 @@ import {
   placeOfMarker,
   samePlace,
   suggestedPlugin,
+  takeBackSpot,
 } from "../src/place-file.ts";
 
 const part = (plugin: string, id: number, suggested = false) => ({
@@ -140,6 +142,32 @@ describe("placeFileOf", () => {
     assert.equal(file.conflicts.length, 2);
     assert.equal(openCount(file, {}), 2);
     assert.equal(openCount(file, { "pathfix:nav1": "leave" }), 1);
+  });
+
+  test("taking a spot back drops where its decision comes from", () => {
+    const spot = spotAt(inside);
+    const key = spotKey(spot);
+    assert.notEqual(key, null);
+    assert.equal(decisionSource({ f1: "a.esp" }, spot), "pair");
+    assert.deepEqual(takeBackSpot({ f1: "a.esp", other: "x.esp" }, spot), { other: "x.esp" });
+    const own = { [key ?? ""]: "b.esp", f1: "a.esp" };
+    assert.equal(decisionSource(own, spot), "spot");
+    assert.deepEqual(takeBackSpot(own, spot), {});
+    assert.equal(decisionSource({}, spot), null);
+  });
+
+  test("a place with paths laid for it is no longer open", () => {
+    const unlaid = {
+      plugin: "Mod.esp",
+      location: { type: "exterior", world: "Tamriel", x: 1, y: 2 },
+    } as unknown as UnlaidPaths;
+    const here = { type: "exterior", world: "Tamriel", x: 1, y: 2 } as const;
+    const file = placeFileOf({ ...base, place: here, unlaidPaths: [unlaid] });
+    assert.equal(openCount(file, {}), 1);
+    assert.equal(openCount(file, { "pathbuild:mod.esp|tamriel 1,2": "{}" }), 0);
+    assert.equal(openCount(file, { "pathbuild:relay|tamriel 1,2": "{}" }), 0);
+    assert.equal(openCount(file, { "pathbuild:relay|tamriel 1,3": "{}" }), 1);
+    assert.equal(openCount(file, { "pathbuild:relay|tamriel 1,2": null }), 1);
   });
 
   test("moves and versions taken back are found by their cell", () => {

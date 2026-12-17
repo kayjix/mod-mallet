@@ -25,7 +25,7 @@ const en: PinTexts = {
   pin: "Pin to solve later",
   unpin: "Unpin",
   pinHint:
-    "Pinned spots stay open; you find them again with the filter Pinned on the collisions page and as flags on the map.",
+    "Pinned spots stay open; once one is pinned, the filter “Pinned only” appears on the collisions page; they also show as flags on the map.",
   pinned: "pinned",
   filter: (count) => `Pinned only (${count})`,
   cleared: (count) =>
@@ -41,7 +41,7 @@ const de: PinTexts = {
   pin: "Merken, später selbst lösen",
   unpin: "Nicht mehr merken",
   pinHint:
-    "Gemerkte Stellen bleiben offen; du findest sie über den Filter „Gemerkte“ in den Kollisionen und als Fähnchen auf der Karte.",
+    "Gemerkte Stellen bleiben offen; sobald eine gemerkt ist, erscheint in den Kollisionen der Filter „Nur gemerkte“; auf der Karte zeigen sie sich als Fähnchen.",
   pinned: "gemerkt",
   filter: (count) => `Nur gemerkte (${count})`,
   cleared: (count) =>

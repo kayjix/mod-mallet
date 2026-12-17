@@ -23,9 +23,14 @@ export interface PlaceFileTexts {
   takeSuggestion: (plugin: string) => string;
   takeSuggestionHint: string;
   undo: string;
+  /** What taking a decision back also touches, where it was made for more than this spot. */
+  undoSource: (source: "pair" | "parts") => string;
   showOnMap: string;
   // Paths
   paths: string;
+  /** The title of a row of broken paths: the place, numbered where there are several. */
+  pathsAt: (place: string, number: number | null) => string;
+  replacedByRelay: string;
   brokenWithDoors: (doors: number) => string;
   brokenPath: string;
   worksPath: string;
@@ -87,8 +92,15 @@ const en: PlaceFileTexts = {
   takeSuggestionHint:
     "What the scan suggests: the copies of this plugin go, the others stay. Nothing reaches the game before the patch is written.",
   undo: "Take back",
+  undoSource: (source) =>
+    source === "pair"
+      ? "This spot follows the decision for the whole pair of mods. Taking it back reopens every spot of the pair."
+      : "This spot is decided by objects hidden on their own. Taking it back shows them again.",
   showOnMap: "Show on map",
   paths: "Paths",
+  pathsAt: (place, number) =>
+    number === null ? `Paths at ${place}` : `Paths at ${place} (${number})`,
+  replacedByRelay: "Replaced by the paths laid anew here",
   brokenWithDoors: (doors) =>
     doors === 0
       ? "Characters lose paths here"
@@ -159,8 +171,15 @@ const de: PlaceFileTexts = {
   takeSuggestionHint:
     "Der Vorschlag der Prüfung: die Kopien dieses Plugins gehen, die anderen bleiben. Ins Spiel kommt nichts, bevor der Patch geschrieben ist.",
   undo: "Zurücknehmen",
+  undoSource: (source) =>
+    source === "pair"
+      ? "Diese Stelle folgt der Entscheidung für das ganze Modpaar. Zurücknehmen öffnet alle Stellen des Paars wieder."
+      : "Diese Stelle ist durch einzeln ausgeblendete Objekte entschieden. Zurücknehmen zeigt sie wieder.",
   showOnMap: "Auf der Karte zeigen",
   paths: "Wege",
+  pathsAt: (place, number) =>
+    number === null ? `Wege bei ${place}` : `Wege bei ${place} (${number})`,
+  replacedByRelay: "Ersetzt durch die hier neu verlegten Wege",
   brokenWithDoors: (doors) =>
     doors === 0
       ? "Figuren verlieren hier Wege"

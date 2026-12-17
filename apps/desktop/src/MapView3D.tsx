@@ -1066,7 +1066,8 @@ export function MapView3D({
         const { plugin, localId } = shown.object.id;
         const key = objectKey(plugin, localId);
         const inFocus = named.has(key) || overObject.current === key;
-        const wanted = all ? shown.marked || inFocus : inFocus;
+        // With names off only the object under the pointer is named.
+        const wanted = all ? shown.marked || inFocus : overObject.current === key;
         if (!wanted) {
           continue;
         }

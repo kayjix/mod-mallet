@@ -814,13 +814,7 @@ collision on the map opens here.
 - Decisions made before 2026-11-29 that hid an object of the game under
   its mover's name (`object:lux via.esp|…`) name no part any more and hide
   nothing; they show among the objects hidden without a conflict.
-- What still looks like bugs (2026-11-28, still open on 2026-12-16; not looked into in that bug round because they need the real setup at Honningbrew Meadery and the passage view is being reworked with the redesign of this page):
-  - *Hide it in this passage* sets only the spots' choices and leaves the
-    passage's parts that no spot names.
-  - Switching a passage's decision from one version to the other can
-    leave it "decided, with exceptions" where the first decision hid parts
-    of the side now kept that its sections no longer list (seen at
-    Honningbrew Meadery, 2026-11-28; not yet looked into).
+- The two bugs seen on 2026-11-28 (*Hide it in this passage* leaving parts no spot names; a switched passage staying "decided, with exceptions") were fixed with the passage rework (see the history of 2026-12-16).
 
 ## How it came to be
 
@@ -934,3 +928,4 @@ collision on the map opens here.
 - 2026-12-16: The decision area of a spot is one compact container, about half as high: a left strip (the kind's colour mark, the pin, the ⋯ menu), mod A with its objects, the eye and the wand's level knob (− / +, `useWandLevel`) with *Hide N*, the spot's title in the middle (tinted by the kind, shown once there) with the decision bar and one escalation line under the columns by *Group by* (passage, pair, or a troublemaker's *Ways out* from the trouble report), and mod B mirrored. *Move one side apart* is a small button in that line and its panel, the pair panel and the ways out open as a popover over the view. The page title is gone, *Take suggestions* and *To the patch* sit at the top of the list column, the *Group by* sentence and the unmoved-part hint are tooltips or gone; the page never scrolls and the 3D view takes the freed space.
 - 2026-12-16: A passage open and a spot with stacked doors use the same one compact container: the passage gets the strip (kind mark, ⋯ with its sections), the two mods with their part counts, its title with the decision bar and the escalation line (pair or troublemaker), and its notes (stays, outcome) in one capped row; the stacked doors sit inside the container under the columns with an inner scroll. The old tall panel with its `max-height: 40vh` scroll box is gone.
 - 2026-12-17: The decision container holds at 1280 px: the three columns share the width (`minmax(0, …)`, the mod columns have a floor of 7.5 rem), names and objects ellipsise, the segmented decision stays in one row (the suggestion mark is a dot with a tooltip), the locate button sits with the object row, and the list column is 230 to 270 px below 1500 px. *Take suggestions* and *To the patch* are an icon or short word with a count and the full text in the tooltip. The 3D view toolbar uses tighter gaps and stays one row at 1280 px.
+- 2026-12-17: audit fixes: the wand row wraps inside its own column, so *Hide N* never covers the decision bar; decision labels and a passage's title wrap instead of being cut; with *Names* off only the object under the pointer is named, also in a passage; the pair panel says "N of M spots decided"; the pin's tooltip names the filter *Pinned only* as appearing once a spot is pinned; a spot's list row names a mod's object once where both sides share the name; *Also here* and the objects hidden without a conflict are `Disclosure`s, as is the pair report; *Bring back what it stands on* is a `ToggleChip`.

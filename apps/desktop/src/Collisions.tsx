@@ -144,6 +144,7 @@ import {
 import { gradeRank, pluginMods, troubleById } from "./trouble";
 import { TroubleWays } from "./trouble-panel";
 import { useTroubleTexts } from "./trouble-texts";
+import { Disclosure } from "./ui/disclosure";
 import { FilterMenu } from "./ui/filter-menu";
 import { IconBadge, SignButton } from "./ui/icon-badge";
 import { Chip, EmptyState, SearchSort, Toolbar } from "./ui/kit";
@@ -1452,13 +1453,9 @@ export function Collisions({
     (rendered) => isCollision(rendered) && !withSpots.has(rendered.finding.id),
   ).length;
   const also = spotless > 0 && (
-    <details className="work-also">
-      <summary>
-        {own.also} <span className="count">{spotless}</span>
-      </summary>
-      <p className="aside">{own.alsoNote}</p>
+    <Disclosure className="work-also" title={own.also} hint={own.alsoNote} aside={spotless}>
       <TaskList findings={report.findings} filter="collisions" exclude={withSpots} />
-    </details>
+    </Disclosure>
   );
 
   // Going to the conflict an object's card names (ADR 0102): its place
@@ -1897,20 +1894,22 @@ function Orphans({ objects }: { objects: Orphan[] }) {
   const r = useObjectReasonTexts();
   const { decisions, setChoices } = useDecisions();
   return (
-    <details
+    <Disclosure
       className="work-orphans"
-      onToggle={(event) => {
+      hint={`${r.withoutConflictHint} ${r.flashHint}`}
+      title={
+        <>
+          <Eye open={false} /> {r.withoutConflict}
+        </>
+      }
+      aside={objects.length}
+      onToggle={(now) => {
         // Opening the group makes its objects glow in the view (ADR 0105).
-        if (event.currentTarget.open) {
+        if (now) {
           flashOrphans(objects);
         }
       }}
     >
-      <summary title={`${r.withoutConflictHint} ${r.flashHint}`}>
-        <Eye open={false} />
-        {r.withoutConflict}
-        <span className="aside">{objects.length}</span>
-      </summary>
       <ul>
         {objects.map(({ object, name, at }) => (
           <li key={matchKey(object)}>
@@ -1930,7 +1929,7 @@ function Orphans({ objects }: { objects: Orphan[] }) {
           </li>
         ))}
       </ul>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -2114,7 +2113,11 @@ function WorkList({
                       <PlaceIcon shape="circle" origin="spot" kind={item.kind} />
                       <span className="work-item-text">
                         <span className="work-item-names">
-                          {item.sides.map((side) => side.parts[0]?.name ?? side.plugin).join(" · ")}
+                          {[
+                            ...new Set(
+                              item.sides.map((side) => side.parts[0]?.name ?? side.plugin),
+                            ),
+                          ].join(" · ")}
                         </span>
                         <span className="aside">
                           {by === "mods"
@@ -3427,9 +3430,7 @@ function PairPanel({
       <div className="work-pair-head">
         <strong>{sides.map((side) => side.plugin).join(" × ")}</strong>
         <PairVerdict findings={findings} spots={spots} decision={decision} duels={duels} />
-        <span className="aside">
-          {decided}/{spots.length}
-        </span>
+        <span className="aside">{t.workProgress(decided, spots.length)}</span>
         <span className="spacer" />
         <IconButton icon={X} label={t.viewerClose} onClick={onClose} />
       </div>

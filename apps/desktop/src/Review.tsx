@@ -1062,6 +1062,30 @@ export function CollisionsStep({
     );
   };
   /**
+   * Several objects picked in the views, hidden or shown again at once: of
+   * the two mods only, and what the game needs stays.
+   */
+  const pickMany = (objects: AreaObject[], hide: boolean) => {
+    const mine = objects.filter((object) =>
+      sides.some((side) => side.toLowerCase() === object.id.plugin.toLowerCase()),
+    );
+    const allowed = mine.filter((object) => {
+      const fate = fateOf({
+        id: object.id,
+        game: isTheGamesOwn(object.id),
+        name: object.name ?? object.model.split(/[\\/]/).pop() ?? object.model,
+      });
+      return !hide || (fate !== "game" && fate !== "locked");
+    });
+    if (allowed.length === 0) {
+      setNote(r.pickedStays(mine.length > 0 ? c.partsCount(mine.length) : short(sides[0] ?? "")));
+      return;
+    }
+    const ids = allowed.map((object) => object.id);
+    apply(hide ? shared.hide(ids) : shared.show(ids), false);
+    setNote(null);
+  };
+  /**
    * A segment's decision with the objects decided otherwise: of the side
    * hidden, parts that stay though they could go; of the side kept, parts
    * hidden; where nothing is decided, the parts hidden on their own.
@@ -1327,6 +1351,7 @@ export function CollisionsStep({
           );
         }}
         onPick={pick}
+        onPickMany={pickMany}
         paths={repairShown}
         highlight={shownApart}
         onClearHighlight={() => setShownApart(null)}

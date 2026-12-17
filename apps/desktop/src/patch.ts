@@ -114,7 +114,7 @@ export function forgetObjects(choices: PatchChoices, objects: ObjectRef[]): Patc
 }
 
 /** The choices without any key of these objects hidden on their own, in any spelling. */
-function withoutObjectKeys(choices: PatchChoices, wanted: Set<string>): PatchChoices {
+export function withoutObjectKeys(choices: PatchChoices, wanted: Set<string>): PatchChoices {
   const next: PatchChoices = {};
   for (const [key, value] of Object.entries(choices)) {
     const own = objectOfKey(key);

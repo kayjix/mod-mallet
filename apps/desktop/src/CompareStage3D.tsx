@@ -21,11 +21,14 @@ import { LandLayer } from "./land-layer";
 import { registerLocator } from "./locate";
 import { edgePointer, LOCATE_MS, paintEdgePointer } from "./locate-frame";
 import { CELL } from "./map-places";
+import { SelectionTools, useViewSelection } from "./move-mode";
 import { isGameObject } from "./object-actions";
+import { ObjectCardHead } from "./object-card";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { noteSegments, watchView } from "./render-stats";
 import { useReviewTexts } from "./review-texts";
 import { findSegments, STRUCTURE_REACH, type StageGroup, type StageSegment } from "./segments";
+import { pickHowOf } from "./selection";
 import {
   ActionsTool,
   CameraTools,
@@ -35,7 +38,8 @@ import {
   useTreesShown,
 } from "./view-tools";
 import { drawPathSign, PathIcon, useWalkTexts } from "./walkways";
-import { ViewToolbar } from "./wand";
+import { ViewToolbar, WandTool } from "./wand";
+import { WhatIsHere } from "./what-is-here";
 
 export type { StageGroup, StageSegment } from "./segments";
 
@@ -74,8 +78,13 @@ export interface CompareStage3DProps {
   walked?: Map<string, number> | null;
   /** Told about the segments whenever they are known better. */
   onSegments?: (segments: StageSegment[]) => void;
-  /** Told about the object clicked in any of the three views. */
+  /**
+   * Hides or shows one object from its card, in the words and with the
+   * notes of the page; where several are picked, `onPickMany` does it.
+   */
   onPick?: (object: AreaObject) => void;
+  /** Hides (`hide`) or shows again the objects picked, all at once. */
+  onPickMany?: (objects: AreaObject[], hide: boolean) => void;
   /** The repair of paths to show in the views (ADR 0058), if any. */
   paths?: PathsOverlay | null;
   /** More tools for the bar over the views, after the view's own (such as pinning and undo). */
@@ -139,6 +148,7 @@ export function CompareStage3D({
   walked = null,
   onSegments,
   onPick,
+  onPickMany,
   paths = null,
   tools = null,
   highlight = null,
@@ -490,6 +500,13 @@ export function CompareStage3D({
   }, [draw]);
   const redrawNow = useRef(redraw);
   redrawNow.current = redraw;
+  // What is picked (ADR 0094): the object clicked and what the magic wand
+  // takes along, with its card, as in every other 3D view.
+  const picking = useViewSelection(layer, () => redrawNow.current());
+  const { selection, card: cardObject } = picking;
+  const selectionKey = selection
+    .map((part) => objectKey(part.id.plugin, part.id.localId))
+    .join(",");
   const drawNow = useRef(draw);
   drawNow.current = draw;
 
@@ -699,10 +716,10 @@ export function CompareStage3D({
     }
     redraw();
   };
-  const onPointerUp = () => {
+  const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
     const start = drag.current;
     drag.current = null;
-    if (start?.still === true && !start.move && onPick !== undefined) {
+    if (start?.still === true && !start.move) {
       const rect = signs.current?.getBoundingClientRect();
       const action =
         rect === undefined
@@ -712,9 +729,8 @@ export function CompareStage3D({
         action !== null
           ? asAreaObject(action, layer.current?.area ?? null)
           : objectAt(start.x, start.y);
-      if (found !== null) {
-        onPick(found);
-      }
+      // Shift and Ctrl pick as in the lists (ADR 0094).
+      picking.pick(found, pickHowOf(event));
     }
     rest();
   };
@@ -759,11 +775,16 @@ export function CompareStage3D({
   useEffect(() => {
     const picked = focusKey === "" ? null : focusKey.split(",");
     const pointed = hoverKey === "" ? null : hoverKey.split(",");
+    // What is picked is drawn as picked; the list's pointer comes before it.
     layer.current?.select(
-      pointed ?? picked ?? others.find((other) => other.plugin === shown)?.keys ?? [],
+      pointed ??
+        (selectionKey === "" ? null : selectionKey.split(",")) ??
+        picked ??
+        others.find((other) => other.plugin === shown)?.keys ??
+        [],
     );
     redraw();
-  }, [shown, focusKey, hoverKey, redraw]);
+  }, [shown, focusKey, hoverKey, selectionKey, redraw]);
   // A segment picked out is framed.
   useEffect(() => {
     const current = layer.current;
@@ -830,6 +851,13 @@ export function CompareStage3D({
       <ViewToolbar
         tools={
           <>
+            <WandTool
+              level={picking.level}
+              onLevel={picking.setLevel}
+              preview={picking.preview}
+              onPreview={picking.setPreviewLevel}
+            />
+            <SelectionTools selection={selection} onClear={picking.clear} />
             <TreesTool />
             <ActionsTool />
             <MarkingsTool legend={null} />
@@ -874,6 +902,38 @@ export function CompareStage3D({
         </div>
         {(failed || state !== "shown") && (
           <p className="stage3-state">{failed || state === "missing" ? r.missing : r.loading}</p>
+        )}
+        {cardObject !== null && (
+          <div className="relief-object stage3-card" role="status">
+            <ObjectCardHead object={cardObject} onClose={picking.clear} />
+            <WhatIsHere
+              object={cardObject}
+              at={place.type === "interior" ? { cell: place.cell } : { world: place.world }}
+            />
+            {(onPick !== undefined || onPickMany !== undefined) && (
+              <div className="stage3-card-actions">
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => {
+                    const isHidden = hidden.has(
+                      objectKey(cardObject.id.plugin, cardObject.id.localId),
+                    );
+                    if (selection.length > 1 && onPickMany !== undefined) {
+                      onPickMany(selection, !isHidden);
+                    } else {
+                      onPick?.(cardObject);
+                    }
+                  }}
+                >
+                  {hidden.has(objectKey(cardObject.id.plugin, cardObject.id.localId))
+                    ? c.showPicked
+                    : c.hidePicked}
+                  {selection.length > 1 && ` (${selection.length})`}
+                </button>
+              </div>
+            )}
+          </div>
         )}
         {highlight !== null && (
           <p className="stage3-showing" role="status">

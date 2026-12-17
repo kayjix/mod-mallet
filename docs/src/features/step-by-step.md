@@ -442,8 +442,11 @@ from the first step*.
    note and undo; the game's own and needed parts say they stay. Other
    mods that build there are named under the views and can be picked out.
    The bar has trees, places where characters do something, markings, the
-   pin, undo and the camera; no magic wand, no picking of several objects,
-   no move mode, no ring of tools and no object card.
+   pin, undo, the camera, the magic wand and the picked badge. A click
+   picks the object (Shift and Ctrl add or remove, the wand takes what
+   belongs with it) and opens the shared object card with *What is going
+   on here?* and *Hide* / *Show again* for the whole pick; there is no
+   move mode and no ring of tools.
 4. **Sections**, each with its summary, the worst kind, *Show* (the rest
    dimmed, the camera framing it, from above beyond 24 parts), the
    recommended action, *Other choices* with a pin, and its parts.
@@ -608,3 +611,4 @@ from the first step*.
 - 2026-12-16: The per-column keep buttons and the separate *Keep both here* button are one decision bar above the columns, as in Map collisions (plan 7.4); the stacked doors use the same bar.
 - **2026-12-16**: the page has no head and fits the window: the steps' bar carries the mode chip, the step body scrolls inside itself and the way between steps stays in view; the purposes and intros of the steps are ⓘ ([0121](../adr/0121-ui-building-blocks.md)).
 - 2026-12-17: review fixes: a run's pair rules are kept in the journal and *Undo this run* takes them back too (an older rule of the pair comes back); after answers that remove mods through Vortex the run reads the new scan (findings, book, ignored), never the report of its start.
+- 2026-12-17: the three-view stage has the magic wand, picking and the shared object card with *What is going on here?*; a click picks instead of hiding at once, and *Hide* / *Show again* on the card applies to the whole pick (`onPickMany`).
