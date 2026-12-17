@@ -1,0 +1,110 @@
+/* The hidden mini-game, an overlay over the current page (hammer-game.tsx). */
+
+.hg-backdrop {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(6 20 32 / 72%);
+}
+
+.hg-dialog {
+  display: grid;
+  gap: var(--space-2);
+  width: min(94vw, calc((100vh - 96px) * 16 / 9));
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 45%);
+  outline: none;
+}
+
+.hg-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hg-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.hg-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: #0e2f52;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.hg-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.hg-result {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(6 20 32 / 45%);
+  cursor: default;
+}
+
+.hg-card {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 260px;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.hg-card h3 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.hg-card p {
+  margin: 0;
+}
+
+.hg-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.hg-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-small);
+}
+
+.hg-list li[data-new="true"] {
+  background: var(--sunken);
+  font-weight: 700;
+}
+
+.hg-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

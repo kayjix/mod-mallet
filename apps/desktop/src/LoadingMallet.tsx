@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import "./loading-mallet.css";
+import { MALLET_FILL } from "./mallet-skin";
 
 // What Mod Mallet shows while it works: the hammer of the logo drives one
 // tooth of a gear into the gear with every stroke. The gear stands still
@@ -300,9 +301,15 @@ export function LoadingMallet({ size, effects = size >= 96, className }: Loading
         )}
         <g ref={hammer}>
           <g transform={`scale(${S}) translate(0 -346)`}>
-            <path fill="#2EC4B6" d={HANDLE} />
-            <path fill="#FF7A18" d={HEAD} />
-            <circle clipPath={`url(#${head})`} cx="0" cy="-606" r="600" fill="#FFA62B" />
+            <path style={{ fill: MALLET_FILL.handle }} d={HANDLE} />
+            <path style={{ fill: MALLET_FILL.head }} d={HEAD} />
+            <circle
+              clipPath={`url(#${head})`}
+              cx="0"
+              cy="-606"
+              r="600"
+              style={{ fill: MALLET_FILL.headShade }}
+            />
           </g>
         </g>
       </g>

@@ -11,6 +11,9 @@ import type { Catalogue } from "./generated/catalogue";
 import type { FileHit } from "./generated/file-hit";
 import type { ObjectHit } from "./generated/object-hit";
 import { globalSearchTexts } from "./global-search-texts";
+import { isGameCode } from "./hammer-game-scores";
+import { openHammerGame } from "./hammer-game-store";
+import { hammerGameTexts } from "./hammer-game-texts";
 import {
   catalogueEntries,
   duelPaths,
@@ -254,9 +257,11 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
           }),
     [report, interiorCells],
   );
+  // The code word offers one hidden result, which opens the mini-game.
+  const secret = isGameCode(query);
   const found = useMemo(
-    () => search([...base, ...things.entries, ...setup.entries], query),
-    [base, things.entries, setup.entries, query],
+    () => (secret ? [] : search([...base, ...things.entries, ...setup.entries], query)),
+    [base, things.entries, setup.entries, query, secret],
   );
   useEffect(() => {
     input.current?.focus();
@@ -298,6 +303,11 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
       setActive(0);
     } else if (event.key === "Enter") {
       event.preventDefault();
+      if (secret) {
+        onClose();
+        openHammerGame();
+        return;
+      }
       open(found[active]);
     }
   };
@@ -319,9 +329,15 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
             ref={input}
             type="text"
             role="combobox"
-            aria-expanded={found.length > 0}
+            aria-expanded={found.length > 0 || secret}
             aria-controls={listId}
-            aria-activedescendant={found[active] === undefined ? undefined : `${listId}-${active}`}
+            aria-activedescendant={
+              secret
+                ? `${listId}-secret`
+                : found[active] === undefined
+                  ? undefined
+                  : `${listId}-${active}`
+            }
             aria-autocomplete="list"
             placeholder={w.placeholder}
             value={query}
@@ -329,6 +345,23 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
           />
         </div>
         <div className="search-results" id={listId} role="listbox" aria-label={w.label} ref={list}>
+          {secret && (
+            // biome-ignore lint/a11y/useKeyWithClickEvents: Enter in the field opens it
+            <div
+              id={`${listId}-secret`}
+              role="option"
+              tabIndex={-1}
+              aria-selected={true}
+              className="search-result"
+              onClick={() => {
+                onClose();
+                openHammerGame();
+              }}
+            >
+              <span className="search-title">{hammerGameTexts[lang].searchTitle}</span>
+              <span className="search-detail">{hammerGameTexts[lang].searchDetail}</span>
+            </div>
+          )}
           {SEARCH_KINDS.map((kind) => {
             const rows = found
               .map((entry, at) => ({ entry, at }))
@@ -367,13 +400,15 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
             ? w.copied(copied)
             : trimmed.length < 2
               ? w.hint
-              : things.loading
-                ? w.thingsLoading
-                : setup.busy
-                  ? w.setupLoading
-                  : found.length === 0
-                    ? w.none(trimmed)
-                    : w.keys}
+              : secret
+                ? w.keys
+                : things.loading
+                  ? w.thingsLoading
+                  : setup.busy
+                    ? w.setupLoading
+                    : found.length === 0
+                      ? w.none(trimmed)
+                      : w.keys}
         </p>
       </div>
     </div>

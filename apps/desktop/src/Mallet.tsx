@@ -1,4 +1,16 @@
 import { type CSSProperties, type PointerEvent, useEffect, useId, useRef, useState } from "react";
+import { HammerGameHost } from "./hammer-game";
+import { MALLET_FILL } from "./mallet-skin";
+import {
+  type Body,
+  clampInside,
+  type Frame,
+  isResting,
+  pushSample,
+  releaseVelocity,
+  type Sample,
+  stepBody,
+} from "./throw-physics";
 
 /** How many clicks within {@link WINDOW_MS} break the frame. */
 const CLICKS = 5;
@@ -7,16 +19,6 @@ const WINDOW_MS = 1000;
 const IDLE_MS = 10_000;
 /** How long mending takes; matches the CSS animation of the shards. */
 const MEND_MS = 900;
-
-/** Pixels per second squared the hammer falls with. */
-const GRAVITY = 2400;
-/** How much speed is left after hitting the floor, and after a wall. */
-const FLOOR_BOUNCE = 0.45;
-const WALL_BOUNCE = 0.6;
-/** Below this speed the hammer counts as lying still. */
-const RESTING = 30;
-/** The fastest throw, in pixels per second. */
-const MAX_THROW = 3200;
 
 /** The frame's corners and edge points, clockwise; with the centre each pair makes a shard. */
 const RIM: [number, number][] = [
@@ -61,12 +63,20 @@ function reducedMotion(): boolean {
 export function Hammer({ clip }: { clip: string }) {
   return (
     <g transform="translate(307.2 204.8) scale(0.9341) rotate(45)">
-      <path fill="#2EC4B6" d="M -17,80 L 17,80 L 24.99,321.17 A 25 25 0 1 1 -24.99,321.17 Z" />
       <path
-        fill="#FF7A18"
+        style={{ fill: MALLET_FILL.handle }}
+        d="M -17,80 L 17,80 L 24.99,321.17 A 25 25 0 1 1 -24.99,321.17 Z"
+      />
+      <path style={{ fill: MALLET_FILL.handleShade }} d="M 5,80 L 17,80 L 24.9,321 L 9,321 Z" />
+      <path
+        style={{ fill: MALLET_FILL.head }}
         d="M -122,-56 H 122 A 170 170 0 0 1 122,56 H -122 A 170 170 0 0 1 -122,-56 Z"
       />
-      <circle clipPath={`url(#${clip})`} cx="0" cy="-606" r="600" fill="#FFA62B" />
+      <g clipPath={`url(#${clip})`}>
+        <rect style={{ fill: MALLET_FILL.band }} x="-92" y="-60" width="16" height="120" />
+        <rect style={{ fill: MALLET_FILL.band }} x="76" y="-60" width="16" height="120" />
+        <circle style={{ fill: MALLET_FILL.headShade }} cx="0" cy="-606" r="600" />
+      </g>
     </g>
   );
 }
@@ -75,7 +85,8 @@ export function Hammer({ clip }: { clip: string }) {
  * The hammer once it is loose: it falls, bounces off the edges of the
  * window, can be grabbed and thrown, and asks to go home when it has been
  * left alone long enough. Its position is written straight into the style,
- * not through React, so that it moves at the screen's pace.
+ * not through React, so that it moves at the screen's pace. When it lies
+ * still nothing runs at all until it is touched or the window changes.
  */
 function LooseHammer({
   origin,
@@ -90,122 +101,144 @@ function LooseHammer({
 }) {
   const element = useRef<SVGSVGElement>(null);
   const state = useRef({
-    x: 0,
-    y: 0,
-    vx: 260,
-    vy: -380,
-    angle: 0,
-    spin: 540,
+    body: { x: 0, y: 0, vx: 260, vy: -380, angle: 0, spin: 540 } as Body,
     dragging: false,
+    pointer: -1,
     grab: { x: 0, y: 0 },
-    trail: [] as { t: number; x: number; y: number }[],
-    lastActive: performance.now(),
+    trail: [] as Sample[],
     mendFrom: null as { x: number; y: number; angle: number; at: number } | null,
   });
   const idle = useRef(onIdle);
   idle.current = onIdle;
+  /** Starts the animation again, and cancels the wait for going home. */
+  const wake = useRef<() => void>(() => undefined);
 
+  const frame = (): Frame => ({
+    left: origin.left,
+    top: origin.top,
+    size: origin.size,
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+  const paint = () => {
+    const { body } = state.current;
+    if (element.current !== null) {
+      element.current.style.transform = `translate(${body.x}px, ${body.y}px) rotate(${body.angle}deg)`;
+    }
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: frame and paint read only refs and origin
   useEffect(() => {
-    let frame = 0;
+    let raf = 0;
+    let timer = 0;
     let previous = performance.now();
-    const step = (now: number) => {
+    const tick = (now: number) => {
+      raf = 0;
       const s = state.current;
       const dt = Math.min(0.05, (now - previous) / 1000);
       previous = now;
       if (mending) {
-        s.mendFrom ??= { x: s.x, y: s.y, angle: s.angle % 360, at: now };
+        s.mendFrom ??= { x: s.body.x, y: s.body.y, angle: s.body.angle % 360, at: now };
         const share = Math.min(1, (now - s.mendFrom.at) / MEND_MS);
         const eased = 1 - (1 - share) ** 3;
-        s.x = s.mendFrom.x * (1 - eased);
-        s.y = s.mendFrom.y * (1 - eased);
-        s.angle = s.mendFrom.angle * (1 - eased);
-      } else if (!s.dragging) {
-        s.vy += GRAVITY * dt;
-        s.x += s.vx * dt;
-        s.y += s.vy * dt;
-        s.angle += s.spin * dt;
-        // The window's edges, as offsets from where the logo is.
-        const minX = -origin.left;
-        const maxX = window.innerWidth - origin.left - origin.size;
-        const minY = -origin.top;
-        const maxY = window.innerHeight - origin.top - origin.size;
-        if (s.y > maxY) {
-          s.y = maxY;
-          s.vy = Math.abs(s.vy) < RESTING * 4 ? 0 : -s.vy * FLOOR_BOUNCE;
-          s.vx *= 0.8;
-          s.spin *= 0.6;
+        s.body = {
+          ...s.body,
+          x: s.mendFrom.x * (1 - eased),
+          y: s.mendFrom.y * (1 - eased),
+          angle: s.mendFrom.angle * (1 - eased),
+        };
+        paint();
+        if (share < 1) {
+          raf = requestAnimationFrame(tick);
         }
-        if (s.y < minY) {
-          s.y = minY;
-          s.vy = -s.vy * WALL_BOUNCE;
-        }
-        if (s.x < minX || s.x > maxX) {
-          s.x = Math.min(maxX, Math.max(minX, s.x));
-          s.vx = -s.vx * WALL_BOUNCE;
-          s.spin = -s.spin * 0.7;
-        }
-        if (s.y === maxY && s.vy === 0) {
-          // Lying on the floor: it slides to a stop.
-          const friction = 0.0015 ** dt;
-          s.vx *= friction;
-          s.spin *= friction;
-        }
-        if (Math.hypot(s.vx, s.vy) > RESTING) {
-          s.lastActive = now;
-        } else if (now - s.lastActive > IDLE_MS) {
-          idle.current();
-        }
+        return;
       }
-      if (element.current !== null) {
-        element.current.style.transform = `translate(${s.x}px, ${s.y}px) rotate(${s.angle}deg)`;
+      if (s.dragging) {
+        // The pointer moves it; nothing to compute until it is let go.
+        paint();
+        return;
       }
-      frame = requestAnimationFrame(step);
+      s.body = stepBody(s.body, dt, frame());
+      paint();
+      if (isResting(s.body, frame())) {
+        // Lying still: one wait for going home, no work per frame.
+        if (timer === 0) {
+          timer = window.setTimeout(() => idle.current(), IDLE_MS);
+        }
+        return;
+      }
+      raf = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    const wakeUp = () => {
+      window.clearTimeout(timer);
+      timer = 0;
+      if (raf === 0) {
+        previous = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    wake.current = wakeUp;
+    // A resized window may leave a resting hammer outside of it.
+    const onResize = () => {
+      if (!mending) {
+        wakeUp();
+      }
+    };
+    window.addEventListener("resize", onResize);
+    wakeUp();
+    return () => {
+      window.removeEventListener("resize", onResize);
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+      wake.current = () => undefined;
+    };
   }, [mending, origin]);
 
   const grab = (event: PointerEvent<SVGSVGElement>) => {
     if (mending) {
       return;
     }
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // A pointer that is already gone cannot be captured; the drag still works while it moves over the hammer.
+    }
     const s = state.current;
     s.dragging = true;
-    s.grab = { x: event.clientX - s.x, y: event.clientY - s.y };
-    s.trail = [{ t: performance.now(), x: s.x, y: s.y }];
-    s.lastActive = performance.now();
+    s.pointer = event.pointerId;
+    s.grab = { x: event.clientX - s.body.x, y: event.clientY - s.body.y };
+    s.trail = [{ t: performance.now(), x: s.body.x, y: s.body.y }];
+    s.body = { ...s.body, vx: 0, vy: 0, spin: 0 };
+    wake.current();
   };
   const move = (event: PointerEvent<SVGSVGElement>) => {
     const s = state.current;
-    if (!s.dragging) {
+    if (!s.dragging || event.pointerId !== s.pointer) {
       return;
     }
-    const now = performance.now();
-    s.x = event.clientX - s.grab.x;
-    s.y = event.clientY - s.grab.y;
-    s.trail = [...s.trail.filter((point) => now - point.t < 100), { t: now, x: s.x, y: s.y }];
-    s.lastActive = now;
+    const inside = clampInside(
+      { x: event.clientX - s.grab.x, y: event.clientY - s.grab.y, angle: s.body.angle },
+      frame(),
+    );
+    s.body = { ...s.body, ...inside };
+    s.trail = pushSample(s.trail, { t: performance.now(), ...inside });
+    paint();
   };
-  const release = () => {
+  /** Ends the drag; a lost or cancelled pointer throws nothing. */
+  const end = (event: PointerEvent<SVGSVGElement>, thrown: boolean) => {
     const s = state.current;
-    if (!s.dragging) {
+    if (!s.dragging || event.pointerId !== s.pointer) {
       return;
     }
     s.dragging = false;
-    const first = s.trail[0];
-    const last = s.trail[s.trail.length - 1];
-    if (first !== undefined && last !== undefined && last.t > first.t) {
-      const seconds = (last.t - first.t) / 1000;
-      const clamp = (value: number) => Math.max(-MAX_THROW, Math.min(MAX_THROW, value));
-      s.vx = clamp((last.x - first.x) / seconds);
-      s.vy = clamp((last.y - first.y) / seconds);
-      s.spin = s.vx * 0.6;
-    } else {
-      s.vx = 0;
-      s.vy = 0;
+    s.pointer = -1;
+    const { vx, vy } = thrown ? releaseVelocity(s.trail, performance.now()) : { vx: 0, vy: 0 };
+    s.body = { ...s.body, vx, vy, spin: vx * 0.6 };
+    s.trail = [];
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    s.lastActive = performance.now();
+    wake.current();
   };
 
   return (
@@ -218,8 +251,9 @@ function LooseHammer({
       aria-hidden="true"
       onPointerDown={grab}
       onPointerMove={move}
-      onPointerUp={release}
-      onPointerCancel={release}
+      onPointerUp={(event) => end(event, true)}
+      onPointerCancel={(event) => end(event, false)}
+      onLostPointerCapture={(event) => end(event, false)}
     >
       <Hammer clip={clip} />
     </svg>
@@ -273,6 +307,7 @@ export function Mallet() {
   const clip = `mallet-head-${id}`;
   return (
     <>
+      <HammerGameHost />
       <button
         ref={button}
         type="button"
