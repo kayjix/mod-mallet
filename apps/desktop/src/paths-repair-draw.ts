@@ -67,6 +67,21 @@ export function repairGroups(repair: PathsOverlay, look: RepairLook): PathGroup[
   return groups;
 }
 
+/** What a card was last seen to be: which place, and whether its repair was chosen. */
+export interface ChosenSeen {
+  place: string;
+  chosen: boolean;
+}
+
+/**
+ * Whether a repair has just been chosen in this session: the same place was
+ * seen before, not yet chosen, and is now. Opening a card whose repair was
+ * chosen earlier, or switching to another place, is not.
+ */
+export function newlyChosen(before: ChosenSeen | null, now: ChosenSeen): boolean {
+  return before !== null && before.place === now.place && !before.chosen && now.chosen;
+}
+
 /**
  * The glow of a repair that pops up whenever `key` changes: 1, then fading
  * to 0 in {@link GLOW_STEPS} steps over {@link GLOW_MS}; always 0 where the

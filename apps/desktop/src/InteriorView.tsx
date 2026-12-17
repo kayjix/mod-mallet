@@ -50,7 +50,7 @@ import {
   useViewKeys,
   useViewSelection,
 } from "./move-mode";
-import { moveKeysOf, moveOf } from "./moves";
+import { type Move, moveKeysOf, moveOf } from "./moves";
 import { writesObjects } from "./names-mode";
 import { ObjectCardHead } from "./object-card";
 import { useObjectTools } from "./object-tools";
@@ -97,6 +97,8 @@ export interface InteriorViewProps {
    * hidden left out rather than drawn as a ghost.
    */
   plain: boolean;
+  /** Moves drawn over the decided ones without being recorded, by object key. */
+  previewMoves?: ReadonlyMap<string, Move> | null;
   /** What the markings mean here, beside their switch; a general sentence where none. */
   markingsLegend?: ReactNode;
   /** More for the card of a picked object, such as what to do with it. */
@@ -160,6 +162,7 @@ export function InteriorView({
   focus,
   hidden,
   restores = null,
+  previewMoves = null,
   plain,
   markingsLegend,
   objectExtra,
@@ -716,9 +719,11 @@ export function InteriorView({
   // Moved objects stand where their moves put them (ADR 0060), and a move
   // being made where it puts them.
   useEffect(() => {
-    layer.current?.setMoves(move.drawn);
+    layer.current?.setMoves(
+      previewMoves === null ? move.drawn : new Map([...move.drawn, ...previewMoves]),
+    );
     redraw();
-  }, [move.drawn, redraw]);
+  }, [move.drawn, previewMoves, redraw]);
   // The paths mode draws what the move does to the paths (ADR 0096).
   useEffect(() => {
     pathsLayer.current?.set(withCarried(shownPaths, move.carried));

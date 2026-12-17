@@ -554,8 +554,17 @@ export function usePathsMode(input: {
    * paths where the repair is part of it; shown with the triangles only.
    */
   extra?: ReactNode;
+  /**
+   * Shows the paths as the game has them now: no repair of the patch
+   * counts, nor its choices in the problems.
+   */
+  asInGame?: boolean;
 }): PathsMode {
-  const { lang, patchChoices } = useSession();
+  const { lang, patchChoices: decided } = useSession();
+  const patchChoices = useMemo<PatchChoices>(
+    () => (input.asInGame === true ? {} : decided),
+    [decided, input.asInGame],
+  );
   const p = pathsModeTexts[lang];
   const w = routesTexts[lang];
   const notRead = useGameLack("walkways");

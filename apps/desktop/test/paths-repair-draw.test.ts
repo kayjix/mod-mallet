@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { clamp } from "../src/paths-clamp.ts";
-import { repairGroups } from "../src/paths-repair-draw.ts";
+import { newlyChosen, repairGroups } from "../src/paths-repair-draw.ts";
 
 const triangle = [
   [0, 0, 0],
@@ -55,5 +55,16 @@ describe("a clamped sentence", () => {
     assert.ok(cut.length <= 141);
     assert.ok(cut.endsWith("…"));
     assert.ok(!cut.slice(0, -1).endsWith(" "));
+  });
+});
+
+describe("when a repair glows", () => {
+  test("only when it is newly chosen at the same place", () => {
+    assert.equal(newlyChosen({ place: "a", chosen: false }, { place: "a", chosen: true }), true);
+  });
+  test("not when an old choice is opened or another place is shown", () => {
+    assert.equal(newlyChosen(null, { place: "a", chosen: true }), false);
+    assert.equal(newlyChosen({ place: "b", chosen: false }, { place: "a", chosen: true }), false);
+    assert.equal(newlyChosen({ place: "a", chosen: true }, { place: "a", chosen: true }), false);
   });
 });
