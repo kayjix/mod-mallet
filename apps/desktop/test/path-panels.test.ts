@@ -18,7 +18,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 type Lang = "en" | "de";
 let server: ViteDevServer;
 let doorList: (lang: Lang, setup: DoorListSetup) => string;
-let repairChosen: (lang: Lang, book: boolean, shown: boolean, foreign?: boolean) => string;
+let repairChosen: (lang: Lang, book: boolean, foreign?: boolean) => string;
 
 before(async () => {
   server = await createServer({
@@ -125,40 +125,43 @@ describe("the doors without a path", () => {
 });
 
 describe("a repair chosen on the page of paths", () => {
-  test("says where it is kept and that the game gets it only once the patch is written", () => {
-    const text = words(repairChosen("en", true, true));
-    assert.match(text, /Repair chosen\. It is kept in the patch “Windhelm fixes”/);
-    assert.match(text, /Nothing changes in the game yet/);
-    assert.match(text, /when you write the patch and install it/);
-    assert.match(text, /The view keeps showing what the repair changes\./);
-  });
-
-  test("offers the way to write the patch, and deciding again", () => {
-    const markup = repairChosen("en", true, false);
-    assert.match(markup, /Write the patch/);
-    assert.match(markup, /Decide again/);
+  test("says it is repaired and comes into the game with the patch, and sends nowhere", () => {
+    const markup = repairChosen("en", true);
+    assert.match(words(markup), /Repaired: comes into the game with the patch/);
+    assert.doesNotMatch(words(markup), /Write the patch/);
     assert.match(markup, /data-tone="ok"/);
-    assert.doesNotMatch(words(markup), /The view keeps showing/);
   });
 
-  test("without the patches read, it says so without a name or a way there", () => {
-    const text = words(repairChosen("en", false, true));
-    assert.match(text, /It is kept in the patch you are editing\./);
-    assert.doesNotMatch(text, /Write the patch/);
+  test("keeps where it is kept and when the game gets it in the tooltip", () => {
+    const markup = repairChosen("en", true);
+    assert.match(markup, /Repair chosen\. It is kept in the patch “Windhelm fixes”/);
+    assert.match(markup, /Nothing changes in the game yet/);
   });
 
-  test("kept in a patch somebody else made, it names that patch and offers no writing", () => {
-    const text = words(repairChosen("en", true, true, true));
-    assert.match(text, /Repair chosen in the patch “Shared paths”, which you loaded./);
-    assert.doesNotMatch(text, /Windhelm fixes/);
-    assert.doesNotMatch(text, /Write the patch/);
+  test("offers deciding again and a quiet link to the patch", () => {
+    const markup = repairChosen("en", true);
+    assert.match(markup, /Decide again/);
+    assert.match(markup, /In the patch/);
+  });
+
+  test("without the patches read, it has no link to a patch", () => {
+    const text = words(repairChosen("en", false));
     assert.match(text, /Decide again/);
+    assert.doesNotMatch(text, /In the patch/);
+  });
+
+  test("kept in a patch somebody else made, it names that patch and has no link", () => {
+    const markup = repairChosen("en", true, true);
+    assert.match(words(markup), /Repaired: comes into the game with the patch “Shared paths”/);
+    assert.doesNotMatch(markup, /Windhelm fixes/);
+    assert.doesNotMatch(words(markup), /In the patch/);
+    assert.match(words(markup), /Decide again/);
   });
 
   test("in German too", () => {
-    const text = words(repairChosen("de", true, true));
-    assert.match(text, /Reparatur gewählt\. Sie steht im Patch „Windhelm fixes“/);
-    assert.match(text, /Im Spiel ändert sich noch nichts/);
-    assert.match(text, /Patch schreiben/);
+    const markup = repairChosen("de", true);
+    assert.match(words(markup), /Repariert: kommt mit dem Patch ins Spiel/);
+    assert.match(markup, /Im Spiel ändert sich noch nichts/);
+    assert.match(words(markup), /Im Patch/);
   });
 });

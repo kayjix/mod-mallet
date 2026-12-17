@@ -71,16 +71,11 @@ export function renderDoorList(lang: Lang, setup: DoorListSetup): string {
 }
 
 /** The card's body once a repair is chosen, as markup; `book` whether the patches are read. */
-export function renderRepairChosen(
-  lang: Lang,
-  book: boolean,
-  shown: boolean,
-  foreign = false,
-): string {
+export function renderRepairChosen(lang: Lang, book: boolean, foreign = false): string {
   return renderToStaticMarkup(
     // biome-ignore lint/suspicious/noExplicitAny: a stand-in session
     <SessionContext value={session(lang, book, foreign) as any}>
-      <RepairChosen navmesh={MESH} shown={shown} onUndecide={noop} t={pathsBetweenTexts[lang]} />
+      <RepairChosen navmesh={MESH} onUndecide={noop} t={pathsBetweenTexts[lang]} />
     </SessionContext>,
   );
 }

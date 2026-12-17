@@ -32,19 +32,11 @@ export type LostSort = "door" | "furniture" | "spot";
 export interface PathsBetweenTexts {
   /** The page in the sidebar. */
   nav: string;
-  /** What the page found: broken, still working, repaired. */
-  status: (broken: number, works: number, repaired: number) => string;
   /** Nothing to show. */
   empty: string;
-  /** Nothing broken, but changed paths. */
-  noneBroken: string;
   /** The lists, for a screen reader, and their headings. */
   listLabel: string;
-  brokenHeading: (count: number) => string;
-  worksHeading: (count: number) => string;
   worksHint: string;
-  repairedHeading: (count: number) => string;
-  uncheckedHeading: (count: number) => string;
   /** Near a named place of the map. */
   near: (name: string) => string;
   /** What is lost, in one line. */
@@ -134,16 +126,37 @@ export interface PathsBetweenTexts {
   /** A repair that comes from a patch somebody else made, loaded here. */
   repairKeptForeign: (patch: string) => string;
   repairForeignNotYet: string;
-  repairShown: string;
   /** Opens the patch page at this repair, to write and install the patch. */
   writePatch: string;
   writePatchHint: string;
-  /** Said briefly beside the view when the repair is chosen. */
-  repairToast: (patch: string | null) => string;
-  /** The legend of the view while the repair is chosen. */
-  legendChosen: string;
   /** Where in the game. */
   inGame: string;
+  /** The head of a card once its repair is chosen. */
+  repairedHead: (foreignPatch: string | null) => string;
+  /** The quiet link from a repaired card to its patch. */
+  seePatch: string;
+  /** Opens and closes the rest of a long sentence. */
+  more: string;
+  less: string;
+  /** The line that lists every lost thing of a place. */
+  allProblems: (count: number) => string;
+  /** The filter chips above the list. */
+  filterLabel: string;
+  filters: Record<"broken" | "stacked" | "unlaid" | "repaired" | "unchecked" | "works", string>;
+  /** The switch of the view, and its two sides. */
+  viewLabel: string;
+  viewGame: string;
+  viewRepair: string;
+  viewGameHint: string;
+  viewRepairHint: string;
+  /** The tooltip of the repair's legend entry. */
+  legendRepairHint: string;
+  /** Details of the repair the check found, folded. */
+  repairDetails: string;
+  /** Where nothing is repaired safely, in one sentence. */
+  cannotRepair: string;
+  /** The tooltip of the console command. */
+  copyHint: string;
   /** A finding's way to this page. */
   openFromTask: string;
   /** The chip of a place whose full check found a safe repair. */
@@ -194,22 +207,10 @@ export interface PathsBetweenTexts {
 
 const en: PathsBetweenTexts = {
   nav: "Paths",
-  status: (broken, works, repaired) =>
-    [
-      broken === 1 ? "1 place broken" : `${broken} places broken`,
-      `${works} changed, still working`,
-      ...(repaired > 0 ? [`${repaired} repaired`] : []),
-    ].join(" · "),
   empty: "No mod undoes the paths of another here. Characters walk where the mods meant them to.",
-  noneBroken:
-    "Nothing is broken: wherever one mod’s paths replace another’s, characters still reach every door, bed and place.",
   listLabel: "Places where one mod replaces the paths of another",
-  brokenHeading: (count) => `Broken (${count})`,
-  worksHeading: (count) => `Changed, still works (${count})`,
   worksHint:
     "Another mod’s paths are used in these places, but characters still reach every door, bed and place. Nothing to do.",
-  repairedHeading: (count) => `Repaired by Mod Mallet (${count})`,
-  uncheckedHeading: (count) => `Not checked (${count})`,
   near: (name) => `near ${name}`,
   lostLine: (counts, doorsCutOff) => {
     const parts: string[] = [];
@@ -302,10 +303,10 @@ const en: PathsBetweenTexts = {
       ? "The paths of 1 place next to it change too, so that they still join."
       : `The paths of ${count} places next to it change too, so that they still join.`,
   lose: (count) => (count === 1 ? "(1 place)" : `(${count} places)`),
-  legendRemoved: (winner) => `red: ${winner}’s paths the repair takes away`,
-  legendAdded: (loser) => `green: ${loser}’s paths it brings back`,
-  legendDoors: "green: where characters step through the door",
-  legendLost: "ringed: what is lost",
+  legendRemoved: (winner) => `${winner}’s paths the repair takes away`,
+  legendAdded: (loser) => `${loser}’s paths it brings back`,
+  legendDoors: "Where characters step through the door",
+  legendLost: "What is lost",
   doorThrough: (name) => `Characters reach the door ${name} again and walk through it.`,
   doorStill: (name) => `Characters still do not use the door ${name}.`,
   aDoor: "without a name",
@@ -364,15 +365,35 @@ const en: PathsBetweenTexts = {
     "It reaches the game with that patch once it is written and installed. “Decide again” unticks it there, and you decide this place yourself.",
   repairNotYet:
     "Nothing changes in the game yet: the paths come back when you write the patch and install it, on the patch page.",
-  repairShown: "The view keeps showing what the repair changes.",
   writePatch: "Write the patch",
   writePatchHint: "Opens the patch page at this repair, where the patch is written and installed.",
-  repairToast: (patch) =>
-    patch === null
-      ? "Repair kept in the patch. Write the patch to bring it into the game."
-      : `Repair kept in “${patch}”. Write the patch to bring it into the game.`,
-  legendChosen: "Repair chosen, not yet in the game:",
   inGame: "To see it in the game, open the console with ~ and enter:",
+  repairedHead: (foreignPatch) =>
+    foreignPatch === null
+      ? "Repaired: comes into the game with the patch"
+      : `Repaired: comes into the game with the patch “${foreignPatch}”`,
+  seePatch: "In the patch",
+  more: "more",
+  less: "less",
+  allProblems: (count) => `All problems (${count})`,
+  filterLabel: "Show",
+  filters: {
+    broken: "Broken",
+    stacked: "Laid over each other",
+    unlaid: "Without paths",
+    repaired: "Repaired",
+    unchecked: "Not checked",
+    works: "Still working",
+  },
+  viewLabel: "What the view shows",
+  viewGame: "As in the game now",
+  viewRepair: "With the repair",
+  viewGameHint: "Hides the repair and shows the paths as the game has them today.",
+  viewRepairHint: "Shows the paths as they will be with the repair.",
+  legendRepairHint: "Click to keep it lit.",
+  repairDetails: "Details of the repair",
+  cannotRepair: "Mod Mallet cannot repair this safely.",
+  copyHint: "To see it in the game, open the console with ~ and enter this.",
   openFromTask: "Look at the paths",
   chipSuggested: "Repair suggested",
   chipSuggestedHint:
@@ -461,23 +482,11 @@ const en: PathsBetweenTexts = {
 
 const de: PathsBetweenTexts = {
   nav: "Wege",
-  status: (broken, works, repaired) =>
-    [
-      broken === 1 ? "1 Ort kaputt" : `${broken} Orte kaputt`,
-      `${works} geändert, funktionieren`,
-      ...(repaired > 0 ? [`${repaired} repariert`] : []),
-    ].join(" · "),
   empty:
     "Keine Mod macht hier die Wege einer anderen rückgängig. Figuren gehen, wo die Mods es wollen.",
-  noneBroken:
-    "Nichts ist kaputt: Wo die Wege einer Mod die einer anderen ersetzen, erreichen Figuren weiter jede Tür, jedes Bett und jeden Ort.",
   listLabel: "Orte, an denen eine Mod die Wege einer anderen ersetzt",
-  brokenHeading: (count) => `Kaputt (${count})`,
-  worksHeading: (count) => `Geändert, funktioniert (${count})`,
   worksHint:
     "An diesen Orten gelten die Wege einer anderen Mod, aber Figuren erreichen weiter jede Tür, jedes Bett und jeden Ort. Nichts zu tun.",
-  repairedHeading: (count) => `Von Mod Mallet repariert (${count})`,
-  uncheckedHeading: (count) => `Nicht geprüft (${count})`,
   near: (name) => `bei ${name}`,
   lostLine: (counts, doorsCutOff) => {
     const parts: string[] = [];
@@ -570,10 +579,10 @@ const de: PathsBetweenTexts = {
       ? "Die Wege von 1 Ort daneben ändern sich mit, damit sie weiter anschließen."
       : `Die Wege von ${count} Orten daneben ändern sich mit, damit sie weiter anschließen.`,
   lose: (count) => (count === 1 ? "(1 Ort)" : `(${count} Orte)`),
-  legendRemoved: (winner) => `rot: Wege von ${winner}, die die Reparatur wegnimmt`,
-  legendAdded: (loser) => `grün: Wege von ${loser}, die sie zurückholt`,
-  legendDoors: "grün: wo Figuren durch die Tür gehen",
-  legendLost: "eingekreist: was verloren ist",
+  legendRemoved: (winner) => `Wege von ${winner}, die die Reparatur wegnimmt`,
+  legendAdded: (loser) => `Wege von ${loser}, die sie zurückholt`,
+  legendDoors: "Wo Figuren durch die Tür gehen",
+  legendLost: "Was verloren ist",
   doorThrough: (name) => `Figuren erreichen die Tür ${name} wieder und gehen hindurch.`,
   doorStill: (name) => `Figuren benutzen die Tür ${name} weiterhin nicht.`,
   aDoor: "ohne Namen",
@@ -633,16 +642,36 @@ const de: PathsBetweenTexts = {
     "Sie kommt mit diesem Patch ins Spiel, sobald er geschrieben und installiert ist. „Neu entscheiden“ wählt sie dort ab, und du entscheidest diesen Ort selbst.",
   repairNotYet:
     "Im Spiel ändert sich noch nichts: Die Wege kommen zurück, wenn du den Patch auf der Patch-Seite schreibst und installierst.",
-  repairShown: "Die Ansicht zeigt weiter, was die Reparatur ändert.",
   writePatch: "Patch schreiben",
   writePatchHint:
     "Öffnet die Patch-Seite bei dieser Reparatur; dort wird der Patch geschrieben und installiert.",
-  repairToast: (patch) =>
-    patch === null
-      ? "Reparatur im Patch gespeichert. Schreibe den Patch, damit sie ins Spiel kommt."
-      : `Reparatur in „${patch}“ gespeichert. Schreibe den Patch, damit sie ins Spiel kommt.`,
-  legendChosen: "Reparatur gewählt, noch nicht im Spiel:",
   inGame: "Um es im Spiel zu sehen, öffne die Konsole mit ^ und gib ein:",
+  repairedHead: (foreignPatch) =>
+    foreignPatch === null
+      ? "Repariert: kommt mit dem Patch ins Spiel"
+      : `Repariert: kommt mit dem Patch „${foreignPatch}“ ins Spiel`,
+  seePatch: "Im Patch",
+  more: "mehr",
+  less: "weniger",
+  allProblems: (count) => `Alle Probleme (${count})`,
+  filterLabel: "Anzeigen",
+  filters: {
+    broken: "Kaputt",
+    stacked: "Übereinander",
+    unlaid: "Ohne Wege",
+    repaired: "Repariert",
+    unchecked: "Nicht geprüft",
+    works: "Funktioniert",
+  },
+  viewLabel: "Was die Ansicht zeigt",
+  viewGame: "So ist es im Spiel",
+  viewRepair: "Mit Reparatur",
+  viewGameHint: "Blendet die Reparatur aus und zeigt die Wege so, wie das Spiel sie heute hat.",
+  viewRepairHint: "Zeigt die Wege so, wie sie mit der Reparatur sein werden.",
+  legendRepairHint: "Klick, damit sie hervorgehoben bleibt.",
+  repairDetails: "Einzelheiten der Reparatur",
+  cannotRepair: "Mod Mallet kann das nicht sicher reparieren.",
+  copyHint: "Um es im Spiel zu sehen, öffne die Konsole mit ^ und gib das ein.",
   openFromTask: "Wege ansehen",
   chipSuggested: "Reparatur vorgeschlagen",
   chipSuggestedHint:

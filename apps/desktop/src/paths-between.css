@@ -41,30 +41,10 @@
   padding-right: var(--space-1);
 }
 
-.paths-group {
-  display: grid;
-  gap: var(--space-2);
-}
-
 .paths-group-head {
   margin: 0;
   font-size: 0.95rem;
   color: var(--warning);
-}
-
-.paths-fold > summary {
-  padding: var(--space-1) 0;
-  color: var(--muted);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.paths-fold[open] > summary {
-  margin-bottom: var(--space-2);
-}
-
-.paths-fold-hint {
-  margin: 0 0 var(--space-2);
 }
 
 .paths-list {
@@ -222,53 +202,6 @@
   overflow: hidden;
 }
 
-p.paths-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin: 0;
-  font-size: 0.85rem;
-}
-
-/* Okabe–Ito vermilion, bluish green and yellow, as the view draws them (ADR 0071). */
-p.paths-legend span::before {
-  content: "";
-  display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
-  margin-right: 0.35em;
-  border-radius: 2px;
-  vertical-align: -0.1em;
-}
-
-p.paths-legend [data-colour="removed"]::before {
-  background: rgb(214 94 0 / 70%);
-}
-
-p.paths-legend [data-colour="added"]::before {
-  background: rgb(0 158 115 / 70%);
-}
-
-p.paths-legend [data-colour="lost"]::before {
-  border: 2px solid rgb(240 228 66);
-  border-radius: 50%;
-  background: transparent;
-}
-
-/* Said briefly beside the view when a repair is chosen. */
-.paths-toast {
-  margin: 0 0 var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid color-mix(in srgb, var(--ok) 55%, var(--border));
-  border-radius: var(--radius-small);
-  background: color-mix(in srgb, var(--ok) 14%, var(--surface));
-  font-weight: 600;
-}
-
-p.paths-legend .paths-legend-chosen {
-  font-weight: 600;
-}
-
 /* Repair all safe: one button above the list, opened into a list to tick. */
 .paths-all-start {
   display: flex;
@@ -326,4 +259,18 @@ p.paths-legend .paths-legend-chosen {
 .paths-all-builds > summary {
   cursor: pointer;
   font-weight: 600;
+}
+
+/* One sentence that says Mod Mallet cannot repair it, its tooltip beside it. */
+.paths-cannot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+/* Folds inside an open card: the repair's details, every lost thing. */
+.paths-details-fold,
+.paths-problems-fold {
+  min-width: 0;
 }

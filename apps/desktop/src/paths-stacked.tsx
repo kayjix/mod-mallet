@@ -4,10 +4,12 @@
 // sides' triangles; the paths of the place can be laid anew (package 2C).
 
 import { useEffect, useId, useRef } from "react";
-import { CopyButton, useSession } from "./Actions";
+import { useSession } from "./Actions";
 import type { PathStack, RenderedReport } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import { readablePlace } from "./paths-between";
 import type { PathsBetweenTexts } from "./paths-between-texts";
+import { CardHead, ClampedText, consoleOf } from "./paths-card";
 import type { PathsOverlay } from "./paths-layer";
 import { stackArea } from "./paths-relay";
 import { pathsStackedTexts } from "./paths-stacked-texts";
@@ -64,10 +66,6 @@ export function StackCard({
       card.current?.scrollIntoView({ block: "nearest" });
     }
   }, [open]);
-  const console =
-    stack.location.type === "exterior"
-      ? `cow ${stack.location.world} ${stack.location.x} ${stack.location.y}`
-      : `coc ${stack.location.cell}`;
   return (
     <li ref={card} className="paths-card" data-open={open || undefined}>
       <button
@@ -90,18 +88,22 @@ export function StackCard({
       {open && (
         <div className="paths-card-body" id={bodyId}>
           <div className="paths-info">
-            <p>{s.what(stack.first, stack.second, stack.game, stack.squareMetres)}</p>
-            <p>{s.why}</p>
-            <ul className="paths-next">
-              <li>{s.nextPatch(stack.first, stack.second, stack.game)}</li>
-              <li>{s.nextKeep(stack.game)}</li>
-              <li className="aside">{s.nextNothing}</li>
-            </ul>
+            <CardHead command={consoleOf(stack.location)} t={t} />
+            <ClampedText
+              text={s.what(stack.first, stack.second, stack.game, stack.squareMetres)}
+              t={t}
+            />
             <RelayPaths area={stackArea(stack)} />
-            <div className="console">
-              <span className="aside">{t.inGame}</span> <code className="command">{console}</code>
-              <CopyButton text={console} />
-            </div>
+            <p className="paths-cannot">
+              <InfoTip
+                text={[
+                  s.why,
+                  s.nextPatch(stack.first, stack.second, stack.game),
+                  s.nextKeep(stack.game),
+                  s.nextNothing,
+                ].join(" ")}
+              />
+            </p>
           </div>
         </div>
       )}

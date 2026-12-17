@@ -8,7 +8,7 @@
 
 import { Check } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { CopyButton, useDecisions, useSession } from "./Actions";
+import { useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
 import { activePatch } from "./book";
 import { useCheckedInGame } from "./checked-marks";
@@ -59,9 +59,17 @@ import {
   readablePlace,
 } from "./paths-between";
 import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
+import { CardHead, ClampedText, consoleOf, type FilterChip, FilterChips } from "./paths-card";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { lostArea } from "./paths-relay";
+import { type RepairLook, repairGroups, useRepairGlow } from "./paths-repair-draw";
+import {
+  type RepairEntry,
+  type RepairEntryKind,
+  RepairLegend,
+  type RepairView,
+} from "./paths-repair-legend";
 import { StackCard, stackKey, stackMiddle, stackOverlay } from "./paths-stacked";
 import { pathsStackedTexts } from "./paths-stacked-texts";
 import {
@@ -77,9 +85,13 @@ import { reachTexts } from "./reach-texts";
 import { RelayPaths } from "./relay-paths";
 import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
-import { Chip, EmptyState, LoadingLine, Notice, PageHeader } from "./ui/kit";
+import { Chip, EmptyState, LoadingLine, Notice } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
 import "./paths-between.css";
+
+/** The groups of places the list can show, in the order of its chips. */
+type Section = "broken" | "stacked" | "unlaid" | "repaired" | "unchecked" | "works";
+const SECTIONS: Section[] = ["broken", "stacked", "unlaid", "repaired", "unchecked", "works"];
 
 /** Nothing left out in the view: the page is about paths. */
 const NO_KEYS = new Set<string>();
@@ -209,8 +221,64 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     [report],
   );
   const check = shown !== null && checked?.mesh === shown.navmesh ? checked.check : null;
-  const shownGroup = (list: PathConflict[]) =>
-    shown !== null && list.some((conflict) => conflict.navmesh === shown.navmesh);
+
+  // Which group of places the list shows: the counts are its filter chips.
+  const sectionOf = (key: string | null): Section | null => {
+    if (key === null) {
+      return null;
+    }
+    const conflict = conflicts.find((known) => known.navmesh === key);
+    if (conflict !== undefined) {
+      return isBroken(conflict)
+        ? "broken"
+        : groups.repaired.includes(conflict)
+          ? "repaired"
+          : groups.works.includes(conflict)
+            ? "works"
+            : "unchecked";
+    }
+    return stacks.some((stack) => stackKey(stack) === key)
+      ? "stacked"
+      : unlaid.some((place) => unlaidKey(place) === key)
+        ? "unlaid"
+        : null;
+  };
+  const counts: Record<Section, number> = {
+    broken: groups.broken.length,
+    stacked: stacks.length,
+    unlaid: unlaid.length,
+    repaired: groups.repaired.length,
+    unchecked: groups.unchecked.length,
+    works: groups.works.length,
+  };
+  const [filter, setFilter] = useState<Section | null>(null);
+  const chosenSection = sectionOf(chosen);
+  // Opening a place of another group (from the list of safe repairs, or from a finding) shows that group.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the open place changes
+  useEffect(() => {
+    if (chosenSection !== null) {
+      setFilter(chosenSection);
+    }
+  }, [chosen]);
+  const active: Section | null =
+    filter !== null && counts[filter] > 0
+      ? filter
+      : (SECTIONS.find((section) => counts[section] > 0) ?? null);
+  const chips: FilterChip<Section>[] = SECTIONS.filter((section) => counts[section] > 0).map(
+    (section) => ({
+      id: section,
+      label: t.filters[section],
+      count: counts[section],
+      hint:
+        section === "stacked"
+          ? s.hint
+          : section === "unlaid"
+            ? u.hint
+            : section === "works"
+              ? t.worksHint
+              : undefined,
+    }),
+  );
 
   if (conflicts.length === 0 && stacks.length === 0 && unlaid.length === 0) {
     return <EmptyState>{t.empty}</EmptyState>;
@@ -231,29 +299,12 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       t={t}
     />
   );
-  const folded = (heading: string, list: PathConflict[], hint: string | null): ReactNode =>
-    list.length === 0 ? null : (
-      <Disclosure
-        className="paths-fold"
-        title={heading}
-        hint={hint ?? undefined}
-        defaultOpen={shownGroup(list)}
-      >
-        <ul className="paths-list">{list.map((conflict) => row(conflict, true))}</ul>
-      </Disclosure>
-    );
+  const conflictList = (list: PathConflict[], quiet: boolean) => (
+    <ul className="paths-list">{list.map((conflict) => row(conflict, quiet))}</ul>
+  );
 
   return (
     <section className="paths-page">
-      <PageHeader
-        status={[
-          ...(conflicts.length > 0
-            ? [t.status(groups.broken.length, groups.works.length, groups.repaired.length)]
-            : []),
-          ...(stacks.length > 0 ? [s.status(stacks.length)] : []),
-          ...(unlaid.length > 0 ? [u.status(unlaid.length)] : []),
-        ].join(" · ")}
-      />
       <div className="paths-columns">
         <nav className="paths-lists" aria-label={t.listLabel}>
           {(groups.broken.length > 0 || unlaid.length > 0) && (
@@ -270,68 +321,48 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
               t={t}
             />
           )}
-          {conflicts.length === 0 ? null : groups.broken.length === 0 ? (
-            <Notice tone="ok">
-              <p>{t.noneBroken}</p>
-            </Notice>
-          ) : (
-            <section className="paths-group">
-              <h2 className="paths-group-head">{t.brokenHeading(groups.broken.length)}</h2>
-              <ul className="paths-list">
-                {groups.broken.map((conflict) => row(conflict, false))}
-              </ul>
-            </section>
+          {active !== null && (
+            <FilterChips chips={chips} value={active} onChange={setFilter} t={t} />
           )}
-          {stacks.length > 0 && (
-            <section className="paths-group">
-              <h2 className="paths-group-head">
-                {s.heading(stacks.length)}
-                <InfoTip text={s.hint} />
-              </h2>
-              <ul className="paths-list">
-                {stacks.map((stack) => {
-                  const key = stackKey(stack);
-                  return (
-                    <StackCard
-                      key={key}
-                      report={report}
-                      stack={stack}
-                      open={key === chosen}
-                      onToggle={() => setChosen(key === chosen ? null : key)}
-                      t={t}
-                    />
-                  );
-                })}
-              </ul>
-            </section>
+          {active === "broken" && conflictList(groups.broken, false)}
+          {active === "repaired" && conflictList(groups.repaired, true)}
+          {active === "unchecked" && conflictList(groups.unchecked, true)}
+          {active === "works" && conflictList(groups.works, true)}
+          {active === "stacked" && (
+            <ul className="paths-list">
+              {stacks.map((stack) => {
+                const key = stackKey(stack);
+                return (
+                  <StackCard
+                    key={key}
+                    report={report}
+                    stack={stack}
+                    open={key === chosen}
+                    onToggle={() => setChosen(key === chosen ? null : key)}
+                    t={t}
+                  />
+                );
+              })}
+            </ul>
           )}
-          {unlaid.length > 0 && (
-            <section className="paths-group">
-              <h2 className="paths-group-head">
-                {u.heading(unlaid.length)}
-                <InfoTip text={u.hint} />
-              </h2>
-              <ul className="paths-list">
-                {unlaid.map((place) => {
-                  const key = unlaidKey(place);
-                  return (
-                    <UnlaidCard
-                      key={key}
-                      report={report}
-                      place={place}
-                      open={key === chosen}
-                      onToggle={() => setChosen(key === chosen ? null : key)}
-                      onCheck={onBuilt}
-                      t={t}
-                    />
-                  );
-                })}
-              </ul>
-            </section>
+          {active === "unlaid" && (
+            <ul className="paths-list">
+              {unlaid.map((place) => {
+                const key = unlaidKey(place);
+                return (
+                  <UnlaidCard
+                    key={key}
+                    report={report}
+                    place={place}
+                    open={key === chosen}
+                    onToggle={() => setChosen(key === chosen ? null : key)}
+                    onCheck={onBuilt}
+                    t={t}
+                  />
+                );
+              })}
+            </ul>
           )}
-          {folded(t.repairedHeading(groups.repaired.length), groups.repaired, null)}
-          {folded(t.uncheckedHeading(groups.unchecked.length), groups.unchecked, null)}
-          {folded(t.worksHeading(groups.works.length), groups.works, t.worksHint)}
         </nav>
         {shown !== null ? (
           <PathsStage
@@ -342,7 +373,6 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             lost={lostOf(shown)}
             check={check}
             decision={decisions.pathDecision(shown.navmesh)}
-            navmesh={shown.navmesh}
             stack={null}
             drawn={null}
             t={t}
@@ -356,7 +386,6 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             lost={[]}
             check={null}
             decision={undefined}
-            navmesh={null}
             stack={shownStack}
             drawn={null}
             t={t}
@@ -370,7 +399,6 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             lost={[]}
             check={null}
             decision={undefined}
-            navmesh={null}
             stack={null}
             drawn={(() => {
               const check = built?.key === unlaidKey(shownUnlaid) ? built.check : null;
@@ -378,14 +406,14 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
               return {
                 overlay: unlaidOverlay(shownUnlaid, check),
                 centre: unlaidMiddle(shownUnlaid),
-                legend: after ? (
-                  <>
-                    <span data-colour="removed">{u.legendRemoved}</span>
-                    <span data-colour="added">{u.legendAdded}</span>
-                  </>
-                ) : (
-                  <span data-colour="removed">{u.legendBlocked(shownUnlaid.plugin)}</span>
-                ),
+                entries: (after
+                  ? [
+                      { kind: "removed", label: u.legendRemoved },
+                      { kind: "added", label: u.legendAdded },
+                    ]
+                  : [
+                      { kind: "removed", label: u.legendBlocked(shownUnlaid.plugin) },
+                    ]) satisfies RepairEntry[],
               };
             })()}
             t={t}
@@ -461,12 +489,10 @@ function ConflictCard({
           {place.near ? t.near(place.name) : place.name}
           {place.aside !== null && <span className="paths-row-aside"> · {place.aside}</span>}
         </span>
-        {!quiet && lost !== "" && <span className="paths-row-lost">{lost}</span>}
-        <span className="paths-row-who">{t.over(conflict.winner, loser)}</span>
-        {checkedTitle !== null && (
-          <span className="work-checked" title={checkedTitle}>
-            <Icon of={Check} />
-          </span>
+        {quiet ? (
+          <span className="paths-row-who">{t.over(conflict.winner, loser)}</span>
+        ) : (
+          lost !== "" && <span className="paths-row-lost">{lost}</span>
         )}
         {!quiet && (
           <span className="paths-row-chips">
@@ -485,10 +511,20 @@ function ConflictCard({
             ) : (
               <Chip tone="warning">{t.chipPatch}</Chip>
             )}
+            {checkedTitle !== null && (
+              <span className="work-checked" title={checkedTitle}>
+                <Icon of={Check} />
+              </span>
+            )}
           </span>
         )}
         {state.type === "repaired" && (
           <span className="paths-row-chips">
+            {checkedTitle !== null && (
+              <span className="work-checked" title={checkedTitle}>
+                <Icon of={Check} />
+              </span>
+            )}
             {state.checked && (state.lost ?? []).length === 0 ? (
               <Chip tone="ok" icon title={t.chipRepairedHint}>
                 {t.chipRepaired}
@@ -543,6 +579,27 @@ function lostLines(lost: LostPlace[], t: PathsBetweenTexts): LostLine[] {
   }));
 }
 
+/** Every lost thing of a place, folded: the full list stays one click away. */
+function AllProblems({
+  count,
+  lines,
+  t,
+}: {
+  count: number;
+  lines: LostLine[];
+  t: PathsBetweenTexts;
+}) {
+  return (
+    <Disclosure className="paths-problems-fold" title={t.allProblems(count)}>
+      <ul className="paths-lost">
+        {lines.map((line) => (
+          <li key={line.key}>{line.text}</li>
+        ))}
+      </ul>
+    </Disclosure>
+  );
+}
+
 /** What is lost at one mesh, why, and what can be done: the body of its card. */
 function ConflictDetail({
   conflict,
@@ -564,37 +621,23 @@ function ConflictDetail({
     (check: PathFixCheck | null) => onCheck(mesh, check),
     [onCheck, mesh],
   );
-  const console =
-    conflict.location.type === "exterior"
-      ? `cow ${conflict.location.world} ${conflict.location.x} ${conflict.location.y}`
-      : `coc ${conflict.location.cell}`;
 
   let body: ReactNode;
   if (state.type === "works") {
-    body = (
-      <p>
-        {t.worksPanel(conflict.winner, loser)} {t.nothingToDo}
-      </p>
-    );
+    body = <ClampedText text={`${t.worksPanel(conflict.winner, loser)} ${t.nothingToDo}`} t={t} />;
   } else if (state.type === "repaired") {
     const still = lostLines(state.lost ?? [], t);
     body = (
       <>
-        <p>{t.repairedPanel(state.plugin, loser)}</p>
+        <ClampedText text={t.repairedPanel(state.plugin, loser)} t={t} />
         {!state.checked ? (
           <p className="aside">{t.repairedUnchecked}</p>
         ) : still.length === 0 ? (
-          <p>
-            {t.repairedProven} {t.nothingToDo}
-          </p>
+          <p>{t.repairedProven}</p>
         ) : (
           <>
             <p>{t.repairedStill}</p>
-            <ul className="paths-lost">
-              {still.map((line) => (
-                <li key={line.key}>{line.text}</li>
-              ))}
-            </ul>
+            <AllProblems count={(state.lost ?? []).length} lines={still} t={t} />
           </>
         )}
       </>
@@ -605,16 +648,7 @@ function ConflictDetail({
     const lines = lostLines(lost, t);
     body = (
       <>
-        {lines.length > 0 ? (
-          <ul className="paths-lost">
-            {lines.map((line) => (
-              <li key={line.key}>{line.text}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="paths-doors-now">{t.nowDoors(conflict.doorsCutOff, loser)}</p>
-        )}
-        <p>{t.cause(conflict.winner, loser)}</p>
+        <ClampedText text={t.cause(conflict.winner, loser)} t={t} />
         <WhatToDo
           conflict={conflict}
           known={known}
@@ -623,17 +657,20 @@ function ConflictDetail({
           onCheck={checked}
           t={t}
         />
+        {lines.length > 0 ? (
+          <AllProblems count={lost.length} lines={lines} t={t} />
+        ) : (
+          <p className="paths-doors-now">{t.nowDoors(conflict.doorsCutOff, loser)}</p>
+        )}
       </>
     );
   }
 
   return (
     <div className="paths-info">
+      <CardHead command={consoleOf(conflict.location)} t={t} />
+      <p className="paths-row-who">{t.over(conflict.winner, loser)}</p>
       {body}
-      <div className="console">
-        <span className="aside">{t.inGame}</span> <code className="command">{console}</code>
-        <CopyButton text={console} />
-      </div>
     </div>
   );
 }
@@ -697,14 +734,7 @@ function WhatToDo({
   const decide = (next: PathDecision | null) =>
     setChoices(decisions.decidePath(conflict.navmesh, next));
   if (decision?.type === "repair") {
-    return (
-      <RepairChosen
-        navmesh={conflict.navmesh}
-        shown={typeof check === "object" && check !== null}
-        onUndecide={() => decide(null)}
-        t={t}
-      />
-    );
+    return <RepairChosen navmesh={conflict.navmesh} onUndecide={() => decide(null)} t={t} />;
   }
   if (decision !== undefined) {
     return (
@@ -724,29 +754,35 @@ function WhatToDo({
   if (found !== null && fix !== null && fix.type !== "refused") {
     return (
       <>
-        <Notice tone="info">
-          <p className="paths-suggested">{t.suggested}</p>
-          <p>
-            {fix.type === "take-back" && t.takeBack(fix.loser, found.winner)}
-            {fix.type === "graft" && t.graft(fix.loser, found.winner)}
-            {fix.type === "doors" && t.doors(fix.doors.length, fix.loser, found.winner)}
-            {fix.type === "take-back" &&
-              fix.doorsKeptOut.length > 0 &&
-              ` ${t.keptOut(fix.doorsKeptOut.length, found.winner)}`}
-          </p>
-          {fix.type === "graft" && (
-            <p>
-              {t.graftDetails(fix.triangles, fix.restored, fix.doors.length)}
-              {fix.leftOut > 0 && ` ${t.graftLeftOut(fix.leftOut, fix.loser)}`}
-              {fix.neighbours > 0 && ` ${t.graftNeighbours(fix.neighbours)}`}
-            </p>
-          )}
-          {fix.type === "doors" && (fix.moved ?? 0) > 0 && <p>{t.doorsMoved(fix.moved ?? 0)}</p>}
-          {fix.type !== "graft" && (found.restores ?? []).length > 0 && (
-            <p>{t.restoresLine((found.restores ?? []).length, lost.length)}</p>
-          )}
-          <Consequences check={found} loser={fix.loser} t={t} />
-        </Notice>
+        <ClampedText
+          text={
+            fix.type === "take-back"
+              ? t.takeBack(fix.loser, found.winner)
+              : fix.type === "graft"
+                ? t.graft(fix.loser, found.winner)
+                : t.doors(fix.doors.length, fix.loser, found.winner)
+          }
+          t={t}
+        />
+        <Disclosure className="paths-details-fold" title={t.repairDetails} hint={t.suggested}>
+          <div className="paths-info">
+            {fix.type === "take-back" && fix.doorsKeptOut.length > 0 && (
+              <p>{t.keptOut(fix.doorsKeptOut.length, found.winner)}</p>
+            )}
+            {fix.type === "graft" && (
+              <p>
+                {t.graftDetails(fix.triangles, fix.restored, fix.doors.length)}
+                {fix.leftOut > 0 && ` ${t.graftLeftOut(fix.leftOut, fix.loser)}`}
+                {fix.neighbours > 0 && ` ${t.graftNeighbours(fix.neighbours)}`}
+              </p>
+            )}
+            {fix.type === "doors" && (fix.moved ?? 0) > 0 && <p>{t.doorsMoved(fix.moved ?? 0)}</p>}
+            {fix.type !== "graft" && (found.restores ?? []).length > 0 && (
+              <p>{t.restoresLine((found.restores ?? []).length, lost.length)}</p>
+            )}
+            <Consequences check={found} loser={fix.loser} t={t} />
+          </div>
+        </Disclosure>
         <div className="paths-decide">
           <button
             type="button"
@@ -783,26 +819,37 @@ function WhatToDo({
     setEditTarget("paths");
     document.querySelector(".paths-stage")?.scrollIntoView({ block: "nearest" });
   };
-  // Nothing Mod Mallet repairs safely: the next step, and no "Repair".
+  // Nothing Mod Mallet repairs safely: the paths of the place laid anew
+  // first, the path tools second, and no "Repair". Why and what next are
+  // the sentence's tooltip.
   const reason = fix !== null && fix.type === "refused" ? fix.reason : null;
+  const why = [
+    reason === null
+      ? null
+      : `${t.notRepaired} ${t.reasons[reason.type]}${
+          reason.type === "independent"
+            ? ` ${t.independent(reason.losers)}`
+            : reason.type === "links-would-break"
+              ? ` ${t.links(reason.count)}`
+              : reason.type === "would-lose"
+                ? ` ${t.lose(reason.count)}`
+                : ""
+        }`,
+    check === null ? t.failed : null,
+    t.nextPatch(conflict.winner, loser),
+    t.nextLater,
+  ]
+    .filter((line) => line !== null)
+    .join(" ");
   return (
     <>
-      <ul className="paths-next">
-        {reason !== null && (
-          <li>
-            {t.notRepaired} {t.reasons[reason.type]}{" "}
-            {reason.type === "independent" && t.independent(reason.losers)}
-            {reason.type === "links-would-break" && t.links(reason.count)}
-            {reason.type === "would-lose" && t.lose(reason.count)}
-          </li>
-        )}
-        {check === null && <li>{t.failed}</li>}
-        <li>{t.nextPatch(conflict.winner, loser)}</li>
-        <li className="aside">{t.nextLater}</li>
-      </ul>
+      <p className="paths-cannot">
+        {t.cannotRepair}
+        <InfoTip text={why} />
+      </p>
       <RelayPaths area={lostArea(conflict.location, lost)} />
       <div className="paths-decide">
-        <button type="button" className="small primary" onClick={fixByHand}>
+        <button type="button" className="small" onClick={fixByHand}>
           {t.fixByHand}
         </button>
         <button type="button" className="small quiet" onClick={() => decide({ type: "leave" })}>
@@ -814,17 +861,17 @@ function WhatToDo({
 }
 
 /**
- * A repair chosen: where it is kept, that the game gets it only once the
- * patch is written and installed, and the way to the patch page.
+ * A repair chosen: that it is repaired and comes into the game with the
+ * patch (where it is kept, and that nothing changes before the patch is
+ * installed, are the sentence's tooltip), and a way back. A quiet link leads
+ * to the patch; nothing sends the user there.
  */
 export function RepairChosen({
   navmesh,
-  shown,
   onUndecide,
   t,
 }: {
   navmesh: string;
-  shown: boolean;
   onUndecide: () => void;
   t: PathsBetweenTexts;
 }) {
@@ -843,10 +890,13 @@ export function RepairChosen({
       className="paths-chosen"
       actions={
         <>
+          <button type="button" className="small quiet" onClick={onUndecide}>
+            {t.undecide}
+          </button>
           {patch !== undefined && !foreign && (
             <button
               type="button"
-              className="small primary"
+              className="small quiet"
               title={t.writePatchHint}
               onClick={() =>
                 openPatch({
@@ -856,25 +906,23 @@ export function RepairChosen({
                 })
               }
             >
-              {t.writePatch}
+              {t.seePatch}
             </button>
           )}
-          <button type="button" className="small quiet" onClick={onUndecide}>
-            {t.undecide}
-          </button>
         </>
       }
     >
       <p>
-        <strong>
-          {foreign ? t.repairKeptForeign(name ?? "") : t.repairKept(name, patch?.edited !== false)}
-        </strong>
+        <strong>{t.repairedHead(foreign ? name : null)}</strong>
+        <InfoTip
+          text={`${
+            foreign ? t.repairKeptForeign(name ?? "") : t.repairKept(name, patch?.edited !== false)
+          } ${foreign ? t.repairForeignNotYet : t.repairNotYet}`}
+        />
       </p>
-      <p>{foreign ? t.repairForeignNotYet : t.repairNotYet}</p>
       {proof !== undefined && (
         <p className={isProven(proof) ? undefined : "aside"}>{proofLine(proof, t)}</p>
       )}
-      {shown && <p className="aside">{t.repairShown}</p>}
     </Notice>
   );
 }
@@ -937,34 +985,6 @@ function Consequences({
   );
 }
 
-/** How long the word that a repair is kept stays beside the view, in milliseconds. */
-const TOAST_MS = 6000;
-
-/**
- * Whether to say briefly beside the view that the repair is kept: from the
- * moment `chosen` turns on, for {@link TOAST_MS}; not for a repair chosen
- * before the view opened.
- */
-function useChosenToast(chosen: boolean): boolean {
-  const [shown, setShown] = useState(false);
-  const before = useRef(chosen);
-  useEffect(() => {
-    const was = before.current;
-    before.current = chosen;
-    if (chosen !== was) {
-      setShown(chosen);
-    }
-  }, [chosen]);
-  useEffect(() => {
-    if (!shown) {
-      return;
-    }
-    const timer = window.setTimeout(() => setShown(false), TOAST_MS);
-    return () => window.clearTimeout(timer);
-  }, [shown]);
-  return shown;
-}
-
 /**
  * The place in 3D, in the paths mode, with the lost places lit up, ringed
  * and, outside, pinned, and the repair drawn over it once checked. Objects
@@ -977,7 +997,6 @@ function PathsStage({
   lost,
   check,
   decision,
-  navmesh,
   stack,
   drawn,
   t,
@@ -988,15 +1007,13 @@ function PathsStage({
   lost: LostPlace[];
   check: PathFixCheck | null;
   decision: PathDecision | undefined;
-  /** The mesh whose repair is drawn; null for paths laid over each other. */
-  navmesh: string | null;
   /** A place where paths lie over each other: both sides drawn instead of a repair. */
   stack: PathStack | null;
   /** Something else to draw instead of a repair (things placed without paths, ADR 0118). */
   drawn: {
     overlay: PathsOverlay;
     centre: [number, number, number] | null;
-    legend: ReactNode;
+    entries: RepairEntry[];
   } | null;
   t: PathsBetweenTexts;
 }) {
@@ -1006,16 +1023,11 @@ function PathsStage({
   const onArea = useCallback((next: AreaObjects | null) => setArea(next), []);
   const { decisions } = useDecisions();
   const chosen = decision?.type === "repair";
-  const toast = useChosenToast(chosen);
   const interior = location.type === "interior";
-  const pathsMode = usePathsMode({
-    area,
-    interior,
-    hidden: decisions.hiddenObjects,
-    spots: [],
-    remember: PATHS_MODE,
-    mesh: true,
-  });
+  // What the view shows: the game as it is now, or with the repair; and
+  // which part of the legend is lit.
+  const [view, setView] = useState<RepairView>("repair");
+  const [lit, setLit] = useState<RepairEntryKind | null>(null);
   const fix = check?.fix ?? null;
   const repair = useMemo<PathsOverlay | null>(
     () =>
@@ -1029,6 +1041,8 @@ function PathsStage({
             : { removed: check.removed, added: check.added },
     [check, fix, decision, stack, drawn],
   );
+  // A repair pops up when it is chosen or shown again, then settles.
+  const glow = useRepairGlow(`${chosen}|${view}`, chosen && view === "repair" && repair !== null);
   const rings = useMemo<PathMarks | null>(
     () =>
       lost.length === 0
@@ -1037,22 +1051,70 @@ function PathsStage({
             points: new Float32Array(lost.flatMap((place) => place.destination.position)),
             colour: LOST_RING,
             shape: "ring",
-            size: 26,
+            size: lit === "lost" ? 40 : 26,
           },
-    [lost],
+    [lost, lit],
   );
-  const paths = useMemo(() => {
-    const drawn = withPaths(pathsMode.overlay, repair);
-    if (rings === null) {
-      return drawn;
+  // The one legend: what the card draws, each entry to light.
+  const entries = useMemo<RepairEntry[]>(() => {
+    const list: RepairEntry[] = [];
+    if (rings !== null) {
+      list.push({ kind: "lost", label: t.legendLost });
     }
-    return {
-      removed: drawn?.removed ?? [],
-      added: drawn?.added ?? [],
-      groups: drawn?.groups,
-      marks: [...(drawn?.marks ?? []), rings],
-    };
-  }, [pathsMode.overlay, repair, rings]);
+    if (drawn !== null) {
+      list.push(...drawn.entries);
+    } else if (stack !== null) {
+      list.push(
+        { kind: "added", label: s.legendFirst(stack.first) },
+        { kind: "removed", label: s.legendSecond(stack.second, stack.game) },
+      );
+    } else if (repair !== null && fix !== null) {
+      if (fix.type === "doors") {
+        list.push({ kind: "added", label: t.legendDoors });
+      } else if (fix.type === "take-back" || fix.type === "graft") {
+        list.push(
+          { kind: "removed", label: t.legendRemoved(check?.winner ?? "") },
+          { kind: "added", label: t.legendAdded(fix.loser) },
+        );
+      }
+    }
+    return list;
+  }, [rings, drawn, stack, repair, fix, check, t, s]);
+  const switchable = repair !== null && stack === null;
+  const extra =
+    entries.length > 0 || switchable ? (
+      <RepairLegend
+        entries={entries}
+        lit={lit}
+        onLight={setLit}
+        view={switchable ? view : "repair"}
+        onView={setView}
+        repairShown={switchable}
+        t={t}
+      />
+    ) : null;
+  const pathsMode = usePathsMode({
+    area,
+    interior,
+    hidden: decisions.hiddenObjects,
+    spots: [],
+    remember: PATHS_MODE,
+    mesh: true,
+    extra,
+  });
+  const paths = useMemo<PathsOverlay | null>(() => {
+    const base = withPaths(pathsMode.overlay, null);
+    const look: RepairLook = { glow, proposed: !chosen, lit };
+    const groups = [
+      ...(base?.groups ?? []),
+      ...(repair !== null && view === "repair" ? repairGroups(repair, look) : []),
+    ];
+    const marks = [...(base?.marks ?? []), ...(rings === null ? [] : [rings])];
+    if (base === null && groups.length === 0 && marks.length === 0) {
+      return null;
+    }
+    return { removed: [], added: [], groups, marks, routes: base?.routes };
+  }, [pathsMode.overlay, repair, view, glow, chosen, lit, rings]);
   const focus = useMemo(
     () =>
       new Set(
@@ -1104,43 +1166,10 @@ function PathsStage({
   );
   const picked = useMemo<Picked>(() => ({ type: "spot", spot }), [spot]);
   const [hover, setHover] = useState<Picked | null>(null);
-  const patchName = navmesh === null ? null : (keptIn(decisions, navmesh)?.name ?? null);
-  const legendShown = (
-    <>
-      {toast && (
-        <p className="paths-toast" role="status">
-          {t.repairToast(patchName)}
-        </p>
-      )}
-      {(repair !== null || rings !== null) && (
-        <p className="paths-legend">
-          {chosen && repair !== null && (
-            <strong className="paths-legend-chosen">{t.legendChosen}</strong>
-          )}
-          {rings !== null && <span data-colour="lost">{t.legendLost}</span>}
-          {drawn?.legend}
-          {stack !== null && (
-            <>
-              <span data-colour="added">{s.legendFirst(stack.first)}</span>
-              <span data-colour="removed">{s.legendSecond(stack.second, stack.game)}</span>
-            </>
-          )}
-          {repair !== null && fix !== null && fix.type === "doors" && (
-            <span data-colour="added">{t.legendDoors}</span>
-          )}
-          {repair !== null &&
-            fix !== null &&
-            (fix.type === "take-back" || fix.type === "graft") && (
-              <>
-                <span data-colour="removed">{t.legendRemoved(check?.winner ?? "")}</span>
-                <span data-colour="added">{t.legendAdded(fix.loser)}</span>
-              </>
-            )}
-        </p>
-      )}
-      {pathsMode.legend}
-    </>
-  );
+  // Where the paths mode is off, the repair's part stands in a box of its own.
+  const legendShown =
+    pathsMode.legend ??
+    (extra === null ? null : <section className="paths-mode-legend">{extra}</section>);
   const tools = <>{pathsMode.tool}</>;
 
   if (location.type === "interior") {
