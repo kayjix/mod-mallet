@@ -37,6 +37,7 @@ import {
   withTicked,
   writtenPatch,
 } from "./patch-book";
+import { PatchClashesLine } from "./patch-clashes";
 import { usePatchCompactTexts } from "./patch-compact-texts";
 import { entriesOf, modNamer, modsOf, type Target } from "./patch-entries";
 import { EntryList } from "./patch-entry-list";
@@ -633,6 +634,7 @@ function PatchDetail({
               {lacking > 0 && <Chip tone="warning">{c.modsProblems(lacking)}</Chip>}
             </p>
           )}
+          <PatchClashesLine patch={toWrite} />
         </div>
         <div className="patch-panel" id="patch-panel" role="tabpanel">
           {panel ?? <EmptyState>{page.emptyPanel}</EmptyState>}

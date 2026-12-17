@@ -7,8 +7,11 @@ import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
+import { useNotFineInGame } from "./checked-marks";
+import { latestMark, type NotFineMark } from "./game-check-tests";
 import type { RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
+import { NotFineSign } from "./not-fine-mark";
 import { PairReport } from "./PairReport";
 import { passagePlace } from "./passages";
 import { pinsOf } from "./patch";
@@ -39,6 +42,8 @@ interface PlaceLine {
   open: boolean;
   /** The parts hidden there, per side. */
   hidden: [number, number];
+  /** The latest time the place was not fine in the game, if it was. */
+  notFine: NotFineMark | null;
 }
 
 /** The places of one pair of mods. */
@@ -72,6 +77,7 @@ export function ReportStep({
   const manager = managerOf(report);
   const hidden = decisions.hiddenKeys;
   const worlds = report.map.worlds;
+  const notFine = useNotFineInGame(report);
 
   // Place by place, pair by pair, in the order of the collisions step.
   const pairs = new Map<string, PairLine>();
@@ -121,6 +127,10 @@ export function ReportStep({
       kept: flip && (kept === 0 || kept === 1) ? (kept === 0 ? 1 : 0) : kept,
       open: openIn(cluster) > 0,
       hidden: flip ? [count[1], count[0]] : count,
+      notFine: latestMark(
+        notFine,
+        cluster.spots.map((spot) => spot.key),
+      ),
     });
     pairs.set(pairKey, pair);
   }
@@ -215,7 +225,10 @@ export function ReportStep({
                       <ul className="review-report-places">
                         {pair.places.map((place) => (
                           <li key={place.key}>
-                            <span>{place.name}</span>
+                            <span>
+                              {place.name}
+                              {place.notFine !== null && <NotFineSign mark={place.notFine} />}
+                            </span>
                             <span className="review-state" data-decided={!place.open}>
                               {place.kept === "both"
                                 ? s.bothKept

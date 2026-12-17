@@ -457,7 +457,7 @@ pub fn patch_file(options: &ManagerOptions) -> Option<PathBuf> {
 
 /// Where the patch named `name` is written. Vortex names the mod after the
 /// archive, so patches with different names become different mods.
-fn patch_file_named(name: &str, options: &ManagerOptions) -> Option<PathBuf> {
+pub(crate) fn patch_file_named(name: &str, options: &ManagerOptions) -> Option<PathBuf> {
     Some(
         Link::new(options.link_dir()?)
             .patches_dir()
@@ -606,12 +606,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     }
     let archive = patch_file_named(&patch.name, options).ok_or(EngineError::ManagerNotFound)?;
     crate::create_folder_of(&archive)?;
-    let clashes = patch.manifest.as_ref().map_or_else(Vec::new, |manifest| {
-        mallet_core::patch_clash::clashes(
-            manifest,
-            &crate::patch_archive::written_manifests(&archive),
-        )
-    });
+    let clashes = crate::patch_clashes::clashes_beside(&patch, &archive);
     for clash in &clashes {
         tracing::info!(other = clash.patch, kind = ?clash.kind, record = clash.record, "patch clashes with another");
     }

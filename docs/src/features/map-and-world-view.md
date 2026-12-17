@@ -77,7 +77,7 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 
 ## What the user sees
 
-1. **Map** in the sidebar. The page fits the window: the places list and the details scroll inside and the map takes what is left. A select of worlds, grouped as the game, Creation Club, mods and small worlds (folded), each named by its name in the user's language with its editor ID and, for a mod's world, the mod; a world without a name gets a readable one from its editor ID. A select of mods ("All mods") tints that mod's cells. A switch between *Map* and *3D relief*.
+1. **Map** in the sidebar. The page fits the window: the places list and the details scroll inside and the map takes what is left. A select of worlds, grouped as the game, Creation Club, mods and small worlds (folded), each named by its name in the user's language with its editor ID and, for a mod's world, the mod; a world without a name gets a readable one from its editor ID. A select of mods ("All mods") tints that mod's cells. A switch between *Map* and *3D relief*; the relief is where the page starts, and the choice the user makes is kept.
 2. **The flat map** with the places panel beside it: places filtered by origin and by kind, each with a count, "show all" and "hide all", and a switch for collisions. Clicking a spot, place or cell opens the card on the side:
    - a spot: its parts, the nearest place and how far, the console command, and *decide here*, which opens it in Map collisions;
    - a place: its origin and mod, its console command, and up to 8 collisions within 400 m, those of the cities drawn on the map among them (`spotsNear`);
@@ -130,6 +130,7 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 - **2026-12-17**: brought up to date with 0.7.x: with *Names* off only the object under the pointer is named; the index of every placed object and a re-check in part are named among what is read anew; the history is in one list.
 - **2026-12-17**: books checked against the code after 0.7.1: the limits of land drawn without level of detail named as in the code; the relief's *Objects up close* switch.
 - **2026-12-17**: the Names switch has three states (off, places only, everything) and `off` really draws no text; it is in the interior view and the comparison stage too; the cards of a place, a cell and a spot open the place file.
+- **2026-12-18**: the Map page opens in the 3D relief for a user who never chose; the choice of *Map* or *3D relief* is kept for the next time (`map-mode.ts`, local storage `mod-mallet.mapMode`).
 
 Where the records and the code differ, the code is described above:
 

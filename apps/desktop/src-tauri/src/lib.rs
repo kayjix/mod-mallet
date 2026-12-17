@@ -499,6 +499,14 @@ fn create_patch(
         })
 }
 
+/// Where `patch` decides something differently from another patch the user
+/// has written. Only reads.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn patch_clashes(patch: mallet_core::Patch) -> Vec<mallet_core::patch_clash::PatchClash> {
+    mallet_engine::patch_clashes(&patch, &manager_options())
+}
+
 /// What moving objects does to the paths characters walk on (ADR 0096): the
 /// paths on them carried along, those where they now stand taken out,
 /// new ones laid where they stood, and where characters still go, with
@@ -1418,6 +1426,7 @@ pub fn run() -> tauri::Result<()> {
             setup_changed_since,
             open_page,
             create_patch,
+            patch_clashes,
             save_patch_report,
             open_folder,
             show_data_file,

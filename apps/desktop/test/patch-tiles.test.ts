@@ -6,6 +6,7 @@ import {
   chosenTile,
   rememberedTile,
   rememberTile,
+  tilesFromStored,
   tilesOf,
   wantedTile,
 } from "../src/patch-tiles.ts";
@@ -61,4 +62,12 @@ test("the page follows an entry it is asked to show, else the tile chosen last",
   assert.equal(wantedTile("collisions", "p1"), "collisions");
   assert.equal(wantedTile(undefined, "p1"), "files");
   assert.equal(wantedTile(null, "unknown-patch"), null);
+});
+
+test("what was stored is read back, and what is unknown or broken is left out", () => {
+  const found = tilesFromStored('{"a":"report","b":"nonsense","c":3}');
+  assert.deepEqual([...found], [["a", "report"]]);
+  assert.equal(tilesFromStored(null).size, 0);
+  assert.equal(tilesFromStored("not json").size, 0);
+  assert.equal(tilesFromStored("[1]").size, 0);
 });
