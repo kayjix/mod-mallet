@@ -181,7 +181,7 @@ from the latest report and choices, and marks each *running*, *done*,
    0118, 0119; `navmesh-automation.ts`): after each scan, in the
    background and after the check of the paths between mods, every place
    without paths and, where something regenerates a conflict region (a small
-   interface, `region-regeneration.ts`, empty until another part sets it),
+   interface, `region-regeneration.ts`, set to the relay check),
    every broken region without a safe repair gets a proposal with the
    generator's quality tier and its number of new meshes. The run takes the
    ones rated *good* with nothing lost (the same choices *Repair all safe*
@@ -608,3 +608,4 @@ from the first step*.
 - 2026-12-16: The per-column keep buttons and the separate *Keep both here* button are one decision bar above the columns, as in Map collisions (plan 7.4); the stacked doors use the same bar.
 - **2026-12-16**: the page has no head and fits the window: the steps' bar carries the mode chip, the step body scrolls inside itself and the way between steps stays in view; the purposes and intros of the steps are ⓘ ([0121](../adr/0121-ui-building-blocks.md)).
 - 2026-12-17: review fixes: a run's pair rules are kept in the journal and *Undo this run* takes them back too (an older rule of the pair comes back); after answers that remove mods through Vortex the run reads the new scan (findings, book, ignored), never the report of its start.
+- 2026-12-17: final audit: *Take suggestions* and the run leave spots pinned to solve later open; a batch that ends after the user decided elsewhere keeps that decision (`withBatch`); an undone pair answer takes its rule back, *Apply my rules* shows its own result with an undo; relays rated *good* are in the run's paths repair.

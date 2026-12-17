@@ -3,8 +3,7 @@
 // paths are broken or missing gets a proposal. Where a repair is safe (the
 // earlier version taken back, paths grafted, doors attached again) it is
 // that. Where there is none, the generator is asked: a conflict region
-// regenerated (through `region-regeneration.ts`, absent until another part
-// sets it) or paths built for things a mod placed without any. A generated
+// laid anew (through `region-regeneration.ts`, the relay check) or paths built for things a mod placed without any. A generated
 // result carries its quality tier and how many new meshes it makes.
 //
 // What Automatic does with it follows the tier and nothing else: *good* is
@@ -49,6 +48,8 @@ export interface NavmeshProposal {
   lost: string[];
   /** The offer that keeps it, as the list of the page ticks it. */
   offer: PathRepairOffer;
+  /** The findings of the place; the proposal is left where all of them are set aside. */
+  findings: string[];
 }
 
 /** The tier a check rates; null where the check was refused or the generator rated nothing. */
@@ -130,11 +131,16 @@ export function buildProposal(
       check?.navmeshes ?? [],
       takes,
     ),
+    findings: [place.finding],
   };
 }
 
 /** The proposal for a regenerated conflict region. */
-export function regionProposal(conflict: PathConflict, found: RegionProposal): NavmeshProposal {
+export function regionProposal(
+  conflict: PathConflict,
+  found: RegionProposal,
+  findings: string[] = conflict.findings ?? [conflict.finding],
+): NavmeshProposal {
   const tier = tierOf(found);
   const takes = takesFor(tier, found.lost.length);
   return {
@@ -151,6 +157,7 @@ export function regionProposal(conflict: PathConflict, found: RegionProposal): N
       found.writes,
       takes,
     ),
+    findings,
   };
 }
 
@@ -164,6 +171,7 @@ export function repairProposal(offer: PathRepairOffer, place: string): NavmeshPr
     takes: tickedInAdvance(offer) ? "take" : "never",
     lost: [],
     offer,
+    findings: [],
   };
 }
 
@@ -198,13 +206,25 @@ export async function proposalsFor(
   }
   const regenerator = regionRegeneration.current;
   if (regenerator !== undefined) {
+    // One region per place: the broken meshes of a cell are laid anew together.
+    const byPlace = new Map<string, PathConflict[]>();
     for (const conflict of brokenOf(report)) {
-      if (covered.has(conflict.navmesh.toLowerCase())) {
+      const findings = conflict.findings ?? [conflict.finding];
+      if (covered.has(conflict.navmesh.toLowerCase()) || findings.every((id) => ignored.has(id))) {
         continue;
       }
-      const region = await regenerator.regenerate(api, conflict).catch(() => null);
+      const key = JSON.stringify(conflict.location).toLowerCase();
+      byPlace.set(key, [...(byPlace.get(key) ?? []), conflict]);
+    }
+    for (const conflicts of byPlace.values()) {
+      const first = conflicts[0];
+      if (first === undefined) {
+        continue;
+      }
+      const region = await regenerator.regenerate(api, conflicts).catch(() => null);
       if (region !== null && region.refused !== true) {
-        proposals.push(regionProposal(conflict, region));
+        const findings = conflicts.flatMap((conflict) => conflict.findings ?? [conflict.finding]);
+        proposals.push(regionProposal(first, region, [...new Set(findings)]));
       }
     }
   }
@@ -257,7 +277,7 @@ export function proposeInBackground(
   ignored: ReadonlySet<string> = new Set(),
 ): Promise<NavmeshProposal[]> {
   if (store.report === report && store.pending !== null) {
-    return store.pending;
+    return store.pending.then((all) => withoutIgnored(all, ignored));
   }
   store.report = report;
   publish(report, { status: "working", proposals: [] });
@@ -269,7 +289,17 @@ export function proposeInBackground(
   pending
     .then((proposals) => publish(report, { status: "done", proposals }))
     .catch(() => publish(report, { status: "failed", proposals: [] }));
-  return pending.catch(() => []);
+  return pending.then((all) => withoutIgnored(all, ignored)).catch(() => []);
+}
+
+/** The proposals of places that are not all set aside; the cache holds every one. */
+export function withoutIgnored(
+  proposals: readonly NavmeshProposal[],
+  ignored: ReadonlySet<string>,
+): NavmeshProposal[] {
+  return proposals.filter(
+    (each) => each.findings.length === 0 || each.findings.some((id) => !ignored.has(id)),
+  );
 }
 
 /** The proposals of `report` as far as they are known. */
@@ -315,9 +345,10 @@ export async function repairAllSafeAndGood(
   api: Api,
   report: RenderedReport,
   choices: PatchChoices,
+  ignored: ReadonlySet<string> = new Set(),
 ): Promise<{ choices: PatchChoices; kept: PathRepairOffer[] }> {
   const repaired = await repairAllSafe(api, report, choices);
-  const proposals = await proposeInBackground(api, report);
+  const proposals = await proposeInBackground(api, report, ignored);
   const good = undecidedOf(proposals, repaired.choices, "take").map((each) => each.offer);
   return { choices: withOffers(repaired.choices, good), kept: [...repaired.kept, ...good] };
 }

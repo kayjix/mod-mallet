@@ -13,6 +13,7 @@ import {
   hiddenKeysOf,
   matchKey,
   type PatchChoices,
+  setPins,
   spotKey,
 } from "../src/patch.ts";
 import {
@@ -21,6 +22,7 @@ import {
   placeSuggestion,
   scanHideable,
   takeSuggestions,
+  withBatch,
 } from "../src/take-suggestions.ts";
 
 const HOUSE = "House Mod.esp";
@@ -329,4 +331,22 @@ test("a place with stacked doors still open is left to the door panel", () => {
   const result = takeSuggestions({ choices: {}, places: [bunkhouse({}, placeSpots as never)] });
   assert.deepEqual(result.choices, {});
   assert.deepEqual(result.left, [{ key: "bunkhouse", why: "doors", parts: [] }]);
+});
+
+test("a spot pinned to solve later stays open, with its parts", () => {
+  const pinned = setPins({}, [keyOf(top)], true);
+  const result = takeSuggestions({ choices: pinned, places: [bunkhouse()] });
+  assert.equal(decided(result.choices, top), undefined);
+  assert.equal(decided(result.choices, walls), TOWN);
+  assert.ok(!hidden(result.choices).has(matchKey(post.object)));
+  assert.equal(result.choices[`pin:${keyOf(top)}`], "pinned");
+});
+
+test("a batch keeps what was decided while it ran", () => {
+  const before: PatchChoices = { a: "x" };
+  const after: PatchChoices = { a: "x", b: "y" };
+  const now: PatchChoices = { a: "x", c: "z" };
+  assert.deepEqual(withBatch(now, before, after), { a: "x", b: "y", c: "z" });
+  assert.deepEqual(withBatch(before, before, after), after);
+  assert.deepEqual(withBatch({ a: "x", b: "y" }, { a: "x", b: "y" }, { a: "x" }), { a: "x" });
 });

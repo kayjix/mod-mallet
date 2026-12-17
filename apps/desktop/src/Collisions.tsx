@@ -134,7 +134,7 @@ import { spotNotesTexts } from "./spot-notes-texts";
 import { DisablePluginsButton, ShowFilesButton, STILL_LOADED, stillFiles } from "./still-loaded";
 import { switchedOffTexts } from "./switched-off-texts";
 import { TaskList } from "./Tasks";
-import { sameChoices, type TakeResult } from "./take-suggestions";
+import { sameChoices, type TakeResult, withBatch } from "./take-suggestions";
 import {
   measuredPlaces,
   suggestedPlaces,
@@ -1379,10 +1379,12 @@ export function Collisions({
         survey,
         worlds: report.map.worlds,
       });
+      const after =
+        result.choices === before ? before : withBatch(choicesNow.current, before, result.choices);
       if (result.choices !== before) {
-        setPatchChoices(result.choices);
+        setPatchChoices(after);
       }
-      setTaken({ result, before });
+      setTaken({ result: { ...result, choices: after }, before });
     } finally {
       setTaking(false);
     }

@@ -15,6 +15,8 @@ export interface GlobalSearchTexts {
   kinds: Record<SearchKind, string>;
   /** What a key does, for the foot of the list. */
   keys: string;
+  /** Said where a file that belongs to no mod had its path copied. */
+  copied: (path: string) => string;
 }
 
 const en: GlobalSearchTexts = {
@@ -36,6 +38,7 @@ const en: GlobalSearchTexts = {
     finding: "Findings",
   },
   keys: "Up and down to move, Enter to open, Esc to close",
+  copied: (path) => `Path copied: ${path}`,
 };
 
 const de: GlobalSearchTexts = {
@@ -57,6 +60,7 @@ const de: GlobalSearchTexts = {
     finding: "Befunde",
   },
   keys: "Hoch und runter zum Wählen, Enter zum Öffnen, Esc zum Schließen",
+  copied: (path) => `Pfad kopiert: ${path}`,
 };
 
 export const globalSearchTexts: Record<Lang, GlobalSearchTexts> = { en, de };

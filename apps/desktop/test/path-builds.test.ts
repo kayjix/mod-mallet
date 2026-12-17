@@ -12,7 +12,9 @@ import type { PathBuild } from "../src/generated/path-build-check.ts";
 import {
   buildOffers,
   isBuilt,
+  isRelayKept,
   LISTED_BUILDS,
+  mergedRelay,
   pathBuildKey,
   pathBuildsOf,
   readPathBuild,
@@ -120,4 +122,26 @@ test("a build that only makes new meshes is not described as taking paths out", 
     }
     assert.ok(texts.newMeshes(2).includes("2"));
   }
+});
+
+test("rows of one place share one relay choice but each knows its own region", () => {
+  const location = { type: "interior" as const, cell: "OldTownInn" };
+  const near: PathBuild = {
+    location,
+    plugin: "",
+    objects: [],
+    relay: { within: [0, 0, 100, 100] },
+  };
+  const far: PathBuild = {
+    location,
+    plugin: "",
+    objects: [],
+    relay: { within: [500, 500, 600, 600] },
+  };
+  const kept = withPathBuild({}, near, true);
+  assert.equal(isRelayKept(kept, near), true);
+  assert.equal(isRelayKept(kept, far), false);
+  const both = withPathBuild(kept, mergedRelay(kept, far), true);
+  assert.equal(isRelayKept(both, near), true);
+  assert.equal(isRelayKept(both, far), true);
 });

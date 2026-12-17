@@ -108,3 +108,61 @@ export function buildOffers(
       };
     });
 }
+
+/**
+ * Whether the choices keep a region that covers the region of `build`, a
+ * place laid anew. There is one choice per place, so several rows of one
+ * place share it: a row counts as kept only where the stored region is
+ * its own or reaches around it.
+ */
+export function isRelayKept(choices: PatchChoices, build: PathBuild): boolean {
+  const stored = readPathBuild(choices[pathBuildKey(build)]);
+  if (stored === null) {
+    return false;
+  }
+  const within = build.relay?.within;
+  const storedWithin = stored.relay?.within;
+  if (within == null) {
+    const own = (objects: PathBuild["objects"]) =>
+      objects.map((each) => `${each.plugin}:${each.localId}`).sort();
+    return (
+      storedWithin == null &&
+      JSON.stringify(own(stored.objects)) === JSON.stringify(own(build.objects))
+    );
+  }
+  return (
+    storedWithin != null &&
+    storedWithin[0] <= within[0] &&
+    storedWithin[1] <= within[1] &&
+    storedWithin[2] >= within[2] &&
+    storedWithin[3] >= within[3]
+  );
+}
+
+/**
+ * `build`, a place laid anew, together with the region already kept for
+ * the place: the box and the objects of both, so that keeping one row never
+ * drops the region another row kept.
+ */
+export function mergedRelay(choices: PatchChoices, build: PathBuild): PathBuild {
+  const stored = readPathBuild(choices[pathBuildKey(build)]);
+  if (stored === null || stored.relay == null || build.relay == null) {
+    return build;
+  }
+  const a = stored.relay.within;
+  const b = build.relay.within;
+  const within: [number, number, number, number] | null =
+    a != null && b != null
+      ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]
+      : (a ?? b ?? null);
+  const objects = new Map(
+    [...stored.objects, ...build.objects].map((each) => [`${each.plugin}:${each.localId}`, each]),
+  );
+  return {
+    ...build,
+    objects: [...objects.values()].sort(
+      (x, y) => x.plugin.localeCompare(y.plugin) || x.localId - y.localId,
+    ),
+    relay: { ...build.relay, ...(within === null ? {} : { within }) },
+  };
+}

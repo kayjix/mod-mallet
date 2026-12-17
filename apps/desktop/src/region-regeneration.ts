@@ -1,12 +1,14 @@
 // Regenerating the paths of a conflict region (ADR 0119): the one small
-// interface the navmesh automation calls, so that the part that does the
-// work can land on its own. Where nothing is set, a region without a safe
-// repair simply gets no proposal of this kind. The part that regenerates
-// sets `regionRegeneration.current` once; nothing else here changes.
+// interface the navmesh automation calls. The regenerator set here lays
+// the region anew through the engine's relay check (package 2C); where
+// `regionRegeneration.current` is empty, a region without a safe repair
+// simply gets no proposal of this kind.
 
 import type { Api } from "./api";
 import type { PathBuildQuality } from "./generated/path-build-check";
 import type { PathConflict } from "./generated/rendered-report";
+import { pathBuildKey } from "./path-builds.ts";
+import { lostArea, relayBuild } from "./paths-relay.ts";
 
 /** What regenerating one conflict region would do, as far as the generator checked it. */
 export interface RegionProposal {
@@ -26,9 +28,44 @@ export interface RegionProposal {
 
 /** Something that can regenerate the paths of a conflict region. */
 export interface RegionRegenerator {
-  /** Checks regenerating `conflict`'s region; null where it cannot be tried at all. */
-  regenerate(api: Api, conflict: PathConflict): Promise<RegionProposal | null>;
+  /**
+   * Checks regenerating the region of `conflicts`, broken meshes of one
+   * place; null where it cannot be tried at all.
+   */
+  regenerate(api: Api, conflicts: readonly PathConflict[]): Promise<RegionProposal | null>;
 }
 
-/** Where the part that regenerates regions plugs in; empty until it does. */
-export const regionRegeneration: { current?: RegionRegenerator } = {};
+/**
+ * Lays the region around the places lost on the broken meshes anew, as
+ * the relay check does: one region per place, kept as `pathbuild:relay|<place>`.
+ */
+export const relayRegenerator: RegionRegenerator = {
+  async regenerate(api, conflicts) {
+    const first = conflicts[0];
+    if (first === undefined) {
+      return null;
+    }
+    const lost = conflicts.flatMap((conflict) =>
+      conflict.state?.type === "broken" ? (conflict.state.lost ?? []) : [],
+    );
+    if (lost.length === 0) {
+      return null;
+    }
+    const build = relayBuild(lostArea(first.location, lost));
+    const check = await api.pathBuild(build);
+    if (check === null) {
+      return null;
+    }
+    return {
+      decision: { key: pathBuildKey(build), value: JSON.stringify(build) },
+      writes: check.navmeshes,
+      newMeshes: check.newMeshes ?? 0,
+      quality: check.quality ?? null,
+      lost: check.lost,
+      refused: check.refusal != null,
+    };
+  },
+};
+
+/** Where the part that regenerates regions plugs in; the relay check from the start. */
+export const regionRegeneration: { current?: RegionRegenerator } = { current: relayRegenerator };

@@ -513,7 +513,9 @@ export function AutomaticRun({
       const repair = automaticHooks.repairPaths;
       if (repair !== undefined) {
         const { session: current, report: scanned } = latest.current;
-        const repaired = await repair(api, scanned, current.patchChoices).catch(() => null);
+        const repaired = await repair(api, scanned, current.patchChoices, current.ignored).catch(
+          () => null,
+        );
         if (repaired !== null) {
           current.setPatchChoices(repaired.choices);
           await settle();

@@ -33,6 +33,8 @@ export interface ApartTexts {
   putBack: string;
   close: string;
   pathsFollow: string;
+  /** Said once the paths of the place were laid anew after a move, rated good. */
+  pathsLaid: string;
 }
 
 const en: ApartTexts = {
@@ -84,6 +86,7 @@ const en: ApartTexts = {
   putBack: "Put it all back",
   close: "Close",
   pathsFollow: "Their paths go along when the patch is written.",
+  pathsLaid: "The paths of this place were laid anew; the result was rated good.",
 };
 
 const de: ApartTexts = {
@@ -137,6 +140,7 @@ const de: ApartTexts = {
   putBack: "Alles zurücksetzen",
   close: "Schließen",
   pathsFollow: "Ihre Wege wandern mit, wenn der Patch geschrieben wird.",
+  pathsLaid: "Die Wege dieses Ortes wurden neu gelegt; das Ergebnis wurde als gut bewertet.",
 };
 
 export const apartTexts: Record<Lang, ApartTexts> = { en, de };

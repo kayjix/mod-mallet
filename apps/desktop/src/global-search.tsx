@@ -203,6 +203,8 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   const w = globalSearchTexts[lang];
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  // The path of a file without a mod, copied; the palette stays open to say so.
+  const [copied, setCopied] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
@@ -234,7 +236,10 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   }, []);
   // The list changes under the cursor: start again at its top.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new query starts at the top
-  useEffect(() => setActive(0), [query]);
+  useEffect(() => {
+    setActive(0);
+    setCopied(null);
+  }, [query]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list is looked at again when its results change
   useEffect(() => {
     list.current
@@ -243,6 +248,11 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   }, [active, found]);
   const open = (entry: SearchEntry | undefined) => {
     if (entry !== undefined) {
+      if (entry.target.type === "file" && entry.target.mod === null) {
+        openResult(session, entry);
+        setCopied(entry.target.path);
+        return;
+      }
       onClose();
       openResult(session, entry);
     }
@@ -326,15 +336,17 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
           })}
         </div>
         <p className="search-foot aside">
-          {trimmed.length < 2
-            ? w.hint
-            : things.loading
-              ? w.thingsLoading
-              : setup.busy
-                ? w.setupLoading
-                : found.length === 0
-                  ? w.none(trimmed)
-                  : w.keys}
+          {copied !== null
+            ? w.copied(copied)
+            : trimmed.length < 2
+              ? w.hint
+              : things.loading
+                ? w.thingsLoading
+                : setup.busy
+                  ? w.setupLoading
+                  : found.length === 0
+                    ? w.none(trimmed)
+                    : w.keys}
         </p>
       </div>
     </div>

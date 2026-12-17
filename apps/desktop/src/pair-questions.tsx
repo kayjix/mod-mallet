@@ -6,8 +6,9 @@
 // chose standing in for the suggestion.
 
 import { ArrowLeftRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
+import type { PairRule } from "./generated/patch-book";
 import type { RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { type PairArea, pairAreas, sideOfMod } from "./pair-areas";
@@ -20,11 +21,12 @@ import { modNamer } from "./patch-entries";
 import type { Cluster } from "./review-clusters";
 import type { StageSegment } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
-import { sameChoices, type TakeResult } from "./take-suggestions";
+import { sameChoices, type TakeResult, withBatch } from "./take-suggestions";
 import { TakenNote, takeEverySuggestion } from "./take-suggestions-run";
 import { troubleOf } from "./trouble";
 import { GradeChip } from "./trouble-panel";
 import { Icon } from "./ui/icon";
+import { UndoButton } from "./ui/kit";
 import { useWizardTexts } from "./use-home-texts";
 import { BatchProgress } from "./wizard";
 
@@ -80,13 +82,29 @@ export function PairQuestions({
     kept: number;
     before: PatchChoices;
     after: PatchChoices;
+    /** The rule the answer wrote, and the rule it replaced; taken back with the undo. */
+    rule?: { id: string; previous: PairRule | null };
   } | null>(null);
+  // The choices as they are now, for a batch that ends after the user went on.
+  const latest = useRef(patchChoices);
+  latest.current = patchChoices;
   if ((groups.length === 0 && hits.length === 0) || hidden) {
     return null;
   }
   const keepRule = (group: PairArea, mod: string | null) => {
-    if (remember) {
-      changeBook((now) => withRule(now, ruleOf(group, mod)));
+    if (!remember) {
+      return undefined;
+    }
+    const rule = ruleOf(group, mod);
+    const previous = rules.find((each) => each.id === rule.id) ?? null;
+    changeBook((now) => withRule(now, rule));
+    return { id: rule.id, previous };
+  };
+  const takeRuleBack = (rule: { id: string; previous: PairRule | null } | undefined) => {
+    if (rule !== undefined) {
+      changeBook((now) =>
+        rule.previous === null ? withoutRule(now, rule.id) : withRule(now, rule.previous),
+      );
     }
   };
   // Your rules, applied to the open places of this scan in one batch: the
@@ -103,9 +121,19 @@ export function PairQuestions({
         modOf,
         onProgress: (done, total) => setProgress({ done, total, rules: true }),
       });
-      setPatchChoices(applied.choices);
+      const after =
+        applied.choices === before ? before : withBatch(latest.current, before, applied.choices);
+      setPatchChoices(after);
       setRuled(r.applied(applied.places, applied.kept));
-      setLast({ result: null, kept: 0, before, after: applied.choices });
+      const result: TakeResult | null =
+        applied.results.length === 0
+          ? null
+          : {
+              choices: after,
+              taken: applied.results.flatMap((each) => each.taken),
+              left: applied.results.flatMap((each) => each.left),
+            };
+      setLast({ result, kept: applied.kept, before, after });
     } finally {
       setBusy(null);
       setProgress(null);
@@ -123,10 +151,12 @@ export function PairQuestions({
         keep: (cluster) => sideOfMod(cluster, mod, modOf),
         onProgress: (done, total) => setProgress({ done, total, rules: false }),
       });
-      setPatchChoices(result.choices);
-      keepRule(group, mod);
+      const after =
+        result.choices === before ? before : withBatch(latest.current, before, result.choices);
+      setPatchChoices(after);
+      const rule = keepRule(group, mod);
       setRuled(null);
-      setLast({ result, kept: 0, before, after: result.choices });
+      setLast({ result: { ...result, choices: after }, kept: 0, before, after, rule });
     } finally {
       setBusy(null);
       setProgress(null);
@@ -136,9 +166,9 @@ export function PairQuestions({
     const before = patchChoices;
     const after = keepBothAt(before, group.places);
     setPatchChoices(after);
-    keepRule(group, null);
+    const rule = keepRule(group, null);
     setRuled(null);
-    setLast({ result: null, kept: group.places.length, before, after });
+    setLast({ result: null, kept: group.places.length, before, after, rule });
   };
   const shown = all ? groups : groups.slice(0, SHOWN);
   const where = (hit: RuleHit) =>
@@ -208,7 +238,20 @@ export function PairQuestions({
       </header>
       {last !== null &&
         (last.result === null ? (
-          <p role="status">{s.keptBoth(last.kept)}</p>
+          last.kept > 0 && (
+            <p role="status">
+              {s.keptBoth(last.kept)}{" "}
+              {sameChoices(patchChoices, last.after) && (
+                <UndoButton
+                  onClick={() => {
+                    setPatchChoices(last.before);
+                    takeRuleBack(last.rule);
+                    setLast(null);
+                  }}
+                />
+              )}
+            </p>
+          )
         ) : (
           <TakenNote
             result={last.result}
@@ -219,6 +262,7 @@ export function PairQuestions({
               sameChoices(patchChoices, last.after)
                 ? () => {
                     setPatchChoices(last.before);
+                    takeRuleBack(last.rule);
                     setLast(null);
                   }
                 : null

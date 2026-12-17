@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import type { PathBuild, PathBuildCheck } from "./generated/path-build-check";
 import { pairsOf } from "./patch";
-import { isBuilt, withPathBuild } from "./path-builds";
+import { isRelayKept, mergedRelay, withPathBuild } from "./path-builds";
 import { type RelayArea, relayBuild, worldOf } from "./paths-relay";
 import { pathsRelayTexts } from "./paths-relay-texts";
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
@@ -31,7 +31,7 @@ export function RelayPaths({
   const refusals = pathsUnlaidTexts[lang];
   const { decisions, setChoices } = useDecisions();
   const kept = relayBuild(area);
-  const isKept = isBuilt(decisions.choices, kept);
+  const isKept = isRelayKept(decisions.choices, kept);
   const [check, setCheck] = useState<PathBuildCheck | null | "working" | "idle">("idle");
 
   const run = () => {
@@ -53,7 +53,9 @@ export function RelayPaths({
     }
   }, []);
   const keep = (on: boolean) => {
-    setChoices(withPathBuild(decisions.choices, kept, on));
+    setChoices(
+      withPathBuild(decisions.choices, on ? mergedRelay(decisions.choices, kept) : kept, on),
+    );
     if (!on) {
       setCheck("idle");
       onCheck?.(null);
