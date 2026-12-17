@@ -74,8 +74,8 @@ impl Settings {
             agent_radius: 24.0,
             climb: 44.0,
             slope: 44.0,
-            simplify: 2.0,
-            sample: 16,
+            simplify: 16.0 / cell,
+            sample: 48,
             min_region: 24,
             both_ways: false,
         }

@@ -220,6 +220,18 @@ fn stairs(x0: f64, y0: f64, width: f64, z0: f64, z1: f64, rise: f64, run: f64) -
     solids
 }
 
+/// Whether the point `at` lies in the triangle `corners`, seen from above.
+fn contains(corners: [[f64; 3]; 3], at: [f64; 2]) -> bool {
+    let side =
+        |p: [f64; 3], q: [f64; 3]| (q[0] - p[0]) * (at[1] - p[1]) - (q[1] - p[1]) * (at[0] - p[0]);
+    let signs = [
+        side(corners[0], corners[1]),
+        side(corners[1], corners[2]),
+        side(corners[2], corners[0]),
+    ];
+    signs.iter().all(|s| *s >= 0.0) || signs.iter().all(|s| *s <= 0.0)
+}
+
 /// The least and greatest height of a mesh's corners.
 fn heights(mesh: &RegionMesh) -> (f64, f64) {
     mesh.vertices
@@ -307,12 +319,7 @@ fn a_tower_with_an_upper_floor_has_paths_on_every_level() {
     let under = meshes.iter().any(|mesh| {
         mesh.triangles.iter().any(|triangle| {
             let [a, b, c] = triangle.map(|corner| mesh.vertices[corner]);
-            let (x, y, z) = (
-                (a[0] + b[0] + c[0]) / 3.0,
-                (a[1] + b[1] + c[1]) / 3.0,
-                (a[2] + b[2] + c[2]) / 3.0,
-            );
-            x > 800.0 && x < 1100.0 && y > 350.0 && y < 650.0 && z < 10.0
+            contains([a, b, c], [950.0, 500.0]) && (a[2] + b[2] + c[2]) / 3.0 < 10.0
         })
     });
     assert!(under, "paths on the ground under the upper floor");

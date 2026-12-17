@@ -79,3 +79,54 @@ fn stacked_places_laid_anew() {
         );
     }
 }
+
+/// Rift Retreat (Tamriel 19,-18), read only: lays the cell's paths anew in
+/// memory and prints the proposal: tier, reach, and how many of the triangles
+/// taken out lay inside a building. Run with `cargo test -p mallet-engine
+/// --release --test relay_probe rift_retreat -- --ignored --nocapture`.
+#[test]
+#[ignore = "reads the real setup"]
+fn rift_retreat_laid_anew() {
+    let (game_dir, _) =
+        mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+    let options = mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        ..mallet_engine::ScanOptions::default()
+    };
+    let location = mallet_core::paths_between::PathLocation::Exterior {
+        world: "Tamriel".to_owned(),
+        x: 19,
+        y: -18,
+    };
+    // The middle of the cell: the margin of a proposal makes the box.
+    let (x, y) = (19 * 4096 + 2048, -18 * 4096 + 2048);
+    for spread in [512, 1024, 1536] {
+        let places = [
+            [x - spread + 512, y - spread + 512],
+            [x + spread - 512, y + spread - 512],
+        ];
+        let at = std::time::Instant::now();
+        let Some(proposal) =
+            mallet_engine::relay_proposal(&options, location.clone(), &places, &[])
+        else {
+            println!("no proposal");
+            continue;
+        };
+        let check = &proposal.check;
+        println!(
+            "box +-{spread}: tier {:?} offer first {} | refusal {:?} | taken out {} (inside buildings {}) laid {} ({} m2) joined {} | quality {:?} | reached again {:?} lost {:?} | {} ms",
+            proposal.tier,
+            proposal.offer_first,
+            check.refusal,
+            check.taken_out,
+            check.inside_buildings,
+            check.laid,
+            check.laid_square_metres,
+            check.joined,
+            check.quality,
+            check.reached,
+            check.lost,
+            at.elapsed().as_millis()
+        );
+    }
+}

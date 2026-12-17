@@ -153,8 +153,7 @@ both), the doors of a city that no group of paths reaches in a mesh of one
 cell, and walls where a mod's or the game's building has a doorway or a gap
 narrower than 48 units.
 
-Nothing has been fixed in these numbers since (the audit fixes of 2026-12-17
-changed how a build is refused and written, not what the generator lays).
+Since then (2026-12-17, package 17) the generator lays interior points every 48 columns instead of 16: the triangles fall by 30 % (9,814 instead of 14,017 on the five cells from scratch; Bethesda 2,667) and the scores stay (from scratch 58.1, 63.3, 55.0, 92.8, 77.5, mean 69.4; regrown 62.2, 72.8, 65.9, 88.3, 65.2). The audit fixes of 2026-12-17 changed how a build is refused and written, not what the generator lays.
 Re-run the benchmark for today's numbers: they are in
 `reference-places-navmesh-last.txt` and the baseline.
 
