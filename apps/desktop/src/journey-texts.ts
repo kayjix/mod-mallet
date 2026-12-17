@@ -146,7 +146,7 @@ const de: JourneyTexts = {
     count === 1 ? "1 Mod-Paar zu vergleichen" : `${count} Mod-Paare zu vergleichen`,
   assetsAllDecided: "Alles verglichen",
   assetsNone: "Keine zwei Mods ändern dieselben Texturen, Modelle oder Gesichter",
-  assetsRanked: (count) => `${count} Mods in deiner Rangfolge`,
+  assetsRanked: (count) => `${count} Mods in deiner Rangliste`,
   modsEnabled: (enabled, total) => `${enabled} von ${total} eingeschaltet`,
   modsNewer: (count) =>
     count === 1 ? "1 hat eine neuere Version" : `${count} haben eine neuere Version`,

@@ -719,7 +719,6 @@ export class AreaLayer {
     this.area = area;
     rememberActions(area);
     rememberThings(area);
-    rememberThings(area);
     this.instances = area.objects.map((object) => {
       const key = objectKey(object.id.plugin, object.id.localId);
       const shown = look(key);

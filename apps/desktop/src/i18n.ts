@@ -974,26 +974,26 @@ export const texts: Record<Lang, Texts> = {
       door: "Tür",
       activator: "Aktivator",
     },
-    rankedFor: (name) => `Deine Rangfolge: ${name}`,
+    rankedFor: (name) => `Deine Rangliste: ${name}`,
     rankingHint:
       "Die Mods, die dir am besten gefallen, nach oben. In jedem Paar gewinnt der weiter oben. Alle Mods, die du nicht einordnest, stehen bei der grauen Linie: Schiebst du einen Mod darunter, verliert er gegen alle.",
     rankingOthers: (count) => `Alle anderen Mods (${count})`,
     rankingUp: "Nach oben",
     rankingDown: "Nach unten",
-    rankingRemove: "Aus der Rangfolge nehmen",
+    rankingRemove: "Aus der Rangliste nehmen",
     rankingPrefer: "↑ bevorzugen",
     rankingDefer: "↓ ganz nach hinten",
     rankingUnplaced: "Noch nicht eingeordnet",
     rankingDuels: (count) => (count === 1 ? "1 Paar" : `${count} Paare`),
     rankingApply: (count) =>
       count === 1
-        ? "1 offenes Paar nach Rangfolge entscheiden"
-        : `${count} offene Paare nach Rangfolge entscheiden`,
+        ? "1 offenes Paar nach Rangliste entscheiden"
+        : `${count} offene Paare nach Rangliste entscheiden`,
     rankingConfirm: (count, handed) =>
       [
         count === 1
-          ? "Das entscheidet 1 offenes Paar nach deiner Rangfolge."
-          : `Das entscheidet ${count} offene Paare nach deiner Rangfolge.`,
+          ? "Das entscheidet 1 offenes Paar nach deiner Rangliste."
+          : `Das entscheidet ${count} offene Paare nach deiner Rangliste.`,
         handed === 0
           ? "Für keines davon kann Mod Mallet etwas an deinen Mod-Manager weitergeben: Die Entscheidungen werden nur hier festgehalten."
           : handed === count
@@ -1014,7 +1014,7 @@ export const texts: Record<Lang, Texts> = {
       ]
         .filter((part) => part !== "")
         .join(" "),
-    rankingNothing: "Die Rangfolge entscheidet noch kein offenes Paar",
+    rankingNothing: "Die Rangliste entscheidet noch kein offenes Paar",
     stageStop: "Drehen anhalten",
     stageTurn: "Drehen",
     stageReset: "Zurücksetzen",
