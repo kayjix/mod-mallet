@@ -27,13 +27,13 @@ Vortex is answering.
 
 | File | Written by | Content |
 |---|---|---|
-| `status.json` | the extension, every five seconds while Vortex runs | that the extension is alive |
+| `status.json` | the extension, every five seconds while Vortex runs, and at once when `deploying` changes | that the extension is alive, and whether Vortex is deploying |
 | `state\<game>.json` | the extension, at start and within a second of a change | the installed mods of the game |
 | `app.json`, `app-icon.png` | Mod Mallet, when it starts, if the folder exists | where Mod Mallet's program is and its picture, for the dashboard entry below |
 | `dashboard-tool.json` | the extension, on the user's request | the games the user had Mod Mallet added to Vortex's tools for |
 | `requests\<id>.json` | Mod Mallet | what Vortex is asked to do |
 | `results\<id>.json` | the extension | what became of the request |
-| `extension.log` | the extension | one line per start, request and install, for looking up what happened |
+| `extension.log`, `extension.previous.log` | the extension | one line per start, request and install, for looking up what happened; set aside as the second file above 1 MB |
 
 Every file is written under a temporary name and then renamed, so a reader
 never sees half a file. `<id>` consists of hexadecimal digits and `-`.
@@ -41,15 +41,17 @@ never sees half a file. `<id>` consists of hexadecimal digits and `-`.
 ## status.json
 
 ```json
-{ "protocol": 1, "extensionVersion": "0.13.0", "startedAt": 1794700000000, "heartbeatAt": 1794700005000, "deploying": false }
+{ "protocol": 1, "extensionVersion": "0.13.1", "startedAt": 1794700000000, "heartbeatAt": 1794700005000, "deploying": false }
 ```
 
 Times are milliseconds since 1970-01-01 UTC. Mod Mallet takes the extension
 to be running if `heartbeatAt` is less than fifteen seconds old.
 
-`deploying` (since extension 0.13.0; 0.13.1 also ends it when a deployment Mod Mallet asked for fails) is `true` from Vortex's `will-deploy`
+`deploying` (since extension 0.13.0) is `true` from Vortex's `will-deploy`
 to its `did-deploy` event, and is written at once, not only with the
-heartbeat. A deployment that never reports its end is not believed after
+heartbeat. Since extension 0.13.1 it also ends when a deployment that Mod
+Mallet's own request started (`deploy`, `file-overrides`, a patch install)
+fails, because Vortex may not report the end of a failed one. A deployment that never reports its end is not believed after
 fifteen minutes. Mod Mallet waits with re-reading the setup while it is
 `true` and fresh (ADR 0120); an older extension never writes it.
 

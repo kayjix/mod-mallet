@@ -1,6 +1,6 @@
 # 0120 A changed setup is read again in parts, once it is quiet
 
-- Status: accepted
+- Status: accepted, amended 2026-12-17 (final audit: see the last point of the consequences)
 - Date: 2026-12-16
 - Read now: [Scan and findings](../features/scan-and-findings.md) and [The app shell](../features/app-shell.md) describe how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0021](0021-state-from-the-link.md) (the scan reads the newer of the link's copy and the backup; the watcher compares their content, not their time)
@@ -111,7 +111,15 @@ line that says what triggered it and what was read again.
   future work.
 - Extension 0.13.0 writes `deploying` into its status while Vortex
   deploys; with an older one only the 5 seconds of quiet hold a re-check
-  back.
+  back. Extension 0.13.1 also ends the flag when a deployment Mod Mallet
+  asked for fails.
+- *Amended 2026-12-17* (final audit); this overrides points 1, 3, 4 and 5:
+  the report is based on the look taken when a scan or re-check *began*
+  (not taken after a failed check); the extender's log is compared by
+  content and read with the manager part; an announcement lasts until it
+  runs out, because Vortex deploys minutes after writing an override; a
+  manager re-check that finds other loose files or archives than the kept
+  facts ends, so the shell scans in full.
 
 ## Alternatives considered
 
