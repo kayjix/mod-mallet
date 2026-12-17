@@ -367,9 +367,11 @@ export function useMoveMode({
     const current = layer.current;
     if (!on || current === null || selection.length === 0) {
       carriedBefore.current = [];
+      carriedFor.current = "";
       return carriedBefore.current;
     }
-    if (!isStillDraft(draftNow.current) && carriedFor.current === selectionKey) {
+    const cacheKey = `${selectionKey}|${modelsRead}`;
+    if (!isStillDraft(draftNow.current) && carriedFor.current === cacheKey) {
       return carriedBefore.current;
     }
     const inside = companionsOf(
@@ -381,7 +383,7 @@ export function useMoveMode({
     );
     const standing = current.carriedAlong(selection, view.heightAt ?? null);
     const known = new Set(inside.map(keyOfObject));
-    carriedFor.current = selectionKey;
+    carriedFor.current = cacheKey;
     carriedBefore.current = [
       ...inside,
       ...standing.filter((object) => !known.has(keyOfObject(object))),
