@@ -20,6 +20,7 @@ import {
 } from "react";
 import { useSession } from "./Actions";
 import type { RenderedReport } from "./generated/rendered-report";
+import { clickMal } from "./hammer-game-store";
 import { InfoTip } from "./info-tip";
 import { Hammer } from "./Mallet";
 import { MalHide, MalNudges, useNudges } from "./mal";
@@ -244,7 +245,11 @@ function Mascot({
       title={label}
       aria-expanded={open}
       aria-controls="preference-offer"
-      onClick={onClick}
+      onClick={() => {
+        // Ten quick clicks find something hidden.
+        clickMal();
+        onClick();
+      }}
     >
       <svg
         viewBox="0 0 512 512"
