@@ -61,6 +61,12 @@ export interface DependencyTexts {
   clear: string;
   /** What the diagram shows, for screen readers. */
   diagramLabel: (plugins: number, links: number) => string;
+  /** What an arc says when it is pointed at: the first plugin needs the second. */
+  arcNeeds: (needing: string, needed: string) => string;
+  /** The word between the two names of a chosen arc. */
+  arcNeedsWord: string;
+  /** Lets go of the arc chosen. */
+  arcClear: string;
   /** When the last scan did not record the load order. */
   noLoadOrder: string;
   /** How many plugins a search found. */
@@ -109,6 +115,9 @@ const en: DependencyTexts = {
   fromMod: (name) => `from ${name}`,
   origins: { game: "Game", creationClub: "Creation Club", mod: "Mods" },
   clear: "Clear",
+  arcNeeds: (needing, needed) => `${needing} needs ${needed}`,
+  arcNeedsWord: "needs",
+  arcClear: "Let go of the arc",
   diagramLabel: (plugins, links) =>
     `Diagram of ${plugins} plugins in load order and the ${links} plugins they need`,
   noLoadOrder: "The last scan did not record the load order. Scan again to see it.",
@@ -153,6 +162,9 @@ const de: DependencyTexts = {
   fromMod: (name) => `aus ${name}`,
   origins: { game: "Spiel", creationClub: "Creation Club", mod: "Mods" },
   clear: "Aufheben",
+  arcNeeds: (needing, needed) => `${needing} braucht ${needed}`,
+  arcNeedsWord: "braucht",
+  arcClear: "Bogen loslassen",
   diagramLabel: (plugins, links) =>
     `Diagramm von ${plugins} Plugins in Ladereihenfolge und den ${links} Plugins, die sie brauchen`,
   noLoadOrder:
