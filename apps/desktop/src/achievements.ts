@@ -230,6 +230,41 @@ export function evaluate(
   return { progress: { ...seen, earned }, fresh };
 }
 
+/** What the window looked like at the last look at the user's decisions. */
+export interface DecisionLook {
+  /** The patch in use. */
+  patch: string;
+  /** Its choices, as text. */
+  signature: string;
+  /** The report on show; a new scan is a new report. */
+  report: unknown;
+  /** When this report was first seen, in milliseconds since 1970. */
+  reportAt: number;
+}
+
+/** How long after a report appears choices that fill an empty patch are taken for loading in. */
+export const LOADING_GRACE_MS = 1500;
+
+/**
+ * Whether the choices of a patch changed because the user decided something.
+ * The very first decision in an empty patch counts, but a patch that was
+ * switched to, choices that load in with a new scan, and choices that fill
+ * in right after a report appeared do not.
+ */
+export function decisionMade(
+  before: DecisionLook | null,
+  now: { patch: string; signature: string; report: unknown },
+  at: number,
+): boolean {
+  if (before === null || before.patch !== now.patch || before.signature === now.signature) {
+    return false;
+  }
+  if (before.signature !== "{}") {
+    return true;
+  }
+  return before.report === now.report && at - before.reportAt >= LOADING_GRACE_MS;
+}
+
 /** How many achievements the first look may still announce one by one. */
 const FIRST_LOOK_TOASTS = 2;
 

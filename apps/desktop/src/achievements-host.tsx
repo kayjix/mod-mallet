@@ -10,6 +10,8 @@ import { useSession } from "./Actions";
 import { achievementText } from "./achievement-texts";
 import {
   ACHIEVEMENT_EVENT,
+  type DecisionLook,
+  decisionMade,
   earn,
   observe,
   onEarned,
@@ -49,15 +51,18 @@ function useSnapshot(report: RenderedReport, input: AchievementsInput): Snapshot
   const checked = useCheckedInGame(report);
   const signature = useMemo(() => JSON.stringify(patchChoices), [patchChoices]);
   const patchId = (book === null ? undefined : activePatch(book))?.id ?? "";
-  const before = useRef<{ patch: string; signature: string } | null>(null);
-  // A decision of the user: the same patch, whose choices were there before,
-  // now differ. Choices that load in, or another patch, are not one.
-  const changed =
-    before.current !== null &&
-    before.current.patch === patchId &&
-    before.current.signature !== "{}" &&
-    before.current.signature !== signature;
-  before.current = { patch: patchId, signature };
+  const before = useRef<DecisionLook | null>(null);
+  // A decision of the user: the choices of the same patch now differ, the
+  // first one in an empty patch included. Choices that load in, or another
+  // patch, are not one.
+  const at = Date.now();
+  const changed = decisionMade(before.current, { patch: patchId, signature, report }, at);
+  before.current = {
+    patch: patchId,
+    signature,
+    report,
+    reportAt: before.current?.report === report ? before.current.reportAt : at,
+  };
   return useMemo(() => {
     if (book === null) {
       return null;

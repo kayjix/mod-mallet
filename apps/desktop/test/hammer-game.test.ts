@@ -10,7 +10,10 @@ import {
   GOAL_METRES,
   hitCreature,
   launchOf,
+  MAX_AGE,
+  MAX_METRES,
   metresOf,
+  mulberry32,
   obstaclesBetween,
   obstaclesOfChunk,
   PLATEAU,
@@ -27,6 +30,7 @@ import {
   SECRET_CLICKS,
   TOP,
 } from "../src/hammer-game-scores.ts";
+import { announceFound, forgetFound, watchGoal } from "../src/hammer-game-store.ts";
 
 test("a gauge sweeps up and down between 0 and 1", () => {
   assert.equal(sweep(0, 1), 0);
@@ -104,13 +108,13 @@ test("a mushroom bounces the cabbage up and works once", () => {
   };
   const after = stepCreature(falling, 1 / 120, [mushroom]);
   assert.equal(after.event, "mushroom");
-  assert.ok(after.vy > 500);
+  assert.ok(after.vy >= 380 && after.vy <= 560);
   assert.deepEqual(after.used, ["m"]);
   const again = stepCreature({ ...falling, used: ["m"] }, 1 / 120, [mushroom]);
   assert.notEqual(again.event, "mushroom");
 });
 
-test("a hive stops the cabbage", () => {
+test("a hive slows the cabbage down a lot", () => {
   const hive = { id: "h", kind: "hive", x: 600, width: 54 } as const;
   const rolling = {
     ...startCreature(),
@@ -122,7 +126,7 @@ test("a hive stops the cabbage", () => {
   };
   const after = stepCreature(rolling, 1 / 120, [hive]);
   assert.equal(after.event, "hive");
-  assert.ok(after.vx < 100);
+  assert.ok(after.vx < 200);
 });
 
 test("ice lets the cabbage slide further than snow", () => {
@@ -215,4 +219,90 @@ test("the code word is found in either language, in any case", () => {
   assert.ok(isGameCode("HAMMERTIME"));
   assert.ok(!isGameCode("hammer"));
   assert.ok(!isGameCode(""));
+});
+
+// A seeded crowd of swings: the player stops each gauge at a random moment.
+function swings(count: number) {
+  const random = mulberry32(42);
+  const found: { angle: number; power: number; metres: number }[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const angle = sweep(random() * 3.2, 1.6);
+    const power = sweep(random() * 2, 1);
+    found.push({ angle, power, metres: metresOf(flightOf(angle, power).furthest) });
+  }
+  return found;
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
+}
+
+const crowd = swings(1500);
+
+test("a poor swing flies 10 to 30 metres", () => {
+  const poor = crowd.filter((s) => s.power < 0.15 || s.angle > 0.92).map((s) => s.metres);
+  assert.ok(poor.length > 200);
+  assert.ok(median(poor) >= 10 && median(poor) <= 30.5, `median ${median(poor)}`);
+  const near = poor.filter((m) => m >= 10 && m <= 35).length / poor.length;
+  assert.ok(near >= 0.7, `share ${near}`);
+});
+
+test("a good swing flies 40 to 80 metres, and 100 takes some luck", () => {
+  const good = crowd
+    .filter((s) => s.angle >= 0.25 && s.angle <= 0.75 && s.power >= 0.6)
+    .map((s) => s.metres);
+  assert.ok(good.length > 200);
+  assert.ok(median(good) >= 40 && median(good) <= 80, `median ${median(good)}`);
+  const usual = good.filter((m) => m >= 40 && m <= 80).length / good.length;
+  assert.ok(usual >= 0.6, `usual ${usual}`);
+  const lucky = good.filter((m) => m >= GOAL_METRES).length / good.length;
+  assert.ok(lucky >= 0.05 && lucky <= 0.15, `lucky ${lucky}`);
+});
+
+test("no swing, whatever the timing, flies past the hard bound", () => {
+  for (const s of crowd) {
+    assert.ok(s.metres <= MAX_METRES + 5, `${s.metres}`);
+  }
+  for (let a = 0; a <= 1; a += 0.25) {
+    for (let p = 0; p <= 1; p += 0.25) {
+      const end = flightOf(a, p);
+      assert.ok(end.done);
+      assert.ok(end.age <= MAX_AGE + 0.1);
+    }
+  }
+});
+
+test("the goal is told exactly once per flight, however long it goes on", () => {
+  let sent = false;
+  let told = 0;
+  for (const metres of [0, 20, 99.9, 100, 100.4, 130, 250, 250]) {
+    const next = watchGoal(sent, metres);
+    sent = next.sent;
+    told += next.fire ? 1 : 0;
+  }
+  assert.equal(told, 1);
+  assert.equal(watchGoal(false, 99.9).fire, false);
+  // A flight that never gets there tells nothing; a real flight over the goal tells once.
+  let c = hitCreature(0.4, 1);
+  let flightSent = false;
+  let flightTold = 0;
+  for (let i = 0; i < 120 * 45 && !c.done; i += 1) {
+    c = stepCreature(c, 1 / 120, obstaclesBetween(c.x - 60, c.x + 60));
+    const next = watchGoal(flightSent, metresOf(c.furthest));
+    flightSent = next.sent;
+    flightTold += next.fire ? 1 : 0;
+  }
+  assert.ok(flightTold <= 1);
+  assert.equal(flightTold, metresOf(c.furthest) >= GOAL_METRES ? 1 : 0);
+});
+
+test("finding the game is told exactly once, however often it is opened", () => {
+  forgetFound();
+  const told: string[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    announceFound((id) => told.push(id));
+  }
+  assert.deepEqual(told, ["secret-game"]);
+  forgetFound();
 });
