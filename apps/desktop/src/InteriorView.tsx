@@ -40,7 +40,7 @@ import { interiorTexts } from "./interior-texts";
 import { LoadingMallet } from "./LoadingMallet";
 import { registerLocator } from "./locate";
 import { edgePointer, framing, LOCATE_MS, paintEdgePointer } from "./locate-frame";
-import { CELL } from "./map-places";
+import { CELL, drawLabels, type Label } from "./map-places";
 import { flightShare, reducedMotion } from "./motion";
 import {
   MovePanel,
@@ -51,11 +51,13 @@ import {
   useViewSelection,
 } from "./move-mode";
 import { moveKeysOf, moveOf } from "./moves";
+import { writesObjects } from "./names-mode";
 import { ObjectCardHead } from "./object-card";
 import { useObjectTools } from "./object-tools";
 import { matchKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
+import { usePointerTip } from "./pointer-tip";
 import { watchView } from "./render-stats";
 import { RestoreObject } from "./restore-object";
 import { type Restore, restoresOf } from "./restores";
@@ -63,7 +65,15 @@ import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
 import { useExtraViewTools, useToolControl, useViewPaths } from "./view-tool-control";
-import { ActionsTool, CameraTools, MarkingsTool, TreesTool, useTreesShown } from "./view-tools";
+import {
+  ActionsTool,
+  CameraTools,
+  MarkingsTool,
+  NamesTool,
+  TreesTool,
+  useNamesMode,
+  useTreesShown,
+} from "./view-tools";
 import { ViewToolbar, WandTool } from "./wand";
 import { WhatIsHere } from "./what-is-here";
 
@@ -274,6 +284,13 @@ export function InteriorView({
   const actionsShownNow = useRef(actionsShown);
   actionsShownNow.current = actionsShown;
   const actionHits = useRef<ActionHit[]>([]);
+  // The names of the marked objects, while the names switch says everything; else
+  // what is pointed at is named in a tooltip.
+  const [namesMode] = useNamesMode();
+  const namesNow = useRef(namesMode);
+  namesNow.current = namesMode;
+  const tip = usePointerTip();
+  const overChecked = useRef(0);
   const hiddenNow = useRef(hidden);
   hiddenNow.current = hidden;
   const pickedKeyNow = useRef<string | null>(null);
@@ -313,6 +330,25 @@ export function InteriorView({
             picked: pickedKeyNow.current,
           })
         : [];
+    if (writesObjects(namesNow.current) && layer.current !== null) {
+      const labels: Label[] = [];
+      for (const { object, marked, centre } of layer.current.shown) {
+        const key = objectKey(object.id.plugin, object.id.localId);
+        if (!marked || hiddenNow.current.has(key)) {
+          continue;
+        }
+        const at = toScreen(centre);
+        if (at !== null) {
+          labels.push({
+            x: at.x,
+            y: at.y - 10,
+            text: object.name ?? object.model.split("/").pop() ?? "",
+            strong: true,
+          });
+        }
+      }
+      drawLabels(context, labels);
+    }
     // Located objects out of sight: an arrow at the edge points to them.
     const shownLocated = located.current;
     if (shownLocated !== null && performance.now() < shownLocated.until) {
@@ -590,7 +626,7 @@ export function InteriorView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change of either redraws.
   useEffect(() => {
     redraw();
-  }, [actionsShown, picked, redraw]);
+  }, [actionsShown, namesMode, picked, redraw]);
   // Objects located from a card beside the view glow where they stand; the
   // camera stays where the user put it. Out of sight, an arrow at the edge
   // of the view points to them.
@@ -747,7 +783,19 @@ export function InteriorView({
       editing.point(rayAtPointer(event.clientX, event.clientY), edgeShare());
       return;
     }
-    if (start === null || start.tool) {
+    if (start === null) {
+      tip.move(event.clientX, event.clientY, frame);
+      const now = performance.now();
+      if (now - overChecked.current > 100) {
+        overChecked.current = now;
+        const over = writesObjects(namesNow.current)
+          ? null
+          : objectAt(event.clientX, event.clientY);
+        tip.set(over === null ? null : (over.name ?? over.model.split("/").pop() ?? null));
+      }
+      return;
+    }
+    if (start.tool) {
       return;
     }
     const dx = event.clientX - start.x;
@@ -887,9 +935,11 @@ export function InteriorView({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerLeave={tip.hide}
         onContextMenu={(event) => event.preventDefault()}
       />
       <canvas className="action-overlay" ref={overlay} style={{ height }} />
+      {tip.node}
       {(failed || state !== "shown") && (
         <p
           className="empty"
@@ -942,6 +992,7 @@ export function InteriorView({
               )}
               {tools}
               <TreesTool />
+              <NamesTool places={false} />
               <ActionsTool />
               <MarkingsTool legend={markingsLegend} />
             </>

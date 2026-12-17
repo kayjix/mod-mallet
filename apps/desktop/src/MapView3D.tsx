@@ -65,12 +65,14 @@ import {
   useViewSelection,
 } from "./move-mode";
 import { type Move, moveKeysOf, moveOf } from "./moves";
+import { writesObjects, writesPlaces } from "./names-mode";
 import { ObjectCardHead } from "./object-card";
 import { useObjectTools } from "./object-tools";
 import { matchKey, pinsOf, spotKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { drawPin, PIN_COLOUR } from "./pins";
+import { usePointerTip } from "./pointer-tip";
 import { RealTops } from "./real-tops";
 import { watchView } from "./render-stats";
 import { RestoreObject } from "./restore-object";
@@ -86,7 +88,7 @@ import {
   NamesTool,
   TreesTool,
   useMarkings,
-  useNamesShown,
+  useNamesMode,
   useTreesShown,
 } from "./view-tools";
 import { ViewToolbar, WandTool } from "./wand";
@@ -718,12 +720,24 @@ export function MapView3D({
    * (the T of the views' toolbar) every marked one, else only the one
    * pointed at and those in `focus` (ADR 0121).
    */
-  const [namesOn] = useNamesShown();
-  const namesNow = useRef(namesOn);
-  namesNow.current = namesOn;
+  const [namesMode] = useNamesMode();
+  const namesNow = useRef(namesMode);
+  namesNow.current = namesMode;
+  /** The name of the object under the pointer, for the tooltip while the names are not all written. */
+  const overName = useRef<string | null>(null);
+  const tip = usePointerTip();
   /** The object under the pointer, by {@link objectKey}, whose name shows while it is there. */
   const overObject = useRef<string | null>(null);
   const overChecked = useRef(0);
+  const overPlace = useRef<string | null>(null);
+  // With the names off or on places only, what the pointer is on is named in a tooltip.
+  const showTip = () => {
+    tip.set(
+      writesObjects(namesNow.current)
+        ? null
+        : (overName.current ?? (writesPlaces(namesNow.current) ? null : overPlace.current)),
+    );
+  };
   // The places where characters do something, drawn last (ADR 0069).
   const actionsShown = useActionIconsShown();
   const actionsShownNow = useRef(actionsShown);
@@ -1046,7 +1060,7 @@ export function MapView3D({
       placed.push({ pin, x: top.x, y: top.y });
       const shown =
         samePick(pin.picked, state.current.picked) || samePick(pin.picked, state.current.hover);
-      if (pin.label !== "" && (shown || pin.major || close)) {
+      if (writesPlaces(namesNow.current) && pin.label !== "" && (shown || pin.major || close)) {
         labels.push({ x: top.x, y: top.y - pin.size / 2 - 4, text: pin.label, strong: shown });
       }
     }
@@ -1061,7 +1075,7 @@ export function MapView3D({
     // looked at, if one is.
     if (shownArea !== null && area.current !== null && !state.current.plain) {
       const named = state.current.focus;
-      const all = namesNow.current;
+      const all = writesObjects(namesNow.current);
       for (const shown of area.current.shown) {
         const { plugin, localId } = shown.object.id;
         const key = objectKey(plugin, localId);
@@ -1206,7 +1220,7 @@ export function MapView3D({
   // biome-ignore lint/correctness/useExhaustiveDependencies: read while drawing.
   useEffect(() => {
     redraw();
-  }, [namesOn, redraw]);
+  }, [namesMode, redraw]);
 
   // The context and the land are made once per worldspace, and anew after a
   // scan so that the level of detail and what stands up close are read from
@@ -1922,6 +1936,8 @@ export function MapView3D({
       if (!samePick(found, hover)) {
         onHover(found);
       }
+      overPlace.current = found?.type === "place" ? found.marker.name : null;
+      tip.move(event.clientX, event.clientY, frame);
       // The name of the object under the pointer shows while it is there;
       // looked up a few times a second, as the lookup reads the picture.
       const now = performance.now();
@@ -1929,11 +1945,14 @@ export function MapView3D({
         overChecked.current = now;
         const over = objectAt(event.clientX, event.clientY);
         const key = over === null ? null : objectKey(over.id.plugin, over.id.localId);
+        overName.current =
+          over === null ? null : (over.name ?? over.model.split("/").pop() ?? null);
         if (key !== overObject.current) {
           overObject.current = key;
           redraw();
         }
       }
+      showTip();
       return;
     }
     if (start.tool) {
@@ -2087,6 +2106,9 @@ export function MapView3D({
         onPointerUp={onPointerUp}
         onPointerLeave={() => {
           onHover(null);
+          overName.current = null;
+          overPlace.current = null;
+          tip.hide();
           if (overObject.current !== null) {
             overObject.current = null;
             redraw();
@@ -2095,6 +2117,7 @@ export function MapView3D({
         onContextMenu={(event) => event.preventDefault()}
       />
       {control.overlay}
+      {tip.node}
       <div className="view-top">
         <ViewToolbar
           tools={

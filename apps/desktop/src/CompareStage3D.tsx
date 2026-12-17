@@ -20,11 +20,13 @@ import { InfoTip } from "./info-tip";
 import { LandLayer } from "./land-layer";
 import { registerLocator } from "./locate";
 import { edgePointer, LOCATE_MS, paintEdgePointer } from "./locate-frame";
-import { CELL } from "./map-places";
+import { CELL, drawLabels, type Label } from "./map-places";
 import { SelectionTools, useViewSelection } from "./move-mode";
+import { writesObjects } from "./names-mode";
 import { isGameObject } from "./object-actions";
 import { ObjectCardHead } from "./object-card";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
+import { usePointerTip } from "./pointer-tip";
 import { noteSegments, watchView } from "./render-stats";
 import { useReviewTexts } from "./review-texts";
 import { findSegments, STRUCTURE_REACH, type StageGroup, type StageSegment } from "./segments";
@@ -33,8 +35,10 @@ import {
   ActionsTool,
   CameraTools,
   MarkingsTool,
+  NamesTool,
   TreesTool,
   useMarkings,
+  useNamesMode,
   useTreesShown,
 } from "./view-tools";
 import { drawPathSign, PathIcon, useWalkTexts } from "./walkways";
@@ -235,6 +239,12 @@ export function CompareStage3D({
   const signs = useRef<HTMLCanvasElement>(null);
   // The places where characters do something, drawn with the signs (ADR 0069).
   const actionsShown = useActionIconsShown();
+  const [namesMode] = useNamesMode();
+  const namesNow = useRef(namesMode);
+  namesNow.current = namesMode;
+  const tip = usePointerTip();
+  const frame = useRef<HTMLDivElement>(null);
+  const overChecked = useRef(0);
   const actionsShownNow = useRef(actionsShown);
   actionsShownNow.current = actionsShown;
   const actionHits = useRef<ActionHit[]>([]);
@@ -405,6 +415,41 @@ export function CompareStage3D({
           paintEdgePointer(context, { ...pointer, x: pointer.x + third * index }, colour);
           context.restore();
         }
+      }
+    }
+    // The names of the marked objects, in each view where they are drawn.
+    if (writesObjects(namesNow.current) && layer.current !== null) {
+      const looks = [lookNow.current(0), lookNow.current(1), lookNow.current(2)] as const;
+      for (const index of [0, 1, 2] as const) {
+        const labels: Label[] = [];
+        for (const { object, marked, centre } of layer.current.shown) {
+          if (
+            !marked ||
+            looks[index](objectKey(object.id.plugin, object.id.localId)) === LOOK.gone
+          ) {
+            continue;
+          }
+          const at = project(
+            matrix,
+            [centre[0] / CELL, centre[1] / CELL, centre[2] / CELL],
+            third,
+            tall,
+          );
+          if (at !== null && at.depth <= 1 && at.x >= 0 && at.x <= third) {
+            labels.push({
+              x: third * index + at.x,
+              y: at.y - 10,
+              text: object.name ?? object.model.split("/").pop() ?? "",
+              strong: true,
+            });
+          }
+        }
+        context.save();
+        context.beginPath();
+        context.rect(third * index, 0, third, tall);
+        context.clip();
+        drawLabels(context, labels);
+        context.restore();
       }
     }
     const walkedHere = walkedNow.current;
@@ -623,7 +668,7 @@ export function CompareStage3D({
   // biome-ignore lint/correctness/useExhaustiveDependencies: these change how objects look.
   useEffect(() => {
     redraw();
-  }, [markings, trees, hidden, walked, actionsShown, highlightKey, redraw]);
+  }, [markings, trees, hidden, walked, actionsShown, namesMode, highlightKey, redraw]);
 
   // The canvas follows the width of its frame.
   useEffect(() => {
@@ -684,6 +729,16 @@ export function CompareStage3D({
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const start = drag.current;
     if (start === null) {
+      // What the pointer is on is named in a tooltip, unless all names are written.
+      tip.move(event.clientX, event.clientY, frame);
+      const now = performance.now();
+      if (now - overChecked.current > 100) {
+        overChecked.current = now;
+        const over = writesObjects(namesNow.current)
+          ? null
+          : objectAt(event.clientX, event.clientY);
+        tip.set(over === null ? null : (over.name ?? over.model.split("/").pop() ?? null));
+      }
       return;
     }
     const dx = event.clientX - start.x;
@@ -859,6 +914,7 @@ export function CompareStage3D({
             />
             <SelectionTools selection={selection} onClear={picking.clear} />
             <TreesTool />
+            <NamesTool places={false} />
             <ActionsTool />
             <MarkingsTool legend={null} />
             {tools !== null && <span className="view-tool stage3-own-tools">{tools}</span>}
@@ -882,7 +938,7 @@ export function CompareStage3D({
           />
         }
       />
-      <div className="stage3-frame">
+      <div className="stage3-frame" ref={frame}>
         <canvas
           ref={canvas}
           className="stage3-canvas"
@@ -890,9 +946,11 @@ export function CompareStage3D({
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onPointerLeave={tip.hide}
           onContextMenu={(event) => event.preventDefault()}
         />
         <canvas ref={signs} className="stage3-walk" />
+        {tip.node}
         <div className="stage3-labels" aria-hidden="true">
           {labels.map((label, index) => (
             <span key={label} className="stage3-label" data-view={index}>
