@@ -1279,6 +1279,15 @@ fn games() -> Result<GameChoice, String> {
     mallet_engine::known_games(&path).map_err(|error| error.to_string())
 }
 
+/// How many of the game's Steam achievements the player has, read from
+/// Steam's local files (ADR 0123). Only called while the user has the
+/// setting for it switched on.
+#[tauri::command(async)]
+fn steam_achievements() -> Result<mallet_core::SteamAchievements, String> {
+    let path = settings_path()?;
+    mallet_engine::steam_achievements(&path).map_err(|error| error.to_string())
+}
+
 /// Makes `game` the game to look at and returns the games afterwards. Each
 /// game keeps its own places, findings set aside and ranking. Only ever
 /// called because the user chose a game.
@@ -1397,6 +1406,7 @@ pub fn run() -> tauri::Result<()> {
             open_folder,
             show_data_file,
             log_file,
+            steam_achievements,
             shared_report,
             save_shared_report,
             toolbox,

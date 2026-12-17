@@ -113,7 +113,7 @@ pub use routes::area_routes;
 pub use separation::{carried_by_boats, separation_proposals};
 pub use settings::{
     Settings, default_settings_path, known_games, load_settings, planned_locations, save_settings,
-    select_game, setup_changed_since, setup_fingerprint, update_settings,
+    select_game, setup_changed_since, setup_fingerprint, steam_achievements, update_settings,
 };
 pub use share::{
     SharedFile, machine_shortener, save_shared_report, share_report, share_report_with,

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SteamAchievements",
+  "description": "How many of a game's Steam achievements the player has, for one friendly\nline. Read from the local files only; nothing is sent and nothing is\nwritten to Steam.",
+  "type": "object",
+  "properties": {
+    "earned": {
+      "description": "How many of them the player has.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "missing": {
+      "description": "The names of those still missing, in the game's English, in Steam's\norder; empty if Steam's file names none.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "status": {
+      "description": "Whether the other fields mean anything.",
+      "$ref": "#/$defs/SteamAchievementsStatus"
+    },
+    "total": {
+      "description": "How many achievements the game has.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "status",
+    "total",
+    "earned",
+    "missing"
+  ],
+  "$defs": {
+    "SteamAchievementsStatus": {
+      "description": "Whether the achievements could be read, and why not.",
+      "oneOf": [
+        {
+          "description": "The numbers below are read from Steam's files.",
+          "type": "string",
+          "const": "read"
+        },
+        {
+          "description": "Steam was not found on this machine, or the game has no Steam entry.",
+          "type": "string",
+          "const": "no-steam"
+        },
+        {
+          "description": "Steam is there, but holds no readable record of this game's\nachievements for any account.",
+          "type": "string",
+          "const": "no-stats"
+        }
+      ]
+    }
+  }
+}

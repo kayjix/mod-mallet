@@ -50,6 +50,7 @@ pub mod report;
 pub mod routes;
 pub mod separation;
 pub mod share;
+pub mod steam;
 pub mod toolbox;
 pub mod trouble;
 pub mod unreal;
@@ -84,6 +85,7 @@ pub use report::{
     ScanReport, SpotKind, SpotLocation, SpotPart, TakenBack, WorldMap, WorldOrigin,
 };
 pub use share::{Placeholder, SharedReport, Shortener};
+pub use steam::{SteamAchievements, SteamAchievementsStatus};
 pub use toolbox::{Tool, ToolGroup, ToolNeed, ToolReason, ToolState};
 pub use trouble::{
     Hotspot, ModTrouble, PairTrouble, TroubleGrade, TroublePartner, TroubleReason, TroubleReport,
