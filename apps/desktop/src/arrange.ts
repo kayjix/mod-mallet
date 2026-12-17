@@ -159,15 +159,7 @@ export function modsByName(mods: ModInfo[]): Map<string, ModInfo> {
  * page of their own.
  */
 export type Step =
-  | "one-click"
-  | "install"
-  | "update"
-  | "choose"
-  | "scan"
-  | "check"
-  | "advice"
-  | "notes"
-  | "ignored";
+  "one-click" | "install" | "update" | "choose" | "scan" | "check" | "advice" | "notes" | "ignored";
 
 export const STEPS: Step[] = [
   "one-click",

@@ -270,8 +270,7 @@ export function diffLines(a: string, b: string): DiffRow[] {
 
   // Each line as one of: both, only left, only right.
   type Step =
-    | { both: true; a: number; b: number }
-    | { both: false; a: number | null; b: number | null };
+    { both: true; a: number; b: number } | { both: false; a: number | null; b: number | null };
   const steps: Step[] = [];
   for (let index = 0; index < start; index += 1) {
     steps.push({ both: true, a: index, b: index });

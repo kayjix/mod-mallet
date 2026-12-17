@@ -125,15 +125,7 @@ export function stillColliding(
 
 /** What a part is, roughly, by where its model lies: to tell a list of names apart at a glance. */
 export type PartKind =
-  | "building"
-  | "furniture"
-  | "clutter"
-  | "light"
-  | "door"
-  | "plant"
-  | "rock"
-  | "effect"
-  | "other";
+  "building" | "furniture" | "clutter" | "light" | "door" | "plant" | "rock" | "effect" | "other";
 
 /** The folders of models and the kind each stands for, the most telling first. */
 const KIND_FOLDERS: [RegExp, PartKind][] = [

@@ -203,11 +203,7 @@ export function doorsNear(
 
 /** Why a tool cannot work on what is picked, by the key of its words. */
 export type NotReady =
-  | "pickEdges"
-  | "pickEdgeOrDoor"
-  | "pickTriangles"
-  | "pickAround"
-  | "chooseDoor";
+  "pickEdges" | "pickEdgeOrDoor" | "pickTriangles" | "pickAround" | "chooseDoor";
 
 /** The ids of the tools of paths. */
 export type PathToolKind = "connect" | "block" | "fill" | "door";
