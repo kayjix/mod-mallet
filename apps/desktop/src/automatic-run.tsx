@@ -59,6 +59,7 @@ import {
   untickedDiff,
   withRun,
 } from "./run-journal";
+import { createRunStore, useRunStore } from "./run-state";
 import type { StageSegment } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
 import { takeEverySuggestion } from "./take-suggestions-run";
@@ -87,6 +88,8 @@ interface Progress {
   /** How far the places have been looked at, while they are. */
   taking: { done: number; total: number; rules: boolean } | null;
 }
+
+const runStore = createRunStore<Progress>();
 
 const fresh = (): Progress => ({
   states: Object.fromEntries(AUTO_STEPS.map((step) => [step, "waiting"])) as Record<
@@ -171,9 +174,9 @@ export function AutomaticRun({
         : { session: live.session, report: live.report };
     },
   }).current as { current: { session: Session; report: RenderedReport } };
-  const [progress, setProgress] = useState<Progress | null>(null);
-  const [running, setRunning] = useState(false);
-  const [undone, setUndone] = useState<string | null>(null);
+  // Held outside this page: leaving it must not lose the run's report.
+  const { progress, running, undone } = useRunStore(runStore);
+  const { setProgress, setRunning, setUndone } = runStore;
   const [confirming, setConfirming] = useState(false);
   const started = useRef(false);
   const q = useAutomaticQuestionTexts();
@@ -240,7 +243,7 @@ export function AutomaticRun({
   };
 
   const update = (change: (before: Progress) => Progress) =>
-    setProgress((before) => change(before ?? fresh()));
+    setProgress(change(runStore.get().progress ?? fresh()));
   const mark = (step: AutoStep, state: StepState, ...lines: string[]) =>
     update((before) => ({
       ...before,
