@@ -11,7 +11,7 @@ import type {
   PathBuild,
   PathBuildCheck,
 } from "./generated/path-build-check";
-import type { LostPlace, PathConflict, PathStack } from "./generated/rendered-report";
+import type { LostPlace, PathStack } from "./generated/rendered-report";
 import { objectMovesOf } from "./moves.ts";
 import { objectsOf, type Pair, type PatchChoices } from "./patch.ts";
 
@@ -134,58 +134,4 @@ export function placeArea(file: {
     return null;
   }
   return { location: file.place, objects, points };
-}
-
-/**
- * How far from a move the paths conflicts of its cell are taken into the
- * region, in game units (about 29 m). The engine owns this rule
- * (`conflict_points`, `CONFLICT_REACH` in `relay_proposal.rs`); the window
- * keeps a copy because a choice is a key it must make at once, and a test
- * reads one file of cases (`crates/mallet-engine/tests/data/conflict-points.json`)
- * with both, so that they cannot drift apart.
- */
-export const CONFLICT_REACH = 2048;
-
-const sameLocation = (a: PathBuild["location"], b: PathBuild["location"]) =>
-  a.type === "exterior"
-    ? b.type === "exterior" && a.world === b.world && a.x === b.x && a.y === b.y
-    : b.type === "interior" && a.cell === b.cell;
-
-/**
- * The points of the paths conflicts of a cell near a move (package 16): the
- * places lost on its broken meshes and the corners of its stacked
- * triangles, within {@link CONFLICT_REACH} of `around`. The region of the
- * moved objects takes them in, so that laying the paths anew joins what
- * the two mods laid there, not only what lies under the objects.
- */
-export function conflictPoints(
-  location: PathBuild["location"],
-  conflicts: readonly PathConflict[],
-  stacks: readonly PathStack[],
-  around: readonly [number, number],
-): [number, number][] {
-  const near = (x: number, y: number) => Math.hypot(x - around[0], y - around[1]) <= CONFLICT_REACH;
-  const points: [number, number][] = [];
-  for (const conflict of conflicts) {
-    if (!sameLocation(conflict.location, location)) {
-      continue;
-    }
-    for (const place of conflict.state?.type === "broken" ? (conflict.state.lost ?? []) : []) {
-      const [x, y] = place.destination.position;
-      if (near(x, y)) {
-        points.push([x, y]);
-      }
-    }
-  }
-  for (const stack of stacks) {
-    if (!sameLocation(stack.location, location)) {
-      continue;
-    }
-    for (const [x, y] of stackArea(stack).points ?? []) {
-      if (near(x, y)) {
-        points.push([x, y]);
-      }
-    }
-  }
-  return points;
 }

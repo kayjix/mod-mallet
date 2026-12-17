@@ -604,6 +604,19 @@ fn path_build(
     ))
 }
 
+/// The points of the paths conflicts of a cell near a move, which the
+/// region laid anew around the move takes in (the engine owns the rule).
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn relay_conflict_points(
+    location: mallet_core::paths_between::PathLocation,
+    conflicts: Vec<mallet_core::paths_between::PathConflict>,
+    stacks: Vec<mallet_core::paths_between::PathStack>,
+    around: [i32; 2],
+) -> Vec<[i32; 2]> {
+    mallet_engine::conflict_points(&location, &conflicts, &stacks, around)
+}
+
 /// The doors of a place and whether the paths lead through each, for the
 /// path tools (ADR 0098). Only reads.
 #[tauri::command(async)]
@@ -1446,6 +1459,7 @@ pub fn run() -> tauri::Result<()> {
             path_fix,
             safe_path_repairs,
             path_build,
+            relay_conflict_points,
             path_edit,
             path_doors,
             area_paths,

@@ -107,9 +107,13 @@ pub fn relay(
     relay_swimming(near, place, region, world, gone, destinations, &[])
 }
 
-/// How far, in game units, a new triangle may lie above or below a swimming
-/// triangle that was cut and still take its water flag.
-const WATER_HEIGHT: f64 = 96.0;
+/// How far, in game units, a new triangle may lie below a swimming triangle
+/// that was cut and still take its water flag (the bottom of the water).
+const WATER_BELOW: f64 = 96.0;
+
+/// How far it may lie above one: a deck or a hull top a little over the
+/// water is dry, so this is only what the two meshes' heights differ by.
+const WATER_ABOVE: f64 = 24.0;
 
 /// As [`relay`], knowing which triangles of the paths characters swim in:
 /// `swimming` holds, for each mesh of `near`, the triangles flagged as water
@@ -222,7 +226,8 @@ pub fn relay_swimming(
 }
 
 /// Flags as water the new triangles that lie where a swimming triangle was
-/// cut: seen from above inside it, and within [`WATER_HEIGHT`] of its plane.
+/// cut: seen from above inside it, at most [`WATER_BELOW`] under and
+/// [`WATER_ABOVE`] over its plane.
 pub(super) fn mark_swimming(built: &mut Built, swum: &[[Point; 3]]) {
     if swum.is_empty() {
         return;
@@ -235,7 +240,7 @@ pub(super) fn mark_swimming(built: &mut Built, swum: &[[Point; 3]]) {
             let [x, y, z] = super::centroid(&corners);
             let over_water = swum.iter().any(|old| {
                 super::build::plane_at(old, x, y)
-                    .is_some_and(|height| (height - z).abs() <= WATER_HEIGHT)
+                    .is_some_and(|height| z - height <= WATER_ABOVE && height - z <= WATER_BELOW)
             });
             if over_water {
                 mesh.water.insert(*number);
@@ -632,6 +637,21 @@ mod tests {
         let wet =
             super::super::generate::join_swimming(&near, &world, &[], std::slice::from_ref(&all));
         assert_eq!(wet.inside_buildings, 0, "{wet:?}");
+        // Known limit, pinned: the swimming triangles the tower stands in are
+        // still cut (the tower is built there), and nothing is laid in its
+        // footprint, so that stretch of water is not laid again.
+        let mesh = &wet.repair.navmeshes[0];
+        assert!(
+            !mesh.removed.is_empty(),
+            "the swimming triangles under the tower are cut"
+        );
+        for number in &mesh.added {
+            let [x, y, _] = middle(&mesh.after, *number);
+            assert!(
+                (x - 800.0).abs() > 300.0 || (y - 800.0).abs() > 300.0,
+                "laid inside the footprint at {x},{y}"
+            );
+        }
     }
 
     /// What is laid where swimming paths were cut is water, and only there.
@@ -667,6 +687,61 @@ mod tests {
                 "triangle {number} at {y}"
             );
         }
+    }
+
+    /// A deck or a hull top a little over the water is dry: of the laid
+    /// triangles over a swimming one, only those at most a few units over
+    /// its plane or somewhat under it are water.
+    #[test]
+    fn the_paths_laid_over_the_water_are_dry_when_they_lie_well_above_it() {
+        let swum = [[0.0, 0.0, 0.0], [256.0, 0.0, 0.0], [0.0, 256.0, 0.0]];
+        let mut built = Built::default();
+        // A flat mesh at height 0 whose triangle 0 is the old one; the new
+        // ones, in the footprint of the swimming triangle, at these heights.
+        let mut after = ground(0x210, "Skyrim.esm", 0);
+        let heights = [-60, -10, 0, 20, 40, 90];
+        let first = u32::try_from(after.triangles.len()).unwrap();
+        for (index, height) in heights.iter().enumerate() {
+            let base = u32::try_from(after.vertices.len()).unwrap();
+            let shift = i32::try_from(index).unwrap();
+            after.vertices.push([10 + shift, 10, *height]);
+            after.vertices.push([40 + shift, 10, *height]);
+            after.vertices.push([10 + shift, 40, *height]);
+            after.triangles.push([base, base + 1, base + 2]);
+            after
+                .edges
+                .push([Beyond::Nothing, Beyond::Nothing, Beyond::Nothing]);
+        }
+        let added: Vec<u32> = (first..first + 6).collect();
+        built
+            .repair
+            .navmeshes
+            .push(crate::navmesh_repair::RepairedNavmesh {
+                navmesh: 0,
+                after,
+                removed: BTreeSet::new(),
+                added,
+                water: BTreeSet::new(),
+                moved: BTreeSet::new(),
+                blocked: BTreeSet::new(),
+            });
+        mark_swimming(&mut built, &[swum]);
+        let water: Vec<(i32, bool)> = heights
+            .iter()
+            .zip(first..)
+            .map(|(height, number)| (*height, built.repair.navmeshes[0].water.contains(&number)))
+            .collect();
+        assert_eq!(
+            water,
+            vec![
+                (-60, true),
+                (-10, true),
+                (0, true),
+                (20, true),
+                (40, false),
+                (90, false),
+            ]
+        );
     }
 
     /// A model whose collision is the box from `min` to `max`.

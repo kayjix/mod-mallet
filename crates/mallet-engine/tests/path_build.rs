@@ -928,6 +928,23 @@ fn the_proposal_for_a_place_is_the_real_check_of_its_region() {
     assert_eq!(proposal.check.laid, again.laid);
     assert_eq!(proposal.check.quality, again.quality);
     assert!(proposal.check.taken_out > 0 && proposal.check.laid > 0);
+    // And the same as a build written out by hand, not made by the proposal:
+    // the region of the wall alone (no box), nothing hidden or moved.
+    let by_hand = mallet_core::path_build::PathBuild {
+        location: PathLocation::Exterior {
+            world: "Tamriel".to_owned(),
+            x: 5,
+            y: 3,
+        },
+        plugin: String::new(),
+        objects: vec![the_wall()],
+        relay: Some(mallet_core::path_build::PathRelay::default()),
+    };
+    let hand = mallet_engine::path_build(&options, &by_hand);
+    assert_eq!(hand.refusal, None, "{hand:?}");
+    assert_eq!(proposal.check.taken_out, hand.taken_out);
+    assert_eq!(proposal.check.laid, hand.laid);
+    assert_eq!(proposal.check.inside_buildings, hand.inside_buildings);
     let tier = proposal.tier.expect("the generator rated it");
     assert_eq!(proposal.tier, proposal.check.quality.map(|q| q.tier));
     assert_eq!(

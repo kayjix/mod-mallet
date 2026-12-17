@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { conflictPoints } from "../src/dev/conflict-points.ts";
 import type { PathConflict, PathStack } from "../src/generated/rendered-report";
-import { conflictPoints } from "../src/paths-relay.ts";
 
 const here = { type: "exterior", world: "Tamriel", x: -16, y: 22 } as const;
 const elsewhere = { type: "exterior", world: "Tamriel", x: 0, y: 0 } as const;

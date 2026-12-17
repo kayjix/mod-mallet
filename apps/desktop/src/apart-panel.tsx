@@ -29,7 +29,7 @@ import { type Move, withMoves } from "./moves";
 import { useMovesTexts } from "./moves-texts";
 import { matchKey, pairsOf } from "./patch";
 import { mergedRelay, pathBuildKey, withPathBuild } from "./path-builds";
-import { conflictPoints, type RelayArea, relayBuild, worldOf } from "./paths-relay";
+import { type RelayArea, relayBuild, worldOf } from "./paths-relay";
 import { RelayPaths } from "./relay-paths";
 import { Icon } from "./ui/icon";
 import { ToggleChip } from "./ui/kit";
@@ -189,49 +189,49 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
       // The paths of the place are laid anew around the move: by themselves
       // where the result is rated good, else offered under the buttons.
       if (place !== null && centre !== null) {
-        const area: RelayArea = {
-          location: {
-            type: "exterior",
-            world: place,
-            x: Math.floor(centre[0] / CELL),
-            y: Math.floor(centre[1] / CELL),
-          },
-          objects: changes.map(({ object }) => object),
-          points: [
-            [centre[0], centre[1]],
-            // The paths conflicts of the cell near the move: the region is laid
-            // with them, so that the two mods' paths are joined (package 16).
-            ...conflictPoints(
-              {
-                type: "exterior",
-                world: place,
-                x: Math.floor(centre[0] / CELL),
-                y: Math.floor(centre[1] / CELL),
-              },
-              report?.pathConflicts ?? [],
-              report?.pathStacks ?? [],
-              [centre[0], centre[1]],
-            ),
-          ],
+        const location = {
+          type: "exterior" as const,
+          world: place,
+          x: Math.floor(centre[0] / CELL),
+          y: Math.floor(centre[1] / CELL),
         };
-        setLayArea(area);
+        const here: [number, number] = [centre[0], centre[1]];
+        const base: RelayArea = {
+          location,
+          objects: changes.map(({ object }) => object),
+          points: [here],
+        };
+        setLayArea(base);
         setLaid(null);
         const ticket = laying.current.next();
         const world = report == null ? undefined : worldOf(pairsOf(report, ignored), after);
+        // The paths conflicts of the cell near the move are taken into the
+        // region by the engine, so that the two mods' paths are joined (package 16).
         api
-          .pathBuild(relayBuild(area, world))
-          .then((found) => {
-            if (
-              laying.current.current(ticket) &&
-              found !== null &&
-              found.refusal == null &&
-              found.quality?.tier === "good" &&
-              found.lost.length === 0
-            ) {
-              const kept = mergedRelay(choicesNow.current, relayBuild(area));
-              setChoices(withPathBuild(choicesNow.current, kept, true));
-              setLaid(pathBuildKey(kept));
+          .relayConflictPoints(location, report?.pathConflicts ?? [], report?.pathStacks ?? [], [
+            Math.round(here[0]),
+            Math.round(here[1]),
+          ])
+          .catch((): [number, number][] => [])
+          .then((near) => {
+            if (!laying.current.current(ticket)) {
+              return undefined;
             }
+            const area: RelayArea = { ...base, points: [here, ...near] };
+            setLayArea(area);
+            return api.pathBuild(relayBuild(area, world)).then((found) => {
+              if (
+                laying.current.current(ticket) &&
+                found !== null &&
+                found.refusal == null &&
+                found.quality?.tier === "good" &&
+                found.lost.length === 0
+              ) {
+                const kept = mergedRelay(choicesNow.current, relayBuild(area));
+                setChoices(withPathBuild(choicesNow.current, kept, true));
+                setLaid(pathBuildKey(kept));
+              }
+            });
           })
           .catch(() => undefined);
       }

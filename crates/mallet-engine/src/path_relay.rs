@@ -762,6 +762,64 @@ mod probe {
         );
         println!("laid on the footprint by height (64 units above the tower foot): {levels:?}");
         levels_of_the_tower(&made, low, high, &inside_xy);
+        // How much of the footprint is solid at each height above the foot:
+        // a grid of 32 by 32 columns, bands of 64 units.
+        let mut solid_share = Vec::new();
+        for band in 0..24 {
+            let z = low[2] + f64::from(band) * 64.0 + 32.0;
+            let mut inside = 0;
+            for i in 0..32 {
+                for j in 0..32 {
+                    let x = low[0] + (high[0] - low[0]) * (f64::from(i) + 0.5) / 32.0;
+                    let y = low[1] + (high[1] - low[1]) * (f64::from(j) + 0.5) / 32.0;
+                    if solids.holds_point([x, y, z]) {
+                        inside += 1;
+                    }
+                }
+            }
+            solid_share.push((band * 64, inside * 100 / 1024));
+        }
+        // The land under the footprint, as the game gives it, against the foot.
+        let mut land: Vec<f64> = Vec::new();
+        for cell in &made.near.ground {
+            for (index, height) in cell.heights.iter().enumerate() {
+                let x = f64::from(cell.x) * 4096.0 + (index % 33) as f64 * 128.0;
+                let y = f64::from(cell.y) * 4096.0 + (index / 33) as f64 * 128.0;
+                if x >= low[0] && x <= high[0] && y >= low[1] && y <= high[1] {
+                    land.push(f64::from(*height) - low[2]);
+                }
+            }
+        }
+        land.sort_by(f64::total_cmp);
+        println!(
+            "land under the footprint, above the tower's foot: {} points, least {:?}, median {:?}, greatest {:?}",
+            land.len(),
+            land.first(),
+            land.get(land.len() / 2),
+            land.last()
+        );
+        // The same with every solid mod object of the cell, not only the tower's.
+        let every: Vec<_> = pairs.iter().map(|(o, sh)| sh.hidden(o, &meshes)).collect();
+        let all_solids = Solids::of(&every);
+        let mut every_share = Vec::new();
+        for band in 0..8 {
+            let z = low[2] + f64::from(band) * 64.0 + 32.0;
+            let mut inside = 0;
+            for i in 0..32 {
+                for j in 0..32 {
+                    let x = low[0] + (high[0] - low[0]) * (f64::from(i) + 0.5) / 32.0;
+                    let y = low[1] + (high[1] - low[1]) * (f64::from(j) + 0.5) / 32.0;
+                    if all_solids.holds_point([x, y, z]) {
+                        inside += 1;
+                    }
+                }
+            }
+            every_share.push((band * 64, inside * 100 / 1024));
+        }
+        println!("solid share with every mod object of the cell: {every_share:?}");
+        println!(
+            "solid share of the footprint (percent) by height above the foot: {solid_share:?}"
+        );
         let check = crate::path_build::describe(&build, &made);
         println!(
             "check: taken out {} inside buildings {} laid {} quality {:?} reached {:?} lost {:?}",
