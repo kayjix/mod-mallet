@@ -2,7 +2,13 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chosenTile, rememberedTile, rememberTile, tilesOf } from "../src/patch-tiles.ts";
+import {
+  chosenTile,
+  rememberedTile,
+  rememberTile,
+  tilesOf,
+  wantedTile,
+} from "../src/patch-tiles.ts";
 
 test("only tiles that hold something are shown, in the page's order, and the report always", () => {
   const tiles = tilesOf({ files: 2, collisions: 5, check: 1, other: 0 });
@@ -37,4 +43,22 @@ test("the written tile, once chosen after writing, is kept next to the check lis
   assert.equal(chosenTile("written", tiles), "written");
   // Without proofs the missing tile falls back to the first that holds something.
   assert.equal(chosenTile("written", tilesOf({ check: 2, objects: 1 })), "objects");
+});
+
+test("only writing the archive shows the written tile at once, even where no proof was read", () => {
+  // The page counts at least one for the written tile after a write (`Math.max(1, total)`),
+  // so the tile it picks for the write-only path is always there.
+  const afterWrite = tilesOf({ objects: 2, written: Math.max(1, 0) });
+  assert.equal(chosenTile("written", afterWrite), "written");
+  assert.deepEqual(
+    afterWrite.map((tile) => tile.id),
+    ["objects", "report", "written"],
+  );
+});
+
+test("the page follows an entry it is asked to show, else the tile chosen last", () => {
+  rememberTile("p1", "files");
+  assert.equal(wantedTile("collisions", "p1"), "collisions");
+  assert.equal(wantedTile(undefined, "p1"), "files");
+  assert.equal(wantedTile(null, "unknown-patch"), null);
 });

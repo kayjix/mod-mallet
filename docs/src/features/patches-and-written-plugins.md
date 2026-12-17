@@ -189,6 +189,7 @@ Two patches that count disagree where they decide the same key differently (a sp
 - **2026-12-17**: the `Update.esm` 0x000F15 refusal is explained and fixed (the plugin that made a record is a master of the plugin of moves); two patches with equal keys are agreement by decision; readers got property tests (the navigation map, the scripts of a plugin, the link's status and info).
 - **2026-12-17**: the patch page anew (package 14): a status card with four numbers and one button, notices as one line, tiles with counts on the left and the chosen tile's list on the right, the patches as a selector. The overlap of the Report and the page-wide scroll came from the order of the style sheets (`patch-page.css` loaded before `patches.css`, whose `align-items: start` and sticky shelf won); the layout now lives in `patches.css` alone and the Report is a tile whose choice is kept.
 - **2026-12-17**: writing only the archive opens *What was written* and keeps it (the check list had overwritten the choice after the render); only installing opens the check list.
+- **2026-12-17**: leftovers of the patch page (package 24): the page follows an entry it is asked to show (not only when it opens), the choice of tile is a tested rule (`wantedTile`), and the write-only path's tile is covered by a test; the notices carry their details.
 
 Where the records and the code differ, the code is described above:
 

@@ -30,6 +30,7 @@ import { useReviewTexts } from "./review-texts";
 import { NextUp, OpenWork, TaskAside } from "./Tasks";
 import { useNextUpTexts } from "./use-home-texts";
 import { VersionChanges } from "./version-changes";
+import { VersionChangesNames } from "./version-changes-names";
 import "./journey.css";
 import "./overview.css";
 import "./overview-home.css";
@@ -214,6 +215,7 @@ export function Overview({
       {everything && (
         <HomeSheet wide title={n.allTitle} onClose={() => setEverything(false)}>
           <TaskAside>
+            <VersionChangesNames report={report} />
             <PinnedSection />
             <GameChecksLine report={report} />
             <NextUp

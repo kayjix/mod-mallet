@@ -1967,8 +1967,16 @@ export function MapView3D({
       tip.move(event.clientX, event.clientY, frame);
       // The name of the object under the pointer shows while it is there;
       // looked up a few times a second, as the lookup reads the picture.
+      // A place pin under the pointer is what is pointed at: the name of an
+      // object behind it must not stay in the tooltip.
       const now = performance.now();
-      if (area.current !== null && now - overChecked.current > 80) {
+      if (found?.type === "place") {
+        overName.current = null;
+        if (overObject.current !== null) {
+          overObject.current = null;
+          redraw();
+        }
+      } else if (area.current !== null && now - overChecked.current > 80) {
         overChecked.current = now;
         const over = objectAt(event.clientX, event.clientY);
         const key = over === null ? null : objectKey(over.id.plugin, over.id.localId);

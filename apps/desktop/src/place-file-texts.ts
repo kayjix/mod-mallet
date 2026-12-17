@@ -4,7 +4,7 @@ import type { Lang } from "./i18n";
 
 export interface PlaceFileTexts {
   nav: string;
-  /** The page without a place: where to find one. */
+  /** The page without a place: what the page is for and the shortcut, as the tip of the short line. */
   pick: string;
   /** The short line of the page without a place; `pick` is its tooltip. */
   pickShort: string;
@@ -77,7 +77,7 @@ export interface PlaceFileTexts {
 
 const en: PlaceFileTexts = {
   nav: "Place file",
-  pick: "Pick a place with the search at the top (Ctrl+K). Everything that goes on there is gathered on this page.",
+  pick: "Everything that goes on at one place is gathered on this page. The search opens with Ctrl+K.",
   pickShort: "Pick a place with the search.",
   pickSearch: "Search for a place",
   openFile: "Open the place file",
@@ -156,7 +156,7 @@ const en: PlaceFileTexts = {
 
 const de: PlaceFileTexts = {
   nav: "Ort-Akte",
-  pick: "Such dir oben mit der Suche (Strg+K) einen Ort aus. Alles, was dort los ist, steht dann auf dieser Seite.",
+  pick: "Alles, was an einem Ort los ist, steht auf dieser Seite. Die Suche öffnet sich mit Strg+K.",
   pickShort: "Such dir einen Ort mit der Suche aus.",
   pickSearch: "Ort suchen",
   openFile: "Ort-Akte öffnen",

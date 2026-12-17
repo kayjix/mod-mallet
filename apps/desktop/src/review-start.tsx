@@ -180,7 +180,7 @@ export function ModeChoice({
           <Notice
             tone="warning"
             role="alert"
-            details={[s.warningLook, s.warningProblems, s.warningUndo].join(" ")}
+            details={[s.warningSave, s.warningLook, s.warningProblems, s.warningUndo].join(" ")}
           >
             <p>{s.warningTitle}</p>
           </Notice>

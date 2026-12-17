@@ -46,7 +46,7 @@ import { usePatchPageTexts } from "./patch-page-texts";
 import { WrittenNote } from "./patch-proofs";
 import { type PatchTexts, patchTexts } from "./patch-texts";
 import { PatchTiles } from "./patch-tile-list";
-import { chosenTile, rememberedTile, rememberTile, type TileId, tilesOf } from "./patch-tiles";
+import { chosenTile, rememberTile, type TileId, tilesOf, wantedTile } from "./patch-tiles";
 import { rememberProofs } from "./path-repairs";
 import { PathsPanel } from "./repair-paths";
 import { proofSummary } from "./repair-proofs";
@@ -327,10 +327,23 @@ function PatchDetail({
 
   // The tiles, and the one shown: the one the user came back to, else the one
   // chosen last for this patch, else the first that holds something.
-  const [wanted, setWanted] = useState<TileId | null>(
-    () => entries.find((each) => each.key === entry)?.group ?? rememberedTile(patch.id),
+  const groupOfEntry = (key: string | null) => entries.find((each) => each.key === key)?.group;
+  const [wanted, setWanted] = useState<TileId | null>(() =>
+    wantedTile(groupOfEntry(entry), patch.id),
   );
   const patchId = patch.id;
+  // The page follows when it is asked to show another entry (of this patch,
+  // or of another if the page is reused for it), not only when it opens.
+  const entriesNow = useRef(entries);
+  entriesNow.current = entries;
+  const asked = useRef({ entry, patchId });
+  useEffect(() => {
+    if (asked.current.entry === entry && asked.current.patchId === patchId) {
+      return;
+    }
+    asked.current = { entry, patchId };
+    setWanted(wantedTile(entriesNow.current.find((each) => each.key === entry)?.group, patchId));
+  }, [entry, patchId]);
   const pick = useCallback(
     (id: TileId) => {
       setWanted(id);

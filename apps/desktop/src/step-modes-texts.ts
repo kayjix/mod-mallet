@@ -34,6 +34,8 @@ export interface StepModesTexts {
   automatic: string;
   automaticText: string;
   warningTitle: string;
+  /** The advice to keep a save, in the details of the warning. */
+  warningSave: string;
   warningLook: string;
   warningProblems: string;
   warningUndo: string;
@@ -135,7 +137,8 @@ const en: StepModesTexts = {
   automaticText:
     "Mod Mallet runs every step in the right order and takes what it counts as safe: plugins of mods you switched off, what the game already does, a sort with LOOT, face fixes, files of a mod made for another, places where one mod clearly builds more, and then writes and installs the patch. What is not safe it leaves and lists for you. You see a before and after at the end, and one button takes the whole run back.",
   warningTitle:
-    "Mod Mallet decides for you here, and nothing it writes has been tried in the game yet. Keep a save from before.",
+    "Mod Mallet decides for you here, and nothing it writes has been tried in the game yet.",
+  warningSave: "Keep a save from before the run.",
   warningLook:
     "The game may not look the way you want. Where one mod builds far more at a place, the other's buildings there are hidden, even where you liked them.",
   warningProblems:
@@ -284,7 +287,8 @@ const de: StepModesTexts = {
   automaticText:
     "Mod Mallet geht jeden Schritt in der richtigen Reihenfolge durch und nimmt, was es für sicher hält: Plugins von Mods, die du ausgeschaltet hast, was das Spiel schon tut, ein Sortieren mit LOOT, Gesichtskorrekturen, Dateien einer Mod, die für eine andere gemacht ist, Bereiche, in denen eine Mod klar mehr baut, und schreibt und installiert dann den Patch. Was nicht sicher ist, lässt es liegen und listet es dir auf. Am Ende siehst du ein Vorher und Nachher, und ein Knopf nimmt den ganzen Lauf zurück.",
   warningTitle:
-    "Mod Mallet entscheidet hier für dich, und nichts, was es schreibt, wurde bisher im Spiel ausprobiert. Behalte einen Spielstand von vorher.",
+    "Mod Mallet entscheidet hier für dich, und nichts, was es schreibt, wurde bisher im Spiel ausprobiert.",
+  warningSave: "Behalte einen Spielstand von vor dem Lauf.",
   warningLook:
     "Das Spiel sieht danach vielleicht nicht so aus, wie du es willst. Wo eine Mod an einer Stelle viel mehr baut, werden die Gebäude der anderen dort ausgeblendet, auch wenn sie dir gefallen haben.",
   warningProblems:

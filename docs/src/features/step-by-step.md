@@ -50,7 +50,7 @@ The start is two pages of two large cards each (`wizard.tsx`), under a bar of th
 - **Which mode** (`ModeChoice`): *Guided* ("Go through it with me") and
   *Automatic*. Automatic says what it takes and shows one warning sentence ("Mod Mallet
   decides for you here, and nothing it writes has been tried in the game
-  yet. Keep a save from before."); behind its ⓘ: (1) the game may not look
+  yet."); behind its ⓘ: keep a save from before the run, then (1) the game may not look
   the way you want, (2) decisions taken for you may cause problems, and
   (3) the run can be taken back while a sort stays. *Start the
   automatic run* is enabled only once "I understand, and I choose to let
@@ -384,7 +384,7 @@ says to write the patch again. The run is marked undone.
 
 ### Report
 
-- **Forecast against real**: the line under the health before and after says "Forecast: about ‹X›. Real: ‹Y›." The forecast is the one the overview showed as *After one click*, made again from the setup when the run starts (`forecastOf`, `rememberForecast`; see [Overview](overview-and-tasks.md)); the last run's line in the start card shows it too. Where the real score ended below the forecast, the places the run was careful with are the usual reason.
+- **Forecast against real**: the line under the health before and after says "Forecast: about ‹X›. Real: ‹Y›." The forecast is the one the overview showed as *After one click*, made again from the setup when the run starts (`forecastOf`, `rememberForecast`; see [Overview](overview-and-tasks.md)), in the background so that the run starts at once, and kept with the run's id so that the report pairs it with exactly that run; the last run's line in the start card shows it too. Where the real score ended below the forecast, the places the run was careful with are the usual reason.
 
 - Four numbers: places decided (with their passages, as in the
   collisions step), asset collisions decided of all (both counted among
@@ -619,3 +619,4 @@ from the first step*.
 - 2026-12-17: notices from one mould: the patch notes and Automatic's warning are one sentence each with their names behind an ⓘ; the report's pairs use `Disclosure` instead of a raw `<details>`.
 - 2026-12-17: notices from one mould, the step pages: the walk warning, the leftovers, the section note and a side's effect are one sentence with at most one button (the rest behind the overflow menu) and the mod and part names behind an ⓘ.
 - 2026-12-17: the run's report shows the forecast made when it started next to the real health after it (package 10b; the forecast is described in [Overview and next up](overview-and-tasks.md)).
+- 2026-12-17: leftovers of the notices (package 24): Automatic's warning is one sentence (the advice to keep a save moved into its details), the patch page's notices carry their details (`staleDetails`, `notLastDetails`), the texts of the collisions step are in `collision-step-words.ts` without React and tested (the hook stays in `collision-step-texts.ts`), and the run starts at once with its forecast finished in the background. Every Step by step page was checked at 1280x720 and 1920x1080: no page scrolls.

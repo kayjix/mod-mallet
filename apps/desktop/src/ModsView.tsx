@@ -400,13 +400,13 @@ function ModList({
         ) : (
           <div className="mod-table">
             <div className="mod-row mod-head" aria-hidden="true">
-              <span />
-              <span>{o.colMod}</span>
-              <span>{o.colVersion}</span>
-              <span>{o.colState}</span>
-              <span>{o.colProblems}</span>
-              <span>{report === undefined ? "" : x.column}</span>
-              <span />
+              <span className="mod-head-toggle" />
+              <span className="mod-head-name">{o.colMod}</span>
+              <span className="mod-head-version">{o.colVersion}</span>
+              <span className="mod-head-state">{o.colState}</span>
+              <span className="mod-head-problems">{o.colProblems}</span>
+              <span className="mod-head-trouble">{report === undefined ? "" : x.column}</span>
+              <span className="mod-head-page" />
             </div>
             <ul className="mod-list">
               {shown.map((state) => (

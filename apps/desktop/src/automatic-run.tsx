@@ -32,7 +32,7 @@ import { decidePlaces } from "./automatic-steps";
 import { bytePicks } from "./automatic-technical.ts";
 import { activePatch, tickedOf, withPatch } from "./book";
 import { resolveDuel } from "./Duels";
-import { forecastOf, rememberForecast, storedForecast } from "./forecast";
+import { forecastOf, forecastOfRun, rememberForecast, storedForecast } from "./forecast";
 import { checkListOf, stateOfRow } from "./game-check";
 import { GameCheck } from "./game-check-list";
 import type { BookPatch, PatchBook, RunRequest, RunRule, StepRun } from "./generated/patch-book";
@@ -126,7 +126,7 @@ const PATH_KINDS = new Set([
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** How long the start waits for the check of the paths before it forecasts without it. */
+/** How long the forecast waits in the background for the check of the paths before it goes without it. */
 const FORECAST_WAIT_MS = 4_000;
 
 /** How many collisions the engine is asked to propose moving apart for, before the questions. */
@@ -325,26 +325,33 @@ export function AutomaticRun({
     const requests: RunRequest[] = [];
     let ruleLog: RunRule[] = [];
     let failed = 0;
+    const runId = `run-${Date.now().toString(36)}`;
     const scoreBefore = healthOf(atStart, ignored, first.patchChoices).score;
     update((before) => ({ ...before, scoreBefore }));
     // The promise of the overview, kept to be read against what comes of it.
-    const offers = await Promise.race([
-      pathChecksOf(atStart)?.then((checked) => checked.offers) ?? Promise.resolve(null),
-      sleep(FORECAST_WAIT_MS).then(() => null),
-    ]).catch(() => null);
-    const forecast = forecastOf({
+    // The run does not wait for it: the check of the paths may take a while,
+    // so the forecast is finished in the background, from what the run starts with.
+    const startedAt = Math.floor(Date.now() / 1000);
+    const forecastFrom = {
       report: atStart,
       ignored,
       choices: first.patchChoices,
       decisions: first.decisions,
-      pathOffers: offers,
       clusters: collisionClusters(
         reportSpots(atStart, ignored, first.patchChoices),
         atStart.map.passages ?? [],
       ),
-    });
-    rememberForecast(first.game, forecast, Math.floor(Date.now() / 1000));
-    update((before) => ({ ...before, forecast: forecast.oneClick }));
+    };
+    void Promise.race([
+      pathChecksOf(atStart)?.then((checked) => checked.offers) ?? Promise.resolve(null),
+      sleep(FORECAST_WAIT_MS).then(() => null),
+    ])
+      .catch(() => null)
+      .then((offers) => {
+        const forecast = forecastOf({ ...forecastFrom, pathOffers: offers });
+        rememberForecast(first.game, forecast, startedAt, runId);
+        update((before) => ({ ...before, forecast: forecast.oneClick }));
+      });
     /** Keeps a request in the journal. */
     const keep = (request: RunRequest) => {
       requests.push(request);
@@ -684,7 +691,7 @@ export function AutomaticRun({
       const endBook = end.session.book;
       const endPatch = endBook?.patches.find((each) => each.id === patch.id);
       const journal: StepRun = {
-        id: `run-${Date.now().toString(36)}`,
+        id: runId,
         at: Math.floor(Date.now() / 1000),
         patch: patch.id,
         decisions: decisionsDiff(beforeDecisions, endPatch?.decisions ?? beforeDecisions),
@@ -709,7 +716,7 @@ export function AutomaticRun({
   };
 
   const lastRun = (session.book?.runs ?? []).at(-1) ?? null;
-  const kept = storedForecast(session.game);
+  const kept = forecastOfRun(storedForecast(session.game), lastRun?.id);
   const undo = async (journal: StepRun) => {
     setConfirming(false);
     const { session: current, report: now } = latest.current;
@@ -871,7 +878,7 @@ export function AutomaticRun({
             {!confirming && lastRun.scoreBefore != null && lastRun.scoreAfter != null
               ? ` · ${s.score(lastRun.scoreBefore, lastRun.scoreAfter)}`
               : ""}
-            {!confirming && kept !== null && lastRun.scoreAfter != null && kept.at <= lastRun.at
+            {!confirming && kept !== null && lastRun.scoreAfter != null
               ? ` · ${promise.forecastVsReal(kept.oneClick, lastRun.scoreAfter)}`
               : ""}
           </p>

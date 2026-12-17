@@ -62,3 +62,12 @@ export function rememberedTile(patch: string): TileId | null {
 export function rememberTile(patch: string, tile: TileId): void {
   remembered.set(patch, tile);
 }
+
+/**
+ * The tile to start from, and to go to when the page is asked to show an
+ * entry: the group of that entry if it has one, else the tile chosen last
+ * for the patch.
+ */
+export function wantedTile(entryGroup: TileId | null | undefined, patch: string): TileId | null {
+  return entryGroup ?? rememberedTile(patch);
+}
