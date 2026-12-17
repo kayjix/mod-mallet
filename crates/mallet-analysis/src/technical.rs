@@ -1,4 +1,4 @@
-//! Technical files of a duel that a clear rule decides: menu texts and
+//! Technical files of a duel that a clear rule decides: English menu texts and
 //! settings of the MCM Helper go to the mod that brings the plugin they
 //! belong to, scripts follow the load order.
 //!
@@ -22,8 +22,14 @@ fn rule_of(path: &str) -> Option<(TechnicalRule, Option<String>)> {
             return None;
         }
         // `MyMod_ENGLISH`: the language comes after the last underscore.
-        let stem = name.rsplit_once('_').map_or(name, |(stem, _)| stem);
-        return Some((TechnicalRule::MenuText, Some(stem.to_owned())));
+        // Only the English text belongs to the mod with the plugin. Another
+        // language may come from a translation mod, which has no plugin of
+        // that name, so it is left open; so is a name with no language.
+        let plugin = name
+            .rsplit_once('_')
+            .filter(|(_, language)| *language == "english")
+            .map(|(stem, _)| stem.to_owned());
+        return Some((TechnicalRule::MenuText, plugin));
     }
     if let Some(rest) = lower.strip_prefix("mcm/config/") {
         let (folder, file) = rest.split_once('/')?;
@@ -116,7 +122,7 @@ mod tests {
 
     #[test]
     fn a_menu_text_goes_to_the_mod_with_its_plugin() {
-        let mut files = [file("interface/translations/SkyUI_SE_german.txt")];
+        let mut files = [file("interface/translations/SkyUI_SE_english.txt")];
         annotate(&mut files, &stems(&["other"], &["skyui_se"]), Some(0));
         let call = files[0].technical;
         assert_eq!(call.map(|call| call.rule), Some(TechnicalRule::MenuText));
@@ -124,10 +130,30 @@ mod tests {
     }
 
     #[test]
+    fn a_text_in_another_language_may_be_a_translation_and_stays_open() {
+        let mut files = [
+            file("interface/translations/SkyUI_SE_german.txt"),
+            file("interface/translations/skyui_se.txt"),
+        ];
+        annotate(&mut files, &stems(&["other"], &["skyui_se"]), Some(0));
+        assert!(files.iter().all(|file| {
+            file.technical
+                .is_some_and(|call| call.rule == TechnicalRule::MenuText && call.side.is_none())
+        }));
+    }
+
+    #[test]
     fn mcm_settings_go_to_the_mod_with_the_plugin_of_their_folder() {
         let mut files = [file("MCM/Config/Frostfall/config.json")];
         annotate(&mut files, &stems(&["frostfall"], &["x"]), Some(1));
         assert_eq!(files[0].technical.and_then(|call| call.side), Some(0));
+    }
+
+    #[test]
+    fn a_script_has_no_side_when_the_duel_has_no_single_winner() {
+        let mut files = [file("scripts/foo.pex")];
+        annotate(&mut files, &stems(&[], &[]), None);
+        assert_eq!(agreed_side(&files, true, 1), None);
     }
 
     #[test]

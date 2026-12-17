@@ -121,7 +121,9 @@ pub(crate) fn decide(before: &Watch, after: &Watch, allowed: &[ChangeSource]) ->
             ChangeSource::Patches => {
                 parts.insert(RecheckPart::Patches);
             }
-            ChangeSource::Deployment | ChangeSource::ManagerRecords => {
+            // The extender's log is read again with what the mod manager
+            // says; it is rewritten at every start of the game.
+            ChangeSource::Deployment | ChangeSource::ManagerRecords | ChangeSource::ExtenderLog => {
                 parts.insert(RecheckPart::Manager);
             }
             // The list of plugins and LOOT's rules: the engine reads the
@@ -163,6 +165,8 @@ pub(crate) struct Watcher {
     /// Changes announced by Mod Mallet's own actions, until when each
     /// counts.
     announced: Vec<(Announced, Instant)>,
+    /// The look taken when the running scan or re-check began.
+    pending: Option<Watch>,
 }
 
 impl Watcher {
@@ -208,13 +212,14 @@ impl Watcher {
             "the setup changed and has settled"
         );
         self.changing = None;
+        // An announcement stays until its time runs out: the change it
+        // explains may come in several steps (Vortex writes the override at
+        // once and deploys minutes later).
         if decision.plan == RecheckPlan::Nothing {
             self.baseline = Some(current);
             self.told = None;
-            self.announced.clear();
             return WatchPoll::Idle;
         }
-        self.announced.clear();
         self.told = Some(current);
         WatchPoll::Due {
             plan: decision.plan,
@@ -222,10 +227,17 @@ impl Watcher {
         }
     }
 
-    /// Takes `current` as what the last report was made from, at the end
-    /// of a scan or re-check, so that what changed meanwhile is noticed.
+    /// Notes what the setup looks like just before a scan or re-check reads
+    /// it: that is what its report will be from.
+    pub(crate) fn begin(&mut self, look: Watch) {
+        self.pending = Some(look);
+    }
+
+    /// Takes what the setup looked like when the scan or re-check began
+    /// (`current` if none did) as what the report is from, so that what
+    /// changed while it ran is noticed by the next poll.
     pub(crate) fn rebase(&mut self, current: Watch) {
-        self.baseline = Some(current);
+        self.baseline = Some(self.pending.take().unwrap_or(current));
         self.changing = None;
         self.told = None;
     }
@@ -276,12 +288,21 @@ pub fn poll_changes(options: &ScanOptions) -> WatchPoll {
         .unwrap_or(WatchPoll::Idle)
 }
 
-/// Takes the setup as it is now as what the report just made is from.
-/// Call it when a scan or re-check has ended: what changes meanwhile is
-/// then noticed by the next [`poll_changes`].
+/// Takes the setup as it was when the scan or re-check that just ended
+/// began (see [`begin_look`]) as what the report is from: what changed
+/// meanwhile is then noticed by the next [`poll_changes`]. Call it only
+/// when the scan or re-check succeeded.
 pub fn rebase_changes(options: &ScanOptions) {
     let current = watch(options);
     with_watcher(|watcher| watcher.rebase(current));
+}
+
+/// Notes what the setup looks like now, at the start of a scan or re-check.
+/// [`rebase_changes`] takes it as the baseline when the report is made, so
+/// that what changes while the scan runs is noticed afterwards.
+pub fn begin_look(options: &ScanOptions) {
+    let current = watch(options);
+    with_watcher(|watcher| watcher.begin(current));
 }
 
 /// Tells the watcher what an action the user asked for is about to
@@ -341,8 +362,8 @@ pub(crate) fn watch(options: &ScanOptions) -> Watch {
                 add(ChangeSource::PluginList, &|hasher| digest.hash(hasher));
             }
             LocationRole::ExtenderLog => {
-                let stamp = stamp(&path);
-                add(ChangeSource::ExtenderLog, &|hasher| stamp.hash(hasher));
+                let digest = content_digest(&path);
+                add(ChangeSource::ExtenderLog, &|hasher| digest.hash(hasher));
             }
             LocationRole::DeploymentManifest => {
                 let digest = content_digest(&path);
@@ -615,6 +636,7 @@ pub fn recheck(
     progress: &Progress<'_>,
 ) -> Result<ScanReport, EngineError> {
     let started = Instant::now();
+    begin_look(options);
     let taken = RETAINED.lock().ok().and_then(|mut kept| {
         if kept
             .as_ref()
@@ -694,7 +716,7 @@ fn recheck_in(
         reread.push("LOOT's rules");
     }
     if want_manager {
-        reread.extend(reread_manager(working, asked, progress));
+        reread.extend(reread_manager(options, working, asked, progress)?);
     } else {
         reread.extend(reread_patches(working, asked, progress));
     }
@@ -801,10 +823,24 @@ fn ask_manager(options: &ScanOptions, store: Option<&Store>) -> Result<Asked, En
 /// What the mod manager says, and everything the analyses derive from it,
 /// over the facts of the last scan.
 fn reread_manager(
+    options: &ScanOptions,
     working: &mut Retained,
     asked: Asked,
     progress: &Progress<'_>,
-) -> Vec<&'static str> {
+) -> Result<Vec<&'static str>, EngineError> {
+    // A deployment can add, remove or replace files in the data folder or
+    // archives; what the kept facts say of files would then be wrong, and
+    // only a scan in full reads them.
+    if files_changed(&working.facts, &asked) {
+        tracing::info!("the files of the game changed: the setup is scanned in full");
+        return Err(EngineError::PluginsChanged);
+    }
+    working.facts.extender = crate::read_extender(
+        asked.effective.as_ref().unwrap_or(options),
+        asked.game,
+        &asked.game_dir,
+        &asked.virtual_data,
+    )?;
     // The files the 3D views read may differ now.
     crate::forget_setup_reads();
     crate::apply_manager_facts(
@@ -841,6 +877,14 @@ fn reread_manager(
     report.installed_patch = asked.installed_patch;
     report.object_swapper = asked.object_swapper;
     report.versions = snapshot;
+    report.extender_plugins_checked = match crate::read_plugins(&working.facts) {
+        0 => working
+            .facts
+            .extender
+            .as_ref()
+            .map_or(0, |extender| crate::count(extender.plugins.len())),
+        read => read,
+    };
     report.findings = analysed.findings;
     report.version_changes = analysed.version_changes;
     report.map = analysed.map;
@@ -853,7 +897,41 @@ fn reread_manager(
     report.missing_masters = analysed.missing_masters;
     report.trouble = analysed.trouble;
     working.by_analysis = analysed.by_analysis;
-    vec!["mods", "deployment", "installers", "findings", "duels"]
+    Ok(vec![
+        "mods",
+        "deployment",
+        "installers",
+        "findings",
+        "duels",
+    ])
+}
+
+/// Whether the files the game sees in its data folder, the loose ones and
+/// the archives it loads, are not those of the kept facts.
+fn files_changed(facts: &Facts, asked: &Asked) -> bool {
+    let Some((loose, archives)) = mallet_game_bethesda::ingest::file_lists_in(
+        asked.game,
+        &asked.game_dir,
+        asked.local_dir.as_deref(),
+        &asked.virtual_data,
+    ) else {
+        return true;
+    };
+    let now: BTreeSet<&mallet_core::GamePath> = loose.iter().collect();
+    let before: BTreeSet<&mallet_core::GamePath> = facts.loose_files.iter().collect();
+    if now != before {
+        return true;
+    }
+    // Archives the last scan could not read are not among its facts.
+    let unreadable: BTreeSet<&mallet_core::GamePath> =
+        facts.unreadable.iter().map(|file| &file.path).collect();
+    let loaded: Vec<&mallet_core::GamePath> = archives
+        .iter()
+        .filter(|path| !unreadable.contains(path))
+        .collect();
+    let kept: Vec<&mallet_core::GamePath> =
+        facts.archives.iter().map(|archive| &archive.path).collect();
+    loaded != kept
 }
 
 /// The patches in the game, and the findings about the objects they hide
@@ -1032,7 +1110,7 @@ mod tests {
 
     #[test]
     fn what_changes_the_facts_scans_everything() {
-        for source in [ModSet, DataDir, Staging, ChangeSource::ExtenderLog] {
+        for source in [ModSet, DataDir, Staging] {
             assert_eq!(
                 decide(&base(), &with(source, "b"), &[]).plan,
                 RecheckPlan::Full,
@@ -1226,7 +1304,7 @@ mod tests {
     }
 
     #[test]
-    fn announced_changes_are_used_once_and_expire() {
+    fn announced_changes_last_until_they_expire() {
         let t0 = start();
         let mut watcher = Watcher::default();
         watcher.poll(base(), t0, false);
@@ -1244,21 +1322,73 @@ mod tests {
                 changed: vec![ModSet, Patches],
             }
         );
-        // Used up: the same kind of change later is a mod installed.
+        // Not used up: what it explains may come in steps.
+        assert_eq!(watcher.announced.len(), 1);
         watcher.rebase(base());
         watcher.poll(installed.clone(), t0, false);
         assert!(matches!(
             watcher.poll(installed, t0 + SETTLE, false),
             WatchPoll::Due {
-                plan: RecheckPlan::Full,
+                plan: RecheckPlan::Targeted { .. },
                 ..
             }
         ));
         // An announcement nobody acted on runs out.
-        watcher.announce(Announced::PatchInstalled, t0);
         let long_after = t0 + EXPECTED_FOR + Duration::from_secs(1);
         watcher.poll(base(), long_after, false);
         assert_eq!(watcher.announced.len(), 0);
+    }
+
+    #[test]
+    fn a_deployment_after_the_records_is_still_explained_by_the_announcement() {
+        let t0 = start();
+        let mut watcher = Watcher::default();
+        watcher.poll(base(), t0, false);
+        watcher.announce(Announced::FileOverrides { top_level: true }, t0);
+        let records = with(ManagerRecords, "b");
+        watcher.poll(records.clone(), t0, false);
+        assert!(matches!(
+            watcher.poll(records.clone(), t0 + SETTLE, false),
+            WatchPoll::Due {
+                plan: RecheckPlan::Targeted { .. },
+                ..
+            }
+        ));
+        watcher.rebase(records.clone());
+        let mut moved = records;
+        moved.insert(DataDir, "b".to_owned());
+        let t1 = t0 + Duration::from_secs(120);
+        watcher.poll(moved.clone(), t1, false);
+        assert!(matches!(
+            watcher.poll(moved, t1 + SETTLE, false),
+            WatchPoll::Due {
+                plan: RecheckPlan::Targeted { .. },
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_check_takes_the_look_from_before_it_read_as_its_baseline() {
+        let t0 = start();
+        let mut watcher = Watcher::default();
+        watcher.poll(base(), t0, false);
+        let before = with(Deployment, "b");
+        watcher.begin(before);
+        // Meanwhile Vortex deployed again.
+        let during = with(Deployment, "c");
+        watcher.rebase(during.clone());
+        watcher.poll(during.clone(), t0, false);
+        assert!(matches!(
+            watcher.poll(during, t0 + SETTLE, false),
+            WatchPoll::Due { .. }
+        ));
+    }
+
+    #[test]
+    fn a_changed_extender_log_is_read_again_with_the_managers_part() {
+        let decision = decide(&base(), &with(ChangeSource::ExtenderLog, "b"), &[]);
+        assert_eq!(decision.plan, targeted(&[RecheckPart::Manager]));
     }
 
     #[test]

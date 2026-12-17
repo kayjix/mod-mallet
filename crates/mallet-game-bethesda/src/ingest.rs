@@ -595,6 +595,34 @@ pub(crate) fn active_plugin_names(
     active_plugins(game, game_dir, local_dir).map(|(names, _)| names)
 }
 
+/// The loose files of the data directory (and the folders of `virtual_data`)
+/// and the archives the game loads from it, as a scan reads them now, or
+/// `None` if the data directory or load order cannot be listed.
+pub fn file_lists_in(
+    game: Game,
+    game_dir: &Path,
+    local_dir: Option<&Path>,
+    virtual_data: &VirtualData,
+) -> Option<(Vec<GamePath>, Vec<GamePath>)> {
+    let (active_plugins, _) =
+        active_plugins_in(game, game_dir, local_dir, &virtual_data.folders).ok()?;
+    let data_dir = crate::locate::data_dir(game_dir);
+    let data_path = GamePath::new(DATA_DIR);
+    let mut loose = loose_files(&data_dir, &data_path).ok()?;
+    if !virtual_data.folders.is_empty() {
+        loose = merged_loose_files(loose, &virtual_data.folders, &data_path);
+    }
+    let names = archives::load_order(
+        game,
+        &virtual_data.archive_names(game, &data_dir).ok()?,
+        &active_plugins,
+    );
+    Some((
+        loose.into_iter().map(|(path, _)| path).collect(),
+        names.iter().map(|name| data_path.join(name)).collect(),
+    ))
+}
+
 /// The active plugins in load order, by name and file in the data
 /// directory, as `plugins.txt` in `local_dir` (or its standard place) has
 /// them; empty if the load order cannot be read. Plugins that only a mod

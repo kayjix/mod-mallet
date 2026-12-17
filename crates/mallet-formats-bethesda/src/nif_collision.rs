@@ -846,7 +846,11 @@ fn compressed_mesh(block: &[u8]) -> Option<Mesh> {
 
     let chunks = usize::try_from(bytes.u32()?).ok()?;
     for _ in 0..chunks.min(1_000_000) {
-        chunk(&mut bytes, &transforms, &mut points, &mut triangles)?;
+        // A chunk that cannot be read ends the reading; what was read before
+        // it stays.
+        if chunk(&mut bytes, &transforms, &mut points, &mut triangles).is_none() {
+            break;
+        }
     }
     (!triangles.is_empty()).then_some((points, triangles))
 }
@@ -1148,8 +1152,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_compressed_mesh_gives_its_big_and_chunk_triangles() {
+    /// A compressed mesh with one big triangle and one readable chunk of
+    /// two triangles, which says it has `chunks` chunks.
+    fn compressed_data(chunks: u32) -> Vec<u8> {
         let mut data = u(&[0, 0, 0, 0]);
         data.extend(f(&[0.0]));
         data.extend(f(&[0.0; 8]));
@@ -1163,7 +1168,7 @@ mod tests {
         data.extend(u(&[1])); // big triangles
         data.extend([0, 0, 1, 0, 2, 0]);
         data.extend([0u8; 6]);
-        data.extend(u(&[1])); // chunks
+        data.extend(u(&[chunks]));
         data.extend(f(&[2.0, 0.0, 0.0, 0.0]));
         data.extend(u(&[0]));
         data.extend([0u8; 2]);
@@ -1178,12 +1183,16 @@ mod tests {
         }
         data.extend(u(&[1, 4])); // one strip of four
         data.extend(u(&[0]));
+        data
+    }
+
+    fn compressed_mesh_of(data: Vec<u8>) -> Vec<u8> {
         // The shape: a MOPP tree around the compressed mesh.
         let mut mopp = 5i32.to_le_bytes().to_vec();
         mopp.extend([0u8; 20]);
         let mut shape = vec![0u8; 52];
         shape.extend(6i32.to_le_bytes());
-        let mesh = with_shape(
+        with_shape(
             1,
             "bhkRigidBody",
             vec![
@@ -1191,7 +1200,20 @@ mod tests {
                 ("bhkCompressedMeshShape", shape),
                 ("bhkCompressedMeshShapeData", data),
             ],
-        );
+        )
+    }
+
+    #[test]
+    fn a_chunk_that_cannot_be_read_keeps_what_came_before() {
+        // Two chunks are announced, the second is not there.
+        let mesh = compressed_mesh_of(compressed_data(2));
+        let found = collision(&mesh).unwrap();
+        assert_eq!(found.indices.len() / 3, 3);
+    }
+
+    #[test]
+    fn a_compressed_mesh_gives_its_big_and_chunk_triangles() {
+        let mesh = compressed_mesh_of(compressed_data(1));
         let found = collision(&mesh).unwrap();
         // One big triangle and two from the strip.
         assert_eq!(found.indices.len() / 3, 3);
