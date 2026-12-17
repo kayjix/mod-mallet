@@ -380,6 +380,8 @@ says to write the patch again. The run is marked undone.
 
 ### Report
 
+- **Forecast against real**: the line under the health before and after says "Forecast: about ‹X›. Real: ‹Y›." The forecast is the one the overview showed as *After one click*, made again from the setup when the run starts (`forecastOf`, `rememberForecast`; see [Overview](overview-and-tasks.md)); the last run's line in the start card shows it too. Where the real score ended below the forecast, the places the run was careful with are the usual reason.
+
 - Four numbers: places decided (with their passages, as in the
   collisions step), asset collisions decided of all (both counted among
   the duels about files, as the assets step counts them), things to fix
@@ -610,3 +612,4 @@ from the first step*.
 - 2026-12-17: final audit, the run: its steps, report and errors are kept outside the page, so coming back to Step by step shows the run as it is (or as it ended while the user was away), not an empty page.
 - 2026-12-17: the three-view stage has the magic wand, picking and the shared object card with *What is going on here?*; a click picks instead of hiding at once, and *Hide* / *Show again* on the card applies to the whole pick (`onPickMany`).
 - 2026-12-17: brought up to date with 0.7.x: how the run waits (re-check in parts, 4 minutes, 45 s idle), what the report lists as left, undo and failure, the extension version, and the open points (nothing of Step by step was tried in the game).
+- 2026-12-17: the run's report shows the forecast made when it started next to the real health after it (package 10b; the forecast is described in [Overview and next up](overview-and-tasks.md)).

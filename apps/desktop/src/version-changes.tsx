@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSession } from "./Actions";
 import type { RenderedFinding, RenderedReport } from "./generated/rendered-report";
-import { Disclosure } from "./ui/disclosure";
+import { InfoTip } from "./info-tip";
 import { versionChangesTexts } from "./version-changes-texts";
 import "./version-changes.css";
 
@@ -46,8 +46,8 @@ function rememberDismissed(game: string, key: string) {
 
 /**
  * What a game or mod update changed since the last scan, and what of it no
- * longer fits, at the top of the overview (ADR 0079). Nothing is decided
- * here: the tasks say what to do about each plugin.
+ * longer fits, as one line under the overview's head (ADR 0079). Nothing is
+ * decided here: the tasks say what to do about each plugin.
  */
 export function VersionChanges({
   report,
@@ -94,59 +94,43 @@ export function VersionChanges({
     ...(changes.mods ?? []).map((step) => `${step.mod.name}: ${step.from} → ${step.to}`),
   ];
 
-  const more = foundation.length > 0 || unfit.length > 0 || updated.length > 0;
+  // One line in player words; the names of what changed are in the tip.
+  const tip = [
+    broken ? v.waitNote : null,
+    ...foundation.map((rendered) => rendered.headline),
+    unfit.length > 0
+      ? `${v.unfit(unfit.length)}: ${unfit
+          .map((rendered) => rendered.finding.provider?.name ?? rendered.headline)
+          .join(", ")}`
+      : null,
+    updated.length > 0 ? `${v.details}: ${updated.join("; ")}` : null,
+  ]
+    .filter((line): line is string => line !== null)
+    .join(" ");
+
   return (
-    <section className="panel version-changes" data-tone={broken ? "error" : "ok"}>
-      <div className="version-changes-head">
-        <h2 title={broken ? v.waitNote : undefined}>
-          {v.since(date)}: {what.join(", ")}.{!broken && ` ${v.allFit}`}
-        </h2>
-        <div className="version-changes-actions">
-          {broken && (
-            <button type="button" className="primary small" onClick={onTasks}>
-              {v.toTasks}
-            </button>
-          )}
-          <button
-            type="button"
-            className="small"
-            onClick={() => {
-              rememberDismissed(game, key);
-              setDismissed(key);
-            }}
-          >
-            {v.dismiss}
+    <div className="version-changes" data-tone={broken ? "error" : "ok"} role="status">
+      <span className="version-changes-text">
+        {v.since(date)}: {what.join(", ")}.{!broken && ` ${v.allFit}`}
+      </span>
+      {tip !== "" && <InfoTip text={tip} />}
+      <span className="version-changes-actions">
+        {broken && (
+          <button type="button" className="small quiet" onClick={onTasks}>
+            {v.toTasks}
           </button>
-        </div>
-      </div>
-      {more && (
-        <Disclosure title={broken ? v.unfit(unfit.length) : v.details}>
-          {foundation.map((rendered) => (
-            <p key={rendered.finding.id} className="version-changes-foundation">
-              {rendered.headline}
-            </p>
-          ))}
-          {unfit.length > 0 && (
-            <ul className="version-changes-list">
-              {unfit.map((rendered) => (
-                <li key={rendered.finding.id}>
-                  <strong>{rendered.headline}</strong>
-                  {rendered.finding.provider != null && (
-                    <span className="version-changes-mod"> · {rendered.finding.provider.name}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {updated.length > 0 && (
-            <ul className="version-changes-updated">
-              {updated.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          )}
-        </Disclosure>
-      )}
-    </section>
+        )}
+        <button
+          type="button"
+          className="small quiet"
+          onClick={() => {
+            rememberDismissed(game, key);
+            setDismissed(key);
+          }}
+        >
+          {v.dismiss}
+        </button>
+      </span>
+    </div>
   );
 }
