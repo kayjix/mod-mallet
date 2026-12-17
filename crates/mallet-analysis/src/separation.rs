@@ -31,10 +31,12 @@ use mallet_core::separation::{
 
 use crate::contact::{self, Placed};
 
+mod carried;
 mod ground;
 mod group;
 mod shapes;
 
+pub use carried::Carryable;
 pub use ground::{Ground, LandCell};
 
 use group::{Index, grow, is_ground};
@@ -158,6 +160,8 @@ pub struct Scene<'a> {
     pub objects: Vec<SceneObject<'a>>,
     /// The land and the water.
     pub ground: Ground,
+    /// Furniture, markers and characters, which go with what they stand on.
+    pub carryables: Vec<Carryable>,
 }
 
 /// An object as the search sees it.
@@ -223,6 +227,26 @@ struct Surroundings<'s, 'a> {
     scene: &'s Scene<'a>,
     bodies: &'s [Body],
     index: &'s Index,
+}
+
+/// What stands on the group `members` of the scene and would go along if it
+/// were moved: the carryables the rule of [`crate::carry`] says stand on
+/// it. For probing a setup; a proposal carries them by itself.
+#[must_use]
+pub fn carried_along(scene: &Scene<'_>, members: &[ObjectRef]) -> Vec<ObjectRef> {
+    let bodies = scene.bodies();
+    let wanted: BTreeSet<(String, u32)> = members.iter().map(key_of).collect();
+    let at: Vec<usize> = scene
+        .objects
+        .iter()
+        .enumerate()
+        .filter(|(_, object)| wanted.contains(&key_of(&object.id)))
+        .map(|(at, _)| at)
+        .collect();
+    carried::carried_by(scene, &bodies, &at)
+        .into_iter()
+        .filter_map(|thing| scene.carryables.get(thing).map(|thing| thing.id.clone()))
+        .collect()
 }
 
 /// The variants that set one of the two groups down elsewhere. `sides` name
@@ -520,6 +544,8 @@ struct Trial<'s> {
     /// The cell each member stands in.
     cells: Vec<(i64, i64)>,
     side: &'s Side,
+    /// The carryables that stand on the group (indices into the scene's).
+    carried: Vec<usize>,
 }
 
 /// The variants for moving `side`, the other side `other` staying.
@@ -568,6 +594,7 @@ fn search(
             .filter_map(|&at| bodies.get(at))
             .map(|body| cell_of(body.obb.centre))
             .collect(),
+        carried: carried::carried_by(scene, bodies, &side.members),
         members,
         zones,
         already,
@@ -1047,6 +1074,38 @@ fn variant_of(
                 whole_i32(body.position[0]),
                 whole_i32(body.position[1]),
                 whole_i32(body.position[2]),
+            ],
+            offset: [
+                whole_i32(offset[0]),
+                whole_i32(offset[1]),
+                whole_i32(offset[2]),
+            ],
+            turn: fit.candidate.degrees,
+            heading_from: from,
+            heading_to: (from + fit.candidate.degrees).rem_euclid(360),
+        });
+    }
+    // What stands on the group goes with it, by the same turn and shift.
+    for thing in trial
+        .carried
+        .iter()
+        .filter_map(|&at| scene.carryables.get(at))
+    {
+        let now = plus(
+            plus(
+                trial.pivot,
+                apply(&turn, minus(thing.position, trial.pivot)),
+            ),
+            shift,
+        );
+        let offset = minus(now, thing.position);
+        let from = whole_i32(thing.heading.to_degrees()).rem_euclid(360);
+        moves.push(ProposedMove {
+            object: thing.id.clone(),
+            from: [
+                whole_i32(thing.position[0]),
+                whole_i32(thing.position[1]),
+                whole_i32(thing.position[2]),
             ],
             offset: [
                 whole_i32(offset[0]),

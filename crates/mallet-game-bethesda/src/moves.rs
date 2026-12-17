@@ -165,14 +165,14 @@ impl Found {
             record,
             form_version,
         };
-        if &version.record.signature == b"REFR" {
+        if matches!(&version.record.signature, b"REFR" | b"ACHR") {
             self.object_versions
                 .entry(id.clone())
                 .or_default()
                 .push(version.clone());
         }
         let list = match &version.record.signature {
-            b"REFR" => &mut self.objects,
+            b"REFR" | b"ACHR" => &mut self.objects,
             b"CELL" => &mut self.cells,
             b"WRLD" => &mut self.worlds,
             _ => return,
@@ -542,7 +542,7 @@ pub(crate) fn read_into(
     let request = plugin::Request {
         flat: &[],
         nested: top,
-        nested_records: &[*b"REFR", *b"CELL", *b"WRLD"],
+        nested_records: &[*b"REFR", *b"ACHR", *b"CELL", *b"WRLD"],
         nested_overrides: &[],
     };
     let mut kept: Vec<(Record, u16)> = Vec::new();
@@ -555,7 +555,7 @@ pub(crate) fn read_into(
             if header.is_none() {
                 header = Some(plugin_header.clone());
             }
-            if &record.signature == b"REFR" {
+            if matches!(&record.signature, b"REFR" | b"ACHR") {
                 let id = record_id(record.form_id, &plugin_header.masters, name);
                 if !wanted.contains(&id) {
                     return;
@@ -927,7 +927,7 @@ fn layout(record: Signature, field: Signature) -> Option<Layout> {
         &[],
     );
     let (plain, ids, arrays) = match &record {
-        b"REFR" => REFR,
+        b"REFR" | b"ACHR" => REFR,
         b"CELL" => CELL,
         b"WRLD" => WRLD,
         _ => return None,
@@ -942,11 +942,13 @@ fn layout(record: Signature, field: Signature) -> Option<Layout> {
         Layout::Array
     } else {
         match (&record, &field) {
-            (b"REFR", b"VMAD") => Layout::Scripts,
-            (b"REFR", b"PDTO") => Layout::Topic,
-            (b"REFR", b"XLKR") => Layout::At(&[0, 4]),
-            (b"REFR", b"XTEL") => Layout::At(&[0, 32]),
-            (b"REFR", b"XLOC") => Layout::At(&[4]),
+            (b"REFR" | b"ACHR", b"VMAD") => Layout::Scripts,
+            (b"REFR" | b"ACHR", b"PDTO") => Layout::Topic,
+            (b"REFR" | b"ACHR", b"XLKR") => Layout::At(&[0, 4]),
+            // The horse a rider placed in the world sits on.
+            (b"ACHR", b"XHRS") => Layout::At(&[0]),
+            (b"REFR" | b"ACHR", b"XTEL") => Layout::At(&[0, 32]),
+            (b"REFR" | b"ACHR", b"XLOC") => Layout::At(&[4]),
             (b"WRLD", b"RNAM") => Layout::LargeReferences,
             (b"WRLD", b"OFST") => Layout::Dropped,
             _ => return None,
@@ -1351,7 +1353,7 @@ mod tests {
             &plugin::Request {
                 flat: &[],
                 nested: &[*b"CELL", *b"WRLD"],
-                nested_records: &[*b"REFR", *b"CELL", *b"WRLD"],
+                nested_records: &[*b"REFR", *b"ACHR", *b"CELL", *b"WRLD"],
                 nested_overrides: &[],
             },
         )
@@ -1439,6 +1441,44 @@ mod tests {
         // Nothing else moved.
         let data = crate::records::floats(door.first(b"DATA").unwrap());
         assert_eq!(&data[..3], &[5.0, 5.0, 0.0]);
+    }
+
+    /// A game's master with one placed character in the cell of Tamriel,
+    /// linked to a placed object, and its horse.
+    fn stable() -> Vec<u8> {
+        let world = RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+        let cell = RecordSpec::new(*b"CELL", 0x9001).with(*b"XCLC", fixture::cell_grid(0, 0));
+        let mut rider = fixture::reference(0x0000_0830, 0x10, [100.0, 200.0, 8.0], [0.0; 3], None)
+            .with(*b"XLKR", ids(&[0x0000_0C00, 0x0000_0830]))
+            .with(*b"XHRS", ids(&[0x0000_0831]));
+        rider.signature = *b"ACHR";
+        fixture::plugin_with_raw_groups(
+            &[],
+            0x81,
+            &[fixture::worldspace(&world, &[(cell, vec![rider])])],
+        )
+    }
+
+    #[test]
+    fn a_placed_character_is_moved_like_an_object() {
+        let (_dir, plugins) = setup(&[(MASTER, stable())]);
+        let each = movement(MASTER, 0x830, None, [40, -10, 2], 90);
+        let built = build(Game::SkyrimSe, &plugins, &[each], &names).unwrap();
+        assert_eq!(built.refused, []);
+        assert_eq!(built.moved.len(), 1);
+        let plugin = everything(&built.bytes.unwrap());
+        let character = plugin
+            .records
+            .iter()
+            .find(|record| &record.signature == b"ACHR")
+            .unwrap();
+        let data = crate::records::floats(character.first(b"DATA").unwrap());
+        assert_eq!(&data[..3], &[140.0, 190.0, 10.0]);
+        // Its links and its horse still name the master's records.
+        assert_eq!(
+            read_u32(character.first(b"XHRS").unwrap(), 0),
+            Some(0x0000_0831)
+        );
     }
 
     #[test]

@@ -179,6 +179,18 @@ when the edit target switches to paths.
   object's box as it stands now, grown by 64 units (about 90 cm)
   (`companionsOf`). Marker signs are drawn with the same moves as the
   models, the draft included.
+- **What stands on the picked objects goes along** (package 16,
+  `carry.ts`, `AreaLayer.carriedAlong`): furniture, idle markers, X markers
+  and placed characters whose foot point lies at most 32 units above a level
+  surface of a picked model (8 below it at most) with no closer surface of
+  something that stays, or land, between. The highest surface under the
+  foot decides: a chair on the deck comes along, a marker to lean on beside
+  a wall or a character on the pier stays. Where nothing lies under the
+  foot, a link to a picked object decides. It is worked out where things
+  stand when the move starts (and again when more models are read), not
+  while the move is dragged, so that nothing changes sides under the
+  pointer. They are counted in the panel's badges as what goes along
+  (*characters*, *places*).
 - **Recording** writes one `move:` choice per object, the companions
   included, through `Decisions.move`; every still-open spot a moved object
   is part of is set to keep both (the move is instead of hiding). The card
@@ -358,6 +370,13 @@ a view carries them (`AreaObjects.actions`), drawn or not.
   A place a quest's alias forces is locked.
 - **Moving** is the plugin of moves; markers are not checked for
   collisions, only for reach, asked again after each step.
+- **Characters placed in the world** (`ACHR`, `AreaObjects.characters`,
+  `character-signs.ts`): a figure sign over where each stands, with the same
+  *Places to sit, lean, work* switch, picked by a click and moved like the
+  places (the plugin of moves copies an `ACHR` as it copies a placed object).
+  The card has two lines: who it is (the base character's name, else its
+  internal name) and what it does (the internal name of its first package).
+  Characters of interior cells are not read; neither are creatures (`ACRE`).
 - **Following hiding**: where a decision hides what such places stand on,
   the spot panel and Step by step list them with *Onto the ground* (to the
   nearest point characters still reach, keeping the way it faces) and *Hide
@@ -495,3 +514,4 @@ changed.
 - 2026-12-17: Step by step's three views have the wand, picking and the object card (`SelectionTools` takes the move mode as optional).
 - 2026-12-17: brought up to date with 0.7.x: the table and the open points no longer say Step by step's views lack the wand and the card; the card there is the short one. Checked against the code: keys, steps (10 cm, 50 cm, 1 m, 5 m; 1, 5, 15, 90 degrees), the ring's size and the wand's reach and limits are as above. Not tried in the real window by the developer, nor in the game.
 - 2026-12-17: books checked against the code after 0.7.1: up to three keys per action, and K and J for the spots.
+- 2026-12-17: the harbour package (P10): what stands on a moved group goes along in the move mode (`AreaLayer.carriedAlong`, the rule of `carry.ts`: within 32 units above a level surface of a picked model, no closer surface that stays or land between; a link to a picked object decides where nothing lies under the foot): furniture, idle markers, X markers and placed characters. Placed characters (`ACHR`, `AreaObjects.characters`) are read, drawn as a figure sign with the *Places to sit, lean, work* switch, picked and moved like the places, and have a card line with who they are and what they do (the base character's name, the first package's internal name). The badges count them as *characters*. Not tried in the real window or in the game.

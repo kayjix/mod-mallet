@@ -155,3 +155,32 @@ export function generationGuard(): { next: () => number; current: (ticket: numbe
     current: (ticket) => ticket === now,
   };
 }
+
+/**
+ * The places where characters do something that a variant moves, each at
+ * the spot it would stand at after the move: what the reach check asks
+ * about (package 16). `isSpot` says which objects are such places.
+ */
+export function movedSpots(
+  variant: SeparationVariant,
+  isSpot: (object: ObjectRef) => boolean,
+): { object: ObjectRef; at: [number, number, number] }[] {
+  return variant.moves
+    .filter((proposed) => isSpot(proposed.object))
+    .map((proposed) => ({
+      object: proposed.object,
+      at: [
+        proposed.from[0] + proposed.offset[0],
+        proposed.from[1] + proposed.offset[1],
+        proposed.from[2] + proposed.offset[2],
+      ],
+    }));
+}
+
+/** How many of the asked spots characters do not reach, and how many were asked. */
+export function reachSummary(reach: readonly { state: string }[]): { total: number; lost: number } {
+  return {
+    total: reach.length,
+    lost: reach.filter((spot) => spot.state === "cut-off" || spot.state === "off-paths").length,
+  };
+}

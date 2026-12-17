@@ -22,6 +22,22 @@
       "maxItems": 2,
       "minItems": 2
     },
+    "characters": {
+      "description": "The characters placed in the place (`ACHR`), in no particular order.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AreaCharacter"
+      }
+    },
+    "markers": {
+      "description": "The markers placed in the place that the game does not draw: X\nmarkers and the like, in no particular order. They are not shown;\na move carries them along with what they stand on.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AreaMarker"
+      }
+    },
     "objects": {
       "description": "The objects, with a model, in no particular order.",
       "type": "array",
@@ -134,6 +150,14 @@
           "description": "What characters do there.",
           "$ref": "#/$defs/ActionKind"
         },
+        "links": {
+          "description": "The objects it is linked to, such as the boat a marker belongs to.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
         "name": {
           "description": "The name players see, where there is one.",
           "type": [
@@ -176,6 +200,123 @@
         "kind",
         "idleMarker",
         "drawn",
+        "position",
+        "rotation"
+      ]
+    },
+    "AreaCharacter": {
+      "description": "A character placed in the world (`ACHR`): who it is, what it does, and\nwhere it stands, which is also where it starts.",
+      "type": "object",
+      "properties": {
+        "base": {
+          "description": "The internal name of the base character.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "doing": {
+          "description": "The internal name of the first package it follows: what it does.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "links": {
+          "description": "The objects it is linked to.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "object": {
+          "description": "The placed reference: the plugin that placed it first and its number\nthere.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "plugin": {
+          "description": "The plugin whose version the game uses.",
+          "type": "string"
+        },
+        "position": {
+          "description": "Where, in game units.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "rotation": {
+          "description": "Turned about the x, y and z axes, in radians.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "who": {
+          "description": "The name players see, where the plugin spells it out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "object",
+        "plugin",
+        "position",
+        "rotation"
+      ]
+    },
+    "AreaMarker": {
+      "description": "A marker placed in the world that the game does not draw, such as an X\nmarker.",
+      "type": "object",
+      "properties": {
+        "links": {
+          "description": "The objects it is linked to.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "object": {
+          "description": "The placed reference.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "plugin": {
+          "description": "The plugin whose version the game uses.",
+          "type": "string"
+        },
+        "position": {
+          "description": "Where, in game units.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "rotation": {
+          "description": "Turned about the x, y and z axes, in radians.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "required": [
+        "object",
+        "plugin",
         "position",
         "rotation"
       ]

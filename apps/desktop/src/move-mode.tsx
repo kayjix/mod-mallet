@@ -30,6 +30,7 @@ import { useDecisions, useSession } from "./Actions";
 import { actionPlaceOf } from "./action-places";
 import { type AreaLayer, isGamePlugin, objectKey } from "./area-layer";
 import { reachLost } from "./carried-paths";
+import { thingOf } from "./carry-things.ts";
 import type { AreaObject } from "./generated/area-objects";
 import type { MovedPaths } from "./generated/moved-paths";
 import type { ObjectAnchors } from "./generated/object-anchors";
@@ -104,6 +105,7 @@ import {
   LockIcon,
   MarkerIcon,
   MoveIcon,
+  PersonIcon,
   PickedIcon,
   PlantIcon,
   RulerIcon,
@@ -348,21 +350,46 @@ export function useMoveMode({
   const [origin, setOrigin] = useState<[number, number, number] | null>(null);
   const pivot = on && origin !== null ? origin : middleOf(selection, offsetOf);
   const selectionKey = selection.map(keyOfObject).join(",");
-  // What has nothing to draw and stands in what is picked goes along.
+  // What has nothing to draw and stands in what is picked goes along; so
+  // does what stands on it: furniture, markers and characters (package 16,
+  // `carry.ts`). Asked again when more models are read, and not while a
+  // move is being made: what is carried is told from where things stand
+  // before it.
+  const [modelsRead, setModelsRead] = useState(0);
+  useEffect(
+    () => (on ? layer.current?.watch(() => setModelsRead((count) => count + 1)) : undefined),
+    [on, layer],
+  );
+  const carriedBefore = useRef<AreaObject[]>([]);
+  const carriedFor = useRef("");
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the selection.
   const companions = useMemo(() => {
     const current = layer.current;
     if (!on || current === null || selection.length === 0) {
-      return [];
+      carriedBefore.current = [];
+      carriedFor.current = "";
+      return carriedBefore.current;
     }
-    return companionsOf(
+    const cacheKey = `${selectionKey}|${modelsRead}`;
+    if (!isStillDraft(draftNow.current) && carriedFor.current === cacheKey) {
+      return carriedBefore.current;
+    }
+    const inside = companionsOf(
       selection,
       current.undrawnNear(pivot, AROUND),
       (object) => current.boxOf(object, base(object)),
       keyOfObject,
       offsetOf,
     );
-  }, [on, selectionKey, decisions]);
+    const standing = current.carriedAlong(selection, view.heightAt ?? null);
+    const known = new Set(inside.map(keyOfObject));
+    carriedFor.current = cacheKey;
+    carriedBefore.current = [
+      ...inside,
+      ...standing.filter((object) => !known.has(keyOfObject(object))),
+    ];
+    return carriedBefore.current;
+  }, [on, selectionKey, decisions, modelsRead]);
   const moving = useMemo(() => [...selection, ...companions], [selection, companions]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the pivot and the moves so far follow the selection and the decisions.
   const changes = useMemo(() => {
@@ -716,11 +743,15 @@ export function useViewKeys(
 
 /** What a picked object is, for its badge. */
 const kindOfPicked = (object: AreaObject) =>
-  kindOf(object.model, actionPlaceOf(object.id)?.kind ?? null);
+  thingOf(object.id)?.kind === "character"
+    ? "person"
+    : kindOf(object.model, actionPlaceOf(object.id)?.kind ?? null);
 
 /** What goes along without being picked: a marker without a model, else an effect. */
 const kindOfCompanion = (object: AreaObject) =>
-  kindOf(object.model, actionPlaceOf(object.id)?.kind ?? null, false);
+  thingOf(object.id)?.kind === "character"
+    ? "person"
+    : kindOf(object.model, actionPlaceOf(object.id)?.kind ?? null, false);
 
 /** The signs of the kinds of objects (ADR 0095). */
 export const KIND_ICON: Record<ObjectKind, () => ReactNode> = {
@@ -729,6 +760,7 @@ export const KIND_ICON: Record<ObjectKind, () => ReactNode> = {
   light: () => <LightIcon />,
   effect: () => <EffectIcon />,
   marker: () => <MarkerIcon />,
+  person: () => <PersonIcon />,
   sit: () => <SitIcon />,
   lean: () => <LeanIcon />,
   sleep: () => <SleepIcon />,

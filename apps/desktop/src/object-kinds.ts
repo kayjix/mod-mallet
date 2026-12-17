@@ -6,7 +6,17 @@
 
 /** What a placed object is, as the badges count it. */
 export type ObjectKind =
-  "object" | "door" | "light" | "effect" | "marker" | "sit" | "lean" | "sleep" | "work" | "plant";
+  | "object"
+  | "door"
+  | "light"
+  | "effect"
+  | "marker"
+  | "person"
+  | "sit"
+  | "lean"
+  | "sleep"
+  | "work"
+  | "plant";
 
 /** The order the badges stand in: what is built first, what goes along last. */
 export const OBJECT_KINDS: readonly ObjectKind[] = [
@@ -20,6 +30,7 @@ export const OBJECT_KINDS: readonly ObjectKind[] = [
   "plant",
   "effect",
   "marker",
+  "person",
 ];
 
 /** The kinds of action places (ADR 0069), as the engine names them. */

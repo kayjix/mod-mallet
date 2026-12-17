@@ -26,8 +26,10 @@ use crate::records::{
 };
 use crate::terrain;
 
+mod characters;
 mod interior;
 mod placed;
+pub use characters::{AreaCharacter, NpcBase};
 pub use placed::PlacedIndex;
 
 /// The base objects that can be seen in the world, with a model.
@@ -87,6 +89,9 @@ pub struct AreaObject {
     /// For an object of the game that a mod moved, turned, resized or
     /// swapped for another base object: how the game itself has it.
     pub game: Option<GameVersion>,
+    /// The objects it is linked to (`XLKR`): a marker linked to the boat
+    /// it belongs to.
+    pub links: Vec<RecordId>,
 }
 
 /// How the game itself has an object that a mod changed.
@@ -137,7 +142,7 @@ type Cells = (i32, i32, i32, i32);
 const PASS: plugin::Request<'static> = plugin::Request {
     flat: &[],
     nested: &[*b"WRLD"],
-    nested_records: &[*b"WRLD", *b"REFR", *b"CELL", *b"LAND"],
+    nested_records: &[*b"WRLD", *b"REFR", *b"ACHR", *b"CELL", *b"LAND"],
     nested_overrides: &[],
 };
 
@@ -152,6 +157,8 @@ struct Pass {
     host: Option<RecordId>,
     objects: Option<HashMap<RecordId, Option<AreaObject>>>,
     land: Option<Vec<CellLand>>,
+    /// The placed characters (`ACHR`), asked for like the objects.
+    characters: Option<Vec<AreaObject>>,
     /// What tells the worlds on the host's land apart, whatever area is
     /// read: see [`WorldRank`].
     ranks: HashMap<RecordId, WorldRank>,
@@ -183,6 +190,10 @@ pub struct AreaReader {
     plugins: Vec<(String, PathBuf)>,
     /// The models of base objects, once read.
     models: Option<HashMap<RecordId, BaseModel>>,
+    /// The base objects that are markers, which have no model to draw.
+    markers: Option<HashSet<RecordId>>,
+    /// The characters names and what they do, once read.
+    npcs: Option<HashMap<RecordId, NpcBase>>,
     /// The part of the last pass not yet asked for.
     last: Option<Pass>,
     /// The interior cells of every plugin by editor ID, once listed.
@@ -246,6 +257,8 @@ impl AreaReader {
             game,
             plugins,
             models: None,
+            markers: None,
+            npcs: None,
             last: None,
             interiors: None,
             actions: None,
@@ -290,10 +303,26 @@ impl AreaReader {
     /// The model of a base object, if it has one that can be seen. The
     /// first call reads the base objects of every plugin.
     pub fn base(&mut self, id: &RecordId) -> Option<&BaseModel> {
-        if self.models.is_none() {
-            self.models = Some(read_models(&self.plugins));
-        }
+        self.read_bases();
         self.models.as_ref()?.get(id)
+    }
+
+    /// Whether a base object is a marker (an X marker, a spawn point, a
+    /// heading marker): placed in the world, never drawn. The first call
+    /// reads the base objects of every plugin.
+    pub fn is_marker(&mut self, id: &RecordId) -> bool {
+        self.read_bases();
+        self.markers
+            .as_ref()
+            .is_some_and(|markers| markers.contains(id))
+    }
+
+    fn read_bases(&mut self) {
+        if self.models.is_none() {
+            let (models, markers) = read_models(&self.plugins);
+            self.models = Some(models);
+            self.markers = Some(markers);
+        }
     }
 
     /// What characters do at a base object, if it is furniture or an idle
@@ -319,9 +348,8 @@ impl AreaReader {
         });
         let mut placed: Vec<AreaObject> = found.into_values().flatten().collect();
         if let Some(host) = host {
-            let models = self
-                .models
-                .get_or_insert_with(|| read_models(&self.plugins));
+            self.read_bases();
+            let models = self.models.get_or_insert_with(HashMap::new);
             placed = leave_out_stand_ins(
                 placed,
                 &host,
@@ -443,6 +471,32 @@ impl AreaReader {
         land
     }
 
+    /// The characters placed (`ACHR`) in the worldspace named `world` and
+    /// in the cities on its land within `radius` game units of `centre` in
+    /// both directions, with who they are and what they do. Characters the
+    /// game starts with switched off are left out.
+    pub fn characters(&mut self, world: &str, centre: [f32; 2], radius: f32) -> Vec<AreaCharacter> {
+        let cells = cells_around(centre, radius);
+        let placed = self.part(world, cells, |pass| pass.characters.take());
+        if self.npcs.is_none() {
+            self.npcs = Some(characters::read_npcs(&self.plugins));
+        }
+        let npcs = self.npcs.as_ref();
+        let mut found: Vec<AreaCharacter> = placed
+            .into_iter()
+            .filter(|object| {
+                (object.position[0] - centre[0]).abs() <= radius
+                    && (object.position[1] - centre[1]).abs() <= radius
+            })
+            .map(|object| {
+                let base = npcs.and_then(|npcs| npcs.get(&object.base)).cloned();
+                AreaCharacter { object, base }
+            })
+            .collect();
+        found.sort_by(|a, b| a.object.id.cmp(&b.object.id));
+        found
+    }
+
     /// The part `part` of a pass over `cells` of `world`: from the last
     /// pass if it is still there, else from a new one, whose other part is
     /// kept for the next ask.
@@ -474,7 +528,7 @@ impl AreaReader {
             return None;
         }
         let taken = part(pass);
-        if pass.objects.is_none() && pass.land.is_none() {
+        if pass.objects.is_none() && pass.land.is_none() && pass.characters.is_none() {
             self.last = None;
         }
         taken
@@ -504,6 +558,7 @@ impl AreaReader {
         let mut children: HashSet<RecordId> = HashSet::new();
         let mut ranks: HashMap<RecordId, WorldRank> = HashMap::new();
         let mut found: HashMap<RecordId, Option<AreaObject>> = HashMap::new();
+        let mut placed_characters: HashMap<RecordId, Option<AreaObject>> = HashMap::new();
         let mut switches = Switches::default();
         let mut game_versions = GameVersions::default();
         let mut land: HashMap<(i32, i32), CellLand> = HashMap::new();
@@ -561,6 +616,25 @@ impl AreaReader {
                         game_versions.note(self.game, name, &id, object.as_ref());
                         found.insert(id, object);
                     }
+                    b"ACHR" => {
+                        // A placed character: read like an object, kept apart.
+                        let id = record_id(record.form_id, masters, name);
+                        switches.note(record, masters, name, &id);
+                        let Some(in_world) = world_of(record, masters, name) else {
+                            continue;
+                        };
+                        if world_id.as_ref() != Some(&in_world) && !children.contains(&in_world) {
+                            continue;
+                        }
+                        let character =
+                            area_object(record, masters, name, id.clone()).map(|object| {
+                                AreaObject {
+                                    world: Some(in_world),
+                                    ..object
+                                }
+                            });
+                        placed_characters.insert(id, character);
+                    }
                     b"CELL" => {
                         if world_id.is_some()
                             && world_of(record, masters, name) == world_id
@@ -597,6 +671,7 @@ impl AreaReader {
         }
         waters.give(&mut land);
         let off = switches.leave_out_off(&mut found);
+        switches.leave_out_off(&mut placed_characters);
         game_versions.mark(self.game, &mut found);
         Pass {
             world: world.to_owned(),
@@ -604,6 +679,7 @@ impl AreaReader {
             host: world_id,
             objects: Some(found),
             land: Some(land.into_values().collect()),
+            characters: Some(placed_characters.into_values().flatten().collect()),
             ranks,
             off,
         }
@@ -1031,7 +1107,23 @@ fn area_object(
         anchored: record.flags & (FLAG_PERSISTENT | FLAG_VISIBLE_WHEN_DISTANT) != 0,
         world: None,
         game: None,
+        links: links_of(record, masters, plugin_name),
     })
+}
+
+/// The objects a placed object is linked to (`XLKR`: a keyword and a
+/// reference each).
+fn links_of(record: &Record, masters: &[String], plugin_name: &str) -> Vec<RecordId> {
+    record
+        .subrecords
+        .iter()
+        .filter(|field| &field.signature == b"XLKR")
+        .filter_map(|field| {
+            let bytes = field.data.get(4..8).or_else(|| field.data.get(..4))?;
+            let form_id = u32::from_le_bytes(<[u8; 4]>::try_from(bytes).ok()?);
+            (form_id != 0).then(|| record_id(form_id, masters, plugin_name))
+        })
+        .collect()
 }
 
 /// The models of the base objects of every plugin, in the versions the
@@ -1045,8 +1137,9 @@ pub fn box_is_solid(signature: Signature) -> bool {
         .is_some_and(mallet_core::facts::objects::BaseKind::box_is_solid)
 }
 
-fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
+fn read_models(plugins: &[(String, PathBuf)]) -> (HashMap<RecordId, BaseModel>, HashSet<RecordId>) {
     let mut models = HashMap::new();
+    let mut markers = HashSet::new();
     for (name, path) in plugins {
         let Ok(file) = File::open(path) else {
             continue;
@@ -1057,6 +1150,15 @@ fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
         let masters = &read.header.masters;
         for record in &read.records {
             let id = record_id(record.form_id, masters, name);
+            // What the game does not show: the base of an X marker or a
+            // spawn point is placed, but has nothing to draw.
+            if record.flags & FLAG_DELETED == 0
+                && model_path(record).is_some_and(|model| model.contains("marker"))
+            {
+                markers.insert(id.clone());
+            } else {
+                markers.remove(&id);
+            }
             match model_path(record).filter(|model| {
                 Path::new(model)
                     .extension()
@@ -1084,7 +1186,7 @@ fn read_models(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, BaseModel> {
             }
         }
     }
-    models
+    (models, markers)
 }
 
 #[cfg(test)]
@@ -1205,6 +1307,7 @@ mod tests {
             host: None,
             objects: Some(HashMap::new()),
             land: Some(Vec::new()),
+            characters: Some(Vec::new()),
             ranks: HashMap::new(),
             off: HashSet::new(),
         });
@@ -1224,7 +1327,7 @@ mod tests {
                 .take("tamriel", cells, |pass| pass.land.take())
                 .is_some()
         );
-        // Each part only once; the pass is gone once both are taken.
+        // Each part only once; the pass is gone once all are taken.
         assert!(
             reader
                 .take("Tamriel", cells, |pass| pass.land.take())
@@ -1233,6 +1336,12 @@ mod tests {
         assert!(
             reader
                 .take("Tamriel", cells, |pass| pass.objects.take())
+                .is_some()
+        );
+        assert!(reader.last.is_some());
+        assert!(
+            reader
+                .take("Tamriel", cells, |pass| pass.characters.take())
                 .is_some()
         );
         assert!(reader.last.is_none());
@@ -1323,6 +1432,59 @@ mod tests {
                 read(&mut reader),
                 [(0x212, 20.0), (0x214, 40.0), (0x215, 50.0)]
             );
+        }
+
+        /// A character in the cell, with a base and a package.
+        fn people() -> Vec<u8> {
+            let mut sailor = placed(0x220, 5.0).with(*b"XLKR", {
+                let mut field = 0x0000_0C00u32.to_le_bytes().to_vec();
+                field.extend(0x215u32.to_le_bytes());
+                field
+            });
+            sailor.signature = *b"ACHR";
+            let mut gone = placed(0x221, 6.0);
+            gone.signature = *b"ACHR";
+            gone.flags = FLAG_INITIALLY_DISABLED;
+            let base = RecordSpec::new(*b"NPC_", 0x900)
+                .with(*b"EDID", fixture::zstring("DockWorker"))
+                .with(*b"FULL", fixture::zstring("Dock Worker"))
+                .with(*b"PKID", 0x901u32.to_le_bytes().to_vec());
+            let package =
+                RecordSpec::new(*b"PACK", 0x901).with(*b"EDID", fixture::zstring("SweepTheDock"));
+            fixture::plugin_with_raw_groups(
+                &[],
+                0,
+                &[
+                    fixture::worldspace(
+                        &world(),
+                        &[(cell(), vec![placed(0x215, 50.0), sailor, gone])],
+                    ),
+                    fixture::group(*b"NPC_", 0, &fixture::record(&base)),
+                    fixture::group(*b"PACK", 0, &fixture::record(&package)),
+                ],
+            )
+        }
+
+        #[test]
+        fn placed_characters_are_read_with_who_they_are_and_what_they_do() {
+            let (_folder, mut reader) = reader(&[("Skyrim.esm", people())]);
+            let objects = reader.objects("Tamriel", [4200.0, 4200.0], 2048.0);
+            // A character is no object of the area.
+            assert_eq!(objects.len(), 1);
+            let characters = reader.characters("Tamriel", [4200.0, 4200.0], 2048.0);
+            // The one switched off is left out.
+            assert_eq!(characters.len(), 1);
+            let sailor = characters.first().unwrap();
+            assert_eq!(sailor.object.id.local_id, 0x220);
+            assert_eq!(sailor.object.links.len(), 1);
+            assert_eq!(
+                sailor.object.links.first().map(|link| link.local_id),
+                Some(0x215)
+            );
+            let base = sailor.base.as_ref().unwrap();
+            assert_eq!(base.editor_id.as_deref(), Some("DockWorker"));
+            assert_eq!(base.name.as_deref(), Some("Dock Worker"));
+            assert_eq!(base.package.as_deref(), Some("SweepTheDock"));
         }
 
         #[test]
@@ -1561,6 +1723,7 @@ mod copies_of_a_city {
             anchored: false,
             world: Some(RecordId::new("skyrim.esm", world)),
             game: None,
+            links: Vec::new(),
         }
     }
 

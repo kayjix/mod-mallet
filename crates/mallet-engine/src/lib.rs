@@ -110,7 +110,7 @@ pub use recheck::{
 };
 pub use relay_proposal::{relay_build, relay_proposal};
 pub use routes::area_routes;
-pub use separation::separation_proposals;
+pub use separation::{carried_by_boats, separation_proposals};
 pub use settings::{
     Settings, default_settings_path, known_games, load_settings, planned_locations, save_settings,
     select_game, setup_changed_since, setup_fingerprint, update_settings,

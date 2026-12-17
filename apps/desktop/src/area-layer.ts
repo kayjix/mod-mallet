@@ -10,6 +10,15 @@
 import { rememberActions } from "./action-places";
 import type { Api } from "./api";
 import { boxesTouch, occupancy, overlapDepth, type PlacedBox, placedBox } from "./boxes.ts";
+import {
+  CARRY_REACH,
+  carriedKeys,
+  levelTriangles,
+  overBox,
+  placedTriangles,
+  Surfaces,
+} from "./carry.ts";
+import { carryablesOf, carryThings, rememberThings, thingKey } from "./carry-things.ts";
 import { isGamePlugin } from "./game-plugins";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { LodMesh } from "./generated/lod-mesh";
@@ -506,6 +515,8 @@ interface Model {
   bounds: [number, number, number, number];
   /** Which cells of its box hold surfaces (see `occupancy`), once read. */
   cells: Uint8Array | null;
+  /** Its level surfaces, nine numbers per triangle in its own units, once read (see `carry.ts`). */
+  tops: Float32Array | null;
 }
 
 /** The camera a frame is drawn with, and what it sees; reused while the matrix stays. */
@@ -707,6 +718,8 @@ export class AreaLayer {
     const area = areaWithRestores(read, this.restores);
     this.area = area;
     rememberActions(area);
+    rememberThings(area);
+    rememberThings(area);
     this.instances = area.objects.map((object) => {
       const key = objectKey(object.id.plugin, object.id.localId);
       const shown = look(key);
@@ -867,6 +880,93 @@ export class AreaLayer {
           (Array.isArray(model.surfaces) && model.surfaces.length === 0))
       );
     });
+  }
+
+  /**
+   * What stands on `group` and so goes along when it is moved (package 16):
+   * furniture, idle markers, X markers and placed characters of the area,
+   * by the rule of `carry.ts`, where the decided moves put them and the
+   * surfaces now. `land` gives the land's height. Models still being read
+   * give no surfaces yet: ask again when {@link watch} says more arrived.
+   */
+  carriedAlong(
+    group: readonly AreaObject[],
+    land: ((x: number, y: number) => number | null) | null,
+  ): AreaObject[] {
+    const { area } = this;
+    if (area === null || group.length === 0) {
+      return [];
+    }
+    const movedKeys = new Set(
+      group.map((object) => objectKey(object.id.plugin, object.id.localId)),
+    );
+    const things = carryThings(area);
+    const candidates = carryablesOf(things, (object) => this.drawnMove(object));
+    if (candidates.length === 0) {
+      return [];
+    }
+    const placed = new Map<Instance, ReturnType<typeof placedTriangles>>();
+    const trianglesOf = (instance: Instance) => {
+      let found = placed.get(instance);
+      if (found === undefined) {
+        const tops = this.models.get(instance.object.model)?.tops;
+        found = tops === undefined || tops === null ? [] : placedTriangles(tops, instance.matrix);
+        placed.set(instance, found);
+      }
+      return found;
+    };
+    // The box around the group's surfaces, as drawn.
+    const low: [number, number, number] = [Infinity, Infinity, Infinity];
+    const high: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+    for (const instance of this.instances) {
+      if (!movedKeys.has(instance.key)) {
+        continue;
+      }
+      for (const triangle of trianglesOf(instance)) {
+        for (const corner of triangle) {
+          for (let axis = 0; axis < 3; axis++) {
+            low[axis] = Math.min(low[axis] ?? 0, corner[axis] ?? 0);
+            high[axis] = Math.max(high[axis] ?? 0, corner[axis] ?? 0);
+          }
+        }
+      }
+    }
+    if (!Number.isFinite(low[0])) {
+      return [];
+    }
+    const near = candidates.filter((thing) => overBox(thing.foot, { low, high }));
+    if (near.length === 0) {
+      return [];
+    }
+    const surfaces = new Surfaces();
+    for (const instance of this.instances) {
+      const model = this.models.get(instance.object.model);
+      if (model === undefined || model.tops === null) {
+        continue;
+      }
+      // Only what can lie under one of the feet.
+      const reach = model.radius * scaleOf(instance.matrix) + 16;
+      const m = instance.matrix;
+      const middle = [0, 1, 2].map(
+        (row) =>
+          (m[row] ?? 0) * model.centre[0] +
+          (m[4 + row] ?? 0) * model.centre[1] +
+          (m[8 + row] ?? 0) * model.centre[2] +
+          (m[12 + row] ?? 0),
+      );
+      const reaches = near.some(
+        (thing) =>
+          Math.hypot(thing.foot[0] - (middle[0] ?? 0), thing.foot[1] - (middle[1] ?? 0)) <= reach &&
+          Math.abs(thing.foot[2] - (middle[2] ?? 0)) <= reach + CARRY_REACH,
+      );
+      if (reaches) {
+        surfaces.add(trianglesOf(instance), movedKeys.has(instance.key));
+      }
+    }
+    const carried = new Set(carriedKeys(near, movedKeys, surfaces, land));
+    return things
+      .filter((thing) => carried.has(thingKey(thing.object.id)))
+      .map((thing) => thing.object);
   }
 
   /** Draws the objects anew as `look` says, in view `view` (the first one unless given). */
@@ -1476,6 +1576,7 @@ export class AreaLayer {
         count,
         bounds: [0, 0, 0, 0],
         cells: null,
+        tops: null,
       };
       this.models.set(name, model);
       this.api
@@ -1579,6 +1680,7 @@ export class AreaLayer {
       ];
       // Where in its box it really has surfaces, for the magic wand (ADR 0055).
       model.cells = occupancy(model.box, read);
+      model.tops = levelTriangles(read);
     }
   }
 

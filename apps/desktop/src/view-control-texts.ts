@@ -62,6 +62,7 @@ const en: ViewControlTexts = {
     effect: (count) =>
       count === 1 ? "1 effect such as fire or smoke" : `${count} effects such as fire or smoke`,
     marker: (count) => (count === 1 ? "1 marker" : `${count} markers`),
+    person: (count) => (count === 1 ? "1 character" : `${count} characters`),
   },
   pickedKind: (what) => `${what} picked`,
   alongKind: (what) => `Going along: ${what}. Nothing to pick, but inside what is picked.`,
@@ -110,6 +111,7 @@ const de: ViewControlTexts = {
     effect: (count) =>
       count === 1 ? "1 Effekt wie Feuer oder Rauch" : `${count} Effekte wie Feuer oder Rauch`,
     marker: (count) => (count === 1 ? "1 Markierung" : `${count} Markierungen`),
+    person: (count) => (count === 1 ? "1 Figur" : `${count} Figuren`),
   },
   pickedKind: (what) => `${what} gewählt`,
   alongKind: (what) => `Geht mit: ${what}. Nicht wählbar, aber im Gewählten.`,

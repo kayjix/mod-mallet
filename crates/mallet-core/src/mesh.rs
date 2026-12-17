@@ -119,6 +119,57 @@ pub struct AreaObjects {
     /// in no particular order.
     #[serde(default)]
     pub actions: Vec<crate::action_places::ActionPlace>,
+    /// The characters placed in the place (`ACHR`), in no particular order.
+    #[serde(default)]
+    pub characters: Vec<AreaCharacter>,
+    /// The markers placed in the place that the game does not draw: X
+    /// markers and the like, in no particular order. They are not shown;
+    /// a move carries them along with what they stand on.
+    #[serde(default)]
+    pub markers: Vec<AreaMarker>,
+}
+
+/// A character placed in the world (`ACHR`): who it is, what it does, and
+/// where it stands, which is also where it starts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AreaCharacter {
+    /// The placed reference: the plugin that placed it first and its number
+    /// there.
+    pub object: crate::ObjectRef,
+    /// The plugin whose version the game uses.
+    pub plugin: String,
+    /// The name players see, where the plugin spells it out.
+    pub who: Option<String>,
+    /// The internal name of the base character.
+    pub base: Option<String>,
+    /// The internal name of the first package it follows: what it does.
+    pub doing: Option<String>,
+    /// Where, in game units.
+    pub position: [f32; 3],
+    /// Turned about the x, y and z axes, in radians.
+    pub rotation: [f32; 3],
+    /// The objects it is linked to.
+    #[serde(default)]
+    pub links: Vec<crate::ObjectRef>,
+}
+
+/// A marker placed in the world that the game does not draw, such as an X
+/// marker.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AreaMarker {
+    /// The placed reference.
+    pub object: crate::ObjectRef,
+    /// The plugin whose version the game uses.
+    pub plugin: String,
+    /// Where, in game units.
+    pub position: [f32; 3],
+    /// Turned about the x, y and z axes, in radians.
+    pub rotation: [f32; 3],
+    /// The objects it is linked to.
+    #[serde(default)]
+    pub links: Vec<crate::ObjectRef>,
 }
 
 /// One object near the point.
