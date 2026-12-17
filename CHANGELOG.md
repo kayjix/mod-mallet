@@ -6,6 +6,85 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-17
+
+Plan 2, phases 4 and 5: the pages feel calmer and say less, and moving a
+harbour's boats and piers takes along what stands on them. Nothing of what
+Mod Mallet writes has been tried in the game yet.
+
+### Changed
+
+- The overview is a greeting: the game's picture is large again, with a
+  short line from Mal, a big health ring and a forecast of how far one click
+  and your own help can get you ("after one click about 70 instead of 47").
+  "Fix my Skyrim" and "Just fix one thing" are two large cards, and "What
+  waits for you" shows a few tiles in plain words with no mod names. The
+  lists with names sit behind "Everything that is open"; "What was read" and
+  "Share report" are in the head's menu. After an automatic run the report
+  shows the forecast next to the real health.
+- Notices differ by form, not just colour: a quiet line for hints and done,
+  an amber box for warnings, a red box only for real problems. Each is one
+  sentence with at most one button; plugin and part names sit behind an ⓘ.
+  This includes the warnings on the Step by step pages.
+- Map collisions: the decision sits on one level, with one large segmented
+  control (Keep A, Both, Keep B, the game's version) and the undo inside it.
+  A decided spot can be pinned to look at again. A mod column's magic wand
+  takes only that mod's objects, shows its count and keeps them outlined in
+  the mod's colour in 3D. Fast forward moved to the list footer, and "From
+  above" has a clearer icon.
+- Paths page: the counts are filter chips, closed cards are three lines,
+  and an open card has one console line with Copy, a short cause and "All
+  problems (N)". A repair is drawn green-striped and triangulated, glows
+  briefly, and the card says "Repaired: comes into the game with the patch".
+  One legend holds the repair too, with a switch "As in the game now / With
+  the repair". Places that need a patch offer laying their paths anew first.
+- Patch page: a status card on top (name, whether it is in the game, four
+  numbers, one button), the notices as one line, tiles on the left and the
+  chosen tile's list with its own search on the right.
+- The names switch (T) has three states (off, places only, everything) and
+  also works in the interior view and the comparison stage. With names off
+  the name of what the pointer is on shows in a tooltip.
+- The place file left the sidebar; it opens from the search, the map's
+  cards, pins and object cards.
+- Mods: the detail panel is wider and the dependency arcs can be pointed at
+  and chosen. The Toolbox is an even table. Assets' version cards are one
+  size. The Asset collisions tabs are called "Mod vs. mod" and "Favourites".
+
+### Added
+
+- Moving a boat, pier or other group takes along the furniture, idle
+  markers, X markers and placed characters standing on it; a marker beside
+  a wall stays. "Move one side apart" also says whether characters can
+  still reach the places that went along, and lays the region's paths anew
+  together with that cell's paths conflicts.
+- Placed characters are read and drawn as figures in 3D, with a card that
+  says who they are; the plugin of moves can carry them along.
+- Paths: places with no safe repair get a proposal to lay the region anew,
+  rated before it is offered. When a region is laid anew, paths inside a
+  building whose collision was read (a tower's foundation) are cut out.
+  The generator lays about 30 % fewer triangles at the same quality.
+- Assets: the catalogue is kept on disk between runs while the setup stays
+  the same, so the page opens fast after the first time.
+- Asset collisions: a duel over a script is settled by the plugin that
+  uses it, not only by the load order.
+- Toolbox: a link that needs an update says why, and shows the version
+  Vortex still runs when it differs from the installed one.
+- Trimming a mod takes back every broken path mesh its plugin wins, and is
+  offered for mods that only break paths.
+
+### Fixed
+
+- The Patch page's report no longer overlaps the page or makes the whole
+  page scroll; only the lists scroll, and the chosen tile is remembered.
+  "Only write the archive" keeps "What was written" open.
+- Paths are no longer cut "inside a building" for objects whose model could
+  not be read, so paths under arches and bridges stay.
+- A move of an object from a game update plugin is no longer refused as
+  "not found".
+- "Just fix one thing" opens the search again, also in narrow windows.
+- The Paths legend is no longer covered by the 3D view's bottom bar when
+  the bar takes two rows.
+
 ## [0.7.1] - 2026-12-17
 
 Fixes from a last check of everything built for 0.5.0 to 0.7.0. Nothing of
@@ -512,7 +591,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/kayjix/mod-mallet/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/kayjix/mod-mallet/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/kayjix/mod-mallet/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/kayjix/mod-mallet/compare/v0.5.0...v0.6.0
