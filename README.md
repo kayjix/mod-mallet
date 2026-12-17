@@ -174,7 +174,9 @@ added can be out of reach, and nobody tells you. The *Paths* page does.
   world as your patch leaves it, and for a building or a deck that a mod
   placed without any paths it can build some. It rates the result *good*,
   *okay* or *experimental*, reads the written patch back to check it, and
-  keeps it only when you say so.
+  keeps it only when you say so. Since 0.9.0 the generator lays fewer
+  triangles, no longer takes steep slopes for floor and leaves out tiny
+  slivers; it is still an experiment.
 - **Moves and hidden objects** take their paths along: paths are cut around
   what you hide and carried with what you move.
 - **By hand.** Small checked edits (join two pieces, block one, fill a gap,
@@ -201,7 +203,11 @@ show what writing the plugin proved when it read it back.
 Nothing Mod Mallet writes is proven until someone stood there in the game,
 so the patch comes with a **check in the game** list: for each place the
 command to jump there, what to look for, and *Fine* or *Not fine*. A place
-that is not fine can be taken back with one click.
+that is not fine can be taken back with one click. Below the patch's own
+places, an optional group of five fixed *test places* (Solitude harbour,
+Rift Retreat, Windhelm's palace, Raven Rock, Honningbrew Meadery) gives you
+somewhere to try Mod Mallet's work in the game even when your own patch is
+still empty.
 
 <!-- picture: the Patch page with the status card, the tiles and the check
 list -->
@@ -239,6 +245,23 @@ LOOT warns about. Everything Mod Mallet can report is in the
 [finding catalog](docs/src/reference/findings.md). And Mal, the rubber mallet
 in the corner, taps you on the shoulder when something is still open. You
 can send Mal away in the settings.
+
+### Small extras
+
+- **Achievements.** About two dozen small ones with funny titles, a quiet
+  toast when you earn one, and a list in the settings. They are kept on
+  your computer.
+- **Mallet skins.** Eight looks for Mal and the logo's mallet: three are
+  free, five are unlocked by achievements.
+- **Steam achievements (optional).** One friendly line on the overview says
+  how many of the game's Steam achievements you have. It is off until you
+  switch it on, reads only Steam's own files on your computer, and sends and
+  unlocks nothing.
+- **Something hidden.** Mal hides something. Whoever finds it can try to
+  beat their own best.
+- **Debug tab.** When something goes wrong, the settings show the ends of
+  the logs, the last problems and the versions, can test the link to Vortex,
+  and copy a report with names taken out.
 
 ## The link to Vortex
 
@@ -280,7 +303,7 @@ hand, because Mod Mallet cannot ask it for anything.
 
 ## Where it stands
 
-Mod Mallet is in development (version 0.8.1) and has no release to
+Mod Mallet is in development (version 0.9.0) and has no release to
 download yet. **What it writes into the game has not been tried in the game
 yet:** not the patch, the moved objects, the repaired and newly laid paths,
 nor the file choices it hands to Vortex. The paths it lays anew or builds
