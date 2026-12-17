@@ -37,6 +37,8 @@ const KEEP = "keep:";
 export interface AchievementsInput {
   /** The score of the game in use; null before a scan. */
   health: number | null;
+  /** The game in use; empty before one is known. */
+  game: string;
   /** How many games were scanned at least once. */
   games: number;
 }
@@ -46,9 +48,16 @@ function useSnapshot(report: RenderedReport, input: AchievementsInput): Snapshot
   const { book, patchChoices, ignored, decided, decisions, pathConflicts } = useSession();
   const checked = useCheckedInGame(report);
   const signature = useMemo(() => JSON.stringify(patchChoices), [patchChoices]);
-  const before = useRef<string | null>(null);
-  const changed = before.current !== null && before.current !== signature;
-  before.current = signature;
+  const patchId = (book === null ? undefined : activePatch(book))?.id ?? "";
+  const before = useRef<{ patch: string; signature: string } | null>(null);
+  // A decision of the user: the same patch, whose choices were there before,
+  // now differ. Choices that load in, or another patch, are not one.
+  const changed =
+    before.current !== null &&
+    before.current.patch === patchId &&
+    before.current.signature !== "{}" &&
+    before.current.signature !== signature;
+  before.current = { patch: patchId, signature };
   return useMemo(() => {
     if (book === null) {
       return null;
@@ -85,6 +94,7 @@ function useSnapshot(report: RenderedReport, input: AchievementsInput): Snapshot
         (conflict) => pathDecisionOf(patchChoices, conflict.navmesh) !== undefined,
       ).length,
       changed,
+      game: input.game,
       hour: now.getHours(),
       day,
     };
@@ -99,6 +109,7 @@ function useSnapshot(report: RenderedReport, input: AchievementsInput): Snapshot
     checked,
     input.games,
     input.health,
+    input.game,
     changed,
   ]);
 }
@@ -157,8 +168,10 @@ export function AchievementsHost({
   report,
   health,
   games,
+  game,
 }: {
   report: RenderedReport | null;
+  game: string;
   health: number | null;
   games: number;
 }) {
@@ -184,7 +197,7 @@ export function AchievementsHost({
   const [first] = queue;
   return (
     <>
-      {report !== null && <Watch report={report} input={{ health, games }} />}
+      {report !== null && <Watch report={report} input={{ health, games, game }} />}
       {first !== undefined && (
         <Toast
           key={`${first}-${queue.length}`}

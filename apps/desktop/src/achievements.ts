@@ -42,6 +42,8 @@ export interface Snapshot {
   pathsDecided: number;
   /** Whether the user changed a decision since the last look. */
   changed: boolean;
+  /** The game the score belongs to; empty when unknown. */
+  game: string;
   /** The local hour of the day, 0 to 23. */
   hour: number;
   /** The local day, as `YYYY-MM-DD`. */
@@ -56,15 +58,25 @@ export interface Progress {
   peakSpots: number;
   peakChecked: number;
   peakDuels: number;
-  /** The lowest score seen, null until one. */
-  lowestHealth: number | null;
+  /** The lowest score seen, for each game. */
+  lowestHealth: Record<string, number>;
+  /** Whether the window has looked at a setup before; the first look is taken in quietly. */
+  seeded: boolean;
   /** The days the app was used, most recent last; the last 60 are kept. */
   days: string[];
 }
 
 /** A fresh, empty progress. */
 export function emptyProgress(): Progress {
-  return { earned: {}, peakSpots: 0, peakChecked: 0, peakDuels: 0, lowestHealth: null, days: [] };
+  return {
+    earned: {},
+    peakSpots: 0,
+    peakChecked: 0,
+    peakDuels: 0,
+    lowestHealth: {},
+    seeded: false,
+    days: [],
+  };
 }
 
 /** One achievement and what earns it; `test` is absent for those that arrive as an event. */
@@ -97,8 +109,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: "health-100", test: (s) => s.health !== null && s.health >= 100 },
   {
     id: "comeback",
-    test: (s, p) =>
-      s.health !== null && s.health > 80 && p.lowestHealth !== null && p.lowestHealth < 50,
+    test: (s, p) => s.health !== null && s.health > 80 && (p.lowestHealth[s.game] ?? 100) < 50,
   },
   { id: "fix-run", test: (s) => s.runs >= 1 },
   { id: "pair-whole", test: (s) => s.pairWhole },
@@ -154,13 +165,21 @@ export function parseProgress(text: string | null): Progress {
   const days = Array.isArray(record.days)
     ? record.days.filter((day): day is string => typeof day === "string").slice(-DAYS_KEPT)
     : [];
-  const lowest = record.lowestHealth;
+  const lowestHealth: Record<string, number> = {};
+  if (typeof record.lowestHealth === "object" && record.lowestHealth !== null) {
+    for (const [game, score] of Object.entries(record.lowestHealth)) {
+      if (typeof score === "number" && Number.isFinite(score)) {
+        lowestHealth[game] = score;
+      }
+    }
+  }
   return {
     earned,
     peakSpots: numberOr(record.peakSpots, 0),
     peakChecked: numberOr(record.peakChecked, 0),
     peakDuels: numberOr(record.peakDuels, 0),
-    lowestHealth: typeof lowest === "number" && Number.isFinite(lowest) ? lowest : null,
+    lowestHealth,
+    seeded: record.seeded === true,
     days,
   };
 }
@@ -178,7 +197,14 @@ export function remember(progress: Progress, snapshot: Snapshot): Progress {
     lowestHealth:
       snapshot.health === null
         ? progress.lowestHealth
-        : Math.min(progress.lowestHealth ?? snapshot.health, snapshot.health),
+        : {
+            ...progress.lowestHealth,
+            [snapshot.game]: Math.min(
+              progress.lowestHealth[snapshot.game] ?? snapshot.health,
+              snapshot.health,
+            ),
+          },
+    seeded: true,
     days,
   };
 }
@@ -202,6 +228,18 @@ export function evaluate(
     }
   }
   return { progress: { ...seen, earned }, fresh };
+}
+
+/** How many achievements the first look may still announce one by one. */
+const FIRST_LOOK_TOASTS = 2;
+
+/**
+ * Whether what a look earned is shown as toasts. The very first look of a
+ * window takes in what the setup already satisfies, without a stack of
+ * toasts when it is more than a few.
+ */
+export function showsToasts(wasSeeded: boolean, fresh: readonly string[]): boolean {
+  return wasSeeded || fresh.length <= FIRST_LOOK_TOASTS;
 }
 
 /** The progress with `id` earned at `now`, if it is an achievement not earned yet. */
@@ -252,11 +290,14 @@ function keep(next: Progress): void {
 
 /** Takes in a new look at the window; the ids of what was earned just now go to the toasts. */
 export function observe(next: Snapshot, now = Date.now()): string[] {
+  const wasSeeded = current.seeded;
   const { progress, fresh } = evaluate(current, next, now);
   if (progress !== current && JSON.stringify(progress) !== JSON.stringify(current)) {
     keep(progress);
   }
-  announce(fresh);
+  if (showsToasts(wasSeeded, fresh)) {
+    announce(fresh);
+  }
   return fresh;
 }
 

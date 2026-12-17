@@ -12,6 +12,7 @@ import {
   isEventAchievement,
   parseProgress,
   type Snapshot,
+  showsToasts,
 } from "../src/achievements.ts";
 import {
   applySkin,
@@ -40,6 +41,7 @@ const quiet: Snapshot = {
   pathsBroken: 0,
   pathsDecided: 0,
   changed: false,
+  game: "skyrim",
   hour: 12,
   day: "2026-12-17",
 };
@@ -100,13 +102,27 @@ test("health over 90 and a perfect score", () => {
 
 test("a comeback needs a low score seen before and a high one now", () => {
   const low = evaluate(emptyProgress(), { ...quiet, health: 45 }, 1);
-  assert.equal(low.progress.lowestHealth, 45);
+  assert.equal(low.progress.lowestHealth.skyrim, 45);
   assert.ok(!low.fresh.includes("comeback"));
   const mid = evaluate(low.progress, { ...quiet, health: 70 }, 2);
   assert.ok(!mid.fresh.includes("comeback"));
   const high = evaluate(mid.progress, { ...quiet, health: 85 }, 3);
   assert.ok(high.fresh.includes("comeback"));
   assert.ok(!earnedWith({ health: 85 }).includes("comeback"));
+});
+
+test("a low score in one game is no comeback in another", () => {
+  const low = evaluate(emptyProgress(), { ...quiet, health: 30, game: "fallout4" }, 1);
+  const other = evaluate(low.progress, { ...quiet, health: 95, game: "skyrim" }, 2);
+  assert.ok(!other.fresh.includes("comeback"));
+});
+
+test("the first look does not stack up toasts", () => {
+  assert.equal(showsToasts(false, ["a", "b", "c"]), false);
+  assert.equal(showsToasts(false, ["a"]), true);
+  assert.equal(showsToasts(true, ["a", "b", "c", "d"]), true);
+  const first = evaluate(emptyProgress(), { ...quiet, scanned: true }, 1);
+  assert.equal(first.progress.seeded, true);
 });
 
 test("runs, pair rules, moves, door merges, checks and duels", () => {
@@ -167,7 +183,7 @@ test("what is kept is read back, and what is broken is forgiven", () => {
   assert.deepEqual(odd.earned, { a: 1 });
   assert.equal(odd.peakSpots, 0);
   assert.deepEqual(odd.days, ["d"]);
-  assert.equal(odd.lowestHealth, null);
+  assert.deepEqual(odd.lowestHealth, {});
 });
 
 test("every achievement has a title and a line in both languages", () => {

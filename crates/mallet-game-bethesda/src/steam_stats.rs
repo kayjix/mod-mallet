@@ -310,23 +310,35 @@ pub fn read_in(steam: &Path, app: u32) -> SteamAchievements {
         return SteamAchievements::unavailable(SteamAchievementsStatus::NoStats);
     };
     let suffix = format!("_{app}.bin");
-    let newest = std::fs::read_dir(&folder).ok().and_then(|entries| {
-        entries
-            .filter_map(Result::ok)
-            .filter(|entry| {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                name.starts_with("UserGameStats_") && name.ends_with(&suffix)
-            })
-            .max_by_key(|entry| {
-                entry
-                    .metadata()
-                    .and_then(|data| data.modified())
-                    .unwrap_or(SystemTime::UNIX_EPOCH)
-            })
-    });
-    let stats = newest.and_then(|entry| read_limited(&entry.path()));
-    stats
-        .and_then(|stats| count(&parse(&schema), &parse(&stats)))
+    // The account that played last first; one whose file cannot be read or
+    // does not match the schema is skipped for the next.
+    let mut files: Vec<(SystemTime, std::path::PathBuf)> = std::fs::read_dir(&folder)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            name.starts_with("UserGameStats_") && name.ends_with(&suffix)
+        })
+        .map(|entry| {
+            let at = entry
+                .metadata()
+                .and_then(|data| data.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+            (at, entry.path())
+        })
+        .collect();
+    files.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    let parsed_schema = parse(&schema);
+    files
+        .iter()
+        .find_map(|(_, path)| {
+            let roots = parse(&read_limited(path)?);
+            if roots.is_empty() {
+                return None;
+            }
+            count(&parsed_schema, &roots)
+        })
         .unwrap_or_else(|| SteamAchievements::unavailable(SteamAchievementsStatus::NoStats))
 }
 
@@ -475,6 +487,42 @@ mod tests {
         assert_eq!((found.total, found.earned), (3, 1));
         let nothing = read_in(dir.path(), 43);
         assert_eq!(nothing.status, SteamAchievementsStatus::NoStats);
+    }
+
+    #[test]
+    fn several_accounts_read_the_one_that_played_last() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let folder = dir.path().join("appcache").join("stats");
+        std::fs::create_dir_all(&folder).expect("folder");
+        std::fs::write(folder.join("UserGameStatsSchema_42.bin"), schema()).expect("schema");
+        let old = folder.join("UserGameStats_1_42.bin");
+        let new = folder.join("UserGameStats_2_42.bin");
+        std::fs::write(&old, stats(-1)).expect("old");
+        std::fs::write(&new, stats(0b1)).expect("new");
+        let base = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        let later = base + std::time::Duration::from_secs(500);
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .expect("open")
+            .set_modified(base)
+            .expect("time");
+        std::fs::File::options()
+            .write(true)
+            .open(&new)
+            .expect("open")
+            .set_modified(later)
+            .expect("time");
+        assert_eq!(read_in(dir.path(), 42).earned, 1);
+        // The newest file is broken: the next account is read.
+        std::fs::write(&new, [0xFF, 0xFF]).expect("break");
+        std::fs::File::options()
+            .write(true)
+            .open(&new)
+            .expect("open")
+            .set_modified(later)
+            .expect("time");
+        assert_eq!(read_in(dir.path(), 42).earned, 3);
     }
 
     #[test]

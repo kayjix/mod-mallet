@@ -964,6 +964,7 @@ export default function App({ api, startLang }: AppProps) {
         report={askFirst ? null : report}
         health={health?.score ?? null}
         games={scannedGames}
+        game={game}
       />
       <div className="shell">
         <Sidebar
