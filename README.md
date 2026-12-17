@@ -144,7 +144,7 @@ in the corner, taps you on the shoulder when something is still open.
 
 ## Where it stands
 
-Mod Mallet is in development (version 0.7) and has no release to download
+Mod Mallet is in development (after version 0.7.0) and has no release to download
 yet. **What it writes into the game has not been tried in the game yet:**
 not the patch, the moved objects, the repaired and newly laid paths, nor
 the file choices it hands to Vortex. Treat the paths it lays anew as an

@@ -6,8 +6,6 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
-## [0.7.1] - 2026-12-17
-
 Fixes from a last check of everything built for 0.5.0 to 0.7.0. Nothing of
 what Mod Mallet writes has been tried in the game yet.
 
@@ -46,8 +44,19 @@ what Mod Mallet writes has been tried in the game yet.
 - After *Put it all back* or a new collision, a late automatic laying of
   paths no longer comes back by itself.
 
+### Added
+
+- A few words (spot, passage, duel, patch, winner) explain themselves as a
+  tooltip where they appear on the overview.
+- The page of a patch shows the read-back proofs of every kind of repair,
+  not only of paths.
+
 ### Changed
 
+- The sidebar fits small windows: the game, Toolbox and Settings stay in
+  view and only the list of pages scrolls.
+- The footer of a work list fits in one row, and object names in the
+  collision lists have more room.
 - The documentation was brought up to date with 0.5.0 to 0.7.0: the
   feature books, the roadmap, the games page, the crate map and the decision
   log index.
@@ -501,8 +510,7 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.7.1...HEAD
-[0.7.1]: https://github.com/kayjix/mod-mallet/compare/v0.7.0...v0.7.1
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.7.0...HEAD
 [0.7.0]: https://github.com/kayjix/mod-mallet/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/kayjix/mod-mallet/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/kayjix/mod-mallet/compare/v0.4.0...v0.5.0

@@ -8,7 +8,7 @@ tests.
 Milestones 1 to 4 need no user interface beyond the command line. The
 desktop app grows only once the findings are right.
 
-**Where it stands (version 0.7.1, 2026-12-17).** Everything below is built
+**Where it stands (after version 0.7.0, 2026-12-17).** Everything below is built
 and tested against made-up data and read-only against the reference
 machine's real files. **Nothing that Mod Mallet writes into a game has been
 tried in the game yet**: not the patches, the moves, the repaired or newly

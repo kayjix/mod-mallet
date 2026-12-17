@@ -1,6 +1,6 @@
 # The journey through the app
 
-> **Snapshot of 2026-11-26, brought up to date on 2026-12-17 (0.7.x).** This page keeps the reasoning behind *one job per page* and the order in which a user meets the pages. Labels and controls have changed since; the sketches show the structure, not the exact words. The Tasks page no longer exists (its parts moved into the Overview on 2026-12-16). How each part works **now** is described in the [feature books](../features/README.md), which win where they differ from this page.
+> **Snapshot of 2026-11-26, brought up to date on 2026-12-17 (0.7.x).** This page keeps the reasoning behind *one job per page* and the order in which a user meets the pages. Labels and controls have changed since; the sketches show the structure, not the exact words. The Tasks page no longer exists (its parts moved into the Overview in 0.6.0). How each part works **now** is described in the [feature books](../features/README.md), which win where they differ from this page.
 
 The desktop app grew one view at a time, each added for a problem found in
 a real setup. By November 2026 the same things were shown and decided in
@@ -210,7 +210,7 @@ them.
 | Thing | Home | Elsewhere, only as |
 |---|---|---|
 | Finding (not a collision) | Overview (*Next up* and *Everything that is open*) | a reason on the overview; a row in a mod's details |
-| Recommendation about a mod (ADR 0043) | Overview, in its own tile | a line in the mod's details |
+| Advice about a mod (ADR 0043) | Overview, under *Everything that is open* | a line in the mod's details |
 | Collision spot | Map collisions | counts (sidebar, overview, a mod's details); a pin on the map with *open in the worklist* |
 | Passage (places where two mods build the same thing, ADR 0072) | Map collisions, when grouped by passage; Step by step, in its collisions step (ADR 0080) | the spots it holds |
 | Pair of mods whose objects collide | the pair's panel under the stage in Map collisions | a line in each mod's details with *open the pair*; the report per pair in Step by step |
@@ -353,7 +353,7 @@ by category (ADR 0076 and 0082): crash risks, one click (the mod manager
 does it), decisions, things to do yourself, advice, notes, and what was set
 aside. Collisions are decided only on Map collisions and duels about files
 on Asset collisions; the overview shows them as a count and a way there.
-[Overview, health and tasks](../features/overview-and-tasks.md) has the
+[Overview, health and what is open](../features/overview-and-tasks.md) has the
 details.
 
 An opened row is compact: what the finding is, then one row of buttons (the
