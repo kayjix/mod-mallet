@@ -155,6 +155,7 @@ import { Eye, useMarkings } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery, walkedOn } from "./walkways";
 import { useLayerArrivals, useWandLevel, useWandTexts, wandLevelSay } from "./wand";
 import { WAND_TOP } from "./wand-chain";
+import { paintGlowBox } from "./wand-glow";
 import { takenWith } from "./wand-parts";
 import { WideAdvice, wideFindings } from "./wide-advice";
 import { ListFooter, ListProgress } from "./work-list-bits";
@@ -2392,6 +2393,38 @@ function Spot(props: SpotProps & SpotFrameProps) {
       layer.pulse(lit);
     }
   }, [wandLevel]);
+  // What the wand took stays lit in the colour of its mod (C7).
+  const wandGlow = useMemo(() => {
+    if (layer === null || area === null || wandLevel === 0) {
+      return undefined;
+    }
+    const byKey = new Map(
+      area.objects.map((object) => [objectKey(object.id.plugin, object.id.localId), object]),
+    );
+    const groups = item.sides.map((side, at) => ({
+      at,
+      objects: around.get(side.plugin.toLowerCase())?.objects ?? [],
+    }));
+    if (groups.every((group) => group.objects.length === 0)) {
+      return undefined;
+    }
+    return (
+      context: CanvasRenderingContext2D,
+      toScreen: (point: [number, number, number]) => { x: number; y: number } | null,
+    ) => {
+      const style = getComputedStyle(document.documentElement);
+      for (const group of groups) {
+        const colour = style.getPropertyValue(group.at === 0 ? "--cb-blue" : "--cb-green").trim();
+        for (const object of group.objects) {
+          const placed = byKey.get(objectKey(object.plugin, object.localId));
+          const box = placed === undefined ? null : layer.boxOf(placed, layer.drawnMove(placed.id));
+          if (box !== null) {
+            paintGlowBox(context, toScreen, box, colour || "#ffd54a");
+          }
+        }
+      }
+    };
+  }, [layer, area, wandLevel, item.sides, around]);
   const [first, second] = modSides;
   // The paths characters walk on over the parts a choice here would hide
   // (ADR 0051), asked where the stage reads the place: a city inside its
@@ -2466,6 +2499,21 @@ function Spot(props: SpotProps & SpotFrameProps) {
     leftWalked === undefined ? [] : walkedOf(leftWalked).parts.map((part) => part.object),
   );
   const paintReach = usePaintReach(leftReach);
+  const paintOver = useMemo(
+    () =>
+      paintReach === undefined
+        ? wandGlow
+        : wandGlow === undefined
+          ? paintReach
+          : (
+              context: CanvasRenderingContext2D,
+              toScreen: (point: [number, number, number]) => { x: number; y: number } | null,
+            ) => {
+              paintReach(context, toScreen);
+              wandGlow(context, toScreen);
+            },
+    [paintReach, wandGlow],
+  );
   const n = spotNotesTexts[lang];
   // What the lines the view then draws mean, in one line over the view.
   const routesLegend =
@@ -2986,7 +3034,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
           focusKeys={passageView?.focus ?? apart.focus}
           previewMoves={apart.preview}
           plain={passageView?.plain ?? !marks}
-          paint={passageView === null ? paintReach : undefined}
+          paint={passageView === null ? paintOver : undefined}
           paths={shownPaths}
           lookAt={doorLook}
           legend={
@@ -3313,6 +3361,7 @@ function Stage({
         onLayer={onLayer}
         tools={tools}
         paths={paths}
+        paint={paint}
       >
         {legend}
       </InteriorView>
