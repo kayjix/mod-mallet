@@ -91,7 +91,7 @@ impl Settings {
             land_slope: 36.0,
             land_grid: 128.0,
             simplify: 32.0 / cell,
-            sample: 48,
+            sample: 1000,
             min_region: 24,
             min_area: 25_600.0,
             height_error: 32.0,

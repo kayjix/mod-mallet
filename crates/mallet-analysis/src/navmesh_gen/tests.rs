@@ -612,3 +612,95 @@ fn a_spiral_stair_in_a_tower_is_one_net_from_the_foot_to_the_landing() {
 fn a_spiral_stair_stays_in_paths_made_from_nothing() {
     spiral_stair(true);
 }
+
+/// A ramp rising `slope` degrees from `x0` over `length`, as the pieces of
+/// the land's grid (`land`: 128 unit squares in halves) or as one quad with
+/// its corners on the same grid.
+fn ramp(x0: f64, length: f64, width: f64, slope: f64, land: bool) -> Vec<Tri> {
+    let z = |x: f64| (x - x0) * slope.to_radians().tan();
+    if !land {
+        let (a, b, c, d) = (
+            [x0, 0.0, 0.0],
+            [x0 + length, 0.0, z(x0 + length)],
+            [x0 + length, width, z(x0 + length)],
+            [x0, width, 0.0],
+        );
+        return vec![Tri { corners: [a, b, c] }, Tri { corners: [a, c, d] }];
+    }
+    let mut all = Vec::new();
+    let mut x = x0;
+    while x < x0 + length - 1.0 {
+        let mut y = 0.0;
+        while y < width - 1.0 {
+            let (a, b, c, d) = (
+                [x, y, z(x)],
+                [x + 128.0, y, z(x + 128.0)],
+                [x + 128.0, y + 128.0, z(x + 128.0)],
+                [x, y + 128.0, z(x)],
+            );
+            all.push(Tri { corners: [a, b, c] });
+            all.push(Tri { corners: [a, c, d] });
+            y += 128.0;
+        }
+        x += 128.0;
+    }
+    all
+}
+
+#[test]
+fn land_steeper_than_36_degrees_is_no_floor_but_a_model_ramp_of_40_degrees_is() {
+    for (land, nets) in [(true, 2), (false, 1)] {
+        let top = 512.0 * 40f64.to_radians().tan();
+        let mut solids = floor([0.0, 0.0], [512.0, 1024.0], 0.0);
+        solids.extend(ramp(512.0, 512.0, 1024.0, 40.0, land));
+        solids.extend(floor([1024.0, 0.0], [1536.0, 1024.0], top));
+        let meshes = run(&solids, [0.0, 0.0], [1536.0, 1024.0], None);
+        assert_eq!(meshes.len(), nets, "land: {land}");
+    }
+}
+
+#[test]
+fn only_half_squares_of_the_grid_are_land() {
+    let grid = 128.0;
+    let half = [[0.0, 0.0, 5.0], [128.0, 0.0, 9.0], [128.0, 128.0, 3.0]];
+    assert!(raster::is_land(&half, grid));
+    // On the grid but larger, or not a half square: models.
+    let large = [[0.0, 0.0, 0.0], [256.0, 0.0, 0.0], [256.0, 256.0, 0.0]];
+    assert!(!raster::is_land(&large, grid));
+    let thin = [[0.0, 0.0, 0.0], [128.0, 0.0, 0.0], [128.0, 256.0, 0.0]];
+    assert!(!raster::is_land(&thin, grid));
+    let off = [[1.0, 0.0, 0.0], [129.0, 0.0, 0.0], [129.0, 128.0, 0.0]];
+    assert!(!raster::is_land(&off, grid));
+    assert!(!raster::is_land(&half, 0.0));
+}
+
+#[test]
+fn a_patch_under_the_least_area_is_left_out_of_paths_made_from_nothing() {
+    // A plateau of about 60 floors: more than the 24 a region needs, fewer
+    // than the 100 of 25,600 square units.
+    let mut solids = floor([0.0, 0.0], [1024.0, 1024.0], 0.0);
+    solids.extend(block([700.0, 700.0, 0.0], [876.0, 876.0, 300.0]));
+    let high = |meshes: &[RegionMesh]| {
+        meshes
+            .iter()
+            .filter(|mesh| mesh.vertices.iter().all(|corner| corner[2] > 200.0))
+            .count()
+    };
+    let kept = run_rooted(&solids, [0.0, 0.0], [1024.0, 1024.0], None, false);
+    assert_eq!(high(&kept), 1);
+    let made = generate(
+        &Settings::skyrim(16.0),
+        &Input {
+            solids: &solids,
+            min: [0.0, 0.0],
+            max: [1024.0, 1024.0],
+            cell_side: None,
+            seeds: &[[100.0, 100.0, 0.0]],
+            rooted: true,
+            seams: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(high(&made.meshes), 0);
+    assert_eq!(made.meshes.len(), 1);
+}

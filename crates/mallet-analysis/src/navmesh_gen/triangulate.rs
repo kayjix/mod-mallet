@@ -667,3 +667,34 @@ fn far_too_steep(a: [f64; 3], b: [f64; 3], c: [f64; 3], settings: &Settings) -> 
     length < 1e-9
         || (normal[2].abs() / length).acos().to_degrees() > settings.slope + STEEPER_THAN_WALKED
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wall_is_far_too_steep_and_a_long_gentle_rise_is_not() {
+        let settings = Settings::skyrim(16.0);
+        // Rises 100 units over 10: the sliver between a stair and a wall.
+        assert!(far_too_steep(
+            [0.0, 0.0, 0.0],
+            [100.0, 0.0, 0.0],
+            [0.0, 10.0, 100.0],
+            &settings
+        ));
+        // Rises 60 units over 400: a ramp.
+        assert!(!far_too_steep(
+            [0.0, 0.0, 0.0],
+            [400.0, 0.0, 0.0],
+            [0.0, 400.0, 60.0],
+            &settings
+        ));
+        // Steep but within a step: kept.
+        assert!(!far_too_steep(
+            [0.0, 0.0, 0.0],
+            [100.0, 0.0, 0.0],
+            [0.0, 10.0, 40.0],
+            &settings
+        ));
+    }
+}
