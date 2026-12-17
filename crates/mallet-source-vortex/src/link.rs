@@ -607,6 +607,11 @@ pub fn installed_extension(vortex_data_dir: &Path) -> InstalledExtension {
     }
 }
 
+/// How much earlier than the folder's code a start may be before the code
+/// counts as older: a file's time is read to the second on some disks and a
+/// start is written a moment after the extension loads.
+const LEEWAY_MS: u64 = 3_000;
+
 /// Whether Vortex still runs older code than the one in its plugin folder:
 /// another version string, or, with the same string, a start before the
 /// folder's code was written (an update that kept the version). Without a
@@ -619,9 +624,6 @@ pub fn runs_older_code(installed: &InstalledExtension, running: &RunningExtensio
     {
         return true;
     }
-    // A file's time is read to the second on some disks and a start is
-    // written a moment after the extension loads: a few seconds of leeway.
-    const LEEWAY_MS: u64 = 3_000;
     match (running.started_at_ms, installed.written_at_ms) {
         (Some(started), Some(written)) => started.saturating_add(LEEWAY_MS) < written,
         _ => false,

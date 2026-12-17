@@ -185,7 +185,7 @@ Among the recommendations (a row whose details open to the advice); on the Mods 
 Nothing of the overview as it is now (versions 0.5.0 to 0.7.0) was tried in the game or on a real removal; it was seen with sample data and with the tests.
 
 - The trouble report and its grade thresholds were tested with made-up data only; on a real setup the five biggest troublemakers still have to be read against what the user knows. The grade does not weigh a mod's share of the pairs; a mod that collides with nothing but the game's own plugin counts its spots all the same.
-- Trimming takes back paths only where the mod's plugin wins a broken mesh in a cell of a place that is trimmed, and only through repairs the Paths page calls safe. What of the mod's paths is broken elsewhere is left to the Paths page.
+- Trimming takes back paths only where the mod's plugin wins a broken mesh in a cell of a place that is trimmed, and only through repairs the Paths page calls safe. What of the mod's paths is broken elsewhere is left to the Paths page. The gaps were looked at on 2026-12-17: closing them is work in `trouble-run.ts` and `brokenPathsAt` (the desktop's), not in the engine, and was left for the package that owns those files.
 - *Remove* is the mod manager's switch-off, not a removal of files; the mod stays in its list.
 - A mod whose plugin wins no collision spot in the scan but is graded for lost files only has no places to trim.
 

@@ -343,14 +343,14 @@ fn vortex(options: &ManagerOptions) -> Vec<Tool> {
 /// are not the bundled ones; the reason is in `reason`.
 fn link_tool(options: &ManagerOptions) -> Tool {
     let data_dir = options.vortex_data_dir();
-    let installed = data_dir
-        .as_ref()
-        .map(|dir| link::installed_extension(dir))
-        .unwrap_or(link::InstalledExtension {
+    let installed = data_dir.as_deref().map_or(
+        link::InstalledExtension {
             version: None,
             files: link::ExtensionFiles::Missing,
             written_at_ms: None,
-        });
+        },
+        link::installed_extension,
+    );
     let running = options.link_dir().and_then(|dir| Link::new(dir).running());
     let restart = running
         .as_ref()
