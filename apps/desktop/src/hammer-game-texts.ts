@@ -41,7 +41,7 @@ const en: HammerGameTexts = {
   noPlace: "Not on the list this time.",
   listTitle: "Your best throws",
   again: "Throw again",
-  searchTitle: "Hammer time!",
+  searchTitle: "Hammerzeit!",
   searchDetail: "A little something with the mallet",
   stageLabel: "Mal swings a mallet at a grumpy cabbage on a snowy cliff",
 };

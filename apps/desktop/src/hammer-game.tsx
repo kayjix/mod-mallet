@@ -356,13 +356,13 @@ function HammerGame({ onClose }: { onClose: () => void }) {
         onClose();
         return;
       }
-      if (
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.key === "Tab" ||
-        /^F\d+$/.test(event.key)
-      ) {
+      if (event.key === "Tab" || /^F\d+$/.test(event.key)) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        // The browser keeps its shortcuts, but the page below (the global
+        // search on Ctrl+K) does not hear them.
+        event.stopImmediatePropagation();
         return;
       }
       const onButton =
@@ -452,6 +452,9 @@ function HammerGame({ onClose }: { onClose: () => void }) {
   );
 }
 
+// Tells the achievements once per session that the game was found.
+let foundSent = false;
+
 /**
  * Where the game is mounted: it waits for the event that opens it, over
  * whatever page is shown. Opening it is itself an achievement.
@@ -464,7 +467,8 @@ export function HammerGameHost() {
     return () => window.removeEventListener(OPEN_GAME, onOpen);
   }, []);
   useEffect(() => {
-    if (open) {
+    if (open && !foundSent) {
+      foundSent = true;
       dispatchAchievement("secret-game");
     }
   }, [open]);
