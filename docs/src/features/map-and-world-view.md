@@ -34,7 +34,7 @@ Everything is read from the user's own installation; nothing is generated or wri
 - **A world without level of detail** but with at most 1,024 land cells is drawn from its full `LAND` grid instead (`world_land`, `MAX_WORLD_CELLS` in `crates/mallet-engine/src/area.rs`).
 - **Textures of the relief** are read through an index of the setup's meshes and textures, made once per setup, not by opening every archive again (ADR 0085). Pictures asked for at 1024 pixels or more are kept in the cache store between runs (namespace `lod-texture`); single land blocks are cheap to make and are not kept. Sides are clamped to 16–2048 pixels. While blocks and textures arrive, the "Game detail" switch says how many of them are there.
 - **Pins** stand on the land for places and collisions; picking one flies the camera to it.
-- **Names of objects** up close are drawn by the toolbar's **Names (T)** switch (ADR 0121), the same in every 3D view and off at first: with it off, an object's name shows only while the pointer is on it (looked up a few times a second), or while it is in the page's focus; with it on, every marked object is named. The names of places on the map are not affected.
+- **Names of objects** up close are drawn by the toolbar's **Names (T)** switch (ADR 0121), in the 3D map views only (the interior view and the comparison stage have no such switch) and off at first: with it off, only the object under the pointer is named (looked up a few times a second); with it on, every marked object is named, and so is the one under the pointer. The names of places on the map are not affected.
 
 ### A place up close (ADR 0038)
 
@@ -48,7 +48,7 @@ Everything is read from the user's own installation; nothing is generated or wri
 
 ### Read anew after every scan
 
-The engine keeps what it read for the 3D views per game and folder: the plugins (`AreaReader`, with the list of interiors), the index of the setup's files and the landscape textures (`crates/mallet-engine/src/area.rs`), the indexes of the level of detail (`lod.rs`), the pointers between records (`anchors.rs`) and the paths and ways read last (`area_paths.rs`, `routes.rs`). Every scan forgets all of it first (`forget_setup_reads`), and the window's 3D views (the relief and a place up close, interiors, the comparison) make their layers anew when the report's `scannedAt` changes, so a plugin switched on, a changed load order or newly generated level of detail shows after the next scan, not only after the app is started again. The view is framed anew then.
+The engine keeps what it read for the 3D views per game and folder: the plugins (`AreaReader`, with the list of interiors), the index of the setup's files and the landscape textures (`crates/mallet-engine/src/area.rs`), the indexes of the level of detail (`lod.rs`), the index of every placed object (`placed.rs`, which the search, the place file and "Where it is used" ask), the pointers between records (`anchors.rs`) and the paths and ways read last (`area_paths.rs`, `routes.rs`). Every scan forgets all of it first (`forget_setup_reads`), and so does a re-check that reads a changed setup in part (ADR 0120; the files of the game changing is a full scan anyway). The window's 3D views (the relief and a place up close, interiors, the comparison) make their layers anew when the report's `scannedAt` changes, so a plugin switched on, a changed load order or newly generated level of detail shows after the next scan, not only after the app is started again. The view is framed anew then.
 
 ### What a place up close leaves out (ADR 0099)
 
@@ -77,13 +77,15 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 
 ## What the user sees
 
-1. **Map** in the sidebar. A select of worlds, grouped as the game, Creation Club, mods and small worlds (folded), each named by its name in the user's language with its editor ID and, for a mod's world, the mod; a world without a name gets a readable one from its editor ID. A select of mods ("All mods") tints that mod's cells. A switch between *Map* and *3D relief*.
+1. **Map** in the sidebar. The page fits the window: the places list and the details scroll inside and the map takes what is left. A select of worlds, grouped as the game, Creation Club, mods and small worlds (folded), each named by its name in the user's language with its editor ID and, for a mod's world, the mod; a world without a name gets a readable one from its editor ID. A select of mods ("All mods") tints that mod's cells. A switch between *Map* and *3D relief*.
 2. **The flat map** with the places panel beside it: places filtered by origin and by kind, each with a count, "show all" and "hide all", and a switch for collisions. Clicking a spot, place or cell opens the card on the side:
    - a spot: its parts, the nearest place and how far, the console command, and *decide here*, which opens it in Map collisions;
    - a place: its origin and mod, its console command, and up to 8 collisions within 400 m, those of the cities drawn on the map among them (`spotsNear`);
    - a cell: the mods placing objects there, how many objects, and `cow <world> x y`.
+
+   A place or a spot is also reached with Ctrl+K (a place by its name, a cell or an interior by its editor ID), which opens the place file with everything going on there; see [The app around it](app-shell.md).
 3. **The 3D relief**: the same pins on the land, "Game detail", "On a base", and, coming close, the place up close with its dashed square and the count of models still to come. The object card, the tools and the paths switch are those of [Working in the 3D views](3d-interaction.md) and [Paths characters walk](paths.md).
-4. **Map collisions** shows a spot in the same 3D view: outside in `MapView3D` framed close on the spot (0.9 cells), inside in `InteriorView`. Go through it draws the same place three times for its comparison.
+4. **Map collisions** shows a spot in the same 3D view: outside in `MapView3D` framed close on the spot (0.9 cells), inside in `InteriorView`. Step by step's comparison draws the same place three times (see [Step by step](step-by-step.md)).
 
 ## Rules and limits
 
@@ -121,6 +123,11 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 - **2026-11-28** A city on its host's land is drawn once: Tamriel's reduced stand-ins (blurred houses, a pixelated ground over Whiterun's and Windhelm's streets) and the copies of walls and houses in Tamriel and in worlds of quest scenes are left out. They had been drawn since city objects joined their host's place up close (commit `fa0c3be`, 2026-11-18). `cargo xtask reference-places` now compares a few places of the real setup with a baseline.
 - **2026-11-29** Of the copies of a city that several worlds place at one spot, the city's is kept wherever the area is read: worlds the player can travel to before worlds of quest scenes, then the larger by its corners. Near the edge of `WindhelmPitWorldspace` its copy had been drawn and picked where it placed more objects in the area read, so a hide or a move landed on the scene world's record.
 - **2026-12-16** bug round: a world is read whole when its bounds are at most 256 cells across and the window finds it small (the engine used to refuse any world whose bounds, squared, held more than 1,024 cells); the pictures of meshes are drawn at the viewer's pitch of 0.25 (renderer `r2`); the relief's zoom buttons keep to the wheel's limits; the flat map's card names the world by its title; a level-of-detail or ground texture that cannot be fetched redraws the view.
+- **2026-12-16** The names of objects over the 3D views are the one **T** switch, off at first with the name on the pointer, instead of showing with the markings and, on the Paths page, a chip of its own ([0121](../adr/0121-ui-building-blocks.md)).
+- **2026-12-16**: an object's card has *What is going on here?* (which mod places it, which version of mesh and textures wins, the others to pick, the place file) (package 6).
+- **2026-12-17**: the object card's "other places" come from the index of every placed object (package 6).
+- **2026-12-17**: the Map page fits the window (R4): the places list and the details scroll inside and the map takes what is left; the 3D views measure their height from the page's own padding and what sits beside the canvas.
+- **2026-12-17**: brought up to date with 0.7.x: with *Names* off only the object under the pointer is named; the index of every placed object and a re-check in part are named among what is read anew; the history is in one list.
 
 Where the records and the code differ, the code is described above:
 
@@ -130,8 +137,4 @@ Where the records and the code differ, the code is described above:
 - The relief is a renderer with level of detail for every world, not "without a library" over coarse samples only ([0031](../adr/0031-places-on-the-map-and-a-3d-relief.md)); there is still no third-party 3D library.
 - [0038](../adr/0038-a-place-up-close.md): items lying about are drawn (misc items, weapons, books and the rest are among the 19 kinds); objects reaching in from outside the square are left out whole, not cut at the edge; instancing per model gave way to one call per material ([0075](../adr/0075-one-call-per-material-for-a-place-up-close.md)).
 - [0047](../adr/0047-the-ground-painted-as-the-game-paints-it.md) says "up to about eight layers"; the engine keeps 16 and the window draws 8.
-- [0085](../adr/0085-pictures-of-meshes-and-a-faster-relief.md) says the pictures use the 3D viewer's starting angle; the pitch differs slightly (0.3 against 0.25).
-- **2026-12-16** The names of objects over the 3D views are the one **T** switch, off at first with the name on the pointer, instead of showing with the markings and, on the Paths page, a chip of its own ([0121](../adr/0121-ui-building-blocks.md)).
-- **2026-12-16**: an object's card has *What is going on here?* (which mod places it, which version of mesh and textures wins, the others to pick, the place file) (package 6).
-- **2026-12-17**: the object card's "other places" come from the index of every placed object (package 6).
-- **2026-12-17**: the Map page fits the window (R4): the places list and the details scroll inside and the map takes what is left; the 3D views measure their height from the page's own padding and what sits beside the canvas.
+- [0085](../adr/0085-pictures-of-meshes-and-a-faster-relief.md) says the pictures use the 3D viewer's starting angle; since 2026-12-16 they do (yaw 0.6, pitch 0.25, renderer `r2`).
