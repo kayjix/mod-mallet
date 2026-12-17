@@ -354,7 +354,7 @@ fn link_tool(options: &ManagerOptions) -> Tool {
     let running = options.link_dir().and_then(|dir| Link::new(dir).running());
     let restart = running
         .as_ref()
-        .is_some_and(|running| link::runs_older_code(&installed, running));
+        .is_some_and(|running| link::runs_other_code(&installed, running));
     let (state, reason) = match installed.files {
         link::ExtensionFiles::Missing => (ToolState::Missing, None),
         link::ExtensionFiles::Older => (ToolState::Outdated, Some(ToolReason::FilesOlder)),

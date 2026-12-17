@@ -104,7 +104,7 @@ pub fn manager_link(options: &ManagerOptions) -> ManagerLink {
             && installed
                 .as_ref()
                 .zip(running.as_ref())
-                .is_some_and(|(installed, running)| link::runs_older_code(installed, running)),
+                .is_some_and(|(installed, running)| link::runs_other_code(installed, running)),
         running: running.is_some(),
     }
 }
@@ -491,6 +491,9 @@ pub struct CreatedPatch {
     /// another kind it carries: paths over hidden objects, paths built,
     /// edits by hand and paths carried along with moves.
     pub repair_proofs: Vec<mallet_core::repair_proof::RepairProof>,
+    /// Where it decides the same thing as another patch written before, in
+    /// another way.
+    pub clashes: Vec<mallet_core::patch_clash::PatchClash>,
     /// The file names of the plugins it brings: its plugins of moves and
     /// paths, where it has them.
     pub plugins: Vec<String>,
@@ -602,6 +605,15 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     }
     let archive = patch_file_named(&patch.name, options).ok_or(EngineError::ManagerNotFound)?;
     crate::create_folder_of(&archive)?;
+    let clashes = patch.manifest.as_ref().map_or_else(Vec::new, |manifest| {
+        mallet_core::patch_clash::clashes(
+            manifest,
+            &crate::patch_archive::written_manifests(&archive),
+        )
+    });
+    for clash in &clashes {
+        tracing::info!(other = clash.patch, kind = ?clash.kind, record = clash.record, "patch clashes with another");
+    }
     crate::patch::write_zip(&archive, &crate::patch::patch_files(&patch, &plugins))
         .map_err(EngineError::not_written(&archive))?;
     tracing::info!(
@@ -625,6 +637,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
         carried,
         path_proofs,
         repair_proofs,
+        clashes,
         plugins: plugins.iter().map(|(name, _)| name.clone()).collect(),
     })
 }

@@ -4,6 +4,13 @@
   "description": "A patch written into Mod Mallet's own folder, with what reading its\nplugin of paths back showed.",
   "type": "object",
   "properties": {
+    "clashes": {
+      "description": "Where it decides the same thing as another patch written before, in\nanother way (the game applies both).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PatchClash"
+      }
+    },
     "path": {
       "description": "The archive.",
       "type": "string"
@@ -29,6 +36,31 @@
     "pathProofs"
   ],
   "$defs": {
+    "ClashKind": {
+      "description": "How two patches clash over one record.",
+      "oneOf": [
+        {
+          "description": "The same decision with another value.",
+          "type": "string",
+          "const": "same-key"
+        },
+        {
+          "description": "One patch hides an object that the other moves.",
+          "type": "string",
+          "const": "hidden-and-moved"
+        },
+        {
+          "description": "One patch moves an object whose game version the other takes back.",
+          "type": "string",
+          "const": "moved-and-taken-back"
+        },
+        {
+          "description": "Both write paths over the same navigation mesh, through different\ndecisions.",
+          "type": "string",
+          "const": "paths-repaired-twice"
+        }
+      ]
+    },
     "Destination": {
       "description": "A place characters walk to.",
       "type": "object",
@@ -165,6 +197,29 @@
       "required": [
         "plugin",
         "localId"
+      ]
+    },
+    "PatchClash": {
+      "description": "One place where the patch just written clashes with another patch.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "How they clash.",
+          "$ref": "#/$defs/ClashKind"
+        },
+        "patch": {
+          "description": "The other patch, by name.",
+          "type": "string"
+        },
+        "record": {
+          "description": "The thing they both decide: the decision's key, or for different\ndecisions the part of the key that names the record.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "patch",
+        "kind",
+        "record"
       ]
     },
     "PathLocation": {

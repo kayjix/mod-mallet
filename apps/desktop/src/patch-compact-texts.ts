@@ -3,6 +3,7 @@
 // sections around them.
 
 import { useSession } from "./Actions";
+import type { PatchClash } from "./generated/written-patch";
 import type { Lang } from "./i18n";
 import type { ProofKind } from "./repair-proofs";
 
@@ -40,6 +41,9 @@ export interface PatchCompactTexts {
   proofNotNote: string;
   proofLost: (count: number) => string;
   proofNoReach: string;
+  /** Where the patch just written decides the same thing as another one, differently. */
+  clashes: (count: number) => string;
+  clashLine: (patch: string, kind: PatchClash["kind"], record: string) => string;
 }
 
 const en: PatchCompactTexts = {
@@ -83,6 +87,19 @@ const en: PatchCompactTexts = {
   proofLost: (count) =>
     count === 1 ? "1 place is no longer reached" : `${count} places are no longer reached`,
   proofNoReach: "the places around it could not be looked at",
+  clashes: (count) =>
+    count === 1
+      ? "Another of your patches decides one thing differently. The game uses both, and what loads later wins."
+      : `Other patches of yours decide ${count} things differently. The game uses all of them, and what loads later wins.`,
+  clashLine: (patch, kind, record) =>
+    `${patch}: ${
+      {
+        "same-key": "decides it another way",
+        "hidden-and-moved": "hides what this patch moves, or the other way round",
+        "moved-and-taken-back": "moves what the other takes back to the game's version",
+        "paths-repaired-twice": "repairs the same paths in another way",
+      }[kind]
+    } (${record})`,
 };
 
 const de: PatchCompactTexts = {
@@ -127,6 +144,19 @@ const de: PatchCompactTexts = {
   proofLost: (count) =>
     count === 1 ? "1 Ort wird nicht mehr erreicht" : `${count} Orte werden nicht mehr erreicht`,
   proofNoReach: "die Orte ringsum konnten nicht angesehen werden",
+  clashes: (count) =>
+    count === 1
+      ? "Ein anderer deiner Patches entscheidet eine Sache anders. Das Spiel nutzt beide, und was später lädt, gewinnt."
+      : `Andere deiner Patches entscheiden ${count} Dinge anders. Das Spiel nutzt alle, und was später lädt, gewinnt.`,
+  clashLine: (patch, kind, record) =>
+    `${patch}: ${
+      {
+        "same-key": "entscheidet es anders",
+        "hidden-and-moved": "versteckt, was dieser Patch verschiebt, oder umgekehrt",
+        "moved-and-taken-back": "verschiebt, was der andere auf die Fassung des Spiels zurücksetzt",
+        "paths-repaired-twice": "repariert dieselben Wege anders",
+      }[kind]
+    } (${record})`,
 };
 
 export const patchCompactTexts: Record<Lang, PatchCompactTexts> = { en, de };

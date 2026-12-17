@@ -6,6 +6,11 @@
  */
 export interface WrittenPatch {
   /**
+   * Where it decides the same thing as another patch written before, in
+   * another way (the game applies both).
+   */
+  clashes?: PatchClash[];
+  /**
    * The archive.
    */
   path: string;
@@ -19,6 +24,24 @@ export interface WrittenPatch {
    * moved objects.
    */
   repairProofs?: RepairProof[];
+}
+/**
+ * One place where the patch just written clashes with another patch.
+ */
+export interface PatchClash {
+  /**
+   * How they clash.
+   */
+  kind: "same-key" | "hidden-and-moved" | "moved-and-taken-back" | "paths-repaired-twice";
+  /**
+   * The other patch, by name.
+   */
+  patch: string;
+  /**
+   * The thing they both decide: the decision's key, or for different
+   * decisions the part of the key that names the record.
+   */
+  record: string;
 }
 /**
  * What reading one written repair between mods back showed: the plugin

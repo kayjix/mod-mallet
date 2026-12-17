@@ -10,6 +10,7 @@ import { usePatchCompactTexts } from "./patch-compact-texts";
 import type { PatchTexts } from "./patch-texts";
 import { type ProofRow, proofSummary } from "./repair-proofs";
 import { Icon } from "./ui/icon";
+import { Notice } from "./ui/notice";
 import { CappedList } from "./ui/pager";
 
 /** One repair of the read-back, in words. */
@@ -42,6 +43,17 @@ export function WrittenNote({ written, p }: { written: WrittenPatch; p: PatchTex
       <button type="button" className="small" onClick={() => api.openFolder("patches")}>
         {t.openFolder}
       </button>
+      {(written.clashes ?? []).length > 0 && (
+        <Notice
+          tone="warning"
+          role="status"
+          details={(written.clashes ?? [])
+            .map((clash) => c.clashLine(clash.patch, clash.kind, clash.record))
+            .join("\n")}
+        >
+          {c.clashes((written.clashes ?? []).length)}
+        </Notice>
+      )}
       {summary.total > 0 && (
         <div className="patch-proofs">
           <p className="patch-proofs-line" data-proven={allProven}>

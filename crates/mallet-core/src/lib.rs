@@ -35,6 +35,7 @@ pub mod mods;
 pub mod moves;
 pub mod navmesh_quality;
 pub mod patch;
+pub mod patch_clash;
 pub mod path;
 pub mod path_build;
 pub mod path_edits;

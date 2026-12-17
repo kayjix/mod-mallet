@@ -612,11 +612,12 @@ pub fn installed_extension(vortex_data_dir: &Path) -> InstalledExtension {
 /// start is written a moment after the extension loads.
 const LEEWAY_MS: u64 = 3_000;
 
-/// Whether Vortex still runs older code than the one in its plugin folder:
-/// another version string, or, with the same string, a start before the
+/// Whether Vortex runs other code than the one in its plugin folder (usually
+/// older, but a newer one needs a restart just the same): another version
+/// string, or, with the same string, a start before the
 /// folder's code was written (an update that kept the version). Without a
 /// start time of the running one the version string is all there is to go by.
-pub fn runs_older_code(installed: &InstalledExtension, running: &RunningExtension) -> bool {
+pub fn runs_other_code(installed: &InstalledExtension, running: &RunningExtension) -> bool {
     if installed
         .version
         .as_deref()
@@ -1168,23 +1169,23 @@ mod tests {
             version: version.to_owned(),
             started_at_ms: started,
         };
-        assert!(runs_older_code(&installed, &running("0.13.0", None)));
+        assert!(runs_other_code(&installed, &running("0.13.0", None)));
         // The same version, started before the files were written.
-        assert!(runs_older_code(
+        assert!(runs_other_code(
             &installed,
             &running("0.13.1", Some(900_000))
         ));
         // Started after (or within the leeway of) the write.
-        assert!(!runs_older_code(
+        assert!(!runs_other_code(
             &installed,
             &running("0.13.1", Some(1_100_000))
         ));
-        assert!(!runs_older_code(
+        assert!(!runs_other_code(
             &installed,
             &running("0.13.1", Some(998_000))
         ));
         // No start time, nothing to compare.
-        assert!(!runs_older_code(&installed, &running("0.13.1", None)));
+        assert!(!runs_other_code(&installed, &running("0.13.1", None)));
     }
     #[test]
     fn the_protocol_number_matches_the_extension() {
@@ -1211,7 +1212,7 @@ mod tests {
             fs::write(folder.join("info.json"), &info).unwrap();
             let found = installed_extension(vortex.path());
             let running = RunningExtension { version, started_at_ms: Some(1) };
-            let _ = runs_older_code(&found, &running);
+            let _ = runs_other_code(&found, &running);
         }
     }
 }

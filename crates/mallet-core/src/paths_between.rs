@@ -539,6 +539,10 @@ pub struct WrittenPatch {
     /// moved objects.
     #[serde(default)]
     pub repair_proofs: Vec<crate::repair_proof::RepairProof>,
+    /// Where it decides the same thing as another patch written before, in
+    /// another way (the game applies both).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clashes: Vec<crate::patch_clash::PatchClash>,
 }
 
 #[cfg(test)]

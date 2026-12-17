@@ -85,6 +85,44 @@ fn patch_of(archive: &str, files: &[(String, Vec<u8>)]) -> Result<LoadedPatch, E
     })
 }
 
+/// The manifests of the other patches written into the folder of
+/// `archive`, in the order of their file names; archives that cannot be
+/// read, or hold no manifest, are left out. Only reads.
+pub(crate) fn written_manifests(archive: &std::path::Path) -> Vec<PatchManifest> {
+    let Some(folder) = archive.parent() else {
+        return Vec::new();
+    };
+    let mut paths: Vec<std::path::PathBuf> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path != archive
+                && path
+                    .extension()
+                    .is_some_and(|end| end.eq_ignore_ascii_case("zip"))
+        })
+        .collect();
+    paths.sort();
+    paths
+        .iter()
+        .filter(|path| {
+            std::fs::metadata(path).is_ok_and(|meta| {
+                meta.len() <= u64::try_from(MAX_ARCHIVE_BYTES).unwrap_or(u64::MAX)
+            })
+        })
+        .filter_map(|path| std::fs::read(path).ok())
+        .filter_map(|bytes| {
+            let files = zip_entries(&bytes)?;
+            let (_, manifest) = files
+                .iter()
+                .find(|(name, _)| file_name(name).eq_ignore_ascii_case(PATCH_MANIFEST_FILE))?;
+            manifest_of(manifest).ok()
+        })
+        .collect()
+}
+
 /// The manifest in `bytes`.
 fn manifest_of(bytes: &[u8]) -> Result<PatchManifest, EngineError> {
     #[derive(serde::Deserialize)]

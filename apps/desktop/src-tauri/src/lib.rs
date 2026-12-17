@@ -489,6 +489,7 @@ fn create_patch(
             path: created.path.display().to_string(),
             path_proofs: created.path_proofs,
             repair_proofs: created.repair_proofs,
+            clashes: created.clashes,
         })
         .map_err(|error| {
             tracing::warn!(%error, "patch not written");

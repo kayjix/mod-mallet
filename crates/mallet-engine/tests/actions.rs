@@ -641,3 +641,61 @@ fn a_current_link_is_asked_to_keep_plugins_last_and_to_sort() {
     assert_eq!(outcome.status, ActionStatus::Applied);
     assert_eq!(extension.join().unwrap(), "sort-plugins");
 }
+
+/// A patch that hides one object and has these decisions in its manifest.
+fn patch_with_decisions(name: &str, decisions: &[(&str, &str)]) -> mallet_core::Patch {
+    mallet_core::Patch {
+        name: name.to_owned(),
+        parts: vec![mallet_core::PatchPart {
+            plugin: "Village.esp".to_owned(),
+            against: None,
+            objects: vec![mallet_core::ObjectRef {
+                plugin: "Village.esp".to_owned(),
+                local_id: 0x812,
+            }],
+        }],
+        manifest: Some(mallet_core::PatchManifest {
+            format: mallet_core::PATCH_MANIFEST_FORMAT,
+            name: name.to_owned(),
+            decisions: decisions
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), Some((*value).to_owned())))
+                .collect(),
+            ..mallet_core::PatchManifest::default()
+        }),
+        ..mallet_core::Patch::default()
+    }
+}
+
+#[test]
+fn a_patch_says_where_it_decides_what_a_patch_written_before_decides_otherwise() {
+    use mallet_core::patch_clash::ClashKind;
+
+    let vortex = Vortex::new();
+    let options = vortex.options();
+    let first = mallet_engine::create_patch(
+        &patch_with_decisions("Hides", &[("object:Village.esp|812", "Village.esp")]),
+        &options,
+    )
+    .unwrap();
+    assert_eq!(first.clashes, Vec::new());
+
+    let second = mallet_engine::create_patch(
+        &patch_with_decisions("Moves", &[("move:village.esp|812", "{}")]),
+        &options,
+    )
+    .unwrap();
+    assert_eq!(second.clashes.len(), 1);
+    assert_eq!(second.clashes[0].patch, "Hides");
+    assert_eq!(second.clashes[0].kind, ClashKind::HiddenAndMoved);
+
+    // Writing the first again does not clash with its own older version,
+    // only with the other one.
+    let again = mallet_engine::create_patch(
+        &patch_with_decisions("Hides", &[("object:Village.esp|812", "Village.esp")]),
+        &options,
+    )
+    .unwrap();
+    assert_eq!(again.clashes.len(), 1);
+    assert_eq!(again.clashes[0].patch, "Moves");
+}
