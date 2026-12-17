@@ -1,0 +1,162 @@
+/* The debug tab of the settings: the logs on the left, the versions and
+   tools in a column of fixed width on the right. It fits the tab; the log
+   and the list of problems scroll inside. */
+
+.debug-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-4);
+  height: 100%;
+  min-height: 0;
+}
+
+.debug-logs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-3);
+}
+
+.debug-logs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.debug-logs-tools {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.debug-log {
+  flex: 1;
+  min-height: 120px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.debug-problems {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 170px;
+  min-height: 0;
+}
+
+.debug-problems h2 {
+  font-size: 0.9rem;
+}
+
+.debug-problems ul {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 0.82rem;
+}
+
+.debug-problems li {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: 2px 0;
+}
+
+.debug-problems li[data-level="error"] span {
+  color: var(--error);
+}
+
+.debug-problems li[data-level="warn"] span {
+  color: var(--warning);
+}
+
+.debug-problems time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.debug-none {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.debug-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.debug-versions {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.debug-versions > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.debug-versions dt {
+  color: var(--muted);
+}
+
+.debug-versions dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.debug-buttons {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.debug-buttons button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.debug-buttons-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.debug-confirm {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+
+.debug-confirm p {
+  margin: 0;
+}
+
+.debug-confirm-buttons {
+  display: flex;
+  gap: var(--space-2);
+}

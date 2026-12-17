@@ -44,6 +44,7 @@ import type { WrittenPatch } from "./generated/written-patch";
 /** Where a navigation mesh between mods lies (ADR 0093). */
 type PathLocation = PathConflict["location"];
 
+import type { Diagnostics, LinkState } from "./debug-types";
 import type { PatchPreferences } from "./generated/preferences";
 import type { RenderedLink } from "./generated/rendered-link";
 import type { RenderedOutcome } from "./generated/rendered-outcome";
@@ -182,6 +183,16 @@ export interface Api {
   showDataFile(name: string): Promise<void>;
   /** Where the app writes its log. */
   logFile(): Promise<string | null>;
+  /** The ends of the logs, the last problems, the versions and the cache (debug tab). */
+  diagnostics(): Promise<Diagnostics>;
+  /** Deletes Mod Mallet's own cache; returns the bytes freed. */
+  clearCache(): Promise<number>;
+  /** Reads the catalogue afresh; returns how many things it holds, or null without a game. */
+  rereadCatalogue(lang: Lang): Promise<number | null>;
+  /** Whether the link to Vortex is installed and answers. */
+  testLink(): Promise<LinkState>;
+  /** Shows the folder of the Vortex extension's log in the file explorer. */
+  openLinkFolder(): Promise<void>;
   /** What the setup needs besides its mods, and how each of those stands. */
   toolbox(lang: Lang): Promise<RenderedToolbox>;
   /** Closes Vortex and starts it again. */
@@ -479,6 +490,11 @@ const tauriApi: Api = {
   logFile: () => invoke<string | null>("log_file"),
   sharedReport: (lang) => invoke<RenderedShare | null>("shared_report", { lang }),
   saveSharedReport: (lang, format) => invoke<string>("save_shared_report", { lang, format }),
+  diagnostics: () => invoke<Diagnostics>("diagnostics"),
+  clearCache: () => invoke<number>("clear_cache"),
+  rereadCatalogue: (lang) => invoke<number | null>("reread_catalogue", { lang }),
+  testLink: () => invoke<LinkState>("test_link"),
+  openLinkFolder: () => invoke<void>("open_link_folder"),
   toolbox: (lang) => invoke<RenderedToolbox>("toolbox", { lang }),
   restartManager: () => invoke<void>("restart_manager"),
   gameArt: (game) => invoke<string | null>("game_art", { game }),

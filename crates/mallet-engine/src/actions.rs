@@ -74,7 +74,8 @@ pub(crate) fn default_link_dir() -> Option<PathBuf> {
 }
 
 /// How things stand between Mod Mallet and the mod manager.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ManagerLink {
     /// Whether the link is installed in the mod manager in the version
     /// this Mod Mallet needs.

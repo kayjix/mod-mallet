@@ -2981,6 +2981,42 @@ export const sampleApi: Api = {
         };
       }),
     ),
+  diagnostics: () =>
+    later({
+      appVersion: "0.8.1",
+      os: "windows x86_64",
+      appLog: Array.from(
+        { length: 80 },
+        (_, n) =>
+          `2026-12-17T10:${String(n % 60).padStart(2, "0")}:00.000Z  INFO re-checked the setup findings=${n}`,
+      ).concat([
+        "2026-12-17T10:59:30.000Z  WARN the catalogue could not be kept in the cache",
+        "2026-12-17T10:59:40.000Z ERROR Vortex answered code=not-allowed detail=missing: C:\\Users\\you\\AppData\\x\\Some Mod.zip",
+      ]),
+      extensionLog: ['2026-12-17T10:59:31.456Z info request {"id":"1a1e","action":"deploy"}'],
+      problems: [
+        {
+          source: "app",
+          level: "warn",
+          time: "2026-12-17T10:59:30.000Z",
+          text: "the catalogue could not be kept in the cache",
+        },
+        {
+          source: "app",
+          level: "error",
+          time: "2026-12-17T10:59:40.000Z",
+          text: "Vortex answered code=not-allowed detail=missing: C:\\Users\\you\\AppData\\x\\Some Mod.zip",
+        },
+      ],
+      extensionInstalled: "0.13.1",
+      extensionRunning: "0.13.1",
+      cacheBytes: 3_500_000,
+      cacheAgeSecs: 7200,
+    }),
+  clearCache: () => later(3_500_000),
+  rereadCatalogue: () => later(1234),
+  testLink: () => later({ installed: true, running: true, restartNeeded: false }),
+  openLinkFolder: async () => {},
   logFile: () => later("C:\\Users\\you\\AppData\\Local\\mod-mallet\\logs\\mod-mallet.log"),
   sharedReport: (lang) =>
     later({
