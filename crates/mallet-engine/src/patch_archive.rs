@@ -403,3 +403,58 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod written_manifests_tests {
+    use super::*;
+
+    fn write(folder: &std::path::Path, name: &str, patch_name: &str) {
+        let patch = Patch {
+            name: patch_name.to_owned(),
+            manifest: Some(PatchManifest {
+                name: patch_name.to_owned(),
+                ..PatchManifest::default()
+            }),
+            ..Patch::default()
+        };
+        crate::patch::write_zip(
+            &folder.join(name),
+            &crate::patch::patch_files(&patch, &[("P.esp".to_owned(), b"TES4".to_vec())]),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn unreadable_archives_and_other_files_are_skipped() {
+        let folder = tempfile::tempdir().unwrap();
+        write(folder.path(), "a.zip", "A");
+        write(folder.path(), "b.zip", "B");
+        std::fs::write(folder.path().join("broken.zip"), b"not a zip at all").unwrap();
+        std::fs::write(folder.path().join("notes.txt"), b"hello").unwrap();
+        // A zip with no manifest.
+        crate::patch::write_zip(
+            &folder.path().join("plain.zip"),
+            &[("readme.txt".to_owned(), b"x".to_vec())],
+        )
+        .unwrap();
+        let names: Vec<String> = written_manifests(&folder.path().join("b.zip"))
+            .into_iter()
+            .map(|manifest| manifest.name)
+            .collect();
+        assert_eq!(names, ["A"]);
+    }
+
+    #[test]
+    fn an_oversized_archive_is_skipped() {
+        let folder = tempfile::tempdir().unwrap();
+        write(folder.path(), "a.zip", "A");
+        let big = std::fs::File::create(folder.path().join("big.zip")).unwrap();
+        big.set_len(u64::try_from(MAX_ARCHIVE_BYTES).unwrap() + 1)
+            .unwrap();
+        let names: Vec<String> = written_manifests(&folder.path().join("none.zip"))
+            .into_iter()
+            .map(|manifest| manifest.name)
+            .collect();
+        assert_eq!(names, ["A"]);
+    }
+}

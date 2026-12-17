@@ -217,4 +217,13 @@ mod tests {
         let other = manifest("Other", &[("pin:x", Some("2"))]);
         assert_eq!(clashes(&mine, &[before, other]), Vec::new());
     }
+
+    #[test]
+    fn a_decision_taken_back_against_one_made_is_a_clash() {
+        let mine = manifest("Mine", &[("object:a.esp|1", None)]);
+        let other = manifest("Other", &[("object:a.esp|1", Some("a.esp"))]);
+        let found = clashes(&mine, &[other]);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].kind, ClashKind::SameKey);
+    }
 }

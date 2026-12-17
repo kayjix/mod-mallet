@@ -192,6 +192,7 @@ Two patches that count disagree where they decide the same key differently (a sp
 - **2026-12-17**: the patch page anew (package 14): a status card with four numbers and one button, notices as one line, tiles with counts on the left and the chosen tile's list on the right, the patches as a selector. The overlap of the Report and the page-wide scroll came from the order of the style sheets (`patch-page.css` loaded before `patches.css`, whose `align-items: start` and sticky shelf won); the layout now lives in `patches.css` alone and the Report is a tile whose choice is kept.
 - **2026-12-17**: writing only the archive opens *What was written* and keeps it (the check list had overwritten the choice after the render); only installing opens the check list.
 - **2026-12-17**: a patch written says where it decides the same thing as another patch written before in another way (a hidden object that is moved, a move and a version taken back, a mesh repaired through two decisions, the same key with another value): `WrittenPatch.clashes`, one warning notice with the details in an ⓘ (package 18, W9).
+- **2026-12-17**: the clash notice is one sentence; the rule that the later plugin wins sits in its details. Unreadable, non-zip, manifest-less and oversized archives are tested as skipped (package 18).
 
 Where the records and the code differ, the code is described above:
 

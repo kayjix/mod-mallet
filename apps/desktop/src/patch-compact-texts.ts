@@ -43,6 +43,8 @@ export interface PatchCompactTexts {
   proofNoReach: string;
   /** Where the patch just written decides the same thing as another one, differently. */
   clashes: (count: number) => string;
+  /** The explanation behind the notice, for its details. */
+  clashesNote: string;
   clashLine: (patch: string, kind: PatchClash["kind"], record: string) => string;
 }
 
@@ -89,8 +91,9 @@ const en: PatchCompactTexts = {
   proofNoReach: "the places around it could not be looked at",
   clashes: (count) =>
     count === 1
-      ? "Another of your patches decides one thing differently. The game uses both, and what loads later wins."
-      : `Other patches of yours decide ${count} things differently. The game uses all of them, and what loads later wins.`,
+      ? "Another of your patches decides one thing differently."
+      : `Other patches of yours decide ${count} things differently.`,
+  clashesNote: "The game uses all of these patches, and what loads later wins where they differ.",
   clashLine: (patch, kind, record) =>
     `${patch}: ${
       {
@@ -146,8 +149,10 @@ const de: PatchCompactTexts = {
   proofNoReach: "die Orte ringsum konnten nicht angesehen werden",
   clashes: (count) =>
     count === 1
-      ? "Ein anderer deiner Patches entscheidet eine Sache anders. Das Spiel nutzt beide, und was später lädt, gewinnt."
-      : `Andere deiner Patches entscheiden ${count} Dinge anders. Das Spiel nutzt alle, und was später lädt, gewinnt.`,
+      ? "Ein anderer deiner Patches entscheidet eine Sache anders."
+      : `Andere deiner Patches entscheiden ${count} Dinge anders.`,
+  clashesNote:
+    "Das Spiel nutzt alle diese Patches, und was später lädt, gewinnt, wo sie sich unterscheiden.",
   clashLine: (patch, kind, record) =>
     `${patch}: ${
       {

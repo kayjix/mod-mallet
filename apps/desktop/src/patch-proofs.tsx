@@ -47,9 +47,12 @@ export function WrittenNote({ written, p }: { written: WrittenPatch; p: PatchTex
         <Notice
           tone="warning"
           role="status"
-          details={(written.clashes ?? [])
-            .map((clash) => c.clashLine(clash.patch, clash.kind, clash.record))
-            .join("\n")}
+          details={[
+            c.clashesNote,
+            ...(written.clashes ?? []).map((clash) =>
+              c.clashLine(clash.patch, clash.kind, clash.record),
+            ),
+          ].join("\n")}
         >
           {c.clashes((written.clashes ?? []).length)}
         </Notice>
