@@ -17,6 +17,8 @@ import {
 } from "./action-places";
 import { AreaLayer, isFlora, LOOK, type Look, objectKey, type PartTools } from "./area-layer";
 import { withCarried } from "./carried-paths";
+import { characterObject } from "./carry-things.ts";
+import { type CharacterHit, characterUnder, paintCharacters } from "./character-signs";
 import { EditTargetSwitch, usePathEditing, withPieces } from "./edit-target";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type {
@@ -729,6 +731,7 @@ export function MapView3D({
   const actionsShownNow = useRef(actionsShown);
   actionsShownNow.current = actionsShown;
   const actionHits = useRef<ActionHit[]>([]);
+  const characterHits = useRef<CharacterHit[]>([]);
   const hiddenNow = useRef(hidden);
   hiddenNow.current = hidden;
   const pickedKeyNow = useRef<string | null>(null);
@@ -1165,6 +1168,19 @@ export function MapView3D({
                 : area.current.drawnMove(object),
             hidden: (object) => hiddenNow.current.has(objectKey(object.plugin, object.localId)),
             picked: pickedKeyNow.current,
+          })
+        : [];
+    // The characters placed in the place, as figures (package 16).
+    characterHits.current =
+      actionsShownNow.current && state.current.withObjects && actionArea != null
+        ? paintCharacters(context, toScreen, actionArea.characters ?? [], {
+            moves: (object) =>
+              area.current === null
+                ? moveOf(choicesNow.current, object)
+                : area.current.drawnMove(object),
+            hidden: (object) => hiddenNow.current.has(objectKey(object.plugin, object.localId)),
+            picked: pickedKeyNow.current,
+            key: (object) => objectKey(object.plugin, object.localId),
           })
         : [];
     // Located objects out of sight: an arrow at the edge points to them.
@@ -1785,6 +1801,15 @@ export function MapView3D({
   };
 
   /** The object drawn at a point of the screen, if any. */
+  /** The character whose figure lies under a point, if any. */
+  const characterAtPointer = (clientX: number, clientY: number) => {
+    const rect = overlay.current?.getBoundingClientRect();
+    return rect === undefined
+      ? null
+      : characterUnder(characterHits.current, clientX - rect.left, clientY - rect.top);
+  };
+
+  /** The object drawn at a point of the screen, if any. */
   const objectAt = (clientX: number, clientY: number): AreaObject | null => {
     const element = canvas.current;
     const view = lastView.current;
@@ -1996,10 +2021,13 @@ export function MapView3D({
       }
       if (found === null && !right) {
         const action = actionAtPointer(event.clientX, event.clientY);
+        const character = action === null ? characterAtPointer(event.clientX, event.clientY) : null;
         const object =
           action !== null
             ? asAreaObject(action, area.current?.area ?? null)
-            : objectAt(event.clientX, event.clientY);
+            : character !== null
+              ? characterObject(character)
+              : objectAt(event.clientX, event.clientY);
         if (how === "only") {
           onObject?.(object);
         }

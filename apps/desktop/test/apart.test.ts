@@ -152,3 +152,33 @@ test("a generation guard makes earlier tickets stale", () => {
   guard.next();
   assert.equal(guard.current(first), false);
 });
+
+test("the moved places where characters do something are asked at their new spots", async () => {
+  const { movedSpots, reachSummary } = await import("../src/apart.ts");
+  const move = (
+    local: number,
+    from: [number, number, number],
+    offset: [number, number, number],
+  ) => ({
+    object: { plugin: "a.esp", localId: local },
+    from,
+    offset,
+    turn: 0,
+    headingFrom: 0,
+    headingTo: 0,
+  });
+  const variant = {
+    kind: "nearest",
+    score: 90,
+    distance: 100,
+    turn: 0,
+    notes: [],
+    moves: [move(1, [10, 20, 30], [5, 5, 0]), move(2, [0, 0, 0], [1, 1, 1])],
+  } as unknown as Parameters<typeof movedSpots>[0];
+  const asked = movedSpots(variant, (object) => object.localId === 1);
+  assert.deepEqual(asked, [{ object: { plugin: "a.esp", localId: 1 }, at: [15, 25, 30] }]);
+  assert.deepEqual(
+    reachSummary([{ state: "reached" }, { state: "cut-off" }, { state: "off-paths" }]),
+    { total: 3, lost: 2 },
+  );
+});

@@ -9,6 +9,7 @@ import { useDecisions, useSession } from "./Actions";
 import { ActionPlaceInfo } from "./action-places";
 import type { Api } from "./api";
 import { objectKey, type PartTools } from "./area-layer";
+import { CharacterInfo } from "./character-info";
 import { collisionsTexts } from "./collisions-texts";
 import { DoorMergeOffer } from "./door-merge";
 import type { AreaObject } from "./generated/area-objects";
@@ -281,11 +282,13 @@ export function FreeObjectActions({
       around={tools?.layer?.area?.objects}
     />
   );
+  const person = <CharacterInfo object={object} area={tools?.layer?.area} />;
   if (hiding !== null) {
     return (
       <div className="relief-object-action">
         {reasonWith()}
         {action}
+        {person}
         {conflicts}
         {together}
       </div>
@@ -306,6 +309,7 @@ export function FreeObjectActions({
         {movedNote}
         <p className="aside">{t.anchorAsking}</p>
         {action}
+        {person}
         {conflicts}
         {together}
       </div>
@@ -336,6 +340,7 @@ export function FreeObjectActions({
           {r.lockedShort}
         </CardLine>
         {action}
+        {person}
         {conflicts}
         {together}
       </div>
@@ -386,6 +391,7 @@ export function FreeObjectActions({
       )}
       <WaitingNote object={object.id} />
       {action}
+      {person}
       {conflicts}
       {together}
     </div>

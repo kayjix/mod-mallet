@@ -33,6 +33,8 @@ export interface ApartTexts {
   putBack: string;
   close: string;
   pathsFollow: string;
+  /** Whether characters reach the places that go along with the group, at their new spots. */
+  reach: (total: number, lost: number) => string;
   /** Said once the paths of the place were laid anew after a move, rated good. */
   pathsLaid: string;
 }
@@ -86,6 +88,12 @@ const en: ApartTexts = {
   putBack: "Put it all back",
   close: "Close",
   pathsFollow: "Their paths go along when the patch is written.",
+  reach: (total, lost) =>
+    lost === 0
+      ? total === 1
+        ? "The place that goes along is reached there."
+        : `All ${total} places that go along are reached there.`
+      : `${lost} of ${total} places that go along would be out of reach there.`,
   pathsLaid: "The paths of this place were laid anew; the result was rated good.",
 };
 
@@ -140,6 +148,12 @@ const de: ApartTexts = {
   putBack: "Alles zurücksetzen",
   close: "Schließen",
   pathsFollow: "Ihre Wege wandern mit, wenn der Patch geschrieben wird.",
+  reach: (total, lost) =>
+    lost === 0
+      ? total === 1
+        ? "Der Platz, der mitgeht, ist dort erreichbar."
+        : `Alle ${total} Plätze, die mitgehen, sind dort erreichbar.`
+      : `${lost} von ${total} Plätzen, die mitgehen, wären dort nicht erreichbar.`,
   pathsLaid: "Die Wege dieses Ortes wurden neu gelegt; das Ergebnis wurde als gut bewertet.",
 };
 

@@ -9,13 +9,16 @@
 import { Move as MoveIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
+import { actionPlaceOf, useSpotsReach } from "./action-places";
 import {
   type ApartSide,
   canMoveApart,
   generationGuard,
   metres,
   movedKeys,
+  movedSpots,
   previewMoves,
+  reachSummary,
   sidesForEngine,
   variantChanges,
 } from "./apart.ts";
@@ -26,7 +29,7 @@ import { type Move, withMoves } from "./moves";
 import { useMovesTexts } from "./moves-texts";
 import { matchKey, pairsOf } from "./patch";
 import { mergedRelay, pathBuildKey, withPathBuild } from "./path-builds";
-import { type RelayArea, relayBuild, worldOf } from "./paths-relay";
+import { conflictPoints, type RelayArea, relayBuild, worldOf } from "./paths-relay";
 import { RelayPaths } from "./relay-paths";
 import { Icon } from "./ui/icon";
 import { ToggleChip } from "./ui/kit";
@@ -76,6 +79,9 @@ export interface MoveApart {
   /** The objects of the variant shown, to light up in the view; null where none. */
   focus: Set<string> | null;
   sides: ApartSide[];
+  /** The worldspace and the middle of the collision, for asking about the places that go along. */
+  place: string | null;
+  centre: [number, number] | null;
 }
 
 /** The state of "Move apart" for one collision. */
@@ -191,7 +197,22 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
             y: Math.floor(centre[1] / CELL),
           },
           objects: changes.map(({ object }) => object),
-          points: [[centre[0], centre[1]]],
+          points: [
+            [centre[0], centre[1]],
+            // The paths conflicts of the cell near the move: the region is laid
+            // with them, so that the two mods' paths are joined (package 16).
+            ...conflictPoints(
+              {
+                type: "exterior",
+                world: place,
+                x: Math.floor(centre[0] / CELL),
+                y: Math.floor(centre[1] / CELL),
+              },
+              report?.pathConflicts ?? [],
+              report?.pathStacks ?? [],
+              [centre[0], centre[1]],
+            ),
+          ],
         };
         setLayArea(area);
         setLaid(null);
@@ -238,6 +259,8 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
     preview,
     focus,
     sides,
+    place,
+    centre,
   };
 }
 
@@ -334,6 +357,14 @@ function Variants({
   m: ReturnType<typeof useMovesTexts>;
 }) {
   const variant = proposals.variants[apart.chosen] ?? proposals.variants[0];
+  // Whether characters reach the places that go along, at their new spots.
+  const spots = useMemo(
+    () =>
+      variant === undefined ? [] : movedSpots(variant, (object) => actionPlaceOf(object) !== null),
+    [variant],
+  );
+  const reach = useSpotsReach(apart.place, apart.centre, spots, []);
+  const reached = reach === undefined || reach === null ? null : reachSummary(reach);
   const movingAt = proposals.moving ?? 0;
   const group = proposals.groups[movingAt];
   const other = proposals.groups[1 - movingAt];
@@ -371,6 +402,11 @@ function Variants({
           <p>{a.notes[note]}</p>
         </Notice>
       ))}
+      {reached !== null && reached.total > 0 && (
+        <Notice row tone={reached.lost > 0 ? "warning" : "ok"}>
+          <p>{a.reach(reached.total, reached.lost)}</p>
+        </Notice>
+      )}
       {paths !== null && (
         <p className="aside" role="status">
           {m.carried({ ...paths, ...reachLost(paths) })} {a.pathsFollow}

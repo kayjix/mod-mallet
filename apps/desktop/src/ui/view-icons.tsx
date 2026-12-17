@@ -35,6 +35,7 @@ import {
   SquareDashedMousePointer,
   TreePine,
   Triangle,
+  User,
 } from "lucide-react";
 import { Icon } from "./icon";
 
@@ -61,6 +62,11 @@ export function EffectIcon() {
 /** A pin: markers, where characters go or things appear. */
 export function MarkerIcon() {
   return <Icon of={MapPin} className="view-sign" />;
+}
+
+/** A figure: a character placed in the world. */
+export function PersonIcon() {
+  return <Icon of={User} className="view-sign" />;
 }
 
 /** A chair: a place to sit. */
