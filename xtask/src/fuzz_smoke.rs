@@ -9,7 +9,7 @@
 
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
@@ -26,6 +26,36 @@ mod readers;
 /// An input that keeps one reader busy longer than this is a failure: the
 /// readers are bounded by the size of their input.
 const SLOW: Duration = Duration::from_secs(2);
+
+/// An input that has kept one reader busy this long is a hang: the run is
+/// ended, since a reader in a loop never returns to be measured.
+const HANG: Duration = Duration::from_secs(20);
+
+/// What the watchdog looks at: the reader and input in work, and since when.
+type InWork = Arc<Mutex<Option<(Instant, String, Vec<u8>)>>>;
+
+/// Ends the run, keeping the input, if one reader does not return in `HANG`.
+fn watchdog(kept: PathBuf, work: InWork) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_millis(250));
+            let stuck = work.lock().ok().and_then(|slot| {
+                slot.as_ref()
+                    .filter(|(since, _, _)| since.elapsed() > HANG)
+                    .map(|(_, name, input)| (name.clone(), input.clone()))
+            });
+            if let Some((name, input)) = stuck {
+                let file = save(&kept, &name, u32::MAX, &input);
+                eprintln!(
+                    "error: the {name} reader did not return within {} s; input kept as {}",
+                    HANG.as_secs(),
+                    file.display()
+                );
+                std::process::exit(1);
+            }
+        }
+    });
+}
 
 /// One kind of file: the function that reads it and the files to start from.
 struct Target {
@@ -60,6 +90,8 @@ pub(crate) fn run(root: &Path, inputs: u32, seed: u64, write_seeds: Option<&Path
         }
     }));
 
+    let work: InWork = Arc::new(Mutex::new(None));
+    watchdog(kept.clone(), Arc::clone(&work));
     let started = Instant::now();
     let mut problems = Vec::new();
     for (index, target) in targets.iter().enumerate() {
@@ -69,7 +101,13 @@ pub(crate) fn run(root: &Path, inputs: u32, seed: u64, write_seeds: Option<&Path
         for number in 0..inputs {
             let input = make_input(&mut random, &target.seeds, number);
             let begun = Instant::now();
+            if let Ok(mut slot) = work.lock() {
+                *slot = Some((begun, target.name.to_string(), input.clone()));
+            }
             let outcome = panic::catch_unwind(AssertUnwindSafe(|| (target.read)(&input)));
+            if let Ok(mut slot) = work.lock() {
+                *slot = None;
+            }
             let slow = begun.elapsed() > SLOW;
             if outcome.is_err() || slow {
                 failed += 1;

@@ -66,3 +66,16 @@ On Windows the fuzzer needs the AddressSanitizer runtime of Visual Studio
 do not link (`clang_rt.asan_dynamic_runtime_thunk-x86_64.lib`, and with
 `-s none` the missing `__start___sancov_cntrs`). Linux and macOS need
 nothing more. The smoke test is what runs everywhere.
+
+## Open
+
+- The libFuzzer targets have not run for a full minute each on any machine
+  yet: this one lacks the AddressSanitizer runtime. Installing the Visual
+  Studio component, or running them on Linux, would do it.
+- No CI job runs them, so [ADR 0013](../adr/0013-untrusted-input.md)'s
+  fuzzing in CI is not yet met; a Linux job running each target for 60
+  seconds with nightly would. Until then the smoke test (in `cargo xtask ci`,
+  with a watchdog that ends the run if a reader does not return in 20
+  seconds) is the guard.
+- `libfuzzer-sys` is pinned in `fuzz/Cargo.toml` and is not checked by
+  `cargo deny`.

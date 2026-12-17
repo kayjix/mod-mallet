@@ -83,10 +83,6 @@ enum Task {
         #[arg(long)]
         no_navmesh: bool,
     },
-    /// Feed every reader of untrusted files (plugins, archives, meshes,
-    /// navigation meshes, Steam's key-values, installers, textures) damaged
-    /// and random input and fail if one panics or hangs. A quick stand-in
-    /// for the fuzz targets in `fuzz/`, which need a nightly compiler.
     /// Time the Assets catalogue on this machine's real setup: the first read
     /// and the read from Mod Mallet's cache. Only reads the setup; build with
     /// `--release`.
@@ -100,6 +96,10 @@ enum Task {
         #[arg(long)]
         cache: Option<PathBuf>,
     },
+    /// Feed every reader of untrusted files (plugins, archives, meshes,
+    /// navigation meshes, Steam's key-values, installers, textures) damaged
+    /// and random input and fail if one panics or hangs. A quick stand-in
+    /// for the fuzz targets in `fuzz/`, which need a nightly compiler.
     FuzzSmoke {
         /// How many inputs each reader gets.
         #[arg(long, default_value_t = 20_000)]
