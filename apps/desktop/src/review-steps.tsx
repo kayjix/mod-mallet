@@ -276,15 +276,8 @@ function DuelCard({ rendered }: { rendered: RenderedDuel }) {
     <article className="review-duel">
       <div className="review-duel-pictures">
         {versions.length === 0 ? (
-          // Files without a picture: their names, the first few.
-          <ul className="review-duel-files">
-            {(duel.files ?? []).slice(0, 3).map((file) => (
-              <li key={file.path}>
-                <code>{file.path.split("/").pop()}</code>
-              </li>
-            ))}
-            {(duel.files ?? []).length === 0 && <li className="aside">{s.noPicture}</li>}
-          </ul>
+          // Files without a picture: no file names, the mods below say what it is about.
+          <div className="review-duel-empty">{s.noPicture}</div>
         ) : (
           versions.map((version, index) => (
             <figure key={version.archive ?? version.provider?.id ?? index}>
@@ -460,7 +453,7 @@ export function MapStep({
   return (
     <div className="review-map">
       <div className="review-progress">
-        <span>{s.mapPurpose}</span>
+        <InfoTip text={s.mapPurpose} />
         {KINDS_WORST_FIRST.filter((kind) => clusters.some((cluster) => cluster.kind === kind)).map(
           (kind) => (
             <span key={kind} className="review-map-legend">

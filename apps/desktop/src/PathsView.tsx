@@ -436,11 +436,13 @@ function ConflictCard({
   const lost = t.lostLine(lostCounts(lostOf(conflict)), conflict.doorsCutOff);
   const bodyId = useId();
   const card = useRef<HTMLLIElement>(null);
-  // An opened card comes into sight, whatever is above it.
+  // A card the user opens comes into sight; one that starts open does not move the list.
+  const byClick = useRef(false);
   useEffect(() => {
-    if (open) {
+    if (open && byClick.current) {
       card.current?.scrollIntoView({ block: "nearest" });
     }
+    byClick.current = false;
   }, [open]);
   return (
     <li ref={card} className="paths-card" data-open={open || undefined}>
@@ -450,7 +452,10 @@ function ConflictCard({
         data-quiet={quiet || undefined}
         aria-expanded={open}
         aria-controls={open ? bodyId : undefined}
-        onClick={onToggle}
+        onClick={() => {
+          byClick.current = true;
+          onToggle();
+        }}
       >
         <span className="paths-row-place">
           {place.near ? t.near(place.name) : place.name}

@@ -18,6 +18,8 @@ import { useReviewTexts } from "./review-texts";
 import { NextUp, OpenWork, TaskAside } from "./Tasks";
 import { IconButton } from "./ui/controls";
 import { Disclosure } from "./ui/disclosure";
+import { Term } from "./ui/glossary";
+import type { TermId } from "./ui/glossary-texts";
 import { Icon } from "./ui/icon";
 import { useNextUpTexts, useOverviewHomeTexts } from "./use-home-texts";
 import "./journey.css";
@@ -170,6 +172,8 @@ export function Overview({
   const tiles: {
     target: OverviewTarget;
     title: string;
+    /** The word of the title that has an explanation. */
+    term?: TermId;
     value: string;
     lines: ReactNode[];
     tone?: string;
@@ -177,6 +181,7 @@ export function Overview({
     {
       target: "collisions",
       title: t.viewCollisions,
+      term: "spot",
       value: String(health.spots.open),
       lines: [
         spotsTotal === 0 ? j.spotsNone : health.spots.open === 0 ? j.spotsAllDecided : j.startSpots,
@@ -186,6 +191,7 @@ export function Overview({
     {
       target: "assets",
       title: j.navAssets,
+      term: "duel",
       value: String(openDuels),
       lines: [
         duels === 0 ? j.assetsNone : openDuels === 0 ? j.assetsAllDecided : j.startAssets,
@@ -196,6 +202,7 @@ export function Overview({
     {
       target: "patch",
       title: t.viewPatch,
+      term: "patch",
       value: installed === undefined ? "–" : String(installed),
       lines: [
         installed === undefined ? j.patchNone : j.startPatch,
@@ -276,7 +283,9 @@ export function Overview({
             title={tile.lines.filter((line) => typeof line === "string").join("\n")}
             onClick={() => onOpen(tile.target)}
           >
-            <span className="overview-tile-title">{tile.title}</span>
+            <span className="overview-tile-title">
+              {tile.term === undefined ? tile.title : <Term id={tile.term}>{tile.title}</Term>}
+            </span>
             <strong className="overview-tile-value">{tile.value}</strong>
           </button>
         ))}

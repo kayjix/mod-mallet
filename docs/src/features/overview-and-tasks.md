@@ -209,3 +209,4 @@ Where a decision record and the code disagree, this book follows the code: ADR 0
 - **2026-12-16**: the Overview fits the window: a compact banner with the two main buttons, what changed as one row that opens, the health and the next steps side by side (each scrolls inside itself), a slim row of ways in; the explanations of the verdict and the share box are ⓘ and tooltips ([0121](../adr/0121-ui-building-blocks.md)).
 - **2026-12-16**: the overview is a flex column, so the health and next-steps block keeps its bounded height when the "what changed" row is absent (it used to fall into an auto row and overflow the page).
 - **2026-12-17**: *Fix my Skyrim* runs end to end (questions, run, report, check list; see [Step by step](step-by-step.md)); the paths it takes include generated paths rated good.
+- **2026-12-17**: audit fixes: the "To decide" tile counts open duels only, so it agrees with the list header and the "Open" tile.

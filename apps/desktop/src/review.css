@@ -918,3 +918,10 @@
   display: flex;
   gap: var(--space-2);
 }
+
+/* The mascot sits fixed at the bottom right; the primary buttons of a step
+   page end before it instead of under it. */
+.review-foot,
+.review-start .wizard-actions {
+  padding-right: 56px;
+}

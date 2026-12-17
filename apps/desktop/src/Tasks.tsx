@@ -1031,7 +1031,7 @@ export function OpenWork({ report }: { report: RenderedReport }) {
   const tiles: Tile<View>[] = [
     tile("open", open, crashBadge(crash)),
     tile("one-click", counts["one-click"].count, crashBadge(counts["one-click"].crash)),
-    tile("decide", counts.decide.count + duels.length, crashBadge(counts.decide.crash)),
+    tile("decide", counts.decide.count + openDuels, crashBadge(counts.decide.crash)),
     tile("yourself", counts.yourself.count, crashBadge(counts.yourself.crash)),
     tile("advice", counts.advice.count),
     tile("notes", counts.notes.count),

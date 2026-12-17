@@ -117,3 +117,8 @@
     display: none;
   }
 }
+
+/* Without a top bar (the first run) the page takes the only row. */
+.shell-main:not(:has(.topbar)) {
+  grid-template-rows: minmax(0, 1fr);
+}

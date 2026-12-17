@@ -37,6 +37,8 @@ import { useReviewTexts } from "./review-texts";
 import { ScanProgressView } from "./scan-progress";
 import { scanTexts } from "./scan-texts";
 import { Count } from "./ui/controls";
+import { Term } from "./ui/glossary";
+import type { TermId } from "./ui/glossary-texts";
 import { Icon } from "./ui/icon";
 import type { ViewName } from "./views";
 
@@ -48,6 +50,8 @@ interface NavEntry {
   badge?: number | "dot" | null;
   /** What the badge means: said for a dot, shown on the pointer for a number. */
   badgeLabel?: string;
+  /** The word of the label that has an explanation. */
+  term?: TermId;
 }
 
 interface SidebarProps {
@@ -94,11 +98,18 @@ export function Sidebar({
     {
       name: "collisions",
       label: c.navMapCollisions,
+      term: "spot",
       icon: <IconCollisions />,
       badge: health?.spots.open,
       badgeLabel: health === null ? undefined : c.navMapCollisionsBadge(health.spots.open),
     },
-    { name: "assets", label: c.navAssetCollisions, icon: <IconAssets />, badge: assets },
+    {
+      name: "assets",
+      label: c.navAssetCollisions,
+      term: "duel",
+      icon: <IconAssets />,
+      badge: assets,
+    },
     ...(report !== null &&
     ((report.pathConflicts ?? []).length > 0 ||
       (report.pathStacks ?? []).length > 0 ||
@@ -115,6 +126,7 @@ export function Sidebar({
     {
       name: "patch",
       label: t.viewPatch,
+      term: "patch",
       icon: <IconPatch />,
       badge: (health?.spots.waiting ?? 0) > 0 ? "dot" : null,
       badgeLabel: health === null ? undefined : j.spotsWaiting(health.spots.waiting),
@@ -149,7 +161,9 @@ export function Sidebar({
       onClick={() => onView(item.name)}
     >
       {item.icon}
-      <span className="nav-label">{item.label}</span>
+      <span className="nav-label">
+        {item.term === undefined ? item.label : <Term id={item.term}>{item.label}</Term>}
+      </span>
       {item.badge === "dot" ? (
         <span
           className="badge-dot"

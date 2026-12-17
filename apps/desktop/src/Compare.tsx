@@ -868,19 +868,20 @@ export function DuelDecision({
             {rule}
           </p>
         ))}
-      {applied !== null && (
-        <Notice tone="ok" role="status" className="duel-applied">
-          {applied.messages.map((message) => (
-            <p key={message}>{message}</p>
-          ))}
-          {applied.hidden > 0 && (
-            <button type="button" className="small quiet" onClick={showPatch}>
-              {t.choiceToPatch}
-            </button>
-          )}
-          {applied.restart && <RestartVortexButton />}
-        </Notice>
-      )}
+      {applied !== null &&
+        (applied.messages.length > 0 || applied.hidden > 0 || applied.restart) && (
+          <Notice tone="ok" role="status" className="duel-applied">
+            {applied.messages.map((message) => (
+              <p key={message}>{message}</p>
+            ))}
+            {applied.hidden > 0 && (
+              <button type="button" className="small quiet" onClick={showPatch}>
+                {t.choiceToPatch}
+              </button>
+            )}
+            {applied.restart && <RestartVortexButton />}
+          </Notice>
+        )}
     </div>
   );
 }
