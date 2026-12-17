@@ -314,16 +314,24 @@ const KEY = "mod-mallet.forecast";
 export interface StoredForecast {
   /** When the run started, seconds since 1970. */
   at: number;
+  /** The id of the run it was made for; empty for one kept before runs had it. */
+  runId: string;
   now: number;
   oneClick: number;
   withHelp: number;
 }
 
 /** Keeps the forecast of the run that starts now, per game. */
-export function rememberForecast(game: string, forecast: Forecast, at: number): void {
+export function rememberForecast(
+  game: string,
+  forecast: Forecast,
+  at: number,
+  runId: string,
+): void {
   try {
     const kept: StoredForecast = {
       at,
+      runId,
       now: forecast.now,
       oneClick: forecast.oneClick,
       withHelp: forecast.withHelp,
@@ -351,10 +359,24 @@ export function storedForecast(game: string): StoredForecast | null {
       "at" in value &&
       typeof value.at === "number"
     ) {
-      return { at: value.at, now: value.now, oneClick: value.oneClick, withHelp: value.withHelp };
+      return {
+        at: value.at,
+        runId: "runId" in value && typeof value.runId === "string" ? value.runId : "",
+        now: value.now,
+        oneClick: value.oneClick,
+        withHelp: value.withHelp,
+      };
     }
   } catch {
     // Unreadable: no forecast.
   }
   return null;
+}
+
+/** The kept forecast, if it was made for exactly this run (by id, not by time). */
+export function forecastOfRun(
+  kept: StoredForecast | null,
+  runId: string | null | undefined,
+): StoredForecast | null {
+  return kept !== null && runId != null && kept.runId !== "" && kept.runId === runId ? kept : null;
 }

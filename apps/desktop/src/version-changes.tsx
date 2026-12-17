@@ -1,25 +1,10 @@
 import { useState } from "react";
 import { useSession } from "./Actions";
-import type { RenderedFinding, RenderedReport } from "./generated/rendered-report";
+import type { RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
+import { versionChangeLines } from "./version-change-lines";
 import { versionChangesTexts } from "./version-changes-texts";
 import "./version-changes.css";
-
-/** The kinds that say one script extender plugin no longer fits (ADR 0079). */
-const PLUGIN_KINDS = new Set([
-  "versions.plugin-wrong-game",
-  "versions.plugin-needs-newer-game",
-  "versions.plugin-before-anniversary",
-  "versions.plugin-needs-newer-extender",
-  "extender.plugin-incompatible",
-]);
-
-/** The kinds that say the script extender or its library does not fit. */
-const FOUNDATION_KINDS = new Set([
-  "versions.extender-lacks-game",
-  "versions.address-library-lacks-game",
-  "versions.address-library-missing",
-]);
 
 /** Where the change the banner was put away for is kept, per viewer and per game. */
 const DISMISSED_KEY = "mod-mallet.version-changes.dismissed";
@@ -69,12 +54,7 @@ export function VersionChanges({
     return null;
   }
 
-  const unfit: RenderedFinding[] = report.findings.filter((rendered) =>
-    PLUGIN_KINDS.has(rendered.finding.kind),
-  );
-  const foundation = report.findings.filter((rendered) =>
-    FOUNDATION_KINDS.has(rendered.finding.kind),
-  );
+  const lines = versionChangeLines(report);
   const date =
     changes.since === 0
       ? null
@@ -88,22 +68,13 @@ export function VersionChanges({
     (changes.plugins ?? []).length > 0 ? v.plugins((changes.plugins ?? []).length) : null,
     (changes.mods ?? []).length > 0 ? v.mods((changes.mods ?? []).length) : null,
   ].filter((part): part is string => part !== null);
-  const broken = unfit.length > 0 || foundation.length > 0;
-  const updated = [
-    ...(changes.plugins ?? []).map((step) => `${step.file}: ${step.from} → ${step.to}`),
-    ...(changes.mods ?? []).map((step) => `${step.mod.name}: ${step.from} → ${step.to}`),
-  ];
+  const broken = lines.broken;
 
-  // One line in player words; the names of what changed are in the tip.
+  // One line in player words; the names are in the drawer with everything that is open.
   const tip = [
     broken ? v.waitNote : null,
-    ...foundation.map((rendered) => rendered.headline),
-    unfit.length > 0
-      ? `${v.unfit(unfit.length)}: ${unfit
-          .map((rendered) => rendered.finding.provider?.name ?? rendered.headline)
-          .join(", ")}`
-      : null,
-    updated.length > 0 ? `${v.details}: ${updated.join("; ")}` : null,
+    lines.foundation.length > 0 ? v.foundation(lines.foundation.length) : null,
+    lines.unfit.length > 0 ? v.unfit(lines.unfit.length) : null,
   ]
     .filter((line): line is string => line !== null)
     .join(" ");

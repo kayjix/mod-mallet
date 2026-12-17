@@ -20,9 +20,9 @@
 .mods-layout[data-drawer] .mod-version,
 .mods-layout[data-drawer] .mod-trouble-cell,
 .mods-layout[data-drawer] .mod-page-cell,
-.mods-layout[data-drawer] .mod-head span:nth-child(3),
-.mods-layout[data-drawer] .mod-head span:nth-child(6),
-.mods-layout[data-drawer] .mod-head span:nth-child(7) {
+.mods-layout[data-drawer] .mod-head-version,
+.mods-layout[data-drawer] .mod-head-trouble,
+.mods-layout[data-drawer] .mod-head-page {
   display: none;
 }
 

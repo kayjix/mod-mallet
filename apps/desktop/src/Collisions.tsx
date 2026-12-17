@@ -157,7 +157,7 @@ import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery, walkedOn } from ".
 import { useLayerArrivals, useWandLevel, useWandTexts, wandLevelSay } from "./wand";
 import { WAND_TOP } from "./wand-chain";
 import { paintGlowBox } from "./wand-glow";
-import { takenWith } from "./wand-parts";
+import { objectsWithWand } from "./wand-objects";
 import { WideAdvice, wideFindings } from "./wide-advice";
 import { ListFooter, ListProgress } from "./work-list-bits";
 import { isListed, type Listing, rowsOf } from "./work-rows";
@@ -3093,46 +3093,6 @@ function SideReach(props: {
       }
     />
   );
-}
-
-/**
- * For each side of a spot (by its plugin in lower case), what the magic
- * wand at `level` takes from the side's parts in the view (ADR 0103),
- * split into those nothing ties (`free`) and those whose flags tie them
- * (`tied`), which ADR 0046 may still let go; null while the view does not
- * hold the side's parts.
- */
-function objectsWithWand(
-  sides: readonly Side[],
-  area: AreaObjects | null,
-  layer: AreaLayer | null,
-  level: number,
-): Map<string, { free: ObjectRef[]; tied: ObjectRef[] } | null> {
-  const found = new Map<string, { free: ObjectRef[]; tied: ObjectRef[] } | null>();
-  for (const side of sides) {
-    // A mod's wand takes that mod's objects only: what the chain reaches of
-    // the other mod's, or of the game's, stays where it is.
-    const own = side.plugin.toLowerCase();
-    const taken = takenWith(
-      side.parts.map((part) => matchKey(part.object)),
-      area?.objects ?? [],
-      (object) =>
-        (layer?.wand(object, level) ?? [object]).filter(
-          (found) => found.id.plugin.toLowerCase() === own,
-        ),
-      (object) => matchKey(object.id),
-    );
-    found.set(
-      side.plugin.toLowerCase(),
-      taken === null
-        ? null
-        : {
-            free: taken.filter((object) => object.anchored !== true).map((object) => object.id),
-            tied: taken.filter((object) => object.anchored === true).map((object) => object.id),
-          },
-    );
-  }
-  return found;
 }
 
 /** The spot in 3D, up close, with what is hidden drawn as ghosts or left out. */

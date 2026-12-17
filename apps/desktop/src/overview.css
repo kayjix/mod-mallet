@@ -325,7 +325,11 @@
   .mod-row {
     grid-template-columns: 32px minmax(0, 1fr) auto;
   }
-  .mod-head span:nth-child(n + 3),
+  .mod-head-version,
+  .mod-head-state,
+  .mod-head-problems,
+  .mod-head-trouble,
+  .mod-head-page,
   .mod-version,
   .mod-state-cell,
   .mod-trouble-cell,

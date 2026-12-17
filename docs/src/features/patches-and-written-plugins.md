@@ -195,6 +195,7 @@ Two patches that count disagree where they decide the same key differently (a sp
 - **2026-12-17**: a patch written says where it decides the same thing as another patch written before in another way (a hidden object that is moved, a move and a version taken back, a mesh repaired through two decisions, the same key with another value): `WrittenPatch.clashes`, one warning notice with the details in an ⓘ (package 18, W9).
 - **2026-12-17**: the clash notice is one sentence; the rule that the later plugin wins sits in its details. Unreadable, non-zip, manifest-less and oversized archives are tested as skipped (package 18).
 - **2026-12-17**: the check list got a group of fixed test places for the in-game test, and a place that is not fine is an open item (overview tile, marks on the pages, the note shown).
+- **2026-12-17**: leftovers of the patch page (package 24): the page follows an entry it is asked to show (not only when it opens), the choice of tile is a tested rule (`wantedTile`), and the write-only path's tile is covered by a test; the notices carry their details.
 
 Where the records and the code differ, the code is described above:
 

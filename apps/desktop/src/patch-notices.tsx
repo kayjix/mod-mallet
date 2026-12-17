@@ -31,6 +31,8 @@ export interface NoticeItem {
   key: string;
   tone: Tone;
   body: ReactNode;
+  /** What lies behind the sentence: names and numbers, opened on demand. */
+  details?: string;
   action?: ReactNode;
 }
 
@@ -84,6 +86,7 @@ export function PatchNotices({
         key: "stale",
         tone: "warning",
         body: <p>{care.stale}</p>,
+        details: care.staleDetails ?? undefined,
         action: (
           <button type="button" title={c.writeAgainHint} disabled={busy} onClick={onWriteAgain}>
             {c.writeAgain}
@@ -97,6 +100,7 @@ export function PatchNotices({
         key: "last",
         tone: "warning",
         body: <p>{care.notLast}</p>,
+        details: care.notLastDetails ?? undefined,
         action: (
           <button
             type="button"
@@ -231,7 +235,7 @@ export function PatchNotices({
     <div className="patch-notices">
       <NoticeGroup count={items.length} startOpen={startsOpen(items)}>
         {items.map((item) => (
-          <Notice key={item.key} tone={item.tone} row actions={item.action}>
+          <Notice key={item.key} tone={item.tone} row details={item.details} actions={item.action}>
             {item.body}
           </Notice>
         ))}
