@@ -414,12 +414,11 @@ button.review-tile:hover {
   background: var(--surface);
 }
 
-.review-report-pair > summary {
+.review-report-pair .review-report-pair-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-  cursor: pointer;
 }
 
 .review-report-places {

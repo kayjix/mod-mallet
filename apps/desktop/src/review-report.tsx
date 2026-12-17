@@ -183,31 +183,35 @@ export function ReportStep({
                   pair.places.reduce((sum, place) => sum + place.hidden[side], 0);
                 return (
                   <li key={pair.plugins.join("+")}>
-                    <details className="review-report-pair">
-                      <summary>
-                        <strong>{pairName(pair)}</strong>
-                        <span className="aside">
-                          {s.pairLine(
-                            pair.places.length,
-                            pair.places.filter((place) => !place.open).length,
-                          )}
+                    <Disclosure
+                      className="review-report-pair"
+                      title={
+                        <span className="review-report-pair-title">
+                          <strong>{pairName(pair)}</strong>
+                          <span className="aside">
+                            {s.pairLine(
+                              pair.places.length,
+                              pair.places.filter((place) => !place.open).length,
+                            )}
+                          </span>
+                          {([0, 1] as const)
+                            .filter((side) => keptBy(side) > 0)
+                            .map((side) => (
+                              <Chip key={side} tone="ok">
+                                {s.keptAt(short(pair.plugins[side]), keptBy(side))}
+                              </Chip>
+                            ))}
+                          {both > 0 && <Chip>{s.bothAt(both)}</Chip>}
+                          {([0, 1] as const)
+                            .filter((side) => hiddenBy(side) > 0)
+                            .map((side) => (
+                              <span key={`h${side}`} className="aside">
+                                {s.hiddenParts(short(pair.plugins[side]), hiddenBy(side))}
+                              </span>
+                            ))}
                         </span>
-                        {([0, 1] as const)
-                          .filter((side) => keptBy(side) > 0)
-                          .map((side) => (
-                            <Chip key={side} tone="ok">
-                              {s.keptAt(short(pair.plugins[side]), keptBy(side))}
-                            </Chip>
-                          ))}
-                        {both > 0 && <Chip>{s.bothAt(both)}</Chip>}
-                        {([0, 1] as const)
-                          .filter((side) => hiddenBy(side) > 0)
-                          .map((side) => (
-                            <span key={`h${side}`} className="aside">
-                              {s.hiddenParts(short(pair.plugins[side]), hiddenBy(side))}
-                            </span>
-                          ))}
-                      </summary>
+                      }
+                    >
                       <ul className="review-report-places">
                         {pair.places.map((place) => (
                           <li key={place.key}>
@@ -232,7 +236,7 @@ export function ReportStep({
                           </li>
                         ))}
                       </ul>
-                    </details>
+                    </Disclosure>
                   </li>
                 );
               })}

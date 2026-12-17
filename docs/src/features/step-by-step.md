@@ -42,13 +42,17 @@ The start is two pages of two large cards each (`wizard.tsx`), under a bar of th
   `holdingsOf`), whether it is in the game, switched off or not installed,
   and the notes of [patch housekeeping](patches-and-written-plugins.md)
   (plugins after it, a setup changed since it was written; *Write it again*
-  opens the patch page). *Work on «name»* keeps it; *Start a new patch*
+  opens the patch page): each one sentence in player words with its one
+  button, the plugin names and what changed behind an ⓘ (`details` of
+  `Notice`), the two gathered into "2 things need you" (`careOf` in
+  `patch-care-of.ts`). *Work on «name»* keeps it; *Start a new patch*
   makes an empty one, "Fix my Skyrim", the one being edited.
 - **Which mode** (`ModeChoice`): *Guided* ("Go through it with me") and
-  *Automatic*. Automatic says what it takes and shows a warning: (1) the
-  game may not look the way you want, (2) decisions taken for you may cause
-  problems, that nothing Mod Mallet writes has been tried in the game yet,
-  and that the run can be taken back while a sort stays. *Start the
+  *Automatic*. Automatic says what it takes and shows one warning sentence ("Mod Mallet
+  decides for you here, and nothing it writes has been tried in the game
+  yet. Keep a save from before."); behind its ⓘ: (1) the game may not look
+  the way you want, (2) decisions taken for you may cause problems, and
+  (3) the run can be taken back while a sort stays. *Start the
   automatic run* is enabled only once "I understand, and I choose to let
   Mod Mallet decide" is ticked; that click starts the run.
 - The start is asked once per game per window (`startedIn`): coming back
@@ -610,3 +614,5 @@ from the first step*.
 - 2026-12-17: final audit, the run: its steps, report and errors are kept outside the page, so coming back to Step by step shows the run as it is (or as it ended while the user was away), not an empty page.
 - 2026-12-17: the three-view stage has the magic wand, picking and the shared object card with *What is going on here?*; a click picks instead of hiding at once, and *Hide* / *Show again* on the card applies to the whole pick (`onPickMany`).
 - 2026-12-17: brought up to date with 0.7.x: how the run waits (re-check in parts, 4 minutes, 45 s idle), what the report lists as left, undo and failure, the extension version, and the open points (nothing of Step by step was tried in the game).
+- 2026-12-17: notices from one mould: the patch notes and Automatic's warning are one sentence each with their names behind an ⓘ; the report's pairs use `Disclosure` instead of a raw `<details>`.
+- 2026-12-17: notices from one mould, the step pages: the walk warning, the leftovers, the section note and a side's effect are one sentence with at most one button (the rest behind the overflow menu) and the mod and part names behind an ⓘ.

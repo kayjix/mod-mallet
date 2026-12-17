@@ -18,7 +18,9 @@ export interface WalkTexts {
   /** The warning on one object or a few. */
   warning: (count: number) => string;
   /** What keeping a side does to the other side's parts characters walk on. */
-  keepWarning: (loser: string, names: string, count: number, triangles: number) => string;
+  keepWarning: (count: number) => string;
+  /** The names and numbers behind the warning, for its (i). */
+  keepDetails: (loser: string, names: string, triangles: number) => string;
   hideAnyway: (loser: string, count: number) => string;
   /** On the collisions page: hiding one side of a spot. */
   spotWarning: (names: string, mod: string, triangles: number) => string;
@@ -31,8 +33,10 @@ const en: WalkTexts = {
   pieces: (count) => (count === 1 ? "1 piece of path" : `${count} pieces of path`),
   warning: (count) =>
     `Characters walk on this (${en.pieces(count)}). Hiding it leaves them walking on thin air or stuck.`,
-  keepWarning: (loser, names, count, triangles) =>
-    `Characters walk on ${names} of ${loser} (${en.pieces(triangles)}). Hidden, they would walk on thin air or get stuck, so ${count === 1 ? "it stays" : "these stay"}. Keep this side or both, or hide ${count === 1 ? "it" : "them"} anyway if nobody needs to walk there.`,
+  keepWarning: (count) =>
+    `Characters walk on ${count === 1 ? "this part" : "these parts"} of the other side, so ${count === 1 ? "it stays" : "they stay"}.`,
+  keepDetails: (loser, names, triangles) =>
+    `${names} of ${loser} (${en.pieces(triangles)}). Hidden, characters would walk on thin air or get stuck. Keep this side or both, or hide anyway if nobody needs to walk there.`,
   hideAnyway: (loser, count) =>
     count === 1
       ? `Hide the part of ${loser} anyway, though characters walk on it`
@@ -52,8 +56,10 @@ const de: WalkTexts = {
   pieces: (count) => (count === 1 ? "1 Wegstück" : `${count} Wegstücke`),
   warning: (count) =>
     `Hier laufen Figuren (${de.pieces(count)}). Versteckt, laufen sie durch die Luft oder bleiben hängen.`,
-  keepWarning: (loser, names, count, triangles) =>
-    `Figuren laufen über ${names} von ${loser} (${de.pieces(triangles)}). Wäre ${count === 1 ? "es" : "das"} versteckt, liefen sie durch die Luft oder blieben hängen, darum ${count === 1 ? "bleibt es" : "bleiben diese Teile"}. Behalte diese Seite oder beide, oder blende ${count === 1 ? "es" : "sie"} trotzdem aus, wenn dort niemand laufen muss.`,
+  keepWarning: (count) =>
+    `Figuren laufen über ${count === 1 ? "dieses Teil" : "diese Teile"} der anderen Seite, darum ${count === 1 ? "bleibt es" : "bleiben sie"}.`,
+  keepDetails: (loser, names, triangles) =>
+    `${names} von ${loser} (${de.pieces(triangles)}). Versteckt, liefen Figuren durch die Luft oder blieben hängen. Behalte diese Seite oder beide, oder blende trotzdem aus, wenn dort niemand laufen muss.`,
   hideAnyway: (loser, count) =>
     count === 1
       ? `Das Teil von ${loser} trotzdem ausblenden, obwohl Figuren darauf laufen`

@@ -711,11 +711,6 @@
   justify-self: start;
 }
 
-.review-start-warning {
-  margin: 0;
-  padding-left: 1.4em;
-}
-
 .review-start-tick {
   display: flex;
   gap: 8px;

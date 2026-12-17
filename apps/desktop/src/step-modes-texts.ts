@@ -36,7 +36,6 @@ export interface StepModesTexts {
   warningTitle: string;
   warningLook: string;
   warningProblems: string;
-  warningUntried: string;
   warningUndo: string;
   understood: string;
   automaticStart: string;
@@ -135,13 +134,12 @@ const en: StepModesTexts = {
   automatic: "Automatic",
   automaticText:
     "Mod Mallet runs every step in the right order and takes what it counts as safe: plugins of mods you switched off, what the game already does, a sort with LOOT, face fixes, files of a mod made for another, places where one mod clearly builds more, and then writes and installs the patch. What is not safe it leaves and lists for you. You see a before and after at the end, and one button takes the whole run back.",
-  warningTitle: "Before you start: read this",
+  warningTitle:
+    "Mod Mallet decides for you here, and nothing it writes has been tried in the game yet. Keep a save from before.",
   warningLook:
     "The game may not look the way you want. Where one mod builds far more at a place, the other's buildings there are hidden, even where you liked them.",
   warningProblems:
     "Decisions are taken for you that may cause problems: a plugin switched off, a mod's file given preference, objects hidden that a quest might want. Mod Mallet keeps what the game needs, but it cannot know everything.",
-  warningUntried:
-    "Nothing Mod Mallet writes has been tried in the game yet. Keep a save from before, and look at a few places in the game afterwards.",
   warningUndo:
     "Everything the run decides can be taken back with one button. What Vortex was asked is asked back; a sort with LOOT stays.",
   understood: "I understand, and I choose to let Mod Mallet decide",
@@ -285,13 +283,12 @@ const de: StepModesTexts = {
   automatic: "Automatisch",
   automaticText:
     "Mod Mallet geht jeden Schritt in der richtigen Reihenfolge durch und nimmt, was es für sicher hält: Plugins von Mods, die du ausgeschaltet hast, was das Spiel schon tut, ein Sortieren mit LOOT, Gesichtskorrekturen, Dateien einer Mod, die für eine andere gemacht ist, Bereiche, in denen eine Mod klar mehr baut, und schreibt und installiert dann den Patch. Was nicht sicher ist, lässt es liegen und listet es dir auf. Am Ende siehst du ein Vorher und Nachher, und ein Knopf nimmt den ganzen Lauf zurück.",
-  warningTitle: "Bevor du startest: lies das",
+  warningTitle:
+    "Mod Mallet entscheidet hier für dich, und nichts, was es schreibt, wurde bisher im Spiel ausprobiert. Behalte einen Spielstand von vorher.",
   warningLook:
     "Das Spiel sieht danach vielleicht nicht so aus, wie du es willst. Wo eine Mod an einer Stelle viel mehr baut, werden die Gebäude der anderen dort ausgeblendet, auch wenn sie dir gefallen haben.",
   warningProblems:
     "Es werden Entscheidungen für dich getroffen, die Probleme machen können: ein Plugin ausgeschaltet, die Datei einer Mod bevorzugt, Objekte ausgeblendet, die eine Quest vielleicht braucht. Mod Mallet behält, was das Spiel braucht, aber es kann nicht alles wissen.",
-  warningUntried:
-    "Nichts, was Mod Mallet schreibt, wurde bisher im Spiel ausprobiert. Behalte einen Spielstand von vorher und sieh dir danach ein paar Stellen im Spiel an.",
   warningUndo:
     "Alles, was der Lauf entscheidet, lässt sich mit einem Knopf zurücknehmen. Was Vortex gebeten wurde, wird zurückerbeten; ein Sortieren mit LOOT bleibt.",
   understood: "Ich habe verstanden und lasse Mod Mallet bewusst entscheiden",
