@@ -113,16 +113,13 @@ line that says what triggered it and what was read again.
   deploys; with an older one only the 5 seconds of quiet hold a re-check
   back. Extension 0.13.1 also ends the flag when a deployment Mod Mallet
   asked for fails.
-- *Amended 2026-12-17*, after the final audit; where points 1, 3, 4 and 5
-  above say otherwise, this is how it works: what the last report was made
-  from is the look taken when the scan or re-check *began* (a change made
-  while it ran is noticed afterwards), and it is not taken after a failed
-  check; the extender's log is compared by content and read again with the
-  manager part, not scanned for; an announcement is not used up by the
-  first decision but lasts until it runs out, because Vortex writes an
-  override at once and deploys minutes later; a manager re-check first
-  lists the loose files and archives the game sees and, if they are not
-  those of the kept facts, ends so that the shell scans in full.
+- *Amended 2026-12-17* (final audit); this overrides points 1, 3, 4 and 5:
+  the report is based on the look taken when a scan or re-check *began*
+  (not taken after a failed check); the extender's log is compared by
+  content and read with the manager part; an announcement lasts until it
+  runs out, because Vortex deploys minutes after writing an override; a
+  manager re-check that finds other loose files or archives than the kept
+  facts ends, so the shell scans in full.
 
 ## Alternatives considered
 
