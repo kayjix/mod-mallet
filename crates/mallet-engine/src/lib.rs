@@ -103,7 +103,7 @@ pub use reach::{
     door_reach, spots_reach, walkway_reach, walkway_reach_after, walkway_repair_reach,
 };
 pub use recheck::{
-    Announced, announce_changes, finish_announced, keep_text, kept_text, poll_changes,
+    Announced, announce_changes, begin_look, finish_announced, keep_text, kept_text, poll_changes,
     rebase_changes, recheck,
 };
 pub use routes::area_routes;
@@ -379,6 +379,9 @@ fn scan_with(
     // as it is now: a plugin switched on, a changed load order, new level
     // of detail.
     forget_setup_reads();
+    // What this report will be from: a change while the scan runs is
+    // noticed afterwards.
+    recheck::begin_look(options);
     progress.step(ScanStep::Library);
     let retained_key = recheck::key_of(options);
     let game = options.game()?;
@@ -1029,6 +1032,36 @@ fn gather_cached(
     }
 }
 
+/// Where the script extender's log is, and how that was found out.
+fn extender_log_path(
+    options: &ScanOptions,
+    game: Game,
+    game_dir: &Path,
+) -> Option<(PathBuf, LocationOrigin)> {
+    match &options.extender_log {
+        Some(given) => Some((given.clone(), LocationOrigin::Given)),
+        None => {
+            locate::extender_log(game, Some(game_dir)).map(|path| (path, LocationOrigin::Standard))
+        }
+    }
+}
+
+/// What the script extender's log says now, for a re-check: the same as a
+/// scan reads, from the one file.
+pub(crate) fn read_extender(
+    options: &ScanOptions,
+    game: Game,
+    game_dir: &Path,
+    virtual_data: &VirtualData,
+) -> Result<Option<mallet_core::facts::ExtenderReport>, EngineError> {
+    let Some((path, _)) = extender_log_path(options, game, game_dir) else {
+        return Ok(None);
+    };
+    Ok(read_if_exists(&path)?.map(|text| {
+        without_removed_plugins(skse_log::parse(game, &text), game, game_dir, virtual_data)
+    }))
+}
+
 fn gather_facts(
     options: &ScanOptions,
     game: Game,
@@ -1038,12 +1071,7 @@ fn gather_facts(
     locations: &mut Vec<ScanLocation>,
     progress: &Progress<'_>,
 ) -> Result<Facts, EngineError> {
-    let log_path = match &options.extender_log {
-        Some(given) => Some((given.clone(), LocationOrigin::Given)),
-        None => {
-            locate::extender_log(game, Some(game_dir)).map(|path| (path, LocationOrigin::Standard))
-        }
-    };
+    let log_path = extender_log_path(options, game, game_dir);
     // Crash loggers write next to the script extender's log.
     let extender_dir = log_path
         .as_ref()
@@ -1330,7 +1358,7 @@ fn now() -> u64 {
 
 /// How many DLLs of the script extender's plugin folder were read as
 /// plugins from their files (ADR 0079).
-fn read_plugins(facts: &Facts) -> u32 {
+pub(crate) fn read_plugins(facts: &Facts) -> u32 {
     use mallet_core::facts::versions::PluginDeclaration;
     count(
         facts

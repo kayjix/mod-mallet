@@ -980,3 +980,19 @@ test("a patch installed with enable is switched on, deployed, then its plugins",
   const refused = link.plan(state(), request({ ...ask, plugins: ["Citizens.esp"] }), NOW);
   assert.equal(refused.code, "failed");
 });
+
+test("a deployment that failed is not said to run on", () => {
+  const handlers = {};
+  const api = { onAsync: (name, handler) => (handlers[name] = handler) };
+  let changes = 0;
+  const deployments = link.trackDeployments(api, () => changes++);
+  handlers["will-deploy"]();
+  assert.equal(deployments.active(), true);
+  link.endDeployment(api);
+  assert.equal(deployments.active(), false);
+  assert.equal(changes, 2);
+  // Ending what is not running, or on an API nobody tracks, does nothing.
+  link.endDeployment(api);
+  link.endDeployment({});
+  assert.equal(changes, 2);
+});

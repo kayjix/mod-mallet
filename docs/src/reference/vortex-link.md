@@ -47,7 +47,7 @@ never sees half a file. `<id>` consists of hexadecimal digits and `-`.
 Times are milliseconds since 1970-01-01 UTC. Mod Mallet takes the extension
 to be running if `heartbeatAt` is less than fifteen seconds old.
 
-`deploying` (since extension 0.13.0) is `true` from Vortex's `will-deploy`
+`deploying` (since extension 0.13.0; 0.13.1 also ends it when a deployment Mod Mallet asked for fails) is `true` from Vortex's `will-deploy`
 to its `did-deploy` event, and is written at once, not only with the
 heartbeat. A deployment that never reports its end is not believed after
 fifteen minutes. Mod Mallet waits with re-reading the setup while it is

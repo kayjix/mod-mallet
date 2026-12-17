@@ -180,6 +180,13 @@ pub fn assess(
     }
 
     // Files lost in duels.
+    let known: HashMap<(String, String), ModRef> = context
+        .facts
+        .plugins
+        .iter()
+        .filter_map(|plugin| context.mods.provider_of(&plugin.path))
+        .map(|mod_ref| ((mod_ref.source.clone(), mod_ref.id.clone()), mod_ref))
+        .collect();
     for duel in duels {
         for topic in &duel.topics {
             if !matches!(
@@ -193,6 +200,12 @@ pub fn assess(
             };
             let loser = duel.sides.get(usize::from(1 - winning.min(1)));
             if let Some(mod_ref) = loser.and_then(|side| side.mod_ref.clone()) {
+                // A side built from a bare party carries the mod's id as its
+                // name; the mod is the one the plugins know by its real name.
+                let mod_ref = known
+                    .get(&(mod_ref.source.clone(), mod_ref.id.clone()))
+                    .cloned()
+                    .unwrap_or(mod_ref);
                 by_mod.entry(mod_ref).or_default().lost_files += topic.count;
             }
         }
@@ -816,6 +829,47 @@ mod tests {
                 .iter()
                 .all(|trouble| trouble.mod_ref.name != "Alpha")
         );
+    }
+
+    #[test]
+    fn a_side_named_after_its_id_is_the_mod_the_plugins_know() {
+        let loser = ModRef {
+            name: "beta-id".to_owned(),
+            ..mod_ref("Beta")
+        };
+        let duel = ModDuel {
+            id: "duel:a|b".to_owned(),
+            sides: [
+                DuelSide {
+                    mod_ref: Some(mod_ref("Alpha")),
+                    name: "Alpha".to_owned(),
+                    plugins: Vec::new(),
+                },
+                DuelSide {
+                    mod_ref: Some(loser),
+                    name: "beta-id".to_owned(),
+                    plugins: Vec::new(),
+                },
+            ],
+            topics: vec![DuelTopic {
+                topic: Topic::Textures,
+                count: 60,
+                winning: Some(0),
+            }],
+            findings: Vec::new(),
+            files: Vec::new(),
+            suggestion: None,
+            resolutions: Vec::new(),
+        };
+        let facts = facts();
+        let report = assess(
+            &Context::new(&facts, &mods()),
+            &WorldMap::default(),
+            &[],
+            &[duel],
+        );
+        assert_eq!(report.mods.len(), 1);
+        assert_eq!(by_name(&report, "Beta").lost_files, 60);
     }
 
     #[test]

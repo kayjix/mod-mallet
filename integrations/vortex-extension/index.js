@@ -25,7 +25,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const PROTOCOL = 1;
-const VERSION = "0.13.0";
+const VERSION = "0.13.1";
 
 /** How often status.json is refreshed. */
 const HEARTBEAT_MS = 5000;
@@ -616,6 +616,7 @@ function switchOnInstalled(api, game, modId, plugins, log) {
     api.events.emit("mods-enabled", [modId], true, game);
     api.events.emit("deploy-mods", (error) => {
       if (error) {
+        endDeployment(api);
         log("warn", "deployment after the install failed", {
           modId,
           error: String(error?.message ?? error),
@@ -745,6 +746,7 @@ function handle(
     // at a time and queues the next.
     api.events.emit("deploy-mods", (error) => {
       if (error) {
+        endDeployment(api);
         log("warn", "deployment failed", {
           action: request?.action,
           error: String(error?.message ?? error),
@@ -1223,6 +1225,16 @@ function writeStatus(dir, startedAt, now, deploying = false) {
 /** A deployment that was never reported as over is not believed after this. */
 const DEPLOY_STALE_MS = 15 * 60 * 1000;
 
+const deploymentEnds = new WeakMap();
+
+/**
+ * Says that the deployment `api` asked for failed: Vortex may not report
+ * the end of one that failed, and the status must not claim it still runs.
+ */
+function endDeployment(api) {
+  deploymentEnds.get(api)?.();
+}
+
 /**
  * Follows Vortex's deployments through its `will-deploy` and `did-deploy`
  * events. `onChange` is called when one starts or ends.
@@ -1236,6 +1248,9 @@ function trackDeployments(api, onChange) {
       onChange();
     }
   };
+  if (api !== null && typeof api === "object") {
+    deploymentEnds.set(api, () => set(false));
+  }
   if (typeof api.onAsync === "function") {
     api.onAsync("will-deploy", async () => set(true));
     api.onAsync("did-deploy", async () => set(false));
@@ -1357,5 +1372,6 @@ module.exports = {
   processRequests,
   writeStatus,
   trackDeployments,
+  endDeployment,
   start,
 };

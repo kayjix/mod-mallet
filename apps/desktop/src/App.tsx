@@ -510,11 +510,13 @@ export default function App({ api, startLang }: AppProps) {
           setUpdated(null);
         }
         setReport(next);
+        // The setup as it was when the check began is what this report is
+        // from: what changed while it ran is noticed afterwards. After a
+        // failed check the watcher keeps what it had.
+        await api.watchRebase().catch(() => {});
       } catch (error: unknown) {
         setFailure("scan")(error);
       } finally {
-        // What the setup looks like now is what this report is from.
-        await api.watchRebase().catch(() => {});
         scanningNow.current = false;
         setScanning(false);
         setUpdating(false);

@@ -113,11 +113,34 @@ fn sides_of(finding: &Finding, context: &Context<'_>) -> Option<(Found, Found, b
     }
 }
 
+/// What the findings of one duel say about one topic.
+#[derive(Default)]
+struct TopicTally {
+    count: u32,
+    /// The side the game takes the topic from now, as far as the findings
+    /// that name a winner agree.
+    winning: Option<u8>,
+    /// Two findings named different winners: no side wins the topic as a
+    /// whole.
+    mixed: bool,
+}
+
+impl TopicTally {
+    fn add(&mut self, count: u32, winner: Option<u8>) {
+        self.count += count;
+        match (self.winning, winner) {
+            (Some(known), Some(now)) if known != now => self.mixed = true,
+            (None, Some(now)) => self.winning = Some(now),
+            _ => {}
+        }
+    }
+}
+
 #[derive(Default)]
 struct Gathered {
     sides: [Option<DuelSide>; 2],
     keys: [String; 2],
-    topics: BTreeMap<Topic, (u32, Option<u8>)>,
+    topics: BTreeMap<Topic, TopicTally>,
     findings: Vec<mallet_core::FindingId>,
     resolutions: Vec<DuelResolution>,
     files: Vec<DuelFile>,
@@ -177,8 +200,7 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
             }
         }
         for (part, count) in &parts {
-            let topic_entry = entry.topics.entry(*part).or_insert((0, winner));
-            topic_entry.0 += count;
+            entry.topics.entry(*part).or_default().add(*count, winner);
         }
         entry.findings.push(finding.id.clone());
         add_files(&mut entry.files, finding, topic, &objects);
@@ -200,10 +222,10 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
             let mut topics: Vec<DuelTopic> = gathered
                 .topics
                 .iter()
-                .map(|(topic, (count, winning))| DuelTopic {
+                .map(|(topic, tally)| DuelTopic {
                     topic: *topic,
-                    count: *count,
-                    winning: *winning,
+                    count: tally.count,
+                    winning: if tally.mixed { None } else { tally.winning },
                 })
                 .collect();
             topics.sort_by(|a, b| b.count.cmp(&a.count).then(a.topic.cmp(&b.topic)));
@@ -783,6 +805,22 @@ mod tests {
         // Loading the face plugin last makes the face mod win.
         assert_eq!(duel.resolutions.len(), 1);
         assert_eq!(duel.resolutions[0].side, 1);
+    }
+
+    #[test]
+    fn a_topic_whose_findings_name_different_winners_has_no_winner() {
+        let facts = Facts::default();
+        let context = Context::new(&facts, &ByName);
+        let found = duels(
+            &[
+                faces("Content.esp", "Faces.esp", 3),
+                faces("Faces.esp", "Content.esp", 2),
+            ],
+            &context,
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].topics[0].count, 5);
+        assert_eq!(found[0].topics[0].winning, None);
     }
 
     #[test]
