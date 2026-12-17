@@ -12,6 +12,7 @@ import { useDecisions, useSession } from "./Actions";
 import {
   type ApartSide,
   canMoveApart,
+  generationGuard,
   metres,
   movedKeys,
   previewMoves,
@@ -97,6 +98,8 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
   const [decided, setDecided] = useState<Record<string, string | null>>({});
   const [layArea, setLayArea] = useState<RelayArea | null>(null);
   const [laid, setLaid] = useState<string | null>(null);
+  // Stale once the moves were put back or another collision is shown.
+  const laying = useRef(generationGuard());
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new collision starts closed.
   useEffect(() => {
     setOpen(false);
@@ -108,6 +111,7 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
     setDecided({});
     setLayArea(null);
     setLaid(null);
+    laying.current.next();
   }, [resetKey]);
   const engineSides = useMemo(() => sidesForEngine(sides), [sides]);
   const sidesKey = engineSides.map((side) => side.map(matchKey).join(",")).join("|");
@@ -191,11 +195,13 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
         };
         setLayArea(area);
         setLaid(null);
+        const ticket = laying.current.next();
         const world = report == null ? undefined : worldOf(pairsOf(report, ignored), after);
         api
           .pathBuild(relayBuild(area, world))
           .then((found) => {
             if (
+              laying.current.current(ticket) &&
               found !== null &&
               found.refusal == null &&
               found.quality?.tier === "good" &&
@@ -210,6 +216,7 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
       }
     },
     putBack: () => {
+      laying.current.next();
       let next = decisions.move(moved.map(({ object }) => ({ object, move: null })));
       for (const [key, value] of Object.entries(decided)) {
         if (next[key] === value) {

@@ -7,6 +7,7 @@ import { test } from "node:test";
 import {
   type ApartSpot,
   canMoveApart,
+  generationGuard,
   listApartQuestions,
   metres,
   movedKeys,
@@ -142,4 +143,12 @@ test("a place that cannot be read is left out, not an error", async () => {
     },
   ]);
   assert.deepEqual(questions, []);
+});
+
+test("a generation guard makes earlier tickets stale", () => {
+  const guard = generationGuard();
+  const first = guard.next();
+  assert.equal(guard.current(first), true);
+  guard.next();
+  assert.equal(guard.current(first), false);
 });
