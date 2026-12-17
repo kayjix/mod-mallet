@@ -68,9 +68,7 @@ collision.
 
 ## Consequences
 
-- The vision's non-goal shrinks a second time; the next packages (a
-  generator of its own, meshes for mods that have none, regenerating a
-  region, `NAVI`, Automatic) build on this record.
+- The vision's non-goal shrank a second time. What this record opened is built (2026-12-17): the generator of its own (`navmesh_gen`), new meshes for cells that have none, laying a conflict region anew, `NAVI`, and Automatic taking results by their rating (*good* kept, *okay* asked, *experimental* never). How each works today is in the book of paths.
 - Reading collision means more per model: the scan reads the same files,
   parses a little more of each, and keeps one more shape per model. A
   model's two shapes may disagree (a facade drawn but not collided), so a
@@ -82,18 +80,16 @@ collision.
 - The collision formats not read yet (`bhkNiTriStripsShape`, planes,
   multi-spheres, convex lists, Fallout 4's physics) leave a model on its
   visible surface.
-- Nothing of it is tried in the game.
-- `NAVI` is written for the meshes a plugin of paths carries (2026-12-16):
+- `NAVI` is written for the meshes a plugin of paths carries (2026-12-16; entries of neighbours that gain a link are written too, 2026-12-17):
   one `NVMI` entry per mesh made from the mesh, and a copy of the game's
   `NVPP`. The layout was read back against `Skyrim.esm`'s real record and
   re-encodes byte for byte; the entry rebuilt from each mesh agrees with
   the game's except the flags and island data, which are kept as the game
-  had them (none for a mesh without an entry). Entries of neighbours are
-  not touched, and how the game merges `NVPP` of several plugins is not
+  had them (none for a mesh without an entry). How the game merges `NVPP` of several plugins is not
   known: the copy is the winning version's.
-- Nothing of it is tried in the game. New meshes have no `NAVI` entry, and the game may not use a mesh missing there for long ways at all (from memory, unchecked): an open risk. `NAVI` needs research first; until
-  it is written, long ways may ignore what Mod Mallet changed (the books
-  say so).
+- Nothing of it is tried in the game. Whether the game uses the `NAVI` entries Mod Mallet writes (new meshes included, and the entries of neighbours that gain a link) for long ways as it uses its own is an open risk, to be tried first.
+- Not written, as decided: cover, ledge and jump links for new triangles. The real data proves only part of the cover word, and a guess could harm the game's search for cover, so new triangles get none.
+- The rating thresholds that gate Automatic are the checks' own measures, not calibrated against an independent source.
 
 ## Alternatives considered
 

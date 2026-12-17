@@ -24,7 +24,7 @@ and can all be changed.
 |---|---|---|---|---|---|
 | `MapView3D.tsx` | Map page's relief, Map collisions outside, Paths page | full | yes | where the page shows paths | yes |
 | `InteriorView.tsx` | Map collisions inside, Paths page | full | yes | where the page shows paths | yes |
-| `CompareStage3D.tsx` | Step by step's three views | wand, picked badge, trees, places, markings, the page's tools, camera | wand and picking (no move mode, no ring) | no | yes |
+| `CompareStage3D.tsx` | Step by step's three views | wand, picked badge, trees, places, markings, the page's tools, camera | wand and picking (no move mode, no ring) | no | a short one: head, *What is going on here?*, hide or show the pick |
 
 In Step by step's views a click picks like everywhere (Shift and Ctrl add
 or take out, the wand widens the pick) and opens the object's card with
@@ -417,8 +417,8 @@ changed.
   the browser preview with sample data and, for the wand, with read-only
   measurements on the user's setup; not in the real app window by the
   developer, and nothing of it in the game.
-- Step by step's three views have no wand, picking, move mode, ring, edit
-  target or card.
+- Step by step's three views have the wand, picking and a short card, but no move mode, ring or edit target; a move there is made in Map collisions.
+- The Names switch (T) exists in the 3D map views only; [ADR 0121](../adr/0121-ui-building-blocks.md) says every 3D view has it, which the interior and compare views, drawing no names, do not.
 - Looked at on 2026-12-16 (originally three suspected bugs of 2026-11-28):
   - The ring's *hide or show what is picked* now keeps out what the engine
     says is locked (`useAnchorsOf`, as the card does); the scan's flag only
@@ -493,3 +493,4 @@ changed.
 - 2026-12-16: A move follows the height of the land (chip *Follow the ground*, on at first): what stands on the land goes up and down with it, what floats or stands on something else keeps its height. Tilt is not followed. The same recording serves *Move one side apart* of [Map collisions](map-collisions.md).
 - 2026-12-16: Follow the ground: a boat or dock piece afloat in shallow water keeps its height instead of following the seabed (the land read now carries each cell's water height).
 - 2026-12-17: Step by step's three views have the wand, picking and the object card (`SelectionTools` takes the move mode as optional).
+- 2026-12-17: brought up to date with 0.7.x: the table and the open points no longer say Step by step's views lack the wand and the card; the card there is the short one. Checked against the code: keys, steps (10 cm, 50 cm, 1 m, 5 m; 1, 5, 15, 90 degrees), the ring's size and the wand's reach and limits are as above. Not tried in the real window by the developer, nor in the game.
