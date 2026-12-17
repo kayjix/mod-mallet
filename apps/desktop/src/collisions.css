@@ -616,7 +616,7 @@
 .spot-panel {
   --kind: var(--spot-focus);
   display: grid;
-  grid-template-columns: auto minmax(9rem, 1.3fr) minmax(0, 2.4fr) minmax(9rem, 1.3fr);
+  grid-template-columns: auto minmax(8rem, 1.1fr) minmax(0, 2.6fr) minmax(8rem, 1.1fr);
   align-items: stretch;
   min-width: 0;
 }
@@ -946,7 +946,7 @@
 }
 
 .passage-head > .spot-panel {
-  grid-template-columns: auto minmax(9rem, 1.3fr) minmax(0, 2.4fr) minmax(9rem, 1.3fr);
+  grid-template-columns: auto minmax(8rem, 1.1fr) minmax(0, 2.6fr) minmax(8rem, 1.1fr);
 }
 
 .passage-notes {
@@ -965,4 +965,18 @@
 
 .passage-bring-back {
   justify-self: center;
+}
+
+/* The decision stays one row: the mod names give way first (ellipsis,
+   full words in the tooltip), the game's icon never wraps below. */
+.spot-decision .decision-segments {
+  flex-wrap: nowrap;
+  max-width: 100%;
+}
+
+.spot-decision .decision-segments .decision-label {
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
