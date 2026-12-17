@@ -8,6 +8,13 @@ import { useMemo } from "react";
 import { useSession } from "./Actions";
 import { activePatch, tickedOf } from "./book";
 import { type CheckRow, checkedDecisions, checkListOf } from "./game-check";
+import {
+  type NotFineMark,
+  type NotFinePlace,
+  notFineDecisions,
+  notFinePlaces,
+  testRows,
+} from "./game-check-tests";
 import type { BookPatch } from "./generated/patch-book";
 import type { RenderedReport } from "./generated/rendered-report";
 import { pairsOf } from "./patch";
@@ -61,4 +68,26 @@ export function useCheckedInGame(report: RenderedReport): ReadonlyMap<string, nu
       checks === null ? new Map<string, number>() : checkedDecisions(checks.rows, checks.patch),
     [checks],
   );
+}
+
+/**
+ * The places of the patch being edited that were not fine in the game: its
+ * own and the test places. Empty until the patch has a result at all.
+ */
+export function useNotFinePlaces(report: RenderedReport): NotFinePlace[] {
+  const checks = useActiveChecks(report, "checked");
+  return useMemo(
+    () => (checks === null ? [] : notFinePlaces([...checks.rows, ...testRows()], checks.patch)),
+    [checks],
+  );
+}
+
+/**
+ * The decisions of the patch being edited at places that were not fine in
+ * the game, by key, with the day and the note: pages mark them beside the
+ * "fine" mark. Marking the place fine again, or deciding anew, ends the mark.
+ */
+export function useNotFineInGame(report: RenderedReport): ReadonlyMap<string, NotFineMark> {
+  const places = useNotFinePlaces(report);
+  return useMemo(() => notFineDecisions(places), [places]);
 }

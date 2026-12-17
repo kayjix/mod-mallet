@@ -3,6 +3,7 @@ import { ActionResult, type PatchAt, useAction, useSession } from "./Actions";
 import { takeCheckListIntent } from "./check-list-intent";
 import { checkedDecisions, checkListOf } from "./game-check";
 import { GameCheck } from "./game-check-list";
+import { TEST_PLACES } from "./game-check-tests";
 import type { BookPatch, PatchBook } from "./generated/patch-book";
 import type { MapSpot, RenderedReport } from "./generated/rendered-report";
 import type { WrittenPatch } from "./generated/written-patch";
@@ -354,7 +355,7 @@ function PatchDetail({
     files: inGroup("files").length,
     other: inGroup("other").length,
     conflicts: conflicts.length,
-    check: checkRows.length,
+    check: checkRows.length + TEST_PLACES.length,
     report: reportPairs,
     written: proofs,
   });

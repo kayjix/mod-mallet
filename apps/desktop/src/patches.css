@@ -396,3 +396,23 @@ button.link:hover {
 .game-check-form input {
   flex: 1 1 200px;
 }
+
+/* A place that was not fine in the game: the mark beside the "fine" one. */
+.not-fine {
+  color: var(--error);
+}
+
+.game-check-tests {
+  margin-top: 8px;
+}
+
+.game-check-test-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.game-check-result[data-result="notFine"] {
+  color: var(--error);
+}

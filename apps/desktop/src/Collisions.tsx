@@ -23,7 +23,7 @@ import { ActionPlaceInfo } from "./action-places";
 import { MoveApartChoice, MoveApartPanel, useMoveApart } from "./apart-panel";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
 import { isCollision } from "./arrange";
-import { useCheckedInGame } from "./checked-marks";
+import { useCheckedInGame, useNotFineInGame } from "./checked-marks";
 import { useCollisionStepTexts } from "./collision-step-texts";
 import { collisionsBarTexts } from "./collisions-bar-texts";
 import { collisionsTexts } from "./collisions-texts";
@@ -33,6 +33,7 @@ import { type HiddenWithNotes, mergeDoors as mergeDoorChoices } from "./decision
 import { doorTexts } from "./door-texts";
 import { DoorPanel, keptLabel } from "./doors";
 import { latestCheck } from "./game-check";
+import { latestMark, type NotFineMark } from "./game-check-tests";
 import { dayOf, gameCheckTexts } from "./game-check-texts";
 import { GameIcon } from "./game-icon";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
@@ -68,6 +69,7 @@ import {
   worldShowing,
 } from "./map-places";
 import { MoveButtons, MovedNote, SpotMoves } from "./move-controls";
+import { NotFineSign } from "./not-fine-mark";
 import { FreeObjectActions, NeededPart, PartsTogether, spotOf } from "./object-actions";
 import {
   type ConflictTarget,
@@ -555,6 +557,7 @@ export function Collisions({
   const pinText = usePinTexts();
   // Where a visit in the game found a spot fine, by its decision key.
   const checked = useCheckedInGame(report);
+  const notFine = useNotFineInGame(report);
   // Spots pinned to solve later by hand (ADR 0050): a filter of their own.
   const pins = useMemo(() => pinsOf(choices), [choices]);
   const [pinnedOnly, setPinnedOnly] = useState(
@@ -1702,6 +1705,7 @@ export function Collisions({
             decision={decision}
             pins={pins}
             checked={checked}
+            notFine={notFine}
             onPick={go}
             passageAt={openedPassage?.key ?? null}
             onPassage={openPassage}
@@ -1775,6 +1779,10 @@ export function Collisions({
                             checked,
                             openedPassage.spots.map((member) => member.key),
                           )}
+                          notFine={latestMark(
+                            notFine,
+                            openedPassage.spots.map((member) => member.key),
+                          )}
                           onUndo={() => {
                             if (outcome !== null) {
                               setPatchChoices(outcome.before);
@@ -1825,6 +1833,12 @@ export function Collisions({
               }
               checkedDay={latestCheck(
                 checked,
+                openedPassage === null
+                  ? [shownItem.key]
+                  : openedPassage.spots.map((member) => member.key),
+              )}
+              notFine={latestMark(
+                notFine,
                 openedPassage === null
                   ? [shownItem.key]
                   : openedPassage.spots.map((member) => member.key),
@@ -1952,6 +1966,8 @@ interface WorkListProps {
   pins: Set<string>;
   /** The spots a visit in the game found fine, by key, with the day. */
   checked: ReadonlyMap<string, number>;
+  /** The spots a visit in the game found not fine, by key. */
+  notFine: ReadonlyMap<string, NotFineMark>;
   onPick: (item: Item) => void;
   /** The passage framed in the view, by key. */
   passageAt: string | null;
@@ -1973,6 +1989,7 @@ function WorkList({
   decision,
   pins,
   checked,
+  notFine,
   onPick,
   passageAt,
   onPassage,
@@ -2144,6 +2161,12 @@ function WorkList({
                           <Icon of={Check} />
                         </span>
                       )}
+                      {notFine.has(item.key) && (
+                        <NotFineSign
+                          mark={notFine.get(item.key) as NotFineMark}
+                          className="work-checked-mark"
+                        />
+                      )}
                       <Status decided={decision(item)} doors={item.spot.doors} />
                     </button>
                   </li>
@@ -2245,6 +2268,8 @@ interface SpotProps {
   passageNote: { name: string; onOpen: () => void } | null;
   /** The day (Unix milliseconds) a visit in the game found the spot fine, if one did. */
   checkedDay: number | null;
+  /** What a visit in the game found not fine at the spot, if it did. */
+  notFine: NotFineMark | null;
   /** The spots of the list, drawn as pins where they are in the same world. */
   ordered: Item[];
   /** The spots of its passage, itself among them. */
@@ -2909,6 +2934,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
                 <strong className="spot-title-text" title={titleTip}>
                   {item.region.label}
                 </strong>
+                {props.notFine !== null && <NotFineSign mark={props.notFine} />}
                 {props.checkedDay !== null && (
                   <span
                     className="work-checked"

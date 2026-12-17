@@ -1,7 +1,17 @@
-import { ClipboardCheck, Files, Hammer, MapPinned, Route, Search } from "lucide-react";
+import {
+  ClipboardCheck,
+  Files,
+  Hammer,
+  MapPinned,
+  Route,
+  Search,
+  TriangleAlert,
+} from "lucide-react";
 import type { ReactNode } from "react";
+import { useSession } from "./Actions";
 import type { Forecast } from "./forecast";
 import { promisesMore } from "./forecast";
+import { testPlaceTexts } from "./game-check-tests-texts";
 import { usePromiseTexts } from "./overview-promise-texts";
 import { Icon } from "./ui/icon";
 import { useOverviewHomeTexts } from "./use-home-texts";
@@ -60,7 +70,7 @@ export function PromiseCards({
 
 /** What waits for the user, as tiles; only what there is to do. */
 export interface Wait {
-  id: "spots" | "files" | "paths" | "checks";
+  id: "spots" | "files" | "paths" | "checks" | "notFine";
   count: number;
   onOpen: () => void;
 }
@@ -70,16 +80,19 @@ const ICONS: Record<Wait["id"], ReactNode> = {
   files: <Icon of={Files} size={22} />,
   paths: <Icon of={Route} size={22} />,
   checks: <Icon of={ClipboardCheck} size={22} />,
+  notFine: <Icon of={TriangleAlert} size={22} />,
 };
 
 /** The tiles of what waits for the user, each leading to its page, and the quiet way to everything. */
 export function WaitTiles({ waits, onEverything }: { waits: Wait[]; onEverything: () => void }) {
   const p = usePromiseTexts();
+  const { lang } = useSession();
   const label: Record<Wait["id"], string> = {
     spots: p.waitSpots,
     files: p.waitFiles,
     paths: p.waitPaths,
     checks: p.waitChecks,
+    notFine: testPlaceTexts[lang].waitNotFine,
   };
   const shown = waits.filter((wait) => wait.count > 0);
   return (
