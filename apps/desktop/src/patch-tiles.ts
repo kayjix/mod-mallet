@@ -1,0 +1,64 @@
+// The tiles of the patch page (package 14): what is in a patch, as a short
+// list of kinds with their counts, of which one shows its list on the right.
+// Pure, so that the page only draws what these say.
+
+import type { Group } from "./patch-list";
+
+/** What a tile can hold: a group of decisions, or one of the other parts of the page. */
+export type TileId = Group | "repairs" | "conflicts" | "check" | "report" | "written";
+
+/** The tiles in the order the page lists them. */
+export const TILE_ORDER: readonly TileId[] = [
+  "collisions",
+  "objects",
+  "moves",
+  "paths",
+  "files",
+  "other",
+  "repairs",
+  "conflicts",
+  "check",
+  "report",
+  "written",
+];
+
+/** One tile with how many things it holds. */
+export interface TileSpec {
+  id: TileId;
+  count: number;
+}
+
+/**
+ * The tiles to show: those that hold something, in the page's order. The
+ * report stays, as it is also there when nothing is decided.
+ */
+export function tilesOf(counts: Readonly<Partial<Record<TileId, number>>>): TileSpec[] {
+  return TILE_ORDER.flatMap((id) => {
+    const count = counts[id] ?? 0;
+    return count > 0 || id === "report" ? [{ id, count }] : [];
+  });
+}
+
+/**
+ * The tile to show: the one asked for if it is there, else the first that
+ * holds something, else the last (the report).
+ */
+export function chosenTile(wanted: TileId | null, tiles: readonly TileSpec[]): TileId {
+  if (wanted !== null && tiles.some((tile) => tile.id === wanted)) {
+    return wanted;
+  }
+  return tiles.find((tile) => tile.count > 0)?.id ?? "report";
+}
+
+/** The tile chosen for each patch, kept while the window is open. */
+const remembered = new Map<string, TileId>();
+
+/** The tile last chosen for `patch`, if any. */
+export function rememberedTile(patch: string): TileId | null {
+  return remembered.get(patch) ?? null;
+}
+
+/** Keeps `tile` as the choice for `patch`. */
+export function rememberTile(patch: string, tile: TileId): void {
+  remembered.set(patch, tile);
+}

@@ -242,7 +242,9 @@ export function EntryList({
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const shown = useMemo(() => narrowed(entries, search), [entries, search]);
-  const groups = useMemo(() => groupedEntries(shown), [shown]);
+  const buckets = useMemo(() => groupedEntries(shown).flatMap((group) => group.buckets), [shown]);
+  const pairs = buckets.filter((bucket) => bucket.section !== null);
+  const loose = buckets.filter((bucket) => bucket.section === null);
   // What was picked and is gone from the patch is no longer picked.
   useEffect(() => {
     setSelected((was) => {
@@ -314,26 +316,11 @@ export function EntryList({
           </fieldset>
         )}
       </Toolbar>
-      {groups.length === 0 && <p className="aside">{c.noMatch}</p>}
-      {groups.map(({ group, count, buckets }) => {
-        const pairs = buckets.filter((bucket) => bucket.section !== null);
-        const loose = buckets.filter((bucket) => bucket.section === null);
-        const hasMarked = shown.some((entry) => entry.group === group && entry.key === marked);
-        return (
-          <Disclosure
-            key={`${group}:${searching}`}
-            className="patch-group"
-            title={<strong>{p.groups[group]}</strong>}
-            aside={count}
-            defaultOpen={searching || hasMarked}
-          >
-            {pairs.length > 0 && <PairBuckets buckets={pairs} list={list} open={searching} />}
-            {loose.map((bucket) => (
-              <EntryPage key="loose" entries={bucket.entries} list={list} />
-            ))}
-          </Disclosure>
-        );
-      })}
+      {buckets.length === 0 && <p className="aside">{c.noMatch}</p>}
+      {pairs.length > 0 && <PairBuckets buckets={pairs} list={list} open={searching} />}
+      {loose.map((bucket) => (
+        <EntryPage key="loose" entries={bucket.entries} list={list} />
+      ))}
     </section>
   );
 }

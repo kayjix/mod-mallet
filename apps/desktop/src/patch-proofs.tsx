@@ -5,10 +5,10 @@
 import { Check, TriangleAlert } from "lucide-react";
 import { useSession } from "./Actions";
 import type { WrittenPatch } from "./generated/written-patch";
+import { InfoTip } from "./info-tip";
 import { usePatchCompactTexts } from "./patch-compact-texts";
 import type { PatchTexts } from "./patch-texts";
 import { type ProofRow, proofSummary } from "./repair-proofs";
-import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { CappedList } from "./ui/pager";
 
@@ -43,25 +43,27 @@ export function WrittenNote({ written, p }: { written: WrittenPatch; p: PatchTex
         {t.openFolder}
       </button>
       {summary.total > 0 && (
-        <Disclosure
-          className="patch-proofs"
-          defaultOpen={!allProven}
-          title={
-            allProven ? c.proofsAll(summary.total) : c.proofsSome(summary.proven, summary.total)
-          }
-          aside={summary.byKind
-            .map((each) => c.proofKindCount(c.proofKind[each.kind], each.proven, each.total))
-            .join(" · ")}
-        >
-          <p className="aside">{c.proofsNote}</p>
-          {!allProven && <p className="aside">{c.proofNotNote}</p>}
+        <div className="patch-proofs">
+          <p className="patch-proofs-line" data-proven={allProven}>
+            <Icon of={allProven ? Check : TriangleAlert} />
+            {allProven ? c.proofsAll(summary.total) : c.proofsSome(summary.proven, summary.total)}
+            <InfoTip
+              text={[
+                c.proofsNote,
+                ...(allProven ? [] : [c.proofNotNote]),
+                summary.byKind
+                  .map((each) => c.proofKindCount(c.proofKind[each.kind], each.proven, each.total))
+                  .join(" · "),
+              ].join("\n")}
+            />
+          </p>
           <CappedList
             className="patch-proof-list"
             items={summary.rows}
             size={10}
             render={(row) => <ProofLine key={`${row.kind}:${row.key}`} row={row} />}
           />
-        </Disclosure>
+        </div>
       )}
     </div>
   );

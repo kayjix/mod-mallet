@@ -1,4 +1,4 @@
-/* The patch page's older parts, and the sticky bar of the moves and paths panels. */
+/* The sticky bar and the file note of the moves and paths panels. The layout of the patch page is in patches.css alone. */
 
 /* ---- the patch --------------------------------------------------------- */
 
@@ -35,27 +35,4 @@
 
 .patch-file.stale {
   border: 1px solid var(--warning);
-}
-
-/* The page fills the window (ADR 0121): the shelf and the open patch scroll
-   inside themselves, never the page. */
-.patches {
-  min-height: 0;
-}
-
-.patches-columns {
-  flex: 1 1 0;
-  align-items: stretch;
-  min-height: 0;
-}
-
-.patch-shelf {
-  position: static;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.patch-detail {
-  min-height: 0;
-  overflow-y: auto;
 }

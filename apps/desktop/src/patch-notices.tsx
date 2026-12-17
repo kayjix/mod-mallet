@@ -14,6 +14,7 @@ import { choicesOf, matchKey, openSpots, type Pair, spotsByKey } from "./patch";
 import { installedName, withLoaded } from "./patch-book";
 import { careOf } from "./patch-care";
 import { usePatchCareTexts } from "./patch-care-texts";
+import { usePatchPageTexts } from "./patch-page-texts";
 import type { PatchTexts } from "./patch-texts";
 import { NOTHING_WAITS } from "./switched-off";
 import { switchedOffTexts } from "./switched-off-texts";
@@ -68,6 +69,7 @@ export function PatchNotices({
   const session = useSession();
   const action = useAction();
   const c = usePatchCareTexts();
+  const page = usePatchPageTexts();
   const paused = session.waiting ?? NOTHING_WAITS;
   const off = switchedOffTexts[session.lang];
   const items: NoticeItem[] = [];
@@ -112,7 +114,11 @@ export function PatchNotices({
     items.push({
       key: "swapper",
       tone: "warning",
-      body: <p>{p.needsSwapper}</p>,
+      body: (
+        <p>
+          {page.swapperShort} <InfoTip text={p.needsSwapper} />
+        </p>
+      ),
       action: (
         <button type="button" onClick={() => session.api.openPage(SWAPPER_PAGE)}>
           {session.t.openPage}
@@ -125,19 +131,20 @@ export function PatchNotices({
       key: "paused",
       tone: "neutral",
       body: (
-        <>
-          {paused.decisions > 0 && (
-            <p>
-              {off.waiting(paused.decisions, paused.mods)} <InfoTip text={off.waitingNote} />
-            </p>
-          )}
-          {paused.installed > 0 && (
-            <p>
-              {off.installed(paused.installed, paused.installedPlugins)} {off.installedNote}
-            </p>
-          )}
-          {paused.stillLoaded.length > 0 && <p>{off.stillLoaded(paused.stillLoaded)}</p>}
-        </>
+        <p>
+          {page.pausedShort}{" "}
+          <InfoTip
+            text={[
+              ...(paused.decisions > 0
+                ? [off.waiting(paused.decisions, paused.mods), off.waitingNote]
+                : []),
+              ...(paused.installed > 0
+                ? [off.installed(paused.installed, paused.installedPlugins), off.installedNote]
+                : []),
+              ...(paused.stillLoaded.length > 0 ? [off.stillLoaded(paused.stillLoaded)] : []),
+            ].join("\n")}
+          />
+        </p>
       ),
     });
   }
@@ -163,7 +170,12 @@ export function PatchNotices({
     items.push({
       key: `unknown:${installed.patch.name}`,
       tone: "info",
-      body: <p>{p.unknownInstalled(installed.patch.name, objects.length)}</p>,
+      body: (
+        <p>
+          {page.unknownShort}{" "}
+          <InfoTip text={p.unknownInstalled(installed.patch.name, objects.length)} />
+        </p>
+      ),
       action: (
         <button
           type="button"
@@ -197,7 +209,11 @@ export function PatchNotices({
     items.push({
       key: `old:${info.mod.id}`,
       tone: "warning",
-      body: <p>{p.oldMod(info.mod.name)}</p>,
+      body: (
+        <p>
+          {page.oldModShort} <InfoTip text={p.oldMod(info.mod.name)} />
+        </p>
+      ),
       action: (
         <button
           type="button"

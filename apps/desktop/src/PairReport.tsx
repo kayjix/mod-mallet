@@ -103,11 +103,14 @@ export function PairReport({
   report,
   game,
   folded = false,
+  bare = false,
 }: {
   report: RenderedReport;
   game: string;
-  /** Folded into one line with the number of pairs, as on the patch page. */
+  /** Folded into one line with the number of pairs. */
   folded?: boolean;
+  /** Just the report, with no heading of its own: the page names it already. */
+  bare?: boolean;
 }) {
   const { api, ignored, patchChoices, lang } = useSession();
   const t = useReportTexts();
@@ -210,6 +213,9 @@ export function PairReport({
         </Disclosure>
       </section>
     );
+  }
+  if (bare) {
+    return <div className="pair-report pair-report-bare">{body}</div>;
   }
   return (
     <section className="pair-report">
