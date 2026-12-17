@@ -21,7 +21,7 @@
 .routes-legend {
   position: absolute;
   left: 10px;
-  bottom: 54px;
+  bottom: calc(var(--view-foot, 36px) + 18px);
   max-width: min(620px, calc(100% - 20px));
   margin: 0;
   padding: 5px 10px;

@@ -64,6 +64,7 @@ import { type Restore, restoresOf } from "./restores";
 import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
+import { useViewFoot } from "./view-foot";
 import { useExtraViewTools, useToolControl, useViewPaths } from "./view-tool-control";
 import {
   ActionsTool,
@@ -170,6 +171,7 @@ export function InteriorView({
   paths = null,
   paint,
 }: InteriorViewProps) {
+  const footRef = useViewFoot();
   const { api, lang, patchChoices, scannedAt } = useSession();
   // The choices, for a layer of objects made later (moves, ADR 0060).
   const choicesNow = useRef(patchChoices);
@@ -1058,7 +1060,7 @@ export function InteriorView({
         )}
       </div>
       {children}
-      <div className="relief-controls">
+      <div className="relief-controls" ref={footRef}>
         <ToggleChip
           on={seeInside}
           onChange={setSeeInside}

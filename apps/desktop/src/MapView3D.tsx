@@ -83,6 +83,7 @@ import { type Restore, restoresOf } from "./restores";
 import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
+import { useViewFoot } from "./view-foot";
 import { useExtraViewTools, useToolControl, useViewPaths } from "./view-tool-control";
 import {
   ActionsTool,
@@ -585,6 +586,7 @@ export function MapView3D({
   paths = null,
   previewMoves = null,
 }: MapView3DProps) {
+  const footRef = useViewFoot();
   const { t, api, patchChoices, scannedAt } = useSession();
   // The spots pinned to solve later, read while drawing.
   const pinsNow = useRef<Set<string>>(new Set());
@@ -2219,7 +2221,7 @@ export function MapView3D({
         )}
       </div>
       {children}
-      <div className="relief-controls">
+      <div className="relief-controls" ref={footRef}>
         <ToggleChip on={withBase} onChange={setWithBase} label={t.mapBase} />
         <span className="relief-control">
           <ToggleChip on={withLod} onChange={setWithLod} label={t.mapLod} />

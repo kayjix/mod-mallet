@@ -129,6 +129,7 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 - **2026-12-17**: the Map page fits the window (R4): the places list and the details scroll inside and the map takes what is left; the 3D views measure their height from the page's own padding and what sits beside the canvas.
 - **2026-12-17**: brought up to date with 0.7.x: with *Names* off only the object under the pointer is named; the index of every placed object and a re-check in part are named among what is read anew; the history is in one list.
 - **2026-12-17**: books checked against the code after 0.7.1: the limits of land drawn without level of detail named as in the code; the relief's *Objects up close* switch.
+- **2026-12-17**: the Names switch has three states (off, places only, everything) and `off` really draws no text; it is in the interior view and the comparison stage too; the cards of a place, a cell and a spot open the place file.
 
 Where the records and the code differ, the code is described above:
 
@@ -139,4 +140,3 @@ Where the records and the code differ, the code is described above:
 - [0038](../adr/0038-a-place-up-close.md): items lying about are drawn (misc items, weapons, books and the rest are among the 19 kinds); objects reaching in from outside the square are left out whole, not cut at the edge; instancing per model gave way to one call per material ([0075](../adr/0075-one-call-per-material-for-a-place-up-close.md)).
 - [0047](../adr/0047-the-ground-painted-as-the-game-paints-it.md) says "up to about eight layers"; the engine keeps 16 and the window draws 8.
 - [0085](../adr/0085-pictures-of-meshes-and-a-faster-relief.md) says the pictures use the 3D viewer's starting angle; since 2026-12-16 they do (yaw 0.6, pitch 0.25, renderer `r2`).
-- **2026-12-17**: the Names switch has three states (off, places only, everything) and `off` really draws no text; it is in the interior view and the comparison stage too; the cards of a place, a cell and a spot open the place file.

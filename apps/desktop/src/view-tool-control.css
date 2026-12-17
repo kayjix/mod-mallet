@@ -93,7 +93,7 @@
 /* A short line of what a tool's change did, over the foot of the view. */
 .tool-hint-line {
   position: absolute;
-  bottom: 56px;
+  bottom: calc(var(--view-foot, 36px) + 20px);
   left: 50%;
   z-index: 15;
   display: inline-flex;

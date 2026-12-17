@@ -375,6 +375,8 @@ Nothing of this book has been tried in the game; every result is checked by read
 - **2026-12-17**: books checked against the code after 0.7.1: names follow the code (`BuiltPaths`, Step by step).
 - **2026-12-17** (package 17): paths inside a building are cut out with a relay and counted; a relay proposal with its tier for places with no safe repair; tests of towers and platforms; the generator lays fewer triangles (points every 48 columns).
 - **2026-12-17** (package 17, review): the box of a model that was not read no longer counts as solid for "inside a building" (it cut every path under an arch or bridge, up to 512 units beyond the region); tests with a hollow hall of a read model and a box; the Rift Retreat probe singles out the tower.
+- 2026-12-17: the harbour package (P10): the region laid anew after *Move apart* also takes in the cell's paths conflicts near the move (the places lost on its broken meshes and the corners of its stacked triangles within 2,048 units), so that the pier's, the moved pier's and the deck's paths are joined by one net; the triangles under the moved objects are cut out as before. `conflictPoints` in `paths-relay.ts`; the engine side (`path_relay`) is unchanged and takes the region as the box of the points.
+- 2026-12-17: the legend and the line of a tool's hint stand above the 3D view's bottom bar however many rows the bar takes (`--view-foot`, measured in `view-foot.ts`); before, the bar covered the legend's last line at 1280x720.
 
 Where the records and the code differ, the code is described above:
 
@@ -386,4 +388,3 @@ Where the records and the code differ, the code is described above:
 - [0059](../adr/0059-where-characters-still-go.md) says interiors draw no ways: the ways of [0106](../adr/0106-ways-characters-walk.md) are drawn in interiors; the reach lines of 0059 still are not.
 - [0071](../adr/0071-the-paths-mode-of-the-3d-views.md) says the switch is remembered "in the window"; it is kept in local storage across starts. The ways of [0106](../adr/0106-ways-characters-walk.md) have a sixth kind, other places, in grey.
 - [0106](../adr/0106-ways-characters-walk.md) says a point at least every two metres; the code lays one every 128 units (about 1.8 m).
-- 2026-12-17: the harbour package (P10): the region laid anew after *Move apart* also takes in the cell's paths conflicts near the move (the places lost on its broken meshes and the corners of its stacked triangles within 2,048 units), so that the pier's, the moved pier's and the deck's paths are joined by one net; the triangles under the moved objects are cut out as before. `conflictPoints` in `paths-relay.ts`; the engine side (`path_relay`) is unchanged and takes the region as the box of the points.

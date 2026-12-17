@@ -12,12 +12,12 @@
 .paths-mode-legend {
   position: absolute;
   right: 10px;
-  bottom: 54px;
+  bottom: calc(var(--view-foot, 36px) + 18px);
   display: flex;
   flex-direction: column;
   gap: 6px;
   width: min(330px, calc(100% - 20px));
-  max-height: calc(100% - 130px);
+  max-height: calc(100% - var(--view-foot, 36px) - 94px);
   /* It scrolls up and down only; what is too long wraps or is cut with a tooltip. */
   overflow-x: hidden;
   overflow-y: auto;
