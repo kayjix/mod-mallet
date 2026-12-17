@@ -505,12 +505,17 @@ pub(crate) struct Surface {
     max: Point,
     square: f64,
     squares: HashMap<(i64, i64), Vec<usize>>,
+    /// Whether the triangles are what a model was read as. The box that
+    /// stands in for a model that was not read is not: its arches, halls
+    /// and overhangs are unknown, so it closes nothing ([`Self::encloses`]).
+    read: bool,
 }
 
 impl Surface {
     /// The surface of the model's collision, else of its visible model,
     /// else the box, of `hidden` (ADR 0119).
     pub(crate) fn of(hidden: &Hidden<'_>) -> Option<Self> {
+        let read = hidden.mesh.is_some();
         let (points, triangles): (Vec<Point>, Vec<[u32; 3]>) = match (hidden.mesh, hidden.bounds) {
             (Some(mesh), _) => {
                 let (points, triangles, _) = mesh.solid();
@@ -530,7 +535,9 @@ impl Surface {
                 point(triangle[2])?,
             ])
         };
-        Self::new(triangles.iter().filter_map(corners).collect())
+        let mut surface = Self::new(triangles.iter().filter_map(corners).collect())?;
+        surface.read = read;
+        Some(surface)
     }
 
     /// The surface of what stops characters, as the game does it: the
@@ -551,12 +558,14 @@ impl Surface {
     /// The same surface carried to where `carry` puts each of its points,
     /// as when its object is moved (ADR 0096).
     pub(crate) fn moved(&self, carry: impl Fn(Point) -> Point) -> Option<Self> {
-        Self::new(
+        let mut surface = Self::new(
             self.triangles
                 .iter()
                 .map(|triangle| triangle.map(&carry))
                 .collect(),
-        )
+        )?;
+        surface.read = self.read;
+        Some(surface)
     }
 
     /// A surface of `triangles`, in the coordinates of the worldspace or
@@ -588,6 +597,7 @@ impl Surface {
             max,
             square,
             squares: HashMap::new(),
+            read: true,
         };
         for (index, triangle) in surface.triangles.iter().enumerate() {
             let low = surface.square_of(
@@ -871,7 +881,13 @@ impl Surface {
     /// the column of the point. A path laid in the foundation of a tower is
     /// inside it; one on its top, under a bridge or in a hollow room is not
     /// (faces within a step of the point count as the floor it stands on).
+    /// A surface that is only the box of an object whose model was not read
+    /// encloses nothing: whether an arch, a hall or an overhang lies under it
+    /// is not known, and a path must not be cut for a guess.
     pub(crate) fn encloses(&self, [x, y, z]: Point) -> bool {
+        if !self.read {
+            return false;
+        }
         // A hair off the point, so that a shared edge is not counted twice.
         let (x, y) = (x + 0.0137, y + 0.0071);
         if x < self.min[0]
@@ -1108,6 +1124,41 @@ fn index_value(index: usize) -> f64 {
     index as f64
 }
 
+/// The solid parts of some placed objects, as the paths of a place are
+/// checked against them: what the relay cuts paths inside of. Objects whose
+/// model was not read are not part of it ([`Surface::encloses`]).
+#[derive(Default)]
+pub struct Solids(Vec<Surface>);
+
+impl Solids {
+    /// The solids of `objects`, by the collision of their models.
+    #[must_use]
+    pub fn of(objects: &[Hidden<'_>]) -> Self {
+        Self(objects.iter().filter_map(Surface::of_collision).collect())
+    }
+
+    /// Whether the triangle with `corners` lies inside any of them.
+    #[must_use]
+    pub fn hold_triangle(&self, corners: [[f64; 3]; 3]) -> bool {
+        self.0
+            .iter()
+            .any(|surface| surface.encloses_triangle(corners))
+    }
+
+    /// The least and greatest corner of the box around all of them, if any.
+    #[must_use]
+    pub fn bounds(&self) -> Option<([f64; 3], [f64; 3])> {
+        self.0
+            .iter()
+            .map(Surface::bounds)
+            .reduce(|(low, high), (l, h)| {
+                (
+                    [low[0].min(l[0]), low[1].min(l[1]), low[2].min(l[2])],
+                    [high[0].max(h[0]), high[1].max(h[1]), high[2].max(h[2])],
+                )
+            })
+    }
+}
 /// The corners of a box: bit 1 of the number picks the larger x, bit 2
 /// the larger y, bit 4 the larger z.
 fn box_points(min: [i32; 3], max: [i32; 3]) -> Vec<[i32; 3]> {
@@ -1527,5 +1578,53 @@ mod tests {
             BTreeMap::from([(world(), BTreeSet::from([(0, 0), (1, 0)]))])
         );
         assert_eq!(needs.interiors, BTreeSet::new());
+    }
+
+    /// A hall: a solid block 400 wide with a cavity 300 wide inside, its walls
+    /// and floor and ceiling 50 thick, as the faces of two boxes.
+    fn hall() -> ModelMesh {
+        let mut points = box_points([-200, -200, 0], [200, 200, 200]);
+        points.extend(box_points([-150, -150, 50], [150, 150, 150]));
+        let triangles = BOX_TRIANGLES
+            .iter()
+            .copied()
+            .chain(BOX_TRIANGLES.iter().map(|t| t.map(|i| i + 8)))
+            .collect();
+        ModelMesh {
+            points: Vec::new(),
+            triangles: Vec::new(),
+            collision: Some(CollisionMesh { points, triangles }),
+        }
+    }
+
+    #[test]
+    fn a_hollow_hall_that_was_read_is_closed_in_its_walls_only() {
+        let (object, base) = pier(0x900, [1000, 1000, 0]);
+        let model = hall();
+        let hidden = Hidden {
+            object: &object,
+            mesh: Some(&model),
+            bounds: Some(&base.bounds),
+        };
+        let surface = Surface::of_collision(&hidden).unwrap();
+        assert!(!surface.encloses([1000.0, 1000.0, 100.0]), "in the hall");
+        assert!(surface.encloses([1000.0, 1180.0, 100.0]), "in the wall");
+        assert!(!surface.encloses([1000.0, 1500.0, 100.0]), "beside it");
+    }
+
+    #[test]
+    fn the_box_of_a_model_that_was_not_read_closes_nothing() {
+        let (object, base) = pier(0x900, [1000, 1000, 0]);
+        let hidden = Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&base.bounds),
+        };
+        let surface = Surface::of_collision(&hidden).unwrap();
+        // Under an arch, a bridge or an overhang the box says solid; it is
+        // not known to be.
+        assert!(!surface.encloses([1000.0, 1000.0, 50.0]));
+        let moved = surface.moved(|[x, y, z]| [x + 10.0, y, z]).unwrap();
+        assert!(!moved.encloses([1010.0, 1000.0, 50.0]));
     }
 }

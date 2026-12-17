@@ -1159,7 +1159,7 @@ fn nearest(
 }
 
 /// The corners of triangle `number` of `shape`.
-pub(super) fn triangle_of(shape: &NavmeshShape, number: u32) -> Option<[Point; 3]> {
+pub fn triangle_of(shape: &NavmeshShape, number: u32) -> Option<[Point; 3]> {
     let corners = shape.triangles.get(usize::try_from(number).ok()?)?;
     Some([
         mesh_vertex(shape, corners[0])?,

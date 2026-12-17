@@ -82,7 +82,7 @@ fn stacked_places_laid_anew() {
 
 /// Rift Retreat (Tamriel 19,-18), read only: lays the cell's paths anew in
 /// memory and prints the proposal: tier, reach, and how many of the triangles
-/// taken out lay inside a building. Run with `cargo test -p mallet-engine
+/// taken out lay inside a building (the tower itself is singled out by the probe in `path_relay.rs`). Run with `cargo test -p mallet-engine
 /// --release --test relay_probe rift_retreat -- --ignored --nocapture`.
 #[test]
 #[ignore = "reads the real setup"]

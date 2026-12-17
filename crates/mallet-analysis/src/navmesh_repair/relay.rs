@@ -191,6 +191,7 @@ pub fn relay(
 #[cfg(test)]
 mod tests {
     use mallet_core::facts::RecordId;
+    use mallet_core::facts::models::{CollisionMesh, ModelMesh};
     use mallet_core::facts::navmeshes::{Beyond, GroundCell, NavmeshShape};
     use mallet_core::facts::objects::{Bounds, PlacedObject};
     use mallet_core::reach::DestinationKind;
@@ -474,9 +475,10 @@ mod tests {
             min: [-300, -300, -80],
             max: [300, 300, 100],
         };
+        let model = block(bounds.min, bounds.max);
         let world = [Hidden {
             object: &object,
-            mesh: None,
+            mesh: Some(&model),
             bounds: Some(&bounds),
         }];
         // The region lies away from the block, 100 units short of it.
@@ -498,6 +500,66 @@ mod tests {
         assert!(cut_inside, "a triangle in the foundation is cut");
     }
 
+    /// A model whose collision is the box from `min` to `max`.
+    fn block(min: [i32; 3], max: [i32; 3]) -> ModelMesh {
+        let points = (0..8usize)
+            .map(|corner| {
+                let pick = |bit: usize, axis: usize| {
+                    if corner & bit == 0 {
+                        min[axis]
+                    } else {
+                        max[axis]
+                    }
+                };
+                [pick(1, 0), pick(2, 1), pick(4, 2)]
+            })
+            .collect();
+        let triangles = vec![
+            [0, 1, 3],
+            [0, 3, 2],
+            [4, 5, 7],
+            [4, 7, 6],
+            [0, 1, 5],
+            [0, 5, 4],
+            [2, 3, 7],
+            [2, 7, 6],
+            [0, 2, 6],
+            [0, 6, 4],
+            [1, 3, 7],
+            [1, 7, 5],
+        ];
+        ModelMesh {
+            points: Vec::new(),
+            triangles: Vec::new(),
+            collision: Some(CollisionMesh { points, triangles }),
+        }
+    }
+
+    /// Only the box of the object is known: nothing is cut for a guess.
+    #[test]
+    fn the_box_of_an_unread_model_cuts_no_path() {
+        let (object, _) = wall();
+        let bounds = Bounds {
+            min: [-300, -300, -80],
+            max: [300, 300, 100],
+        };
+        let world = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+        }];
+        let region = Region::around([[256.0, 256.0], [512.0, 512.0]], 0.0).unwrap();
+        let built = relay(
+            &near(vec![ground(0x210, "Skyrim.esm", 0)]),
+            &outside(),
+            &region,
+            &world,
+            &[],
+            &[],
+        );
+        assert_eq!(built.inside_buildings, 0);
+    }
+
     #[test]
     fn paths_on_top_of_a_block_are_not_inside_it() {
         let (object, _) = wall();
@@ -505,9 +567,10 @@ mod tests {
             min: [-200, -8, -100],
             max: [200, 8, 0],
         };
+        let model = block(bounds.min, bounds.max);
         let hidden = Hidden {
             object: &object,
-            mesh: None,
+            mesh: Some(&model),
             bounds: Some(&bounds),
         };
         let surface = Surface::of(&hidden).unwrap();

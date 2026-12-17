@@ -334,3 +334,203 @@ pub(crate) fn made(
         built: result,
     })
 }
+
+#[cfg(test)]
+mod probe {
+    //! A read-only probe of the real setup: Rift Retreat (Tamriel 19,-18),
+    //! the mod tower. Run with `cargo test -p mallet-engine --release
+    //! rift_retreat_tower -- --ignored --nocapture`.
+
+    #![allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        clippy::cast_sign_loss,
+        clippy::too_many_lines,
+        clippy::unwrap_used,
+        clippy::indexing_slicing,
+        clippy::print_stdout
+    )]
+
+    use std::collections::BTreeMap;
+
+    use mallet_analysis::walkways::Solids;
+
+    use super::*;
+
+    fn is_mod(plugin: &str) -> bool {
+        let lower = plugin.to_ascii_lowercase();
+        lower.contains("rift retreat") || lower.starts_with("dbm_jk")
+    }
+
+    #[test]
+    #[ignore = "reads the real setup"]
+    fn rift_retreat_tower() {
+        let (game_dir, _) =
+            mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+        let options = ScanOptions {
+            game_dir: Some(game_dir),
+            ..ScanOptions::default()
+        };
+        let location = PathLocation::Exterior {
+            world: "Tamriel".to_owned(),
+            x: 19,
+            y: -18,
+        };
+        let centre = [19.0 * 4096.0 + 2048.0, -18.0 * 4096.0 + 2048.0];
+        // The mod's objects of the cell and the shapes of their models.
+        let (_cell_objects, shapes, placed): (Vec<_>, Vec<_>, Vec<_>) = {
+            let reader = reader(&options).unwrap();
+            let mut reader = reader.lock().unwrap();
+            let all = reader.objects("Tamriel", centre, 2048.0);
+            let mut keep = Vec::new();
+            let mut shapes = Vec::new();
+            let mut placed = Vec::new();
+            for object in all.iter().filter(|object| is_mod(&object.plugin)) {
+                let shape = ObjectShape::of(&mut reader, object);
+                if let Some(found) = placed_object(object, None)
+                    && (shape.model.is_some() || shape.bounds.is_some())
+                    && !shape.passable
+                {
+                    keep.push(object.clone());
+                    shapes.push(shape);
+                    placed.push(found);
+                }
+            }
+            (keep, shapes, placed)
+        };
+        println!(
+            "mod objects with a solid shape in the cell area: {}",
+            placed.len()
+        );
+        let pairs: Vec<(PlacedObject, ObjectShape)> =
+            placed.iter().cloned().zip(shapes.iter().cloned()).collect();
+        let meshes: BTreeMap<String, ModelMesh> =
+            crate::reach::meshes_of(&options, &pairs).unwrap();
+        // The tower: the pieces of the mod's own models (`jkrr meshes`) that
+        // stand round the silo, its shaft, stairs and top.
+        let silo = [81312.0, -70307.0];
+        let tower: Vec<usize> = pairs
+            .iter()
+            .enumerate()
+            .filter(|(_, (object, shape))| {
+                shape
+                    .model
+                    .as_ref()
+                    .is_some_and(|model| model.contains("jkrr meshes"))
+                    && (f64::from(object.position[0]) - silo[0])
+                        .hypot(f64::from(object.position[1]) - silo[1])
+                        < 400.0
+            })
+            .map(|(index, _)| index)
+            .collect();
+        println!("tower pieces: {}", tower.len());
+        for index in &tower {
+            println!(
+                "  {:?} at {:?}",
+                pairs[*index].1.model, pairs[*index].0.position
+            );
+        }
+        let hidden: Vec<_> = tower
+            .iter()
+            .map(|index| pairs[*index].1.hidden(&pairs[*index].0, &meshes))
+            .collect();
+        let solids = Solids::of(&hidden);
+        let (low, high) = solids.bounds().unwrap();
+        let within = [
+            low[0] as i32 - 256,
+            low[1] as i32 - 256,
+            high[0] as i32 + 256,
+            high[1] as i32 + 256,
+        ];
+        let build = PathBuild {
+            location: location.clone(),
+            plugin: String::new(),
+            objects: Vec::new(),
+            relay: Some(mallet_core::path_build::PathRelay {
+                hidden: Vec::new(),
+                moves: Vec::new(),
+                within: Some(within),
+            }),
+        };
+        let made = made(&options, &build, &[], &[]).unwrap();
+        let inside_xy =
+            |p: [f64; 3]| p[0] >= low[0] && p[0] <= high[0] && p[1] >= low[1] && p[1] <= high[1];
+        // Before: the paths of the game and mods under the tower footprint.
+        let mut before: BTreeMap<(String, bool), usize> = BTreeMap::new();
+        for mesh in made.near.navmeshes.iter().filter(|mesh| mesh.used) {
+            for (number, _) in mesh.triangles.iter().enumerate() {
+                let corners =
+                    mallet_analysis::navmesh_repair::triangle_corners(mesh, number as u32);
+                let Some(corners) = corners else { continue };
+                let middle = [0, 1, 2].map(|a| corners.iter().map(|c| c[a]).sum::<f64>() / 3.0);
+                if inside_xy(middle) {
+                    let inside = solids.hold_triangle(corners);
+                    *before.entry((mesh.plugin.clone(), inside)).or_default() += 1;
+                }
+            }
+        }
+        println!("paths under the footprint before (plugin, inside the tower): {before:?}");
+        let mut cut_inside = 0;
+        let mut cut_other = 0;
+        let mut cut_by: BTreeMap<String, usize> = BTreeMap::new();
+        let mut levels: BTreeMap<i64, usize> = BTreeMap::new();
+        for repaired in &made.built.repair.navmeshes {
+            let Some(old) = made.near.navmeshes.get(repaired.navmesh) else {
+                continue;
+            };
+            for number in &repaired.removed {
+                let Some(corners) = mallet_analysis::navmesh_repair::triangle_corners(old, *number)
+                else {
+                    continue;
+                };
+                if solids.hold_triangle(corners) {
+                    cut_inside += 1;
+                    *cut_by.entry(old.plugin.clone()).or_default() += 1;
+                } else {
+                    cut_other += 1;
+                }
+            }
+            for number in &repaired.added {
+                let Some(corners) =
+                    mallet_analysis::navmesh_repair::triangle_corners(&repaired.after, *number)
+                else {
+                    continue;
+                };
+                let middle = [0, 1, 2].map(|a| corners.iter().map(|c| c[a]).sum::<f64>() / 3.0);
+                if inside_xy(middle) {
+                    *levels
+                        .entry(((middle[2] - low[2]) / 64.0).floor() as i64)
+                        .or_default() += 1;
+                }
+            }
+        }
+        println!(
+            "cut inside the tower {cut_inside} (by plugin {cut_by:?}), cut elsewhere {cut_other}"
+        );
+        println!("laid on the footprint by height (64 units above the tower foot): {levels:?}");
+        let check = crate::path_build::describe(&build, &made);
+        println!(
+            "check: taken out {} inside buildings {} laid {} quality {:?} reached {:?} lost {:?}",
+            check.taken_out,
+            check.inside_buildings,
+            check.laid,
+            check.quality,
+            check.reached,
+            check.lost
+        );
+        let proposal = crate::relay_proposal::relay_proposal(
+            &options,
+            location,
+            &[
+                [low[0] as i32, low[1] as i32],
+                [high[0] as i32, high[1] as i32],
+            ],
+            &[],
+        )
+        .unwrap();
+        println!(
+            "proposal: tier {:?} offer first {}",
+            proposal.tier, proposal.offer_first
+        );
+    }
+}

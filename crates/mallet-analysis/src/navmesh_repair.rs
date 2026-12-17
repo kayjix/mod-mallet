@@ -49,6 +49,7 @@ mod relay;
 pub use build::{Built, build};
 pub(crate) use build::{stood_in, unpathed_ground};
 pub use carry::{SLIDE, TOUCH};
+pub use generate::triangle_of as triangle_corners;
 pub use generate::{
     CreatedMesh, GeneratedQuality, Generation, cells_of_box, cells_with_meshes, generate, join,
 };
