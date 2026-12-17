@@ -1,17 +1,4 @@
-/* The compact patch page (ADR 0121, package 7.9): a head with one action,
-   one slim group of notices, and folded sections with counts. */
-
-.patch-head-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.patch-head-line h2 {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
+/* The compact patch page (ADR 0121, package 7.9, package 14): one slim group of notices and the lists of the tiles. */
 
 .patch-head-actions {
   display: inline-flex;
@@ -29,34 +16,11 @@
   display: none;
 }
 
-/* The folded sections share the card of the older ones, with a tighter frame. */
-.patch-card > section.patch-mods,
-.patch-card > section.patch-group,
-.patch-card > section.patch-conflicts,
-.patch-card > section.moves-panel,
-.patch-card > section.game-check,
-.patch-card > section.pair-report,
-.patch-entry-list {
-  padding: var(--space-2) var(--space-3);
-}
-
-.patch-mod-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  margin: 0 0 var(--space-1);
-  padding: 0;
-  list-style: none;
-}
-
+/* The list of a tile sits plain in the panel, which is the card. */
 .patch-entry-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow);
 }
 
 .patch-entry-toolbar {
@@ -72,13 +36,6 @@
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-.patch-entry-list .patch-group {
-  padding: 0;
-  border: 0;
-  box-shadow: none;
-  background: none;
 }
 
 .patch-pair {
