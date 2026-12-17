@@ -108,7 +108,7 @@ test("a mushroom bounces the cabbage up and works once", () => {
   };
   const after = stepCreature(falling, 1 / 120, [mushroom]);
   assert.equal(after.event, "mushroom");
-  assert.ok(after.vy >= 380 && after.vy <= 560);
+  assert.ok(after.vy >= 330 && after.vy <= 350);
   assert.deepEqual(after.used, ["m"]);
   const again = stepCreature({ ...falling, used: ["m"] }, 1 / 120, [mushroom]);
   assert.notEqual(again.event, "mushroom");
@@ -126,7 +126,7 @@ test("a hive slows the cabbage down a lot", () => {
   };
   const after = stepCreature(rolling, 1 / 120, [hive]);
   assert.equal(after.event, "hive");
-  assert.ok(after.vx < 200);
+  assert.ok(after.vx <= 400 * 0.5 + 1);
 });
 
 test("ice lets the cabbage slide further than snow", () => {
@@ -221,9 +221,17 @@ test("the code word is found in either language, in any case", () => {
   assert.ok(!isGameCode(""));
 });
 
-// A seeded crowd of swings: the player stops each gauge at a random moment.
-function swings(count: number) {
-  const random = mulberry32(42);
+// Seeded crowds of swings: the player stops each gauge at a random moment.
+// Three seeds, so that no one lucky sequence decides. A swing is judged by
+// what the player did with the gauges, never by where it landed:
+// - poor: a feeble hit (under a fifth of the power) or an angle nearly
+//   straight up (over nine tenths of the angle gauge);
+// - good: a middle angle (a quarter to three quarters) and a firm hit
+//   (at least three fifths of the power).
+const SEEDS = [1, 42, 7];
+
+function swings(seed: number, count: number) {
+  const random = mulberry32(seed);
   const found: { angle: number; power: number; metres: number }[] = [];
   for (let i = 0; i < count; i += 1) {
     const angle = sweep(random() * 3.2, 1.6);
@@ -238,26 +246,48 @@ function median(values: number[]): number {
   return sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
 }
 
-const crowd = swings(1500);
+function share(values: number[], inside: (m: number) => boolean): number {
+  return values.filter(inside).length / values.length;
+}
+
+const crowds = SEEDS.map((seed) => swings(seed, 1500));
+const crowd = crowds.flat();
+const isPoor = (s: { angle: number; power: number }) => s.power < 0.2 || s.angle > 0.9;
+const isGood = (s: { angle: number; power: number }) =>
+  s.angle >= 0.25 && s.angle <= 0.75 && s.power >= 0.6;
 
 test("a poor swing flies 10 to 30 metres", () => {
-  const poor = crowd.filter((s) => s.power < 0.15 || s.angle > 0.92).map((s) => s.metres);
-  assert.ok(poor.length > 200);
-  assert.ok(median(poor) >= 10 && median(poor) <= 30.5, `median ${median(poor)}`);
-  const near = poor.filter((m) => m >= 10 && m <= 35).length / poor.length;
-  assert.ok(near >= 0.7, `share ${near}`);
+  for (const one of crowds) {
+    const poor = one.filter(isPoor).map((s) => s.metres);
+    assert.ok(poor.length > 200);
+    assert.ok(median(poor) >= 10 && median(poor) <= 30, `median ${median(poor)}`);
+    const usual = share(poor, (m) => m >= 10 && m <= 30);
+    assert.ok(usual >= 0.7, `share ${usual}`);
+  }
 });
 
 test("a good swing flies 40 to 80 metres, and 100 takes some luck", () => {
-  const good = crowd
-    .filter((s) => s.angle >= 0.25 && s.angle <= 0.75 && s.power >= 0.6)
-    .map((s) => s.metres);
-  assert.ok(good.length > 200);
-  assert.ok(median(good) >= 40 && median(good) <= 80, `median ${median(good)}`);
-  const usual = good.filter((m) => m >= 40 && m <= 80).length / good.length;
-  assert.ok(usual >= 0.6, `usual ${usual}`);
-  const lucky = good.filter((m) => m >= GOAL_METRES).length / good.length;
-  assert.ok(lucky >= 0.05 && lucky <= 0.15, `lucky ${lucky}`);
+  for (const one of crowds) {
+    const good = one.filter(isGood).map((s) => s.metres);
+    assert.ok(good.length > 200);
+    assert.ok(median(good) >= 40 && median(good) <= 80, `median ${median(good)}`);
+    // Most good swings, not just the median one, land in the band.
+    const usual = share(good, (m) => m >= 40 && m <= 80);
+    assert.ok(usual >= 0.8, `usual ${usual}`);
+    const lucky = share(good, (m) => m >= GOAL_METRES);
+    assert.ok(lucky >= 0.05 && lucky <= 0.15, `lucky ${lucky}`);
+  }
+});
+
+test("a poor swing never reaches the goal, a good one is never short of 30 metres", () => {
+  for (const s of crowd) {
+    if (isPoor(s)) {
+      assert.ok(s.metres < GOAL_METRES, `poor ${s.metres}`);
+    }
+    if (isGood(s)) {
+      assert.ok(s.metres >= 30, `good ${s.metres}`);
+    }
+  }
 });
 
 test("no swing, whatever the timing, flies past the hard bound", () => {

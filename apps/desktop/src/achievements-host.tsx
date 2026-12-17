@@ -55,14 +55,19 @@ function useSnapshot(report: RenderedReport, input: AchievementsInput): Snapshot
   // A decision of the user: the choices of the same patch now differ, the
   // first one in an empty patch included. Choices that load in, or another
   // patch, are not one.
-  const at = Date.now();
-  const changed = decisionMade(before.current, { patch: patchId, signature, report }, at);
-  before.current = {
-    patch: patchId,
-    signature,
-    report,
-    reportAt: before.current?.report === report ? before.current.reportAt : at,
-  };
+  // The look is only read while rendering and updated after the window is
+  // drawn, so that a second render pass of the same state (StrictMode) sees
+  // the same last look and tells the same.
+  const changed = decisionMade(before.current, { patch: patchId, signature, report }, Date.now());
+  useEffect(() => {
+    const was = before.current;
+    before.current = {
+      patch: patchId,
+      signature,
+      report,
+      reportAt: was?.report === report ? was.reportAt : Date.now(),
+    };
+  });
   return useMemo(() => {
     if (book === null) {
       return null;
