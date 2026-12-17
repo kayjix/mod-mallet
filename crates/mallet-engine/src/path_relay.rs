@@ -227,7 +227,7 @@ pub(crate) fn made(
         }
         _ => return Err(PathBuildRefusal::NotRead),
     }
-    let (near, mut destinations) = reader.navmeshes_to_repair_with_destinations(&around);
+    let (near, mut destinations, swimming) = reader.navmeshes_to_repair_swimming(&around);
     // Places characters go to as the patch leaves them: a hidden bed or door
     // is none, a moved one lies where it now stands.
     destinations.retain(|destination| !hidden_ids.contains(&destination.id));
@@ -315,7 +315,15 @@ pub(crate) fn made(
         .iter()
         .map(|(object, shape)| shape.hidden(object, &meshes))
         .collect();
-    let result = navmesh_repair::relay(&near, &place, &region, &world, &left, &destinations);
+    let result = navmesh_repair::relay_swimming(
+        &near,
+        &place,
+        &region,
+        &world,
+        &left,
+        &destinations,
+        &swimming,
+    );
     drop(world);
     drop(left);
     if result.too_large || result.repair.added() > MOST_LAID {
@@ -354,12 +362,257 @@ mod probe {
     use std::collections::BTreeMap;
 
     use mallet_analysis::walkways::Solids;
+    use mallet_core::facts::RecordId;
+
+    use crate::path_build::Made;
 
     use super::*;
 
     fn is_mod(plugin: &str) -> bool {
         let lower = plugin.to_ascii_lowercase();
         lower.contains("rift retreat") || lower.starts_with("dbm_jk")
+    }
+
+    /// One net of triangles for walking along: the meshes the game uses (a
+    /// repaired mesh as the repair leaves it), the triangles cut out leading
+    /// nowhere.
+    struct Net<'a> {
+        shapes: Vec<&'a mallet_core::facts::navmeshes::NavmeshShape>,
+        removed: Vec<std::collections::BTreeSet<u32>>,
+    }
+
+    impl Net<'_> {
+        fn of(made: &Made, after: bool) -> Net<'_> {
+            let mut shapes = Vec::new();
+            let mut removed = Vec::new();
+            for (index, shape) in made.near.navmeshes.iter().enumerate() {
+                if !shape.used {
+                    continue;
+                }
+                let repaired = after
+                    .then(|| {
+                        made.built
+                            .repair
+                            .navmeshes
+                            .iter()
+                            .find(|mesh| mesh.navmesh == index)
+                    })
+                    .flatten();
+                if let Some(mesh) = repaired {
+                    shapes.push(&mesh.after);
+                    removed.push(mesh.removed.clone());
+                } else {
+                    shapes.push(shape);
+                    removed.push(std::collections::BTreeSet::new());
+                }
+            }
+            if after {
+                for mesh in &made.built.created {
+                    shapes.push(&mesh.shape);
+                    removed.push(std::collections::BTreeSet::new());
+                }
+            }
+            Net { shapes, removed }
+        }
+
+        /// The triangles one can walk to from `start`, by mesh and number.
+        fn reach(&self, start: (usize, u32)) -> HashSet<(usize, u32)> {
+            use mallet_core::facts::navmeshes::Beyond;
+            let by_id: HashMap<&RecordId, usize> = self
+                .shapes
+                .iter()
+                .enumerate()
+                .map(|(index, shape)| (&shape.id, index))
+                .collect();
+            let mut seen = HashSet::from([start]);
+            let mut open = vec![start];
+            while let Some((mesh, number)) = open.pop() {
+                let Some(edges) = self
+                    .shapes
+                    .get(mesh)
+                    .and_then(|shape| shape.edges.get(number as usize))
+                else {
+                    continue;
+                };
+                for beyond in edges {
+                    let next = match beyond {
+                        Beyond::Nothing => continue,
+                        Beyond::Triangle(other) => (mesh, *other),
+                        Beyond::Link { navmesh, triangle } => match by_id.get(navmesh) {
+                            Some(found) => (*found, *triangle),
+                            None => continue,
+                        },
+                    };
+                    let cut = self
+                        .removed
+                        .get(next.0)
+                        .is_some_and(|cut| cut.contains(&next.1));
+                    if !cut && seen.insert(next) {
+                        open.push(next);
+                    }
+                }
+            }
+            seen
+        }
+
+        /// Every triangle that is not cut whose middle lies over the box, by
+        /// mesh and number, with the height of its middle.
+        fn under(&self, inside_xy: &dyn Fn([f64; 3]) -> bool) -> Vec<((usize, u32), f64)> {
+            let mut found = Vec::new();
+            for (mesh, shape) in self.shapes.iter().enumerate() {
+                for number in 0..shape.triangles.len() as u32 {
+                    if self.removed[mesh].contains(&number) {
+                        continue;
+                    }
+                    let Some(corners) =
+                        mallet_analysis::navmesh_repair::triangle_corners(shape, number)
+                    else {
+                        continue;
+                    };
+                    let middle = [0, 1, 2].map(|a| corners.iter().map(|c| c[a]).sum::<f64>() / 3.0);
+                    if inside_xy(middle) {
+                        found.push(((mesh, number), middle[2]));
+                    }
+                }
+            }
+            found
+        }
+    }
+
+    /// The levels of the tower, from its foot to its top in bands of 64
+    /// units: how many triangles of the paths lie there before and after the
+    /// relay and how many of them one can walk to from the lowest one.
+    fn levels_of_the_tower(
+        made: &Made,
+        low: [f64; 3],
+        high: [f64; 3],
+        inside_xy: &dyn Fn([f64; 3]) -> bool,
+    ) {
+        for (label, after) in [("before the relay", false), ("after the relay", true)] {
+            let net = Net::of(made, after);
+            let found = net.under(inside_xy);
+            let Some(foot) = found
+                .iter()
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(key, height)| (*key, *height))
+            else {
+                println!("{label}: no paths under the footprint");
+                continue;
+            };
+            let reached = net.reach(foot.0);
+            let mut bands: BTreeMap<i64, (usize, usize)> = BTreeMap::new();
+            for (key, height) in &found {
+                let band = ((height - low[2]) / 64.0).floor() as i64;
+                let entry = bands.entry(band).or_default();
+                entry.0 += 1;
+                entry.1 += usize::from(reached.contains(key));
+            }
+            println!(
+                "{label}: {} triangles under the footprint, the lowest ({:.0} units above the tower's foot) reaches {} of them",
+                found.len(),
+                foot.1 - low[2],
+                found
+                    .iter()
+                    .filter(|(key, _)| reached.contains(key))
+                    .count()
+            );
+            println!("  tower top {:.0} units above its foot", high[2] - low[2]);
+            for (band, (all, walkable)) in &bands {
+                println!(
+                    "  band {:>3} ({:>5} to {:>5} above the foot): {all:>4} triangles, {walkable:>4} reached from the foot",
+                    band,
+                    band * 64,
+                    band * 64 + 64
+                );
+            }
+        }
+    }
+
+    /// The Solitude harbour (Tamriel -16,22), read only: which triangles of
+    /// the paths the plugins flag as water, and what a region laid anew over
+    /// the middle of the cell does with them. Run with `cargo test -p
+    /// mallet-engine --release --lib harbour_swimming -- --ignored
+    /// --nocapture`.
+    #[test]
+    #[ignore = "reads the real setup"]
+    fn harbour_swimming() {
+        let (game_dir, _) =
+            mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+        let options = ScanOptions {
+            game_dir: Some(game_dir),
+            ..ScanOptions::default()
+        };
+        let (x, y) = (-16, 22);
+        let mut around = Around::default();
+        let cells = around.worlds.entry("Tamriel".to_owned()).or_default();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                cells.insert((x + dx, y + dy));
+            }
+        }
+        let (near, _, swimming) = {
+            let reader = reader(&options).unwrap();
+            let reader = reader.lock().unwrap();
+            reader.navmeshes_to_repair_swimming(&around)
+        };
+        for (shape, water) in near.navmeshes.iter().zip(&swimming) {
+            if shape.used {
+                println!(
+                    "{} {:?} ({}): {} triangles, {} flagged as water",
+                    shape.plugin,
+                    shape.id,
+                    shape.place_name.as_deref().unwrap_or("?"),
+                    shape.triangles.len(),
+                    water.len()
+                );
+            }
+        }
+        for cell in near.ground.iter().filter(|cell| (cell.x, cell.y) == (x, y)) {
+            println!("cell {},{} water surface {:?}", cell.x, cell.y, cell.water);
+        }
+        let centre = [
+            f64::from(x) * 4096.0 + 2048.0,
+            f64::from(y) * 4096.0 + 2048.0,
+        ];
+        let within = [
+            (centre[0] - 2048.0) as i32,
+            (centre[1] - 2048.0) as i32,
+            (centre[0] + 2048.0) as i32,
+            (centre[1] + 2048.0) as i32,
+        ];
+        let build = PathBuild {
+            location: PathLocation::Exterior {
+                world: "Tamriel".to_owned(),
+                x,
+                y,
+            },
+            plugin: String::new(),
+            objects: Vec::new(),
+            relay: Some(mallet_core::path_build::PathRelay {
+                hidden: Vec::new(),
+                moves: Vec::new(),
+                within: Some(within),
+            }),
+        };
+        let made = made(&options, &build, &[], &[]).unwrap();
+        let (mut cut, mut cut_swimming) = (0, 0);
+        let (mut laid, mut laid_swimming) = (0, 0);
+        for repaired in &made.built.repair.navmeshes {
+            let water = swimming.get(repaired.navmesh);
+            cut += repaired.removed.len();
+            cut_swimming += repaired
+                .removed
+                .iter()
+                .filter(|number| water.is_some_and(|set| set.contains(number)))
+                .count();
+            laid += repaired.added.len();
+            laid_swimming += repaired.water.len();
+        }
+        let check = crate::path_build::describe(&build, &made);
+        println!(
+            "region of the cell's middle (4,096 units square): cut {cut} (flagged water {cut_swimming}), laid {laid} (water {laid_swimming}), inside buildings {}, quality {:?}",
+            check.inside_buildings, check.quality
+        );
     }
 
     #[test]
@@ -508,6 +761,7 @@ mod probe {
             "cut inside the tower {cut_inside} (by plugin {cut_by:?}), cut elsewhere {cut_other}"
         );
         println!("laid on the footprint by height (64 units above the tower foot): {levels:?}");
+        levels_of_the_tower(&made, low, high, &inside_xy);
         let check = crate::path_build::describe(&build, &made);
         println!(
             "check: taken out {} inside buildings {} laid {} quality {:?} reached {:?} lost {:?}",

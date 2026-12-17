@@ -185,7 +185,13 @@ pub struct Geometry {
     /// The triangles where characters step through a door, with the door
     /// by its form ID as the plugin writes it.
     pub doors: Vec<(u16, u32)>,
+    /// The triangles flagged as lying in water (characters swim there), by
+    /// number, lowest first.
+    pub water: Vec<u32>,
 }
+
+/// The flag of a triangle that lies in water (xEdit: "Water").
+const WATER_FLAG: u16 = 0x0200;
 
 /// The vertices, triangles, edges and doors of a navigation mesh. `None`
 /// if the field is not in Skyrim's or Fallout 4's format or does not hold
@@ -209,6 +215,7 @@ pub fn geometry(nvnm: &[u8]) -> Option<Geometry> {
     }
     let mut triangles = Vec::with_capacity(layout.triangle_count);
     let mut edges = Vec::with_capacity(layout.triangle_count);
+    let mut water = Vec::new();
     for index in 0..layout.triangle_count {
         let start = layout
             .triangles
@@ -223,6 +230,9 @@ pub fn geometry(nvnm: &[u8]) -> Option<Geometry> {
         }
         let across = [bytes.u16()?, bytes.u16()?, bytes.u16()?];
         let flags = read_u16(nvnm, start.checked_add(sizes.flags_at)?)?;
+        if flags & WATER_FLAG != 0 {
+            water.push(u32::try_from(index).ok()?);
+        }
         let mut beyond = [Beyond::Nothing; 3];
         for ((edge, value), slot) in across.iter().enumerate().zip(beyond.iter_mut()) {
             *slot = if *value == NONE {
@@ -256,6 +266,7 @@ pub fn geometry(nvnm: &[u8]) -> Option<Geometry> {
         triangles,
         edges,
         doors,
+        water,
     })
 }
 
@@ -332,8 +343,9 @@ pub fn split_geometry(record: &Record) -> Option<Geometry> {
     }
     let mut triangles = Vec::with_capacity(triangle_count);
     let mut edges = Vec::with_capacity(triangle_count);
+    let mut water = Vec::new();
     let mut bytes = Bytes::new(triangles_field);
-    for _ in 0..triangle_count {
+    for index in 0..triangle_count {
         let triangle = [bytes.u16()?, bytes.u16()?, bytes.u16()?];
         if triangle
             .iter()
@@ -343,6 +355,9 @@ pub fn split_geometry(record: &Record) -> Option<Geometry> {
         }
         let across = [bytes.u16()?, bytes.u16()?, bytes.u16()?];
         let flags = bytes.u16()?;
+        if flags & WATER_FLAG != 0 {
+            water.push(u32::try_from(index).ok()?);
+        }
         bytes.skip(2)?;
         let mut beyond = [Beyond::Nothing; 3];
         for ((edge, value), slot) in across.iter().enumerate().zip(beyond.iter_mut()) {
@@ -377,6 +392,7 @@ pub fn split_geometry(record: &Record) -> Option<Geometry> {
         triangles,
         edges,
         doors,
+        water,
     })
 }
 
@@ -595,8 +611,23 @@ mod tests {
                 triangles: vec![[0, 1, 2]],
                 edges: vec![[Beyond::Nothing; 3]],
                 doors: Vec::new(),
+                water: Vec::new(),
             })
         );
+    }
+
+    #[test]
+    fn triangles_flagged_as_water_are_listed() {
+        let vertices = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let written: Vec<Written> = vec![
+            ([0, 1, 2], [NONE; 3], 0x0800),
+            ([0, 1, 2], [NONE; 3], 0x0800 | 0x0200),
+            ([0, 1, 2], [NONE; 3], 0x0200),
+        ];
+        let data = mesh(&vertices, &written, &[], &[]);
+        assert_eq!(geometry(&data).unwrap().water, vec![1, 2]);
+        let fallout_4 = mesh_in(FALLOUT_4_VERSION, &vertices, &written, &[], &[]);
+        assert_eq!(geometry(&fallout_4).unwrap().water, vec![1, 2]);
     }
 
     #[test]

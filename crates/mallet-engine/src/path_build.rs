@@ -263,7 +263,7 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
         }
         return Err(PathBuildRefusal::NotRead);
     }
-    let (near, destinations) = reader.navmeshes_to_repair_with_destinations(&around);
+    let (near, destinations, swimming) = reader.navmeshes_to_repair_swimming(&around);
     let (mut west, mut south, mut east, mut north) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for object in &new {
         (west, east) = (west.min(object.position[0]), east.max(object.position[0]));
@@ -409,13 +409,13 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
         if in_cells_with_meshes || !outside && !missing_inside {
             merged(
                 fresh_built,
-                navmesh_repair::join(&near, &new_hidden, &around_hidden),
+                navmesh_repair::join_swimming(&near, &new_hidden, &around_hidden, &swimming),
             )
         } else {
             fresh_built
         }
     } else {
-        navmesh_repair::join(&near, &new_hidden, &around_hidden)
+        navmesh_repair::join_swimming(&near, &new_hidden, &around_hidden, &swimming)
     };
     drop(new_hidden);
     drop(around_hidden);
@@ -542,7 +542,9 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
         too_large: fresh.too_large || joined.too_large,
         created: fresh.created,
         quality: fresh.quality,
-        inside_buildings: joined.inside_buildings,
+        inside_buildings: fresh
+            .inside_buildings
+            .saturating_add(joined.inside_buildings),
     }
 }
 
@@ -779,6 +781,21 @@ mod tests {
 
     fn id(local: u32) -> RecordId {
         RecordId::new("Skyrim.esm", local)
+    }
+
+    #[test]
+    fn what_two_builds_make_together_counts_what_lay_inside_buildings_of_both() {
+        let one = Built {
+            inside_buildings: 3,
+            ..Built::default()
+        };
+        let other = Built {
+            inside_buildings: 4,
+            ..Built::default()
+        };
+        assert_eq!(merged(one.clone(), other.clone()).inside_buildings, 7);
+        assert_eq!(merged(Built::default(), other).inside_buildings, 4);
+        assert_eq!(merged(one, Built::default()).inside_buildings, 3);
     }
 
     fn square(local: u32) -> NavmeshShape {

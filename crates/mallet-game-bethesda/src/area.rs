@@ -437,6 +437,20 @@ impl AreaReader {
         crate::walkways::read_plugins_with_destinations(&self.without_own(), around)
     }
 
+    /// As [`Self::navmeshes_to_repair_with_destinations`], and which
+    /// triangles of each mesh the plugins flag as water (characters swim
+    /// there).
+    pub fn navmeshes_to_repair_swimming(
+        &self,
+        around: &crate::walkways::Around,
+    ) -> (
+        mallet_core::facts::navmeshes::NearHidden,
+        Vec<mallet_core::facts::navmeshes::PlacedDestination>,
+        crate::walkways::Swimming,
+    ) {
+        crate::walkways::read_plugins_swimming(&self.without_own(), around)
+    }
+
     /// The navigation meshes and the ground of the cells `around`, every
     /// version but those of Mod Mallet's own plugins (ADR 0058): what a repair
     /// starts from, so that it never repairs its own copy.

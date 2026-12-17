@@ -1,0 +1,135 @@
+{
+  "note": "Made up: the cases the engine and the window both read, so that they never drift apart (conflict_points in relay_proposal.rs, conflictPoints in paths-relay.ts).",
+  "location": { "type": "exterior", "world": "Tamriel", "x": -16, "y": 22 },
+  "around": [0, 0],
+  "conflicts": [
+    {
+      "navmesh": "a.esm:000001",
+      "place": "Tamriel -16,22",
+      "location": { "type": "exterior", "world": "Tamriel", "x": -16, "y": 22 },
+      "winner": "w.esp",
+      "losers": ["l.esp"],
+      "doorsCutOff": 0,
+      "finding": "f",
+      "findings": ["f"],
+      "state": {
+        "type": "broken",
+        "loser": "l.esp",
+        "lost": [
+          {
+            "how": "cut-off",
+            "destination": {
+              "object": { "plugin": "a.esm", "localId": 1 },
+              "kind": "door",
+              "name": null,
+              "usedBy": null,
+              "position": [100, 100, 0],
+              "cell": null
+            }
+          },
+          {
+            "how": "gone",
+            "destination": {
+              "object": { "plugin": "a.esm", "localId": 4 },
+              "kind": "door",
+              "name": null,
+              "usedBy": null,
+              "position": [2048, 0, 0],
+              "cell": null
+            }
+          },
+          {
+            "how": "gone",
+            "destination": {
+              "object": { "plugin": "a.esm", "localId": 5 },
+              "kind": "door",
+              "name": null,
+              "usedBy": null,
+              "position": [2049, 0, 0],
+              "cell": null
+            }
+          },
+          {
+            "how": "gone",
+            "destination": {
+              "object": { "plugin": "a.esm", "localId": 2 },
+              "kind": "door",
+              "name": null,
+              "usedBy": null,
+              "position": [9000, 9000, 0],
+              "cell": null
+            }
+          }
+        ]
+      },
+      "repairable": false
+    },
+    {
+      "navmesh": "a.esm:000002",
+      "place": "Tamriel 0,0",
+      "location": { "type": "exterior", "world": "Tamriel", "x": 0, "y": 0 },
+      "winner": "w.esp",
+      "losers": ["l.esp"],
+      "doorsCutOff": 0,
+      "finding": "f",
+      "findings": ["f"],
+      "state": {
+        "type": "broken",
+        "loser": "l.esp",
+        "lost": [
+          {
+            "how": "cut-off",
+            "destination": {
+              "object": { "plugin": "a.esm", "localId": 3 },
+              "kind": "door",
+              "name": null,
+              "usedBy": null,
+              "position": [100, 100, 0],
+              "cell": null
+            }
+          }
+        ]
+      },
+      "repairable": false
+    },
+    {
+      "navmesh": "a.esm:000003",
+      "place": "Tamriel -16,22",
+      "location": { "type": "exterior", "world": "Tamriel", "x": -16, "y": 22 },
+      "winner": "w.esp",
+      "losers": ["l.esp"],
+      "doorsCutOff": 0,
+      "finding": "f",
+      "findings": ["f"],
+      "state": { "type": "works" },
+      "repairable": false
+    }
+  ],
+  "stacks": [
+    {
+      "place": "Tamriel -16,22",
+      "location": { "type": "exterior", "world": "Tamriel", "x": -16, "y": 22 },
+      "first": "a.esp",
+      "second": "b.esp",
+      "game": false,
+      "navmeshes": [],
+      "squareMetres": 1,
+      "firstTriangles": [[[200, 200, 0], [210, 200, 0], [200, 210, 0]]],
+      "secondTriangles": [],
+      "finding": "f"
+    },
+    {
+      "place": "Tamriel 0,0",
+      "location": { "type": "exterior", "world": "Tamriel", "x": 0, "y": 0 },
+      "first": "a.esp",
+      "second": "b.esp",
+      "game": false,
+      "navmeshes": [],
+      "squareMetres": 1,
+      "firstTriangles": [[[200, 200, 0], [210, 200, 0], [200, 210, 0]]],
+      "secondTriangles": [],
+      "finding": "f"
+    }
+  ],
+  "expected": [[100, 100], [2048, 0], [200, 200], [210, 200], [200, 210]]
+}

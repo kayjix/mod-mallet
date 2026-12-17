@@ -845,6 +845,20 @@ fn place_key(at: Point) -> (i64, i64) {
 /// is laid into their meshes.
 #[allow(clippy::too_many_lines)]
 pub fn join(near: &NearHidden, new: &[Hidden<'_>], around: &[Hidden<'_>]) -> Built {
+    join_swimming(near, new, around, &[])
+}
+
+/// As [`join`], knowing which triangles of each mesh of `near` are flagged
+/// as water (`swimming`, by the number of the mesh): characters swim there,
+/// so such a triangle is not counted as lying inside a building, and the new
+/// triangles that take the place of a swimming one are water too.
+#[allow(clippy::too_many_lines)]
+pub fn join_swimming(
+    near: &NearHidden,
+    new: &[Hidden<'_>],
+    around: &[Hidden<'_>],
+    swimming: &[BTreeSet<u32>],
+) -> Built {
     let Some(place) = new.first().map(|object| &object.object.place) else {
         return Built::default();
     };
@@ -861,6 +875,8 @@ pub fn join(near: &NearHidden, new: &[Hidden<'_>], around: &[Hidden<'_>]) -> Bui
         .collect();
     let mut work = Work::new(near);
     let mut carved: Vec<[Point; 3]> = Vec::new();
+    let mut swum: Vec<[Point; 3]> = Vec::new();
+    let mut inside = 0usize;
     for index in work.used_in(place) {
         let Some(shape) = near.navmeshes.get(index) else {
             continue;
@@ -869,6 +885,18 @@ pub fn join(near: &NearHidden, new: &[Hidden<'_>], around: &[Hidden<'_>]) -> Bui
         for number in &taken {
             if let Some(corners) = triangle_of(shape, *number) {
                 carved.push(corners);
+                if swimming
+                    .get(index)
+                    .is_some_and(|water| water.contains(number))
+                {
+                    swum.push(corners);
+                } else if new
+                    .iter()
+                    .chain(&around)
+                    .any(|surface| surface.encloses_triangle(corners))
+                {
+                    inside += 1;
+                }
             }
         }
         if !taken.is_empty() {
@@ -908,7 +936,10 @@ pub fn join(near: &NearHidden, new: &[Hidden<'_>], around: &[Hidden<'_>]) -> Bui
         .flat_map(|surface| surface.triangles().iter())
         .map(|corners| Tri { corners: *corners })
         .collect();
-    lay_over(work, near, place, (min, max), solids, &carved, &[])
+    let mut built = lay_over(work, near, place, (min, max), solids, &carved, &[]);
+    built.inside_buildings = u32::try_from(inside).unwrap_or(u32::MAX);
+    super::relay::mark_swimming(&mut built, &swum);
+    built
 }
 
 /// Makes paths over the box `window` (west and south corner, east and north

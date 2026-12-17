@@ -52,8 +52,9 @@ pub use carry::{SLIDE, TOUCH};
 pub use generate::triangle_of as triangle_corners;
 pub use generate::{
     CreatedMesh, GeneratedQuality, Generation, cells_of_box, cells_with_meshes, generate, join,
+    join_swimming,
 };
-pub use relay::{REGION_MARGIN, Region, relay};
+pub use relay::{REGION_MARGIN, Region, relay, relay_swimming};
 
 /// How far from a hidden object, seen from above, new paths are laid and
 /// the paths around it are joined, in game units. The Creation Kit keeps

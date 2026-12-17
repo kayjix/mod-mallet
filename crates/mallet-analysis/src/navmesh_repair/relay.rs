@@ -10,6 +10,8 @@
 //! cut leaves: shared border corners, links on both sides. The door entries
 //! the cut takes out are given to the new triangles beside their doors.
 
+use std::collections::BTreeSet;
+
 use mallet_core::facts::navmeshes::{NearHidden, PlacedDestination};
 use mallet_core::facts::objects::Place;
 
@@ -102,6 +104,28 @@ pub fn relay(
     gone: &[Hidden<'_>],
     destinations: &[PlacedDestination],
 ) -> Built {
+    relay_swimming(near, place, region, world, gone, destinations, &[])
+}
+
+/// How far, in game units, a new triangle may lie above or below a swimming
+/// triangle that was cut and still take its water flag.
+const WATER_HEIGHT: f64 = 96.0;
+
+/// As [`relay`], knowing which triangles of the paths characters swim in:
+/// `swimming` holds, for each mesh of `near`, the triangles flagged as water
+/// (as the plugins flag them). Characters swim there, over the bottom of a
+/// harbour, so such a triangle is never cut as lying inside a building, and
+/// the new triangles that take the place of a swimming one are water too.
+#[allow(clippy::too_many_lines)]
+pub fn relay_swimming(
+    near: &NearHidden,
+    place: &Place,
+    region: &Region,
+    world: &[Hidden<'_>],
+    gone: &[Hidden<'_>],
+    destinations: &[PlacedDestination],
+    swimming: &[BTreeSet<u32>],
+) -> Built {
     let here = |object: &&Hidden<'_>| &object.object.place == place;
     let surfaces: Vec<Surface> = world
         .iter()
@@ -112,6 +136,7 @@ pub fn relay(
     let mut low = region.min;
     let mut high = region.max;
     let mut carved: Vec<[Point; 3]> = Vec::new();
+    let mut swum: Vec<[Point; 3]> = Vec::new();
     let mut inside = 0usize;
     let beside = region.widened(INSIDE_REACH);
     for index in work.used_in(place) {
@@ -126,7 +151,11 @@ pub fn relay(
             let middle = super::centroid(&corners);
             // Paths inside a building (a foundation, a wall) are cut out
             // wherever they lie near the region: nobody walks in them.
+            let swims = swimming
+                .get(index)
+                .is_some_and(|water| water.contains(&number));
             let in_solid = beside.holds(middle)
+                && !swims
                 && surfaces
                     .iter()
                     .any(|surface| surface.encloses_triangle(corners));
@@ -140,6 +169,9 @@ pub fn relay(
                 }
                 taken.push(number);
                 carved.push(corners);
+                if swims {
+                    swum.push(corners);
+                }
             }
         }
         if !taken.is_empty() {
@@ -185,7 +217,31 @@ pub fn relay(
         .collect();
     let mut built = lay_over(work, near, place, window, solids, &ground, destinations);
     built.inside_buildings = inside;
+    mark_swimming(&mut built, &swum);
     built
+}
+
+/// Flags as water the new triangles that lie where a swimming triangle was
+/// cut: seen from above inside it, and within [`WATER_HEIGHT`] of its plane.
+pub(super) fn mark_swimming(built: &mut Built, swum: &[[Point; 3]]) {
+    if swum.is_empty() {
+        return;
+    }
+    for mesh in &mut built.repair.navmeshes {
+        for number in &mesh.added {
+            let Some(corners) = triangle_of(&mesh.after, *number) else {
+                continue;
+            };
+            let [x, y, z] = super::centroid(&corners);
+            let over_water = swum.iter().any(|old| {
+                super::build::plane_at(old, x, y)
+                    .is_some_and(|height| (height - z).abs() <= WATER_HEIGHT)
+            });
+            if over_water {
+                mesh.water.insert(*number);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -498,6 +554,119 @@ mod tests {
             x > 520.0 && y > 520.0
         });
         assert!(cut_inside, "a triangle in the foundation is cut");
+    }
+
+    /// The tower of [`paths_inside_a_foundation_are_cut_and_counted`], the
+    /// world it stands in and the region short of it.
+    fn tower_and_region() -> (PlacedObject, Bounds, ModelMesh, Region) {
+        let object = PlacedObject {
+            id: id("Tower.esp", 0x800),
+            plugin: "Tower.esp".to_owned(),
+            base: id("Tower.esp", 0x801),
+            place: outside(),
+            position: [800, 800, 0],
+            rotation: [0, 0, 0],
+            scale: 1000,
+            persistent: false,
+            large: false,
+            moved: None,
+        };
+        let bounds = Bounds {
+            min: [-300, -300, -80],
+            max: [300, 300, 100],
+        };
+        let model = block(bounds.min, bounds.max);
+        let region = Region::around([[256.0, 256.0], [512.0, 512.0]], 0.0).unwrap();
+        (object, bounds, model, region)
+    }
+
+    /// Swimming triangles are no foundation: characters swim there (a
+    /// harbour's bottom under a pier), so they are not cut for lying inside.
+    #[test]
+    fn swimming_paths_are_never_cut_as_inside_a_building() {
+        let (object, bounds, model, region) = tower_and_region();
+        let world = [Hidden {
+            object: &object,
+            mesh: Some(&model),
+            bounds: Some(&bounds),
+        }];
+        let near = near(vec![ground(0x210, "Skyrim.esm", 0)]);
+        let all: BTreeSet<u32> = (0..32).collect();
+        let dry = relay(&near, &outside(), &region, &world, &[], &[]);
+        assert!(dry.inside_buildings > 0);
+        let wet = relay_swimming(
+            &near,
+            &outside(),
+            &region,
+            &world,
+            &[],
+            &[],
+            std::slice::from_ref(&all),
+        );
+        assert_eq!(wet.inside_buildings, 0, "{wet:?}");
+        let mesh = &wet.repair.navmeshes[0];
+        assert!(
+            mesh.removed.iter().all(|number| {
+                let [x, y, _] = middle(&mesh.after, *number);
+                x <= 520.0 || y <= 520.0
+            }),
+            "only the region is cut"
+        );
+    }
+
+    /// A mod's tower over paths: building paths for it counts the triangles
+    /// it takes out of its foundation, and not those that swim.
+    #[test]
+    fn building_paths_counts_what_lay_inside_the_tower() {
+        let (object, bounds, model, _) = tower_and_region();
+        let world = [Hidden {
+            object: &object,
+            mesh: Some(&model),
+            bounds: Some(&bounds),
+        }];
+        let near = near(vec![ground(0x210, "Skyrim.esm", 0)]);
+        let dry = super::super::generate::join(&near, &world, &[]);
+        assert!(dry.inside_buildings > 0, "{dry:?}");
+        assert!(dry.repair.removed() >= usize::try_from(dry.inside_buildings).unwrap());
+        let all: BTreeSet<u32> = (0..32).collect();
+        let wet =
+            super::super::generate::join_swimming(&near, &world, &[], std::slice::from_ref(&all));
+        assert_eq!(wet.inside_buildings, 0, "{wet:?}");
+    }
+
+    /// What is laid where swimming paths were cut is water, and only there.
+    #[test]
+    fn the_paths_laid_where_characters_swam_are_water() {
+        let (object, bounds) = wall();
+        let world = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+        }];
+        let near = near(vec![ground(0x210, "Skyrim.esm", 0)]);
+        let dry = relay(&near, &outside(), &region(), &world, &[], &[]);
+        assert!(dry.repair.navmeshes[0].water.is_empty());
+        // Triangles 0 to 15 of the 32 swim: the southern two rows.
+        let swimmers: BTreeSet<u32> = (0..16).collect();
+        let wet = relay_swimming(
+            &near,
+            &outside(),
+            &region(),
+            &world,
+            &[],
+            &[],
+            std::slice::from_ref(&swimmers),
+        );
+        let mesh = &wet.repair.navmeshes[0];
+        assert!(!mesh.water.is_empty(), "the laid paths there are water");
+        for number in &mesh.added {
+            let [_, y, _] = middle(&mesh.after, *number);
+            assert_eq!(
+                mesh.water.contains(number),
+                y < 512.0,
+                "triangle {number} at {y}"
+            );
+        }
     }
 
     /// A model whose collision is the box from `min` to `max`.

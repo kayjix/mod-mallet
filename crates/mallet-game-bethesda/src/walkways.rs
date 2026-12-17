@@ -94,6 +94,22 @@ pub fn read_plugins_with_destinations(
     plugins: &[(String, PathBuf)],
     around: &Around,
 ) -> (NearHidden, Vec<PlacedDestination>) {
+    let (near, destinations, _) = read_plugins_swimming(plugins, around);
+    (near, destinations)
+}
+
+/// The triangles of each navigation mesh that lie in water, as the plugins
+/// flag them: characters swim there. One set per mesh of
+/// [`NearHidden::navmeshes`], by the same number.
+pub type Swimming = Vec<BTreeSet<u32>>;
+
+/// As [`read_plugins_with_destinations`], and which triangles of each mesh
+/// are flagged as water (a mesh's own flag, never a guess from the height of
+/// the water around).
+pub fn read_plugins_swimming(
+    plugins: &[(String, PathBuf)],
+    around: &Around,
+) -> (NearHidden, Vec<PlacedDestination>, Swimming) {
     let mut found = Found::default();
     if around.worlds.values().any(|cells| !cells.is_empty()) {
         outside(plugins, around, &mut found);
@@ -102,7 +118,8 @@ pub fn read_plugins_with_destinations(
         inside(plugins, around, &mut found);
     }
     let destinations = std::mem::take(&mut found.destinations).finish();
-    (found.finish(), destinations)
+    let (near, swimming) = found.finish_swimming();
+    (near, destinations, swimming)
 }
 
 /// What the passes found, before the version the game uses is known.
@@ -111,6 +128,8 @@ struct Found {
     /// Every version of every navigation mesh, in load order; `None` for a
     /// version that deletes it or whose geometry cannot be read.
     versions: Vec<(RecordId, Option<NavmeshShape>)>,
+    /// For each of [`Self::versions`], its triangles flagged as water.
+    swimming: Vec<BTreeSet<u32>>,
     /// The ground by worldspace and cell, the last version.
     ground: HashMap<(RecordId, i32, i32), Option<Vec<i32>>>,
     /// The chosen worldspaces that stand on another one's land, and that
@@ -128,23 +147,33 @@ struct Found {
 }
 
 impl Found {
-    fn finish(self) -> NearHidden {
+    /// Takes in one plugin's version of a mesh.
+    fn push_version(
+        &mut self,
+        (id, shape, swimming): (RecordId, Option<NavmeshShape>, BTreeSet<u32>),
+    ) {
+        self.versions.push((id, shape));
+        self.swimming.push(swimming);
+    }
+
+    fn finish_swimming(self) -> (NearHidden, Swimming) {
         let last: HashMap<&RecordId, usize> = self
             .versions
             .iter()
             .enumerate()
             .map(|(index, (id, _))| (id, index))
             .collect();
-        let navmeshes = self
+        let (navmeshes, swimming): (Vec<NavmeshShape>, Swimming) = self
             .versions
             .iter()
+            .zip(&self.swimming)
             .enumerate()
-            .filter_map(|(index, (id, shape))| {
+            .filter_map(|(index, ((id, shape), swimming))| {
                 let mut shape = shape.clone()?;
                 shape.used = last.get(id) == Some(&index);
-                Some(shape)
+                Some((shape, swimming.clone()))
             })
-            .collect();
+            .unzip();
 
         let own: BTreeMap<(RecordId, i32, i32), Vec<i32>> = self
             .ground
@@ -187,7 +216,7 @@ impl Found {
             }
         }
         ground.sort_by(|a, b| (&a.worldspace, a.x, a.y).cmp(&(&b.worldspace, b.x, b.y)));
-        NearHidden { navmeshes, ground }
+        (NearHidden { navmeshes, ground }, swimming)
     }
 }
 
@@ -281,9 +310,7 @@ fn outside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
                     let place = Place::Exterior {
                         worldspace: world.clone(),
                     };
-                    found
-                        .versions
-                        .push(version(record, masters, name, place, place_name));
+                    found.push_version(version(record, masters, name, place, place_name));
                 }
                 b"REFR" => placed_outside(found, record, masters, name, localized),
                 signature if destinations::BASES.contains(signature) => {
@@ -378,9 +405,7 @@ fn inside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
                 Place::Interior { cell } => names.get(cell).cloned(),
                 Place::Exterior { .. } => None,
             };
-            found
-                .versions
-                .push(version(record, masters, name, place, place_name));
+            found.push_version(version(record, masters, name, place, place_name));
         }
     }
 }
@@ -393,13 +418,17 @@ fn version(
     plugin_name: &str,
     place: Place,
     place_name: Option<String>,
-) -> (RecordId, Option<NavmeshShape>) {
+) -> (RecordId, Option<NavmeshShape>, BTreeSet<u32>) {
     let id = record_id(record.form_id, masters, plugin_name);
-    let shape = (record.flags & FLAG_DELETED == 0)
+    let geometry = (record.flags & FLAG_DELETED == 0)
         .then(|| navmesh::record_geometry(record))
-        .flatten()
-        .map(|geometry| shape_of(&geometry, &id, masters, plugin_name, place, place_name));
-    (id, shape)
+        .flatten();
+    let swimming = geometry
+        .as_ref()
+        .map_or_default(|geometry| geometry.water.iter().copied().collect());
+    let shape =
+        geometry.map(|geometry| shape_of(&geometry, &id, masters, plugin_name, place, place_name));
+    (id, shape, swimming)
 }
 
 /// The mesh `id` of the plugin `plugin_name` with the masters `masters`,
@@ -505,6 +534,11 @@ mod tests {
 
     /// A navigation mesh field with one triangle at height `z`.
     fn surface(z: f32) -> Vec<u8> {
+        surface_flagged(z, 0)
+    }
+
+    /// As [`surface`], the triangle carrying `flags`.
+    fn surface_flagged(z: f32, flags: u16) -> Vec<u8> {
         let mut data = 12u32.to_le_bytes().to_vec();
         data.extend([0; 12]);
         data.extend(3u32.to_le_bytes());
@@ -517,7 +551,9 @@ mod tests {
         for vertex in [0u16, 1, 2] {
             data.extend(vertex.to_le_bytes());
         }
-        data.extend([0; 10]);
+        data.extend([0; 6]);
+        data.extend(flags.to_le_bytes());
+        data.extend([0; 2]);
         data.extend([0; 8]);
         data
     }
@@ -654,6 +690,43 @@ mod tests {
         assert_eq!((near.ground[0].x, near.ground[0].y), (5, 3));
         assert_eq!(near.ground[0].heights.len(), 33 * 33);
         assert_eq!(near.ground[0].heights[0], 8);
+    }
+
+    #[test]
+    fn triangles_the_plugins_flag_as_water_are_listed_per_mesh() {
+        let field = RecordSpec::new(*b"CELL", 0x0000_0200).with(*b"XCLC", fixture::cell_grid(5, 3));
+        let swimmers = fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[fixture::worldspace(
+                &world(),
+                &[(
+                    field,
+                    vec![
+                        RecordSpec::new(NAVMESH, 0x0000_0210)
+                            .with(*b"NVNM", surface_flagged(0.0, 0x0800 | 0x0200)),
+                    ],
+                )],
+            )],
+        );
+        let (_directory, plugins) =
+            crate::test_support::plugin_files(&[("Skyrim.esm", game()), ("Harbour.esp", swimmers)]);
+        let around = Around {
+            worlds: BTreeMap::from([("tamriel".to_owned(), BTreeSet::from([(5, 3)]))]),
+            interiors: BTreeSet::new(),
+        };
+        let (near, _, swimming) = read_plugins_swimming(&plugins, &around);
+        assert_eq!(near.navmeshes.len(), swimming.len());
+        let flagged: Vec<(&str, Vec<u32>)> = near
+            .navmeshes
+            .iter()
+            .zip(&swimming)
+            .map(|(shape, water)| (shape.plugin.as_str(), water.iter().copied().collect()))
+            .collect();
+        assert_eq!(
+            flagged,
+            vec![("Skyrim.esm", vec![]), ("Harbour.esp", vec![0])]
+        );
     }
 
     #[test]

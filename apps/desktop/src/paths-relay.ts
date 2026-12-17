@@ -18,7 +18,10 @@ import { objectsOf, type Pair, type PatchChoices } from "./patch.ts";
 /** How far the generator can be trusted with a result. */
 export type Tier = NonNullable<PathBuildCheck["quality"]>["tier"];
 
-/** How far around the objects or places of a conflict the region reaches, in game units. */
+/**
+ * How far around the objects or places of a conflict the region reaches, in
+ * game units. The engine's number (`AROUND_PLACES` in `relay_proposal.rs`).
+ */
 export const RELAY_MARGIN = 512;
 
 /** Where a region lies: the place and what says where. */
@@ -133,7 +136,14 @@ export function placeArea(file: {
   return { location: file.place, objects, points };
 }
 
-/** How far from a move the paths conflicts of its cell are taken into the region, in game units (about 29 m). */
+/**
+ * How far from a move the paths conflicts of its cell are taken into the
+ * region, in game units (about 29 m). The engine owns this rule
+ * (`conflict_points`, `CONFLICT_REACH` in `relay_proposal.rs`); the window
+ * keeps a copy because a choice is a key it must make at once, and a test
+ * reads one file of cases (`crates/mallet-engine/tests/data/conflict-points.json`)
+ * with both, so that they cannot drift apart.
+ */
 export const CONFLICT_REACH = 2048;
 
 const sameLocation = (a: PathBuild["location"], b: PathBuild["location"]) =>
