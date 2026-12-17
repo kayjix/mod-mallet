@@ -65,7 +65,8 @@ doing the work of a page's frame.
    mod manager and where the scan stands. The sidebar keeps only the pages
    and the game's card.
 9. **Names in the 3D views are one switch, T.** The toolbar of the 3D map views has
-   it; off, an object's name shows while the pointer is on it; on, every
+   it (corrected 2026-12-17: the interior and compare views draw no names and
+   have no switch; see the book of 3D interaction); off, an object's name shows while the pointer is on it; on, every
    marked object is named. It is remembered for the window and the key can
    be set like the other keys of the views.
 
