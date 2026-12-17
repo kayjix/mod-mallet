@@ -52,6 +52,7 @@ the camera is close to (`PLACES` in `xtask/src/reference_places.rs`):
 - Heljarchen Hall
 - Sky Haven Temple (in `KarthspireRedoubtWorld`)
 - Honningbrew Meadery
+- Solitude harbour (East Empire Company Warehouse, Tamriel -16,22)
 
 For each it sums up what the engine gives a place up close
 (`AreaReader::objects` with the models of the base objects, as
@@ -67,6 +68,17 @@ For each it sums up what the engine gives a place up close
 - the blocks of the game's level of detail that reach into the square, by
   level;
 - the objects there that the user's decisions move.
+
+The harbour of Solitude (package 16) is a place of its own: *Solitude
+harbour (East Empire Company Warehouse)*, Tamriel -16,22. Besides the sums
+above it says what the harbour rule of
+[Map collisions](../features/map-collisions.md) would carry along with the
+boats there: a line with how many things can go along at all (places for
+characters, placed characters, markers), a line for all ship parts as one
+group, and one for each model of a ship or boat with how many of each its
+placed copies carry (`mallet_engine::carried_by_boats`; each copy counts as
+a group of its own). The first run of a new place fails against the
+baseline ("new place") until it is accepted.
 
 What the window does with this (which reduced objects of the level of
 detail it cuts, where the moves are drawn) is not run: the summary checks
