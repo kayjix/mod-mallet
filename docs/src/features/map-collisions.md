@@ -575,7 +575,7 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   in the game on `<date>`" where the in-game check list holds a visit that
   found the place fine ([the patch book](patches-and-written-plugins.md):
   `checkedDecisions`, worked out only for a patch that has checks), a
-  pushpin as an icon button (*Pin to solve later*, a tooltip), and a ⋯ menu
+  pushpin as an icon button (*Pin to solve later*, a tooltip; it and the ⋯ menu sit in the top left corner of the middle column, not in a column of their own), and a ⋯ menu
   with *Show on the map* (outside), *Show notes* (notes as text instead of
   badges, off at first) and *Fast forward* (go on to the next open spot
   after deciding, off at first). Where the spot is part of a passage, one
@@ -600,7 +600,8 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   notes where characters walk on it, what the hiding does to the ways
   characters walk, and the places to sit, lean or work that lose their
   footing (*Onto the ground*, *Hide too*); a repair of the paths and the
-  note on moving a part aside. Each mod's column also carries the ways
+  note on moving a part aside. These notes sit at the foot of their mod's
+  column; there is no row of notes under the three columns. Each mod's column also carries the ways
   around the choice: the **wand knob** (− and + beside the wand and its
   level, "Take fewer/more objects with the magic wand"); from level 1 on,
   an eye to look first and *Hide N*, which hides what the wand takes with
@@ -613,7 +614,7 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   whole* (a warning from 20 spots on). The pair's panel opens below: *Hide
   X everywhere*, *Keep both everywhere*, *Compare their files* where their
   files duel too.
-- **One line that escalates** (`spot-up`, under the columns), beside the
+- **One line that escalates** (`spot-up`, in the middle column under the bar), beside the
   *Move one side apart* button: this spot is part of a passage (*Decide the
   whole passage*), or its pair collides at several spots (*Decide this pair as
   a whole*), or one of the mods is a troublemaker of grade *notable* or worse
@@ -965,3 +966,4 @@ not known to be right, or not built yet:
 - 2026-12-17: books checked against the code after 0.7.1: the wand knob, eye and *Hide N* in each mod's column, and the passage's ⋯ menu, as built.
 - 2026-12-17: the harbour package (P10): moving one side apart carries what stands on the group (furniture, idle markers, X markers and placed characters, by the rule "within 32 units above a level surface of a moved model, no closer surface that stays between"), checks that characters reach the carried places at their new spots, and lays the paths of the region anew with the cell's paths conflicts. On the reference setup the Midwood Isle longboat carries 4 places, 3 characters and 1 marker. Not tried in the game.
 - 2026-12-17: Map collisions polish (package 12). The decision container is no upside-down T: the line that escalates ("Part of the passage X" / the pair / the troublemaker, with *Move one side apart*) sits in the middle column right under the decision, the coloured bar and the row under the three columns are gone, the side columns are a little wider and taller. The middle column shows the kind as small text above the centred title (no pill); the kind's tint is only in the middle column and as dots in the list, never on a button. The decision is one segmented control across the middle, 44 px high, equal fields *Keep A*, *Both*, *Keep B* and the game's version with icon and word; *Undecide* is a small icon inside the control (`DecisionBar` `undecide.inside`; the passage head uses the same). The pin works on decided spots too (see *Pinned spots*). *Fast forward* moved from the ⋯ menu to the list footer next to previous, next and next open. A mod column's magic wand takes only that mod's objects (filtered by the column's plugin in `objectsWithWand`), shows the count at its knob in the mod's colour and makes what it takes glow for a moment when the knob is turned. What it took also stays outlined in the 3D view in that mod's colour (blue for the first mod, green for the second) while the knob is above 0: the page draws the objects' boxes through the view's `paint` hook (`wand-glow.ts`; the interior view got the same hook), so the shared layer needed no change. The outline is a wire box, not a tint of the object itself. The *From above* camera button has the eye-in-a-frame icon (`ScanEye`) instead of the download arrow. At the top of the list the suggestions star and *To the patch* share a row with the progress bar; the open spots of kinds switched off are a small `+N` with an ⓘ.
+- 2026-12-17: the spot container is three columns and nothing else: the notes of a side (characters walk here, ways change, repair the paths, moved parts) moved from a row under the columns to the foot of that side's column, and the pin and ⋯ menu from a strip column of their own into the middle column's top left corner (every column has a fixed grid cell). The user found the extra row and strip made the container look pieced together.

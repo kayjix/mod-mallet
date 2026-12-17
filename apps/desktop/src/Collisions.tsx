@@ -8,7 +8,6 @@
 import { Check, MapPin, Minus, Plus, Sparkles, WandSparkles, X } from "lucide-react";
 import {
   type ComponentProps,
-  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -2719,6 +2718,12 @@ function Spot(props: SpotProps & SpotFrameProps) {
             </>
           )}
         </div>
+        <div className="spot-side-notes">
+          <NoticeRow>
+            {sideNotes(side, side.parts)}
+            <SpotMoves parts={side.parts} />
+          </NoticeRow>
+        </div>
         {!side.hideable && (
           <div className="needed-parts">
             {side.parts.map((part) => (
@@ -2939,16 +2944,6 @@ function Spot(props: SpotProps & SpotFrameProps) {
                 {item.sides.slice(1).map((side, at) => sideColumn(side, at + 1))}
               </div>
             )}
-            <div className="spot-notes">
-              <NoticeRow>
-                {item.sides.map((side) => (
-                  <Fragment key={side.plugin}>
-                    {sideNotes(side, side.parts)}
-                    <SpotMoves parts={side.parts} />
-                  </Fragment>
-                ))}
-              </NoticeRow>
-            </div>
             {spot.doors !== null && spot.doors !== undefined && (
               <div className="spot-doors">
                 <DoorPanel

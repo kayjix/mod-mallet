@@ -616,7 +616,7 @@
 .spot-panel {
   --kind: var(--spot-focus);
   display: grid;
-  grid-template-columns: auto minmax(8.5rem, 1fr) minmax(0, 2.6fr) minmax(8.5rem, 1fr);
+  grid-template-columns: minmax(8.5rem, 1fr) minmax(0, 2.6fr) minmax(8.5rem, 1fr);
   align-items: stretch;
   min-width: 0;
 }
@@ -637,14 +637,35 @@
   --kind: var(--spot-duplicate);
 }
 
+/* Every column has its fixed cell, so the pin and menu can share the middle one. */
+.spot-panel > .spot-side[data-side="a"] {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.spot-panel > .spot-mid {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.spot-panel > .spot-side-rest,
+.spot-panel > .spot-side[data-side="b"] {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+/* The pin and the menu sit in the top left corner of the middle column,
+   in the same grid cell, not in a column of their own. */
 .spot-strip {
-  grid-row: 1 / span 2;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  justify-self: start;
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 6px 1px;
-  border-right: 1px solid var(--border);
+  padding: 4px 6px;
 }
 
 .spot-side,
@@ -867,11 +888,11 @@
 
 @container (max-width: 560px) {
   .spot-panel {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .spot-mid {
-    grid-column: 2 / -1;
+  .spot-panel > .spot-mid {
+    grid-column: 1 / -1;
     grid-row: 1;
     border-right: 0;
     border-bottom: 1px solid var(--border);
@@ -879,7 +900,18 @@
   }
 
   .spot-strip {
-    grid-row: 1 / span 4;
+    grid-column: 1;
+  }
+
+  .spot-panel > .spot-side[data-side="a"] {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .spot-panel > .spot-side-rest,
+  .spot-panel > .spot-side[data-side="b"] {
+    grid-column: 2;
+    grid-row: 2;
   }
 }
 
@@ -916,19 +948,22 @@
   min-width: 1.8rem;
 }
 
-.spot-notes {
-  grid-column: 2 / -1;
-  padding: 3px 10px;
-  border-top: 1px solid var(--border);
+/* What hiding a side does to the paths: at the foot of that side's column. */
+.spot-side-notes:has(> .note-row:empty) {
+  display: none;
 }
 
-.spot-notes:has(> .note-row:empty) {
-  display: none;
+.spot-side-notes .note-row {
+  flex-wrap: wrap;
+}
+
+.spot-side[data-side="b"] .spot-side-notes .note-row {
+  justify-content: flex-end;
 }
 
 /* Stacked doors and the passage's notes sit inside the one container, under the columns. */
 .spot-doors {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   max-height: 24vh;
   padding: 4px 10px;
   overflow-y: auto;
@@ -936,11 +971,11 @@
 }
 
 .passage-head > .spot-panel {
-  grid-template-columns: auto minmax(8.5rem, 1fr) minmax(0, 2.6fr) minmax(8.5rem, 1fr);
+  grid-template-columns: minmax(8.5rem, 1fr) minmax(0, 2.6fr) minmax(8.5rem, 1fr);
 }
 
 .passage-notes {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   display: grid;
   gap: 4px;
   max-height: 22vh;
@@ -989,7 +1024,6 @@
 
 .spot-strip {
   justify-content: flex-start;
-  padding: 6px 1px;
 }
 
 .spot-strip .icon-button,

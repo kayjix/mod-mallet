@@ -31,7 +31,8 @@ Mod Mallet writes has been tried in the game yet.
   A decided spot can be pinned to look at again. A mod column's magic wand
   takes only that mod's objects, shows its count and keeps them outlined in
   the mod's colour in 3D. Fast forward moved to the list footer, and "From
-  above" has a clearer icon.
+  above" has a clearer icon. The spot container is three columns only: each
+  side's notes sit in its own column, the pin and menu in the middle.
 - Paths page: the counts are filter chips, closed cards are three lines,
   and an open card has one console line with Copy, a short cause and "All
   problems (N)". A repair is drawn green-striped and triangulated, glows
