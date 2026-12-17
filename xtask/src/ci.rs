@@ -8,9 +8,12 @@ use std::process::Command;
 
 use anyhow::{Result, bail};
 
-use crate::{architecture, generate, tools, versions};
+use crate::{architecture, fuzz_smoke, generate, tools, versions};
 
 const DESKTOP_CRATE: &str = "mallet-desktop";
+
+/// How many inputs the fuzz smoke test gives each reader; a few seconds in all.
+const FUZZ_SMOKE_INPUTS: u32 = 20_000;
 
 pub(crate) fn run(root: &Path, skip_desktop: bool, require_tools: bool) -> Result<()> {
     let mut skipped = Vec::new();
@@ -69,6 +72,9 @@ pub(crate) fn run(root: &Path, skip_desktop: bool, require_tools: bool) -> Resul
         .args(["test", "--workspace", "--no-fail-fast"]);
     exclude_desktop(&mut test, skip_desktop);
     tools::run(test, "cargo test")?;
+
+    step("Readers on damaged input (fuzz smoke test)");
+    fuzz_smoke::run(root, FUZZ_SMOKE_INPUTS, 1, None)?;
 
     step("Generated files");
     generate::run(root, true)?;

@@ -272,12 +272,13 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 
 - **2026-12-17** — Brought up to date with 0.7.x: 52 kinds in the catalog, the name of step 7 as the window shows it, no Tasks page, the audit fixes of the re-check as they are in the code.
 - **2026-12-17**: books checked against the code after 0.7.1: cache namespaces and the `mallet vortex` commands completed; what is read before the user agrees said exactly.
+- **2026-12-18**: the readers of untrusted files (plugins, both archive kinds, meshes, navigation meshes, textures, scripts, string tables, installers, Steam key-values) get fuzz targets in `fuzz/` and `cargo xtask fuzz-smoke` (20,000 damaged and random inputs per reader, part of `cargo xtask ci`); no reader panicked or hung, in 20,000 inputs each nor in 600,000 each with two other seeds.
 
 ### Where the decision records no longer hold
 
 - ADR 0006 says decisions go into "a separate, human-readable, versioned file that is migrated with care". The file is `settings.json`, readable, with one section per game ([0036](../adr/0036-one-adapter-for-the-bethesda-family.md)); it has **no version number** and relies on serde defaults, and the one migration (a file from before the per-game layout is read as Skyrim Special Edition's) is decided by the shape of the file.
 - ADR 0004 says facts will move into the store when ingest becomes expensive. They have not: the store caches per-file texts (see above) and the last report, not facts.
-- ADR 0013 asks for fuzzing targets for binary parsers, run on Linux in CI. There are property tests everywhere, but **no fuzzing target exists in the repository**.
+- ADR 0013 asks for fuzzing targets for binary parsers, run on Linux in CI. There are property tests everywhere and, since 2026-12-18, fuzz targets in `fuzz/` (nightly Rust, not run in CI) and `cargo xtask fuzz-smoke`, which runs in `cargo xtask ci` on stable Rust ([Fuzzing the readers](../contributing/fuzzing.md)); the fuzzer itself could not be run on the developer machine (no AddressSanitizer runtime), so no long run has been done.
 - ADR 0007's table does not mention severity. Severity (`error`, `warning`, `info`/note) is the second fixed property of a kind; the catalogue shows both.
 - ADR 0030 says LOOT-based findings are *likely*. `plugins.requirement-missing` and `plugins.incompatible` are; `plugins.needs-cleaning` and `plugins.identical-records` are *certain* (the checksum matches a known dirty version); the two quoted-message kinds are hints.
 - ADR 0049 describes the staging question for Vortex only. Mod Organizer 2 answers `staged_files` and `switched_off_with` as well.

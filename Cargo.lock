@@ -5194,6 +5194,7 @@ dependencies = [
  "mallet-cli",
  "mallet-core",
  "mallet-engine",
+ "mallet-format-fomod",
  "mallet-formats-bethesda",
  "mallet-game-bethesda",
  "mallet-messages",

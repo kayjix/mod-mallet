@@ -54,6 +54,8 @@ that CI runs; when it passes, your setup is complete.
 | `cargo xtask gen` | Regenerate schemas, TypeScript types and reference pages |
 | `cargo xtask ci` | Every check CI runs |
 | `cargo xtask reference-places` | What the 3D views draw at a few places of the real setup on this machine, compared with the last baseline ([Reference places](reference-places.md)) |
+| `cargo xtask fuzz-smoke` | Gives every reader of untrusted files 20,000 damaged and random inputs; part of `ci` ([Fuzzing the readers](fuzzing.md)) |
+| `cargo xtask catalogue-timing` | Times the Assets catalogue on the real setup, first read and read from the cache (only reads it; use `--release`) |
 | `npm test --workspace integrations/vortex-extension` | Tests of the Vortex extension, without Vortex |
 | `cargo xtask docs --open` | Build and open this documentation |
 | `npm run format` | Format TypeScript, JSON and CSS |
