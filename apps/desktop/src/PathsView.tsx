@@ -62,10 +62,17 @@ import {
 } from "./paths-between";
 import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
 import { CardHead, ClampedText, consoleOf, type FilterChip, FilterChips } from "./paths-card";
+import { stillMoves } from "./paths-game-view";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { lostArea } from "./paths-relay";
-import { type RepairLook, repairGroups, useRepairGlow } from "./paths-repair-draw";
+import {
+  type ChosenSeen,
+  newlyChosen,
+  type RepairLook,
+  repairGroups,
+  useRepairGlow,
+} from "./paths-repair-draw";
 import {
   type RepairEntry,
   type RepairEntryKind,
@@ -497,7 +504,16 @@ function ConflictCard({
           {place.aside !== null && <span className="paths-row-aside"> · {place.aside}</span>}
         </span>
         {quiet ? (
-          <span className="paths-row-who">{t.over(conflict.winner, loser)}</span>
+          <>
+            <span className="paths-row-who">{t.over(conflict.winner, loser)}</span>
+            {checkedTitle !== null && (
+              <span className="paths-row-chips">
+                <span className="work-checked" title={checkedTitle}>
+                  <Icon of={Check} />
+                </span>
+              </span>
+            )}
+          </>
         ) : (
           lost !== "" && <span className="paths-row-lost">{lost}</span>
         )}
@@ -1026,7 +1042,7 @@ function PathsStage({
   } | null;
   t: PathsBetweenTexts;
 }) {
-  const { lang } = useSession();
+  const { lang, patchChoices } = useSession();
   const s = pathsStackedTexts[lang];
   const [area, setArea] = useState<AreaObjects | null>(null);
   const onArea = useCallback((next: AreaObjects | null) => setArea(next), []);
@@ -1051,7 +1067,16 @@ function PathsStage({
     [check, fix, decision, stack, drawn],
   );
   // A repair pops up when it is chosen or shown again, then settles.
-  const glow = useRepairGlow(`${chosen}|${view}`, chosen && view === "repair" && repair !== null);
+  // (only when it is newly chosen here, not when an old choice is opened).
+  const [fresh, setFresh] = useState(false);
+  const seen = useRef<ChosenSeen | null>(null);
+  useEffect(() => {
+    const before = seen.current;
+    const now = { place: finding, chosen };
+    setFresh((still) => newlyChosen(before, now) || (still && before?.place === finding && chosen));
+    seen.current = now;
+  }, [finding, chosen]);
+  const glow = useRepairGlow(`${finding}|${view}`, fresh && repair !== null && view === "repair");
   const rings = useMemo<PathMarks | null>(
     () =>
       lost.length === 0
@@ -1089,7 +1114,12 @@ function PathsStage({
     }
     return list;
   }, [rings, drawn, stack, repair, fix, check, t, s]);
-  const switchable = repair !== null && stack === null;
+  const switchable = repair !== null;
+  const asInGame = view === "game" && switchable;
+  const previewMoves = useMemo(
+    () => (asInGame ? stillMoves(patchChoices) : null),
+    [asInGame, patchChoices],
+  );
   const extra =
     entries.length > 0 || switchable ? (
       <RepairLegend
@@ -1105,7 +1135,8 @@ function PathsStage({
   const pathsMode = usePathsMode({
     area,
     interior,
-    hidden: decisions.hiddenObjects,
+    hidden: view === "game" && switchable ? [] : decisions.hiddenObjects,
+    asInGame: view === "game" && switchable,
     spots: [],
     remember: PATHS_MODE,
     mesh: true,
@@ -1198,6 +1229,7 @@ function PathsStage({
             onArea={onArea}
             tools={pathsMode.tool}
             paths={paths}
+            previewMoves={previewMoves}
           >
             {legendShown}
           </InteriorView>
@@ -1233,6 +1265,7 @@ function PathsStage({
           onArea={onArea}
           tools={tools}
           paths={paths}
+          previewMoves={previewMoves}
         >
           {legendShown}
         </MapView3D>
