@@ -6,6 +6,18 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-17
+
+### Changed
+
+- Map collisions: the decision is laid out as a duel. Each mod's choice
+  stands on its own side as a wide button edged in the mod's colour, Both
+  and the original game (its sign beside the word) stand between them, and
+  undo is a small icon in the corner.
+- Map collisions: both mod columns have fixed places from the top, the name
+  top left, the menu top right and the locate mark under it, instead of a
+  group centred in the column. The mod's colour is a dot before its name.
+
 ## [0.8.0] - 2026-12-17
 
 Plan 2, phases 4 and 5: the pages feel calmer and say less, and moving a
@@ -592,7 +604,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/kayjix/mod-mallet/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/kayjix/mod-mallet/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/kayjix/mod-mallet/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/kayjix/mod-mallet/compare/v0.6.0...v0.7.0
