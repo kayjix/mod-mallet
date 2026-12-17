@@ -18,6 +18,7 @@ import type {
 } from "./generated/rendered-report";
 import type { RenderedToolbox } from "./generated/rendered-toolbox";
 import type { Lang, Texts } from "./i18n";
+import { InfoTip } from "./info-tip";
 import type { PatchChoices } from "./patch";
 import type { PlaceRef } from "./place-file";
 import type { Waiting } from "./switched-off";
@@ -304,10 +305,12 @@ export function useAction(): ActionState {
 export function ActionResult({ state }: { state: ActionState }) {
   const { t, rescan } = useSession();
   const { outcome, linkExplanation, linkNote, busy, installLink } = state;
+  // The missing link and what it means are one notice with one action.
+  const merged = outcome?.outcome.status === "link-missing" && linkExplanation !== null;
 
   return (
     <>
-      {outcome !== null && (
+      {outcome !== null && !merged && (
         <Notice
           tone={outcome.outcome.status === "started" ? "ok" : "info"}
           role="status"
@@ -322,9 +325,10 @@ export function ActionResult({ state }: { state: ActionState }) {
           <LinkRepairButton status={outcome.outcome.status} busy={busy} />
         </Notice>
       )}
-      {linkExplanation !== null && (
+      {merged && outcome !== null && linkExplanation !== null && (
         <Notice
           tone="info"
+          role="status"
           className="outcome"
           actions={
             <button type="button" onClick={installLink} disabled={busy}>
@@ -332,7 +336,9 @@ export function ActionResult({ state }: { state: ActionState }) {
             </button>
           }
         >
-          <p className="outcome-text">{linkExplanation}</p>
+          <p className="outcome-text">
+            {outcome.message} <InfoTip text={linkExplanation} />
+          </p>
         </Notice>
       )}
       {linkNote !== null && (

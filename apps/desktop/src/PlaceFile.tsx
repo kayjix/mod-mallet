@@ -78,7 +78,9 @@ function Pick({ input }: { input: Input }) {
     <>
       <PageHeader />
       <div className="place-file">
-        <p className="aside">{p.pick}</p>
+        <p className="aside">
+          {p.pickShort} <InfoTip text={p.pick} />
+        </p>
         {busy.length > 0 && (
           <>
             <h2 className="place-section-title">{p.pickBusiest}</h2>

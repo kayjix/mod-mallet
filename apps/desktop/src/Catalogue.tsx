@@ -3,8 +3,8 @@
 // characters wear, on the same stage as the comparison of duels.
 
 import { Check, Pencil } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { ActionResult, useAction, useSession } from "./Actions";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActionResult, type ActionState, useAction, useSession } from "./Actions";
 import { AssetPlaces } from "./asset-places";
 import { setInGroup } from "./catalogue-groups";
 import { refreshAfterChoice } from "./catalogue-refresh";
@@ -23,6 +23,7 @@ import type {
   CatalogueSource,
 } from "./generated/catalogue";
 import type { Action, ModRef } from "./generated/rendered-report";
+import type { Lang } from "./i18n";
 import { InfoTip } from "./info-tip";
 import { LoadingLine, LoadingScreen } from "./LoadingMallet";
 import { MeshThumb } from "./mesh-thumb";
@@ -161,6 +162,9 @@ function matchesSearch(item: CatalogueItem, wanted: string): boolean {
   );
 }
 
+/** The catalogue read last, kept for the next visit of the page and while a scan is read again. */
+let lastRead: { lang: Lang; catalogue: Catalogue } | null = null;
+
 export function CatalogueView({
   scannedAt,
   start = null,
@@ -171,7 +175,10 @@ export function CatalogueView({
 }) {
   const { api, lang, mods } = useSession();
   const c = useCatalogueTexts();
-  const [catalogue, setCatalogue] = useState<Catalogue | null | "loading">("loading");
+  // The last catalogue read stays shown while a new one is read after a scan.
+  const [catalogue, setCatalogue] = useState<Catalogue | null | "loading">(
+    lastRead?.lang === lang ? lastRead.catalogue : "loading",
+  );
   const [group, setGroup] = useState<Group>("weapons");
   const [arrange, setArrange] = useState<Arrange>("category");
   const [origin, setOrigin] = useState<Origin>("all");
@@ -194,7 +201,14 @@ export function CatalogueView({
     // The scan is named so that a new scan reads the catalogue again.
     void scannedAt;
     api.catalogue(lang).then(
-      (found) => live && setCatalogue(found),
+      (found) => {
+        if (found !== null) {
+          lastRead = { lang, catalogue: found };
+        }
+        if (live) {
+          setCatalogue(found);
+        }
+      },
       () => live && setCatalogue(null),
     );
     return () => {
@@ -842,7 +856,7 @@ function ItemPage({
                 );
               })}
             </ul>
-            <ActionResult state={action} />
+            <ScrolledResult state={action} />
           </div>
         )}
       </section>
@@ -1057,4 +1071,24 @@ function duelsAgainst(
     }
   }
   return found;
+}
+
+/**
+ * What became of an action, brought into view when it appears: the
+ * versions above may fill the column, and a result below the fold would
+ * look like a button that does nothing.
+ */
+function ScrolledResult({ state }: { state: ActionState }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { outcome, linkExplanation, linkNote } = state;
+  useEffect(() => {
+    if (outcome !== null || linkExplanation !== null || linkNote !== null) {
+      box.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [outcome, linkExplanation, linkNote]);
+  return (
+    <div ref={box}>
+      <ActionResult state={state} />
+    </div>
+  );
 }

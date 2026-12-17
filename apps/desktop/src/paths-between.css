@@ -218,6 +218,8 @@
   min-width: 0;
   min-height: 0;
   height: 100%;
+  /* The page never scrolls as a whole; what does not fit stays in the frame. */
+  overflow: hidden;
 }
 
 p.paths-legend {

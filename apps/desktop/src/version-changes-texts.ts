@@ -35,7 +35,7 @@ export const versionChangesTexts: Record<Lang, VersionChangesTexts> = {
         : `${count} script extender plugins were updated`,
     mods: (count) => (count === 1 ? "1 mod was updated" : `${count} mods were updated`),
     unfit: (count) =>
-      count === 1 ? "This plugin no longer fits:" : `These ${count} plugins no longer fit:`,
+      count === 1 ? "This plugin no longer fits" : `These ${count} plugins no longer fit`,
     allFit: "Everything still fits.",
     waitNote:
       "After a game update, most authors publish a fitting version within days. Until then you can switch a plugin's mod off, or roll the game back. Each task says which applies.",
@@ -55,7 +55,7 @@ export const versionChangesTexts: Record<Lang, VersionChangesTexts> = {
     mods: (count) =>
       count === 1 ? "1 Mod wurde aktualisiert" : `${count} Mods wurden aktualisiert`,
     unfit: (count) =>
-      count === 1 ? "Dieses Plugin passt nicht mehr:" : `Diese ${count} Plugins passen nicht mehr:`,
+      count === 1 ? "Dieses Plugin passt nicht mehr" : `Diese ${count} Plugins passen nicht mehr`,
     allFit: "Alles passt weiterhin.",
     waitNote:
       "Nach einem Update des Spiels bringen die meisten Autoren innerhalb weniger Tage eine passende Version. Bis dahin kannst du die Mod eines Plugins abschalten oder das Spiel zurücksetzen. Bei jeder Aufgabe steht, was davon gilt.",

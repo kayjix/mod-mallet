@@ -6,6 +6,8 @@ export interface PlaceFileTexts {
   nav: string;
   /** The page without a place: where to find one. */
   pick: string;
+  /** The short line of the page without a place; `pick` is its tooltip. */
+  pickShort: string;
   pickBusiest: string;
   openThere: (count: number) => string;
   quiet: string;
@@ -74,6 +76,7 @@ export interface PlaceFileTexts {
 const en: PlaceFileTexts = {
   nav: "Place file",
   pick: "Pick a place with the search at the top (Ctrl+K). Everything that goes on there is gathered on this page.",
+  pickShort: "Pick a place with the search (Ctrl+K).",
   pickBusiest: "Places with the most still to decide",
   openThere: (count) => (count === 1 ? "1 open" : `${count} open`),
   quiet: "Nothing is known about this place.",
@@ -152,6 +155,7 @@ const en: PlaceFileTexts = {
 const de: PlaceFileTexts = {
   nav: "Ort-Akte",
   pick: "Such dir oben mit der Suche (Strg+K) einen Ort aus. Alles, was dort los ist, steht dann auf dieser Seite.",
+  pickShort: "Such dir oben einen Ort aus (Strg+K).",
   pickBusiest: "Orte mit dem meisten Offenen",
   openThere: (count) => (count === 1 ? "1 offen" : `${count} offen`),
   quiet: "Über diesen Ort ist nichts bekannt.",

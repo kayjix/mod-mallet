@@ -168,3 +168,19 @@
 .compare-file-mark[data-same="false"] {
   color: var(--warning);
 }
+
+/* The kind of file, the explanation behind an ⓘ and the recommendation on one line. */
+.compare-other-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.compare-other-about .tag {
+  margin-right: 0;
+}
+
+.compare-other-about .technical-verdict {
+  margin: 0;
+}

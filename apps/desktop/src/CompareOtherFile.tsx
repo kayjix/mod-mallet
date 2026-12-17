@@ -15,9 +15,9 @@ import { type CompareFilesTexts, useCompareFilesTexts } from "./compare-files-te
 import "./compare-files.css";
 import type { FileComparison, ScriptFunction } from "./generated/file-comparison";
 import type { ModDuel } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import { LoadingLine } from "./LoadingMallet";
 import type { FileVerdict } from "./technical-files.ts";
-import { useTechnicalFilesTexts } from "./technical-files-texts";
 import { VerdictLine } from "./technical-parts";
 
 /**
@@ -43,19 +43,13 @@ export function OtherFileStage({
   verdict?: FileVerdict | null;
 }) {
   const c = useCompareFilesTexts();
-  const technical = useTechnicalFilesTexts();
   const kind = c.kinds[kindOf(path)];
   return (
     <div className="compare-other">
       <div className="compare-other-about">
-        {verdict !== null && <h4>{technical.whatIsThis}</h4>}
-        <p>
-          <span className="tag">{kind.name}</span> {kind.purpose}
-        </p>
+        <span className="tag">{kind.name}</span>
+        <InfoTip text={`${kind.purpose} ${c.choiceMeaning} ${kind.consequence}`} />
         {verdict !== null && <VerdictLine verdict={verdict} names={names} />}
-        <p className="aside">
-          {c.choiceMeaning} {kind.consequence}
-        </p>
       </div>
       {comparison === undefined ? (
         <LoadingLine text={c.loading} />

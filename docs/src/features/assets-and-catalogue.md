@@ -158,7 +158,7 @@ Two tabs, **Pairs** and **Ranking**. Three columns on the Pairs tab:
 - **Caps**: 400 other files per finding and per comparison call (`take(400)`; "nothing to decide" is not claimed then), 40 previews of textures and meshes per finding, 40 files per catalogue thing, text 256 KiB, pictures 4 MiB, staged and loose files 64 MiB, four versions on the stage, two panes per duel, 12 weapons per outfit, 22 record types; paths with `..` or outside the staging folder are refused.
 - **Left out of the catalogue**: variants, unplayable items, non-unique characters and those that borrow another's face (they appear through outfits), things without a model, other record types (spells, shouts, trees, statics, magic effects), inactive plugins, the body and worn outfit of a character (a face only).
 - **Names** of localized plugins that lack a table fall back to the editor ID.
-- A catalogue read is memory only; a changed setup or language re-reads.
+- A catalogue read is memory only in the engine; the window keeps the last one and shows it while a changed setup or language is read again.
 
 ## Not tried yet, and open
 
@@ -189,3 +189,4 @@ Two tabs, **Pairs** and **Ranking**. Three columns on the Pairs tab:
 - **2026-12-17** — Audit fixes: a duel topic whose findings name different winners has no winner (scripts and the trouble report no longer credit the first finding's side); lost files of a side named only by its id are counted for the mod the plugins know; menu texts in other languages than English stay open.
 
 Where a decision record and the code differ, this book follows the code: ADR 0029's "runs every action that makes it win" and "rules already handed to Vortex are removed" and its "who wins each topic now" (no longer shown), "no alpha" (cut-out alpha exists); ADR 0033's "filterable by topic" (grouped now) and its stage controls (also Turn/Stop); ADR 0048's name "Assets" for the duels page; ADR 0054's "only the Skyrim family", its record list (plus scrolls) and its "extension 0.7.0" (an exactly matching extension is required, the link then says *link missing* with an install button); ADR 0085's "every texture of the 3D viewer through an index" (not the duel previews) and the viewer's starting angle (the renderer uses 0.3 against 0.25).
+- **2026-12-17**: audit fixes: the other-files stage shows the kind, the recommendation and an ⓘ instead of paragraphs; an empty "done" notice is not shown; the result of "Put into the game" scrolls into view; the catalogue read last is kept for the next visit and shown while a new scan is read again (a read on disk is still open, it needs a decision record).
