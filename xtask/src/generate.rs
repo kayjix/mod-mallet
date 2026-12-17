@@ -181,6 +181,10 @@ const DESKTOP_CONTRACTS: &[(&str, &str)] = &[
         "apps/desktop/src/generated/path-build-check.ts",
     ),
     (
+        "schemas/relay-proposal.schema.json",
+        "apps/desktop/src/generated/relay-proposal.ts",
+    ),
+    (
         "schemas/path-doors.schema.json",
         "apps/desktop/src/generated/path-doors.ts",
     ),
@@ -263,6 +267,7 @@ pub(crate) fn run(root: &Path, check: bool) -> Result<()> {
         schema_of::<mallet_core::path_build::PathBuildCheck>(
             "schemas/path-build-check.schema.json",
         )?,
+        schema_of::<mallet_core::path_build::RelayProposal>("schemas/relay-proposal.schema.json")?,
         schema_of::<mallet_core::path_edits::PathDoors>("schemas/path-doors.schema.json")?,
         schema_of::<mallet_core::PatchBook>("schemas/patch-book.schema.json")?,
         schema_of::<mallet_core::LoadedPatch>("schemas/loaded-patch.schema.json")?,

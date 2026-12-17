@@ -866,6 +866,70 @@ impl Surface {
         span
     }
 
+    /// Whether `point` lies inside the solid this surface closes: an odd
+    /// number of its faces lie over the point and an odd number under it, in
+    /// the column of the point. A path laid in the foundation of a tower is
+    /// inside it; one on its top, under a bridge or in a hollow room is not
+    /// (faces within a step of the point count as the floor it stands on).
+    pub(crate) fn encloses(&self, [x, y, z]: Point) -> bool {
+        // A hair off the point, so that a shared edge is not counted twice.
+        let (x, y) = (x + 0.0137, y + 0.0071);
+        if x < self.min[0]
+            || x > self.max[0]
+            || y < self.min[1]
+            || y > self.max[1]
+            || z > self.max[2] - RAISED
+            || z < self.min[2]
+        {
+            return false;
+        }
+        let Some(members) = self.squares.get(&self.square_of(x, y)) else {
+            return false;
+        };
+        let (mut over, mut under) = (0u32, 0u32);
+        for &index in members {
+            let Some(height) = self
+                .triangles
+                .get(index)
+                .and_then(|triangle| height_in(triangle, x, y))
+            else {
+                continue;
+            };
+            if height > z + RAISED {
+                over += 1;
+            } else if height < z - RAISED {
+                under += 1;
+            } else {
+                // The floor the point stands on, or a face through it.
+                return false;
+            }
+        }
+        over % 2 == 1 && under % 2 == 1
+    }
+
+    /// Whether the triangle of paths with `corners` lies inside the solid
+    /// this surface closes: at least two of its middle and its three corners
+    /// (drawn a tenth towards the middle) do ([`Self::encloses`]).
+    pub(crate) fn encloses_triangle(&self, corners: [Point; 3]) -> bool {
+        let middle = [0, 1, 2].map(|axis| {
+            corners
+                .iter()
+                .map(|corner| corner.get(axis).copied().unwrap_or_default())
+                .sum::<f64>()
+                / 3.0
+        });
+        let mut inside = usize::from(self.encloses(middle));
+        for corner in corners {
+            let point = [0, 1, 2].map(|axis| {
+                let at = corner.get(axis).copied().unwrap_or_default();
+                let centre = middle.get(axis).copied().unwrap_or_default();
+                centre + (at - centre) * 0.9
+            });
+            inside += usize::from(self.encloses(point));
+        }
+        inside >= 2
+    }
+
     /// Every triangle of the surface, by its corners.
     pub(crate) fn triangles(&self) -> &[[Point; 3]] {
         &self.triangles

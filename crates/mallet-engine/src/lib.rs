@@ -47,6 +47,7 @@ mod preview;
 mod raster;
 mod reach;
 mod recheck;
+mod relay_proposal;
 mod routes;
 mod separation;
 mod settings;
@@ -106,6 +107,7 @@ pub use recheck::{
     Announced, announce_changes, begin_look, finish_announced, keep_text, kept_text, poll_changes,
     rebase_changes, recheck,
 };
+pub use relay_proposal::{relay_build, relay_proposal};
 pub use routes::area_routes;
 pub use separation::separation_proposals;
 pub use settings::{

@@ -23,6 +23,10 @@ use crate::walkways::{Hidden, Surface};
 /// game units (about 3.5 m): room for the paths around them to be laid right.
 pub const REGION_MARGIN: f64 = 256.0;
 
+/// How far beyond the region, in game units, paths inside a building are
+/// still cut out with it.
+const INSIDE_REACH: f64 = 512.0;
+
 /// The box of paths to lay anew.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Region {
@@ -64,6 +68,14 @@ impl Region {
         Self::around(points, margin)
     }
 
+    /// The box `margin` units larger on each side.
+    fn widened(&self, margin: f64) -> Self {
+        Self {
+            min: [self.min[0] - margin, self.min[1] - margin],
+            max: [self.max[0] + margin, self.max[1] + margin],
+        }
+    }
+
     fn holds(&self, point: Point) -> bool {
         point[0] >= self.min[0]
             && point[0] <= self.max[0]
@@ -100,6 +112,8 @@ pub fn relay(
     let mut low = region.min;
     let mut high = region.max;
     let mut carved: Vec<[Point; 3]> = Vec::new();
+    let mut inside = 0usize;
+    let beside = region.widened(INSIDE_REACH);
     for index in work.used_in(place) {
         let Some(shape) = near.navmeshes.get(index) else {
             continue;
@@ -109,7 +123,17 @@ pub fn relay(
             let Some(corners) = triangle_of(shape, number) else {
                 continue;
             };
-            if region.holds(super::centroid(&corners)) {
+            let middle = super::centroid(&corners);
+            // Paths inside a building (a foundation, a wall) are cut out
+            // wherever they lie near the region: nobody walks in them.
+            let in_solid = beside.holds(middle)
+                && surfaces
+                    .iter()
+                    .any(|surface| surface.encloses_triangle(corners));
+            if in_solid {
+                inside += 1;
+            }
+            if region.holds(middle) || in_solid {
                 for corner in corners {
                     low = [low[0].min(corner[0]), low[1].min(corner[1])];
                     high = [high[0].max(corner[0]), high[1].max(corner[1])];
@@ -130,6 +154,7 @@ pub fn relay(
         return Built::default();
     }
     work.cut();
+    let inside = u32::try_from(inside).unwrap_or(u32::MAX);
     let reach = super::build::AROUND;
     let window = (
         [low[0] - reach, low[1] - reach],
@@ -158,7 +183,9 @@ pub fn relay(
         .flat_map(|surface| surface.triangles().iter())
         .map(|corners| Tri { corners: *corners })
         .collect();
-    lay_over(work, near, place, window, solids, &ground, destinations)
+    let mut built = lay_over(work, near, place, window, solids, &ground, destinations);
+    built.inside_buildings = inside;
+    built
 }
 
 #[cfg(test)]
@@ -425,5 +452,67 @@ mod tests {
         );
         assert_eq!(built.repair.removed(), 0);
         assert_eq!(built.repair.navmeshes.len(), 0);
+    }
+
+    /// A solid block 200 by 200 by 120, its top at 100 over the paths at 0:
+    /// the paths run inside its foundation.
+    #[test]
+    fn paths_inside_a_foundation_are_cut_and_counted() {
+        let object = PlacedObject {
+            id: id("Tower.esp", 0x800),
+            plugin: "Tower.esp".to_owned(),
+            base: id("Tower.esp", 0x801),
+            place: outside(),
+            position: [800, 800, 0],
+            rotation: [0, 0, 0],
+            scale: 1000,
+            persistent: false,
+            large: false,
+            moved: None,
+        };
+        let bounds = Bounds {
+            min: [-300, -300, -80],
+            max: [300, 300, 100],
+        };
+        let world = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+        }];
+        // The region lies away from the block, 100 units short of it.
+        let region = Region::around([[256.0, 256.0], [512.0, 512.0]], 0.0).unwrap();
+        let built = relay(
+            &near(vec![ground(0x210, "Skyrim.esm", 0)]),
+            &outside(),
+            &region,
+            &world,
+            &[],
+            &[],
+        );
+        assert!(built.inside_buildings > 0, "{built:?}");
+        let mesh = &built.repair.navmeshes[0];
+        let cut_inside = mesh.removed.iter().any(|number| {
+            let [x, y, _] = middle(&mesh.after, *number);
+            x > 520.0 && y > 520.0
+        });
+        assert!(cut_inside, "a triangle in the foundation is cut");
+    }
+
+    #[test]
+    fn paths_on_top_of_a_block_are_not_inside_it() {
+        let (object, _) = wall();
+        let bounds = Bounds {
+            min: [-200, -8, -100],
+            max: [200, 8, 0],
+        };
+        let hidden = Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+        };
+        let surface = Surface::of(&hidden).unwrap();
+        assert!(!surface.encloses([512.0, 640.0, 0.0]), "on its top");
+        assert!(surface.encloses([512.0, 640.0, -60.0]), "in it");
+        assert!(!surface.encloses([512.0, 700.0, -60.0]), "beside it");
     }
 }

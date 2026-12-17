@@ -542,6 +542,7 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
         too_large: fresh.too_large || joined.too_large,
         created: fresh.created,
         quality: fresh.quality,
+        inside_buildings: joined.inside_buildings,
     }
 }
 
@@ -620,6 +621,7 @@ pub(crate) fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
         removed_triangles,
         added_triangles,
         new_meshes: count(made_new),
+        inside_buildings: made.built.inside_buildings,
         quality: rate(made, &after, lost_count),
     }
 }
@@ -724,7 +726,7 @@ pub(crate) fn lost_between(
     names
 }
 
-fn refused(build: &PathBuild, reason: PathBuildRefusal) -> PathBuildCheck {
+pub(crate) fn refused(build: &PathBuild, reason: PathBuildRefusal) -> PathBuildCheck {
     tracing::info!(
         plugin = build.plugin,
         location = ?build.location,
@@ -744,6 +746,7 @@ fn refused(build: &PathBuild, reason: PathBuildRefusal) -> PathBuildCheck {
         removed_triangles: Vec::new(),
         added_triangles: Vec::new(),
         new_meshes: 0,
+        inside_buildings: 0,
         quality: None,
     }
 }

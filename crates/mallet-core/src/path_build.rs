@@ -156,6 +156,10 @@ pub struct PathBuildCheck {
     /// 0119).
     #[serde(default)]
     pub new_meshes: u32,
+    /// How many of the triangles taken out lay inside a building (a
+    /// foundation, a wall): paths nobody can walk, cut out with the rest.
+    #[serde(default)]
+    pub inside_buildings: u32,
     /// How far the result can be trusted, where the generator made it
     /// (ADR 0119); `None` where nothing is made by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -312,5 +316,38 @@ mod tests {
             ..build
         };
         assert_eq!(inside.key(), "some mod.esp|whiterunbreezehome");
+    }
+}
+
+/// What laying a place with no safe repair anew would do, ready to offer
+/// first: the choice that keeps it and its check with the generator's tier.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RelayProposal {
+    /// The choice, `pathbuild:relay|<place>` (see [`PathBuild::key`]).
+    pub build: PathBuild,
+    /// What the relay does, checked on the setup as it is.
+    pub check: PathBuildCheck,
+    /// The tier of the result, `None` where the generator rated nothing or
+    /// refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<PathQualityTier>,
+    /// Whether the relay is worth offering before the path tools: it can be
+    /// made, and is rated *good* or *okay*.
+    pub offer_first: bool,
+}
+
+impl RelayProposal {
+    /// The proposal for a `build` and its `check`.
+    pub fn new(build: PathBuild, check: PathBuildCheck) -> Self {
+        let tier = check.quality.as_ref().map(|quality| quality.tier);
+        let offer_first = check.refusal.is_none()
+            && matches!(tier, Some(PathQualityTier::Good | PathQualityTier::Okay));
+        Self {
+            build,
+            check,
+            tier,
+            offer_first,
+        }
     }
 }

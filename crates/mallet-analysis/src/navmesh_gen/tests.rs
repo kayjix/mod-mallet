@@ -206,6 +206,118 @@ fn small_islands_are_dropped_unless_a_seed_stands_on_them() {
     assert_eq!(made(&[[132.0, 132.0, 100.0]]).len(), 2);
 }
 
+/// A flight of steps climbing east from `x0` at the foot (height `z0`) to
+/// `z1`, `rise` per step, each `run` deep, `width` wide from `y0`: solid
+/// blocks from the ground up to the tread.
+fn stairs(x0: f64, y0: f64, width: f64, z0: f64, z1: f64, rise: f64, run: f64) -> Vec<Tri> {
+    let mut solids = Vec::new();
+    let mut step = 1.0;
+    while z0 + step * rise <= z1 + 1e-9 {
+        let x = x0 + (step - 1.0) * run;
+        solids.extend(block([x, y0, 0.0], [x + run, y0 + width, z0 + step * rise]));
+        step += 1.0;
+    }
+    solids
+}
+
+/// The least and greatest height of a mesh's corners.
+fn heights(mesh: &RegionMesh) -> (f64, f64) {
+    mesh.vertices
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(low, high), corner| {
+            (low.min(corner[2]), high.max(corner[2]))
+        })
+}
+
+/// A tower of a solid base 160 high with a platform on it and steps up to
+/// the platform: the platform gets paths of its own height and the steps
+/// are read as a slope between it and the ground.
+#[test]
+fn a_platform_on_a_tower_is_reached_by_its_steps_as_a_slope() {
+    let mut solids = floor([0.0, 0.0], [1536.0, 1024.0], 0.0);
+    // The base and its platform, 160 up, 512 by 512.
+    solids.extend(block([768.0, 256.0, 0.0], [1280.0, 768.0, 160.0]));
+    // Steps of 16 by 32 up to it, 256 wide, along its west side.
+    solids.extend(stairs(448.0, 384.0, 256.0, 0.0, 160.0, 16.0, 32.0));
+    let meshes = run(&solids, [0.0, 0.0], [1536.0, 1024.0], None);
+    // The ground and the platform are one region: the steps join them.
+    let joined: Vec<_> = meshes
+        .iter()
+        .filter(|mesh| {
+            let (low, high) = heights(mesh);
+            low < 10.0 && high > 150.0
+        })
+        .collect();
+    assert_eq!(joined.len(), 1, "one net over ground, steps and platform");
+    // Along the steps the corners climb: heights between the two levels.
+    let between = joined[0]
+        .vertices
+        .iter()
+        .filter(|corner| {
+            corner[0] > 460.0 && corner[0] < 700.0 && corner[2] > 20.0 && corner[2] < 140.0
+        })
+        .count();
+    assert!(between > 0, "the steps hold their heights");
+    // Nothing is laid on the base's walls.
+    for triangle in &joined[0].triangles {
+        let [a, b, c] = triangle.map(|corner| joined[0].vertices[corner]);
+        let (x, y, z) = (
+            (a[0] + b[0] + c[0]) / 3.0,
+            (a[1] + b[1] + c[1]) / 3.0,
+            (a[2] + b[2] + c[2]) / 3.0,
+        );
+        if x > 740.0 && x < 1300.0 && y > 280.0 && y < 740.0 {
+            assert!(z > 150.0, "a triangle at {x},{y},{z} lies inside the base");
+        }
+    }
+}
+
+/// A platform too high to step onto and no steps: its own region, not
+/// joined to the ground.
+#[test]
+fn a_platform_without_steps_is_a_level_of_its_own() {
+    let mut solids = floor([0.0, 0.0], [1536.0, 1024.0], 0.0);
+    solids.extend(block([768.0, 256.0, 0.0], [1280.0, 768.0, 160.0]));
+    let meshes = run(&solids, [0.0, 0.0], [1536.0, 1024.0], None);
+    let platforms = meshes.iter().filter(|mesh| heights(mesh).0 > 150.0).count();
+    assert_eq!(platforms, 1, "the platform is a level of its own");
+    assert!(meshes.iter().all(|mesh| {
+        let (low, high) = heights(mesh);
+        high - low < 10.0
+    }));
+}
+
+/// Two storeys: a floor slab 200 up over half the ground, steps up to it from
+/// outside, and room under it: both levels get paths.
+#[test]
+fn a_tower_with_an_upper_floor_has_paths_on_every_level() {
+    let mut solids = floor([0.0, 0.0], [1536.0, 1024.0], 0.0);
+    // The upper floor: a slab, 8 thick, 200 up, 640 by 512.
+    solids.extend(block([640.0, 256.0, 192.0], [1280.0, 768.0, 200.0]));
+    // Steps up to it from the south, 12 high.
+    solids.extend(stairs(320.0, 384.0, 256.0, 0.0, 200.0, 20.0, 32.0));
+    let meshes = run(&solids, [0.0, 0.0], [1536.0, 1024.0], None);
+    let on = |low: f64, high: f64| {
+        meshes
+            .iter()
+            .any(|mesh| mesh.vertices.iter().any(|c| c[2] > low && c[2] < high))
+    };
+    assert!(on(190.0, 210.0), "paths on the upper floor");
+    // Under the slab the ground has room (192 up): paths there too.
+    let under = meshes.iter().any(|mesh| {
+        mesh.triangles.iter().any(|triangle| {
+            let [a, b, c] = triangle.map(|corner| mesh.vertices[corner]);
+            let (x, y, z) = (
+                (a[0] + b[0] + c[0]) / 3.0,
+                (a[1] + b[1] + c[1]) / 3.0,
+                (a[2] + b[2] + c[2]) / 3.0,
+            );
+            x > 800.0 && x < 1100.0 && y > 350.0 && y < 650.0 && z < 10.0
+        })
+    });
+    assert!(under, "paths on the ground under the upper floor");
+}
+
 mod never_panics {
     use proptest::prelude::*;
 

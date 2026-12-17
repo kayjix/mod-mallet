@@ -121,6 +121,9 @@ pub struct Built {
     pub created: Vec<super::generate::CreatedMesh>,
     /// How well the new meshes follow the ground they were made for.
     pub quality: Option<super::generate::GeneratedQuality>,
+    /// How many of the triangles taken out lay inside a building (a
+    /// foundation, a wall) of the world the paths are laid over.
+    pub inside_buildings: u32,
 }
 
 /// Builds paths for the `new` objects of a mod in one place, which it
@@ -207,6 +210,7 @@ pub fn build(near: &NearHidden, new: &[Hidden<'_>], around: &[Hidden<'_>]) -> Bu
         too_large: false,
         created: Vec::new(),
         quality: None,
+        inside_buildings: 0,
     }
 }
 

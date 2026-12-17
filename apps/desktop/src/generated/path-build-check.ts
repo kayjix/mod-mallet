@@ -40,6 +40,11 @@ export interface PathBuildCheck {
   addedTriangles: [[number, number, number], [number, number, number], [number, number, number]][];
   build: PathBuild;
   /**
+   * How many of the triangles taken out lay inside a building (a
+   * foundation, a wall): paths nobody can walk, cut out with the rest.
+   */
+  insideBuildings?: number;
+  /**
    * How many places of new triangles join the paths around.
    */
   joined: number;

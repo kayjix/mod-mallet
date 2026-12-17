@@ -26,6 +26,13 @@
       "description": "The build checked.",
       "$ref": "#/$defs/PathBuild"
     },
+    "insideBuildings": {
+      "description": "How many of the triangles taken out lay inside a building (a\nfoundation, a wall): paths nobody can walk, cut out with the rest.",
+      "type": "integer",
+      "format": "uint32",
+      "default": 0,
+      "minimum": 0
+    },
     "joined": {
       "description": "How many places of new triangles join the paths around.",
       "type": "integer",

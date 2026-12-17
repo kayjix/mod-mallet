@@ -203,6 +203,7 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         too_large: false,
         created,
         quality: Some(quality),
+        inside_buildings: 0,
     }
 }
 
@@ -1070,6 +1071,7 @@ pub(super) fn lay_over(
         too_large: false,
         created: Vec::new(),
         quality: Some(rated(generated.stats)),
+        inside_buildings: 0,
     }
 }
 
