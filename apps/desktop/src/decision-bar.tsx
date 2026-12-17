@@ -1,7 +1,8 @@
 // The one bar a decision is made with (package 7.4 of the plan), the same on
 // every page that asks one: Map collisions, a passage, stacked doors and
-// Step by step. One segmented row names what stays: [Keep mod A] [Both]
-// [Keep mod B], and where it applies [the game's icon: Original game]. What
+// Step by step. One row names what stays: [Keep mod A] [Both] [the game's
+// icon: Original game, where it applies] [Keep mod B]; a spot lays it out
+// as a duel (collisions.css). What
 // the choice touches is listed below it, the ways around it (move a part
 // aside, hide it in the passage, the wand) are a second row, and taking
 // the decision back is a small link. The number keys stay as they were;

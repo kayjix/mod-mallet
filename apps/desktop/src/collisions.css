@@ -672,7 +672,7 @@
 .spot-side-rest {
   display: grid;
   gap: 6px;
-  align-content: center;
+  align-content: start;
   min-width: 0;
   padding: 10px 12px;
 }
@@ -681,12 +681,16 @@
   padding: 0;
 }
 
-.spot-side-rest .spot-side {
-  align-content: center;
+/* Each column reads the same: the name top left, the menu top right, the
+   locate mark under it, the wand, and the notes at the foot. */
+.spot-side {
+  grid-template-rows: auto auto auto 1fr;
+  height: 100%;
+  box-sizing: border-box;
 }
 
-.spot-side[data-side="b"] {
-  text-align: right;
+.spot-side-notes {
+  align-self: end;
 }
 
 .spot-side-head,
@@ -699,22 +703,12 @@
   min-width: 0;
 }
 
-.spot-side[data-side="b"] .spot-side-head,
-.spot-side[data-side="b"] .spot-side-objects,
-.spot-side[data-side="b"] .spot-side-wand {
-  flex-direction: row-reverse;
-}
-
 .spot-side-head strong {
   flex: 1 1 0;
 }
 
-.spot-side[data-side="a"] .spot-side-head strong {
+.spot-side-head strong {
   text-align: left;
-}
-
-.spot-side[data-side="b"] .spot-side-head strong {
-  text-align: right;
 }
 
 .spot-side-head > :not(strong),
@@ -957,10 +951,6 @@
   flex-wrap: wrap;
 }
 
-.spot-side[data-side="b"] .spot-side-notes .note-row {
-  justify-content: flex-end;
-}
-
 /* Stacked doors and the passage's notes sit inside the one container, under the columns. */
 .spot-doors {
   grid-column: 1 / -1;
@@ -1017,9 +1007,16 @@
   --side: var(--cb-green);
 }
 
-.spot-side-head strong {
-  border-bottom: 2px solid var(--side, transparent);
-  padding-bottom: 1px;
+/* The mod's colour is a dot before its name, as on its button in the middle. */
+.spot-side-head strong::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--side, transparent);
+  vertical-align: 1px;
 }
 
 .spot-strip {
@@ -1053,7 +1050,10 @@
   text-align: center;
 }
 
-/* The decision: one segmented control across the middle, 44 px high, equal fields. */
+/* The decision, as a duel: each mod's choice stands on its own side as the
+   larger button, edged in the mod's colour; Both and the original game stand
+   between them, smaller. Taking the decision back is a small icon in the
+   middle column's top right corner. */
 .spot-decision {
   width: 100%;
 }
@@ -1065,18 +1065,55 @@
 }
 
 .spot-decision .segmented.decision-segments {
+  position: static;
+  display: flex;
   flex-wrap: nowrap;
+  gap: 8px;
   width: 100%;
-  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
-.spot-decision .decision-segments button {
-  flex: 1 1 0;
+.spot-decision .segmented.decision-segments button {
+  display: inline-flex;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
   justify-content: center;
+  gap: 6px;
   min-width: 0;
   min-height: 44px;
-  padding: 4px 6px;
+  padding: 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2, var(--surface));
   font-size: 0.85rem;
+}
+
+/* The two mods: the first and the last field, as wide as they can be. */
+.spot-decision .segmented.decision-segments > button:first-child,
+.spot-decision .segmented.decision-segments > button[data-choice^="keep"]:not(:first-child) {
+  flex: 1 1 0;
+}
+
+.spot-decision .segmented.decision-segments > button:first-child {
+  box-shadow: inset 4px 0 0 var(--cb-blue);
+}
+
+.spot-decision .segmented.decision-segments > button[data-choice^="keep"]:not(:first-child) {
+  box-shadow: inset -4px 0 0 var(--cb-green);
+}
+
+.spot-decision .segmented.decision-segments > button[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--surface);
+  font-weight: 600;
+}
+
+.spot-decision .segmented.decision-segments > button:disabled {
+  opacity: 0.5;
 }
 
 .spot-decision .decision-segments .decision-label {
@@ -1092,26 +1129,37 @@
   line-height: 1.2;
 }
 
+/* The game's field: its sign beside the word, as every other field has it. */
 .spot-decision [data-choice="game"] .decision-label {
   display: -webkit-box;
+  -webkit-line-clamp: 1;
 }
 
 .spot-decision .decision-segments .view-sign,
 .spot-decision .decision-segments svg {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 
-/* Taking the decision back is a small icon at the end of the control. */
-.spot-decision .decision-segments .decision-undecide-icon {
-  flex: none;
-  min-width: 36px;
-  padding: 4px 8px;
+.spot-mid {
+  position: relative;
+}
+
+.spot-decision .segmented.decision-segments > .decision-undecide-icon {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px;
+  border: 0;
+  background: none;
+  box-shadow: none;
   color: var(--muted);
 }
 
-.spot-decision .decision-segments .decision-undecide-icon:hover {
+.spot-decision .segmented.decision-segments > .decision-undecide-icon:hover {
   color: var(--text);
 }
 
@@ -1157,21 +1205,4 @@
 
 .work-footer-gap {
   width: 8px;
-}
-
-/* The game's field: its icon above the word, so that both fit an equal field. */
-.spot-decision .decision-segments [data-choice="game"] {
-  flex-direction: column;
-  gap: 1px;
-  padding: 3px 4px;
-}
-
-.spot-decision .decision-segments [data-choice="game"] svg {
-  width: 16px;
-  height: 16px;
-}
-
-.spot-decision .decision-segments [data-choice="game"] .decision-label {
-  font-size: 0.72rem;
-  -webkit-line-clamp: 1;
 }

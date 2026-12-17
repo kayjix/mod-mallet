@@ -2819,10 +2819,11 @@ function Spot(props: SpotProps & SpotFrameProps) {
             pressed: decided === null,
             onPick: () => props.onDecide(null),
           };
+          // The mods stand outside, each on its side; what keeps both or
+          // neither stands between them.
           return [
             keep(barFirst, barSecond, keycap("spots.hideSecond")),
             both,
-            keep(barSecond, barFirst, keycap("spots.hideFirst")),
             {
               id: "game",
               label: bar.originalGame,
@@ -2832,6 +2833,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
               disabled: !barFirst.hideable || !barSecond.hideable,
               onPick: props.onGame,
             },
+            keep(barSecond, barFirst, keycap("spots.hideFirst")),
           ];
         })()
       : [

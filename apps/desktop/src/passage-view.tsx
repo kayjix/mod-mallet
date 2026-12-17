@@ -325,14 +325,6 @@ export function PassageHead({
                 onPick: () => onKeep(null),
               },
               {
-                id: "keep-1",
-                label: collisionsBars.keep(names[1]),
-                hint: p.keepVersion(names[1]),
-                pressed: kept === 1,
-                disabled: pending,
-                onPick: () => onKeep(1),
-              },
-              {
                 id: "game",
                 label: p.keepGame,
                 hint: `${p.keepGame}: ${p.keepGameHint}`,
@@ -340,6 +332,14 @@ export function PassageHead({
                 pressed: kept === "game",
                 disabled: pending,
                 onPick: () => onKeep("game"),
+              },
+              {
+                id: "keep-1",
+                label: collisionsBars.keep(names[1]),
+                hint: p.keepVersion(names[1]),
+                pressed: kept === 1,
+                disabled: pending,
+                onPick: () => onKeep(1),
               },
             ]}
             undecide={

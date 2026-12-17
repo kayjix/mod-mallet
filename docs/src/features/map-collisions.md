@@ -582,8 +582,13 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   slim line under it: "Part of the passage Sky Haven Forge · Decide the
   whole passage".
 - **The decision bar** (`decision-bar.tsx`, the one bar of every page that
-  asks a decision): *Keep A* · *Both* · *Keep B* · the game's icon with
-  *Original game* as one segmented row (for more than two mods *Hide X* for
+  asks a decision): *Keep A* · *Both* · the game's icon with *Original game*
+  · *Keep B*. At a spot and a passage it is laid out as a duel: the two mods'
+  buttons stand outside, wide and edged in the mod's colour (blue A, green B,
+  the colour of the dot before the mod's name in its column), *Both* and
+  *Original game* (its sign beside the word) stand between them, smaller;
+  taking the decision back is a small icon in the middle column's top right
+  corner. Elsewhere the bar is one segmented row (for more than two mods *Hide X* for
   each, then *Both*). *Original game* at a spot of two mods hides both
   mods' parts: B's with the spot's choice, A's that may go one by one (as a
   passage kept as the game has it does); any other choice takes the one by
@@ -601,7 +606,10 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   characters walk, and the places to sit, lean or work that lose their
   footing (*Onto the ground*, *Hide too*); a repair of the paths and the
   note on moving a part aside. These notes sit at the foot of their mod's
-  column; there is no row of notes under the three columns. Each mod's column also carries the ways
+  column; there is no row of notes under the three columns. Both columns
+  read the same, from the top: the mod's dot and name top left, its ⋯ menu
+  top right, the objects with the eye and the locate mark under it, the wand,
+  the notes. Each mod's column also carries the ways
   around the choice: the **wand knob** (− and + beside the wand and its
   level, "Take fewer/more objects with the magic wand"); from level 1 on,
   an eye to look first and *Hide N*, which hides what the wand takes with
@@ -967,3 +975,4 @@ not known to be right, or not built yet:
 - 2026-12-17: the harbour package (P10): moving one side apart carries what stands on the group (furniture, idle markers, X markers and placed characters, by the rule "within 32 units above a level surface of a moved model, no closer surface that stays between"), checks that characters reach the carried places at their new spots, and lays the paths of the region anew with the cell's paths conflicts. On the reference setup the Midwood Isle longboat carries 4 places, 3 characters and 1 marker. Not tried in the game.
 - 2026-12-17: Map collisions polish (package 12). The decision container is no upside-down T: the line that escalates ("Part of the passage X" / the pair / the troublemaker, with *Move one side apart*) sits in the middle column right under the decision, the coloured bar and the row under the three columns are gone, the side columns are a little wider and taller. The middle column shows the kind as small text above the centred title (no pill); the kind's tint is only in the middle column and as dots in the list, never on a button. The decision is one segmented control across the middle, 44 px high, equal fields *Keep A*, *Both*, *Keep B* and the game's version with icon and word; *Undecide* is a small icon inside the control (`DecisionBar` `undecide.inside`; the passage head uses the same). The pin works on decided spots too (see *Pinned spots*). *Fast forward* moved from the ⋯ menu to the list footer next to previous, next and next open. A mod column's magic wand takes only that mod's objects (filtered by the column's plugin in `objectsWithWand`), shows the count at its knob in the mod's colour and makes what it takes glow for a moment when the knob is turned. What it took also stays outlined in the 3D view in that mod's colour (blue for the first mod, green for the second) while the knob is above 0: the page draws the objects' boxes through the view's `paint` hook (`wand-glow.ts`; the interior view got the same hook), so the shared layer needed no change. The outline is a wire box, not a tint of the object itself. The *From above* camera button has the eye-in-a-frame icon (`ScanEye`) instead of the download arrow. At the top of the list the suggestions star and *To the patch* share a row with the progress bar; the open spots of kinds switched off are a small `+N` with an ⓘ.
 - 2026-12-17: the spot container is three columns and nothing else: the notes of a side (characters walk here, ways change, repair the paths, moved parts) moved from a row under the columns to the foot of that side's column, and the pin and ⋯ menu from a strip column of their own into the middle column's top left corner (every column has a fixed grid cell). The user found the extra row and strip made the container look pieced together.
+- 2026-12-17: the decision as a duel: the mods' buttons outside and wide with their colour edge, *Both* and *Original game* (sign beside the word, no longer above it) between them, undo in the corner; both side columns have fixed places from the top (name top left, menu top right, locate under it) instead of a group centred in the column, and the mod's colour is a dot before its name instead of an underline. The user found equal fields and centred columns looked empty and out of place.
