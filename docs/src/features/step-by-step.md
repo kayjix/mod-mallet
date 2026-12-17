@@ -4,7 +4,7 @@ Scope: The wizard around it (the bar of steps with its progress, the two cards o
 
 Decisions this book replaces as the place to read: [0050](../adr/0050-a-guided-review-through-the-homes.md), [0080](../adr/0080-collisions-decided-by-side-with-the-pictures.md), [0083](../adr/0083-step-by-step-says-what-is-at-stake.md), [0116](../adr/0116-automatic-decisions-and-patch-housekeeping.md).
 
-Related books: [Map collisions](map-collisions.md) (what a spot, a passage and a decision are), [Working in the 3D views](3d-interaction.md), [Overview, health and tasks](overview-and-tasks.md), [Asset collisions and the catalogue](assets-and-catalogue.md), [Decisions, patches and the plugins Mod Mallet writes](patches-and-written-plugins.md).
+Related books: [Map collisions](map-collisions.md) (what a spot, a passage and a decision are), [Working in the 3D views](3d-interaction.md), [Overview, health and what is open](overview-and-tasks.md), [Asset collisions and the catalogue](assets-and-catalogue.md), [Decisions, patches and the plugins Mod Mallet writes](patches-and-written-plugins.md).
 
 ## What it is for
 
@@ -198,10 +198,9 @@ from the latest report and choices, and marks each *running*, *done*,
     patch page, offered open) says where to look in the game, with a
     console command each.
 
-The run shows a progress bar over its steps ("4 of 11 steps") and, while it looks at the places (the rules' places first, then the rest), one for them as well. Waiting for Vortex is 3 s, then a scan, then up to 3 minutes for the
-scan's result. The report under the steps shows the score "Health 47 →
+The run shows a progress bar over its steps ("4 of 11 steps") and, while it looks at the places (the rules' places first, then the rest), one for them as well. Waiting for Vortex is 3 s; then, with the live link to the window's run controls, the run asks the engine every 2 s what changed and reads only that again (ADR 0120, [Scan, findings and knowledge](scan-and-findings.md)), for up to 4 minutes (`SCAN_WAIT_MS`, Vortex's deployments take two to three) and gives up after 45 s without a sign of change (`IDLE_GIVE_UP_MS`: nothing changed, nothing to read). Only if changes went on and the engine never said they settled, or without the run controls, it reads the whole setup again and waits for that result. **The run lives on while the user looks at other pages.** It reads the window's live state, not the page it started on, a run that is going keeps the setup watcher quiet, and its steps, report and errors are kept outside the page (`run-state.ts`), so coming back shows the run as it is, or as it ended meanwhile. A line says "A run is going on. It continues while you look at other pages." **A step that fails stops the run**: the error is shown ("The run stopped early: …"), what was done so far is journaled and can be undone. The report under the steps shows the score "Health 47 →
 71", how many requests were not carried out, and what was left, grouped
-by why, with *Go on in Guided*.
+by why, with *Go on in Guided*. Left items also include paths between mods that are still broken, repairs that the read-back did not prove, and places the user found *not fine* in the game; each item has *Go there* to its page. The in-game check list shows only once the patch is in the game; before, the report says "The patch is not in the game yet. Install it first, then check it there." with a way to the patch page.
 
 ### The journal (`run-journal.ts`)
 
@@ -215,7 +214,7 @@ patch installed for the first time is switched off, its mod found by name
 when the undo runs). *Undo this run* puts back every decision the patch
 still holds as the run left it, keeps those the user changed since (and
 says how many), and hands the way back of every request Vortex took to it,
-the last first. A sort and a deployment have no way back, and the line
+the last first. *Undo this run* asks first, and takes back decisions the run unticked, its pair rules (an older rule of the pair comes back) and the result shown. A sort and a deployment have no way back, and the line
 says so; where the run updated a patch that was already installed, it
 says to write the patch again. The run is marked undone.
 
@@ -511,12 +510,10 @@ from the first step*.
   does not bring back objects of the game. A decision made without
   asking must never keep the game's version (`mayKeepWithoutAsking`).
 - **Nothing of the automatic run has met a real Vortex** (extension
-  0.12.0, see [Mod managers and actions](mod-managers-and-actions.md)); it
+  0.13.x, see [Mod managers and actions](mod-managers-and-actions.md)); it
   was run in the browser against the sample setup without a link. How long
-  a run takes on a real setup, and whether 3 minutes are enough to wait for
-  Vortex and the scan, is not known. Asking the game about every place one
-  after another, as *Take suggestions* does, shows no progress within the
-  step.
+  a run takes on a real setup, and whether 4 minutes are enough to wait for
+  Vortex's deployment, is not known. The progress bar for the places moves per place, but asking the game about each one after another can still be slow on a big setup.
 - A pair rule names mods by the names the load order gives, so a renamed
   mod loses its rules. Rules are not decisions: *Undo this run* leaves the
   rules an answer made in the patch book.
@@ -528,9 +525,6 @@ from the first step*.
   every case; nothing of it was tried in the game. A mod to remove is a
   request to Vortex that has no `Deploy` of its own: the run waits for the
   next scan, as for other requests.
-- A new mesh the generator makes is not yet listed among the neighbours'
-  entries of the navigation info map (`paths.md`); that is the engine's,
-  not this page's.
 - The run's journal keeps the request of an install by the patch's name,
   not its contents; undoing a run that updated an installed patch leaves
   writing it again to the user.
@@ -615,3 +609,4 @@ from the first step*.
 - 2026-12-17: final audit, the run: it lives on while the user looks at other pages (it reads the window's live state, and a run that is going keeps the setup watcher quiet); after Vortex acted it asks the engine what changed and reads only that again (ADR 0120) instead of a full scan; a failing step stops the run, is shown, and what was done is still journaled and can be undone; undo asks first, takes back unticked decisions too and clears the result; moving apart by answer keeps both at the moved objects' spots; paths still broken, repairs read back (proofs) and places the user found not fine in the game are listed as left, each item opening its page; the in-game list shows only once the patch is in the game; the report's open places and the patch have a way to go there.
 - 2026-12-17: final audit, the run: its steps, report and errors are kept outside the page, so coming back to Step by step shows the run as it is (or as it ended while the user was away), not an empty page.
 - 2026-12-17: the three-view stage has the magic wand, picking and the shared object card with *What is going on here?*; a click picks instead of hiding at once, and *Hide* / *Show again* on the card applies to the whole pick (`onPickMany`).
+- 2026-12-17: brought up to date with 0.7.x: how the run waits (re-check in parts, 4 minutes, 45 s idle), what the report lists as left, undo and failure, the extension version, and the open points (nothing of Step by step was tried in the game).

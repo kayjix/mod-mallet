@@ -1,9 +1,9 @@
 # 0121 UI building blocks: notices are rows, one icon set, one top bar
 
-- Status: accepted
+- Status: accepted; amended 2026-12-17 (see the last consequence)
 - Date: 2026-12-16
 - Read now: [The app around it](../features/app-shell.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
-- Changes: [ADR 0077](0077-one-ui-kit-for-every-page.md) (the kit gains its notice, menu, dropdown, disclosure, icon button and badge, and loses its two notes); [ADR 0070](0070-several-patches-and-a-way-back.md) (back and forward and the patch selector leave the sidebar for a top bar)
+- Changes: [ADR 0077](0077-one-ui-kit-for-every-page.md) (the kit gains its notice, menu, dropdown, disclosure, icon button and badge, and loses its two notes); [ADR 0070](0070-several-patches-that-say-what-they-decide.md) (back and forward and the patch selector leave the sidebar for a top bar)
 
 ## Context
 
@@ -97,6 +97,7 @@ doing the work of a page's frame.
 - Sidebar tests lose the foot; the top bar has its own tests (`shell.test.ts`).
 - The page's name is shown once, in the breadcrumb of the top bar.
 - Page layouts are not redesigned here; later work uses these parts.
+- 2026-12-17: the slot of item 8 holds the global search since 0.6.0 (Ctrl+K). The rules R1 to R4 were applied to the overview, Step by step, the Patch page and the Mods page (side panel); the final audit added a small glossary of words (spot, passage, duel, patch, winner) shown as tooltips on labels, which follows R2. The tasks count of item 2 is the overview badge, which counts what the list under *Next up* shows ([Overview, health and what is open](../features/overview-and-tasks.md)).
 
 ## Alternatives considered
 
