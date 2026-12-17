@@ -84,7 +84,7 @@ pub use report::{
     ScanReport, SpotKind, SpotLocation, SpotPart, TakenBack, WorldMap, WorldOrigin,
 };
 pub use share::{Placeholder, SharedReport, Shortener};
-pub use toolbox::{Tool, ToolGroup, ToolNeed, ToolState};
+pub use toolbox::{Tool, ToolGroup, ToolNeed, ToolReason, ToolState};
 pub use trouble::{
     Hotspot, ModTrouble, PairTrouble, TroubleGrade, TroublePartner, TroubleReason, TroubleReport,
 };

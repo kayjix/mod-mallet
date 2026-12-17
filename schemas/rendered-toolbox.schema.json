@@ -46,6 +46,14 @@
           "description": "What it is for, in a sentence or two.",
           "type": "string"
         },
+        "reasonLabel": {
+          "description": "Why it is in that state, for a tooltip, where the state alone does\nnot say it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "stateLabel": {
           "description": "Its state in a word or two.",
           "type": "string"
@@ -104,6 +112,26 @@
         },
         "providedBy": {
           "description": "The tool that brings this one along, when it is not installed on its\nown: `vortex` for the LOOT that Vortex has built in.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "reason": {
+          "description": "Why a tool is not ready, where it says more than the state.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "runningVersion": {
+          "description": "The version that is running, when it is not the one in `version`:\nthe link in Vortex until Vortex is restarted.",
           "type": [
             "string",
             "null"
@@ -175,6 +203,31 @@
           "description": "Useful for some tasks, not needed to play.",
           "type": "string",
           "const": "optional"
+        }
+      ]
+    },
+    "ToolReason": {
+      "description": "Why a tool is in the state it is in, for the words under it.",
+      "oneOf": [
+        {
+          "description": "The files of the link in the mod manager are an older version than\nthe one this Mod Mallet brings.",
+          "type": "string",
+          "const": "files-older"
+        },
+        {
+          "description": "The files of the link are a newer version than the one this Mod\nMallet brings.",
+          "type": "string",
+          "const": "files-newer"
+        },
+        {
+          "description": "The files of the link are the same version with other content.",
+          "type": "string",
+          "const": "files-differ"
+        },
+        {
+          "description": "The files are right, but the mod manager still runs older code and\nhas to be restarted.",
+          "type": "string",
+          "const": "restart-needed"
         }
       ]
     },

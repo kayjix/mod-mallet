@@ -153,11 +153,15 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
         {(rendered.tool.version != null || rendered.tool.path != null) && (
           <p className="tool-facts">
             {rendered.tool.version != null && <span>{rendered.tool.version}</span>}
+            {rendered.tool.runningVersion != null &&
+              rendered.tool.runningVersion !== rendered.tool.version && (
+                <span>{texts.running(rendered.tool.runningVersion)}</span>
+              )}
             {rendered.tool.path != null && <code>{rendered.tool.path}</code>}
           </p>
         )}
       </div>
-      <span className="tool-state">
+      <span className="tool-state" title={rendered.reasonLabel ?? undefined}>
         {rendered.stateLabel}
         {rendered.providedLabel != null && (
           <span className="tool-provided">{rendered.providedLabel}</span>

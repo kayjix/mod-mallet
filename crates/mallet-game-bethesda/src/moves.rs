@@ -1088,7 +1088,7 @@ fn field_name(record: Signature, field: Signature) -> String {
     )
 }
 
-/// The plugins whose records `record` refers to, by name as `source`
+/// The plugins whose records `record` refers to, and the one that made it, by name as `source`
 /// spells them; `Err` with the field that is not known.
 pub(crate) fn referenced(
     record: &Record,
@@ -1096,6 +1096,11 @@ pub(crate) fn referenced(
     plugin_name: &str,
 ) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = Vec::new();
+    // The plugin that first made the record is named too: a copy numbers the
+    // record itself by it, and an override of a record of a plugin none of
+    // its fields refers to would otherwise be refused as not found.
+    let (own, _) = plugin::resolve_form_id(record.form_id, &source.masters, plugin_name);
+    names.push(own.to_owned());
     for field in &record.subrecords {
         let unknown = || field_name(record.signature, field.signature);
         let layout = layout(record.signature, field.signature).ok_or_else(unknown)?;
@@ -1436,6 +1441,44 @@ mod tests {
         assert_eq!(&data[..3], &[5.0, 5.0, 0.0]);
     }
 
+    #[test]
+    fn an_override_of_a_record_nothing_in_it_refers_to_the_origin_of_is_still_moved() {
+        // `Update.esm` makes object 0xF15; `Town.esp`, which builds on it,
+        // overrides it with a version whose fields refer to the game's
+        // master only. The copy numbers the record by `Update.esm`, so it
+        // has to be a master of the plugin of moves too (the refusal seen
+        // on the reference setup as "not found", ADR 0096).
+        let world = RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+        let cell = RecordSpec::new(*b"CELL", 0x9001).with(*b"XCLC", fixture::cell_grid(0, 0));
+        let object =
+            |base: u32| fixture::reference(0x0100_0F15, base, [100.0, 200.0, 0.0], [0.0; 3], None);
+        let update = fixture::plugin_with_raw_groups(
+            &[MASTER],
+            0x81,
+            &[fixture::worldspace(
+                &world,
+                &[(cell.clone(), vec![object(0x0000_0C00)])],
+            )],
+        );
+        let town = fixture::plugin_with_raw_groups(
+            &[MASTER, "Update.esm"],
+            0,
+            &[fixture::worldspace(
+                &world,
+                &[(cell, vec![object(0x0000_0C01)])],
+            )],
+        );
+        let (_dir, plugins) = setup(&[
+            (MASTER, master()),
+            ("Update.esm", update),
+            ("Town.esp", town),
+        ]);
+        let moves = [movement("Update.esm", 0xF15, None, [10, -20, 5], 90)];
+        let built = build(Game::SkyrimSe, &plugins, &moves, &names).unwrap();
+        assert_eq!(built.refused, []);
+        assert_eq!(built.masters, [MASTER, "Update.esm", "Town.esp"]);
+        assert!(built.bytes.is_some());
+    }
     #[test]
     fn a_door_that_cannot_be_pointed_at_its_target_is_refused_as_such() {
         let (_dir, plugins) = setup(&[(MASTER, master()), ("Town.esp", town())]);

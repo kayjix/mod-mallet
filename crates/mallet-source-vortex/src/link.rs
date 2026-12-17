@@ -172,6 +172,8 @@ struct Status {
     #[serde(default)]
     heartbeat_at: u64,
     #[serde(default)]
+    started_at: u64,
+    #[serde(default)]
     deploying: bool,
 }
 
@@ -194,6 +196,18 @@ impl Link {
         let status: Status = serde_json::from_str(&text).ok()?;
         let age = now_ms().saturating_sub(status.heartbeat_at);
         (u128::from(age) <= ALIVE_WITHIN.as_millis()).then_some(status.extension_version)
+    }
+
+    /// The extension running in Vortex right now, with the time it started,
+    /// or `None` if none answers.
+    pub fn running(&self) -> Option<RunningExtension> {
+        let text = std::fs::read_to_string(self.dir.join("status.json")).ok()?;
+        let status: Status = serde_json::from_str(&text).ok()?;
+        let age = now_ms().saturating_sub(status.heartbeat_at);
+        (u128::from(age) <= ALIVE_WITHIN.as_millis()).then_some(RunningExtension {
+            version: status.extension_version,
+            started_at_ms: (status.started_at > 0).then_some(status.started_at),
+        })
     }
 
     /// Whether Vortex says it is deploying right now (extension 0.13.0 and
@@ -513,6 +527,107 @@ pub fn extension_is_current(vortex_data_dir: &Path) -> bool {
         std::fs::read_to_string(dir.join(file)).is_ok_and(|found| found == expected)
     };
     same("index.js", EXTENSION_INDEX) && same("info.json", EXTENSION_INFO)
+}
+
+/// How the files of the extension in Vortex's plugin folder compare with
+/// the ones this Mod Mallet contains.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtensionFiles {
+    /// There is no extension in Vortex's plugin folder.
+    Missing,
+    /// Both files are the ones this Mod Mallet contains.
+    Current,
+    /// The version in the folder is lower than the one this Mod Mallet
+    /// contains.
+    Older,
+    /// The version in the folder is higher than the one this Mod Mallet
+    /// contains.
+    Newer,
+    /// The same version (or one that cannot be compared) with other files:
+    /// a changed or half-written install.
+    Different,
+}
+
+/// The extension as it lies in Vortex's plugin folder, whether Vortex has
+/// loaded it or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstalledExtension {
+    /// The version its `info.json` names.
+    pub version: Option<String>,
+    /// How its files compare with the bundled ones.
+    pub files: ExtensionFiles,
+    /// When its code was last written, in milliseconds since 1970.
+    pub written_at_ms: Option<u64>,
+}
+
+/// The extension running in Vortex right now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningExtension {
+    /// The version it names.
+    pub version: String,
+    /// When it started, in milliseconds since 1970, where it says.
+    pub started_at_ms: Option<u64>,
+}
+
+/// What lies in the extension folder below `vortex_data_dir`: the
+/// installed version (read from the installed `info.json`, not from the
+/// bundled one) and how the files compare with the bundled ones.
+pub fn installed_extension(vortex_data_dir: &Path) -> InstalledExtension {
+    #[derive(Deserialize)]
+    struct Info {
+        version: String,
+    }
+    let dir = extension_dir(vortex_data_dir);
+    let info = std::fs::read_to_string(dir.join("info.json")).ok();
+    let version = info
+        .as_deref()
+        .and_then(|text| serde_json::from_str::<Info>(text).ok())
+        .map(|info| info.version);
+    let written_at_ms = std::fs::metadata(dir.join("index.js"))
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok());
+    let files = if info.is_none() {
+        ExtensionFiles::Missing
+    } else if extension_is_current(vortex_data_dir) {
+        ExtensionFiles::Current
+    } else {
+        let bundled = extension_version().as_deref().and_then(version_parts);
+        match (version.as_deref().and_then(version_parts), bundled) {
+            (Some(installed), Some(bundled)) if installed < bundled => ExtensionFiles::Older,
+            (Some(installed), Some(bundled)) if installed > bundled => ExtensionFiles::Newer,
+            _ => ExtensionFiles::Different,
+        }
+    };
+    InstalledExtension {
+        version,
+        files,
+        written_at_ms,
+    }
+}
+
+/// How much earlier than the folder's code a start may be before the code
+/// counts as older: a file's time is read to the second on some disks and a
+/// start is written a moment after the extension loads.
+const LEEWAY_MS: u64 = 3_000;
+
+/// Whether Vortex still runs older code than the one in its plugin folder:
+/// another version string, or, with the same string, a start before the
+/// folder's code was written (an update that kept the version). Without a
+/// start time of the running one the version string is all there is to go by.
+pub fn runs_older_code(installed: &InstalledExtension, running: &RunningExtension) -> bool {
+    if installed
+        .version
+        .as_deref()
+        .is_some_and(|version| version != running.version)
+    {
+        return true;
+    }
+    match (running.started_at_ms, installed.written_at_ms) {
+        (Some(started), Some(written)) => started.saturating_add(LEEWAY_MS) < written,
+        _ => false,
+    }
 }
 
 /// Puts the extension into Vortex's plugin folder, replacing an older
@@ -1010,7 +1125,93 @@ mod tests {
     }
 
     #[test]
+    fn the_installed_extension_is_read_from_its_own_files() {
+        let vortex = tempfile::tempdir().unwrap();
+        let found = installed_extension(vortex.path());
+        assert_eq!(found.files, ExtensionFiles::Missing);
+        assert_eq!(found.version, None);
+
+        let dir = install_extension(vortex.path()).unwrap();
+        let found = installed_extension(vortex.path());
+        assert_eq!(found.files, ExtensionFiles::Current);
+        assert_eq!(found.version, extension_version());
+        assert!(found.written_at_ms.is_some());
+
+        fs::write(dir.join("info.json"), r#"{"version":"0.0.1"}"#).unwrap();
+        let found = installed_extension(vortex.path());
+        assert_eq!(found.files, ExtensionFiles::Older);
+        assert_eq!(found.version.as_deref(), Some("0.0.1"));
+
+        fs::write(dir.join("info.json"), r#"{"version":"999.0.0"}"#).unwrap();
+        assert_eq!(
+            installed_extension(vortex.path()).files,
+            ExtensionFiles::Newer
+        );
+
+        // The same version with other code is neither older nor newer.
+        install_extension(vortex.path()).unwrap();
+        fs::write(dir.join("index.js"), "// changed").unwrap();
+        assert_eq!(
+            installed_extension(vortex.path()).files,
+            ExtensionFiles::Different
+        );
+    }
+
+    #[test]
+    fn older_code_is_noticed_by_version_and_by_time() {
+        let installed = InstalledExtension {
+            version: Some("0.13.1".to_owned()),
+            files: ExtensionFiles::Current,
+            written_at_ms: Some(1_000_000),
+        };
+        let running = |version: &str, started: Option<u64>| RunningExtension {
+            version: version.to_owned(),
+            started_at_ms: started,
+        };
+        assert!(runs_older_code(&installed, &running("0.13.0", None)));
+        // The same version, started before the files were written.
+        assert!(runs_older_code(
+            &installed,
+            &running("0.13.1", Some(900_000))
+        ));
+        // Started after (or within the leeway of) the write.
+        assert!(!runs_older_code(
+            &installed,
+            &running("0.13.1", Some(1_100_000))
+        ));
+        assert!(!runs_older_code(
+            &installed,
+            &running("0.13.1", Some(998_000))
+        ));
+        // No start time, nothing to compare.
+        assert!(!runs_older_code(&installed, &running("0.13.1", None)));
+    }
+    #[test]
     fn the_protocol_number_matches_the_extension() {
         assert!(EXTENSION_INDEX.contains(&format!("const PROTOCOL = {PROTOCOL};")));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+        /// Whatever the extension left in its status file and its
+        /// `info.json`, reading them answers or declines; it never panics.
+        #[test]
+        fn status_and_info_of_any_text_are_read_or_declined(
+            status in ".{0,200}",
+            info in ".{0,200}",
+            version in "[0-9a-z.+-]{0,20}",
+        ) {
+            let dir = tempfile::tempdir().unwrap();
+            fs::write(dir.path().join("status.json"), &status).unwrap();
+            let _ = Link::new(dir.path().to_path_buf()).running();
+            let vortex = tempfile::tempdir().unwrap();
+            let folder = vortex.path().join("plugins").join(EXTENSION_FOLDER);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("info.json"), &info).unwrap();
+            let found = installed_extension(vortex.path());
+            let running = RunningExtension { version, started_at_ms: Some(1) };
+            let _ = runs_older_code(&found, &running);
+        }
     }
 }

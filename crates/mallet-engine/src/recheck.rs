@@ -973,7 +973,7 @@ fn reread_patches(
         .changes
         .clone()
         .map(|changes| mallet_analysis::versions::with_unfit(changes, &findings));
-    report.duels = mallet_analysis::duels::duels(&findings, &context);
+    report.duels = crate::script_owners::duels(&findings, &context, &asked.game_dir);
     report.findings = findings;
     reread.push("findings about hidden objects");
     reread

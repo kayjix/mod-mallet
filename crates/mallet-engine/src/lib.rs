@@ -49,6 +49,7 @@ mod reach;
 mod recheck;
 mod relay_proposal;
 mod routes;
+mod script_owners;
 mod separation;
 mod settings;
 mod share;
@@ -85,7 +86,7 @@ pub use area::{
 };
 pub use area_paths::area_paths;
 pub use carry::moved_walkways;
-pub use catalogue::catalogue;
+pub use catalogue::{catalogue, catalogue_cached};
 pub use compare::compare_files;
 pub use dashboard::announce_app;
 pub use door_merges::door_merge;
@@ -656,7 +657,7 @@ pub(crate) fn analyse(
         .clone()
         .map(|changes| mallet_analysis::versions::with_unfit(changes, &findings));
     let map = mallet_analysis::map::world_map(&context);
-    let duels = mallet_analysis::duels::duels(&findings, &context);
+    let duels = script_owners::duels(&findings, &context, game_dir);
     let mut path_conflicts = mallet_analysis::navmeshes::conflicts(&context);
     // Mod Mallet repairs paths only in the games it writes plugins for: no
     // "Can be repaired" anywhere else.

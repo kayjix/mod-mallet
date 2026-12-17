@@ -71,6 +71,11 @@ use mallet_core::{Facts, Finding, ModSource};
 
 pub use assets::{AssetIndex, AssetSource};
 
+/// For each script (name in lower case, no ending), the plugins that attach
+/// it to a record, as names without ending in lower case, in load order.
+/// Read by the engine only for the scripts duels are about.
+pub type ScriptOwners = std::collections::HashMap<String, Vec<String>>;
+
 /// What an analysis may look at.
 pub struct Context<'a> {
     /// The facts gathered about the setup.
@@ -95,6 +100,8 @@ pub struct Context<'a> {
     /// What removing or switching off mods left behind, made when first
     /// asked for.
     removal: OnceCell<removal::Removal>,
+    /// Which plugins attach which script, where it was read.
+    script_owners: OnceCell<ScriptOwners>,
 }
 
 impl<'a> Context<'a> {
@@ -110,7 +117,22 @@ impl<'a> Context<'a> {
             stacked: OnceCell::new(),
             unlaid: OnceCell::new(),
             removal: OnceCell::new(),
+            script_owners: OnceCell::new(),
         }
+    }
+
+    /// Tells the context which plugins attach which scripts, so that a
+    /// duel over a script is settled by the plugin that uses it. Only the
+    /// first call counts.
+    pub fn set_script_owners(&self, owners: ScriptOwners) {
+        let _ = self.script_owners.set(owners);
+    }
+
+    /// Which plugins attach which script; empty where it was not read.
+    pub fn script_owners(&self) -> &ScriptOwners {
+        static NONE: std::sync::LazyLock<ScriptOwners> =
+            std::sync::LazyLock::new(ScriptOwners::new);
+        self.script_owners.get().unwrap_or(&NONE)
     }
 
     /// What removing or switching off mods left behind: missing masters,

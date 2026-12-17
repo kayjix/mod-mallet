@@ -59,6 +59,7 @@ pub mod pe;
 pub mod place_kinds;
 pub mod plugin_list;
 mod records;
+pub mod scripts;
 pub mod skse_log;
 pub mod swap;
 pub mod terrain;

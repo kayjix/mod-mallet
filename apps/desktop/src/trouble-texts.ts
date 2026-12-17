@@ -152,7 +152,7 @@ const en: TroubleTexts = {
   previewDoors: (count) =>
     `${count} ${count === 1 ? "place" : "places"} with stacked doors are left for the door panel.`,
   previewPaths: (count) =>
-    `${count} ${count === 1 ? "mesh of paths" : "meshes of paths"} at those places would be taken back to the version before this mod.`,
+    `${count} ${count === 1 ? "mesh of paths" : "meshes of paths"} at those places the mod wins would be taken back to the version before it.`,
   keepsRest:
     "Everything else of the mod stays: scripts, characters and what collides with nothing.",
   intoPatch: (patch) => `The decisions go into the patch "${patch}".`,
@@ -245,7 +245,7 @@ const de: TroubleTexts = {
   previewDoors: (count) =>
     `${count} ${count === 1 ? "Ort" : "Orte"} mit gestapelten Türen bleiben für die Türen-Ansicht.`,
   previewPaths: (count) =>
-    `${count} ${count === 1 ? "Weg-Mesh" : "Weg-Meshes"} an diesen Orten würden auf die Version vor dieser Mod zurückgesetzt.`,
+    `${count} ${count === 1 ? "Weg-Mesh" : "Weg-Meshes"}, die die Mod gewinnt, würden auf die Version davor zurückgesetzt.`,
   keepsRest: "Alles andere der Mod bleibt: Skripte, Figuren und was mit nichts kollidiert.",
   intoPatch: (patch) => `Die Entscheidungen kommen in den Patch „${patch}“.`,
   take: { trim: "Im Patch abspecken", win: "Im Patch gewinnen lassen" },

@@ -14,7 +14,6 @@ import { sameChoices, withBatch } from "./take-suggestions";
 import { measuredPlaces, TakenNote, takeEverySuggestion } from "./take-suggestions-run";
 import {
   brokenPathsAt,
-  cellsOf,
   pairsOfMod,
   placesOfMod,
   pluginMods,
@@ -232,8 +231,8 @@ function PatchWay({
   );
   const preview = useMemo(() => previewWay(way, places, modOf), [way, places, modOf]);
   const paths = useMemo(
-    () => (way === "trim" ? brokenPathsAt(report, trouble.plugins, cellsOf(places)).length : 0),
-    [way, report, trouble.plugins, places],
+    () => (way === "trim" ? brokenPathsAt(report, trouble.plugins, null).length : 0),
+    [way, report, trouble.plugins],
   );
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -273,7 +272,7 @@ function PatchWay({
     <section className="trouble-way" data-way={way}>
       <h4>{text.title}</h4>
       <p>{text.text}</p>
-      {preview.places === 0 && preview.doors === 0 ? (
+      {preview.places === 0 && preview.doors === 0 && paths === 0 ? (
         <p className="aside">{x.noPlaces}</p>
       ) : asking ? (
         <div className="trouble-preview" role="alertdialog" aria-label={text.title}>
