@@ -153,8 +153,17 @@ both), the doors of a city that no group of paths reaches in a mesh of one
 cell, and walls where a mod's or the game's building has a doorway or a gap
 narrower than 48 units.
 
+Nothing has been fixed in these numbers since (the audit fixes of 2026-12-17
+changed how a build is refused and written, not what the generator lays).
 Re-run the benchmark for today's numbers: they are in
 `reference-places-navmesh-last.txt` and the baseline.
+
+**What the benchmark does not measure.** It runs the generator on the game's
+own plugins only, so it says nothing about a region laid anew over a mod's
+conflict (the cut and join of [Paths characters walk](../features/paths.md)),
+about the ratings *good*, *okay* and *experimental*, or about `NAVI`. Those are
+looked at by the probes below. Nothing the generator makes has been tried in
+the game.
 
 ### Looking at a run
 
@@ -188,3 +197,18 @@ that the baseline of the places never has to change for it:
   a number that is new compares as a change only where the old file held it.
   A baseline that cannot be read at all fails with the file named, instead
   of being replaced unseen.
+
+## Probes beside it
+
+Tests that read the real setup are marked `#[ignore]` and run by hand. They
+only read; what they print names the user's plugins and stays out of the
+repository. They are not part of `cargo xtask ci` and not of this command.
+
+| Command | What it shows |
+|---|---|
+| `cargo test -p mallet-engine --release --test relay_probe -- --ignored --nocapture` | Lays the paths of every place where two nets lie over each other anew, in memory (a scan of about two minutes first), and prints the check and the rating of each |
+| `cargo test -p mallet-formats-bethesda --lib probe -- --ignored --nocapture` | The collision of models read from a folder (`MALLET_PROBE_MESHES`) or an archive (`MALLET_PROBE_BSA`) |
+| `cargo test -p mallet-formats-bethesda navi_ -- --ignored --nocapture` | The navigation info map of `Skyrim.esm` read and written back, and each entry rebuilt from its mesh |
+| `cargo test -p mallet-formats-bethesda cover_probe -- --ignored --nocapture` | What the cover word of the game's triangles proves |
+
+The numbers they gave are in the book of paths.
