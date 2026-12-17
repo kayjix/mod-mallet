@@ -11,11 +11,13 @@ import type { Api } from "./api";
 import { type AreaLayer, isGamePlugin } from "./area-layer";
 import { collisionsBarTexts } from "./collisions-bar-texts";
 import { DecisionBar } from "./decision-bar";
+import type { NotFineMark } from "./game-check-tests";
 import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { AreaObjects } from "./generated/area-objects";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { MapPassage, ObjectRef, RenderedReport } from "./generated/rendered-report";
 import { LocateButton } from "./locate";
+import { NotFineSign } from "./not-fine-mark";
 import type { PassageSide, RestoredObject, StayingPart } from "./passage-choices";
 import { type StayWhy, usePassageTexts } from "./passage-texts";
 import { usePassageTitle } from "./passages";
@@ -186,6 +188,7 @@ export function PassageHead({
   onHideAgain,
   onUndecide,
   checkedDay,
+  notFine,
   up,
 }: {
   cluster: Cluster;
@@ -217,6 +220,8 @@ export function PassageHead({
   onUndecide: () => void;
   /** The day a visit in the game found the passage fine, if one did. */
   checkedDay: number | null;
+  /** What a visit in the game found not fine at the passage, if it did. */
+  notFine: NotFineMark | null;
   /** The one line that escalates from the passage: its pair, or a troublemaker. */
   up?: ReactNode;
 }) {
@@ -293,6 +298,7 @@ export function PassageHead({
             >
               {title(passage, worlds)}
             </strong>
+            {notFine !== null && <NotFineSign mark={notFine} />}
             {checkedDay !== null && (
               <span className="work-checked" title={g.checkedBadge(dayOf(checkedDay, lang))}>
                 <Icon of={Check} />

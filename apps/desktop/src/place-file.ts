@@ -5,6 +5,7 @@
 // anything: every item leads back to the decision component that owns it.
 
 import { consoleCommand, placeKey, placeLabel } from "./game-check.ts";
+import { testKey, testsAt } from "./game-check-tests.ts";
 import type { BookPatch, PatchBook, PlaceCheck } from "./generated/patch-book";
 import type {
   MapMarker,
@@ -86,6 +87,8 @@ export interface PlaceRestore {
 export interface PlaceResult {
   patch: BookPatch;
   check: PlaceCheck;
+  /** The id of the test place the result is about, where it is not the patch's own place. */
+  test?: string;
 }
 
 /** Everything that goes on at one place. */
@@ -194,6 +197,12 @@ export function placeFileOf(input: PlaceFileInput): PlaceFile {
     const check = patch.checks?.[key];
     if (check !== undefined) {
       results.push({ patch, check });
+    }
+    for (const test of testsAt(key)) {
+      const own = patch.checks?.[testKey(test.id)];
+      if (own !== undefined) {
+        results.push({ patch, check: own, test: test.id });
+      }
     }
   }
   return {

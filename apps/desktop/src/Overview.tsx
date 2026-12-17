@@ -3,7 +3,7 @@ import { useSession } from "./Actions";
 import { useGameArt } from "./AllGames";
 import { isFileDuel } from "./arrange";
 import { askForCheckList } from "./check-list-intent";
-import { useActiveChecks } from "./checked-marks";
+import { useActiveChecks, useNotFinePlaces } from "./checked-marks";
 import { forecastOf } from "./forecast";
 import { summaryOf } from "./game-check";
 import { GameChecksLine } from "./game-checks-line";
@@ -93,6 +93,9 @@ export function Overview({
     report ?? ({ findings: [], map: { spots: [] } } as unknown as RenderedReport),
     "installed",
   );
+  const notFinePlaces = useNotFinePlaces(
+    report ?? ({ findings: [], map: { spots: [] } } as unknown as RenderedReport),
+  );
   const pathOffers = pathChecks.result?.offers;
 
   const forecast = useMemo(
@@ -153,10 +156,7 @@ export function Overview({
     (conflict) =>
       isBroken(conflict) && pathDecisionOf(patchChoices, conflict.navmesh) === undefined,
   ).length;
-  const toCheck =
-    checks === null
-      ? 0
-      : (({ open: left, notFine }) => left + notFine)(summaryOf(checks.rows, checks.patch));
+  const toCheck = checks === null ? 0 : summaryOf(checks.rows, checks.patch).open;
   const waits: Wait[] = [
     { id: "spots", count: health.spots.open, onOpen: () => onOpen("collisions") },
     { id: "files", count: openDuels, onOpen: () => onOpen("assets") },
@@ -164,6 +164,14 @@ export function Overview({
     {
       id: "checks",
       count: toCheck,
+      onOpen: () => {
+        askForCheckList();
+        showPatch();
+      },
+    },
+    {
+      id: "notFine",
+      count: notFinePlaces.length,
       onOpen: () => {
         askForCheckList();
         showPatch();

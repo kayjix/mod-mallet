@@ -168,6 +168,16 @@ function Here({
         <header className="place-head">
           <h2>{file.label}</h2>
           <Badge tone={open > 0 ? "warning" : "ok"}>{open > 0 ? p.open(open) : p.allDone}</Badge>
+          {file.results.some(({ check }) => !check.fine) && (
+            <Badge
+              tone="danger"
+              title={
+                file.results.find(({ check }) => !check.fine && check.note)?.check.note ?? undefined
+              }
+            >
+              {p.notFine}
+            </Badge>
+          )}
           <span className="place-console">
             <span className="aside">{p.console}</span>{" "}
             <code className="command">{file.command}</code>
@@ -568,8 +578,8 @@ function ResultSection({ file }: { file: PlaceFileData }) {
     >
       {file.results.length === 0 && <p className="aside">{p.resultsNone}</p>}
       <ul className="place-rows">
-        {file.results.map(({ patch, check }) => (
-          <li key={patch.id} className="place-row">
+        {file.results.map(({ patch, check, test }) => (
+          <li key={`${patch.id}${test ?? ""}`} className="place-row">
             <div className="place-row-main">
               <strong>{patch.name}</strong>
               <Badge tone={check.fine ? "ok" : "danger"}>{check.fine ? p.fine : p.notFine}</Badge>

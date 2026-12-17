@@ -11,9 +11,10 @@ import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
 import { activePatch } from "./book";
-import { useCheckedInGame } from "./checked-marks";
+import { useCheckedInGame, useNotFineInGame } from "./checked-marks";
 import type { Decisions, PatchRef } from "./decisions";
 import { useEditTarget } from "./edit-target";
+import type { NotFineMark } from "./game-check-tests";
 import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { AreaObjects } from "./generated/area-objects";
 import type { PathBuildCheck } from "./generated/path-build-check";
@@ -33,6 +34,7 @@ import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import type { Picked } from "./map-places";
 import { useNavmeshProposals } from "./navmesh-automation";
+import { NotFineSign } from "./not-fine-mark";
 import { patchTexts } from "./patch-texts";
 import { buildOffers, pathBuildKey } from "./path-builds";
 import { offerDoors, offeredDoor } from "./path-edit-tools";
@@ -111,6 +113,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   const { decisions } = useDecisions();
   const t = pathsBetweenTexts[lang];
   const checkedDays = useCheckedInGame(report);
+  const notFineMarks = useNotFineInGame(report);
   const checkedTitle = (key: string): string | null => {
     const day = checkedDays.get(key);
     return day === undefined ? null : gameCheckTexts[lang].checkedBadge(dayOf(day, lang));
@@ -292,6 +295,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       open={conflict.navmesh === chosen}
       decision={decisions.pathDecision(conflict.navmesh)}
       checkedTitle={checkedTitle(pathFixKey(conflict.navmesh))}
+      notFine={notFineMarks.get(pathFixKey(conflict.navmesh)) ?? null}
       verdict={verdictOf(conflict.navmesh)}
       known={checkOf(background, conflict.navmesh)}
       onToggle={() => setChosen(conflict.navmesh === chosen ? null : conflict.navmesh)}
@@ -437,6 +441,7 @@ function ConflictCard({
   open,
   decision,
   checkedTitle,
+  notFine,
   verdict,
   known,
   onToggle,
@@ -450,6 +455,8 @@ function ConflictCard({
   decision: PathDecision | undefined;
   /** What says the repair was found fine in the game, if it was. */
   checkedTitle: string | null;
+  /** What says the repair was not fine in the game, if it was not. */
+  notFine: NotFineMark | null;
   /** Whether the full check, once it ran for this place, offers a repair. */
   verdict: boolean | undefined;
   /** The full check the background check made of this place, if it did. */
@@ -511,6 +518,7 @@ function ConflictCard({
             ) : (
               <Chip tone="warning">{t.chipPatch}</Chip>
             )}
+            {notFine !== null && <NotFineSign mark={notFine} />}
             {checkedTitle !== null && (
               <span className="work-checked" title={checkedTitle}>
                 <Icon of={Check} />
@@ -520,6 +528,7 @@ function ConflictCard({
         )}
         {state.type === "repaired" && (
           <span className="paths-row-chips">
+            {notFine !== null && <NotFineSign mark={notFine} />}
             {checkedTitle !== null && (
               <span className="work-checked" title={checkedTitle}>
                 <Icon of={Check} />

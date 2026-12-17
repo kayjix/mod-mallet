@@ -4,10 +4,9 @@
 // on its own right after the patch was written, or while a place is not fine.
 
 import { useEffect, useMemo, useState } from "react";
-import { CopyButton, useSession } from "./Actions";
+import { useSession } from "./Actions";
 import { takeCheckListIntent } from "./check-list-intent";
 import {
-  type CheckRow,
   checkListOf,
   stateOfRow,
   summaryOf,
@@ -15,6 +14,8 @@ import {
   withoutCheck,
   withTakenBack,
 } from "./game-check";
+import { CheckRowView } from "./game-check-row";
+import { TestPlaces } from "./game-check-test-places";
 import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { BookPatch, PatchBook } from "./generated/patch-book";
 import type { Patch, RenderedReport } from "./generated/rendered-report";
@@ -71,9 +72,6 @@ export function GameCheck({
       setOpen(true);
     }
   }, [offered]);
-  if (rows.length === 0) {
-    return null;
-  }
   const update = (next: (each: BookPatch) => BookPatch) =>
     onChange(withPatch(book, patch.id, next));
   const notFine = rows.filter((row) => stateOfRow(row, patch).status === "notFine");
@@ -137,6 +135,7 @@ export function GameCheck({
           />
         )}
       />
+      <TestPlaces patch={patch} onChange={update} />
     </>
   );
   if (bare) {
@@ -153,93 +152,5 @@ export function GameCheck({
         {inner}
       </Disclosure>
     </section>
-  );
-}
-
-function CheckRowView({
-  row,
-  patch,
-  onResult,
-  onAgain,
-}: {
-  row: CheckRow;
-  patch: BookPatch;
-  onResult: (fine: boolean, note: string) => void;
-  onAgain: () => void;
-}) {
-  const { lang } = useSession();
-  const g = gameCheckTexts[lang];
-  const state = stateOfRow(row, patch);
-  const [note, setNote] = useState("");
-  const decided = state.status === "fine" || state.status === "notFine";
-  return (
-    <li className="game-check-row" data-state={state.status}>
-      <div className="game-check-place">
-        <strong title={row.place.type === "unplaced" ? g.unplacedHint : undefined}>
-          {row.label}
-        </strong>
-        <ul className="game-check-did">
-          {row.changes.map((change) => (
-            <li key={change.kind}>
-              {g.did(change.kind, change.count)}{" "}
-              <InfoTip
-                text={`${g.look(change.kind)} ${g.beforeLabel}: ${g.before(change.kind, change.count)}. ${g.afterLabel}: ${g.after(change.kind)}.`}
-              />
-            </li>
-          ))}
-        </ul>
-      </div>
-      {row.command !== "" && (
-        <div className="console">
-          <span className="aside">{g.inGame}</span> <code className="command">{row.command}</code>
-          <CopyButton text={row.command} />
-        </div>
-      )}
-      {state.status === "fine" && (
-        <p className="game-check-result">
-          ✓ {g.checkedOn(dayOf(state.check.at, lang))}
-          {state.check.note ? ` · ${state.check.note}` : ""}{" "}
-          <button type="button" className="small" title={g.lookAgainHint} onClick={onAgain}>
-            {g.lookAgain}
-          </button>
-        </p>
-      )}
-      {state.status === "stale" && <p className="aside">{g.stale(dayOf(state.check.at, lang))}</p>}
-      {!decided && (
-        <form
-          className="game-check-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-          }}
-        >
-          <input
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder={g.notePlaceholder}
-            aria-label={g.noteLabel}
-          />
-          <button
-            type="button"
-            className="small primary"
-            onClick={() => {
-              onResult(true, note);
-              setNote("");
-            }}
-          >
-            {g.fine}
-          </button>
-          <button
-            type="button"
-            className="small danger"
-            onClick={() => {
-              onResult(false, note);
-              setNote("");
-            }}
-          >
-            {g.notFine}
-          </button>
-        </form>
-      )}
-    </li>
   );
 }
