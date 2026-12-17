@@ -38,18 +38,47 @@ pub fn catalogue_cached(
     cache_path: Option<&Path>,
     lang: &str,
 ) -> Option<Arc<Catalogue>> {
+    load(options, cache_path, lang, true)
+}
+
+/// Forgets the catalogue kept in memory.
+pub(crate) fn forget() {
+    if let Ok(mut kept) = KEPT.lock() {
+        *kept = None;
+    }
+}
+
+/// Reads the catalogue again from the game's and the mods' files, ignoring
+/// what is kept in memory and in the cache, and keeps the result. Returns
+/// how many things it holds.
+pub fn reread_catalogue(
+    options: &ScanOptions,
+    cache_path: Option<&Path>,
+    lang: &str,
+) -> Option<usize> {
+    forget();
+    load(options, cache_path, lang, false).map(|catalogue| catalogue.items.len())
+}
+
+fn load(
+    options: &ScanOptions,
+    cache_path: Option<&Path>,
+    lang: &str,
+    use_kept: bool,
+) -> Option<Arc<Catalogue>> {
     let (game, game_dir) = options.known_game()?;
     let place = format!("{}|{}|{lang}", game.id(), game_dir.display());
     let fingerprint = format!("{CACHE_FORMAT}|{}", crate::setup_fingerprint(options));
     let key = format!("{place}|{fingerprint}");
-    if let Ok(kept) = KEPT.lock()
+    if use_kept
+        && let Ok(kept) = KEPT.lock()
         && let Some((known, catalogue)) = kept.as_ref()
         && *known == key
     {
         return Some(Arc::clone(catalogue));
     }
     let started = std::time::Instant::now();
-    if let Some(catalogue) = kept_on_disk(cache_path, &place, &fingerprint) {
+    if use_kept && let Some(catalogue) = kept_on_disk(cache_path, &place, &fingerprint) {
         tracing::info!(
             items = catalogue.items.len(),
             elapsed_ms = started.elapsed().as_millis(),

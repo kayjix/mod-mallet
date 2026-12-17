@@ -20,6 +20,8 @@ use mallet_messages::{
 };
 use tauri::{Emitter, Manager};
 
+mod debug;
+
 /// Examines the setup and returns what is wrong with it, in the language
 /// `lang`. The result is remembered for [`last_report`].
 // `async` here means "not on the main thread": a scan must not freeze the
@@ -1421,6 +1423,11 @@ pub fn run() -> tauri::Result<()> {
             show_data_file,
             log_file,
             steam_achievements,
+            debug::diagnostics,
+            debug::clear_cache,
+            debug::reread_catalogue,
+            debug::test_link,
+            debug::open_link_folder,
             shared_report,
             save_shared_report,
             toolbox,

@@ -13,7 +13,7 @@ still, read a log before passing it on.
 | `%LOCALAPPDATA%\mod-mallet\vortex-bridge\extension.log` | the Vortex extension: its start, every request it answered, and how an install ended |
 | `%LOCALAPPDATA%\mod-mallet\vortex-bridge\extension.previous.log` | the extension's log before it grew past 1 MB |
 
-The app's settings page has a button that opens the log folder. The
+The app's settings page has a button that opens the log folder, and a Debug tab that shows the end of both logs, the last warnings and errors, and can copy a text for whoever helps you with the names of people, folders and mods taken out (see [The app around it](../features/app-shell.md)). The
 command line writes the same events to standard error with `--verbose`.
 
 A line of the app's log:
