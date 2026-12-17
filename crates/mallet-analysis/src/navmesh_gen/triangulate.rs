@@ -68,8 +68,9 @@ pub(crate) fn triangulate(
     outlines: &[Vec<Vec<Corner>>],
     settings: &Settings,
     seams: Option<&Seams<'_>>,
-) -> Vec<RegionMesh> {
+) -> (Vec<RegionMesh>, bool) {
     let mut meshes = Vec::new();
+    let mut too_big = false;
     // The floors of each region, and the ends of open edges beside it.
     let mut members: Vec<Vec<usize>> = vec![Vec::new(); floors.regions.len()];
     for (number, floor) in floors.all.iter().enumerate() {
@@ -101,6 +102,7 @@ pub(crate) fn triangulate(
             loops,
             settings,
             seams.zip(Some(near)),
+            &mut too_big,
         ) {
             meshes.push(RegionMesh {
                 cell: region.cell,
@@ -110,7 +112,7 @@ pub(crate) fn triangulate(
             });
         }
     }
-    meshes
+    (meshes, too_big)
 }
 
 type Xy = [f64; 2];
@@ -127,6 +129,7 @@ fn one(
     loops: &[Vec<Corner>],
     settings: &Settings,
     seams: Option<Beside<'_>>,
+    too_big: &mut bool,
 ) -> Option<RegionMesh> {
     let cell = settings.cell;
     let mut points: Vec<[f64; 3]> = Vec::new();
@@ -244,7 +247,11 @@ fn one(
             }
         }
     }
-    if points.len() > MOST_POINTS || points.len() < 3 {
+    if points.len() > MOST_POINTS {
+        *too_big = true;
+        return None;
+    }
+    if points.len() < 3 {
         return None;
     }
     let mut tin;
@@ -255,6 +262,7 @@ fn one(
         let mut all = points.clone();
         all.extend(extra.iter().copied());
         if all.len() > MOST_POINTS {
+            *too_big = true;
             return None;
         }
         tin = Tin::new(all)?;

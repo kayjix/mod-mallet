@@ -11,13 +11,13 @@ use mallet_analysis::walkways::Hidden;
 use mallet_core::ObjectRef;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
-use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
+use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden, PlacedDestination};
 use mallet_core::facts::objects::{Place, PlacedObject};
 use mallet_core::moves::ObjectMove;
 use mallet_core::path_build::{PathBuild, PathBuildCheck, PathBuildQuality, PathBuildRefusal};
 use mallet_core::paths_between::PathLocation;
 use mallet_game_bethesda::navmesh_created::Created;
-use mallet_game_bethesda::navmesh_records::{NavmeshRecord, Repaired};
+use mallet_game_bethesda::navmesh_records::{AddedDoor, NavmeshRecord, Repaired};
 use mallet_game_bethesda::walkways::Around;
 
 use crate::ScanOptions;
@@ -79,7 +79,9 @@ pub fn path_build(options: &ScanOptions, build: &PathBuild) -> PathBuildCheck {
     check
 }
 
-/// The records of the meshes `build` changes, for the plugin of paths.
+/// The records of the meshes `build` changes, for the plugin of paths, and
+/// the meshes as the build plans them, which the read-back proof compares the
+/// written plugin with.
 ///
 /// # Errors
 ///
@@ -89,7 +91,7 @@ pub(crate) fn build_records(
     build: &PathBuild,
     own: &str,
     patch: Option<(&[ObjectRef], &[ObjectMove])>,
-) -> Result<Vec<NavmeshRecord>, PathBuildRefusal> {
+) -> Result<(Vec<NavmeshRecord>, Vec<NavmeshShape>), PathBuildRefusal> {
     let made = made_for(options, build, own, patch)?;
     if made.built.repair.navmeshes.is_empty() && made.built.created.is_empty() {
         return Err(PathBuildRefusal::NothingToDo);
@@ -97,7 +99,15 @@ pub(crate) fn build_records(
     if made.built.repair.added() > 0 && made.built.repair.laid.is_empty() {
         return Err(PathBuildRefusal::NothingJoins);
     }
-    records(options, &made, own)
+    let planned: Vec<NavmeshShape> = made
+        .built
+        .repair
+        .navmeshes
+        .iter()
+        .map(|mesh| mesh.after.clone())
+        .chain(made.built.created.iter().map(|mesh| mesh.shape.clone()))
+        .collect();
+    Ok((records(options, &made, own)?, planned))
 }
 
 /// The made paths of `build`: for a region laid anew (package 2C), in the world
@@ -144,6 +154,7 @@ pub(crate) fn records(
     if found.len() < repaired.len() {
         return Err(PathBuildRefusal::NotCopied);
     }
+    add_doors(&mut found, &repaired);
     let created: Vec<Created<'_>> = made
         .built
         .created
@@ -162,6 +173,39 @@ pub(crate) fn records(
     Ok(found)
 }
 
+/// Writes the door entries a repair gave to new triangles (a door re-attached
+/// to the ground laid beside it) into the records: until here they only lived
+/// in the planned shapes, and a written copy lost the door.
+fn add_doors(found: &mut [NavmeshRecord], repaired: &[Repaired<'_>]) {
+    for record in found {
+        let Some(mesh) = repaired
+            .iter()
+            .find(|mesh| mesh.before.id == record.navmesh)
+        else {
+            continue;
+        };
+        let kind = record.door_kind();
+        for (triangle, door) in &mesh.after.doors {
+            if mesh.before.doors.contains(&(*triangle, door.clone()))
+                || mesh.removed.contains(triangle)
+            {
+                continue;
+            }
+            let Ok(triangle) = u16::try_from(*triangle) else {
+                continue;
+            };
+            let added = AddedDoor {
+                triangle,
+                kind,
+                door: door.clone(),
+            };
+            if !record.doors_in.contains(&added) {
+                record.doors_in.push(added);
+            }
+        }
+    }
+}
+
 /// Reads the place of `build` and builds its paths: new meshes for the cells
 /// that have none (ADR 0119), and, where the cells have meshes, the
 /// repair of ADR 0118.
@@ -175,7 +219,7 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
     let reader = reader(options).ok_or(PathBuildRefusal::NotRead)?;
     let mut reader = reader.lock().map_err(|_| PathBuildRefusal::NotRead)?;
     let mut around = Around::default();
-    let (objects, cell) = match &build.location {
+    let (mut objects, cell) = match &build.location {
         PathLocation::Exterior { world, x, y } => {
             let cells = around.worlds.entry(world.clone()).or_default();
             for dx in -1..=1 {
@@ -284,11 +328,25 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
     } else {
         MOST_OBJECTS_FOR_NEW_MESHES
     };
+    // Nearest first: when there are more objects than can be read, the ones
+    // left out are the far ones, and the build is refused (see `capped`).
+    let heart = [f32::midpoint(west, east), f32::midpoint(south, north)];
+    objects.sort_by(|a, b| {
+        let away = |object: &mallet_game_bethesda::area::AreaObject| {
+            (object.position[0] - heart[0]).hypot(object.position[1] - heart[1])
+        };
+        away(a).total_cmp(&away(b))
+    });
+    let mut capped = false;
     let mut placed: Vec<(PlacedObject, ObjectShape)> = Vec::new();
     let mut others: Vec<(PlacedObject, ObjectShape)> = Vec::new();
     for object in &objects {
         let mine = wanted.contains(&object.id);
-        if !mine && (!reaches(object.position, OBJECTS_AROUND) || others.len() >= most) {
+        if !mine && !reaches(object.position, OBJECTS_AROUND) {
+            continue;
+        }
+        if !mine && others.len() >= most {
+            capped = true;
             continue;
         }
         let shape = ObjectShape::of(&mut reader, object);
@@ -305,6 +363,10 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
         }
     }
     drop(reader);
+    // Objects left unread would be empty space to the new paths: refuse.
+    if capped {
+        return Err(PathBuildRefusal::TooLarge);
+    }
     let all: Vec<(PlacedObject, ObjectShape)> = placed.iter().chain(&others).cloned().collect();
     let meshes: BTreeMap<String, ModelMesh> =
         crate::reach::meshes_of(options, &all).ok_or(PathBuildRefusal::NotRead)?;
@@ -364,16 +426,26 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
         return Err(PathBuildRefusal::TooLarge);
     }
     // New meshes: the ones that are in the way of nobody are no loss.
-    result
-        .repair
-        .navmeshes
-        .retain(|mesh| !mesh.removed.is_empty() || !mesh.added.is_empty() || made_new);
+    keep_touched(&mut result, &near, made_new);
     Ok(Made {
         near,
         destinations,
         around,
         built: result,
     })
+}
+
+/// Drops from `built` the meshes that nothing changed in. A mesh whose only
+/// change is an edge (a neighbour that led onto a cut triangle, or got the
+/// link back onto a new one) is kept: without it the links run one way.
+/// `keep_all` keeps every mesh, for new meshes.
+pub(crate) fn keep_touched(built: &mut Built, near: &NearHidden, keep_all: bool) {
+    built.repair.navmeshes.retain(|mesh| {
+        keep_all
+            || !mesh.removed.is_empty()
+            || !mesh.added.is_empty()
+            || near.navmeshes.get(mesh.navmesh) != Some(&mesh.after)
+    });
 }
 
 /// The new triangles of the new meshes of `built`.
@@ -386,8 +458,11 @@ fn created_triangles(built: &Built) -> usize {
 }
 
 /// What `fresh` and `joined` make together: the new meshes of the first and
-/// the repair of the second. A mesh of the game that both change is left to
-/// the second.
+/// the repair of the second. A mesh of the game that both change takes the
+/// links `fresh` wrote onto its open edges into the repair of the second,
+/// where the edge is still open there and its triangle is still part of the
+/// paths. Where it is not, the new mesh gives up its link, so that no link
+/// runs one way.
 fn merged(mut fresh: Built, joined: Built) -> Built {
     let taken: BTreeSet<usize> = joined
         .repair
@@ -395,11 +470,70 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
         .iter()
         .map(|mesh| mesh.navmesh)
         .collect();
-    fresh
-        .repair
-        .navmeshes
-        .retain(|mesh| !taken.contains(&mesh.navmesh));
+    let (shared, own): (Vec<_>, Vec<_>) = std::mem::take(&mut fresh.repair.navmeshes)
+        .into_iter()
+        .partition(|mesh| taken.contains(&mesh.navmesh));
+    fresh.repair.navmeshes = own;
     let mut repair = joined.repair;
+    for mesh in shared {
+        let Some(target) = repair
+            .navmeshes
+            .iter_mut()
+            .find(|each| each.navmesh == mesh.navmesh)
+        else {
+            continue;
+        };
+        for (number, edges) in mesh.after.edges.iter().enumerate() {
+            for (edge, beyond) in edges.iter().enumerate() {
+                let Beyond::Link { navmesh, triangle } = beyond else {
+                    continue;
+                };
+                let open = u32::try_from(number).is_ok_and(|numbered| {
+                    !target.removed.contains(&numbered)
+                        && matches!(
+                            target
+                                .after
+                                .edges
+                                .get(number)
+                                .and_then(|edges| edges.get(edge)),
+                            Some(Beyond::Nothing)
+                        )
+                });
+                if open {
+                    if let Some(slot) = target
+                        .after
+                        .edges
+                        .get_mut(number)
+                        .and_then(|edges| edges.get_mut(edge))
+                    {
+                        *slot = beyond.clone();
+                    }
+                    continue;
+                }
+                // The new mesh no longer leads onto the triangle.
+                let Some(created) = fresh
+                    .created
+                    .iter_mut()
+                    .find(|created| &created.shape.id == navmesh)
+                else {
+                    continue;
+                };
+                let Some(own) = usize::try_from(*triangle)
+                    .ok()
+                    .and_then(|triangle| created.shape.edges.get_mut(triangle))
+                else {
+                    continue;
+                };
+                for slot in own.iter_mut() {
+                    if matches!(slot, Beyond::Link { navmesh, triangle }
+                        if *navmesh == mesh.after.id && usize::try_from(*triangle).ok() == Some(number))
+                    {
+                        *slot = Beyond::Nothing;
+                    }
+                }
+            }
+        }
+    }
     repair.navmeshes.extend(fresh.repair.navmeshes);
     repair.navmeshes.sort_by_key(|mesh| mesh.navmesh);
     Built {
@@ -631,4 +765,146 @@ fn square_metres(area: f64) -> u32 {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let whole = metres.clamp(0.0, f64::from(u32::MAX)) as u32;
     whole
+}
+
+#[cfg(test)]
+mod tests {
+    use mallet_analysis::navmesh_repair::{CreatedMesh, RepairedNavmesh};
+    use mallet_game_bethesda::navmesh_records::NavmeshRecord;
+
+    use super::*;
+
+    fn id(local: u32) -> RecordId {
+        RecordId::new("Skyrim.esm", local)
+    }
+
+    fn square(local: u32) -> NavmeshShape {
+        NavmeshShape {
+            id: id(local),
+            plugin: "Skyrim.esm".to_owned(),
+            used: true,
+            place: Place::Interior { cell: id(0x20) },
+            place_name: None,
+            vertices: vec![[0, 0, 0], [100, 0, 0], [0, 100, 0], [100, 100, 0]],
+            triangles: vec![[0, 1, 2], [1, 3, 2]],
+            edges: vec![
+                [Beyond::Nothing, Beyond::Triangle(1), Beyond::Nothing],
+                [Beyond::Nothing, Beyond::Nothing, Beyond::Triangle(0)],
+            ],
+            doors: Vec::new(),
+        }
+    }
+
+    fn repaired(navmesh: usize, after: NavmeshShape) -> RepairedNavmesh {
+        RepairedNavmesh {
+            navmesh,
+            after,
+            removed: BTreeSet::new(),
+            added: Vec::new(),
+            water: BTreeSet::new(),
+            moved: BTreeSet::new(),
+            blocked: BTreeSet::new(),
+        }
+    }
+
+    #[test]
+    fn a_neighbour_changed_only_in_an_edge_is_kept() {
+        let near = NearHidden {
+            navmeshes: vec![square(1), square(2)],
+            ground: Vec::new(),
+        };
+        let mut linked = square(1);
+        linked.edges[0][0] = Beyond::Link {
+            navmesh: id(2),
+            triangle: 0,
+        };
+        let mut built = Built::default();
+        built.repair.navmeshes = vec![repaired(0, linked), repaired(1, square(2))];
+        keep_touched(&mut built, &near, false);
+        let kept: Vec<usize> = built.repair.navmeshes.iter().map(|m| m.navmesh).collect();
+        assert_eq!(kept, vec![0]);
+    }
+
+    #[test]
+    fn a_link_onto_a_game_mesh_is_kept_where_the_join_left_the_edge_open() {
+        let link = Beyond::Link {
+            navmesh: id(9),
+            triangle: 0,
+        };
+        let mut fresh_after = square(1);
+        fresh_after.edges[0][0] = link.clone();
+        fresh_after.edges[1][0] = link;
+        let mut created_shape = square(9);
+        created_shape.edges[0][0] = Beyond::Link {
+            navmesh: id(1),
+            triangle: 0,
+        };
+        created_shape.edges[0][1] = Beyond::Link {
+            navmesh: id(1),
+            triangle: 1,
+        };
+        let mut fresh = Built::default();
+        fresh.repair.navmeshes = vec![repaired(0, fresh_after)];
+        fresh.created = vec![CreatedMesh {
+            shape: created_shape,
+            cell: None,
+            water: BTreeSet::new(),
+            ledges: BTreeSet::new(),
+            walls: BTreeSet::new(),
+            portals: BTreeSet::new(),
+        }];
+        // The join cut triangle 1 and left triangle 0 as it was.
+        let mut joined = Built::default();
+        let mut cut = repaired(0, square(1));
+        cut.removed.insert(1);
+        joined.repair.navmeshes = vec![cut];
+        let made = merged(fresh, joined);
+        assert_eq!(made.repair.navmeshes.len(), 1);
+        let after = &made.repair.navmeshes[0].after;
+        assert!(matches!(after.edges[0][0], Beyond::Link { .. }));
+        assert_eq!(after.edges[1][0], Beyond::Nothing);
+        // The new mesh keeps the link onto the triangle that stays only.
+        let shape = &made.created[0].shape;
+        assert!(matches!(shape.edges[0][0], Beyond::Link { .. }));
+        assert_eq!(shape.edges[0][1], Beyond::Nothing);
+    }
+
+    #[test]
+    fn a_door_on_a_new_triangle_goes_into_the_record() {
+        let before = square(1);
+        let mut after = square(1);
+        after.vertices.push([200, 0, 0]);
+        after.triangles.push([1, 4, 3]);
+        after
+            .edges
+            .push([Beyond::Nothing, Beyond::Nothing, Beyond::Nothing]);
+        let door = RecordId::new("house.esp", 0x800);
+        after.doors.push((2, door.clone()));
+        let none = BTreeSet::new();
+        let mesh = Repaired {
+            before: &before,
+            after: &after,
+            removed: &none,
+            water: &none,
+        };
+        let mut found = vec![NavmeshRecord {
+            navmesh: id(1),
+            plugin: "Skyrim.esm".to_owned(),
+            masters: Vec::new(),
+            flags: 0,
+            form_version: 44,
+            place: before.place.clone(),
+            cell: id(0x20),
+            grid: None,
+            fields: Vec::new(),
+            relinked: Vec::new(),
+            doors_out: Vec::new(),
+            doors_in: Vec::new(),
+            kept_flags: Vec::new(),
+        }];
+        add_doors(&mut found, &[mesh]);
+        assert_eq!(found[0].doors_in.len(), 1);
+        assert_eq!(found[0].doors_in[0].triangle, 2);
+        assert_eq!(found[0].doors_in[0].door, door);
+    }
 }

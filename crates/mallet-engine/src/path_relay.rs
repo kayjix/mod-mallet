@@ -84,7 +84,7 @@ pub(crate) fn made(
         .collect();
     let reader = reader(options).ok_or(PathBuildRefusal::NotRead)?;
     let mut reader = reader.lock().map_err(|_| PathBuildRefusal::NotRead)?;
-    let (objects, cell) = match &build.location {
+    let (mut objects, cell) = match &build.location {
         PathLocation::Exterior { world, x, y } => {
             #[allow(clippy::cast_precision_loss)]
             let centre = [
@@ -238,6 +238,20 @@ pub(crate) fn made(
             }
         }
     }
+    // Nearest first: when there are more objects than can be read, the ones
+    // left out are the far ones, and the build is refused (see `capped`).
+    let heart = [
+        f64::midpoint(region.min[0], region.max[0]),
+        f64::midpoint(region.min[1], region.max[1]),
+    ];
+    objects.sort_by(|a, b| {
+        let away = |object: &mallet_game_bethesda::area::AreaObject| {
+            (f64::from(object.position[0]) - heart[0])
+                .hypot(f64::from(object.position[1]) - heart[1])
+        };
+        away(a).total_cmp(&away(b))
+    });
+    let mut capped = false;
     // Everything that stands in the region after the patch.
     let reaches = |position: [f32; 3]| {
         let margin = f64::from(OBJECTS_AROUND);
@@ -265,7 +279,11 @@ pub(crate) fn made(
             continue;
         }
         let is_mine = conflict.contains(&object.id);
-        if !is_mine && (!reaches(object.position) || standing.len() >= MOST_OBJECTS) {
+        if !is_mine && !reaches(object.position) {
+            continue;
+        }
+        if !is_mine && standing.len() >= MOST_OBJECTS {
+            capped = true;
             continue;
         }
         let shape = ObjectShape::of(&mut reader, object);
@@ -282,6 +300,10 @@ pub(crate) fn made(
         standing.push((found, shape));
     }
     drop(reader);
+    // Objects left unread would be empty space to the new paths: refuse.
+    if capped {
+        return Err(PathBuildRefusal::TooLarge);
+    }
     let all: Vec<(PlacedObject, ObjectShape)> = standing.iter().chain(&gone).cloned().collect();
     let meshes: BTreeMap<String, ModelMesh> =
         crate::reach::meshes_of(options, &all).ok_or(PathBuildRefusal::NotRead)?;
@@ -304,10 +326,7 @@ pub(crate) fn made(
         return Err(PathBuildRefusal::NothingJoins);
     }
     let mut result = result;
-    result
-        .repair
-        .navmeshes
-        .retain(|mesh| !mesh.removed.is_empty() || !mesh.added.is_empty());
+    crate::path_build::keep_touched(&mut result, &near, false);
     Ok(Made {
         near,
         destinations,

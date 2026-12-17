@@ -176,6 +176,14 @@ pub fn generate(generation: &Generation<'_>) -> Built {
             ..Built::default()
         };
     };
+    // A region too large for the generator is a hole in the paths, not a
+    // place without any: refuse rather than write the hole.
+    if generated.too_big {
+        return Built {
+            too_large: true,
+            ..Built::default()
+        };
+    }
     let quality = rated(generated.stats);
     let mut created = assemble(generation, &generated.meshes);
     if created.iter().any(|mesh| {
@@ -298,6 +306,13 @@ fn overlaps(tri: &Tri, min: [f64; 2], max: [f64; 2]) -> bool {
 fn assemble(generation: &Generation<'_>, regions: &[navmesh_gen::RegionMesh]) -> Vec<CreatedMesh> {
     let mut by_cell: BTreeMap<(i32, i32), Vec<&navmesh_gen::RegionMesh>> = BTreeMap::new();
     for region in regions {
+        // Only the cells asked for: the box around them may hold cells that
+        // have a mesh of the game's, and nothing is laid over those.
+        if matches!(generation.place, Place::Exterior { .. })
+            && !generation.cells.contains(&region.cell)
+        {
+            continue;
+        }
         by_cell.entry(region.cell).or_default().push(region);
     }
     let mut made: Vec<CreatedMesh> = Vec::new();
@@ -957,6 +972,14 @@ pub(super) fn lay_over(
             ..Built::default()
         };
     };
+    // A region too large for the generator is a hole in the paths, not a
+    // place without any: refuse rather than write the hole.
+    if generated.too_big {
+        return Built {
+            too_large: true,
+            ..Built::default()
+        };
+    }
     // One list of corners for all regions: where two regions meet, the
     // corners are the same, so that their triangles join.
     let mut corners: Vec<Point> = Vec::new();
@@ -1435,6 +1458,19 @@ mod tests {
             quality.coverage >= 85 && quality.clearance >= 90,
             "{quality:?}"
         );
+    }
+
+    #[test]
+    fn cells_not_asked_for_inside_the_box_get_no_mesh() {
+        let land = [(0, 0), (1, 0), (2, 0)];
+        let ask = [(0, 0), (2, 0)];
+        let built = generated(&flat_land(&land), &ask, &[]);
+        let made: BTreeSet<RecordId> = built
+            .created
+            .iter()
+            .map(|mesh| mesh.shape.id.clone())
+            .collect();
+        assert_eq!(built.created.len(), 2, "{made:?}");
     }
 
     #[test]

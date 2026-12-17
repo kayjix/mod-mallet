@@ -242,6 +242,48 @@ impl NavmeshRecord {
         Some(())
     }
 
+    /// Whether the field written for a plugin named `own` with `masters`
+    /// lists every triangle that leads anywhere in the search grid square its
+    /// middle lies in, and flags every triangle with a door entry as a door.
+    /// A field that cannot be written or read does not.
+    pub fn holds_together(&self, masters: &[String], own: &str) -> bool {
+        let Some(data) = self.fields_for(masters, own).and_then(|fields| {
+            let field = fields.iter().find(|field| &field.signature == b"NVNM")?;
+            NavmeshData::read(&field.data)
+        }) else {
+            return false;
+        };
+        if data.grid.size == 0 {
+            return true;
+        }
+        let doors_flagged = data.doors.iter().all(|door| {
+            data.triangles
+                .get(usize::from(door.triangle))
+                .is_some_and(|triangle| triangle.flags & flags::DOOR != 0)
+        });
+        let listed = data.triangles.iter().enumerate().all(|(number, triangle)| {
+            // A triangle taken out leads nowhere and is listed nowhere.
+            if triangle.edges.iter().all(|edge| *edge == NONE) {
+                return true;
+            }
+            let mut middle = [0.0f32; 2];
+            for corner in triangle.vertices {
+                let Some(vertex) = data.vertices.get(usize::from(corner)) else {
+                    return false;
+                };
+                middle[0] += vertex[0] / 3.0;
+                middle[1] += vertex[1] / 3.0;
+            }
+            let Ok(number) = u16::try_from(number) else {
+                return false;
+            };
+            data.square_of(middle[0], middle[1])
+                .and_then(|square| data.grid.cells.get(square))
+                .is_some_and(|cell| cell.contains(&number))
+        });
+        doors_flagged && listed
+    }
+
     /// The number to write before a door added to the copy (ADR 0098):
     /// the one its own door entries use most, else [`DOOR_KIND`].
     pub fn door_kind(&self) -> u32 {
@@ -692,16 +734,21 @@ fn apply(
     for cell in &mut data.grid.cells {
         cell.retain(|triangle| !removed.contains(triangle) && !moved.contains(triangle));
     }
+    let moved: Vec<u16> = moved.into_iter().collect();
+    data.widen_grid_for(&moved)?;
     for triangle in moved {
         data.add_to_grid(triangle)?;
     }
-    for index in old_count..after.triangles.len() {
-        let number = u16::try_from(index).ok()?;
+    let new: Vec<u16> = (old_count..after.triangles.len())
+        .filter_map(|index| u16::try_from(index).ok())
         // A new triangle taken out again by a later edit (ADR 0098) is
         // listed nowhere, as the old ones taken out are not.
-        if !removed.contains(&number) {
-            data.add_to_grid(number)?;
-        }
+        .filter(|number| !removed.contains(number))
+        .collect();
+    // New ground may lie beyond the box the old mesh covered.
+    data.widen_grid_for(&new)?;
+    for number in new {
+        data.add_to_grid(number)?;
     }
     data.fit_grid_height();
     Some(())

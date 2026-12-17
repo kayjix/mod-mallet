@@ -206,6 +206,23 @@ pub(crate) fn read_back_repairs(
                     found += 1;
                 }
                 as_planned &= matches!((&planned, there), (Some(a), Some(b)) if same_paths(a, b));
+                // What the repair planned, not only what the record says: a
+                // door or a link lost between the two is no repair as shown.
+                if let Some(plan) = origin
+                    .planned
+                    .iter()
+                    .find(|shape| shape.id.to_string() == *mesh)
+                {
+                    as_planned &= matches!(there, Some(b) if same_paths(plan, b));
+                }
+                // The search grid and the door flags of what is written.
+                if let Some(record) = built
+                    .records
+                    .iter()
+                    .find(|record| record.navmesh.to_string() == *mesh)
+                {
+                    as_planned &= record.holds_together(masters, own);
+                }
             }
             let lost = reach
                 .as_ref()

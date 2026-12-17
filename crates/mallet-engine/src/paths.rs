@@ -74,6 +74,7 @@ pub(crate) fn paths_plugin(
         origins.push(Origin {
             kind: RepairKind::OverHidden,
             key: place.place.clone(),
+            planned: Vec::new(),
             meshes: found
                 .iter()
                 .map(|record| record.navmesh.to_string())
@@ -166,6 +167,7 @@ pub(crate) fn paths_plugin(
         origins.push(Origin {
             kind: RepairKind::Edit,
             key: edit.clone(),
+            planned: Vec::new(),
             meshes: made.1.iter().cloned().collect(),
             at: at.into_iter().collect(),
         });
@@ -378,7 +380,7 @@ fn built_records(
             Some((&repairs.hidden, moves)),
         ) {
             Ok(found)
-                if found.iter().any(|record| {
+                if found.0.iter().any(|record| {
                     let id = record.navmesh.to_string();
                     let taken = records.contains_key(&id)
                         || records
@@ -397,7 +399,7 @@ fn built_records(
             {
                 Some(PathBuildRefusal::MeshTaken)
             }
-            Ok(mut found) => {
+            Ok((mut found, planned)) => {
                 if build.relay.is_some() {
                     replace_earlier(&mut found, records, origins);
                 }
@@ -409,6 +411,7 @@ fn built_records(
                         RepairKind::Build
                     },
                     key: build.key(),
+                    planned,
                     meshes: found
                         .iter()
                         .map(|record| record.navmesh.to_string())
@@ -505,6 +508,10 @@ pub(crate) struct Origin {
     pub(crate) key: String,
     /// The meshes it writes, by identity.
     pub(crate) meshes: Vec<String>,
+    /// The meshes as the repair plans them, where it plans them itself (paths
+    /// built or laid anew): what the read-back proof compares the written
+    /// plugin with. Empty for the other kinds.
+    pub(crate) planned: Vec<mallet_core::facts::navmeshes::NavmeshShape>,
     /// Where it lies: the worldspace and a point near, or the interior
     /// cell by its editor ID.
     pub(crate) at: Vec<(String, Option<[f32; 2]>)>,
@@ -549,6 +556,7 @@ fn carried_records(
         origins.push(Origin {
             kind: RepairKind::Carried,
             key: place.clone(),
+            planned: Vec::new(),
             meshes: found
                 .iter()
                 .map(|record| record.navmesh.to_string())

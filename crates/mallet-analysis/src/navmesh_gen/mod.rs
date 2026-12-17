@@ -178,12 +178,17 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
         input.rooted.then_some(reached.as_slice()),
     );
     let outlines = contour::outlines(&field, &floors, settings);
-    let mut meshes = triangulate::triangulate(&field, &floors, &outlines, settings, input.seams);
+    let (mut meshes, too_big) =
+        triangulate::triangulate(&field, &floors, &outlines, settings, input.seams);
     if cells.is_some() {
         meshes.retain(|mesh| target(mesh.cell));
     }
     let stats = triangulate::fidelity(&field, &floors, &meshes, settings);
-    Some(Generated { meshes, stats })
+    Some(Generated {
+        meshes,
+        stats,
+        too_big,
+    })
 }
 
 /// What the generator made.
@@ -192,6 +197,9 @@ pub(crate) struct Generated {
     pub(crate) meshes: Vec<RegionMesh>,
     /// How well they follow the floors.
     pub(crate) stats: Stats,
+    /// Whether a region was left out for having too many points: the ground
+    /// there is missing from `meshes`.
+    pub(crate) too_big: bool,
 }
 
 /// How well the triangles follow the floors they were made for.

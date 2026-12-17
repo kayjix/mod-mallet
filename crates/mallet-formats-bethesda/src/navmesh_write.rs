@@ -348,6 +348,56 @@ impl NavmeshData {
         Some(())
     }
 
+    /// Widens the grid's box east and north so that it holds the corners of
+    /// `triangles`, and lists the triangles the grid already holds again in
+    /// the squares of the new box. Nothing changes where the box holds them
+    /// already. Without this a triangle beyond the box would be listed in the
+    /// edge squares only, where a lookup of a point beyond the box finds none.
+    pub fn widen_grid_for(&mut self, triangles: &[u16]) -> Option<()> {
+        let size = usize::try_from(self.grid.size)
+            .ok()
+            .filter(|size| *size > 0)?;
+        #[allow(clippy::cast_precision_loss)]
+        let squares = size as f32;
+        let mut low = [self.grid.min[0], self.grid.min[1]];
+        let mut high = [
+            self.grid.min[0] + self.grid.square[0] * squares,
+            self.grid.min[1] + self.grid.square[1] * squares,
+        ];
+        let inner = (low, high);
+        for triangle in triangles {
+            for corner in self.triangles.get(usize::from(*triangle))?.vertices {
+                let vertex = self.vertices.get(usize::from(corner))?;
+                for axis in 0..2 {
+                    let value = *vertex.get(axis)?;
+                    if !value.is_finite() {
+                        continue;
+                    }
+                    let (lo, hi) = (low.get_mut(axis)?, high.get_mut(axis)?);
+                    *lo = lo.min(value);
+                    *hi = hi.max(value);
+                }
+            }
+        }
+        if (low, high) == inner {
+            return Some(());
+        }
+        let listed: std::collections::BTreeSet<u16> =
+            self.grid.cells.iter().flatten().copied().collect();
+        self.grid.min[0] = low[0];
+        self.grid.min[1] = low[1];
+        self.grid.max[0] = self.grid.max[0].max(high[0]);
+        self.grid.max[1] = self.grid.max[1].max(high[1]);
+        self.grid.square = [(high[0] - low[0]) / squares, (high[1] - low[1]) / squares];
+        for cell in &mut self.grid.cells {
+            cell.clear();
+        }
+        for triangle in listed {
+            self.add_to_grid(triangle)?;
+        }
+        Some(())
+    }
+
     /// Widens the grid's box in height to hold every vertex. The squares
     /// only depend on east and north, which stay.
     pub fn fit_grid_height(&mut self) {
@@ -483,6 +533,33 @@ mod tests {
             },
             rest: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_triangle_beyond_the_grid_widens_the_box() {
+        let mut mesh = sample();
+        mesh.vertices.push([300.0, 0.0, 0.0]);
+        mesh.vertices.push([300.0, 100.0, 0.0]);
+        mesh.triangles.push(Triangle {
+            vertices: [1, 4, 5],
+            edges: [NONE, NONE, NONE],
+            flags: 0,
+            cover: 0,
+        });
+        mesh.widen_grid_for(&[2]).unwrap();
+        mesh.add_to_grid(2).unwrap();
+        assert_eq!(mesh.grid.min[0], 0.0);
+        assert!(mesh.grid.max[0] >= 300.0);
+        // The new triangle is found where it lies, not only in an edge square.
+        let square = mesh.square_of(299.0, 50.0).unwrap();
+        assert!(mesh.grid.cells[square].contains(&2));
+        let west = mesh.square_of(10.0, 10.0).unwrap();
+        assert!(mesh.grid.cells[west].contains(&0));
+        // Inside the old box nothing changes.
+        let mut same = sample();
+        let before = same.grid.clone();
+        same.widen_grid_for(&[0, 1]).unwrap();
+        assert_eq!(same.grid, before);
     }
 
     #[test]
