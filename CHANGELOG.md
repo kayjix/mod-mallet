@@ -6,6 +6,80 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
+Plan 2, phase 6 and what was left of phases 4 and 5: a few things just for
+fun, a page for when something goes wrong, a list of places to look at in
+the game, and better paths. Nothing of what Mod Mallet writes has been
+tried in the game yet.
+
+### Added
+
+- Achievements: about two dozen small ones with funny titles. A quiet toast
+  shows each one as you earn it, and a new Settings tab "Achievements"
+  lists them. The first look at a setup you already worked on records what
+  you have earned quietly, without a stack of toasts.
+- Eight mallet skins, three free and five unlocked by achievements, chosen
+  in the same tab. Mal, the logo, the loading mallet and the thrown mallet
+  wear the chosen skin.
+- An optional line on the overview with how many of the game's Steam
+  achievements you have and which are left. It is off until you switch it
+  on, reads only Steam's own files on this computer, and sends and unlocks
+  nothing.
+- A hidden game: click Mal ten times quickly, or search for "Hammerzeit".
+  Hit a grumpy cabbage as far as you can across a snowy hill country and
+  beat your own top 5.
+- Settings → Debug: the ends of the app's log and the Vortex extension's
+  log, the last warnings and errors, versions and the size of Mod Mallet's
+  own cache. Buttons test the link to Vortex, read the catalogue anew,
+  clear Mod Mallet's own cache (after asking; it never touches the game,
+  mods or Vortex), and copy a diagnostics text in which names and home
+  folders are replaced by placeholders.
+- Check in the game: an optional group of five test places (Solitude
+  harbour, Rift Retreat, Windhelm palace, Raven Rock, Honningbrew Meadery),
+  each with a console command and what to look for. A place you mark as not
+  fine becomes an open item: the overview counts it, and the place file,
+  Map collisions and Paths show a mark with your note. A new docs page,
+  "Tests in the game", lists the same places.
+- A patch you write now warns when it decides something differently from
+  another of your patches: the same decision with another value, a hidden
+  object that the other patch moves, a move against a taken-back version,
+  or a path repaired two ways.
+
+### Changed
+
+- The thrown logo mallet is stable: it only flies as fast as the last
+  moments of your drag, stays inside the window and lies still when it
+  rests.
+- Paths: "As in the game now" is offered for every place, stacked places
+  and places to build paths for too, and shows the place without the patch.
+  The repair glow plays only when you newly choose a repair, and places
+  still being worked on show the checked-in-game mark again.
+- Paths laid over swimming stretches are water again, up to just above the
+  old water line, so piers and hull tops stay dry. Moving objects apart asks
+  the engine which nearby path conflicts to lay anew together.
+- The path generator lays far fewer triangles (about twice the game's own
+  meshes instead of three and a half times), no longer lays paths on land
+  steeper than 36 degrees, and joins stairs to the floors above and below.
+  On the reference places its mean quality score rose from 69 to 72 of 100.
+- Overview: the share sheet copies only when you press its button. The
+  "since your last scan" line keeps the counts, and the names of what
+  changed are in "Everything that is open". The tiles of "What waits for
+  you" stay inside their panel in a small window.
+- The Automatic run starts at once; its forecast is finished in the
+  background and no longer touches the screen of a run that has ended.
+- The sidebar is a little wider in tall windows, so every page name fits.
+- The README text matches the app again, including what the Vortex link
+  reads and when actions need the extension.
+
+### Fixed
+
+- The map's tooltip no longer keeps the name of an object behind a place
+  pin.
+- Hiding a column of the Mods list hides its header too.
+- The Patch page follows the entry it is asked to show.
+- Script duels are worked out once per scan instead of twice.
+
 ## [0.8.1] - 2026-12-17
 
 ### Changed
@@ -604,7 +678,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/kayjix/mod-mallet/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/kayjix/mod-mallet/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/kayjix/mod-mallet/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/kayjix/mod-mallet/compare/v0.7.0...v0.7.1
