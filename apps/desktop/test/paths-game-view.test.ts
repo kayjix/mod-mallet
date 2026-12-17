@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { moveKey } from "../src/moves.ts";
+import { moveKey, moveKeysOf } from "../src/moves.ts";
 import { stillMoves } from "../src/paths-game-view.ts";
 
 describe("the game as it is now", () => {
@@ -24,5 +24,19 @@ describe("the game as it is now", () => {
   });
   test("is empty without moves", () => {
     assert.equal(stillMoves({}).size, 0);
+  });
+  test("uses the keys the 3D views draw moves by", () => {
+    const choices = {
+      [moveKey({ plugin: "Mod.ESP", localId: 7 })]: JSON.stringify({
+        dx: 1,
+        dy: 0,
+        dz: 0,
+        rz: 0,
+        at: [1, 2, 3],
+        cell: null,
+      }),
+    };
+    assert.deepEqual([...stillMoves(choices).keys()], [...moveKeysOf(choices).keys()]);
+    assert.deepEqual([...stillMoves(choices).keys()], ["mod.esp:7"]);
   });
 });

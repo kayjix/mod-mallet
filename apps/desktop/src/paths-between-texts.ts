@@ -389,7 +389,7 @@ const en: PathsBetweenTexts = {
   viewGame: "As in the game now",
   viewRepair: "With the repair",
   viewGameHint:
-    "Shows the place as the game has it today: the paths the game uses, without the repair, new paths or the patch’s changes, and the objects where the game puts them (moved ones back at their old spot, hidden ones shown). Nothing else is left out.",
+    "Shows the place as the game has it today: the paths the game uses, without the repair, new paths or the patch’s changes, and the objects where the game puts them (moved ones back at their old spot, hidden ones shown).",
   viewRepairHint: "Shows the paths as they will be with the repair.",
   legendRepairHint: "Click to keep it lit.",
   repairDetails: "Details of the repair",
@@ -668,7 +668,7 @@ const de: PathsBetweenTexts = {
   viewGame: "So ist es im Spiel",
   viewRepair: "Mit Reparatur",
   viewGameHint:
-    "Zeigt den Ort so, wie das Spiel ihn heute hat: die Wege, die das Spiel nutzt, ohne Reparatur, neue Wege oder Änderungen des Patches, und die Objekte dort, wo das Spiel sie hinstellt (verschobene wieder an ihrer alten Stelle, versteckte sichtbar). Nichts sonst wird weggelassen.",
+    "Zeigt den Ort so, wie das Spiel ihn heute hat: die Wege, die das Spiel nutzt, ohne Reparatur, neue Wege oder Änderungen des Patches, und die Objekte dort, wo das Spiel sie hinstellt (verschobene wieder an ihrer alten Stelle, versteckte sichtbar).",
   viewRepairHint: "Zeigt die Wege so, wie sie mit der Reparatur sein werden.",
   legendRepairHint: "Klick, damit sie hervorgehoben bleibt.",
   repairDetails: "Einzelheiten der Reparatur",

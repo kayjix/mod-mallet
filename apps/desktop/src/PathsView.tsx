@@ -1067,7 +1067,7 @@ function PathsStage({
     setFresh((still) => newlyChosen(before, now) || (still && before?.place === finding && chosen));
     seen.current = now;
   }, [finding, chosen]);
-  const glow = useRepairGlow(finding, fresh && repair !== null);
+  const glow = useRepairGlow(`${finding}|${view}`, fresh && repair !== null && view === "repair");
   const rings = useMemo<PathMarks | null>(
     () =>
       lost.length === 0
