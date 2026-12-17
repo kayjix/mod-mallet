@@ -71,6 +71,11 @@ export function tilesFromStored(text: string | null): Map<string, TileId> {
   return found;
 }
 
+/** The text kept in the storage for the tiles chosen. */
+export function tilesToStored(tiles: ReadonlyMap<string, TileId>): string {
+  return JSON.stringify(Object.fromEntries(tiles));
+}
+
 function readStored(): Map<string, TileId> {
   try {
     return tilesFromStored(localStorage.getItem(STORE));
@@ -91,7 +96,7 @@ export function rememberedTile(patch: string): TileId | null {
 export function rememberTile(patch: string, tile: TileId): void {
   remembered.set(patch, tile);
   try {
-    localStorage.setItem(STORE, JSON.stringify(Object.fromEntries(remembered)));
+    localStorage.setItem(STORE, tilesToStored(remembered));
   } catch {
     // Not being able to remember the choice is not worth an error.
   }

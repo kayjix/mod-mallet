@@ -6,8 +6,10 @@ import {
   chosenTile,
   rememberedTile,
   rememberTile,
+  type TileId,
   tilesFromStored,
   tilesOf,
+  tilesToStored,
   wantedTile,
 } from "../src/patch-tiles.ts";
 
@@ -70,4 +72,18 @@ test("what was stored is read back, and what is unknown or broken is left out", 
   assert.equal(tilesFromStored(null).size, 0);
   assert.equal(tilesFromStored("not json").size, 0);
   assert.equal(tilesFromStored("[1]").size, 0);
+});
+
+test("the tiles chosen are written so that the next start reads the same back", () => {
+  const chosen = new Map<string, TileId>([
+    ["p1", "report"],
+    ["p2", "conflicts"],
+  ]);
+  assert.deepEqual([...tilesFromStored(tilesToStored(chosen))], [...chosen]);
+  assert.equal(tilesToStored(new Map()), "{}");
+});
+
+test("a tile chosen is kept without a storage, as far as the window is open", () => {
+  rememberTile("kept-patch", "report");
+  assert.equal(rememberedTile("kept-patch"), "report");
 });

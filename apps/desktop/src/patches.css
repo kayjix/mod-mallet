@@ -169,6 +169,16 @@
   font-size: 0.85rem;
 }
 
+/* The (i) stays beside the sentence, however narrow the column. */
+.patch-clashes-line {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.patch-clashes-line > span:first-child {
+  min-width: 0;
+}
+
 .patch-proofs-line {
   display: flex;
   align-items: center;
