@@ -182,7 +182,7 @@ game uses. The game's own plugins are read once and kept in the cache
   the door the merge hid stays hidden on its own. The scan says so, one
   finding per pair of plugins with the reason of the first pair, and lists
   each pair (`ScanReport::door_merges_refused`, `RefusedDoorMerge`). Its
-  task offers *Take the merge apart*: it forgets the pairs, shows the doors
+  row in the overview's list of what is open offers *Take the merge apart*: it forgets the pairs, shows the doors
   they hid again, and scans again.
 - **The plan per door** (`DoorMerge`): the others are hidden; doors
   elsewhere that led to a hidden door lead to the kept one
@@ -399,7 +399,9 @@ and installed on the patch page.
   whose fate is *go* are hidden on their own and its open spots get the
   losing plugin, except a spot that holds a part that stays. Spots already
   decided keep their decision and their parts are left alone, so are
-  parts hidden or shown again by hand; the game's own objects never go;
+  parts hidden or shown again by hand, and a spot pinned to solve later by
+  hand stays open with its parts; decisions made while the batch runs are
+  kept; the game's own objects never go;
   the kept side's parts are not shown again. The result names the places
   decided and those left open by why; one *Undo* takes the batch back
   while nothing else has changed since (`sameChoices`).
@@ -414,6 +416,14 @@ and installed on the patch page.
   and named by no collision counts as hidden around the nearest spot within
   40 m (`NEAR_SPOT`, 2,800 units) whose decision hides its mod there ("close
   to"); otherwise "no conflict left" (`orphan`).
+
+- **Other ways a decision gets here.** *Take suggestions*, Step by step
+  (guided or automatic, so *Fix my Skyrim* too), a pair's rule that is offered
+  again after a scan, trimming a mod or letting it win on the Mods page, the
+  place file's *Take back* and the check list for the game all write the same
+  decisions through the same functions, so this page shows them like any
+  other decision, each with its provenance. Nothing of them is decided by
+  looking at a page.
 
 ### Moving one side apart
 
@@ -491,20 +501,24 @@ columns shows the variants. Nothing is recorded until *Move it apart*.
 
 The sidebar calls the page *Map collisions* (German *Karten-Kollisionen*),
 with the number of open spots. It opens at a spot, a passage or a pair from
-the map, Tasks, the overview, an object card's "Go to conflict" or Step by
-step's "Open in Map collisions"; each is a place in the window's history.
+the map, the search (Ctrl+K), a place file, the overview's *Next up*, an object
+card's "Go to conflict" or Step by step's "Open in Map collisions"; each is
+a place in the window's history. What is decided here is shown in the place
+file of the same place, and a place that a visit in the game found fine is
+marked as such here, in the place file and on the Paths page.
 Games whose world is not drawn (Unreal) see a note instead.
 
-**Head.** The page's own head holds the two actions, small: "Take
-suggestions (N)" (the open places with a clear suggestion, the same number
-as in Step by step) with an ⓘ that says what it hides and what it leaves,
-and "To the patch (N objects)". The figures "N of M spots decided" and
-"Spot i of n" are gone: they said what the list's own bar and the list
-already show. After taking suggestions, a line under the head says how many
-places were decided and how many were left for the user and why, with
-*Undo*, the places left open because characters walk on what would go, and
-the places where parts tied into the game were left standing, each a button
-that goes there.
+**Top of the list.** There is no page title (the name is in the top bar). Two
+small buttons stand above the progress bar: *Take suggestions* (a sparkle and
+the number of open places with a clear suggestion, the same number as in
+Step by step; shown only while there is one; its tooltip says what it hides
+and what it leaves) and *To the patch* (the number of objects the patch hides;
+the full text is the tooltip). After taking suggestions, a line says how many
+places were decided and how many were left for the user and why, with *Undo*,
+the places left open because characters walk on what would go, and the places
+where parts tied into the game were left standing, each a button that goes
+there. A mod that collides in very many places gets its advice (remove it, take
+the clear suggestions, keep it) as a notice at the top, with its tooltip text.
 
 **Left: the worklist.**
 
@@ -516,19 +530,15 @@ that goes there.
 - **One *Filter* button** (`ui/filter-menu.tsx`) opens a panel of
   checkboxes: the kinds, each with its colour and count (*duplicate* (red),
   *doors* (violet), *inside each other* (orange), *cross deeply* (yellow),
-  *touch* (grey). All but *touch* are on at first.
-- "Hide decided spots", "Pinned only (N)" (shown once something is
+  *touch* (grey); all but *touch* are on at first, remembered), and below them
+  "Hide decided spots" and "Pinned only (N)" (shown once something is
   pinned; the pins are also listed in the sidebar, the top bar and on the
-  Overview, see [The app around it](app-shell.md)), the grouping switch, a search over places, mods and objects with
-  the sort as one button (most open spots first by default).
-  *touch* (grey); all but *touch* are on at first), and below them "Hide
-  decided spots" and "Pinned only (N)" (shown once something is pinned). A
-  badge on the button counts what narrows the list: kinds switched off,
-  decided spots hidden, only the pinned.
-- **Group by** is a dropdown (*Region*, *Mod pair*, *Passage*) with one
-  sentence under it that says what the chosen way groups; then a search
-  over places, mods and objects with the sort as one button (most open
-  spots first by default).
+  Overview, see [The app around it](app-shell.md)). A badge on the button
+  counts what narrows the list: kinds switched off, decided spots hidden,
+  only the pinned.
+- **Group by** is a dropdown (*Region*, *Mod pair*, *Passage*) with the
+  sentence of the chosen way as its tooltip; then a search over places, mods
+  and objects with the sort as one button (most open spots first by default).
 - **Below the list**, where the objects are: *‹ Previous*, *Next ›* and
   *Next open »*, with the keys in their tooltips.
 - The current spot is the highlighted row of the list.
@@ -556,7 +566,7 @@ that goes there.
 **Right: the spot.**
 
 - **The head**: the kind, where it is, how deep the models cross, "checked
-  in the game on <date>" where the in-game check list holds a visit that
+  in the game on `<date>`" where the in-game check list holds a visit that
   found the place fine ([the patch book](patches-and-written-plugins.md):
   `checkedDecisions`, worked out only for a patch that has checks), a
   pushpin as an icon button (*Pin to solve later*, a tooltip), and a ⋯ menu
@@ -594,6 +604,14 @@ that goes there.
   whole* (a warning from 20 spots on). The pair's panel opens below: *Hide
   X everywhere*, *Keep both everywhere*, *Compare their files* where their
   files duel too.
+- **One line that escalates** (`spot-up`, under the columns), beside the
+  *Move one side apart* button: this spot is part of a passage (*Decide the
+  whole passage*), or its pair collides at several spots (*Decide this pair as
+  a whole*), or one of the mods is a troublemaker of grade *notable* or worse
+  in the trouble report (*Ways out*, which opens remove, slim down and let it
+  win with their previews, see [Overview](overview-and-tasks.md)). What the
+  list is grouped by says which of the three comes first. The pair's panel, the
+  move panel and the ways out open as a popover over the view.
 - **Doors** replace the cards of the mods with the same decision bar,
   *Keep <mod>* for each door of a mod, *Keep all of them* and *Original game*
   (the merge into the game's own door; disabled where the game has none
@@ -760,6 +778,10 @@ collision on the map opens here.
 
 ## Not tried yet, and open
 
+Nothing in this book has been tried in the game: every number comes from
+read-only runs on the user's setup and from the app with sample data. What is
+not known to be right, or not built yet:
+
 - **Moving one side apart** was probed read-only on the user's setup, never in the game: 20 collisions of kind *inside each other* outside, taken from the last scan (Markarth, Whiterun, Windhelm, Sky Haven, Solitude, the Bards College), gave variants for 13, no free place for 5 (an arch or a bridge in Markarth, a wall of Markarth's, a scaffold in Whiterun: the places around are steep, or full of other objects, or doors and roads) and nothing to move for 2 (an object whose model or place is not read); none was moved in the game. A search takes 7 to 12 seconds, most of it reading the plugins the first time. Nothing of what it moves is tilted, only lifted; ground checks use the land every 128 units. The search stops at what is read around the collision (3,072 units), and a place is tried against the models of the objects there, not against the navigation meshes. The Solitude harbour of the plan has no two boats inside each other in the setup it was probed on (the mods' longboat and rowboat stand apart), so its reference case is a dock of Midwood Isle against one of JK's Solitude Outskirts (it proposes setting the Midwood dock 1.8 m aside, turned 45 degrees, the paths of 3 pieces going along and one edge opening) and the scene tests (two boats in each other on water, a house on a slope, a door and a pier kept free).
 - **Objects of the game brought back** (ADR 0117) were checked read-only on
   the user's setup and in the dev preview with sample data, never in the
@@ -786,10 +808,6 @@ collision on the map opens here.
   barrels and columns stand on the land.
 - The merged doors' teleports in `Mod Mallet - Moves.esp` and their door
   triangles in the plugin of paths have not been tried in the game.
-- Nothing since ADR 0100 (duplicates by model, own plugins no patch) and
-  ADR 0102 to 0105 has been checked in the game; the numbers in those
-  records come from read-only runs on the user's setup and the browser
-  preview with sample data.
 - Quests, packages and scripts that name a hidden door are not changed;
   the card only tells them.
 - The merged gates of Mistveil Keep (below) and the suggestion of the
@@ -922,7 +940,7 @@ collision on the map opens here.
 - 2026-12-16: bug round: the note for an exterior spot whose land could not be read says so, instead of "inside a building or cave".
 - 2026-12-16: not examined in the bug round, and not known to be wrong: ADR 0046's ties not being checked for objects brought back, and a city cell's console command naming the host world.
 - 2026-12-16: The one bar has its fourth segment *Original game* on a spot, on stacked doors and in Step by step (it was only on a passage); with the game's icon.
-- 2026-12-16: Page redesign (plan 7.3 and 7.4). The passage banner is one slim line in the spot's head; "N of M spots decided" and "Spot i of n" are gone, progress is a thin bar in the list head and the current spot is highlighted; *Previous*, *Next*, *Next open* sit below the list (J, K, N); the pin is an icon button and *Show on the map*, *Show notes* and *Fast forward* are in a ⋯ menu; the six chips are one *Filter* button with a badge; *Group by* is a dropdown with a sentence; one decision bar (`decision-bar.tsx`) is used for spots, passages, stacked doors and Step by step; "checked in the game on <date>" shows on spots, rows and passages. Bugs: *Hide it in this passage* leaves no part that no spot names; switching a passage's version no longer ends in "decided, with exceptions"; the card of an object whose version is taken back names the version drawn. (The note for an exterior without land had been fixed before.)
+- 2026-12-16: Page redesign (plan 7.3 and 7.4). The passage banner is one slim line in the spot's head; "N of M spots decided" and "Spot i of n" are gone, progress is a thin bar in the list head and the current spot is highlighted; *Previous*, *Next*, *Next open* sit below the list (J, K, N); the pin is an icon button and *Show on the map*, *Show notes* and *Fast forward* are in a ⋯ menu; the six chips are one *Filter* button with a badge; *Group by* is a dropdown with a sentence; one decision bar (`decision-bar.tsx`) is used for spots, passages, stacked doors and Step by step; "checked in the game on `<date>`" shows on spots, rows and passages. Bugs: *Hide it in this passage* leaves no part that no spot names; switching a passage's version no longer ends in "decided, with exceptions"; the card of an object whose version is taken back names the version drawn. (The note for an exterior without land had been fixed before.)
 - 2026-12-16: Trimming a mod or letting it win (Mods page, see [Overview and tasks](overview-and-tasks.md)) write the same spot and object decisions as *Take suggestions*, through the same function with the side to keep given; the collisions list shows them like any other decision.
 - 2026-12-16: *Move one side apart*, a third way beside hiding and keeping for collisions inside each other or crossing deeply: the engine groups what belongs together (support, ADR 0117), searches free places in rings with turns, weighs them on boxes, models, ground (water or land, following the slope), doors and ways, and gives up to four variants as ordinary moves, shown in the view before they are recorded; the automatic mode only lists them as questions. Moves follow the ground now ([3D views](3d-interaction.md)).
 - 2026-12-16: The decision area of a spot is one compact container, about half as high: a left strip (the kind's colour mark, the pin, the ⋯ menu), mod A with its objects, the eye and the wand's level knob (− / +, `useWandLevel`) with *Hide N*, the spot's title in the middle (tinted by the kind, shown once there) with the decision bar and one escalation line under the columns by *Group by* (passage, pair, or a troublemaker's *Ways out* from the trouble report), and mod B mirrored. *Move one side apart* is a small button in that line and its panel, the pair panel and the ways out open as a popover over the view. The page title is gone, *Take suggestions* and *To the patch* sit at the top of the list column, the *Group by* sentence and the unmoved-part hint are tooltips or gone; the page never scrolls and the 3D view takes the freed space.
@@ -931,3 +949,4 @@ collision on the map opens here.
 - 2026-12-17: final audit: *Put it all back* also takes back the "keep both" decisions the move made on the spots of the moved objects; after a move the region's paths are laid anew by themselves where rated good, else offered; a file without a mod found in the search copies its path and says so in the palette; *Take suggestions* of the page keeps decisions made while it ran.
 - 2026-12-17: final audit: laying the paths anew after an accepted move is dropped when the moves were put back or another collision was opened meanwhile (a generation guard), so no kept region without moves remains.
 - 2026-12-17: audit fixes: the wand row wraps inside its own column, so *Hide N* never covers the decision bar; decision labels and a passage's title wrap instead of being cut; with *Names* off only the object under the pointer is named, also in a passage; the pair panel says "N of M spots decided"; the pin's tooltip names the filter *Pinned only* as appearing once a spot is pinned; a spot's list row names a mod's object once where both sides share the name; *Also here* and the objects hidden without a conflict are `Disclosure`s, as is the pair report; *Bring back what it stands on* is a `ToggleChip`.
+- 2026-12-17: brought up to date with 0.7.x: the top of the list, the filter and the escalation line are described as built (the head and the filter text had been left twice); *Take suggestions* leaves pinned spots open and keeps decisions made while it runs; the other ways a decision gets here and the pages that open this one (search, place file, *Next up*) are named; the Tasks page is no longer mentioned as a way in.
