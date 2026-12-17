@@ -97,13 +97,24 @@ export function WaitTiles({ waits, onEverything }: { waits: Wait[]; onEverything
   const shown = waits.filter((wait) => wait.count > 0);
   return (
     <section className="panel home-waits" aria-label={p.waitsTitle}>
-      <h3>{p.waitsTitle}</h3>
+      <div className="home-waits-head">
+        <h3>{p.waitsTitle}</h3>
+        <button type="button" className="quiet small home-everything" onClick={onEverything}>
+          {p.everything}
+        </button>
+      </div>
       {shown.length === 0 ? (
         <p className="aside">{p.waitsNothing}</p>
       ) : (
         <div className="home-wait-tiles">
           {shown.map((wait) => (
-            <button type="button" key={wait.id} className="home-wait" onClick={wait.onOpen}>
+            <button
+              type="button"
+              key={wait.id}
+              className="home-wait"
+              title={label[wait.id]}
+              onClick={wait.onOpen}
+            >
               {ICONS[wait.id]}
               <strong>{wait.count}</strong>
               <span>{label[wait.id]}</span>
@@ -111,9 +122,6 @@ export function WaitTiles({ waits, onEverything }: { waits: Wait[]; onEverything
           ))}
         </div>
       )}
-      <button type="button" className="quiet small home-everything" onClick={onEverything}>
-        {p.everything}
-      </button>
     </section>
   );
 }

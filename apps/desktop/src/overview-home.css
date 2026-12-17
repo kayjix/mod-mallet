@@ -263,10 +263,19 @@
 
 .home-waits {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-2);
   min-height: 0;
+  overflow: hidden;
   padding: var(--space-3) var(--space-4);
+}
+
+.home-waits-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .home-waits h3 {
@@ -277,7 +286,10 @@
 .home-wait-tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
   gap: var(--space-2);
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .home-wait {
@@ -286,7 +298,7 @@
   grid-template-areas: "icon count label";
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: 4px var(--space-3);
   text-align: left;
 }
 
@@ -297,20 +309,24 @@
 
 .home-wait strong {
   grid-area: count;
-  font-size: 1.4rem;
+  font-size: 1.2rem;
   font-variant-numeric: tabular-nums;
 }
 
 .home-wait span {
+  display: -webkit-box;
   grid-area: label;
+  overflow: hidden;
   color: var(--muted);
-  font-size: 0.82rem;
-  line-height: 1.25;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .home-everything {
-  align-self: flex-end;
-  margin-top: auto;
+  flex: none;
 }
 
 /* What was read, in its popover. */
