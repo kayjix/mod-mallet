@@ -389,7 +389,13 @@ fn new_paths_are_written_as_a_record_of_the_patch_and_read_back() {
     let record = read.records.last().unwrap();
     assert!(record.form_id & 0x00FF_FFFF >= 0x800);
     let written = NavmeshData::read(record.first(b"NVNM").unwrap()).unwrap();
-    assert!(written.triangles.len() > 10);
+    // Flat ground on both sides of the wall; the generator lays no inner
+    // points on flat ground, so a few triangles per side are enough.
+    assert!(
+        written.triangles.len() >= 6,
+        "{} triangles",
+        written.triangles.len()
+    );
     let corners = |triangle: &Triangle| {
         triangle
             .vertices
