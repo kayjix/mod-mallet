@@ -918,3 +918,15 @@
   display: flex;
   gap: var(--space-2);
 }
+
+/* The card of the object picked in the three views (the same card as in every 3D view). */
+.stage3-card {
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+}
+
+.stage3-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}

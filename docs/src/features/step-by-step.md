@@ -442,8 +442,11 @@ from the first step*.
    note and undo; the game's own and needed parts say they stay. Other
    mods that build there are named under the views and can be picked out.
    The bar has trees, places where characters do something, markings, the
-   pin, undo and the camera; no magic wand, no picking of several objects,
-   no move mode, no ring of tools and no object card.
+   pin, undo, the camera, the magic wand and the picked badge. A click
+   picks the object (Shift and Ctrl add or remove, the wand takes what
+   belongs with it) and opens the shared object card with *What is going
+   on here?* and *Hide* / *Show again* for the whole pick; there is no
+   move mode and no ring of tools.
 4. **Sections**, each with its summary, the worst kind, *Show* (the rest
    dimmed, the camera framing it, from above beyond 24 parts), the
    recommended action, *Other choices* with a pin, and its parts.
@@ -611,3 +614,4 @@ from the first step*.
 - 2026-12-17: final audit: *Take suggestions* and the run leave spots pinned to solve later open; a batch that ends after the user decided elsewhere keeps that decision (`withBatch`); an undone pair answer takes its rule back, *Apply my rules* shows its own result with an undo; relays rated *good* are in the run's paths repair.
 - 2026-12-17: final audit, the run: it lives on while the user looks at other pages (it reads the window's live state, and a run that is going keeps the setup watcher quiet); after Vortex acted it asks the engine what changed and reads only that again (ADR 0120) instead of a full scan; a failing step stops the run, is shown, and what was done is still journaled and can be undone; undo asks first, takes back unticked decisions too and clears the result; moving apart by answer keeps both at the moved objects' spots; paths still broken, repairs read back (proofs) and places the user found not fine in the game are listed as left, each item opening its page; the in-game list shows only once the patch is in the game; the report's open places and the patch have a way to go there.
 - 2026-12-17: final audit, the run: its steps, report and errors are kept outside the page, so coming back to Step by step shows the run as it is (or as it ended while the user was away), not an empty page.
+- 2026-12-17: the three-view stage has the magic wand, picking and the shared object card with *What is going on here?*; a click picks instead of hiding at once, and *Hide* / *Show again* on the card applies to the whole pick (`onPickMany`).

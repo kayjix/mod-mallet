@@ -24,10 +24,12 @@ and can all be changed.
 |---|---|---|---|---|---|
 | `MapView3D.tsx` | Map page's relief, Map collisions outside, Paths page | full | yes | where the page shows paths | yes |
 | `InteriorView.tsx` | Map collisions inside, Paths page | full | yes | where the page shows paths | yes |
-| `CompareStage3D.tsx` | Step by step's three views | trees, names, places, markings, the page's tools, camera | no | no | no |
+| `CompareStage3D.tsx` | Step by step's three views | wand, picked badge, trees, places, markings, the page's tools, camera | wand and picking (no move mode, no ring) | no | yes |
 
-Step by step's views keep their own clicks: a click hides an object or shows
-it again at once (see [Step by step](step-by-step.md)).
+In Step by step's views a click picks like everywhere (Shift and Ctrl add
+or take out, the wand widens the pick) and opens the object's card with
+*What is going on here?*; *Hide* or *Show again* on the card applies to
+the whole pick at once (see [Step by step](step-by-step.md)).
 
 ### The toolbar
 
@@ -490,3 +492,4 @@ changed.
   views, which draw no names.
 - 2026-12-16: A move follows the height of the land (chip *Follow the ground*, on at first): what stands on the land goes up and down with it, what floats or stands on something else keeps its height. Tilt is not followed. The same recording serves *Move one side apart* of [Map collisions](map-collisions.md).
 - 2026-12-16: Follow the ground: a boat or dock piece afloat in shallow water keeps its height instead of following the seabed (the land read now carries each cell's water height).
+- 2026-12-17: Step by step's three views have the wand, picking and the object card (`SelectionTools` takes the move mode as optional).

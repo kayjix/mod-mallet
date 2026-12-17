@@ -30,7 +30,7 @@ import { OverflowMenu } from "./ui/overflow-menu";
 import "./passage-view.css";
 import { GameIcon } from "./game-icon";
 import { type PassageKeep, passageRestores } from "./restores";
-import { UndoButton } from "./ui/kit";
+import { ToggleChip, UndoButton } from "./ui/kit";
 
 /** What the view shows of a passage: the place now, one side's version only, or the game's (ADR 0117). */
 export type PassageVersion = "now" | PassageKeep;
@@ -355,14 +355,14 @@ export function PassageHead({
             }
           />
           {canBringBack && (
-            <label className="passage-bring-back" title={p.bringBackHint}>
-              <input
-                type="checkbox"
-                checked={bringBack}
-                onChange={(event) => onBringBack(event.target.checked)}
+            <span className="passage-bring-back">
+              <ToggleChip
+                on={bringBack}
+                onChange={onBringBack}
+                label={p.bringBack}
+                hint={p.bringBackHint}
               />
-              {p.bringBack}
-            </label>
+            </span>
           )}
         </div>
         {sideNames(1)}

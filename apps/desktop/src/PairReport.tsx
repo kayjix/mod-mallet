@@ -141,20 +141,22 @@ export function PairReport({
           t.hiddenCount(short(plugin), count),
         );
         return (
-          <details
+          <Disclosure
             key={pair.plugins.join("+")}
             className="pair-report-pair"
-            open={index === 0 && !folded}
+            defaultOpen={index === 0 && !folded}
+            title={
+              <>
+                <strong>
+                  {short(pair.plugins[0])} <Icon of={ArrowLeftRight} /> {short(pair.plugins[1])}
+                </strong>{" "}
+                <span className="aside">
+                  {t.pairLine(pair.places.length, pair.decided, pair.open)} ·{" "}
+                  {counts.length === 0 ? t.nothingHidden : counts.join(" · ")}
+                </span>
+              </>
+            }
           >
-            <summary>
-              <strong>
-                {short(pair.plugins[0])} <Icon of={ArrowLeftRight} /> {short(pair.plugins[1])}
-              </strong>{" "}
-              <span className="aside">
-                {t.pairLine(pair.places.length, pair.decided, pair.open)} ·{" "}
-                {counts.length === 0 ? t.nothingHidden : counts.join(" · ")}
-              </span>
-            </summary>
             <ul>
               {pair.places.map((place) => (
                 <li key={place.console} className="pair-report-place">
@@ -172,14 +174,11 @@ export function PairReport({
                 </li>
               ))}
             </ul>
-          </details>
+          </Disclosure>
         );
       })}
       {data.elsewhere.size > 0 && (
-        <details className="pair-report-pair">
-          <summary>
-            <strong>{t.elsewhere}</strong>
-          </summary>
+        <Disclosure className="pair-report-pair" title={<strong>{t.elsewhere}</strong>}>
           <ul>
             {[...data.elsewhere.entries()].map(([plugin, names]) => (
               <li key={plugin} className="pair-report-place">
@@ -189,7 +188,7 @@ export function PairReport({
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       )}
       <p className="pair-report-save">
         <button type="button" className="small" onClick={save}>

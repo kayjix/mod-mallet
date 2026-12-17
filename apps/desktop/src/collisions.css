@@ -484,13 +484,13 @@
   font-size: 0.88rem;
 }
 
-.work-also > summary {
+.work-also .disclosure-head {
   padding: 6px 4px;
   color: var(--muted);
   cursor: pointer;
 }
 
-.work-also[open] {
+.work-also .disclosure-body {
   max-height: 40vh;
   overflow-y: auto;
 }
@@ -765,14 +765,16 @@
 }
 
 .spot-title-text {
-  max-width: 24ch;
+  display: -webkit-box;
+  max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .spot-decision .segmented {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   max-width: 100%;
   min-width: 0;
   justify-content: center;
@@ -784,7 +786,7 @@
 }
 
 .spot-decision .decision-bar-row {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   max-width: 100%;
   min-width: 0;
   justify-content: center;
@@ -816,11 +818,11 @@
 }
 
 .spot-decision .decision-label {
+  /* A decision label is never cut: it wraps instead. */
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .spot-apart {
@@ -908,8 +910,13 @@
 }
 
 .spot-side-wand {
-  flex-wrap: nowrap;
-  gap: 0;
+  /* Wraps inside its own column, so the hide buttons never reach the decision bar. */
+  flex-wrap: wrap;
+  gap: 2px 0;
+}
+
+.spot-side-wand button {
+  white-space: nowrap;
 }
 
 .spot-side-wand .icon-button {

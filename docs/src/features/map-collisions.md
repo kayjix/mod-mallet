@@ -814,13 +814,7 @@ collision on the map opens here.
 - Decisions made before 2026-11-29 that hid an object of the game under
   its mover's name (`object:lux via.esp|…`) name no part any more and hide
   nothing; they show among the objects hidden without a conflict.
-- What still looks like bugs (2026-11-28, still open on 2026-12-16; not looked into in that bug round because they need the real setup at Honningbrew Meadery and the passage view is being reworked with the redesign of this page):
-  - *Hide it in this passage* sets only the spots' choices and leaves the
-    passage's parts that no spot names.
-  - Switching a passage's decision from one version to the other can
-    leave it "decided, with exceptions" where the first decision hid parts
-    of the side now kept that its sections no longer list (seen at
-    Honningbrew Meadery, 2026-11-28; not yet looked into).
+- The two bugs seen on 2026-11-28 (*Hide it in this passage* leaving parts no spot names; a switched passage staying "decided, with exceptions") were fixed with the passage rework (see the history of 2026-12-16).
 
 ## How it came to be
 
@@ -936,3 +930,4 @@ collision on the map opens here.
 - 2026-12-17: The decision container holds at 1280 px: the three columns share the width (`minmax(0, …)`, the mod columns have a floor of 7.5 rem), names and objects ellipsise, the segmented decision stays in one row (the suggestion mark is a dot with a tooltip), the locate button sits with the object row, and the list column is 230 to 270 px below 1500 px. *Take suggestions* and *To the patch* are an icon or short word with a count and the full text in the tooltip. The 3D view toolbar uses tighter gaps and stays one row at 1280 px.
 - 2026-12-17: final audit: *Put it all back* also takes back the "keep both" decisions the move made on the spots of the moved objects; after a move the region's paths are laid anew by themselves where rated good, else offered; a file without a mod found in the search copies its path and says so in the palette; *Take suggestions* of the page keeps decisions made while it ran.
 - 2026-12-17: final audit: laying the paths anew after an accepted move is dropped when the moves were put back or another collision was opened meanwhile (a generation guard), so no kept region without moves remains.
+- 2026-12-17: audit fixes: the wand row wraps inside its own column, so *Hide N* never covers the decision bar; decision labels and a passage's title wrap instead of being cut; with *Names* off only the object under the pointer is named, also in a passage; the pair panel says "N of M spots decided"; the pin's tooltip names the filter *Pinned only* as appearing once a spot is pinned; a spot's list row names a mod's object once where both sides share the name; *Also here* and the objects hidden without a conflict are `Disclosure`s, as is the pair report; *Bring back what it stands on* is a `ToggleChip`.

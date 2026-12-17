@@ -749,7 +749,8 @@ export function SelectionTools({
 }: {
   selection: AreaObject[];
   onClear: () => void;
-  move: MoveMode;
+  /** The view's move mode; a view without one shows no button for it. */
+  move?: MoveMode;
 }) {
   const m = useMovesTexts();
   const pickNothingKey = useKeyHint("view.pickNothing");
@@ -760,15 +761,17 @@ export function SelectionTools({
   );
   return (
     <>
-      <span className="view-tool move-tool">
-        <IconToggle
-          on={move.on}
-          onChange={(on) => (on ? move.start() : move.leave())}
-          icon={<MoveIcon />}
-          label={`${m.moveMode}: ${count === 0 && !move.on ? m.moveModeEmpty : m.moveModeHint}`}
-          disabled={count === 0 && !move.on}
-        />
-      </span>
+      {move !== undefined && (
+        <span className="view-tool move-tool">
+          <IconToggle
+            on={move.on}
+            onChange={(on) => (on ? move.start() : move.leave())}
+            icon={<MoveIcon />}
+            label={`${m.moveMode}: ${count === 0 && !move.on ? m.moveModeEmpty : m.moveModeHint}`}
+            disabled={count === 0 && !move.on}
+          />
+        </span>
+      )}
       <span className="view-tool picked-tool" data-empty={count === 0 || undefined}>
         <IconBadge
           icon={<PickedIcon />}

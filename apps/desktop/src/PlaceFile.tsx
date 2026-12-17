@@ -12,16 +12,19 @@ import { duelNames, useFindings } from "./Duels";
 import { dayOf } from "./game-check-texts";
 import type { AreaObject } from "./generated/area-objects";
 import type { PathConflict, RenderedReport } from "./generated/rendered-report";
+import { reportSpots } from "./health";
 import { InfoTip } from "./info-tip";
 import { LoadingLine } from "./LoadingMallet";
 import { CM_PER_UNIT } from "./moves";
-import { chooseSpot, pinsOf, undecideSpot } from "./patch";
+import { chooseSpot, pinsOf } from "./patch";
+import { isBuilt } from "./path-builds";
 import { isProven, usePathChecks, useProof, withOffers } from "./path-repairs";
 import { pathFixKey } from "./paths-between";
-import { placeArea } from "./paths-relay";
+import { placeArea, relayBuild } from "./paths-relay";
 import { PinButton } from "./pins";
 import {
   cellAt,
+  decisionSource,
   duelsAtModels,
   isQuiet,
   openCount,
@@ -31,6 +34,7 @@ import {
   placeFileOf,
   placeName,
   placesWithWork,
+  takeBackSpot,
 } from "./place-file";
 import { placeFileTexts } from "./place-file-texts";
 import { RelayPaths } from "./relay-paths";
@@ -42,18 +46,20 @@ import "./place-file.css";
 
 /** The place a page is opened at: nothing, or a cell. */
 export function PlaceFile({ report, place }: { report: RenderedReport; place: PlaceRef | null }) {
-  const { spots, patchChoices, decided, book } = useSession();
+  const { patchChoices, decided, book, ignored } = useSession();
   const p = placeFileTexts[useSession().lang];
+  // The spots as Map collisions and the overview count them: once each, and
+  // none of a finding set aside.
   const input = useMemo(
     () => ({
-      spots: [...spots.values()].flat(),
-      pathConflicts: report.pathConflicts,
-      pathStacks: report.pathStacks,
-      unlaidPaths: report.unlaidPaths,
+      spots: reportSpots(report, ignored, patchChoices).map((each) => each.spot),
+      pathConflicts: report.pathConflicts?.filter((each) => !ignored.has(each.finding)),
+      pathStacks: report.pathStacks?.filter((each) => !ignored.has(each.finding)),
+      unlaidPaths: report.unlaidPaths?.filter((each) => !ignored.has(each.finding)),
       choices: patchChoices,
       decisionOf: (spot: Parameters<typeof decided.decisionOf>[0]) => decided.decisionOf(spot),
     }),
-    [spots, report, patchChoices, decided],
+    [report, ignored, patchChoices, decided],
   );
   if (place === null) {
     return <Pick input={input} />;
@@ -230,7 +236,7 @@ function SpotRow({ entry }: { entry: PlaceSpot }) {
   const { lang, patchChoices, setPatchChoices, decideSpot, showOnMap } = useSession();
   const p = placeFileTexts[lang];
   const { spot, key } = entry;
-  const own = key !== null && key in patchChoices;
+  const source = decisionSource(patchChoices, spot);
   return (
     <li className="place-row" data-state={entry.decided ? "decided" : "open"}>
       <div className="place-row-main">
@@ -258,11 +264,12 @@ function SpotRow({ entry }: { entry: PlaceSpot }) {
             {p.takeSuggestion(entry.suggested)}
           </button>
         )}
-        {own && key !== null && (
+        {source !== null && (
           <button
             type="button"
             className="small quiet"
-            onClick={() => setPatchChoices(undecideSpot(patchChoices, key))}
+            title={source === "spot" ? undefined : p.undoSource(source)}
+            onClick={() => setPatchChoices(takeBackSpot(patchChoices, spot))}
           >
             {p.undo}
           </button>
@@ -277,10 +284,11 @@ function SpotRow({ entry }: { entry: PlaceSpot }) {
 }
 
 function PathSection({ file, report }: { file: PlaceFileData; report: RenderedReport }) {
-  const { lang } = useSession();
+  const { lang, patchChoices } = useSession();
   const p = placeFileTexts[lang];
   const total = file.conflicts.length + file.stacks.length + file.unlaid.length;
   const area = placeArea(file);
+  const laidAnew = area !== null && isBuilt(patchChoices, relayBuild(area));
   if (total === 0 && area === null) {
     return null;
   }
@@ -292,8 +300,14 @@ function PathSection({ file, report }: { file: PlaceFileData; report: RenderedRe
       aside={total > 0 ? <Badge>{total}</Badge> : undefined}
     >
       <ul className="place-rows">
-        {file.conflicts.map((conflict) => (
-          <ConflictRow key={conflict.navmesh} conflict={conflict} report={report} />
+        {file.conflicts.map((conflict, index) => (
+          <ConflictRow
+            key={conflict.navmesh}
+            conflict={conflict}
+            report={report}
+            title={p.pathsAt(file.label, file.conflicts.length > 1 ? index + 1 : null)}
+            laidAnew={laidAnew}
+          />
         ))}
         {file.stacks.map((stack) => (
           <PathLinkRow
@@ -330,7 +344,19 @@ function PathLinkRow({ text, at }: { text: string; at: string }) {
   );
 }
 
-function ConflictRow({ conflict, report }: { conflict: PathConflict; report: RenderedReport }) {
+function ConflictRow({
+  conflict,
+  report,
+  title,
+  laidAnew,
+}: {
+  conflict: PathConflict;
+  report: RenderedReport;
+  /** What the row is called: the place, never the mesh's internal key. */
+  title: string;
+  /** Whether the paths of the whole place are kept as laid anew, which replace this repair. */
+  laidAnew: boolean;
+}) {
   const { lang, showPaths, patchChoices, setPatchChoices } = useSession();
   const { decisions: decided } = useDecisions();
   const p = placeFileTexts[lang];
@@ -344,9 +370,10 @@ function ConflictRow({ conflict, report }: { conflict: PathConflict; report: Ren
   return (
     <li className="place-row" data-state={decision !== undefined || !broken ? "decided" : "open"}>
       <div className="place-row-main">
-        <strong>{conflict.navmesh}</strong>
+        <strong title={conflict.navmesh}>{title}</strong>
         <Badge tone={broken ? "warning" : "neutral"}>{broken ? p.brokenPath : p.worksPath}</Badge>
         {broken && <span className="aside">{p.brokenWithDoors(conflict.doorsCutOff)}</span>}
+        {laidAnew && broken && <span className="aside">{p.replacedByRelay}</span>}
         {decision?.type === "repair" && (
           <span className="aside">
             {p.repairChosen}

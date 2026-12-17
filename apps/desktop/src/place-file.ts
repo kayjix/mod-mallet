@@ -16,7 +16,15 @@ import type {
   UnlaidPaths,
 } from "./generated/rendered-report";
 import { type Move, movesOf } from "./moves.ts";
-import { type PatchChoices, spotKey } from "./patch.ts";
+import {
+  decisionAt,
+  matchKey,
+  type PatchChoices,
+  spotKey,
+  undecideSpot,
+  withoutObjectKeys,
+} from "./patch.ts";
+import { PATHBUILD } from "./path-builds.ts";
 import { pathFixKey, spellOut } from "./paths-between.ts";
 import { type Restore, restoresOf } from "./restores.ts";
 
@@ -211,13 +219,65 @@ export function placeName(place: PlaceRef): string {
     : placeLabel({ type: "exterior", world: place.world, x: place.x, y: place.y });
 }
 
+/**
+ * Whether the choices keep paths for the place of `unlaid`: built for its
+ * mod, or laid anew for the whole place (ADR 0118).
+ */
+export function isLaid(unlaid: UnlaidPaths, choices: PatchChoices): boolean {
+  const { location } = unlaid;
+  const place =
+    location.type === "exterior" ? `${location.world} ${location.x},${location.y}` : location.cell;
+  const owners = new Set(["relay", unlaid.plugin?.toLowerCase()]);
+  return Object.entries(choices).some(([key, value]) => {
+    if (value === null || !key.startsWith(PATHBUILD)) {
+      return false;
+    }
+    const [owner, ...rest] = key.slice(PATHBUILD.length).split("|");
+    return owner !== undefined && owners.has(owner) && rest.join("|") === place.toLowerCase();
+  });
+}
+
+/**
+ * The choices with whatever decides a spot taken back, wherever it comes
+ * from: the spot's own choice, the choice for its whole pair, or parts of
+ * it hidden on their own. The pair's choice takes the other spots of the
+ * pair back with it.
+ */
+export function takeBackSpot(choices: PatchChoices, spot: MapSpot): PatchChoices {
+  const key = spotKey(spot);
+  let next = key === null ? { ...choices } : undecideSpot(choices, key);
+  delete next[spot.finding];
+  if (decisionAt(next, spot.finding, key, spot.parts ?? []) !== undefined) {
+    next = withoutObjectKeys(
+      next,
+      new Set((spot.parts ?? []).map((part) => matchKey(part.object))),
+    );
+  }
+  return next;
+}
+
+/** Where the decision of a spot comes from: its own choice, its pair's, or hidden parts. */
+export function decisionSource(
+  choices: PatchChoices,
+  spot: MapSpot,
+): "spot" | "pair" | "parts" | null {
+  const key = spotKey(spot);
+  if (key !== null && key in choices) {
+    return "spot";
+  }
+  if (spot.finding in choices) {
+    return "pair";
+  }
+  return decisionAt(choices, spot.finding, key, spot.parts ?? []) === undefined ? null : "parts";
+}
+
 /** How many things at the place are still open for the user. */
 export function openCount(file: PlaceFile, choices: PatchChoices): number {
   const spots = [...file.spots, ...file.doors].filter((entry) => !entry.decided).length;
   const paths = file.conflicts.filter(
     (each) => each.state?.type === "broken" && !(pathFixKey(each.navmesh) in choices),
   ).length;
-  return spots + paths + file.unlaid.length;
+  return spots + paths + file.unlaid.filter((each) => !isLaid(each, choices)).length;
 }
 
 /** Whether nothing at all is known about the place. */
@@ -305,7 +365,9 @@ export function placesWithWork(
     }
   }
   for (const each of input.unlaidPaths ?? []) {
-    add(each.location);
+    if (!isLaid(each, input.choices)) {
+      add(each.location);
+    }
   }
   return [...found.values()].sort(
     (a, b) => b.open - a.open || placeName(a.place).localeCompare(placeName(b.place)),
