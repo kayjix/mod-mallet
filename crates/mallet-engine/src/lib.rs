@@ -48,6 +48,7 @@ mod raster;
 mod reach;
 mod recheck;
 mod routes;
+mod script_owners;
 mod separation;
 mod settings;
 mod share;
@@ -654,7 +655,7 @@ pub(crate) fn analyse(
         .clone()
         .map(|changes| mallet_analysis::versions::with_unfit(changes, &findings));
     let map = mallet_analysis::map::world_map(&context);
-    let duels = mallet_analysis::duels::duels(&findings, &context);
+    let duels = script_owners::duels(&findings, &context, game_dir);
     let mut path_conflicts = mallet_analysis::navmeshes::conflicts(&context);
     // Mod Mallet repairs paths only in the games it writes plugins for: no
     // "Can be repaired" anywhere else.

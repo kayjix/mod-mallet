@@ -10,6 +10,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use mallet_core::duel::{DuelFile, TechnicalCall, TechnicalRule, Topic};
 
+use crate::ScriptOwners;
+
 /// The rule that applies to a file below the data directory, and the name
 /// of the plugin (without ending, lower case) the file belongs to, where
 /// the rule goes by one.
@@ -44,16 +46,37 @@ fn rule_of(path: &str) -> Option<(TechnicalRule, Option<String>)> {
     None
 }
 
+/// The side whose plugin attaches the script at `path`: where plugins of
+/// both sides do, the one that loads last, as it wins the record. `None`
+/// where no plugin of either side attaches it (or the map was not read).
+fn script_side(path: &str, stems: &[BTreeSet<String>; 2], owners: &ScriptOwners) -> Option<u8> {
+    let lower = path.to_ascii_lowercase().replace('\\', "/");
+    let name = lower.rsplit('/').next()?;
+    let name = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    owners.get(name)?.iter().rev().find_map(|plugin| {
+        match (stems[0].contains(plugin), stems[1].contains(plugin)) {
+            (true, false) => Some(0),
+            (false, true) => Some(1),
+            _ => None,
+        }
+    })
+}
+
 /// Marks each file of the files topic that a clear rule covers.
 /// `stems` are the plugin names (without ending, lower case) of each of
 /// the two sides; `winning` is the side the game takes the files from now.
-pub(crate) fn annotate(files: &mut [DuelFile], stems: &[BTreeSet<String>; 2], winning: Option<u8>) {
+pub(crate) fn annotate(
+    files: &mut [DuelFile],
+    stems: &[BTreeSet<String>; 2],
+    winning: Option<u8>,
+    owners: &ScriptOwners,
+) {
     for file in files.iter_mut().filter(|file| file.topic == Topic::Files) {
         let Some((rule, plugin)) = rule_of(&file.path) else {
             continue;
         };
         let side = match (rule, plugin) {
-            (TechnicalRule::Script, _) => winning,
+            (TechnicalRule::Script, _) => script_side(&file.path, stems, owners).or(winning),
             (_, Some(plugin)) => match (stems[0].contains(&plugin), stems[1].contains(&plugin)) {
                 (true, false) => Some(0),
                 (false, true) => Some(1),
@@ -123,7 +146,12 @@ mod tests {
     #[test]
     fn a_menu_text_goes_to_the_mod_with_its_plugin() {
         let mut files = [file("interface/translations/SkyUI_SE_english.txt")];
-        annotate(&mut files, &stems(&["other"], &["skyui_se"]), Some(0));
+        annotate(
+            &mut files,
+            &stems(&["other"], &["skyui_se"]),
+            Some(0),
+            &ScriptOwners::new(),
+        );
         let call = files[0].technical;
         assert_eq!(call.map(|call| call.rule), Some(TechnicalRule::MenuText));
         assert_eq!(call.and_then(|call| call.side), Some(1));
@@ -135,7 +163,12 @@ mod tests {
             file("interface/translations/SkyUI_SE_german.txt"),
             file("interface/translations/skyui_se.txt"),
         ];
-        annotate(&mut files, &stems(&["other"], &["skyui_se"]), Some(0));
+        annotate(
+            &mut files,
+            &stems(&["other"], &["skyui_se"]),
+            Some(0),
+            &ScriptOwners::new(),
+        );
         assert!(files.iter().all(|file| {
             file.technical
                 .is_some_and(|call| call.rule == TechnicalRule::MenuText && call.side.is_none())
@@ -145,30 +178,95 @@ mod tests {
     #[test]
     fn mcm_settings_go_to_the_mod_with_the_plugin_of_their_folder() {
         let mut files = [file("MCM/Config/Frostfall/config.json")];
-        annotate(&mut files, &stems(&["frostfall"], &["x"]), Some(1));
+        annotate(
+            &mut files,
+            &stems(&["frostfall"], &["x"]),
+            Some(1),
+            &ScriptOwners::new(),
+        );
         assert_eq!(files[0].technical.and_then(|call| call.side), Some(0));
     }
 
     #[test]
     fn a_script_has_no_side_when_the_duel_has_no_single_winner() {
         let mut files = [file("scripts/foo.pex")];
-        annotate(&mut files, &stems(&[], &[]), None);
+        annotate(&mut files, &stems(&[], &[]), None, &ScriptOwners::new());
         assert_eq!(agreed_side(&files, true, 1), None);
     }
 
     #[test]
     fn a_plugin_of_neither_or_both_sides_decides_nothing() {
         let mut files = [file("interface/translations/foo_english.txt")];
-        annotate(&mut files, &stems(&["bar"], &["baz"]), Some(0));
+        annotate(
+            &mut files,
+            &stems(&["bar"], &["baz"]),
+            Some(0),
+            &ScriptOwners::new(),
+        );
         assert_eq!(files[0].technical.and_then(|call| call.side), None);
-        annotate(&mut files, &stems(&["foo"], &["foo"]), Some(0));
+        annotate(
+            &mut files,
+            &stems(&["foo"], &["foo"]),
+            Some(0),
+            &ScriptOwners::new(),
+        );
         assert_eq!(files[0].technical.and_then(|call| call.side), None);
     }
 
+    fn owners(list: &[(&str, &[&str])]) -> ScriptOwners {
+        list.iter()
+            .map(|(script, plugins)| {
+                (
+                    (*script).to_owned(),
+                    plugins.iter().map(|plugin| (*plugin).to_owned()).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_script_goes_with_the_plugin_that_attaches_it() {
+        // Side 1 wins the file on load order, but only side 0's plugin
+        // uses the script.
+        let mut files = [file("scripts/Gate.pex"), file("Scripts/Source/gate.psc")];
+        annotate(
+            &mut files,
+            &stems(&["gatemod"], &["other"]),
+            Some(1),
+            &owners(&[("gate", &["gatemod"])]),
+        );
+        assert!(
+            files
+                .iter()
+                .all(|file| file.technical.and_then(|call| call.side) == Some(0))
+        );
+    }
+
+    #[test]
+    fn where_both_plugins_attach_a_script_the_later_one_decides() {
+        let mut files = [file("scripts/gate.pex")];
+        let both = owners(&[("gate", &["early", "late"])]);
+        annotate(&mut files, &stems(&["early"], &["late"]), Some(0), &both);
+        assert_eq!(files[0].technical.and_then(|call| call.side), Some(1));
+        annotate(&mut files, &stems(&["late"], &["early"]), Some(1), &both);
+        assert_eq!(files[0].technical.and_then(|call| call.side), Some(0));
+    }
+
+    #[test]
+    fn a_script_no_plugin_of_the_sides_attaches_follows_the_load_order() {
+        let mut files = [file("scripts/gate.pex")];
+        annotate(
+            &mut files,
+            &stems(&["a"], &["b"]),
+            Some(1),
+            &owners(&[("gate", &["third"])]),
+        );
+        assert_eq!(files[0].technical.and_then(|call| call.side), Some(1));
+    }
     #[test]
     fn scripts_follow_the_load_order() {
         let mut files = [file("scripts/foo.pex"), file("Scripts/Source/foo.psc")];
-        annotate(&mut files, &stems(&[], &[]), Some(1));
+        annotate(&mut files, &stems(&[], &[]), Some(1), &ScriptOwners::new());
         assert!(
             files
                 .iter()
@@ -179,7 +277,7 @@ mod tests {
     #[test]
     fn other_files_are_left_alone() {
         let mut files = [file("sound/fx/a.xwm"), file("skse/plugins/x.dll")];
-        annotate(&mut files, &stems(&[], &[]), Some(0));
+        annotate(&mut files, &stems(&[], &[]), Some(0), &ScriptOwners::new());
         assert!(files.iter().all(|file| file.technical.is_none()));
     }
 
@@ -189,12 +287,22 @@ mod tests {
             file("interface/translations/a_english.txt"),
             file("scripts/a.pex"),
         ];
-        annotate(&mut files, &stems(&["a"], &[]), Some(0));
+        annotate(
+            &mut files,
+            &stems(&["a"], &[]),
+            Some(0),
+            &ScriptOwners::new(),
+        );
         assert_eq!(agreed_side(&files, true, 2), Some(0));
         // A file the duel is about but did not list.
         assert_eq!(agreed_side(&files, true, 3), None);
         assert_eq!(agreed_side(&files, false, 2), None);
-        annotate(&mut files, &stems(&["a"], &[]), Some(1));
+        annotate(
+            &mut files,
+            &stems(&["a"], &[]),
+            Some(1),
+            &ScriptOwners::new(),
+        );
         assert_eq!(agreed_side(&files, true, 2), None);
     }
 

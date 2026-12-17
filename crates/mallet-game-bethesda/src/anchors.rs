@@ -618,10 +618,28 @@ fn large_references(data: &[u8]) -> Vec<u32> {
 /// quest's aliases. Stops where the data cannot be read and keeps what was
 /// found before.
 fn script_objects(data: &[u8], quest: bool) -> Vec<u32> {
-    let mut reader = Cursor { data, at: 0 };
+    let mut reader = Cursor {
+        data,
+        at: 0,
+        names: Vec::new(),
+    };
     let mut found = Vec::new();
     let _ = read_scripts_of(&mut reader, quest, &mut found);
     found
+}
+
+/// The names, in lower case, of the scripts a `VMAD` field attaches to its
+/// record (with `quest`, also those of a quest's aliases). Stops where the
+/// data cannot be read and keeps what was found before.
+pub fn script_names(data: &[u8], quest: bool) -> Vec<String> {
+    let mut reader = Cursor {
+        data,
+        at: 0,
+        names: Vec::new(),
+    };
+    let mut found = Vec::new();
+    let _ = read_scripts_of(&mut reader, quest, &mut found);
+    reader.names
 }
 
 /// Reads a `VMAD` field; `None` where it cannot be read on.
@@ -661,7 +679,7 @@ fn read_scripts(
 ) -> Option<()> {
     let scripts = reader.u16()?;
     for _ in 0..scripts {
-        reader.string()?;
+        reader.script_name()?;
         if version >= 4 {
             reader.skip(1)?;
         }
@@ -735,6 +753,8 @@ fn read_object(reader: &mut Cursor<'_>, format: u16, found: &mut Vec<u32>) -> Op
 struct Cursor<'a> {
     data: &'a [u8],
     at: usize,
+    /// The names of the scripts read so far, in lower case.
+    names: Vec<String>,
 }
 
 impl Cursor<'_> {
@@ -759,6 +779,14 @@ impl Cursor<'_> {
 
     fn u32(&mut self) -> Option<u32> {
         Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+
+    /// Reads the name of a script, keeping it.
+    fn script_name(&mut self) -> Option<()> {
+        let len = usize::from(self.u16()?);
+        let name = String::from_utf8_lossy(self.take(len)?).to_ascii_lowercase();
+        self.names.push(name);
+        Some(())
     }
 
     /// Skips a text with a two-byte length.
@@ -1179,6 +1207,28 @@ mod tests {
         let full = vmad(&[]);
         let cut = full.get(..full.len() - 3).unwrap();
         assert_eq!(script_objects(cut, false), vec![0x802, 0x803]);
+    }
+
+    #[test]
+    fn the_names_of_attached_scripts_are_read() {
+        assert_eq!(script_names(&vmad(&[]), false), vec!["gatescript"]);
+        // Two scripts: the second is only reachable past the first's
+        // properties.
+        let mut data = le16(&[5, 2, 2]);
+        for name in ["First", "Second"] {
+            data.extend(text(name));
+            data.push(0);
+            data.extend(le16(&[1]));
+            data.extend(text("Lever"));
+            data.extend([1, 1]);
+            data.extend(object(0x802, u16::MAX));
+        }
+        assert_eq!(script_names(&data, false), vec!["first", "second"]);
+        // A cut field keeps what came before the cut.
+        assert_eq!(
+            script_names(data.get(..30).unwrap_or_default(), false),
+            vec!["first"]
+        );
     }
 
     #[test]

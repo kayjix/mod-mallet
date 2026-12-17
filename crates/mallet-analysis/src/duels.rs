@@ -230,6 +230,7 @@ pub fn duels(findings: &[Finding], context: &Context<'_>) -> Vec<ModDuel> {
                 .collect();
             topics.sort_by(|a, b| b.count.cmp(&a.count).then(a.topic.cmp(&b.topic)));
             let suggestion = suggest_for(
+                context,
                 &mut gathered.files,
                 &topics,
                 [&first_key, &second_key],
@@ -635,6 +636,7 @@ fn plugin_stems_by_side(context: &Context<'_>) -> HashMap<String, BTreeSet<Strin
 /// on" and every file is a technical one a clear rule gives to one side
 /// (which also marks each file with what the rule says of it).
 fn suggest_for(
+    context: &Context<'_>,
     files: &mut [DuelFile],
     topics: &[DuelTopic],
     keys: [&String; 2],
@@ -652,6 +654,7 @@ fn suggest_for(
             .iter()
             .find(|topic| topic.topic == Topic::Files)
             .and_then(|topic| topic.winning),
+        context.script_owners(),
     );
     let only_files = topics.iter().all(|topic| topic.topic == Topic::Files);
     let files_count = topics.first().map_or(0, |topic| topic.count);
