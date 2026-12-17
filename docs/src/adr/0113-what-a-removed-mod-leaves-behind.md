@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-28
-- Read now: [Scan, findings and knowledge](../features/scan-and-findings.md), [Mod managers and actions](../features/mod-managers-and-actions.md), [Overview, health and tasks](../features/overview-and-tasks.md), [Versions, crashes, dependencies and the toolbox](../features/versions-crashes-and-toolbox.md) describe how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
+- Read now: [Scan, findings and knowledge](../features/scan-and-findings.md), [Mod managers and actions](../features/mod-managers-and-actions.md), [Overview, health and what is open](../features/overview-and-tasks.md), [Versions, crashes, dependencies and the toolbox](../features/versions-crashes-and-toolbox.md) describe how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: ADR 0034 (a reinstall may also untick options), ADR 0068 (the report says which installer option put a plugin in, and which masters are missing)
 
 ## Context
