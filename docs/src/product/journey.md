@@ -22,7 +22,7 @@ page; ADR 0070 made the patch several patches, each its own mod; ADR 0077
 and 0121 gave every page one UI kit and a top bar; ADR 0086 added a small
 helper, Mal the Rubber Mallet, who ADR 0107 made always present; and in
 0.6.0 the Tasks page was dissolved into the Overview (*Next up*), and a
-search (Ctrl+K) and a *Place file* were added.
+search (Ctrl+K) and a *Place file* were added. Between 0.5.0 and 0.7.0 the journey also gained a generator of paths for places that have none, paths laid anew where two versions cannot be joined, *Fix my Skyrim* (one button for the whole setup, run in the background), *Move one side apart* as a third decision beside hiding and keeping, a check list for the game with ticks on places found fine, and a list of pinned spots.
 
 The sidebar and the pages are, from the top: *Overview* (the home of the
 game in use, with *Next up* and the two ways in, *Fix my Skyrim* and *Just
@@ -353,7 +353,7 @@ by category (ADR 0076 and 0082): crash risks, one click (the mod manager
 does it), decisions, things to do yourself, advice, notes, and what was set
 aside. Collisions are decided only on Map collisions and duels about files
 on Asset collisions; the overview shows them as a count and a way there.
-[Overview, health and what is open](../features/overview-and-tasks.md) has the
+[Overview and next up](../features/overview-and-tasks.md) has the
 details.
 
 An opened row is compact: what the finding is, then one row of buttons (the

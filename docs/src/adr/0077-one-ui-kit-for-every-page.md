@@ -5,7 +5,7 @@
 > hold. How it works now: [The app around it](../features/app-shell.md). Where the two differ, the book is right
 > ([ADR 0108](0108-feature-books-describe-the-app.md)).
 
-- Status: accepted, amended 2026-11-25 (switches, sorting and notes that open)
+- Status: accepted, amended 2026-11-25 (switches, sorting and notes that open); changed by [ADR 0121](0121-ui-building-blocks.md): the kit gains a notice row, menu, dropdown, disclosure, icon button and badge
 - Date: 2026-11-22
 
 ## Context

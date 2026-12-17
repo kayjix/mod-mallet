@@ -2,7 +2,7 @@
 
 > **Archived.** This record is history: it says why something was decided
 > on its date, not how the app works today, and parts of it may no longer
-> hold. How it works now: [Overview, health and what is open](../features/overview-and-tasks.md). Where the two differ, the book is right
+> hold. How it works now: [Overview and next up](../features/overview-and-tasks.md). Where the two differ, the book is right
 > ([ADR 0108](0108-feature-books-describe-the-app.md)).
 
 - Status: accepted

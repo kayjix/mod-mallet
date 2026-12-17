@@ -18,7 +18,7 @@ Each book has these sections:
 ## The books
 
   - [Scan, findings and knowledge](scan-and-findings.md)
-  - [Overview, health and what is open](overview-and-tasks.md)
+  - [Overview and next up](overview-and-tasks.md)
   - [Step by step](step-by-step.md)
   - [Map and the world in 3D](map-and-world-view.md)
   - [Map collisions](map-collisions.md)

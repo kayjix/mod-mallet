@@ -5,7 +5,7 @@
 > hold. How it works now: [Decisions, patches and the plugins Mod Mallet writes](../features/patches-and-written-plugins.md). Where the two differ, the book is right
 > ([ADR 0108](0108-feature-books-describe-the-app.md)).
 
-- Status: accepted, amended 2026-11-22 (buttons moved into the sidebar; a patch is "being edited")
+- Status: accepted, amended 2026-11-22 (buttons moved into the sidebar; a patch is "being edited"); changed by [ADR 0121](0121-ui-building-blocks.md): back, forward and the patch selector sit in a top bar
 - Date: 2026-11-22
 - Changes: [ADR 0053](0053-shareable-patches-in-parts.md) (one patch with
   parts), [ADR 0060](0060-objects-moved-a-little-through-a-plugin.md) and

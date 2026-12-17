@@ -98,7 +98,7 @@ doing the work of a page's frame.
 - Sidebar tests lose the foot; the top bar has its own tests (`shell.test.ts`).
 - The page's name is shown once, in the breadcrumb of the top bar.
 - Page layouts are not redesigned here; later work uses these parts.
-- 2026-12-17: the slot of item 8 holds the global search since 0.6.0 (Ctrl+K). The rules R1 to R4 were applied to the overview, Step by step, the Patch page and the Mods page (side panel); the final audit added a small glossary of words (spot, passage, duel, patch, winner) shown as tooltips on labels, which follows R2. The tasks count of item 2 is the overview badge, which counts what the list under *Next up* shows ([Overview, health and what is open](../features/overview-and-tasks.md)).
+- 2026-12-17: the slot of item 8 holds the global search since 0.6.0 (Ctrl+K). The rules R1 to R4 were applied to the overview, Step by step, the Patch page and the Mods page (side panel); the final audit added a small glossary of words (spot, passage, duel, patch, winner) shown as tooltips on labels, which follows R2. The tasks count of item 2 is the overview badge, which counts what the list under *Next up* shows ([Overview and next up](../features/overview-and-tasks.md)).
 
 ## Alternatives considered
 

@@ -1,4 +1,4 @@
-# Overview, health and what is open
+# Overview and next up
 
 <!-- Feature book. Describes the app as it is; see docs/src/features/README.md. -->
 

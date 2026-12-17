@@ -56,6 +56,12 @@ alphabetically within each group.
 **Mesh (NIF)**
 : The 3D model of an object. It names the textures it uses by path.
 
+**NAVI (map of paths)**
+: The game's overview of all its navigation meshes: which meshes exist and which
+  lead into which. The game plans long walks over it before it looks at the
+  meshes themselves. A plugin that adds or changes meshes needs entries in it;
+  Mod Mallet writes them with its paths.
+
 **Navmesh**
 : The surface non-player characters can walk on, stored per cell.
 
@@ -106,8 +112,32 @@ alphabetically within each group.
 : The category of a finding, for example `extender.plugin-incompatible`. All
   kinds are listed in the [finding catalog](../reference/findings.md).
 
+**Place file**
+: The page of one place in the world (a cell, a building, an interior) with
+  everything going on there: what collides, what the patch decides, the
+  paths. Search and the map open it.
+
+**Quality tier**
+: How good newly made paths look to Mod Mallet's own checks: *good*,
+  *okay* or *experimental*. Only *good* results are taken by the automatic
+  modes; the others wait for the user's click.
+
+**Re-check**
+: Reading again only the parts of the setup that changed, so the report is
+  updated in place instead of by a whole new scan.
+
+**Relay (paths laid anew)**
+: Paths of one place made again from the world as the patch leaves it, cut
+  cleanly into the paths around, where simply joining two versions of the
+  paths does not work.
+
 **Scan**
 : One run of ingest and analysis. A scan only reads.
 
 **Subject**
 : What a finding is about, such as a file.
+
+**Trouble report**
+: The page section of one mod that adds up what it collides with, how often
+  and how badly, and grades it, to find the mods that cause most of the
+  trouble.

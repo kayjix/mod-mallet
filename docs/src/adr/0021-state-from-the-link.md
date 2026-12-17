@@ -5,7 +5,7 @@
 > hold. How it works now: [Scan, findings and knowledge](../features/scan-and-findings.md), [Mod managers and actions](../features/mod-managers-and-actions.md). Where the two differ, the book is right
 > ([ADR 0108](0108-feature-books-describe-the-app.md)).
 
-- Status: accepted
+- Status: accepted; changed by [ADR 0120](0120-a-changed-setup-is-read-again-in-parts.md): the scan reads the newer of the link's copy and the backup, and the watcher compares content
 - Date: 2026-11-15
 
 ## Context

@@ -4,7 +4,7 @@ Scope: The wizard around it (the bar of steps with its progress, the two cards o
 
 Decisions this book replaces as the place to read: [0050](../adr/0050-a-guided-review-through-the-homes.md), [0080](../adr/0080-collisions-decided-by-side-with-the-pictures.md), [0083](../adr/0083-step-by-step-says-what-is-at-stake.md), [0116](../adr/0116-automatic-decisions-and-patch-housekeeping.md).
 
-Related books: [Map collisions](map-collisions.md) (what a spot, a passage and a decision are), [Working in the 3D views](3d-interaction.md), [Overview, health and what is open](overview-and-tasks.md), [Asset collisions and the catalogue](assets-and-catalogue.md), [Decisions, patches and the plugins Mod Mallet writes](patches-and-written-plugins.md).
+Related books: [Map collisions](map-collisions.md) (what a spot, a passage and a decision are), [Working in the 3D views](3d-interaction.md), [Overview and next up](overview-and-tasks.md), [Asset collisions and the catalogue](assets-and-catalogue.md), [Decisions, patches and the plugins Mod Mallet writes](patches-and-written-plugins.md).
 
 ## What it is for
 

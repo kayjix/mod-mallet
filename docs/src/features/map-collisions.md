@@ -311,8 +311,8 @@ and installed on the patch page.
   decided or not; the open ones first, then the decided ones, each part in
   the group's order. Deciding a spot moves its row down, never out, and a
   passage decided in full stays listed. "Hide decided spots" leaves decided
-  spots out of every other group only, and "Go to conflict" no longer
-  switches it off for a spot whose passage lists it anyway. Previous and
+  spots out of every other group only, and "Go to conflict" leaves it
+  as it is for a spot whose passage lists it anyway. Previous and
   next keep the group's order, without the decided spots moved down.
 - **Spots near each other without a passage.** Spots of the same finding
   and place within 600 units (about 8.6 m) of each other, chained, form a
@@ -490,8 +490,9 @@ columns shows the variants. Nothing is recorded until *Move it apart*.
   both is drawn at once. *Move it apart* records one move per object
   through `Decisions.move` like the move mode (the spots of the moved
   objects are set to keep both), which also carries their paths into the
-  plugin of paths when the patch is written (ADR 0096); *Put it all back*
-  takes them back. After a move the paths of the place are checked as laid anew and kept by themselves where rated good with nothing lost, else offered as the *Lay the paths of this place anew* row under the buttons; *Put it all back* takes back the moves, the spot decisions the move made and a region it laid.
+  plugin of paths when the patch is written (ADR 0096).
+- **Laying the paths of the place anew, by itself** (`apart-panel.tsx`, `paths-relay.ts`, `path-builds.ts`). Once a move is recorded the window asks the engine for the paths of the place around it, laid anew from the world as the patch would leave it (`relayBuild`, `pathBuild`; see [Paths characters walk](paths.md)). If the result is rated *good* and loses nothing (no door, marker or way that was reached before), it is kept at once as a decision of its own (`pathbuild:` in the patch's choices, `mergedRelay`) and the line over the buttons says so. Otherwise nothing is kept and the *Lay the paths of this place anew* row (`RelayPaths`) under the buttons offers it with its quality chip, for the user to look at. The answer is dropped when the moves were put back or another collision was opened while the engine worked (a generation guard), so no kept region is left without its moves.
+- **What *Put it all back* takes back**: every move recorded by this panel; the *keep both* decisions the move made on the spots of the moved objects (only those that still hold what the move put there, a decision the user changed since stays); and the laid region, if it was kept by itself. A region the user laid by hand from the row is not taken back by it (its own *Undo* does that).
 - **Step by step, automatic.** `listApartQuestions` (`apart.ts`) lists the
   collisions that can be moved apart with their best variant, as questions;
   nothing in it records a move, and the automatic run never applies one
@@ -542,6 +543,8 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
 - **Below the list**, where the objects are: *‹ Previous*, *Next ›* and
   *Next open »*, with the keys in their tooltips.
 - The current spot is the highlighted row of the list.
+- **Pinned spots.** The pushpin in a spot's head (and a row's pushpin) keeps the spot for later; the pins belong to the patch being edited. They are one list shown in three places (`pinned-list.tsx`, `pinned.ts`): the page *Pinned* the sidebar opens, the top bar's pin button (a short list, each entry opened with one click) and a section of *Next up* on the overview. *Pinned only* in the filter narrows this page to them, and opening the collisions from one of those lists switches it on. *Take suggestions* leaves a pinned spot open. A pin is no decision and the patch reads none; a spot that is decided stops needing its pin, so when choices are saved the pins of decided spots are cleared (`withoutDecidedPins`, with a note of how many).
+- **Check marks from the game** (`checked-marks.ts`, `useCheckedInGame`). Where the user stood in the game and told the patch's check list *Fine* for a place ([the patch book](patches-and-written-plugins.md)), the spots decided there carry a tick with the day in its tooltip: on the list's row, in the head of the spot and of the passage, and on the place's card on the Paths page. Nothing is written from the marks, and they exist only for a patch that has results; *Not fine* shows no tick and offers to look again.
 - Groups come in this order: passages, groups with open spots, then by the
   sort, the worst kind, the spots that are not touches, all spots and the
   name. Inside a group: by kind, a passage's spots together, deepest first.
@@ -613,13 +616,13 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   list is grouped by says which of the three comes first. The pair's panel, the
   move panel and the ways out open as a popover over the view.
 - **Doors** replace the cards of the mods with the same decision bar,
-  *Keep <mod>* for each door of a mod, *Keep all of them* and *Original game*
+  *Keep `<mod>`* for each door of a mod, *Keep all of them* and *Original game*
   (the merge into the game's own door; disabled where the game has none
   there), and a card per door
   side by side: plugin and number, *Suggested*, a locate mark (the door
   blinks and the view turns to it), an eye (this door alone, the others as
   ghosts), where it leads and whether the door there leads back, whether
-  characters walk through it. *Keep <mod>* merges the doors into that one
+  characters walk through it. *Keep `<mod>`* merges the doors into that one
   (or keeps only that one where the doors lead apart). What keeping it means is said in sentences, starting with where
   it then leads. The panel's first line says in short how many doors stand
   there and where the kept door leads ("Door of A kept: It leads to X and
@@ -941,7 +944,7 @@ not known to be right, or not built yet:
 - 2026-12-16: not examined in the bug round, and not known to be wrong: ADR 0046's ties not being checked for objects brought back, and a city cell's console command naming the host world.
 - 2026-12-16: The one bar has its fourth segment *Original game* on a spot, on stacked doors and in Step by step (it was only on a passage); with the game's icon.
 - 2026-12-16: Page redesign (plan 7.3 and 7.4). The passage banner is one slim line in the spot's head; "N of M spots decided" and "Spot i of n" are gone, progress is a thin bar in the list head and the current spot is highlighted; *Previous*, *Next*, *Next open* sit below the list (J, K, N); the pin is an icon button and *Show on the map*, *Show notes* and *Fast forward* are in a ⋯ menu; the six chips are one *Filter* button with a badge; *Group by* is a dropdown with a sentence; one decision bar (`decision-bar.tsx`) is used for spots, passages, stacked doors and Step by step; "checked in the game on `<date>`" shows on spots, rows and passages. Bugs: *Hide it in this passage* leaves no part that no spot names; switching a passage's version no longer ends in "decided, with exceptions"; the card of an object whose version is taken back names the version drawn. (The note for an exterior without land had been fixed before.)
-- 2026-12-16: Trimming a mod or letting it win (Mods page, see [Overview and tasks](overview-and-tasks.md)) write the same spot and object decisions as *Take suggestions*, through the same function with the side to keep given; the collisions list shows them like any other decision.
+- 2026-12-16: Trimming a mod or letting it win (Mods page, see [Overview and next up](overview-and-tasks.md)) write the same spot and object decisions as *Take suggestions*, through the same function with the side to keep given; the collisions list shows them like any other decision.
 - 2026-12-16: *Move one side apart*, a third way beside hiding and keeping for collisions inside each other or crossing deeply: the engine groups what belongs together (support, ADR 0117), searches free places in rings with turns, weighs them on boxes, models, ground (water or land, following the slope), doors and ways, and gives up to four variants as ordinary moves, shown in the view before they are recorded; the automatic mode only lists them as questions. Moves follow the ground now ([3D views](3d-interaction.md)).
 - 2026-12-16: The decision area of a spot is one compact container, about half as high: a left strip (the kind's colour mark, the pin, the ⋯ menu), mod A with its objects, the eye and the wand's level knob (− / +, `useWandLevel`) with *Hide N*, the spot's title in the middle (tinted by the kind, shown once there) with the decision bar and one escalation line under the columns by *Group by* (passage, pair, or a troublemaker's *Ways out* from the trouble report), and mod B mirrored. *Move one side apart* is a small button in that line and its panel, the pair panel and the ways out open as a popover over the view. The page title is gone, *Take suggestions* and *To the patch* sit at the top of the list column, the *Group by* sentence and the unmoved-part hint are tooltips or gone; the page never scrolls and the 3D view takes the freed space.
 - 2026-12-16: A passage open and a spot with stacked doors use the same one compact container: the passage gets the strip (kind mark, ⋯ with its sections), the two mods with their part counts, its title with the decision bar and the escalation line (pair or troublemaker), and its notes (stays, outcome) in one capped row; the stacked doors sit inside the container under the columns with an inner scroll. The old tall panel with its `max-height: 40vh` scroll box is gone.
@@ -949,4 +952,5 @@ not known to be right, or not built yet:
 - 2026-12-17: final audit: *Put it all back* also takes back the "keep both" decisions the move made on the spots of the moved objects; after a move the region's paths are laid anew by themselves where rated good, else offered; a file without a mod found in the search copies its path and says so in the palette; *Take suggestions* of the page keeps decisions made while it ran.
 - 2026-12-17: final audit: laying the paths anew after an accepted move is dropped when the moves were put back or another collision was opened meanwhile (a generation guard), so no kept region without moves remains.
 - 2026-12-17: audit fixes: the wand row wraps inside its own column, so *Hide N* never covers the decision bar; decision labels and a passage's title wrap instead of being cut; with *Names* off only the object under the pointer is named, also in a passage; the pair panel says "N of M spots decided"; the pin's tooltip names the filter *Pinned only* as appearing once a spot is pinned; a spot's list row names a mod's object once where both sides share the name; *Also here* and the objects hidden without a conflict are `Disclosure`s, as is the pair report; *Bring back what it stands on* is a `ToggleChip`.
+- 2026-12-17: "Go to conflict" stopped switching off *Hide decided spots* for a spot whose passage lists it anyway (earlier text of the worklist said so in its rules).
 - 2026-12-17: brought up to date with 0.7.x: the top of the list, the filter and the escalation line are described as built (the head and the filter text had been left twice); *Take suggestions* leaves pinned spots open and keeps decisions made while it runs; the other ways a decision gets here and the pages that open this one (search, place file, *Next up*) are named; the Tasks page is no longer mentioned as a way in.

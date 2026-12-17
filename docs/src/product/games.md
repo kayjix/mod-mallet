@@ -147,9 +147,8 @@ lines, a different thing altogether.
 exists for Skyrim Special Edition and VR only (and works for Enderal, on the
 same program). For the other games the patch page says so.
 
-**Plugins Mod Mallet writes.** Moves, repaired and newly laid paths,
-the map of paths and merged doors are
-written as plugins in Skyrim Special Edition's record format. Skyrim VR's
+**Plugins Mod Mallet writes.** Moves (including *Move one side apart*, which also lays the paths of its place anew), repaired and newly generated paths, paths laid anew over a conflict region, the map of paths (`NAVI`) and merged doors are
+written as plugins in Skyrim Special Edition's record format. The overview's *Fix my Skyrim*, Step by step's automatic run and the generator of paths rest on this, so they do all they do in Skyrim Special Edition and Enderal Special Edition only; elsewhere the pages say what the game lacks and the button does what the game allows. The place file and the check list for the game (ticks on decided places) read the same plugins and follow the game's patches. Skyrim VR's
 plugins are nearly the same but not tested; Fallout 4's records differ and
 need a writer of their own.
 

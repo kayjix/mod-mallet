@@ -2,7 +2,7 @@
 
 > **Archived.** This record is history: it says why something was decided
 > on its date, not how the app works today, and parts of it may no longer
-> hold. How it works now: [Overview, health and what is open](../features/overview-and-tasks.md), [The app around it](../features/app-shell.md). Where the two differ, the book is right
+> hold. How it works now: [Overview and next up](../features/overview-and-tasks.md), [The app around it](../features/app-shell.md). Where the two differ, the book is right
 > ([ADR 0108](0108-feature-books-describe-the-app.md)).
 
 - Status: accepted; changed by [ADR 0050](0050-a-guided-review-through-the-homes.md): a second exception, the guided review; [ADR 0054](0054-a-catalogue-of-the-games-things.md): the sidebar gets a catalogue page

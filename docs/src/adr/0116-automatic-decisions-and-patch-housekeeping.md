@@ -1,6 +1,6 @@
 # 0116 Automatic decisions the user chose, and a patch that keeps working
 
-- Status: accepted; changed by 0119
+- Status: accepted; changed by [ADR 0119](0119-the-navmesh-non-goal-opened-further.md)
 - Date: 2026-11-29
 - Read now: [Step by step](../features/step-by-step.md), [Decisions, patches and the plugins Mod Mallet writes](../features/patches-and-written-plugins.md) and [Mod managers and actions](../features/mod-managers-and-actions.md) describe how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: [ADR 0090](0090-the-vision-catches-up.md) (the vision's "nothing changed without the user's click" is read for a whole run the user started knowingly), [ADR 0020](0020-actions-through-the-mod-manager.md) (new requests `load-last`, `stop-load-last`, `remove-load-after`, `sort-plugins`, and `install-archive` with `enable`), [ADR 0070](0070-several-patches-that-say-what-they-decide.md) (a patch remembers what it was written against)

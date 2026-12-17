@@ -1,6 +1,6 @@
 # 0118 Paths built for things placed without any
 
-- Status: accepted; changed by 0119
+- Status: accepted; changed by [ADR 0119](0119-the-navmesh-non-goal-opened-further.md)
 - Date: 2026-11-29
 - Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
 - Changes: the non-goal "Not a navmesh generator" in [Vision and non-goals](../product/vision.md) (which ruled out laying paths for a new building); [ADR 0058](0058-paths-repaired-on-the-ground-below.md) (the plugin of paths may carry triangles laid where no hidden or moved object stood)
