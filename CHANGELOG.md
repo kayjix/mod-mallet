@@ -6,6 +6,8 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-17
+
 Fixes from a last check of everything built for 0.5.0 to 0.7.0. Nothing of
 what Mod Mallet writes has been tried in the game yet.
 
@@ -510,7 +512,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/kayjix/mod-mallet/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/kayjix/mod-mallet/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/kayjix/mod-mallet/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/kayjix/mod-mallet/compare/v0.4.0...v0.5.0
