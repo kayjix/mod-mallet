@@ -15,7 +15,8 @@ Marks:
 
 The checks of November 2026 were made on one machine with Skyrim Special
 Edition, Skyrim (2011), Fallout 4, Oblivion and Oblivion Remastered
-installed. Enderal Special Edition, Skyrim VR, Fallout 4 VR, Fallout 3 and
+installed. Nothing a patch writes has been tried in any game; the marks
+above say what is read and checked, not what was played. Enderal Special Edition, Skyrim VR, Fallout 4 VR, Fallout 3 and
 New Vegas were not installed.
 
 | Feature | Skyrim SE | Enderal SE | Skyrim VR | Skyrim (2011) | Fallout 4 | Fallout 4 VR | Fallout 3, New Vegas | Oblivion | Oblivion Remastered | Morrowind |
@@ -35,7 +36,7 @@ New Vegas were not installed.
 | Map: relief and level of detail in 3D | ✔ | ✔° | ✔° | ✔ | ✔ | ✔° | ◐ | ◐ | ◐ | ✘ |
 | Walkways, paths mode, reachability | ✔ | ✔° | ✔° | ✔ | ✔ | ✔° | ✔° | ✘ | ✘ | ✘ |
 | Patches (hiding objects) | ✔ | ✔° | ✔° | ✘ | ✘ | ✘ | ✘ | ✘ | ✘ | ✘ |
-| Plugins Mod Mallet writes: moves, paths, doors | ✔ | ✔° | ✘ | ✘ | ✘ | ✘ | ✘ | ✘ | ✘ | ✘ |
+| Plugins Mod Mallet writes: moves, paths, doors, path map | ✔ | ✔° | ✘ | ✘ | ✘ | ✘ | ✘ | ✘ | ✘ | ✘ |
 | Passages | ✔ | ✔° | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✘ | ✘ |
 | Catalogue | ✔ | ✔° | ✔° | ✔° | ✔ | ✔° | ✘ | ✘ | ✘ | ✘ |
 | Vortex | ✔ | ✔° | ✔° | ✔° | ✔° | ✔° | ✔° | ✔° | ✔ | ✘ |
@@ -137,14 +138,17 @@ Fallout 3 and New Vegas use navigation meshes of an older layout (version
 11), with vertices, triangles, links and doors in fields of their own; they
 are read too, as xEdit describes them, and tested against made-up meshes
 only, since neither game is installed on the reference machine. Only
-Skyrim's layout is cut or written. Oblivion has path grids of points and
+Skyrim's layout is cut or written, and only Skyrim's is generated (ADR
+0119): the new paths, their joins to the paths around and the map of
+paths (`NAVI`) are Skyrim Special Edition's format. Oblivion has path grids of points and
 lines, a different thing altogether.
 
 **Patches.** Mod Mallet's patches are read by Base Object Swapper, which
 exists for Skyrim Special Edition and VR only (and works for Enderal, on the
 same program). For the other games the patch page says so.
 
-**Plugins Mod Mallet writes.** Moves, repaired paths and merged doors are
+**Plugins Mod Mallet writes.** Moves, repaired and newly laid paths,
+the map of paths and merged doors are
 written as plugins in Skyrim Special Edition's record format. Skyrim VR's
 plugins are nearly the same but not tested; Fallout 4's records differ and
 need a writer of their own.

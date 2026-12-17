@@ -6,12 +6,60 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+Fixes from a last check of everything built for 0.5.0 to 0.7.0. Nothing of
+what Mod Mallet writes has been tried in the game yet.
+
 ### Fixed
 
 - Fix my Skyrim and Repair all safe now lay conflict regions anew when the result is rated good and ask about okay ones; places set aside are no longer proposed.
 - After *Move apart* the paths of the place are laid anew by itself (good results) or offered; *Put it all back* also takes back the decisions the move made.
 - Taking suggestions in a batch no longer deletes decisions made meanwhile and leaves spots pinned for later alone; undoing a pair answer takes its rule back.
 - Several rows of one place no longer share one *Kept* state for the region laid anew; a copied file path in the search is confirmed.
+- *Fix my Skyrim* no longer stops when you leave its page: the run goes on
+  in the background, its progress and report are kept, a step that fails is
+  written into the journal instead of ending the run silently, and the run
+  is read again in parts after each step.
+- Paths built or laid anew: doors that were re-attached to new triangles
+  are written, links to the game's own meshes survive, only the cells you
+  asked for get new meshes, a build that would become too large is refused
+  in words, and the written plugin is read back and compared with the plan
+  before it is kept.
+- Scanning again after a change: a change to the mod manager's files is
+  read in full instead of in part, your own requests to Vortex are not
+  mistaken for a mod being installed, and a failed deployment in Vortex is
+  noticed (Vortex extension 0.13.1).
+- Duels between files: a topic where mods win different files no longer
+  gets one winner, byte-identical files are not picked, and a lost file is
+  credited to the mod it really came from.
+- A damaged piece of a model's collision no longer hides the pieces read
+  before it.
+- Map collisions, the place file and Step by step's 3D stage: the wand row
+  wraps, labels are no longer cut off, the place file counts like the
+  overview and can take back any decision, and *Names off* shows names on
+  hover only.
+- The first-run page fills the window, the sidebar scrolls only its list of
+  pages, the Paths page no longer scrolls as a whole, the catalogue stays
+  on show while it is read again, and notices about missing parts of the
+  Vortex extension are merged into one.
+- After *Put it all back* or a new collision, a late automatic laying of
+  paths no longer comes back by itself.
+
+### Added
+
+- A few words (spot, passage, duel, patch, winner) explain themselves as a
+  tooltip where they appear on the overview.
+- The page of a patch shows the read-back proofs of every kind of repair,
+  not only of paths.
+
+### Changed
+
+- The sidebar fits small windows: the game, Toolbox and Settings stay in
+  view and only the list of pages scrolls.
+- The footer of a work list fits in one row, and object names in the
+  collision lists have more room.
+- The documentation was brought up to date with 0.5.0 to 0.7.0: the
+  feature books, the roadmap, the games page, the crate map and the decision
+  log index.
 
 ## [0.7.0] - 2026-12-17
 

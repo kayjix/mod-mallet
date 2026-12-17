@@ -42,7 +42,7 @@ mod. Switch it off and everything is as before.
 
 | Find | Understand | Fix |
 |---|---|---|
-| One list of what is wrong, crash risks first, each in a sentence you can read without knowing modding tools. | See it where it is: on the map, in 3D up close, as both mods' versions of the same place, or side by side in every mod that changes a thing. | Keep one mod's version of a place, move an object a little, mend the paths characters walk, or let Vortex reinstall a mod with the right options. |
+| One list of what is wrong, crash risks first, each in a sentence you can read without knowing modding tools. The overview says what to do next; search (Ctrl+K) finds places, mods, objects, files and findings. | See it where it is: on the map, in 3D up close, as both mods' versions of the same place, or side by side in every mod that changes a thing. | Keep one mod's version of a place, move an object a little, mend the paths characters walk, or let Vortex reinstall a mod with the right options. *Fix my Skyrim* asks a few questions and then does every step in one run, which one button takes back. |
 
 <p align="center">
   <img src="docs/assets/readme/overview.jpg" alt="The overview: a health score with its verdict, the things that lower it most, and a tile for each page" width="900">
@@ -98,6 +98,16 @@ again.
   <img src="docs/assets/readme/paths-broken.webp" alt="The Paths page: places where characters lost their way, Windhelm's Palace of the Kings selected, its upper floor's paths shown in 3D" width="900">
 </p>
 
+Where mods' paths cannot simply be put together, Mod Mallet can lay the
+paths of that place anew from the world as your patch leaves it, rate the
+result *good*, *okay* or *experimental*, read the written patch back to
+check it, and keep it only when you say so.
+
+**Which mod causes the trouble.** Each mod gets a report: how many places
+and other mods it clashes with, how far it is spread over the world, which
+paths it breaks. For a troublemaker there are three ways out, each with a
+preview: remove it, slim it down to what clashes with nothing, or let it win.
+
 **Side by side.** Faces, meshes and textures as each mod that changes them
 has them, turning in the light, so you can choose the version you like.
 
@@ -134,8 +144,11 @@ in the corner, taps you on the shoulder when something is still open.
 
 ## Where it stands
 
-Mod Mallet is in development and has no release to download yet. Much of
-what it writes has not been tried in the game yet.
+Mod Mallet is in development (after version 0.7.0) and has no release to download
+yet. **What it writes into the game has not been tried in the game yet:**
+not the patch, the moved objects, the repaired and newly laid paths, nor
+the file choices it hands to Vortex. Treat the paths it lays anew as an
+experiment, and keep your own backup.
 
 - **Skyrim Special Edition and Enderal SE with Vortex** are what it is built
   for.
@@ -144,6 +157,9 @@ what it writes has not been tried in the game yet.
   files allow; [what works for which game](docs/src/product/games.md).
 - **Mod Organizer 2** is read as the second mod manager; changes become
   steps you take in it.
+- **It scans again by itself** when your setup changed and has been quiet
+  for a few seconds, and then reads only what the change touches. You can
+  set it to ask first, or off.
 
 The app speaks English and German.
 
