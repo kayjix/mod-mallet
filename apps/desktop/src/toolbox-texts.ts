@@ -27,6 +27,10 @@ export interface ToolboxTexts {
   restartHint: string;
   updateLink: string;
   getIt: string;
+  /** The heads of the columns of the table. */
+  colTool: string;
+  colVersion: string;
+  colPurpose: string;
 }
 
 export const toolboxTexts: Record<Lang, ToolboxTexts> = {
@@ -48,6 +52,9 @@ export const toolboxTexts: Record<Lang, ToolboxTexts> = {
       "Closes Vortex the way its window's close button does, and starts it again. Vortex saves as usual first.",
     updateLink: "Update the Vortex extension",
     getIt: "Get it",
+    colTool: "Tool",
+    colVersion: "Version",
+    colPurpose: "What it is for",
   },
   de: {
     optional: (count) => `Optional (${count})`,
@@ -67,5 +74,8 @@ export const toolboxTexts: Record<Lang, ToolboxTexts> = {
       "Schließt Vortex wie über das Schließen-Kreuz des Fensters und startet es wieder. Vortex speichert vorher wie immer.",
     updateLink: "Vortex-Erweiterung aktualisieren",
     getIt: "Holen",
+    colTool: "Werkzeug",
+    colVersion: "Version",
+    colPurpose: "Wofür",
   },
 };

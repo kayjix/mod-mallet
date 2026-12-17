@@ -367,12 +367,8 @@
 
 /* The arc chosen: who needs whom, where a name leads on to its mod. */
 .dep-arc-card {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  left: 6px;
-  z-index: 2;
   display: flex;
+  margin-top: 4px;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
@@ -390,4 +386,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* What an arc says is a sentence of two names: it wraps rather than being cut. */
+.dep-tip-arc {
+  width: max-content;
+  max-width: 280px;
+}
+
+.dep-tip-arc strong {
+  white-space: normal;
 }

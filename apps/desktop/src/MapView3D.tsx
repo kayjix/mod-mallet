@@ -1081,9 +1081,8 @@ export function MapView3D({
         const { plugin, localId } = shown.object.id;
         const key = objectKey(plugin, localId);
         const inFocus = named.has(key) || overObject.current === key;
-        // With names off only the object under the pointer is named.
-        const wanted = all ? shown.marked || inFocus : overObject.current === key;
-        if (!wanted) {
+        // Without all the names nothing is written: the object under the pointer is named in a tooltip.
+        if (!all || !(shown.marked || inFocus)) {
           continue;
         }
         const [x, y, z] = shown.centre;

@@ -50,11 +50,12 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
    keeping that version would leave it (the decision's own rule,
    `keptVersion`), what the game relies on of the other side included.
 5. **Trees** (off at first: models in tree, plant, flora and grass folders
-   are left out), **Names (T)** (off at first: an object's name shows
-   while the pointer is on it, in the 3D relief and in places up close;
-   on, every marked object is named; the switch is in the 3D map views only
-   (the interior and compare views draw no names), kept
-   in the window's storage, its key `view.names` can be set like the
+   are left out), **Names (T)** (three states, places only at first:
+   *off* draws no text and names what the pointer is on in a tooltip,
+   *places* writes the names of places, *everything* adds those of the
+   marked objects; in the 3D relief, in places up close, the interior view
+   and the comparison stage (which have no places and go from off to
+   everything), kept in the window's storage as `mallet.names`, its key `view.names` can be set like the
    others; ADR 0121), **places to sit, lean, work** (on at first) and
    **Markings** (on at first; off shows the place as the game would,
    nothing tinted and what the patch hides left out, with a legend on
@@ -418,7 +419,6 @@ changed.
   measurements on the user's setup; not in the real app window by the
   developer, and nothing of it in the game.
 - Step by step's three views have the wand, picking and a short card, but no move mode, ring or edit target; a move there is made in Map collisions.
-- The Names switch (T) exists in the 3D map views only; [ADR 0121](../adr/0121-ui-building-blocks.md) says every 3D view has it, which the interior and compare views, drawing no names, do not.
 - Looked at on 2026-12-16 (originally three suspected bugs of 2026-11-28):
   - The ring's *hide or show what is picked* now keeps out what the engine
     says is locked (`useAnchorsOf`, as the card does); the scan's flag only
@@ -495,3 +495,4 @@ changed.
 - 2026-12-17: Step by step's three views have the wand, picking and the object card (`SelectionTools` takes the move mode as optional).
 - 2026-12-17: brought up to date with 0.7.x: the table and the open points no longer say Step by step's views lack the wand and the card; the card there is the short one. Checked against the code: keys, steps (10 cm, 50 cm, 1 m, 5 m; 1, 5, 15, 90 degrees), the ring's size and the wand's reach and limits are as above. Not tried in the real window by the developer, nor in the game.
 - 2026-12-17: books checked against the code after 0.7.1: up to three keys per action, and K and J for the spots.
+- 2026-12-17: the Names switch (T) has three states (off, places only, everything) and is in every 3D view again, the interior and the comparison stage included; off draws no text, a tooltip names what the pointer is on. The object card has a button to open the place file of the place the object stands at.

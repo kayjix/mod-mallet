@@ -414,7 +414,7 @@ export function DependencyArcs({
       />
       {overArc !== null && (
         <div
-          className="dep-tip"
+          className="dep-tip dep-tip-arc"
           style={{ left: Math.min(Math.max(overArc.x, 80), Math.max(80, width - 80)) }}
           aria-hidden="true"
         >

@@ -2,14 +2,16 @@
    another along, and the folded list of optional tools. */
 
 .tool-provided {
-  display: block;
-  font-size: 0.8rem;
   font-weight: normal;
   color: var(--muted);
 }
 
 .tool-optional {
   margin-top: 1rem;
+}
+
+.tool-optional .tool-list {
+  margin-top: 0.5rem;
 }
 
 /* The modding tools Vortex lists for the game (ADR 0063). */
@@ -27,16 +29,6 @@
   font-size: 0.9rem;
   color: var(--muted);
   margin: 0.5rem 0 0;
-}
-
-.tool-optional > summary {
-  cursor: pointer;
-  font-weight: 600;
-  padding: 0.25rem 0;
-}
-
-.tool-optional > .tool-list {
-  margin-top: 0.5rem;
 }
 
 /* The update button, once the extension is placed: it greys and draws
