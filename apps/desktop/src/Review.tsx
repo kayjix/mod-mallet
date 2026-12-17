@@ -80,6 +80,7 @@ import {
 } from "./take-suggestions-run";
 import { Disclosure, DisclosureMark } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
+import { type MenuItem, OverflowMenu } from "./ui/overflow-menu";
 import { useWizardTexts } from "./use-home-texts";
 import { Eye } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
@@ -1179,6 +1180,36 @@ export function CollisionsStep({
     />
   );
   const leftovers = leftoversIn(patchChoices);
+  // What can still be hidden of the leftovers; the notice offers it behind its menu.
+  const leftHidable =
+    leftovers === null
+      ? []
+      : leftovers.parts.filter((part) => {
+          const fate = fateOf(part);
+          return fate !== "game" && fate !== "locked";
+        });
+  const leftCanHide = leftHidable.length > 0;
+  const leftItems: MenuItem[] =
+    leftovers === null
+      ? []
+      : [
+          ...(leftCanHide
+            ? [{ label: c.leftHide, onClick: () => hideParts(leftHidable.map(listed)) }]
+            : []),
+          {
+            label: c.leftOpen,
+            icon: <Eye open />,
+            onClick: () => {
+              showApart(
+                "left",
+                leftovers.parts,
+                c.leftParts(leftovers.parts.length, short(leftovers.loser)),
+              );
+              setPicked(new Set(leftovers.parts.map(keyOfPart)));
+              setSingles(leftovers.side === 0 ? [true, singles[1]] : [singles[0], true]);
+            },
+          },
+        ];
   const stagePlaceName =
     stagePlace === null
       ? null
@@ -1488,6 +1519,7 @@ export function CollisionsStep({
             tone="warning"
             row
             className="review-left"
+            details={c.leftDetails(short(leftovers.loser), !leftCanHide)}
             actions={
               <>
                 <button
@@ -1498,49 +1530,11 @@ export function CollisionsStep({
                 >
                   {c.leftKeepBoth}
                 </button>
-                {leftovers.parts.some((part) => {
-                  const fate = fateOf(part);
-                  return fate !== "game" && fate !== "locked";
-                }) ? (
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() =>
-                      hideParts(
-                        leftovers.parts
-                          .filter((part) => {
-                            const fate = fateOf(part);
-                            return fate !== "game" && fate !== "locked";
-                          })
-                          .map(listed),
-                      )
-                    }
-                  >
-                    {c.leftHide}
-                  </button>
-                ) : (
-                  <span className="aside">{c.leftNeeded}</span>
-                )}
-                <button
-                  type="button"
-                  className="small quiet"
-                  aria-pressed={shownApart?.id === "left"}
-                  onClick={() => {
-                    showApart(
-                      "left",
-                      leftovers.parts,
-                      c.leftParts(leftovers.parts.length, short(leftovers.loser)),
-                    );
-                    setPicked(new Set(leftovers.parts.map(keyOfPart)));
-                    setSingles(leftovers.side === 0 ? [true, singles[1]] : [singles[0], true]);
-                  }}
-                >
-                  <Eye open /> {c.leftOpen}
-                </button>
+                <OverflowMenu items={leftItems} />
               </>
             }
           >
-            <p>{c.left(leftovers.parts.length, short(leftovers.loser))}</p>
+            {c.leftNote(leftovers.parts.length)}
           </Notice>
         )}
       </div>
@@ -1725,29 +1719,35 @@ export function CollisionsStep({
                       role="status"
                       row
                       className="review-section-note"
+                      details={
+                        sectionNote.stays.length > 0
+                          ? c.staysDetails(sectionNote.loser, sectionNote.stays.length)
+                          : undefined
+                      }
                       actions={
                         <>
-                          {sectionNote.stays.length > 0 && (
-                            <button
-                              type="button"
-                              className="small"
-                              onClick={() => {
-                                apply(shared.hide(sectionNote.stays.map((part) => part.id)), false);
-                                setSectionNote({ ...sectionNote, stays: [] });
-                              }}
-                            >
-                              {r.hideAnyway(sectionNote.loser, sectionNote.stays.length)}
-                            </button>
-                          )}
                           {undo}
+                          {sectionNote.stays.length > 0 && (
+                            <OverflowMenu
+                              items={[
+                                {
+                                  label: r.hideAnyway(sectionNote.loser, sectionNote.stays.length),
+                                  onClick: () => {
+                                    apply(
+                                      shared.hide(sectionNote.stays.map((part) => part.id)),
+                                      false,
+                                    );
+                                    setSectionNote({ ...sectionNote, stays: [] });
+                                  },
+                                },
+                              ]}
+                            />
+                          )}
                         </>
                       }
                     >
-                      <p>
-                        {sectionNote.text}
-                        {sectionNote.stays.length > 0 &&
-                          ` ${c.sectionStaysWhy(sectionNote.stays.length, sectionNote.loser)}`}
-                      </p>
+                      {sectionNote.text}
+                      {sectionNote.stays.length > 0 && ` ${c.staysShort(sectionNote.stays.length)}`}
                     </Notice>
                   )}
                   {parts.length > 0 && (
@@ -2087,6 +2087,7 @@ function SideColumn({
               tone={nothing ? "warning" : "info"}
               row
               className="review-side-effect"
+              details={nothing ? c.effectNothingTip : undefined}
               actions={
                 effect.go.length > 0 && (
                   <button
@@ -2102,13 +2103,9 @@ function SideColumn({
                 )
               }
             >
-              {nothing ? (
-                <p>
-                  {c.effectNothing(other)} <InfoTip text={c.effectNothingTip} />
-                </p>
-              ) : (
-                <p>{c.effectGo(other, effect.go.length, effect.parts.length)}</p>
-              )}
+              {nothing
+                ? c.effectNothing(other)
+                : c.effectGo(other, effect.go.length, effect.parts.length)}
             </Notice>
             {badges.length > 0 && (
               <div className="review-side-badges">
@@ -2142,13 +2139,17 @@ function SideColumn({
                 )}
                 {opened.id === "walked" && (
                   <>
-                    <Notice tone="warning" row className="walk-warning">
-                      {w.keepWarning(
+                    <Notice
+                      tone="warning"
+                      row
+                      className="walk-warning"
+                      details={w.keepDetails(
                         other,
                         counted(effect.walked.map((part) => part.name)),
-                        effect.walked.length,
                         pieces,
                       )}
+                    >
+                      {w.keepWarning(effect.walked.length)}
                     </Notice>
                     <ReachNote
                       reach={reach}

@@ -115,6 +115,12 @@ export interface CollisionStepTexts {
   leftHide: string;
   leftNeeded: string;
   leftOpen: string;
+  /** The leftovers notice in one sentence; the mod goes behind its (i). */
+  leftNote: (count: number) => string;
+  leftDetails: (mod: string, needed: boolean) => string;
+  /** The section note's reason, and its details. */
+  staysShort: (count: number) => string;
+  staysDetails: (mod: string, count: number) => string;
 }
 
 const en: CollisionStepTexts = {
@@ -250,6 +256,16 @@ const en: CollisionStepTexts = {
   leftHide: "Hide them anyway",
   leftNeeded: "the game needs them",
   leftOpen: "Show them",
+  leftNote: (count) =>
+    count === 1
+      ? "1 part remains and still collides here."
+      : `${count} parts remain and still collide here.`,
+  leftDetails: (mod, needed) =>
+    `Left of ${mod}.${needed ? " The game needs them, so they cannot be hidden." : ""}`,
+  staysShort: (count) =>
+    count === 1 ? "1 part stays, it is in use." : `${count} parts stay, they are in use.`,
+  staysDetails: (mod, count) =>
+    `${count} ${count === 1 ? "part" : "parts"} of ${mod} tied in or walked on: they stay unless you hide them anyway.`,
 };
 
 const de: CollisionStepTexts = {
@@ -399,6 +415,18 @@ const de: CollisionStepTexts = {
   leftHide: "Trotzdem ausblenden",
   leftNeeded: "das Spiel braucht sie",
   leftOpen: "Zeigen",
+  leftNote: (count) =>
+    count === 1
+      ? "1 Teil bleibt und kollidiert hier noch."
+      : `${count} Teile bleiben und kollidieren hier noch.`,
+  leftDetails: (mod, needed) =>
+    `Übrig von ${mod}.${needed ? " Das Spiel braucht sie, darum lassen sie sich nicht ausblenden." : ""}`,
+  staysShort: (count) =>
+    count === 1
+      ? "1 Teil bleibt, es wird gebraucht."
+      : `${count} Teile bleiben, sie werden gebraucht.`,
+  staysDetails: (mod, count) =>
+    `${count} ${count === 1 ? "Teil" : "Teile"} von ${mod} eingebunden oder begangen: ${count === 1 ? "es bleibt" : "sie bleiben"}, außer du blendest ${count === 1 ? "es" : "sie"} trotzdem aus.`,
 };
 
 export const collisionStepTexts: Record<Lang, CollisionStepTexts> = { en, de };

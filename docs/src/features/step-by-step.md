@@ -615,3 +615,4 @@ from the first step*.
 - 2026-12-17: the three-view stage has the magic wand, picking and the shared object card with *What is going on here?*; a click picks instead of hiding at once, and *Hide* / *Show again* on the card applies to the whole pick (`onPickMany`).
 - 2026-12-17: brought up to date with 0.7.x: how the run waits (re-check in parts, 4 minutes, 45 s idle), what the report lists as left, undo and failure, the extension version, and the open points (nothing of Step by step was tried in the game).
 - 2026-12-17: notices from one mould: the patch notes and Automatic's warning are one sentence each with their names behind an ⓘ; the report's pairs use `Disclosure` instead of a raw `<details>`.
+- 2026-12-17: notices from one mould, the step pages: the walk warning, the leftovers, the section note and a side's effect are one sentence with at most one button (the rest behind the overflow menu) and the mod and part names behind an ⓘ.
