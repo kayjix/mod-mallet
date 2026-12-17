@@ -29,6 +29,10 @@ export interface ToolboxTexts {
   getIt: string;
   /** The version Vortex runs, when it is not the installed one. */
   running: (version: string) => string;
+  /** The heads of the columns of the table. */
+  colTool: string;
+  colVersion: string;
+  colPurpose: string;
 }
 
 export const toolboxTexts: Record<Lang, ToolboxTexts> = {
@@ -51,6 +55,9 @@ export const toolboxTexts: Record<Lang, ToolboxTexts> = {
     updateLink: "Update the Vortex extension",
     getIt: "Get it",
     running: (version) => `running ${version}`,
+    colTool: "Tool",
+    colVersion: "Version",
+    colPurpose: "What it is for",
   },
   de: {
     optional: (count) => `Optional (${count})`,
@@ -71,5 +78,8 @@ export const toolboxTexts: Record<Lang, ToolboxTexts> = {
     updateLink: "Vortex-Erweiterung aktualisieren",
     getIt: "Holen",
     running: (version) => `läuft ${version}`,
+    colTool: "Werkzeug",
+    colVersion: "Version",
+    colPurpose: "Wofür",
   },
 };

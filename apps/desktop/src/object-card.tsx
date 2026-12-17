@@ -3,7 +3,7 @@
 // with a sign whose longer explanation is behind a small ⓘ, so the card
 // stays small and nothing is cut away for good.
 
-import { X } from "lucide-react";
+import { ClipboardList, X } from "lucide-react";
 import { IconButton } from "./ui/controls";
 import "./object-card.css";
 import { type ReactNode, useId, useState } from "react";
@@ -11,6 +11,8 @@ import { useDecisions, useSession } from "./Actions";
 import type { AreaObject } from "./generated/area-objects";
 import type { Lang } from "./i18n";
 import { matchKey } from "./patch";
+import type { PlaceRef } from "./place-file";
+import { placeFileTexts } from "./place-file-texts";
 import { useRestoreTexts } from "./restore-texts";
 import { restoresOf } from "./restores";
 import { ToneIcon } from "./ui/icons";
@@ -102,8 +104,17 @@ export const modelFile = (model: string) => model.split("/").pop() ?? model;
  * small ID in the corner, the plugin it comes from, and a ⓘ with the rest
  * (who placed it, its model).
  */
-export function ObjectCardHead({ object, onClose }: { object: AreaObject; onClose: () => void }) {
-  const { t } = useSession();
+export function ObjectCardHead({
+  object,
+  onClose,
+  at,
+}: {
+  object: AreaObject;
+  onClose: () => void;
+  /** The place the object stands at: a button opens its place file. */
+  at?: PlaceRef;
+}) {
+  const { t, lang, openPlace } = useSession();
   const back = useRestoreTexts();
   const { decisions } = useDecisions();
   // The version of the object a decision takes back is the one drawn, so the origin names it.
@@ -121,6 +132,13 @@ export function ObjectCardHead({ object, onClose }: { object: AreaObject; onClos
         <code className="object-number" title={t.mapObjectId}>
           {number}
         </code>
+        {at !== undefined && openPlace !== undefined && (
+          <IconButton
+            icon={ClipboardList}
+            label={placeFileTexts[lang].openFile}
+            onClick={() => openPlace(at)}
+          />
+        )}
         <IconButton icon={X} label={t.viewerClose} onClick={onClose} />
       </div>
       <p className="object-plugin">

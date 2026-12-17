@@ -364,3 +364,36 @@
   min-height: 0;
   overflow-y: auto;
 }
+
+/* The arc chosen: who needs whom, where a name leads on to its mod. */
+.dep-arc-card {
+  display: flex;
+  margin-top: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 0.82rem;
+}
+
+.dep-arc-card strong,
+.dep-arc-card .link-button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What an arc says is a sentence of two names: it wraps rather than being cut. */
+.dep-tip-arc {
+  width: max-content;
+  max-width: 280px;
+}
+
+.dep-tip-arc strong {
+  white-space: normal;
+}

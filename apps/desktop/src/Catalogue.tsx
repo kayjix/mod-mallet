@@ -812,46 +812,56 @@ function ItemPage({
                       <span className="catalogue-version-files">
                         {c.versionBrings(meshes, textures)}
                       </span>
-                      {version.shown.length > 0 && choices[item.id] !== version.id && (
-                        <span className="catalogue-version-shown">
-                          {version.shown.length === version.files.length
-                            ? c.versionInGame
-                            : c.versionPartlyInGame(version.shown.length, version.files.length)}
-                        </span>
-                      )}
-                      {choices[item.id] === version.id && (
-                        <span className="catalogue-version-chosen">
-                          {version.shown.length === version.files.length ? (
-                            <Badge tone="ok">
-                              <Icon of={Check} /> {c.versionInGameChosen}
-                            </Badge>
-                          ) : (
-                            <Badge tone="warning" title={c.versionChosenNotYetHint}>
-                              {c.versionChosenNotYet}
-                            </Badge>
-                          )}
-                        </span>
-                      )}
+                      <span className="catalogue-version-chips">
+                        {version.shown.length > 0 && (
+                          <Badge
+                            tone={version.shown.length === version.files.length ? "ok" : "neutral"}
+                          >
+                            {version.shown.length === version.files.length ? (
+                              <>
+                                <Icon of={Check} /> {c.versionInGame}
+                              </>
+                            ) : (
+                              c.versionPartlyInGame(version.shown.length, version.files.length)
+                            )}
+                          </Badge>
+                        )}
+                        {choices[item.id] === version.id && (
+                          <Badge
+                            tone={
+                              version.shown.length === version.files.length ? "info" : "warning"
+                            }
+                            title={
+                              version.shown.length === version.files.length
+                                ? undefined
+                                : c.versionChosenNotYetHint
+                            }
+                          >
+                            {c.versionChosen}
+                          </Badge>
+                        )}
+                      </span>
                     </label>
-                    {version.choice && (
-                      <button
-                        type="button"
-                        className="catalogue-version-take"
-                        disabled={action.busy}
-                        title={c.takeHint}
-                        onClick={() => version.choice && choose(version.id, version.choice)}
-                      >
-                        {c.take}
-                      </button>
-                    )}
-                    {version.choice &&
-                      duelsAgainst(version.id, version.choice, decisions).map(
-                        ({ winner, chosen }) => (
-                          <p key={winner} className="aside catalogue-version-against">
-                            {c.againstDuel(chosen, winner)}
-                          </p>
-                        ),
+                    <div className="catalogue-version-foot">
+                      {version.choice && (
+                        <>
+                          <button
+                            type="button"
+                            className="catalogue-version-take"
+                            disabled={action.busy}
+                            title={c.takeHint}
+                            onClick={() => version.choice && choose(version.id, version.choice)}
+                          >
+                            {c.take}
+                          </button>
+                          {duelsAgainst(version.id, version.choice, decisions).map(
+                            ({ winner, chosen }) => (
+                              <InfoTip key={winner} text={c.againstDuel(chosen, winner)} />
+                            ),
+                          )}
+                        </>
                       )}
+                    </div>
                   </li>
                 );
               })}

@@ -4,7 +4,7 @@
 // the same in every view, so that switching one off in one place shows
 // in the others, with the same way back.
 
-import { Eye as EyeIcon, EyeOff, Minus, Type } from "lucide-react";
+import { Eye as EyeIcon, EyeOff, MapPin, Minus, Tags, Type } from "lucide-react";
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { useSession } from "./Actions";
 import { ActionIconsToggle } from "./action-places";
@@ -12,6 +12,7 @@ import type { Lang } from "./i18n";
 import { moveModeOpen, viewKeyOf } from "./key-bindings";
 import { currentBindings, firstKey, useKeyBindings } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
+import { DEFAULT_NAMES, type NamesMode, nextNamesMode, parseNamesMode } from "./names-mode";
 import { Icon } from "./ui/icon";
 import { IconToggle } from "./ui/icon-badge";
 import { FitIcon, FromAboveIcon, TreeIcon } from "./ui/view-icons";
@@ -61,8 +62,36 @@ function useShared(shared: SharedSwitch): [boolean, (value: boolean) => void] {
 const markings = sharedSwitch("mallet.markings", true);
 // Trees around a building hide it: left out unless wanted.
 const trees = sharedSwitch("mallet.trees", false);
-// The names of objects: off, so that the view stays calm; a name shows on the pointer.
-const names = sharedSwitch("mallet.names", false);
+// The names: of places only to start with, so that the view stays calm;
+// what is pointed at is named in a tooltip.
+const names = sharedNames();
+
+interface SharedNames {
+  now: NamesMode;
+  listeners: Set<() => void>;
+}
+
+function sharedNames(): SharedNames {
+  let now = DEFAULT_NAMES;
+  try {
+    now = parseNamesMode(window.localStorage.getItem("mallet.names"));
+  } catch {
+    // Only a convenience.
+  }
+  return { now, listeners: new Set() };
+}
+
+function setNames(value: NamesMode) {
+  names.now = value;
+  try {
+    window.localStorage.setItem("mallet.names", value);
+  } catch {
+    // Kept for this run only.
+  }
+  for (const listener of names.listeners) {
+    listener();
+  }
+}
 
 /** Whether the views tint the parts of collisions and show what is hidden as ghosts. */
 export function useMarkings(): [boolean, (on: boolean) => void] {
@@ -74,9 +103,16 @@ export function useTreesShown(): [boolean, (on: boolean) => void] {
   return useShared(trees);
 }
 
-/** Whether the views name every marked object, not only the one pointed at (ADR 0121). */
-export function useNamesShown(): [boolean, (on: boolean) => void] {
-  return useShared(names);
+/** What the views write as names: nothing, places only, or everything. */
+export function useNamesMode(): [NamesMode, (mode: NamesMode) => void] {
+  const value = useSyncExternalStore(
+    (listener) => {
+      names.listeners.add(listener);
+      return () => names.listeners.delete(listener);
+    },
+    () => names.now,
+  );
+  return [value, setNames];
 }
 
 /** An eye, open or struck through. */
@@ -123,16 +159,19 @@ function DefaultLegend({ lang }: { lang: Lang }) {
 }
 
 /**
- * The switch of the objects' names, the T of every 3D view's toolbar
- * (ADR 0121): off, a name shows while the pointer is on its object; on,
- * every marked object is named. Remembered for the window, the same in
- * every view. The key can be set in the settings like the other keys of the
- * views; it works while no text is being typed and no move mode is open.
+ * The switch of the names, the T of every 3D view's toolbar: off, no text
+ * is drawn and what is pointed at is named in a tooltip; places, the names
+ * of cities and other places; everything, the names of all marked objects
+ * as well. Remembered for the window, the same in every view. The key can
+ * be set in the settings like the other keys of the views; it works while
+ * no text is being typed and no move mode is open. A view without places
+ * goes from off straight to everything.
  */
-export function NamesTool() {
+export function NamesTool({ places = true }: { places?: boolean }) {
   const { lang } = useSession();
   const v = viewToolTexts[lang];
-  const [on, setOn] = useNamesShown();
+  const [stored, setMode] = useNamesMode();
+  const mode: NamesMode = !places && stored === "places" ? "off" : stored;
   const [bindings] = useKeyBindings();
   const k = useKeyTexts();
   useEffect(() => {
@@ -143,20 +182,29 @@ export function NamesTool() {
       }
       if (viewKeyOf(currentBindings(), event) === "view.names" && !moveModeOpen()) {
         event.preventDefault();
-        setOn(!names.now);
+        const now = !places && names.now === "places" ? "off" : names.now;
+        setMode(nextNamesMode(now, places));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setOn]);
+  }, [setMode, places]);
+  const label = `${v.names}: ${v.namesState[mode]}. ${v.namesHint(firstKey(bindings, "view.names", k), places)}`;
   return (
     <span className="view-tool names-tool">
-      <IconToggle
-        on={on}
-        onChange={setOn}
-        icon={<Icon of={Type} className="view-sign" />}
-        label={`${v.names}: ${v.namesHint(firstKey(bindings, "view.names", k))}`}
-      />
+      <button
+        type="button"
+        className="icon-toggle"
+        aria-pressed={mode !== "off"}
+        title={label}
+        aria-label={label}
+        onClick={() => setMode(nextNamesMode(mode, places))}
+      >
+        <Icon
+          of={mode === "places" ? MapPin : mode === "all" ? Tags : Type}
+          className="view-sign"
+        />
+      </button>
     </span>
   );
 }

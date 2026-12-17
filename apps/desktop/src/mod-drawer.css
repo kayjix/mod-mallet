@@ -7,20 +7,21 @@
   gap: var(--space-3);
 }
 
+/* With a mod opened its panel takes about 45 % and the list stays whole in
+   compact columns: name, state and problems. */
 .mods-layout[data-drawer] {
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 460px);
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
 }
 
-/* With the panel open the list keeps the columns that say which mod it is and how it fares. */
 .mods-layout[data-drawer] .mod-row {
-  grid-template-columns: 32px minmax(0, 1fr) minmax(0, auto) auto;
+  grid-template-columns: 32px minmax(0, 1fr) 72px minmax(0, auto);
 }
 
 .mods-layout[data-drawer] .mod-version,
-.mods-layout[data-drawer] .mod-state-cell,
+.mods-layout[data-drawer] .mod-trouble-cell,
 .mods-layout[data-drawer] .mod-page-cell,
 .mods-layout[data-drawer] .mod-head span:nth-child(3),
-.mods-layout[data-drawer] .mod-head span:nth-child(4),
+.mods-layout[data-drawer] .mod-head span:nth-child(6),
 .mods-layout[data-drawer] .mod-head span:nth-child(7) {
   display: none;
 }

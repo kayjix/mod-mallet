@@ -116,6 +116,12 @@ function WholeOrder({ onFocused }: { onFocused: () => void }) {
           marked={marked}
           height={340}
           onPick={(place) => setPicked(place === picked ? null : place)}
+          onOpenPlugin={(place) => {
+            const node = graph.nodes[place];
+            if (node?.modId != null && node.hasPage) {
+              openMod(node.modId);
+            }
+          }}
           onStep={(direction) =>
             setPicked(
               direction === 0

@@ -215,7 +215,7 @@ export function ModDependencies({ modId }: { modId: string }): ReactNode {
         focus={focus}
         height={96}
         compact
-        onPick={(place) => {
+        onOpenPlugin={(place) => {
           const node = graph.nodes[place];
           if (node?.hasPage && node.modId !== null && node.modId !== modId) {
             openMod(node.modId);

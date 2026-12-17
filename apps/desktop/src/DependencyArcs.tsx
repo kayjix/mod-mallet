@@ -4,16 +4,13 @@
 // with solid arcs and triangles, what needs them below with dashed arcs
 // and dots, so that the two differ by more than colour.
 
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type ArcLink, AXIS, arcAt, layoutOf, PAD, shapeOf } from "./arc-hit";
 import type { DependencyGraph } from "./dependencies";
 import { useDependencyTexts } from "./dependency-texts";
+import { IconButton } from "./ui/controls";
 import "./dependencies.css";
-
-/** Space left and right of the first and last plugin, in CSS pixels. */
-const PAD = 10;
-
-/** Half the thickness of the line the plugins sit on. */
-const AXIS = 2;
 
 /** Colours of the diagram, read from the page's style so both themes work. */
 interface Palette {
@@ -95,6 +92,7 @@ export function DependencyArcs({
   compact = false,
   onPick,
   onStep,
+  onOpenPlugin,
 }: {
   graph: DependencyGraph;
   /** The plugins picked, by place: their arcs are drawn in colour. */
@@ -109,6 +107,11 @@ export function DependencyArcs({
   onPick?: (place: number) => void;
   /** Called with -1 or 1 when the arrow keys step through the load order, 0 for Escape. */
   onStep?: (direction: -1 | 0 | 1) => void;
+  /**
+   * Called with a plugin's place when its name is clicked on a chosen arc:
+   * the only click that leaves the diagram for a plugin's mod.
+   */
+  onOpenPlugin?: (place: number) => void;
 }) {
   const d = useDependencyTexts();
   const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
@@ -116,12 +119,40 @@ export function DependencyArcs({
   const width = useWidth(wrapper);
   const theme = useThemeVersion();
   const [hover, setHover] = useState<{ place: number; x: number } | null>(null);
+  // The arc under the pointer, and the one a click keeps.
+  const [overArc, setOverArc] = useState<{ link: ArcLink; x: number } | null>(null);
+  const [chosen, setChosen] = useState<ArcLink | null>(null);
   const count = graph.nodes.length;
   const step = count > 1 ? (width - 2 * PAD) / (count - 1) : 0;
   const xOf = (place: number) => PAD + place * step;
 
   // Without a pick, the plugin under the pointer shows its arcs.
   const shown = focus.length > 0 || compact || hover === null ? focus : [hover.place];
+
+  // The arcs of the picked plugins can be pointed at and chosen.
+  const pickedKey = focus.join(",");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the picked plugins
+  const arcs = useMemo(() => {
+    const links: ArcLink[] = [];
+    const inFocus = new Set(focus);
+    for (const place of focus) {
+      for (const master of graph.nodes[place]?.masters ?? []) {
+        links.push({ from: master, to: place, below: false });
+      }
+      for (const dependent of graph.nodes[place]?.dependents ?? []) {
+        if (!inFocus.has(dependent)) {
+          links.push({ from: place, to: dependent, below: true });
+        }
+      }
+    }
+    return links;
+  }, [graph, pickedKey]);
+  // A pick of other plugins lets go of the arc.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the picked plugins
+  useEffect(() => {
+    setChosen(null);
+    setOverArc(null);
+  }, [pickedKey]);
 
   useEffect(() => {
     const element = canvas.current;
@@ -140,26 +171,21 @@ export function DependencyArcs({
     const snap = (x: number) => Math.round(x * ratio) / ratio;
     const x = (place: number) => PAD + place * step;
 
-    const axis = Math.round(height * (compact ? 0.56 : 0.6));
-    const up = axis - AXIS - 1;
-    const down = axis + AXIS + 1;
-    const roomUp = up - 4;
-    const roomDown = height - down - 4;
-    // Short links are round, long ones flatten so that they stay inside.
-    const rise = (distance: number, radius: number, room: number) =>
-      Math.max(
-        2,
-        Math.min(radius, room * Math.min(1, Math.sqrt(distance / Math.max(1, count)) * 1.3)),
-      );
-
+    const layout = layoutOf(width, height, compact, count);
+    const { axis, up, down } = layout;
     const arc = (from: number, to: number, below: boolean) => {
-      const left = Math.min(x(from), x(to));
-      const right = Math.max(x(from), x(to));
-      const radius = (right - left) / 2;
-      const base = below ? down : up;
-      const tall = rise(Math.abs(to - from), radius, below ? roomDown : roomUp);
-      context.moveTo(left, base);
-      context.ellipse(left + radius, base, Math.max(radius, 0.5), tall, 0, Math.PI, 0, below);
+      const shape = shapeOf(layout, from, to, below);
+      context.moveTo(shape.left, shape.base);
+      context.ellipse(
+        shape.left + shape.radius,
+        shape.base,
+        Math.max(shape.radius, 0.5),
+        shape.tall,
+        0,
+        Math.PI,
+        0,
+        below,
+      );
     };
 
     const inFocus = new Set(shown);
@@ -276,13 +302,31 @@ export function DependencyArcs({
       }
     }
 
+    // The arc pointed at and the one chosen, drawn thick over the rest.
+    for (const link of [overArc?.link, chosen]) {
+      if (link === undefined || link === null) {
+        continue;
+      }
+      context.beginPath();
+      arc(link.from, link.to, link.below);
+      context.strokeStyle = palette.focus;
+      context.lineWidth = 3.2;
+      context.stroke();
+      context.fillStyle = palette.focus;
+      for (const end of [link.from, link.to]) {
+        context.beginPath();
+        context.arc(snap(x(end)), axis, 3.5, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+
     if (hover !== null) {
       context.fillStyle = palette.focus;
       context.globalAlpha = 0.35;
       context.fillRect(snap(x(hover.place)) - 0.5, 0, 1, height);
       context.globalAlpha = 1;
     }
-  }, [graph, shown, marked, width, height, compact, step, count, hover, theme]);
+  }, [graph, shown, marked, width, height, compact, step, count, hover, overArc, chosen, theme]);
 
   const placeAt = (event: MouseEvent<HTMLCanvasElement>): number | null => {
     if (count === 0 || step <= 0) {
@@ -291,6 +335,21 @@ export function DependencyArcs({
     const box = event.currentTarget.getBoundingClientRect();
     const place = Math.round((event.clientX - box.left - PAD) / step);
     return Math.min(count - 1, Math.max(0, place));
+  };
+
+  /** The arc under the pointer, unless the pointer is on the line, where plugins are. */
+  const arcUnder = (event: MouseEvent<HTMLCanvasElement>): ArcLink | null => {
+    if (arcs.length === 0 || step <= 0) {
+      return null;
+    }
+    const box = event.currentTarget.getBoundingClientRect();
+    const layout = layoutOf(width, height, compact, count);
+    const y = event.clientY - box.top;
+    if (Math.abs(y - layout.axis) <= 9) {
+      return null;
+    }
+    const found = arcAt(layout, arcs, event.clientX - box.left, y);
+    return found === null ? null : (arcs[found] ?? null);
   };
 
   const onKey = (event: KeyboardEvent<HTMLCanvasElement>) => {
@@ -322,19 +381,68 @@ export function DependencyArcs({
         tabIndex={onStep === undefined ? -1 : 0}
         onKeyDown={onKey}
         onPointerMove={(event) => {
+          const link = arcUnder(event);
+          if (link !== null) {
+            const box = event.currentTarget.getBoundingClientRect();
+            setOverArc((now) =>
+              now !== null && sameArc(now.link, link) ? now : { link, x: event.clientX - box.left },
+            );
+            setHover(null);
+            return;
+          }
+          setOverArc(null);
           const place = placeAt(event);
           setHover(place === null ? null : { place, x: xOf(place) });
         }}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={() => {
+          setHover(null);
+          setOverArc(null);
+        }}
         onClick={(event) => {
+          const link = arcUnder(event);
+          if (link !== null) {
+            setChosen((now) => (now !== null && sameArc(now, link) ? null : link));
+            return;
+          }
+          setChosen(null);
           const place = placeAt(event);
           if (place !== null) {
             onPick?.(place);
           }
         }}
-        data-pickable={onPick !== undefined}
+        data-pickable={onPick !== undefined || overArc !== null}
       />
-      {hovered !== undefined && hover !== null && (
+      {overArc !== null && (
+        <div
+          className="dep-tip dep-tip-arc"
+          style={{ left: Math.min(Math.max(overArc.x, 80), Math.max(80, width - 80)) }}
+          aria-hidden="true"
+        >
+          <strong>
+            {d.arcNeeds(
+              graph.nodes[overArc.link.to]?.name ?? "",
+              graph.nodes[overArc.link.from]?.name ?? "",
+            )}
+          </strong>
+        </div>
+      )}
+      {chosen !== null && (
+        <div className="dep-arc-card">
+          <ArcName
+            name={graph.nodes[chosen.to]?.name ?? ""}
+            place={chosen.to}
+            onOpen={onOpenPlugin}
+          />
+          <span className="aside">{d.arcNeedsWord}</span>
+          <ArcName
+            name={graph.nodes[chosen.from]?.name ?? ""}
+            place={chosen.from}
+            onOpen={onOpenPlugin}
+          />
+          <IconButton icon={X} label={d.arcClear} onClick={() => setChosen(null)} />
+        </div>
+      )}
+      {hovered !== undefined && hover !== null && overArc === null && (
         <div
           className="dep-tip"
           style={{ left: Math.min(Math.max(hover.x, 80), Math.max(80, width - 80)) }}
@@ -354,6 +462,29 @@ export function DependencyArcs({
         </div>
       )}
     </div>
+  );
+}
+
+function sameArc(a: ArcLink, b: ArcLink): boolean {
+  return a.from === b.from && a.to === b.to && a.below === b.below;
+}
+
+/** A plugin's name on a chosen arc: a button where a click may leave for its mod. */
+function ArcName({
+  name,
+  place,
+  onOpen,
+}: {
+  name: string;
+  place: number;
+  onOpen?: (place: number) => void;
+}) {
+  return onOpen === undefined ? (
+    <strong>{name}</strong>
+  ) : (
+    <button type="button" className="link-button" onClick={() => onOpen(place)}>
+      {name}
+    </button>
   );
 }
 

@@ -4,6 +4,7 @@ import type { RenderedTool, RenderedToolbox } from "./generated/rendered-toolbox
 import { InfoTip } from "./info-tip";
 import { toolboxTexts } from "./toolbox-texts";
 import "./toolbox.css";
+import { Disclosure } from "./ui/disclosure";
 import { LoadingScreen, Notice, PageHeader } from "./ui/kit";
 
 interface ToolboxProps {
@@ -137,6 +138,8 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
   const needed = others.filter((rendered) => rendered.tool.need !== "optional");
   const optional = others.filter((rendered) => rendered.tool.need === "optional");
 
+  // One row for each tool, all of one height: the state as a dot, the name
+  // over its path, the version, what it is for over its state, one button.
   const row = (rendered: RenderedTool) => (
     <li
       key={rendered.tool.id}
@@ -144,31 +147,52 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
       data-state={rendered.tool.state}
       data-need={rendered.tool.need}
     >
-      <span className="tool-dot" data-tone={toneOf(rendered)} aria-hidden="true" />
-      <div className="tool-main" title={rendered.purpose}>
-        <div className="tool-head">
-          <strong>{rendered.name}</strong>
-          <span className="tool-need">{rendered.needLabel}</span>
-        </div>
-        {(rendered.tool.version != null || rendered.tool.path != null) && (
-          <p className="tool-facts">
-            {rendered.tool.version != null && <span>{rendered.tool.version}</span>}
-            {rendered.tool.runningVersion != null &&
-              rendered.tool.runningVersion !== rendered.tool.version && (
-                <span>{texts.running(rendered.tool.runningVersion)}</span>
-              )}
-            {rendered.tool.path != null && <code>{rendered.tool.path}</code>}
-          </p>
-        )}
+      <span
+        className="tool-dot"
+        data-tone={toneOf(rendered)}
+        title={rendered.stateLabel}
+        role="img"
+        aria-label={rendered.stateLabel}
+      />
+      <div className="tool-name">
+        <span className="tool-line">
+          <strong title={rendered.name}>{rendered.name}</strong>
+        </span>
+        <span className="tool-line tool-path" title={rendered.tool.path ?? undefined}>
+          {rendered.tool.path ?? ""}
+        </span>
       </div>
-      <span className="tool-state" title={rendered.reasonLabel ?? undefined}>
-        {rendered.stateLabel}
-        {rendered.providedLabel != null && (
-          <span className="tool-provided">{rendered.providedLabel}</span>
-        )}
+      <span className="tool-version" title={rendered.tool.version ?? undefined}>
+        {rendered.tool.version ?? "–"}
+        {rendered.tool.runningVersion != null &&
+          rendered.tool.runningVersion !== rendered.tool.version && (
+            <span className="tool-running"> · {texts.running(rendered.tool.runningVersion)}</span>
+          )}
       </span>
+      <div className="tool-what">
+        <span className="tool-line" title={rendered.purpose}>
+          {rendered.purpose}
+        </span>
+        <span className="tool-line tool-state" title={rendered.reasonLabel ?? undefined}>
+          {rendered.stateLabel}
+          {rendered.providedLabel != null && (
+            <span className="tool-provided"> · {rendered.providedLabel}</span>
+          )}
+          <span className="tool-need"> · {rendered.needLabel}</span>
+        </span>
+      </div>
       <div className="tool-action">{actionFor(rendered)}</div>
     </li>
+  );
+
+  const header = (
+    <div className="tool-columns" aria-hidden="true">
+      <span />
+      <span>{texts.colTool}</span>
+      <span>{texts.colVersion}</span>
+      <span>{texts.colPurpose}</span>
+      <span />
+    </div>
   );
 
   return (
@@ -180,11 +204,12 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
         </Notice>
       )}
       {failure !== null && (
-        <Notice tone="danger" role="alert">
+        <Notice tone="warning" role="alert">
           <p>{failure}</p>
         </Notice>
       )}
       <div className="toolbox-lists">
+        {header}
         <ul className="tool-list">{needed.map(row)}</ul>
         {listed.length > 0 && (
           <div className="tool-listed">
@@ -195,12 +220,13 @@ export function ToolboxView({ toolbox, refresh }: ToolboxProps) {
           </div>
         )}
         {optional.length > 0 && (
-          <details className="tool-optional">
-            <summary>
-              {texts.optional(optional.length)} <InfoTip text={texts.optionalHint} />
-            </summary>
+          <Disclosure
+            className="tool-optional"
+            title={texts.optional(optional.length)}
+            hint={texts.optionalHint}
+          >
             <ul className="tool-list">{optional.map(row)}</ul>
-          </details>
+          </Disclosure>
         )}
       </div>
     </section>

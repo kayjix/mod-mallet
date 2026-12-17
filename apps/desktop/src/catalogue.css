@@ -222,8 +222,9 @@
 }
 
 .catalogue-versions ul {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-auto-rows: 1fr;
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -235,16 +236,20 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0 6px;
   align-items: baseline;
-  max-width: 310px;
+  height: 100%;
   padding: 5px 9px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  background: var(--sunken);
   font-size: 0.85rem;
   cursor: pointer;
 }
 
-.catalogue-version:has(input:checked) {
+/* The card is the whole item: the version, and under it the button. */
+.catalogue-versions li {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+}
+
+.catalogue-versions li:has(input:checked) {
   border-color: var(--brand);
   background: var(--surface);
 }
@@ -262,15 +267,10 @@
   overflow-wrap: anywhere;
 }
 
-.catalogue-version-files,
-.catalogue-version-shown {
+.catalogue-version-files {
   grid-column: 2;
   color: var(--muted);
   font-size: 0.78rem;
-}
-
-.catalogue-version[data-shown="all"] .catalogue-version-shown {
-  color: var(--ok);
 }
 
 /* Four versions stand two by two rather than three and one. */
@@ -285,21 +285,34 @@
   gap: var(--space-2);
 }
 
+/* Every card is as wide and as tall as the others, the button at the same spot. */
 .catalogue-versions li {
   display: grid;
+  grid-template-rows: minmax(min-content, 1fr) auto;
+  gap: 0;
+}
+
+.catalogue-version-foot {
+  display: flex;
+  align-items: center;
   gap: 4px;
-  align-content: start;
+  min-height: 32px;
+  padding: 0 9px 5px;
 }
 
 .catalogue-version-take {
   font-size: 0.8rem;
 }
 
-.catalogue-version-chosen {
+.catalogue-version-chips {
   grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 22px;
 }
 
-.catalogue-version[data-chosen="true"] {
+.catalogue-versions li:has(.catalogue-version[data-chosen="true"]) {
   border-color: var(--ok);
-  border-width: 2px;
+  box-shadow: 0 0 0 1px var(--ok);
 }

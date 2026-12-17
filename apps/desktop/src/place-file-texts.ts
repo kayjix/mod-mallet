@@ -8,8 +8,10 @@ export interface PlaceFileTexts {
   pick: string;
   /** The short line of the page without a place; `pick` is its tooltip. */
   pickShort: string;
-  pickBusiest: string;
-  openThere: (count: number) => string;
+  /** The button of the page without a place, which opens the search. */
+  pickSearch: string;
+  /** The button on a place's card, on the map and elsewhere, that opens its file. */
+  openFile: string;
   quiet: string;
   quietHint: string;
   console: string;
@@ -76,9 +78,9 @@ export interface PlaceFileTexts {
 const en: PlaceFileTexts = {
   nav: "Place file",
   pick: "Pick a place with the search at the top (Ctrl+K). Everything that goes on there is gathered on this page.",
-  pickShort: "Pick a place with the search (Ctrl+K).",
-  pickBusiest: "Places with the most still to decide",
-  openThere: (count) => (count === 1 ? "1 open" : `${count} open`),
+  pickShort: "Pick a place with the search.",
+  pickSearch: "Search for a place",
+  openFile: "Open the place file",
   quiet: "Nothing is known about this place.",
   quietHint:
     "Mod Mallet found no collision, path, move or result here. The 3D view of the place still shows what stands there.",
@@ -155,9 +157,9 @@ const en: PlaceFileTexts = {
 const de: PlaceFileTexts = {
   nav: "Ort-Akte",
   pick: "Such dir oben mit der Suche (Strg+K) einen Ort aus. Alles, was dort los ist, steht dann auf dieser Seite.",
-  pickShort: "Such dir oben einen Ort aus (Strg+K).",
-  pickBusiest: "Orte mit dem meisten Offenen",
-  openThere: (count) => (count === 1 ? "1 offen" : `${count} offen`),
+  pickShort: "Such dir einen Ort mit der Suche aus.",
+  pickSearch: "Ort suchen",
+  openFile: "Ort-Akte öffnen",
   quiet: "Über diesen Ort ist nichts bekannt.",
   quietHint:
     "Mod Mallet hat hier weder Kollision, Weg, Verschiebung noch Ergebnis gefunden. Die 3D-Ansicht zeigt trotzdem, was dort steht.",
