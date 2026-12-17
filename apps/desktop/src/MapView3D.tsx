@@ -69,6 +69,7 @@ import {
 import { type Move, moveKeysOf, moveOf } from "./moves";
 import { writesObjects, writesPlaces } from "./names-mode";
 import { ObjectCardHead } from "./object-card";
+import { objectOverOnPin } from "./object-over";
 import { useObjectTools } from "./object-tools";
 import { matchKey, pinsOf, spotKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
@@ -1971,9 +1972,10 @@ export function MapView3D({
       // object behind it must not stay in the tooltip.
       const now = performance.now();
       if (found?.type === "place") {
-        overName.current = null;
-        if (overObject.current !== null) {
-          overObject.current = null;
+        const pinned = objectOverOnPin(overObject.current);
+        overName.current = pinned.name;
+        if (pinned.redraw) {
+          overObject.current = pinned.key;
           redraw();
         }
       } else if (area.current !== null && now - overChecked.current > 80) {

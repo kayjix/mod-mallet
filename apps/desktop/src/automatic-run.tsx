@@ -326,6 +326,9 @@ export function AutomaticRun({
     let ruleLog: RunRule[] = [];
     let failed = 0;
     const runId = `run-${Date.now().toString(36)}`;
+    // Set when the run is over: a forecast that finishes later is still kept
+    // for its run, but no longer touches the screen of a run that has ended.
+    let ended = false;
     const scoreBefore = healthOf(atStart, ignored, first.patchChoices).score;
     update((before) => ({ ...before, scoreBefore }));
     // The promise of the overview, kept to be read against what comes of it.
@@ -350,7 +353,9 @@ export function AutomaticRun({
       .then((offers) => {
         const forecast = forecastOf({ ...forecastFrom, pathOffers: offers });
         rememberForecast(first.game, forecast, startedAt, runId);
-        update((before) => ({ ...before, forecast: forecast.oneClick }));
+        if (!ended) {
+          update((before) => ({ ...before, forecast: forecast.oneClick }));
+        }
       });
     /** Keeps a request in the journal. */
     const keep = (request: RunRequest) => {
@@ -710,6 +715,7 @@ export function AutomaticRun({
     } catch {
       // The journal could not be kept; the report below still says what happened.
     } finally {
+      ended = true;
       session0.run?.setActive(false);
       setRunning(false);
     }
