@@ -51,6 +51,13 @@ pub(crate) struct Settings {
     pub(crate) climb: f64,
     /// The steepest slope a character walks, in degrees.
     pub(crate) slope: f64,
+    /// The steepest slope of the land a path is laid on, in degrees: the
+    /// game's paths leave steep ground out that a character could still walk.
+    pub(crate) land_slope: f64,
+    /// The spacing of the land's grid, in game units: a triangle whose corners
+    /// all lie on it is land (the game's height grid is the only thing that
+    /// does); 0 for none.
+    pub(crate) land_grid: f64,
     /// How far, in columns, a simplified outline may lie from the traced
     /// one.
     pub(crate) simplify: f64,
@@ -59,6 +66,13 @@ pub(crate) struct Settings {
     /// Regions of fewer floors than this are left out unless a seed
     /// stands on them.
     pub(crate) min_region: usize,
+    /// Regions smaller than this many square game units are left out of paths
+    /// made from nothing (`Input::rooted`) unless a seed stands on them or
+    /// they join two larger regions: patches of rock and scree.
+    pub(crate) min_area: f64,
+    /// How far, in game units, a triangle may lie above or below the ground
+    /// before a point is added there.
+    pub(crate) height_error: f64,
     /// Whether the faces of models count as floors from both sides.
     pub(crate) both_ways: bool,
 }
@@ -74,9 +88,13 @@ impl Settings {
             agent_radius: 24.0,
             climb: 44.0,
             slope: 44.0,
-            simplify: 16.0 / cell,
+            land_slope: 36.0,
+            land_grid: 128.0,
+            simplify: 32.0 / cell,
             sample: 48,
             min_region: 24,
+            min_area: 25_600.0,
+            height_error: 32.0,
             both_ways: false,
         }
     }
@@ -173,10 +191,15 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
         None => true,
     };
     let reached = floors.reached();
-    floors.drop_small(
-        settings.min_region,
-        input.rooted.then_some(reached.as_slice()),
-    );
+    let least = if input.rooted {
+        let area = settings.cell * settings.cell;
+        settings
+            .min_region
+            .max(usize::try_from(units(settings.min_area / area)).unwrap_or(0))
+    } else {
+        settings.min_region
+    };
+    floors.drop_small(least, input.rooted.then_some(reached.as_slice()));
     let outlines = contour::outlines(&field, &floors, settings);
     let (mut meshes, too_big) =
         triangulate::triangulate(&field, &floors, &outlines, settings, input.seams, &target);

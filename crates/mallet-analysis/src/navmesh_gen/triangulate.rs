@@ -23,9 +23,13 @@ const GAP: f64 = 2.0;
 /// above or below the ground.
 const REFINE_ROUNDS: usize = 5;
 
-/// How far, in game units, a triangle may lie above or below the ground
-/// before a point is added there.
-const HEIGHT_ERROR: f64 = 20.0;
+/// How far, in game units, a triangle may lie from the floor of its region at
+/// a column and still count as lying on it (the rating of the paths).
+const ON_FLOOR: f64 = 40.0;
+
+/// How many degrees steeper than the walkable slope a triangle may not be where
+/// it also rises more than a step.
+const STEEPER_THAN_WALKED: f64 = 20.0;
 
 /// The most points one region is triangulated through; a region needing
 /// more is left out of the paths (it is no place for an experiment).
@@ -292,6 +296,9 @@ fn one(
                 if crate::tin::orient(*a, *b, *c) / 2.0 < 1.0 {
                     return false;
                 }
+                if far_too_steep(*a, *b, *c, settings) {
+                    return false;
+                }
                 let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
                 let on_region = inside(&polygons, middle);
                 let at_seam = !seam_pairs.is_empty()
@@ -413,7 +420,7 @@ fn whole(value: f64) -> i64 {
     value.floor().clamp(-9.0e15, 9.0e15) as i64
 }
 
-/// Points where the triangles `kept` lie farther than [`HEIGHT_ERROR`]
+/// Points where the triangles `kept` lie farther than [`Settings::height_error`]
 /// from the ground of the region: one per triangle, at the worst spot, at
 /// the ground's height.
 fn off_the_ground(
@@ -470,7 +477,7 @@ fn off_the_ground(
                     continue;
                 };
                 let off = (ground - here).abs();
-                if off > HEIGHT_ERROR && worst.is_none_or(|(known, _)| off > known) {
+                if off > settings.height_error && worst.is_none_or(|(known, _)| off > known) {
                     worst = Some((off, [x, y, ground]));
                 }
             }
@@ -573,7 +580,7 @@ pub(crate) fn fidelity(
                         .map(|floor| (floor.floor, (field.z_of(floor.floor) - here).abs()))
                         .min_by(|a, b| a.1.total_cmp(&b.1));
                     if let Some((floor, off)) = nearest
-                        && off <= 2.0 * HEIGHT_ERROR
+                        && off <= ON_FLOOR
                     {
                         stats.on_floor += 1;
                         covered.insert((mesh.region, column, row, floor));
@@ -638,4 +645,25 @@ fn seam_points_by_region(
         }
     }
     beside
+}
+
+/// Whether a triangle rises or falls by more than a step and lies far
+/// steeper than any ground a character walks: a sliver the net made between
+/// the edges of two levels (the foot of a wall and the top of a stair) that
+/// would join them where nobody can climb.
+fn far_too_steep(a: [f64; 3], b: [f64; 3], c: [f64; 3], settings: &Settings) -> bool {
+    let (low, high) = (a[2].min(b[2]).min(c[2]), a[2].max(b[2]).max(c[2]));
+    if high - low <= settings.climb {
+        return false;
+    }
+    let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let normal = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+    length < 1e-9
+        || (normal[2].abs() / length).acos().to_degrees() > settings.slope + STEEPER_THAN_WALKED
 }

@@ -117,7 +117,10 @@ Each is run twice:
   and none of Bethesda's paths, as for a cell a mod made without any. It makes
   whole new meshes for the cell (`generate`, ADR 0119), with door triangles for
   the doors there, and the benchmark takes them as they are
-  (`generated_meshes`).
+  (`generated_meshes`). The doors and markers standing in the cell
+  are handed over as the cell's own whatever worldspace the game files them
+  in (Whiterun's belong to `WhiterunWorld`, its paths to Tamriel), as the
+  score counts them by where they stand (`in_this_place`; since 2026-12-17).
 - **regrown**: the paths in the middle of the cell (half its side; inside,
   the middle half of what the mesh covers) are cut out of Bethesda's, the
   objects standing there are handed over as new ones, and what it lays
@@ -166,6 +169,7 @@ cell, and walls where a mod's or the game's building has a doorway or a gap
 narrower than 48 units.
 
 Since then (2026-12-17, package 17) the generator lays interior points every 48 columns instead of 16: the triangles fall by 30 % (9,814 instead of 14,017 on the five cells from scratch; Bethesda 2,667) and the scores stay (from scratch 58.1, 63.3, 55.0, 92.8, 77.5, mean 69.4; regrown 62.2, 72.8, 65.9, 88.3, 65.2). The audit fixes of 2026-12-17 changed how a build is refused and written, not what the generator lays.
+Then (2026-12-17, W4, generator quality) the benchmark hands the generator the doors standing in the cell (the city went from 9 to 12 of 12 doors reached, the plains from 6 to 7 of 9; mean 71.1), land steeper than 36 degrees is no floor, outlines and heights are simplified further, small regions and slivers between levels are left out: from scratch 66.8, 66.0, 58.4, 92.9, 77.4, **mean 72.3** (target 75 not reached, see the feature book of paths), regrown 62.8, 74.0, 65.8, 87.9, 66.0 (mean 71.3), 5,781 triangles from scratch (2.1 times Bethesda's 2,747).
 Re-run the benchmark for today's numbers: they are in
 `reference-places-navmesh-last.txt` and the baseline.
 

@@ -284,7 +284,7 @@ fn run(read: &Read, hole: Option<Window>, picture: Option<&std::path::Path>) -> 
             place: &read.place,
             cells: &cells,
             solids: &everything,
-            destinations: &read.destinations,
+            destinations: &in_this_place(read),
             own: BENCHMARK_PLUGIN,
         })
     } else {
@@ -319,6 +319,28 @@ fn run(read: &Read, hole: Option<Window>, picture: Option<&std::path::Path>) -> 
         &read.destinations,
         compared.as_ref(),
     )
+}
+
+/// The destinations of the game, those standing in the window as places of
+/// the cell's own place: Whiterun's doors belong to its own worldspace but
+/// stand in the cell of the same number in Tamriel, whose meshes are
+/// compared; the score of the reach counts them by where they stand, so the
+/// generator is told of them by where they stand too.
+fn in_this_place(read: &Read) -> Vec<PlacedDestination> {
+    read.destinations
+        .iter()
+        .map(|destination| {
+            let [x, y, _] = destination.position.map(f64::from);
+            let inside = read.window.is_some_and(|window| {
+                x >= window.min[0] && x < window.max[0] && y >= window.min[1] && y < window.max[1]
+            });
+            let mut each = destination.clone();
+            if inside {
+                each.place = read.place.clone();
+            }
+            each
+        })
+        .collect()
 }
 
 /// The paths the generator made, in whole: the meshes it was given with
