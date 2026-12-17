@@ -37,7 +37,7 @@ const WINDOWS_PATH =
   /[A-Za-z]:[\\/]+(?:[^\\/:*?"|\r\n]+[\\/]+)*(?:[^\\/:*?"|\r\n]+?\.[A-Za-z0-9]{1,5}(?![^\s,;)\]}'"])|[^\\/:*?"|\r\n,;)\]}']*)/g;
 
 /** The user's folder in a path, whichever way it is written. */
-const USER_FOLDER = /([Uu]sers[\\/]+)(?!<user>)[^\\/\s"'<>:*?|]+/g;
+const USER_FOLDER = /((?:[Uu]sers|home)[\\/]+)(?!<user>)[^\\/\s"'<>:*?|]+/g;
 
 /** A quoted name that says nothing about a person: a word of a code, an id. */
 const HARMLESS_QUOTED = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;

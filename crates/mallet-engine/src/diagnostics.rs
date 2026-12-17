@@ -188,20 +188,29 @@ fn cache_facts(path: &Path) -> Option<(u64, Option<u64>)> {
     found.then_some((bytes, age))
 }
 
-/// The files that make up the cache whose main file is `path`.
+/// The files that make up the caches next to `path`: the file itself and
+/// the one of every other game (`cache-fallout4.sqlite`), each with its
+/// side files.
 fn cache_files(path: &Path) -> Vec<PathBuf> {
-    CACHE_SUFFIXES
+    let mut mains: Vec<PathBuf> = mallet_game_bethesda::Game::ALL
+        .into_iter()
+        .map(|game| crate::game_cache_path(path, game))
+        .collect();
+    mains.dedup();
+    mains
         .iter()
-        .map(|suffix| {
-            let mut name = path.as_os_str().to_os_string();
-            name.push(suffix);
-            PathBuf::from(name)
+        .flat_map(|main| {
+            CACHE_SUFFIXES.iter().map(move |suffix| {
+                let mut name = main.as_os_str().to_os_string();
+                name.push(suffix);
+                PathBuf::from(name)
+            })
         })
         .collect()
 }
 
-/// Deletes Mod Mallet's own cache, the file in its standard place and the
-/// files that belong to it, and forgets what was kept in memory. The next
+/// Deletes Mod Mallet's own caches, the files of every game in their
+/// standard place and the side files that belong to them, and forgets what was kept in memory. The next
 /// scan reads everything afresh. Nothing of a game, a mod or a mod manager
 /// is touched. Returns how many bytes were freed.
 ///
@@ -293,5 +302,19 @@ mod tests {
         assert!(dir.path().join("settings.json").exists());
         assert_eq!(cache_facts(&cache), None);
         assert_eq!(clear_cache_at(&cache).unwrap(), 0);
+    }
+
+    #[test]
+    fn the_caches_of_other_games_are_measured_and_cleared_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache.sqlite");
+        std::fs::write(&cache, [0_u8; 10]).unwrap();
+        std::fs::write(dir.path().join("cache-fallout4.sqlite"), [0_u8; 20]).unwrap();
+        std::fs::write(dir.path().join("cache-fallout4.sqlite-wal"), [0_u8; 3]).unwrap();
+        std::fs::write(dir.path().join("cache-notes.sqlite"), [0_u8; 7]).unwrap();
+        assert_eq!(cache_facts(&cache).map(|(bytes, _)| bytes), Some(33));
+        assert_eq!(clear_cache_at(&cache).unwrap(), 33);
+        assert!(!dir.path().join("cache-fallout4.sqlite").exists());
+        assert!(dir.path().join("cache-notes.sqlite").exists());
     }
 }

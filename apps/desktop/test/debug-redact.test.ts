@@ -87,3 +87,9 @@ test("the package says versions and counts and carries no names", () => {
   assert.equal(text.includes("Foo"), false);
   assert.equal(text.includes("Vortex extension log"), false);
 });
+
+test("the user's name leaves a Linux home path", () => {
+  const text = redact("read /home/moritz/.local/share/mod-mallet/cache.sqlite");
+  assert.equal(text.includes("moritz"), false);
+  assert.ok(text.includes("/home/<user>"));
+});

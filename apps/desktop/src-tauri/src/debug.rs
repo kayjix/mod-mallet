@@ -43,7 +43,10 @@ pub(crate) fn test_link() -> ManagerLink {
 pub(crate) fn open_link_folder() -> Result<(), String> {
     let folder = mallet_engine::extension_log_dir(&manager_options())
         .ok_or_else(|| "the folder of the link is not known".to_string())?;
-    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    // Mod Mallet does not own this folder: it is opened only where it is.
+    if !folder.is_dir() {
+        return Err("the folder of the link does not exist".to_string());
+    }
     let opener = if cfg!(windows) {
         "explorer"
     } else if cfg!(target_os = "macos") {
