@@ -15,7 +15,7 @@
 
 - [About the feature books](features/README.md)
   - [Scan, findings and knowledge](features/scan-and-findings.md)
-  - [Overview, health and tasks](features/overview-and-tasks.md)
+  - [Overview, health and what is open](features/overview-and-tasks.md)
   - [Step by step](features/step-by-step.md)
   - [Map and the world in 3D](features/map-and-world-view.md)
   - [Map collisions](features/map-collisions.md)
