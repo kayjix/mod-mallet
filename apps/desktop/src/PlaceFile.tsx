@@ -12,6 +12,7 @@ import { duelNames, useFindings } from "./Duels";
 import { dayOf } from "./game-check-texts";
 import type { AreaObject } from "./generated/area-objects";
 import type { PathConflict, RenderedReport } from "./generated/rendered-report";
+import { openGlobalSearch } from "./global-search";
 import { reportSpots } from "./health";
 import { InfoTip } from "./info-tip";
 import { LoadingLine } from "./LoadingMallet";
@@ -32,8 +33,6 @@ import {
   type PlaceRef,
   type PlaceSpot,
   placeFileOf,
-  placeName,
-  placesWithWork,
   takeBackSpot,
 } from "./place-file";
 import { placeFileTexts } from "./place-file-texts";
@@ -41,7 +40,7 @@ import { RelayPaths } from "./relay-paths";
 import { withRestores } from "./restores";
 import { Badge } from "./ui/controls";
 import { Disclosure } from "./ui/disclosure";
-import { PageHeader } from "./ui/kit";
+import { EmptyState, PageHeader } from "./ui/kit";
 import "./place-file.css";
 
 /** The place a page is opened at: nothing, or a cell. */
@@ -62,40 +61,30 @@ export function PlaceFile({ report, place }: { report: RenderedReport; place: Pl
     [report, ignored, patchChoices, decided],
   );
   if (place === null) {
-    return <Pick input={input} />;
+    return <Pick />;
   }
   return <Here report={report} place={place} input={input} book={book} title={p.nav} />;
 }
 
 type Input = Omit<Parameters<typeof placeFileOf>[0], "place" | "book" | "mainWorld" | "pins">;
 
-/** Without a place: the places with the most open, to start from. */
-function Pick({ input }: { input: Input }) {
-  const { lang, openPlace } = useSession();
+/** Without a place: a short prompt and the way to the search. */
+function Pick() {
+  const { lang } = useSession();
   const p = placeFileTexts[lang];
-  const busy = useMemo(() => placesWithWork(input).slice(0, 24), [input]);
   return (
     <>
       <PageHeader />
       <div className="place-file">
-        <p className="aside">
+        <EmptyState
+          action={
+            <button type="button" className="primary" onClick={() => openGlobalSearch()}>
+              {p.pickSearch}
+            </button>
+          }
+        >
           {p.pickShort} <InfoTip text={p.pick} />
-        </p>
-        {busy.length > 0 && (
-          <>
-            <h2 className="place-section-title">{p.pickBusiest}</h2>
-            <ul className="place-busy">
-              {busy.map(({ place, open }) => (
-                <li key={placeName(place) + JSON.stringify(place)}>
-                  <button type="button" className="quiet" onClick={() => openPlace?.(place)}>
-                    {placeName(place)}
-                  </button>
-                  <Badge tone="warning">{p.openThere(open)}</Badge>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+        </EmptyState>
       </div>
     </>
   );
@@ -167,9 +156,6 @@ function Here({
   return (
     <>
       <PageHeader
-        status={
-          <Badge tone={open > 0 ? "warning" : "ok"}>{open > 0 ? p.open(open) : p.allDone}</Badge>
-        }
         actions={
           first !== undefined && (
             <button type="button" onClick={() => showOnMap(first.spot)}>
@@ -181,6 +167,7 @@ function Here({
       <div className="place-file" data-title={title}>
         <header className="place-head">
           <h2>{file.label}</h2>
+          <Badge tone={open > 0 ? "warning" : "ok"}>{open > 0 ? p.open(open) : p.allDone}</Badge>
           <span className="place-console">
             <span className="aside">{p.console}</span>{" "}
             <code className="command">{file.command}</code>

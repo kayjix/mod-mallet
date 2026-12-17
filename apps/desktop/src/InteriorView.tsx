@@ -1016,7 +1016,11 @@ export function InteriorView({
         {!move.on && editing.target === "paths" && editing.panel}
         {!move.on && editing.target === "objects" && picked !== null && (
           <div className="relief-object" role="status">
-            <ObjectCardHead object={picked} onClose={picking.clear} />
+            <ObjectCardHead
+              object={picked}
+              onClose={picking.clear}
+              at={{ type: "interior", cell }}
+            />
             <WhatIsHere object={picked} at={{ cell }} />
             {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
             <RestoreObject

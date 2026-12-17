@@ -26,6 +26,7 @@ import { writesObjects } from "./names-mode";
 import { isGameObject } from "./object-actions";
 import { ObjectCardHead } from "./object-card";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
+import { cellAt } from "./place-file";
 import { usePointerTip } from "./pointer-tip";
 import { noteSegments, watchView } from "./render-stats";
 import { useReviewTexts } from "./review-texts";
@@ -963,7 +964,20 @@ export function CompareStage3D({
         )}
         {cardObject !== null && (
           <div className="relief-object stage3-card" role="status">
-            <ObjectCardHead object={cardObject} onClose={picking.clear} />
+            <ObjectCardHead
+              object={cardObject}
+              onClose={picking.clear}
+              at={
+                place.type === "interior"
+                  ? { type: "interior", cell: place.cell }
+                  : {
+                      type: "exterior",
+                      world: place.world,
+                      x: cellAt(cardObject.position[0]),
+                      y: cellAt(cardObject.position[1]),
+                    }
+              }
+            />
             <WhatIsHere
               object={cardObject}
               at={place.type === "interior" ? { cell: place.cell } : { world: place.world }}

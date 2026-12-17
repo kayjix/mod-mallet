@@ -53,6 +53,8 @@ import { ObjectReasonProvider } from "./object-reason";
 import { pinsOf, spotKey } from "./patch";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { drawPin, PIN_COLOUR } from "./pins";
+import { type PlaceRef, placeOfMarker } from "./place-file";
+import { placeFileTexts } from "./place-file-texts";
 import { Select } from "./ui/controls";
 import { Icon } from "./ui/icon";
 import { EmptyState, PageHeader, Segmented, ToggleChip, Toolbar } from "./ui/kit";
@@ -1410,6 +1412,7 @@ function Detail({ world, owners, owner, markers, spots, headlines, shown, onPick
         )}
         {marker.renamedFrom && <p>{t.placesRenamed(marker.renamedFrom)}</p>}
         {console(marker.console)}
+        <OpenFile at={placeOfMarker(world.name, marker)} />
         {close.length > 0 && (
           <>
             <h3>{t.placesCollisionsNear}</h3>
@@ -1468,6 +1471,7 @@ function Detail({ world, owners, owner, markers, spots, headlines, shown, onPick
           ))}
         </ul>
         {console(spot.console)}
+        <OpenFile at={spot.location} />
         {(spot.parts ?? []).length > 0 && (
           <button type="button" className="primary" onClick={() => decideSpot(spot)}>
             {t.workDecideHere}
@@ -1503,6 +1507,7 @@ function Detail({ world, owners, owner, markers, spots, headlines, shown, onPick
         </>
       )}
       {console(`cow ${world.name} ${shown.x} ${shown.y}`)}
+      <OpenFile at={{ type: "exterior", world: world.name, x: shown.x, y: shown.y }} />
       {here.length > 0 && (
         <>
           <h3>{t.mapCollisions}</h3>
@@ -1525,6 +1530,16 @@ function Detail({ world, owners, owner, markers, spots, headlines, shown, onPick
       <h3>{t.placesNearby}</h3>
       {nearList(centre)}
     </aside>
+  );
+}
+
+/** The button that opens the place file of a place. */
+function OpenFile({ at }: { at: PlaceRef }) {
+  const { lang, openPlace } = useSession();
+  return (
+    <button type="button" className="small" onClick={() => openPlace?.(at)}>
+      {placeFileTexts[lang].openFile}
+    </button>
   );
 }
 

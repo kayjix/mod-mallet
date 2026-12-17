@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   Library,
   Map as MapIcon,
-  MapPinned,
   Route,
   Settings,
   Toolbox,
@@ -32,7 +31,6 @@ import { pathsBetweenTexts } from "./paths-between-texts";
 import { usePinned } from "./pinned-list";
 import { pinnedTexts } from "./pinned-texts";
 import { PinIcon } from "./pins";
-import { placeFileTexts } from "./place-file-texts";
 import { useReviewTexts } from "./review-texts";
 import { ScanProgressView } from "./scan-progress";
 import { scanTexts } from "./scan-texts";
@@ -125,7 +123,6 @@ export function Sidebar({
       badgeLabel: health === null ? undefined : j.spotsWaiting(health.spots.waiting),
     },
     { name: "map", label: t.viewMap, icon: <IconMap /> },
-    { name: "place", label: placeFileTexts[lang].nav, icon: <IconPlace /> },
     ...(pinned > 0
       ? [
           {
@@ -285,10 +282,6 @@ function IconPatch() {
 
 function IconMap() {
   return <Icon of={MapIcon} className="icon" size={20} />;
-}
-
-function IconPlace() {
-  return <Icon of={MapPinned} className="icon" size={20} />;
 }
 
 function IconAssets() {

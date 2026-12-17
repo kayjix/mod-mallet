@@ -72,6 +72,7 @@ import { matchKey, pinsOf, spotKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { drawPin, PIN_COLOUR } from "./pins";
+import { cellAt } from "./place-file";
 import { usePointerTip } from "./pointer-tip";
 import { RealTops } from "./real-tops";
 import { watchView } from "./render-stats";
@@ -2158,7 +2159,16 @@ export function MapView3D({
         {!move.on && editing.target === "paths" && editing.panel}
         {!move.on && editing.target === "objects" && pickedObject !== null && (
           <div className="relief-object" role="status">
-            <ObjectCardHead object={pickedObject} onClose={picking.clear} />
+            <ObjectCardHead
+              object={pickedObject}
+              onClose={picking.clear}
+              at={{
+                type: "exterior",
+                world: world.name,
+                x: cellAt(pickedObject.position[0]),
+                y: cellAt(pickedObject.position[1]),
+              }}
+            />
             <WhatIsHere object={pickedObject} at={{ world: world.name }} />
             {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
             <RestoreObject
