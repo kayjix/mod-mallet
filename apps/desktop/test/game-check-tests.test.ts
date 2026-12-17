@@ -48,7 +48,7 @@ test("the test places have a console command each and a fixed order", () => {
     [
       ["test:solitude-harbour", "cow Tamriel -16 22"],
       ["test:rift-retreat", "cow Tamriel 19 -18"],
-      ["test:windhelm-palace", "cow Windhelm 31 9"],
+      ["test:windhelm-palace", "coc WindhelmPalaceOfTheKings"],
       ["test:raven-rock", "cow DLC2SolstheimWorld 5 8"],
       ["test:honningbrew", "coc HonningbrewMeadery"],
     ],
@@ -105,6 +105,19 @@ test("not fine places are those whose result says so, latest first, with the not
       ["Tamriel|1,2", 10, undefined, undefined],
     ],
   );
+});
+
+test("a test place at a place the patch changed carries that place's decisions", () => {
+  const mine: CheckRow = {
+    ...patchRow("Tamriel|-16,22", ["f9"]),
+    place: { type: "exterior", world: "Tamriel", x: -16, y: 22 },
+  };
+  const harbour = testRow(TEST_PLACES[0] ?? (undefined as never));
+  const bad = patch({ [harbour.key]: { fine: false, at: 5, changes: "test", note: "flickers" } });
+  const found = notFinePlaces([mine, harbour], bad);
+  assert.deepEqual(found[0]?.decisions, ["f9"]);
+  assert.deepEqual([...notFineDecisions(found).keys()], ["f9"]);
+  assert.deepEqual(notFinePlaces([harbour], bad)[0]?.decisions, []);
 });
 
 test("a result from before the patch changed there does not count as not fine", () => {

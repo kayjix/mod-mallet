@@ -33,7 +33,7 @@ taking the patch's changes back there ends it.
 | --- | --- | --- |
 | Solitude harbour, by the East Empire Company warehouse | `cow Tamriel -16 22` | Walk from the pier onto the boat and along the quay to the warehouse. Ship and crates stand in one piece, nothing flickers, you can walk where pier and boat meet. |
 | Rift Retreat | `cow Tamriel 19 -18` | Walk around the tower and through its door. Watch someone walk to the tower: they reach the door and do not stop at the wall. |
-| Windhelm, the palace | `cow Windhelm 31 9` | Go to the palace gate and watch a guard path through it. The doors open once and the guard does not stick in the gateway. |
+| Windhelm, the palace | `coc WindhelmPalaceOfTheKings` | Go to the palace gate and watch a guard path through it. The doors open once and the guard does not stick in the gateway. |
 
 ### Also worth a look
 
@@ -51,3 +51,18 @@ look for in every language, and here.
 Beside the fixed places, the list has a row for every place the patch itself
 hides, moves, brings back or repairs, with the same buttons. Those are the
 places to walk first.
+
+For each such row the app names what the patch did there (hid, moved, brought
+back, repaired) and, under the small (i), what to expect before and after.
+Walk these in this order: first the places marked *not fine* before, then the
+repairs on Paths (stand at the repaired door and watch someone walk to it),
+then hidden and moved things (the object is gone or stands where the patch
+put it, and nothing floats).
+
+## What has been checked
+
+The names `HonningbrewMeadery`, `DLC2SolstheimWorld` and
+`WindhelmPalaceOfTheKings` exist in the game's data. Whether the console
+accepts the coordinates of the three outdoor places was not tried; Windhelm's
+palace is an interior and is reached with `coc`. If a command does nothing,
+note it on the place and use `coc` with the nearest town's name instead.

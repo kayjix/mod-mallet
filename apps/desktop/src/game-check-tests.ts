@@ -41,7 +41,7 @@ export const TEST_PLACES: readonly TestPlace[] = [
   {
     id: "windhelm-palace",
     group: "harbour",
-    place: { type: "exterior", world: "Windhelm", x: 31, y: 9 },
+    place: { type: "interior", cell: "WindhelmPalaceOfTheKings" },
   },
   {
     id: "raven-rock",
@@ -108,7 +108,7 @@ export interface NotFinePlace {
   at: number;
   /** What the user wrote, if anything. */
   note?: string;
-  /** The ticked decisions of the patch that make the changes here; none for a test place. */
+  /** The ticked decisions of the patch that make the changes here; for a test place those of the patch's own row at the same place, if any. */
   decisions: string[];
   /** The id of the test place, where it is one. */
   test?: string;
@@ -123,6 +123,14 @@ export interface NotFinePlace {
  */
 export function notFinePlaces(rows: readonly CheckRow[], patch: BookPatch): NotFinePlace[] {
   const found: NotFinePlace[] = [];
+  // A test place that is also a place the patch changed marks that place's
+  // decisions too, so that its spot and card show the mark.
+  const decisionsAt = new Map<string, string[]>();
+  for (const row of rows) {
+    if (!isTestKey(row.key)) {
+      decisionsAt.set(placeKey(row.place), row.decisions);
+    }
+  }
   for (const row of rows) {
     const state = stateOfRow(row, patch);
     if (state.status !== "notFine") {
@@ -134,7 +142,7 @@ export function notFinePlaces(rows: readonly CheckRow[], patch: BookPatch): NotF
       label: row.label,
       at: state.check.at,
       ...(state.check.note ? { note: state.check.note } : {}),
-      decisions: row.decisions,
+      decisions: test === undefined ? row.decisions : (decisionsAt.get(placeKey(row.place)) ?? []),
       ...(test === undefined ? {} : { test: test.id }),
     });
   }

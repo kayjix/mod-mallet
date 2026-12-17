@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { DuelDecision } from "./Compare";
 import { duelNames, useFindings } from "./Duels";
+import { testPlaceTexts } from "./game-check-tests-texts";
 import { dayOf } from "./game-check-texts";
 import type { AreaObject } from "./generated/area-objects";
 import type { PathConflict, RenderedReport } from "./generated/rendered-report";
@@ -582,6 +583,9 @@ function ResultSection({ file }: { file: PlaceFileData }) {
           <li key={`${patch.id}${test ?? ""}`} className="place-row">
             <div className="place-row-main">
               <strong>{patch.name}</strong>
+              {test !== undefined && (
+                <span className="aside">{testPlaceTexts[lang].name[test]}</span>
+              )}
               <Badge tone={check.fine ? "ok" : "danger"}>{check.fine ? p.fine : p.notFine}</Badge>
               <span className="aside">
                 {p.checkedOn(dayOf(check.at, lang))}

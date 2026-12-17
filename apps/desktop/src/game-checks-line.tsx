@@ -9,6 +9,7 @@ import { isForeign, withPatch } from "./book";
 import { askForCheckList } from "./check-list-intent";
 import { useActiveChecks } from "./checked-marks";
 import { stateOfRow, summaryOf, withoutCheck, withTakenBack } from "./game-check";
+import { testRows } from "./game-check-tests";
 import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { RenderedReport } from "./generated/rendered-report";
 import { Notice } from "./ui/notice";
@@ -26,7 +27,9 @@ export function GameChecksLine({ report }: { report: RenderedReport }) {
   }
   const { patch, rows } = checks;
   const summary = summaryOf(rows, patch);
-  const notFine = rows.filter((row) => stateOfRow(row, patch).status === "notFine");
+  const notFine = [...rows, ...testRows()].filter(
+    (row) => stateOfRow(row, patch).status === "notFine",
+  );
   const open = () => {
     askForCheckList();
     showPatch();
