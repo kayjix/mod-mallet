@@ -146,17 +146,15 @@ impl<'a> Net<'a> {
     }
 }
 
-/// The cut triangles to give back so that what hung together before the cut
-/// does so after it: `allowed` are the triangles that may be given back
-/// (cut for lying in the region only, and no changed solid stands in their
-/// way). A part of the paths that stays and that was one with a larger part
-/// before, and is cut off from it now, gets the shortest way back that the
-/// old paths had over `allowed`.
-pub(super) fn reconnect(
-    near: &NearHidden,
-    built: &Built,
-    allowed: &BTreeSet<(usize, u32)>,
-) -> BTreeSet<(usize, u32)> {
+/// The paths before and after the cut, as nets and their parts, and the old
+/// triangles that stay by the part of the old paths they lay in.
+struct Split<'a> {
+    old: Net<'a>,
+    new_parts: Parts,
+    by_old: HashMap<Node, Vec<Node>>,
+}
+
+fn split<'a>(near: &'a NearHidden, built: &'a Built) -> Split<'a> {
     let total = near.navmeshes.len() + built.created.len();
     let mut before: Vec<Option<&NavmeshShape>> = near
         .navmeshes
@@ -190,10 +188,9 @@ pub(super) fn reconnect(
         .collect();
     let (old, new) = (
         Net::new(before, vec![BTreeSet::new(); total]),
-        Net::new(after, removed_after.clone()),
+        Net::new(after, removed_after),
     );
-    let (mut old_parts, mut new_parts) = (old.parts(), new.parts());
-    // The old triangles that stay, by the part of the old paths they lay in.
+    let (mut old_parts, new_parts) = (old.parts(), new.parts());
     let mut by_old: HashMap<Node, Vec<Node>> = HashMap::new();
     let nodes: Vec<Node> = old_parts.parent.keys().copied().collect();
     for node in nodes {
@@ -205,6 +202,50 @@ pub(super) fn reconnect(
             by_old.entry(root).or_default().push(node);
         }
     }
+    Split {
+        old,
+        new_parts,
+        by_old,
+    }
+}
+
+/// How many triangles of the old paths that stay lie outside the main part
+/// of the new paths that their old part has most of: what the cut tore
+/// away. A way to compare two repairs of one region.
+pub(super) fn torn_away(near: &NearHidden, built: &Built) -> usize {
+    let Split {
+        mut new_parts,
+        by_old,
+        ..
+    } = split(near, built);
+    let mut torn = 0;
+    for stayed in by_old.values() {
+        let mut share: HashMap<Node, usize> = HashMap::new();
+        for node in stayed {
+            *share.entry(new_parts.find(*node)).or_default() += 1;
+        }
+        let most = share.values().copied().max().unwrap_or(0);
+        torn += stayed.len().saturating_sub(most);
+    }
+    torn
+}
+
+/// The cut triangles to give back so that what hung together before the cut
+/// does so after it: `allowed` are the triangles that may be given back
+/// (cut for lying in the region only, and no changed solid stands in their
+/// way). A part of the paths that stays and that was one with a larger part
+/// before, and is cut off from it now, gets the shortest way back that the
+/// old paths had over `allowed`.
+pub(super) fn reconnect(
+    near: &NearHidden,
+    built: &Built,
+    allowed: &BTreeSet<(usize, u32)>,
+) -> BTreeSet<(usize, u32)> {
+    let Split {
+        old,
+        mut new_parts,
+        by_old,
+    } = split(near, built);
     let mut give: BTreeSet<(usize, u32)> = BTreeSet::new();
     for stayed in by_old.values() {
         // How many of them lie in each part of the new paths.

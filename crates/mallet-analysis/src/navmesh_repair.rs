@@ -45,6 +45,7 @@ mod build;
 mod carry;
 mod generate;
 mod give_back;
+mod overlap;
 mod pockets;
 mod relay;
 
@@ -56,6 +57,7 @@ pub use generate::{
     CreatedMesh, GeneratedQuality, Generation, cells_of_box, cells_with_meshes, generate, join,
     join_swimming,
 };
+pub use overlap::new_over_kept;
 pub use relay::over_swimming;
 pub use relay::{REGION_MARGIN, Region, relay, relay_given_back, relay_swimming};
 

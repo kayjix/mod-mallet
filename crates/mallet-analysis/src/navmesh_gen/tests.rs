@@ -1270,3 +1270,87 @@ fn a_door_in_a_wood_is_joined_to_the_open_ground_through_it() {
     let open = mesh_at(&meshes, [200.0, 200.0], 0.0).expect("paths on the open ground");
     assert!(net_of(&meshes, open).contains(&here));
 }
+
+/// What the generator makes over a platform of 600 by 600 units that the
+/// paths that stay border on the east, at `edge_x`: an open edge from
+/// `(edge_x, 100)` to `(edge_x, `end`)`, the old triangles lying east of it
+/// (so, seen from the platform, the paths that stay are behind the edge).
+fn platform_beside_an_open_edge(edge_x: f64, end: f64) -> Vec<RegionMesh> {
+    platform_beside_a_raised_open_edge(edge_x, end, 0.0)
+}
+
+/// As [`platform_beside_an_open_edge`], the open edge `rise` units higher
+/// than the platform (the landing of a stair ends short of the old floor).
+fn platform_beside_a_raised_open_edge(edge_x: f64, end: f64, rise: f64) -> Vec<RegionMesh> {
+    let solids = floor([0.0, 0.0], [600.0, 600.0], 0.0);
+    let covered = |point: [f64; 3]| point[0] > edge_x;
+    let points = [[edge_x, 100.0, rise], [edge_x, end, rise]];
+    let segments = [(0, 1)];
+    generate(
+        &Settings::skyrim(16.0),
+        &Input {
+            solids: &solids,
+            min: [-128.0, -128.0],
+            max: [1024.0, 1024.0],
+            cell_side: None,
+            seeds: &[],
+            rooted: false,
+            seams: Some(&Seams {
+                covered: &covered,
+                points: &points,
+                segments: &segments,
+            }),
+        },
+    )
+    .map_or_else(Vec::new, |made| made.meshes)
+}
+
+/// Whether some triangle has the open edge from `(x, 100)` to `(x, end)` as
+/// one of its edges: the new paths join the paths that stay there.
+fn lies_on_the_edge(meshes: &[RegionMesh], x: f64, end: f64) -> bool {
+    let at = |vertex: [f64; 3], y: f64| (vertex[0] - x).abs() < 1.0 && (vertex[1] - y).abs() < 1.0;
+    meshes.iter().any(|mesh| {
+        mesh.triangles.iter().any(|triangle| {
+            let corners = triangle.map(|corner| mesh.vertices[corner]);
+            corners.iter().any(|a| at(*a, 100.0)) && corners.iter().any(|b| at(*b, end))
+        })
+    })
+}
+
+#[test]
+fn the_paths_that_stay_are_joined_over_a_gap_of_a_few_columns() {
+    // The platform's paths end a margin short of its edge at 600; the open
+    // edge lies 20 units beyond that: a gap of about three columns.
+    let meshes = platform_beside_an_open_edge(620.0, 500.0);
+    assert!(lies_on_the_edge(&meshes, 620.0, 500.0), "{meshes:#?}");
+}
+
+#[test]
+fn an_open_edge_whose_far_end_lies_beyond_the_ground_is_joined_too() {
+    // One end of the edge is far from any floor of the platform.
+    let meshes = platform_beside_an_open_edge(620.0, 1000.0);
+    assert!(lies_on_the_edge(&meshes, 620.0, 1000.0), "{meshes:#?}");
+}
+
+#[test]
+fn an_open_edge_far_beyond_the_ground_is_not_joined() {
+    let meshes = platform_beside_an_open_edge(900.0, 500.0);
+    assert_ne!(meshes.len(), 0);
+    assert!(!lies_on_the_edge(&meshes, 900.0, 500.0));
+}
+
+#[test]
+fn a_landing_short_of_the_old_floor_in_length_and_height_is_joined() {
+    // The tower's landing: the new floor ends 17 units short of the open edge
+    // and the edge lies 8 units higher.
+    let meshes = platform_beside_a_raised_open_edge(617.0, 500.0, 8.0);
+    let at =
+        |vertex: [f64; 3], y: f64| (vertex[0] - 617.0).abs() < 1.0 && (vertex[1] - y).abs() < 1.0;
+    let joined = meshes.iter().any(|mesh| {
+        mesh.triangles.iter().any(|triangle| {
+            let corners = triangle.map(|corner| mesh.vertices[corner]);
+            corners.iter().any(|a| at(*a, 100.0)) && corners.iter().any(|b| at(*b, 500.0))
+        })
+    });
+    assert!(joined, "{meshes:#?}");
+}
