@@ -491,6 +491,10 @@ function PlaceRow({
   const silent = isSilent(memory, place.key);
   const protectedPaths = place.protected ?? 0;
   const changedHere = changedSince(memory, place.key, place.fingerprint);
+  const refused = place.graftRefusal ?? null;
+  // An open card shows its place in the view beside the list; the card itself
+  // only grows where there is something to answer or to read.
+  const hasBody = silent || refused !== null || place.group === "repairable";
   const parts = [
     place.buried > 0 ? w.buried(place.buried) : null,
     protectedPaths > 0 ? w.protectedPaths(protectedPaths) : null,
@@ -518,15 +522,15 @@ function PlaceRow({
         {changedHere && <span className="world-quiet">{w.changedHere}</span>}
         <span className="paths-row-chevron" aria-hidden="true" />
       </button>
-      {open && (
+      {open && hasBody && (
         <div className="paths-card-body world-body">
           {silent && (
             <button type="button" className="small" onClick={onBringBack}>
               {m.undo}
             </button>
           )}
-          {place.graftRefusal !== null && place.graftRefusal !== undefined && (
-            <p className="world-line">{w.graftRefused(t.reasons[place.graftRefusal.type])}</p>
+          {refused !== null && (
+            <p className="world-line">{w.graftRefused(t.reasons[refused.type])}</p>
           )}
           {place.group === "repairable" &&
             (memory.enabled && !silent ? (

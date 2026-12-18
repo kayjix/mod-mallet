@@ -268,8 +268,8 @@ const de: PathsWorldTexts = {
   notJudged: (count) => `${count} nicht beurteilt`,
   protectedPaths: (count) => `${count} unangetastet`,
   protectedHint:
-    "An diesen Wegen hÃ¤ngen TÃ¼ren, Orte, zu denen Figuren gehen, Schalter, Startpunkte von Figuren und Markierungen, im Umkreis von etwa vier Metern. Dort wird nichts herausgeschnitten.",
-  graftRefused: (reason) => `Die frÃ¼heren Wege bleiben drauÃen: ${reason}`,
+    "An diesen Wegen hängen Türen, Orte, zu denen Figuren gehen, Schalter, Startpunkte von Figuren und Markierungen, im Umkreis von etwa vier Metern. Dort wird nichts herausgeschnitten.",
+  graftRefused: (reason) => `Die früheren Wege bleiben draußen: ${reason}`,
   kept: "Übernommen",
   keptHint: "Diese Reparatur ist in deinem Patch.",
   malAway: "Mal bleibt hier weg",
