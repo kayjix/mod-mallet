@@ -2877,6 +2877,22 @@ export const sampleApi: Api = {
         };
       }),
     }),
+  // On the paths laid anew every place is reached but those of the water mod
+  // (made up).
+  spotsReachRelaid: (world, _build, spots) =>
+    later({
+      place: world,
+      spots: spots.map(({ object, at }) => {
+        const out = object.plugin === "Water Mod.esp";
+        return {
+          object,
+          at,
+          state: out ? ("cut-off" as const) : ("reached" as const),
+          metresOff: out ? 4 : 0,
+          ground: [at[0], at[1] - 180, at[2] - 60] as [number, number, number],
+        };
+      }),
+    }),
   // With `?lod` in the address, a made-up level of detail around the docks.
   lodTiles: (world) => later({ world, tiles: SAMPLE_LOD ? sampleLodTiles() : [] }),
   lodMesh: (_world, _level, x, y, objects) =>

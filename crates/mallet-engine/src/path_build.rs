@@ -4,6 +4,8 @@
 //! patch's archive.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use mallet_analysis::navmesh_repair::{self, Built};
 use mallet_analysis::reachability::{Outcome, SpotState, reach_spots, reachability};
@@ -53,6 +55,30 @@ pub(crate) struct Made {
     pub(crate) built: Built,
 }
 
+/// The last region laid anew that the window asked about, so that the reach
+/// check right after it does not read and lay the same region again.
+static LAST_RELAY: Mutex<Option<(String, Instant, Arc<Made>)>> = Mutex::new(None);
+
+/// How long the last region laid anew is kept for the reach check after it.
+const RELAY_KEPT: Duration = Duration::from_secs(60);
+
+/// What names a region laid anew and the setup it was read from.
+fn relay_key(options: &ScanOptions, build: &PathBuild) -> Option<String> {
+    Some(format!(
+        "{options:?}|{}",
+        serde_json::to_string(build).ok()?
+    ))
+}
+
+/// The region of `build` as the last check laid it, if that was a moment ago
+/// and for the same build and setup.
+pub(crate) fn last_relay(options: &ScanOptions, build: &PathBuild) -> Option<Arc<Made>> {
+    let key = relay_key(options, build)?;
+    let kept = LAST_RELAY.lock().ok()?;
+    let (found, at, made) = kept.as_ref()?;
+    (*found == key && at.elapsed() < RELAY_KEPT).then(|| Arc::clone(made))
+}
+
 /// What building paths for `build` would do (ADR 0118), checked on the
 /// setup as it is: the triangles taken out and laid, and which places
 /// characters reach only with them or no longer.
@@ -60,9 +86,14 @@ pub fn path_build(options: &ScanOptions, build: &PathBuild) -> PathBuildCheck {
     let started = std::time::Instant::now();
     let own = mallet_game_bethesda::paths_plugin::file_name();
     let made = match made_for(options, build, &own, None) {
-        Ok(made) => made,
+        Ok(made) => Arc::new(made),
         Err(reason) => return refused(build, reason),
     };
+    if build.relay.is_some()
+        && let (Some(key), Ok(mut kept)) = (relay_key(options, build), LAST_RELAY.lock())
+    {
+        *kept = Some((key, Instant::now(), Arc::clone(&made)));
+    }
     let mut check = describe(build, &made);
     if check.refusal.is_none() && records(options, &made, &own).is_err() {
         check.refusal = Some(PathBuildRefusal::NotCopied);

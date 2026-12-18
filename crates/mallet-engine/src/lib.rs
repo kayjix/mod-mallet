@@ -129,7 +129,7 @@ pub use relay_proposal::{
     CONFLICT_REACH, conflict_points, relay_build, relay_build_around, relay_proposal,
 };
 pub use routes::area_routes;
-pub use separation::{carried_by_boats, separation_proposals};
+pub use separation::{carried_by_boats, separation_proposals, ship_parts, spots_reach_relaid};
 pub use settings::{
     Settings, default_settings_path, known_games, load_settings, planned_locations, save_settings,
     select_game, setup_changed_since, setup_fingerprint, steam_achievements, update_settings,

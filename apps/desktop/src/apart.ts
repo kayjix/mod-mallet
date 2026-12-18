@@ -184,3 +184,65 @@ export function reachSummary(reach: readonly { state: string }[]): { total: numb
     lost: reach.filter((spot) => spot.state === "cut-off" || spot.state === "off-paths").length,
   };
 }
+
+/**
+ * The points (east, north) whose surroundings the region laid anew after a
+ * move takes the paths conflicts from: the collision's middle and the corners
+ * of the box around what the move touches, where it stood and where it
+ * stands after (at most five points), so that a conflict anywhere along a
+ * long pier or ship counts, not only one near the collision's middle.
+ */
+export function groupPoints(
+  moves: readonly { from: readonly number[]; offset: readonly number[] }[],
+  centre: readonly [number, number],
+): [number, number][] {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const { from, offset } of moves) {
+    const [x, y] = [from[0] ?? 0, from[1] ?? 0];
+    xs.push(x, x + (offset[0] ?? 0));
+    ys.push(y, y + (offset[1] ?? 0));
+  }
+  const points: [number, number][] = [[Math.round(centre[0]), Math.round(centre[1])]];
+  if (xs.length === 0) {
+    return points;
+  }
+  const west = Math.round(Math.min(...xs));
+  const east = Math.round(Math.max(...xs));
+  const south = Math.round(Math.min(...ys));
+  const north = Math.round(Math.max(...ys));
+  for (const corner of [
+    [west, south],
+    [west, north],
+    [east, south],
+    [east, north],
+  ] as [number, number][]) {
+    if (!points.some(([x, y]) => x === corner[0] && y === corner[1])) {
+      points.push(corner);
+    }
+  }
+  return points;
+}
+
+/** Points closer than this, in game units, count as one: the region is a box around them. */
+const SAME_POINT = 32;
+
+/**
+ * The points of several lists, each once: the surroundings of the corners
+ * overlap, so the same conflict is told several times, a little differently.
+ */
+export function distinctPoints(
+  lists: readonly (readonly [number, number][])[],
+): [number, number][] {
+  const out: [number, number][] = [];
+  for (const point of lists.flat()) {
+    const near = out.some(
+      (kept) =>
+        Math.abs(kept[0] - point[0]) <= SAME_POINT && Math.abs(kept[1] - point[1]) <= SAME_POINT,
+    );
+    if (!near) {
+      out.push(point);
+    }
+  }
+  return out;
+}

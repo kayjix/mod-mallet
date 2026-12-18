@@ -985,3 +985,61 @@ fn the_proposal_for_a_place_is_the_real_check_of_its_region() {
     assert!(none.check.refusal.is_some());
     assert!(!none.offer_first);
 }
+
+/// A place where characters do something, standing at `at` (north and east
+/// of the cell's south-west corner).
+fn spot_at(local_id: u32, east: i32, north: i32) -> mallet_core::action_places::SpotAsked {
+    mallet_core::action_places::SpotAsked {
+        object: ObjectRef {
+            plugin: "boat.esp".to_owned(),
+            local_id,
+        },
+        at: [WEST as i32 + east, SOUTH as i32 + north, 0],
+    }
+}
+
+#[test]
+fn places_that_went_along_are_asked_on_the_paths_laid_anew() {
+    use mallet_core::action_places::SpotState;
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+    // One beside the wall (a bench that came along), one clear of it, one
+    // far off the paths.
+    let spots = [
+        spot_at(1, 560, 640),
+        spot_at(2, 120, 120),
+        spot_at(3, 3000, 300),
+    ];
+
+    // With the wall where it is, the paths are laid around it: a spot beside
+    // it and one clear of it are reached, one far off the paths is not.
+    let walled = mallet_engine::spots_reach_relaid(
+        &options,
+        "Tamriel",
+        &relay_of(Vec::new(), Vec::new()),
+        &spots,
+    )
+    .unwrap();
+    assert_eq!(walled.place, "Tamriel");
+    assert_eq!(walled.spots.len(), 3);
+    let state = |found: &mallet_core::action_places::SpotsReach, at: usize| {
+        found.spots.get(at).map(|spot| spot.state)
+    };
+    assert_eq!(state(&walled, 0), Some(SpotState::Reached), "{walled:?}");
+    assert_eq!(state(&walled, 1), Some(SpotState::Reached), "{walled:?}");
+    assert_eq!(state(&walled, 2), Some(SpotState::OffPaths), "{walled:?}");
+
+    // With the wall hidden the paths run where it stood: both are reached.
+    let open = mallet_engine::spots_reach_relaid(
+        &options,
+        "Tamriel",
+        &relay_of(vec![the_wall()], Vec::new()),
+        &spots,
+    )
+    .unwrap();
+    assert_eq!(state(&open, 0), Some(SpotState::Reached), "{open:?}");
+    assert_eq!(state(&open, 1), Some(SpotState::Reached), "{open:?}");
+
+    // A build without a region says nothing.
+    assert!(mallet_engine::spots_reach_relaid(&options, "Tamriel", &build(), &spots).is_none());
+}

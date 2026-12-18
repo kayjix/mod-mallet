@@ -6,10 +6,14 @@
 
 use std::collections::BTreeMap;
 
+use mallet_analysis::reachability;
 use mallet_analysis::separation::{self, Carryable, Ground, LandCell, Scene, SceneObject};
 use mallet_core::ObjectRef;
+use mallet_core::action_places::{SpotAsked, SpotReach, SpotState, SpotsReach};
 use mallet_core::facts::models::ModelMesh;
+use mallet_core::facts::navmeshes::NavmeshShape;
 use mallet_core::moves::ObjectMove;
+use mallet_core::path_build::PathBuild;
 use mallet_core::separation::{
     NoProposal, PlacesTried, SeparationProposals, SeparationVariant, VariantNote,
 };
@@ -303,6 +307,126 @@ fn read_scene<R>(
     Some(then(&scene, &notes))
 }
 
+/// The paths of `made` as the patch would leave them: the meshes the
+/// game uses, those the build changes replaced by their new version, and
+/// the meshes it makes new.
+fn shapes_after(made: &crate::path_build::Made) -> Vec<NavmeshShape> {
+    let mut changed: BTreeMap<usize, &NavmeshShape> = made
+        .built
+        .repair
+        .navmeshes
+        .iter()
+        .map(|mesh| (mesh.navmesh, &mesh.after))
+        .collect();
+    let mut after: Vec<NavmeshShape> = made
+        .near
+        .navmeshes
+        .iter()
+        .enumerate()
+        .filter(|(_, shape)| shape.used)
+        .map(|(index, shape)| changed.remove(&index).unwrap_or(shape).clone())
+        .collect();
+    after.extend(made.built.created.iter().map(|mesh| mesh.shape.clone()));
+    after
+}
+
+/// Whether characters reach `spots`, places where they do something that
+/// went along with a moved group, on the paths the region of `build` lays
+/// anew (a build with a relay, as the window asks for it after a move)
+/// and not on the paths the game has: the answer of
+/// [`crate::spots_reach`] over the paths the build makes. `place` names
+/// the worldspace in the answer. `None` if the build has no relay or the
+/// setup cannot be read. Nothing is written.
+#[must_use]
+pub fn spots_reach_relaid(
+    options: &ScanOptions,
+    place: &str,
+    build: &PathBuild,
+    spots: &[SpotAsked],
+) -> Option<SpotsReach> {
+    let relay = build.relay.as_ref()?;
+    // The check of the same build just before has laid it already.
+    let made = match crate::path_build::last_relay(options, build) {
+        Some(made) => made,
+        None => std::sync::Arc::new(
+            crate::path_relay::made(options, build, &relay.hidden, &relay.moves).ok()?,
+        ),
+    };
+    let after = shapes_after(&made);
+    let points: Vec<[f64; 3]> = spots.iter().map(|spot| spot.at.map(f64::from)).collect();
+    let known = !after.is_empty();
+    let found = reachability::reach_spots(&after, &made.destinations, &points);
+    let spots = spots
+        .iter()
+        .zip(found)
+        .map(|(spot, found)| SpotReach {
+            object: spot.object.clone(),
+            at: spot.at,
+            state: if known {
+                match found.state {
+                    reachability::SpotState::Reached => SpotState::Reached,
+                    reachability::SpotState::CutOff => SpotState::CutOff,
+                    reachability::SpotState::OffPaths => SpotState::OffPaths,
+                }
+            } else {
+                SpotState::Unknown
+            },
+            metres_off: found.off.map(crate::reach::metres),
+            ground: found
+                .ground
+                .map(|point| point.map(mallet_core::grid::whole)),
+        })
+        .collect();
+    Some(SpotsReach {
+        place: place.to_owned(),
+        spots,
+    })
+}
+
+/// Whether a model is a ship or a boat, by its name.
+fn is_ship_model(model: &str) -> bool {
+    let lower = model.to_ascii_lowercase();
+    ["ship", "boat", "galleon", "vessel"]
+        .iter()
+        .any(|word| lower.contains(word))
+}
+
+/// The parts of the ships and boats around `centre` in the worldspace
+/// `place` with where each stands: the group a probe of the harbour moves
+/// (`tests/relay_probe.rs`). `None` if the setup cannot be read.
+#[must_use]
+pub fn ship_parts(
+    options: &ScanOptions,
+    place: &str,
+    centre: [f32; 2],
+) -> Option<Vec<(ObjectRef, [i32; 3])>> {
+    let reader = reader(options)?;
+    let mut reader = reader.lock().ok()?;
+    let library = library(options)?;
+    let placed = reader.objects(place, centre, RADIUS);
+    let shapes: Vec<ObjectShape> = models_of(&mut reader, &library, &placed).0;
+    Some(
+        placed
+            .iter()
+            .zip(&shapes)
+            .filter(|(_, shape)| shape.model.as_deref().is_some_and(is_ship_model))
+            .map(|(object, _)| {
+                (
+                    ObjectRef {
+                        plugin: object.id.plugin.clone(),
+                        local_id: object.id.local_id,
+                    },
+                    object.position.map(|value| {
+                        #[allow(clippy::cast_possible_truncation)]
+                        let whole = value.round() as i32;
+                        whole
+                    }),
+                )
+            })
+            .collect(),
+    )
+}
+
 /// What the harbour rule would carry along with each model of the ships
 /// and boats around `centre`: one line per model, read-only, for the
 /// reference places (`cargo xtask reference-places`). Every ship counts as
@@ -339,11 +463,7 @@ pub fn carried_by_boats(
             let Some(model) = model_of.get(&key(&object.id)) else {
                 continue;
             };
-            let lower = model.to_ascii_lowercase();
-            if !["ship", "boat", "galleon", "vessel"]
-                .iter()
-                .any(|word| lower.contains(word))
-            {
+            if !is_ship_model(model) {
                 continue;
             }
             let carried = separation::carried_along(scene, std::slice::from_ref(&object.id));
@@ -367,12 +487,9 @@ pub fn carried_by_boats(
             .objects
             .iter()
             .filter(|object| {
-                model_of.get(&key(&object.id)).is_some_and(|model| {
-                    let lower = model.to_ascii_lowercase();
-                    ["ship", "boat", "galleon", "vessel"]
-                        .iter()
-                        .any(|word| lower.contains(word))
-                })
+                model_of
+                    .get(&key(&object.id))
+                    .is_some_and(|model| is_ship_model(model))
             })
             .map(|object| object.id.clone())
             .collect();

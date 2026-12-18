@@ -424,6 +424,16 @@ export interface Api {
     hidden: ObjectRef[],
   ): Promise<SpotsReach | null>;
   /**
+   * Whether characters reach `spots` on the paths the region of `build`
+   * lays anew (a build with a relay), not on the game's: for the places
+   * that went along with a moved group. `null` if it cannot be told.
+   */
+  spotsReachRelaid(
+    world: string,
+    build: PathBuild,
+    spots: { object: ObjectRef; at: [number, number, number] }[],
+  ): Promise<SpotsReach | null>;
+  /**
    * Where characters walk in the worldspace `worldOrCell` within `radius`
    * game units of `x`, `y`, or, with `x` and `y` null, in that interior cell
    * (ADR 0071): who made each piece of the paths, and where they run over
@@ -628,6 +638,8 @@ const tauriApi: Api = {
     invoke<WalkwayReach | null>("walkway_repair_reach", { worldOrCell, x, y, objects }),
   spotsReach: (worldOrCell, x, y, spots, hidden) =>
     invoke<SpotsReach | null>("spots_reach", { worldOrCell, x, y, spots, hidden }),
+  spotsReachRelaid: (world, build, spots) =>
+    invoke<SpotsReach | null>("spots_reach_relaid", { world, build, spots }),
   areaPaths: (worldOrCell, x, y, radius, hidden) =>
     invoke<AreaPaths | null>("area_paths", { worldOrCell, x, y, radius, hidden }),
   areaRoutes: (worldOrCell, x, y, radius, hidden, repaired) =>

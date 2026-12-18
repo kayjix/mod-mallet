@@ -3,7 +3,12 @@
 //! included. Nothing is written. Run with `cargo test -p mallet-engine
 //! --release --test relay_probe -- --ignored --nocapture`.
 
-#![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::print_stdout)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::print_stdout,
+    clippy::cast_possible_truncation
+)]
 
 use mallet_core::path_build::{PathBuild, PathRelay};
 
@@ -184,4 +189,86 @@ fn one_place_laid_anew() {
         "{cell} half {half}: refusal {:?} taken out {} laid {} joined {} quality {:?} lost {:?}",
         check.refusal, check.taken_out, check.laid, check.joined, check.quality, check.lost
     );
+}
+
+/// The harbour of Solitude (Tamriel -16,22), read only: lays the paths of
+/// the region around the ships anew in memory, as they stand and with the
+/// whole group of ships moved 10 m (700 units) to the east and to the
+/// north, and prints what the check says: the numbers the paths book keeps
+/// under *Solitude harbour*. Run with `cargo test -p mallet-engine --release
+/// --test relay_probe harbour -- --ignored --nocapture`.
+#[test]
+#[ignore = "reads the real setup"]
+fn harbour_laid_anew() {
+    let (game_dir, _) =
+        mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+    let options = mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        ..mallet_engine::ScanOptions::default()
+    };
+    let centre = [-63_488.0_f32, 92_160.0_f32];
+    let parts = mallet_engine::ship_parts(&options, "Tamriel", centre).unwrap();
+    println!("ship parts: {}", parts.len());
+    let objects: Vec<_> = parts.iter().map(|(object, _)| object.clone()).collect();
+    for (label, offset) in [
+        ("as they stand", [0, 0, 0]),
+        ("10 m east", [700, 0, 0]),
+        ("10 m north", [0, 700, 0]),
+    ] {
+        let moves: Vec<_> = parts
+            .iter()
+            .map(|(object, at)| mallet_core::moves::ObjectMove {
+                object: object.clone(),
+                cell: None,
+                from: *at,
+                offset,
+                turn: 0,
+                teleport: None,
+                restore: None,
+            })
+            .collect();
+        for half in [1536, 3072] {
+            let build = PathBuild {
+                location: mallet_core::paths_between::PathLocation::Exterior {
+                    world: "Tamriel".to_owned(),
+                    x: -16,
+                    y: 22,
+                },
+                plugin: String::new(),
+                objects: objects.clone(),
+                relay: Some(PathRelay {
+                    hidden: Vec::new(),
+                    moves: if offset == [0, 0, 0] {
+                        Vec::new()
+                    } else {
+                        moves.clone()
+                    },
+                    within: Some([
+                        centre[0] as i32 - half,
+                        centre[1] as i32 - half,
+                        centre[0] as i32 + half,
+                        centre[1] as i32 + half,
+                    ]),
+                }),
+            };
+            let at = std::time::Instant::now();
+            let check = mallet_engine::path_build(&options, &build);
+            println!(
+                "{label}, box +-{half}: refusal {:?} | taken out {} (inside buildings {}) laid {} ({} m2) joined {} new meshes {} | quality {:?} | joints {:?} | reached again {} lost {} {:?} | {} ms",
+                check.refusal,
+                check.taken_out,
+                check.inside_buildings,
+                check.laid,
+                check.laid_square_metres,
+                check.joined,
+                check.new_meshes,
+                check.quality,
+                check.joints,
+                check.reached.len(),
+                check.lost.len(),
+                check.lost,
+                at.elapsed().as_millis()
+            );
+        }
+    }
 }

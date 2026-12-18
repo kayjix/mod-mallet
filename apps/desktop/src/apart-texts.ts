@@ -35,6 +35,10 @@ export interface ApartTexts {
   pathsFollow: string;
   /** Whether characters reach the places that go along with the group, at their new spots. */
   reach: (total: number, lost: number) => string;
+  /** After a move: whether characters reach the places that went along on the paths laid anew. */
+  reachLaid: (total: number, lost: number) => string;
+  /** The same where the paths laid anew are only offered, not taken yet. */
+  reachOffered: (total: number, lost: number) => string;
   /** Said once the paths of the place were laid anew after a move, rated good. */
   pathsLaid: string;
 }
@@ -94,6 +98,18 @@ const en: ApartTexts = {
         ? "The place that goes along is reached there."
         : `All ${total} places that go along are reached there.`
       : `${lost} of ${total} places that go along would be out of reach there.`,
+  reachLaid: (total, lost) =>
+    lost === 0
+      ? total === 1
+        ? "The place that went along is reached on the new paths."
+        : `All ${total} places that went along are reached on the new paths.`
+      : `${lost} of ${total} places that went along are out of reach on the new paths.`,
+  reachOffered: (total, lost) =>
+    lost === 0
+      ? total === 1
+        ? "The place that went along would be reached on the paths laid anew."
+        : `All ${total} places that went along would be reached on the paths laid anew.`
+      : `${lost} of ${total} places that went along would be out of reach on the paths laid anew.`,
   pathsLaid: "The paths of this place were laid anew; the result was rated good.",
 };
 
@@ -154,6 +170,18 @@ const de: ApartTexts = {
         ? "Der Platz, der mitgeht, ist dort erreichbar."
         : `Alle ${total} Plätze, die mitgehen, sind dort erreichbar.`
       : `${lost} von ${total} Plätzen, die mitgehen, wären dort nicht erreichbar.`,
+  reachLaid: (total, lost) =>
+    lost === 0
+      ? total === 1
+        ? "Der Platz, der mitgegangen ist, ist auf den neuen Wegen erreichbar."
+        : `Alle ${total} Plätze, die mitgegangen sind, sind auf den neuen Wegen erreichbar.`
+      : `${lost} von ${total} Plätzen, die mitgegangen sind, sind auf den neuen Wegen nicht erreichbar.`,
+  reachOffered: (total, lost) =>
+    lost === 0
+      ? total === 1
+        ? "Der Platz, der mitgegangen ist, wäre auf den neu gelegten Wegen erreichbar."
+        : `Alle ${total} Plätze, die mitgegangen sind, wären auf den neu gelegten Wegen erreichbar.`
+      : `${lost} von ${total} Plätzen, die mitgegangen sind, wären auf den neu gelegten Wegen nicht erreichbar.`,
   pathsLaid: "Die Wege dieses Ortes wurden neu gelegt; das Ergebnis wurde als gut bewertet.",
 };
 
