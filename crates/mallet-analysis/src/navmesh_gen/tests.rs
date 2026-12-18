@@ -1115,3 +1115,35 @@ fn a_stair_whose_foot_lies_in_a_long_narrow_stairwell_joins_the_hall_and_the_dec
     let (meshes, hall, deck) = stairwell(&|settings| settings.connect_reach = 0.0);
     assert!(!net_of(&meshes, hall).contains(&deck));
 }
+
+/// A large room, a corridor 240 long, a small walled room, a second corridor
+/// 240 long and a second small room at its end.
+fn two_rooms_down_a_chain() -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [1432.0, 1024.0], 0.0);
+    let wall = |min: [f64; 2], max: [f64; 2]| block([min[0], min[1], 0.0], [max[0], max[1], 300.0]);
+    solids.extend(wall([600.0, 0.0], [840.0, 488.0]));
+    solids.extend(wall([600.0, 536.0], [840.0, 1024.0]));
+    solids.extend(wall([840.0, 0.0], [1432.0, 437.0]));
+    solids.extend(wall([840.0, 587.0], [1432.0, 1024.0]));
+    solids.extend(wall([1000.0, 437.0], [1256.0, 488.0]));
+    solids.extend(wall([1000.0, 536.0], [1256.0, 587.0]));
+    solids.extend(wall([1416.0, 437.0], [1432.0, 587.0]));
+    solids
+}
+
+#[test]
+fn doors_in_two_small_rooms_one_behind_the_other_are_both_joined_to_the_net() {
+    let solids = two_rooms_down_a_chain();
+    let doors = [[920.0, 512.0, 0.0], [1340.0, 512.0, 0.0]];
+    let meshes = made_with(&solids, [0.0, 0.0], [1432.0, 1024.0], &doors, &|_| {});
+    let hall = mesh_at(&meshes, [200.0, 512.0], 0.0).expect("paths in the large room");
+    let net = net_of(&meshes, hall);
+    for door in doors {
+        let room = mesh_at(&meshes, [door[0], door[1]], 0.0).expect("paths where a door stands");
+        assert!(
+            net.contains(&room),
+            "the room of the door at {} is cut off",
+            door[0]
+        );
+    }
+}

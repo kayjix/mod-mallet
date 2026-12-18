@@ -119,15 +119,54 @@ impl Floors {
         // The groups of doors first, then the larger.
         order.sort_by_key(|number| (!is_marked(*number), std::cmp::Reverse(size_of(*number))));
         let mut changed = false;
-        let mut joined: Vec<bool> = vec![false; sizes.len()];
+        // The floors of each group, once, and which groups were joined to
+        // which in this pass: `group` does not change while ways are put
+        // back, so a way found later must not join what an earlier one
+        // already joined.
+        let mut members: Vec<Vec<u32>> = vec![Vec::new(); sizes.len()];
+        for (floor, own) in group.iter().enumerate() {
+            if let (Some(list), Ok(floor)) = (members.get_mut(*own), u32::try_from(floor)) {
+                list.push(floor);
+            }
+        }
+        let mut merged: Vec<usize> = (0..sizes.len()).collect();
         for number in order {
-            if joined.get(number).copied().unwrap_or(false) {
+            let roots: Vec<usize> = (0..sizes.len())
+                .map(|each| find(&mut merged, each))
+                .collect();
+            let from = roots.get(number).copied().unwrap_or(number);
+            let net = roots.get(main).copied().unwrap_or(main);
+            if from == net {
                 continue;
             }
+            // A class of groups that were joined matters as a whole.
+            let mut class_matters = vec![false; sizes.len()];
+            for (each, root) in roots.iter().enumerate() {
+                if let Some(slot) = class_matters.get_mut(*root) {
+                    *slot |= matters(each);
+                }
+            }
+            let start: Vec<u32> = roots
+                .iter()
+                .enumerate()
+                .filter(|(_, root)| **root == from)
+                .filter_map(|(each, _)| members.get(each))
+                .flatten()
+                .copied()
+                .collect();
+            let classes = Classes {
+                group: &group,
+                roots: &roots,
+                from,
+            };
             // The net first; failing that, the nearest group that matters.
             let Some((path, other)) = self
-                .way_to_another(joining, &group, number, &|other| other == main)
-                .or_else(|| self.way_to_another(joining, &group, number, &matters))
+                .way_to_another(joining, &classes, &start, &|other| other == net)
+                .or_else(|| {
+                    self.way_to_another(joining, &classes, &start, &|other| {
+                        class_matters.get(other).copied().unwrap_or(false)
+                    })
+                })
             else {
                 continue;
             };
@@ -148,10 +187,8 @@ impl Floors {
                 }
             }
             changed = true;
-            for number in [number, other] {
-                if let Some(slot) = joined.get_mut(number) {
-                    *slot = true;
-                }
+            if let Some(slot) = merged.get_mut(from) {
+                *slot = other;
             }
         }
         changed
@@ -339,18 +376,15 @@ impl Floors {
     fn way_to_another(
         &self,
         joining: &Joining<'_>,
-        group: &[usize],
-        from: usize,
+        classes: &Classes<'_>,
+        start: &[u32],
         wanted: &dyn Fn(usize) -> bool,
     ) -> Option<(Vec<u32>, usize)> {
         let mut parent: HashMap<u32, u32> = HashMap::new();
         let mut queue: VecDeque<(u32, i32)> = VecDeque::new();
-        for (number, member) in group.iter().enumerate() {
-            if *member == from {
-                let number = u32::try_from(number).ok()?;
-                parent.insert(number, u32::MAX);
-                queue.push_back((number, 0));
-            }
+        for number in start {
+            parent.insert(*number, u32::MAX);
+            queue.push_back((*number, 0));
         }
         while let Some((here, taken)) = queue.pop_front() {
             if taken >= joining.steps {
@@ -380,21 +414,39 @@ impl Floors {
                 }
                 parent.insert(*beyond, here);
                 if floor.alive {
-                    let other = group.get(index(*beyond)).copied().unwrap_or(usize::MAX);
-                    if other != usize::MAX && other != from && wanted(other) {
+                    let other = classes.class_of(*beyond);
+                    if other.is_some_and(|other| other != classes.from && wanted(other)) {
                         let mut path = Vec::new();
                         let mut at = here;
-                        while at != u32::MAX && group.get(index(at)) != Some(&from) {
+                        while at != u32::MAX && classes.class_of(at) != Some(classes.from) {
                             path.push(at);
                             at = parent.get(&at).copied().unwrap_or(u32::MAX);
                         }
-                        return Some((path, other));
+                        return other.map(|other| (path, other));
                     }
                 }
                 queue.push_back((*beyond, taken + 1));
             }
         }
         None
+    }
+}
+
+/// The groups of floors as classes of groups that were joined in a pass.
+struct Classes<'a> {
+    /// The group of each floor, `usize::MAX` for one taken away.
+    group: &'a [usize],
+    /// The class (the group all joined ones lead to) of each group.
+    roots: &'a [usize],
+    /// The class the way starts from.
+    from: usize,
+}
+
+impl Classes<'_> {
+    /// The class a floor is in, if it is still there.
+    fn class_of(&self, floor: u32) -> Option<usize> {
+        let group = *self.group.get(index(floor))?;
+        self.roots.get(group).copied()
     }
 }
 
