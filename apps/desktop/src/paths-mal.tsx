@@ -1,9 +1,10 @@
 // Mal on the cards of the page of paths: where the engine finds something
 // it could repair at a place (paths buried in the ground, or paths a later
 // mod pushed out for no good reason), Mal says so in one sentence on the
-// card, and the user answers with "Do it", "Another way" (only where there is
-// one) or "Don't ask here again"; ignoring the bubble is the no. Never a banner, never over the view of the place: the bubble
-// sits in the card, in the list.
+// card, and the user answers with "Do it", "Another way" (only where there
+// is one) or "Don't ask here again". Ignoring the bubble is the no. Never a
+// banner, never over the view of the place: the bubble sits in the card, in
+// the list.
 //
 // "Show me" draws what Mal would change in the view of the place (then
 // "Hide" takes it away); "another way" goes up Mal's ladder to the next way
