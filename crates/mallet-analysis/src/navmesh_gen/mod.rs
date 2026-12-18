@@ -25,6 +25,7 @@ pub(crate) mod contour;
 pub(crate) mod field;
 pub(crate) mod raster;
 pub(crate) mod triangulate;
+pub(crate) mod wooded;
 
 pub(crate) use triangulate::{RegionMesh, Side};
 
@@ -81,6 +82,18 @@ pub(crate) struct Settings {
     pub(crate) roof_share: f64,
     /// Whether the faces of models count as floors from both sides.
     pub(crate) both_ways: bool,
+    /// Ground is left out of paths made from nothing where obstacles make up
+    /// at least this share of the columns around it (a wood); 0 for never.
+    pub(crate) wood_share: f64,
+    /// How far around a floor, in game units, the obstacles are counted.
+    pub(crate) wood_radius: f64,
+    /// The largest thing, in square game units, that is an obstacle.
+    pub(crate) wood_thing: f64,
+    /// How close, in game units, to a door or marker ground is spared.
+    pub(crate) wood_spare: f64,
+    /// How far, in game units, a narrow passage may run that is put back to
+    /// join a door or a large group of floors to the rest.
+    pub(crate) connect_reach: f64,
 }
 
 impl Settings {
@@ -104,6 +117,11 @@ impl Settings {
             roof_height: 1200.0,
             roof_share: 0.5,
             both_ways: false,
+            wood_share: 0.10,
+            wood_radius: 96.0,
+            wood_thing: 9_600.0,
+            wood_spare: 160.0,
+            connect_reach: 320.0,
         }
     }
 }
@@ -186,7 +204,14 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
     }
     field.step_over_low_obstacles(units(settings.climb / settings.height));
     let covered = input.seams.map(|seams| seams.covered);
-    let mut floors = field::Floors::of(&field, settings, input.cell_side, covered, input.rooted);
+    let mut floors = field::Floors::of(
+        &field,
+        settings,
+        input.cell_side,
+        covered,
+        input.rooted,
+        input.seeds,
+    );
     floors.seed(
         &field,
         input.seeds,

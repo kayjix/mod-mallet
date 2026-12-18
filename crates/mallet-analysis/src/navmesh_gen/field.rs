@@ -14,6 +14,9 @@
 
 use super::Settings;
 use super::raster::Heightfield;
+use super::wooded;
+
+mod connect;
 
 /// The four sides of a column: west, north, east, south.
 pub(crate) const DIRECTIONS: [(i64, i64); 4] = [(-1, 0), (0, 1), (1, 0), (0, -1)];
@@ -77,6 +80,7 @@ impl Floors {
         cell_side: Option<f64>,
         covered: Option<&dyn Fn([f64; 3]) -> bool>,
         bridges: bool,
+        seeds: &[[f64; 3]],
     ) -> Self {
         let agent = whole_up(settings.agent_height / settings.height);
         let climb = whole_up(settings.climb / settings.height);
@@ -118,9 +122,14 @@ impl Floors {
             }
         }
         floors.link(agent, climb);
+        let wooded = if bridges {
+            wooded::obstacle_share(&floors, settings)
+        } else {
+            Vec::new()
+        };
         let before: Vec<[Option<u32>; 4]> = floors.all.iter().map(|floor| floor.links).collect();
         let radius = whole_up(settings.agent_radius / settings.cell);
-        floors.erode(radius);
+        let clearance = floors.erode(radius);
         floors.put_back_bridges(
             field,
             settings,
@@ -128,6 +137,27 @@ impl Floors {
             &before,
             if bridges { radius.saturating_mul(2) } else { 0 },
         );
+        if bridges {
+            let left_out = floors.leave_out_woods(field, settings, &wooded, seeds);
+            let least = settings.min_region.max(
+                usize::try_from(whole_up(
+                    settings.min_area / (settings.cell * settings.cell),
+                ))
+                .unwrap_or(0),
+            );
+            floors.connect_groups(
+                field,
+                settings,
+                &connect::Joining {
+                    before: &before,
+                    clearance: &clearance,
+                    left_out: &left_out,
+                    seeds,
+                    least,
+                    steps: whole_up(settings.connect_reach / settings.cell),
+                },
+            );
+        }
         // Floors where paths run already are left to them, after the erosion
         // that was made with them there.
         if let Some(covered) = covered {
@@ -145,6 +175,39 @@ impl Floors {
         floors.link(agent, climb);
         floors.cut_regions(field, settings, cell_side);
         floors
+    }
+
+    /// Takes away the floors that lie in a wood (their `share` of obstacles is
+    /// at least [`Settings::wood_share`]), except those near a door or a marker.
+    /// Which floors were left out.
+    fn leave_out_woods(
+        &mut self,
+        field: &Heightfield,
+        settings: &Settings,
+        shares: &[f64],
+        seeds: &[[f64; 3]],
+    ) -> Vec<bool> {
+        let mut left_out = vec![false; self.all.len()];
+        if settings.wood_share <= 0.0 {
+            return left_out;
+        }
+        for ((floor, share), out) in self.all.iter_mut().zip(shares).zip(&mut left_out) {
+            if *share < settings.wood_share {
+                continue;
+            }
+            let at = [
+                field.origin[0] + (to_f64(floor.x) + 0.5) * settings.cell,
+                field.origin[1] + (to_f64(floor.y) + 0.5) * settings.cell,
+            ];
+            let near = seeds
+                .iter()
+                .any(|seed| (seed[0] - at[0]).hypot(seed[1] - at[1]) < settings.wood_spare);
+            if !near {
+                floor.alive = false;
+                *out = true;
+            }
+        }
+        left_out
     }
 
     /// The floors of column `x`, `y`.
@@ -221,8 +284,10 @@ impl Floors {
         }
     }
 
-    /// Takes away the floors closer than `radius` columns to an edge.
-    fn erode(&mut self, radius: i32) {
+    /// Takes away the floors closer than `radius` columns to an edge. The
+    /// distance of every floor to an edge, twice the columns, about, before the
+    /// floors were taken away.
+    fn erode(&mut self, radius: i32) -> Vec<u16> {
         let far = u16::MAX;
         let at = |distance: &[u16], number: u32| -> u16 {
             usize::try_from(number)
@@ -275,11 +340,12 @@ impl Floors {
             }
         }
         let needed = u16::try_from(radius.max(0).saturating_mul(2)).unwrap_or(u16::MAX);
-        for (floor, distance) in self.all.iter_mut().zip(distance) {
-            if distance < needed {
+        for (floor, distance) in self.all.iter_mut().zip(&distance) {
+            if *distance < needed {
                 floor.alive = false;
             }
         }
+        distance
     }
 
     /// Puts back the floors erosion took away where they were all that kept

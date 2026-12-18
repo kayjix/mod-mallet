@@ -895,3 +895,223 @@ fn a_pavilion_open_on_all_sides_is_no_hollow() {
         "paths run under the pavilion"
     );
 }
+
+/// What the generator makes of `solids` over the box from `min` to `max`, in
+/// columns of 8 units, for paths made from nothing, with `seeds` and the
+/// settings `change` leaves.
+fn made_with(
+    solids: &[Tri],
+    min: [f64; 2],
+    max: [f64; 2],
+    seeds: &[[f64; 3]],
+    change: &dyn Fn(&mut Settings),
+) -> Vec<RegionMesh> {
+    let mut settings = Settings::skyrim(8.0);
+    change(&mut settings);
+    generate(
+        &settings,
+        &Input {
+            solids,
+            min,
+            max,
+            cell_side: None,
+            seeds,
+            rooted: true,
+            seams: None,
+        },
+    )
+    .unwrap()
+    .meshes
+}
+
+/// Two large rooms of open ground with a wall 240 thick between them and a
+/// corridor `gap` wide through it: a pocket 240 long, far more than the 96
+/// units that bridges reach.
+fn rooms_by_a_corridor(gap: f64) -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [1600.0, 1024.0], 0.0);
+    let (low, high) = (512.0 - gap / 2.0, 512.0 + gap / 2.0);
+    solids.extend(block([600.0, 0.0, 0.0], [840.0, low, 300.0]));
+    solids.extend(block([600.0, high, 0.0], [840.0, 1024.0, 300.0]));
+    solids
+}
+
+fn corridor_joins(gap: f64, change: &dyn Fn(&mut Settings)) -> bool {
+    let solids = rooms_by_a_corridor(gap);
+    let meshes = made_with(&solids, [0.0, 0.0], [1600.0, 1024.0], &[], change);
+    let west = mesh_at(&meshes, [200.0, 512.0], 0.0).expect("paths in the west room");
+    let east = mesh_at(&meshes, [1400.0, 512.0], 0.0).expect("paths in the east room");
+    net_of(&meshes, west).contains(&east)
+}
+
+#[test]
+fn a_long_corridor_as_wide_as_two_margins_joins_the_rooms() {
+    // Every floor of it is taken away by erosion, and the rooms keep their
+    // distance from each other for 240 units: far more than a bridge reaches.
+    assert!(corridor_joins(48.0, &|_| {}));
+}
+
+#[test]
+fn without_the_long_way_the_rooms_of_a_long_corridor_stay_apart() {
+    assert!(!corridor_joins(48.0, &|settings| settings.connect_reach = 0.0));
+}
+
+#[test]
+fn a_long_slit_nobody_fits_through_keeps_the_rooms_apart() {
+    assert!(!corridor_joins(16.0, &|_| {}));
+    assert!(!corridor_joins(32.0, &|_| {}));
+}
+
+/// A large room, a corridor 48 wide and 240 long and at its end a room only
+/// 160 by 150, walled in: too small to keep for itself.
+fn room_at_the_end_of_a_corridor() -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [1400.0, 1024.0], 0.0);
+    let wall = |min: [f64; 2], max: [f64; 2]| block([min[0], min[1], 0.0], [max[0], max[1], 300.0]);
+    solids.extend(wall([600.0, 0.0], [840.0, 488.0]));
+    solids.extend(wall([600.0, 536.0], [840.0, 1024.0]));
+    solids.extend(wall([840.0, 0.0], [1016.0, 437.0]));
+    solids.extend(wall([840.0, 587.0], [1016.0, 1024.0]));
+    solids.extend(wall([1000.0, 437.0], [1016.0, 587.0]));
+    solids
+}
+
+#[test]
+fn a_door_in_a_small_room_down_a_long_corridor_keeps_the_room_and_joins_it() {
+    let solids = room_at_the_end_of_a_corridor();
+    let at = [920.0, 512.0, 0.0];
+    let alone = made_with(&solids, [0.0, 0.0], [1400.0, 1024.0], &[], &|_| {});
+    assert!(mesh_at(&alone, [at[0], at[1]], 0.0).is_none());
+    let meshes = made_with(&solids, [0.0, 0.0], [1400.0, 1024.0], &[at], &|_| {});
+    let room = mesh_at(&meshes, [at[0], at[1]], 0.0).expect("paths where the door stands");
+    let hall = mesh_at(&meshes, [200.0, 512.0], 0.0).expect("paths in the large room");
+    assert!(net_of(&meshes, hall).contains(&room));
+    // Left to the bridges alone, the room is an island.
+    let island = made_with(&solids, [0.0, 0.0], [1400.0, 1024.0], &[at], &|settings| {
+        settings.connect_reach = 0.0;
+    });
+    let room = mesh_at(&island, [at[0], at[1]], 0.0).expect("paths where the door stands");
+    let hall = mesh_at(&island, [200.0, 512.0], 0.0).expect("paths in the large room");
+    assert!(!net_of(&island, hall).contains(&room));
+}
+
+#[test]
+fn a_door_on_a_platform_narrower_than_two_margins_still_has_a_floor_to_stand_on() {
+    // The top of a pillar 40 wide and 200 high is eroded away entirely, and
+    // the ground at its foot is more than a door's reach below.
+    let mut solids = floor([0.0, 0.0], [1024.0, 1024.0], 0.0);
+    solids.extend(block([480.0, 480.0, 0.0], [520.0, 520.0, 200.0]));
+    let at = [500.0, 500.0, 200.0];
+    let bare = made_with(&solids, [0.0, 0.0], [1024.0, 1024.0], &[], &|_| {});
+    assert!(mesh_at(&bare, [at[0], at[1]], 200.0).is_none());
+    let meshes = made_with(&solids, [0.0, 0.0], [1024.0, 1024.0], &[at], &|_| {});
+    assert!(mesh_at(&meshes, [at[0], at[1]], 200.0).is_some());
+}
+
+#[test]
+fn a_door_by_ground_that_stays_gets_no_floor_of_its_own() {
+    // The pillar's top is gone, but ground that stays lies within the reach of
+    // a door (160 units, 140 high) at its foot: that is the door's.
+    let mut solids = floor([0.0, 0.0], [1024.0, 1024.0], 0.0);
+    solids.extend(block([480.0, 480.0, 0.0], [520.0, 520.0, 60.0]));
+    let at = [500.0, 500.0, 60.0];
+    let alone = made_with(&solids, [0.0, 0.0], [1024.0, 1024.0], &[], &|_| {});
+    let with = made_with(&solids, [0.0, 0.0], [1024.0, 1024.0], &[at], &|_| {});
+    assert_eq!(alone.len(), with.len());
+}
+
+/// A spike: a pyramid `height` high on a base `width` square at `x`, `y`,
+/// its sides too steep to walk on: a tree or a rock.
+fn spike(x: f64, y: f64, width: f64, height: f64) -> Vec<Tri> {
+    let apex = [x + width / 2.0, y + width / 2.0, height];
+    let base = [
+        [x, y, 0.0],
+        [x + width, y, 0.0],
+        [x + width, y + width, 0.0],
+        [x, y + width, 0.0],
+    ];
+    (0..4)
+        .map(|side| Tri {
+            corners: [base[side], base[(side + 1) % 4], apex],
+        })
+        .collect()
+}
+
+/// Open ground 2,048 square with spikes 40 wide every 112 units over the
+/// square from 400 to 1,100 on a side: ground between them is wide enough to
+/// stay after erosion.
+fn a_wood() -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [2048.0, 2048.0], 0.0);
+    let mut x = 400.0;
+    while x < 1100.0 {
+        let mut y = 400.0;
+        while y < 1100.0 {
+            solids.extend(spike(x, y, 40.0, 300.0));
+            y += 112.0;
+        }
+        x += 112.0;
+    }
+    solids
+}
+
+#[test]
+fn ground_broken_up_by_many_small_things_is_left_out_of_paths_made_from_nothing() {
+    let solids = a_wood();
+    let without = made_with(&solids, [0.0, 0.0], [2048.0, 2048.0], &[], &|settings| {
+        settings.wood_share = 0.0;
+    });
+    // Between the spikes, ground stays where nothing is done about it.
+    assert!(mesh_at(&without, [684.0, 684.0], 0.0).is_some());
+    let meshes = made_with(&solids, [0.0, 0.0], [2048.0, 2048.0], &[], &|_| {});
+    assert!(mesh_at(&meshes, [740.0, 740.0], 0.0).is_none());
+    // The open ground around it is paths still.
+    assert!(mesh_at(&meshes, [1700.0, 1700.0], 0.0).is_some());
+    assert!(mesh_at(&meshes, [200.0, 200.0], 0.0).is_some());
+}
+
+#[test]
+fn a_door_in_a_wood_keeps_the_ground_around_it() {
+    let solids = a_wood();
+    let door = [684.0, 684.0, 0.0];
+    let meshes = made_with(&solids, [0.0, 0.0], [2048.0, 2048.0], &[door], &|_| {});
+    assert!(mesh_at(&meshes, [door[0], door[1]], 0.0).is_some());
+}
+
+#[test]
+fn a_few_large_things_are_no_wood() {
+    // Houses 160 square (400 columns, more than any tree or rock) every 320
+    // units: ground between them stays.
+    let mut solids = floor([0.0, 0.0], [2048.0, 2048.0], 0.0);
+    let mut x = 400.0;
+    while x < 1100.0 {
+        let mut y = 400.0;
+        while y < 1100.0 {
+            solids.extend(block([x, y, 0.0], [x + 160.0, y + 160.0, 400.0]));
+            y += 320.0;
+        }
+        x += 320.0;
+    }
+    let meshes = made_with(&solids, [0.0, 0.0], [2048.0, 2048.0], &[], &|_| {});
+    assert!(mesh_at(&meshes, [640.0, 640.0], 0.0).is_some());
+}
+
+/// A hall, a stairwell 48 wide and 256 long between two walls with a flight
+/// of eight steps in it, and at the top of the flight a deck 128 up: the foot
+/// of the stair lies in a pocket far longer than a bridge reaches.
+fn stairwell(settings: &dyn Fn(&mut Settings)) -> (Vec<RegionMesh>, usize, usize) {
+    let mut solids = floor([0.0, 0.0], [600.0, 1024.0], 0.0);
+    solids.extend(stairs(600.0, 488.0, 48.0, 0.0, 128.0, 16.0, 32.0));
+    solids.extend(block([600.0, 0.0, 0.0], [856.0, 488.0, 300.0]));
+    solids.extend(block([600.0, 536.0, 0.0], [856.0, 1024.0, 300.0]));
+    solids.extend(block([856.0, 0.0, 0.0], [1456.0, 1024.0, 128.0]));
+    let meshes = made_with(&solids, [0.0, 0.0], [1456.0, 1024.0], &[], settings);
+    let hall = mesh_at(&meshes, [200.0, 512.0], 0.0).expect("paths in the hall");
+    let deck = mesh_at(&meshes, [1200.0, 512.0], 128.0).expect("paths on the deck");
+    (meshes, hall, deck)
+}
+
+#[test]
+fn a_stair_whose_foot_lies_in_a_long_narrow_stairwell_joins_the_hall_and_the_deck() {
+    let (meshes, hall, deck) = stairwell(&|_| {});
+    assert!(net_of(&meshes, hall).contains(&deck));
+    let (meshes, hall, deck) = stairwell(&|settings| settings.connect_reach = 0.0);
+    assert!(!net_of(&meshes, hall).contains(&deck));
+}
