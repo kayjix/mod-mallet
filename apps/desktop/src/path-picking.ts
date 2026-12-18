@@ -175,6 +175,7 @@ export function pickPiece(
   unit: number,
   raise: number,
   edgeShare: number | ((corners: Corners) => number) = EDGE_SHARE,
+  top: number | null = null,
 ): PathPiece | null {
   let best: { t: number; piece: PathPiece } | null = null;
   for (const mesh of meshes.navmeshes) {
@@ -190,6 +191,14 @@ export function pickPiece(
       const found = meet(ray, drawn[0], drawn[1], drawn[2]);
       if (found === null || (best !== null && found.t >= best.t)) {
         continue;
+      }
+      // A point above the height cut is cut away, so it is not picked.
+      if (top !== null) {
+        const z = (j: number) => vertices[j * 3 + 2] ?? 0;
+        const at = (1 - found.u - found.v) * z(i0) + found.u * z(i1) + found.v * z(i2);
+        if (at > top) {
+          continue;
+        }
       }
       const share = typeof edgeShare === "number" ? edgeShare : edgeShare(drawn);
       // The shares of the three corners: an edge lies opposite the smallest.

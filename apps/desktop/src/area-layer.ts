@@ -24,6 +24,7 @@ import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { LodMesh } from "./generated/lod-mesh";
 import type { ObjectRef } from "./generated/rendered-report";
 import type { Mat4, Vec3 } from "./gl";
+import { shaderCut } from "./height-cut";
 import { LOCATE_MS } from "./locate-frame";
 import { CELL } from "./map-places";
 import { MeshPool, normalsOf, POOL_LOCATIONS, Sight } from "./mesh-pool";
@@ -58,6 +59,8 @@ const DATA_WIDTH = 1024;
 const CHUNK = 256;
 /** How many views can draw the same objects with looks of their own. */
 const VIEWS = 4;
+/** How far up and down the height of a picked point can be told, in game units. */
+const HEIGHT_RANGE = 131072;
 /** Objects less than this many pixels across are left out. */
 const LEAST_PIXELS = 1.5;
 
@@ -112,12 +115,14 @@ uniform mat4 u_matrix;
 uniform float u_exaggeration;
 out vec2 v_uv;
 out vec3 v_normal;
+out float v_z;
 flat out float v_look;
 void main() {
   int index = objectIndex();
   float look = lookOf(index);
   v_look = look;
   v_uv = a_uv;
+  v_z = 0.0;
   if (look > 4.5 && look < 5.5) {
     // Hidden, and shown as the game would show it: not at all.
     v_normal = vec3(0.0, 0.0, 1.0);
@@ -127,6 +132,7 @@ void main() {
   mat4 model = placeOf(index);
   vec4 world = model * vec4(a_position, 1.0);
   v_normal = mat3(model) * a_normal;
+  v_z = world.z;
   gl_Position = u_matrix * vec4(world.xy / ${CELL}.0, world.z / ${CELL}.0 * u_exaggeration, 1.0);
 }`;
 
@@ -134,7 +140,9 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 in vec3 v_normal;
+in float v_z;
 flat in float v_look;
+uniform float u_cut;
 uniform sampler2D u_texture;
 uniform bool u_hasTexture;
 uniform bool u_alphaTest;
@@ -144,6 +152,10 @@ uniform vec3 u_ghost;
 uniform float u_pulse;
 out vec4 colour;
 void main() {
+  if (v_z > u_cut) {
+    // Above the height cut: cut away like a section.
+    discard;
+  }
   vec4 sampled = u_hasTexture ? texture(u_texture, v_uv) : vec4(0.7, 0.7, 0.7, 1.0);
   if (u_alphaTest && sampled.a < 0.5) {
     discard;
@@ -195,17 +207,26 @@ void main() {
 const PICK_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
+in float v_z;
 flat in float v_id;
 uniform sampler2D u_texture;
 uniform bool u_hasTexture;
 uniform bool u_alphaTest;
-out vec4 colour;
+uniform float u_cut;
+layout(location = 0) out vec4 colour;
+layout(location = 1) out vec4 height;
 void main() {
+  if (v_z > u_cut) {
+    discard;
+  }
   if (u_alphaTest && u_hasTexture && texture(u_texture, v_uv).a < 0.5) {
     discard;
   }
   float id = v_id;
   colour = vec4(mod(id, 256.0), mod(floor(id / 256.0), 256.0), floor(id / 65536.0), 255.0) / 255.0;
+  // The height of the point in 24 bits, between minus and plus ${HEIGHT_RANGE} units.
+  float n = floor(clamp((v_z + ${HEIGHT_RANGE}.0) / ${HEIGHT_RANGE * 2}.0, 0.0, 1.0) * 16777215.0 + 0.5);
+  height = vec4(mod(n, 256.0), mod(floor(n / 256.0), 256.0), floor(n / 65536.0), 255.0) / 255.0;
 }`;
 
 const PICK_VERTEX = `
@@ -214,17 +235,20 @@ in vec2 a_uv;
 uniform mat4 u_matrix;
 uniform float u_exaggeration;
 out vec2 v_uv;
+out float v_z;
 flat out float v_id;
 void main() {
   int index = objectIndex();
   float look = lookOf(index);
   v_uv = a_uv;
+  v_z = 0.0;
   v_id = float(index + 1);
   if (look > 4.5 && look < 5.5) {
     gl_Position = NOWHERE;
     return;
   }
   vec4 world = placeOf(index) * vec4(a_position, 1.0);
+  v_z = world.z;
   gl_Position = u_matrix * vec4(world.xy / ${CELL}.0, world.z / ${CELL}.0 * u_exaggeration, 1.0);
 }`;
 
@@ -579,6 +603,8 @@ export class AreaLayer {
   private running = 0;
   private disposed = false;
   private instances: Instance[] = [];
+  /** The height above which nothing is drawn or picked, see {@link setCut}. */
+  private cut: number | null = null;
   private selected = new Set<string>();
   /** The chain of the picked object, lit faintly (ADR 0055). */
   private chained = new Set<string>();
@@ -1908,6 +1934,7 @@ export class AreaLayer {
     gl.uniform3f(at("u_mark"), ...colours.mark);
     gl.uniform3f(at("u_focus"), ...colours.focus);
     gl.uniform3f(at("u_ghost"), ...colours.ghost);
+    gl.uniform1f(at("u_cut"), shaderCut(this.cut));
     // Two glows a second, from the moment the pulse began; steady where
     // the system asks for reduced motion.
     gl.uniform1f(at("u_pulse"), glowPhase(performance.now() - this.pulseStart, reducedMotion()));
@@ -1948,6 +1975,26 @@ export class AreaLayer {
     height: number,
     view = 0,
   ): AreaObject | null {
+    return this.pickAt(matrix, exaggeration, x, y, width, height, view, false)?.object ?? null;
+  }
+
+  /**
+   * Like {@link pick}, with the height of the point drawn there, in game
+   * units: where the height cut is on, what it cuts away is neither picked
+   * nor seen through. The height is only worked out where `withHeight` is
+   * set (a double-click), so that hovering costs no second picture; beyond
+   * plus and minus {@link HEIGHT_RANGE} units it reads as that limit.
+   */
+  pickAt(
+    matrix: Mat4,
+    exaggeration: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    view = 0,
+    withHeight = true,
+  ): { object: AreaObject; z: number } | null {
     if (this.disposed || this.instances.length === 0) {
       return null;
     }
@@ -1955,13 +2002,22 @@ export class AreaLayer {
     const frame = gl.createFramebuffer();
     const colour = gl.createRenderbuffer();
     const depth = gl.createRenderbuffer();
+    const heights = withHeight ? gl.createRenderbuffer() : null;
     gl.bindRenderbuffer(gl.RENDERBUFFER, colour);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, width, height);
+    if (heights !== null) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, heights);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, width, height);
+    }
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
     gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colour);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    if (heights !== null) {
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.RENDERBUFFER, heights);
+    }
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, heights !== null ? gl.COLOR_ATTACHMENT1 : gl.NONE]);
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1972,15 +2028,68 @@ export class AreaLayer {
     gl.uniformMatrix4fv(at("u_matrix"), false, matrix);
     gl.uniform1f(at("u_exaggeration"), exaggeration);
     gl.uniform1i(at("u_view"), Math.min(VIEWS - 1, Math.max(0, Math.floor(view))));
+    gl.uniform1f(at("u_cut"), shaderCut(this.cut));
     this.drawBatches(this.picking, null, true);
     const pixel = new Uint8Array(4);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    const level = new Uint8Array(4);
+    if (heights !== null) {
+      gl.readBuffer(gl.COLOR_ATTACHMENT1);
+      gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, level);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(frame);
     gl.deleteRenderbuffer(colour);
+    if (heights !== null) {
+      gl.deleteRenderbuffer(heights);
+    }
     gl.deleteRenderbuffer(depth);
     const id = (pixel[0] ?? 0) + (pixel[1] ?? 0) * 256 + (pixel[2] ?? 0) * 65536;
-    return id === 0 ? null : (this.order[id - 1]?.object ?? null);
+    const object = id === 0 ? null : (this.order[id - 1]?.object ?? null);
+    if (object === null) {
+      return null;
+    }
+    const n = (level[0] ?? 0) + (level[1] ?? 0) * 256 + (level[2] ?? 0) * 65536;
+    return { object, z: (n / 16777215) * (HEIGHT_RANGE * 2) - HEIGHT_RANGE };
+  }
+
+  /**
+   * Cuts away everything above this height (game units) from what is drawn
+   * and picked; none shows all. The caller draws again.
+   */
+  setCut(height: number | null) {
+    this.cut = height;
+  }
+
+  /**
+   * The lowest and highest point of the objects drawn, in game units, as
+   * far as their models have arrived; none where nothing is drawn.
+   */
+  heightRange(): [number, number] | null {
+    let low = Number.POSITIVE_INFINITY;
+    let high = Number.NEGATIVE_INFINITY;
+    for (const instance of this.instances) {
+      const model = this.models.get(instance.object.model);
+      const m = instance.matrix;
+      // Where it stands counts even while its model is on the way.
+      low = Math.min(low, m[14] ?? 0);
+      high = Math.max(high, m[14] ?? 0);
+      if (model === undefined || !Array.isArray(model.surfaces)) {
+        continue;
+      }
+      const [lowest, highest] = model.box;
+      for (const x of [lowest[0] ?? 0, highest[0] ?? 0]) {
+        for (const y of [lowest[1] ?? 0, highest[1] ?? 0]) {
+          for (const z of [lowest[2] ?? 0, highest[2] ?? 0]) {
+            const at = (m[2] ?? 0) * x + (m[6] ?? 0) * y + (m[10] ?? 0) * z + (m[14] ?? 0);
+            low = Math.min(low, at);
+            high = Math.max(high, at);
+          }
+        }
+      }
+    }
+    return Number.isFinite(low) && Number.isFinite(high) ? [low, high] : null;
   }
 
   /** Frees everything; the layer is not used again. */

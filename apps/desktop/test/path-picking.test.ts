@@ -126,3 +126,13 @@ test("the edge zone is a few pixels of the screen, never much of a small triangl
   ]);
   assert.equal(small, EDGE_SHARE);
 });
+
+test("a triangle above the height cut is not picked", () => {
+  const ray = rayAt(above, screenOf(0.7, 0.3));
+  assert.ok(ray !== null);
+  // The square lies at height 0 (a little lifted for drawing, not for the cut).
+  assert.equal(pickPiece(square, ray, UNIT, 1, undefined, 100)?.triangle, 0);
+  assert.equal(pickPiece(square, ray, UNIT, 1, undefined, 0)?.triangle, 0);
+  assert.equal(pickPiece(square, ray, UNIT, 1, undefined, -1), null);
+  assert.equal(pickPiece(square, ray, UNIT, 1, undefined, null)?.triangle, 0);
+});

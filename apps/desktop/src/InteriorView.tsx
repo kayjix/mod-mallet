@@ -3,6 +3,7 @@
 // and no level of detail: an interior has neither.
 
 import {
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
   useCallback,
@@ -35,6 +36,8 @@ import {
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { ObjectRef } from "./generated/rendered-report";
 import { colour, lookAt, type Mat4, multiply, perspective, project, type Vec3 } from "./gl";
+import { clampMetres, cutHeight, cutSpan, isCutAway, pickMetres, startMetres } from "./height-cut";
+import { HeightCutSlider, HeightCutTool, useHeightCutOn } from "./height-cut-controls";
 import { InfoTip } from "./info-tip";
 import { interiorTexts } from "./interior-texts";
 import { LoadingMallet } from "./LoadingMallet";
@@ -251,8 +254,31 @@ export function InteriorView({
         : Math.min(floorsCount - 1, floorPick ?? autoFloor);
   const floorNow = useRef({ floor, levels, autoFloor, count: floorsCount });
   floorNow.current = { floor, levels, autoFloor, count: floorsCount };
+  // The height cut (a section view of the room): above it nothing is drawn or picked.
+  const [cutOn, setCutOn] = useHeightCutOn("interior");
+  const [heights, setHeights] = useState<[number, number] | null>(null);
+  const [cutMetres, setCutMetres] = useState<number | null>(null);
+  const span = heights === null ? 1 : cutSpan(heights[0], heights[1]);
+  const metres = clampMetres(cutMetres ?? startMetres(span), span);
+  const cut = cutOn && heights !== null ? cutHeight(metres, heights[0]) : null;
+  const cutNow = useRef<number | null>(null);
+  cutNow.current = cut;
+  const cutFrame = useRef({ low: 0, span: 1, on: false });
+  cutFrame.current = { low: heights?.[0] ?? 0, span, on: cutOn && heights !== null };
+  const heightsSeen = useRef("");
   const sliceNow = useRef<[number, number] | null>(null);
   sliceNow.current = floor === null ? null : floorSlice(levels, floor);
+  /** The slice of the paths: the floor, and nothing above the cut. */
+  const pathsSlice = (): [number, number] | null => {
+    const slice = sliceNow.current;
+    const top = cutNow.current;
+    return top === null
+      ? slice
+      : [
+          slice?.[0] ?? Number.NEGATIVE_INFINITY,
+          Math.min(slice?.[1] ?? Number.POSITIVE_INFINITY, top),
+        ];
+  };
   const pending = useRef<number | null>(null);
   const told = useRef(onArea);
   told.current = onArea;
@@ -339,20 +365,25 @@ export function InteriorView({
     const shown = layer.current?.area;
     actionHits.current =
       actionsShownNow.current && shown != null
-        ? paintActionPlaces(context, toScreen, shown.actions ?? [], {
-            moves: (object) =>
-              layer.current === null
-                ? moveOf(choicesNow.current, object)
-                : layer.current.drawnMove(object),
-            hidden: (object) => hiddenNow.current.has(objectKey(object.plugin, object.localId)),
-            picked: pickedKeyNow.current,
-          })
+        ? paintActionPlaces(
+            context,
+            toScreen,
+            (shown.actions ?? []).filter((place) => !isCutAway(place.position[2], cutNow.current)),
+            {
+              moves: (object) =>
+                layer.current === null
+                  ? moveOf(choicesNow.current, object)
+                  : layer.current.drawnMove(object),
+              hidden: (object) => hiddenNow.current.has(objectKey(object.plugin, object.localId)),
+              picked: pickedKeyNow.current,
+            },
+          )
         : [];
     if (writesObjects(namesNow.current) && layer.current !== null) {
       const labels: Label[] = [];
       for (const { object, marked, centre } of layer.current.shown) {
         const key = objectKey(object.id.plugin, object.id.localId);
-        if (!marked || hiddenNow.current.has(key)) {
+        if (!marked || hiddenNow.current.has(key) || isCutAway(centre[2], cutNow.current)) {
           continue;
         }
         const at = toScreen(centre);
@@ -419,6 +450,15 @@ export function InteriorView({
     }
     gl.enable(gl.DEPTH_TEST);
     cull(gl, seeInsideNow.current);
+    current.setCut(cutNow.current);
+    const seen = `${current.version}:${current.progress.done}`;
+    if (seen !== heightsSeen.current) {
+      heightsSeen.current = seen;
+      const found = current.heightRange();
+      setHeights((before) =>
+        before?.[0] === found?.[0] && before?.[1] === found?.[1] ? before : found,
+      );
+    }
     const style = getComputedStyle(element);
     const css = (name: string) => colour(style.getPropertyValue(name));
     current.draw(matrix, 1, {
@@ -458,9 +498,9 @@ export function InteriorView({
   // The floor shown, and the camera on it where the user chose it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `floor` and `levels` stand for the slice.
   useEffect(() => {
-    pathsLayer.current?.setSlice(sliceNow.current);
+    pathsLayer.current?.setSlice(pathsSlice());
     redraw();
-  }, [floor, levels, redraw]);
+  }, [floor, levels, cut, redraw]);
   const goToFloor = (next: number) => {
     const now = floorNow.current;
     setFloorPick(next);
@@ -566,7 +606,7 @@ export function InteriorView({
     try {
       pathsLayer.current = new PathsLayer(gl);
       pathsLayer.current.set(pathsNow.current);
-      pathsLayer.current.setSlice(sliceNow.current);
+      pathsLayer.current.setSlice(pathsSlice());
     } catch {
       pathsLayer.current = null;
     }
@@ -591,6 +631,9 @@ export function InteriorView({
     let gone = false;
     setState("loading");
     setArea(null);
+    // A cut of another place does not carry over.
+    setCutMetres(null);
+    heightsSeen.current = "";
     pickNothing();
     api
       .interiorObjects(cell)
@@ -676,8 +719,8 @@ export function InteriorView({
     };
   }, []);
 
-  /** The object drawn at a point of the screen, if any. */
-  const objectAt = (clientX: number, clientY: number): AreaObject | null => {
+  /** The object drawn at a point of the screen with the height of that point, if any. */
+  const pointAt = (clientX: number, clientY: number): { object: AreaObject; z: number } | null => {
     const element = canvas.current;
     const matrix = lastMatrix.current;
     const current = layer.current;
@@ -691,10 +734,24 @@ export function InteriorView({
       element.height - (clientY - rect.top) * (element.height / Math.max(1, rect.height)) - 1,
     );
     cull(gl, seeInsideNow.current);
-    const found = current.pick(matrix, 1, x, y, element.width, element.height);
+    const found = current.pickAt(matrix, 1, x, y, element.width, element.height);
     gl.disable(gl.CULL_FACE);
     redraw();
     return found;
+  };
+  /** The object drawn at a point of the screen, if any. */
+  const objectAt = (clientX: number, clientY: number): AreaObject | null =>
+    pointAt(clientX, clientY)?.object ?? null;
+  /** A double-click with the cut on cuts just above what was clicked. */
+  const onDoubleClick = (event: MouseEvent<HTMLCanvasElement>) => {
+    const frame = cutFrame.current;
+    if (!frame.on || editingNow.current.target === "paths") {
+      return;
+    }
+    const found = pointAt(event.clientX, event.clientY);
+    if (found !== null) {
+      setCutMetres(pickMetres(found.z, frame.low, frame.span));
+    }
   };
 
   // Moving what is picked together (ADR 0094).
@@ -803,7 +860,7 @@ export function InteriorView({
     }
     const start = drag.current;
     if (start === null && editing.target === "paths") {
-      editing.point(rayAtPointer(event.clientX, event.clientY), edgeShare());
+      editing.point(rayAtPointer(event.clientX, event.clientY), edgeShare(), cutNow.current);
       return;
     }
     if (start === null) {
@@ -862,7 +919,7 @@ export function InteriorView({
     drag.current = null;
     if (start !== null && !start.moved && !start.turn && editing.target === "paths") {
       // On paths a click picks pieces of path, never an object (ADR 0095).
-      editing.pick(rayAtPointer(start.x, start.y), pickHowOf(event), edgeShare());
+      editing.pick(rayAtPointer(start.x, start.y), pickHowOf(event), edgeShare(), cutNow.current);
       return;
     }
     if (start !== null && !start.moved && !start.turn) {
@@ -958,6 +1015,7 @@ export function InteriorView({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onDoubleClick={onDoubleClick}
         onPointerLeave={tip.hide}
         onContextMenu={(event) => event.preventDefault()}
       />
@@ -1014,6 +1072,7 @@ export function InteriorView({
                 />
               )}
               {tools}
+              <HeightCutTool on={cutOn} onChange={setCutOn} />
               <TreesTool />
               <NamesTool places={false} />
               <ActionsTool />
@@ -1066,6 +1125,9 @@ export function InteriorView({
           </div>
         )}
       </div>
+      {cutOn && heights !== null && (
+        <HeightCutSlider metres={metres} span={span} onChange={setCutMetres} />
+      )}
       {children}
       <div className="relief-controls" ref={footRef}>
         <ToggleChip

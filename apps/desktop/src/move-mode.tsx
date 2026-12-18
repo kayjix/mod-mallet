@@ -688,7 +688,7 @@ export function useViewKeys(
     const onKey = (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (
-        target?.closest("input, select, textarea, .radial-layer") != null ||
+        target?.closest("input, select, textarea, .radial-layer, .height-cut-track") != null ||
         ((event.key === "Enter" || event.key === " ") && target?.closest("button, a") != null)
       ) {
         return;

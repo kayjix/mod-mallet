@@ -170,9 +170,9 @@ export interface PathEditing {
   available: boolean;
   pieces: PathPiece[];
   /** A click along `ray` (null: none could be made) with `how`; `share` says how near an edge picks it. */
-  pick: (ray: Ray | null, how: PickHow, share?: EdgeShare) => void;
+  pick: (ray: Ray | null, how: PickHow, share?: EdgeShare, top?: number | null) => void;
   /** The pointer along `ray`, to light the piece under it. */
-  point: (ray: Ray | null, share?: EdgeShare) => void;
+  point: (ray: Ray | null, share?: EdgeShare, top?: number | null) => void;
   clear: () => void;
   /** The pieces to draw over the paths. */
   drawn: { groups: PathGroup[]; marks: PathMarks[] };
@@ -318,14 +318,18 @@ export function usePathEditing({
     setTarget,
     available,
     pieces,
-    pick: (ray, how, share) => {
+    pick: (ray, how, share, top) => {
       const hit =
-        ray === null || paths === null ? null : pickPiece(paths, ray, unit, raise(), share);
+        ray === null || paths === null
+          ? null
+          : pickPiece(paths, ray, unit, raise(), share, top ?? null);
       setPieces((before) => pickPieces(before, hit, how));
     },
-    point: (ray, share) => {
+    point: (ray, share, top) => {
       const hit =
-        ray === null || paths === null ? null : pickPiece(paths, ray, unit, raise(), share);
+        ray === null || paths === null
+          ? null
+          : pickPiece(paths, ray, unit, raise(), share, top ?? null);
       setPointed((before) =>
         before === null || hit === null
           ? hit
