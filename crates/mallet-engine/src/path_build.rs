@@ -695,7 +695,7 @@ fn rate(
         .collect();
     // A door or marker the old paths did not reach either (a map marker on a
     // mountain top, far from any path) proves nothing about the new ones.
-    let chosen = reached_before(before, near_new);
+    let chosen = reached_before(before, after, near_new);
     let spots: Vec<[f64; 3]> = chosen
         .iter()
         .map(|destination| destination.position.map(f64::from))
@@ -725,11 +725,13 @@ fn rate(
     ))
 }
 
-/// Of the doors and markers near the new paths, those the old paths reached:
-/// one they did not reach either (a map marker on a mountain top, far from any
-/// path) proves nothing about the new ones.
+/// Of the doors and markers near the new paths, those the old paths reached
+/// or the new ones reach: one neither reaches (a map marker on a mountain top,
+/// far from any path) proves nothing. One only the new paths reach counts, so
+/// a gain is not thrown away with the unreachable.
 fn reached_before(
     before: &[NavmeshShape],
+    after: &[NavmeshShape],
     near_new: Vec<PlacedDestination>,
 ) -> Vec<PlacedDestination> {
     let spots: Vec<[f64; 3]> = near_new
@@ -737,10 +739,13 @@ fn reached_before(
         .map(|destination| destination.position.map(f64::from))
         .collect();
     let was = reach_spots(before, &near_new, &spots);
+    let now = reach_spots(after, &near_new, &spots);
     near_new
         .into_iter()
-        .zip(&was)
-        .filter(|(_, spot)| spot.state == SpotState::Reached)
+        .zip(was.iter().zip(&now))
+        .filter(|(_, (was, now))| {
+            was.state == SpotState::Reached || now.state == SpotState::Reached
+        })
         .map(|(destination, _)| destination)
         .collect()
 }
@@ -991,11 +996,19 @@ mod tests {
             marker("Near", [50, 50, 0]),
             marker("Mountain top", [50, 50, 2_000]),
         ];
-        let chosen = reached_before(&[square(0x100)], near);
+        let chosen = reached_before(&[square(0x100)], &[square(0x100)], near);
         let names: Vec<_> = chosen
             .iter()
             .filter_map(|each| each.name.as_deref())
             .collect();
         assert_eq!(names, ["Near"]);
+    }
+
+    /// A door only the new paths reach is kept: it counts as reached.
+    #[test]
+    fn a_door_only_the_new_paths_reach_is_kept() {
+        let near = vec![marker("Near", [50, 50, 0])];
+        let chosen = reached_before(&[], &[square(0x100)], near);
+        assert_eq!(chosen.len(), 1);
     }
 }
