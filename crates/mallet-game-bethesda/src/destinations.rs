@@ -11,7 +11,7 @@
 //! Later plugins replace earlier ones' versions, and a version that
 //! deletes an object or switches it off at the start takes it away.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::PlacedDestination;
@@ -57,6 +57,9 @@ struct Placed {
 pub(crate) struct Collector {
     bases: HashMap<RecordId, Option<Base>>,
     placed: HashMap<RecordId, Option<Placed>>,
+    /// The numbers within their plugin of the objects in [`Self::placed`]: an
+    /// object that is not one of them, and is not kept, changes nothing.
+    known: HashSet<u32>,
 }
 
 impl Collector {
@@ -95,15 +98,24 @@ impl Collector {
         masters: &[String],
         plugin_name: &str,
         localized: bool,
-        place: Place,
+        place: impl FnOnce() -> Place,
         keep: impl Fn([f32; 3]) -> bool,
     ) {
+        let local_id = record.form_id & 0x00FF_FFFF;
+        let kept = record.flags & (FLAG_DELETED | FLAG_INITIALLY_DISABLED) == 0
+            && position(record).is_some_and(&keep);
+        // Most objects stand elsewhere: they are told apart before anything
+        // is built for them.
+        if !kept && !self.known.contains(&local_id) {
+            return;
+        }
         let id = record_id(record.form_id, masters, plugin_name);
-        let found = placed(record, masters, plugin_name, localized, place)
+        let found = placed(record, masters, plugin_name, localized, place())
             .filter(|_| record.flags & (FLAG_DELETED | FLAG_INITIALLY_DISABLED) == 0)
             .filter(|(_, at)| keep(*at));
         match found {
             Some((placed, _)) => {
+                self.known.insert(local_id);
                 self.placed.insert(id, Some(placed));
             }
             None => {
@@ -148,16 +160,8 @@ impl Collector {
     }
 }
 
-/// A placed object as a version writes it, with where it stands in game
-/// units; `None` if it names nothing or stands nowhere.
-fn placed(
-    record: &Record,
-    masters: &[String],
-    plugin_name: &str,
-    localized: bool,
-    place: Place,
-) -> Option<(Placed, [f32; 3])> {
-    let base = u32::from_le_bytes(record.first(b"NAME")?.get(..4)?.try_into().ok()?);
+/// Where a placed object stands, in game units; `None` if it stands nowhere.
+fn position(record: &Record) -> Option<[f32; 3]> {
     let data = floats(record.first(b"DATA")?.get(..12)?);
     let [x, y, z] = data.as_slice() else {
         return None;
@@ -169,6 +173,20 @@ fn placed(
     {
         return None;
     }
+    Some(at)
+}
+
+/// A placed object as a version writes it, with where it stands in game
+/// units; `None` if it names nothing or stands nowhere.
+fn placed(
+    record: &Record,
+    masters: &[String],
+    plugin_name: &str,
+    localized: bool,
+    place: Place,
+) -> Option<(Placed, [f32; 3])> {
+    let base = u32::from_le_bytes(record.first(b"NAME")?.get(..4)?.try_into().ok()?);
+    let at = position(record)?;
     let leads_to = record
         .first(b"XTEL")
         .and_then(|data| data.get(..4))
@@ -285,7 +303,7 @@ mod tests {
             ),
         ];
         for placed in &refs {
-            collector.placed(placed, &masters, "Main.esm", false, world(), all);
+            collector.placed(placed, &masters, "Main.esm", false, world, all);
         }
         let found = collector.finish();
         let summary: Vec<_> = found
@@ -332,11 +350,11 @@ mod tests {
         let bed = reference(0x100, 0x10, Vec::new());
         let mut deleted = bed.clone();
         deleted.flags = FLAG_DELETED;
-        collector.placed(&bed, &masters, "Main.esm", false, world(), |_| true);
-        collector.placed(&deleted, &masters, "Main.esm", false, world(), |_| true);
+        collector.placed(&bed, &masters, "Main.esm", false, world, |_| true);
+        collector.placed(&deleted, &masters, "Main.esm", false, world, |_| true);
         let chair = reference(0x101, 0x10, Vec::new());
-        collector.placed(&chair, &masters, "Main.esm", false, world(), |_| true);
-        collector.placed(&chair, &masters, "Main.esm", false, world(), |at| {
+        collector.placed(&chair, &masters, "Main.esm", false, world, |_| true);
+        collector.placed(&chair, &masters, "Main.esm", false, world, |at| {
             at[0] > 500.0
         });
         assert_eq!(collector.finish(), Vec::new());
@@ -363,7 +381,7 @@ mod tests {
                 0x0100_0100,
                 vec![(b"NAME", name), (b"DATA", data), (b"XTEL", xtel), (b"XMRK", Vec::new()), (b"FULL", full)],
             );
-            collector.placed(&placed, &masters, "Mod.esp", false, world(), |_| true);
+            collector.placed(&placed, &masters, "Mod.esp", false, world, |_| true);
             let _ = collector.finish();
         }
     }

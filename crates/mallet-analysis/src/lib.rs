@@ -70,7 +70,8 @@ mod tin;
 pub mod versions;
 pub mod walkways;
 
-use std::cell::OnceCell;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use mallet_core::{Facts, Finding, ModSource};
 
@@ -90,23 +91,23 @@ pub struct Context<'a> {
     /// Which loose file or archive the game takes each asset from.
     pub assets: AssetIndex<'a>,
     /// The comparison of placed objects, made when first asked for.
-    collisions: OnceCell<objects::Collisions>,
+    collisions: OnceLock<objects::Collisions>,
     /// The comparison of doors, made when first asked for.
-    doors: OnceCell<doors::DoorGroups>,
+    doors: OnceLock<doors::DoorGroups>,
     /// The meshes between mods and what they do, made when first asked
     /// for.
-    between: OnceCell<navmeshes::Between>,
+    between: OnceLock<navmeshes::Between>,
     /// Where plugins laid paths over each other, made when first asked
     /// for.
-    stacked: OnceCell<paths_stacked::Stacked>,
+    stacked: OnceLock<paths_stacked::Stacked>,
     /// Where mods placed objects without paths, made when first asked
     /// for.
-    unlaid: OnceCell<paths_unlaid::Unlaid>,
+    unlaid: OnceLock<paths_unlaid::Unlaid>,
     /// The mods that duplicate each other, made when first asked for.
-    twins: OnceCell<Vec<recommendations::TwinPair>>,
+    twins: OnceLock<Vec<recommendations::TwinPair>>,
     /// What removing or switching off mods left behind, made when first
     /// asked for.
-    removal: OnceCell<removal::Removal>,
+    removal: OnceLock<removal::Removal>,
 }
 
 impl<'a> Context<'a> {
@@ -116,13 +117,13 @@ impl<'a> Context<'a> {
             facts,
             mods,
             assets: AssetIndex::new(facts),
-            collisions: OnceCell::new(),
-            doors: OnceCell::new(),
-            between: OnceCell::new(),
-            stacked: OnceCell::new(),
-            unlaid: OnceCell::new(),
-            removal: OnceCell::new(),
-            twins: OnceCell::new(),
+            collisions: OnceLock::new(),
+            doors: OnceLock::new(),
+            between: OnceLock::new(),
+            stacked: OnceLock::new(),
+            unlaid: OnceLock::new(),
+            removal: OnceLock::new(),
+            twins: OnceLock::new(),
         }
     }
 
@@ -168,7 +169,7 @@ impl<'a> Context<'a> {
 }
 
 /// One self-contained check of a setup.
-pub trait Analysis {
+pub trait Analysis: Sync {
     /// A short stable name, used in logs.
     fn id(&self) -> &'static str;
 
@@ -217,16 +218,76 @@ pub fn run_all(context: &Context<'_>) -> Vec<Finding> {
 }
 
 /// The findings of each analysis, by the analysis's [`Analysis::id`],
-/// each in the order it reported them. Only the analyses named in `only`
-/// run; `None` runs every one. A targeted re-check keeps what the others
-/// found before and replaces what these find (ADR 0120).
+/// each in the order it reported them, and the analyses in the order of
+/// [`all`]. Only the analyses named in `only` run; `None` runs every one. A
+/// targeted re-check keeps what the others found before and replaces what
+/// these find (ADR 0120).
+///
+/// The analyses run side by side on as many threads as the machine has
+/// cores. They only read the context; what several of them need is made
+/// once, by whichever asks first, and the others wait for it. The result
+/// does not depend on which thread ran which analysis.
 pub fn run_each(context: &Context<'_>, only: Option<&[&str]>) -> Vec<(&'static str, Vec<Finding>)> {
-    all()
+    let every = all();
+    let chosen: Vec<&dyn Analysis> = every
         .iter()
+        .map(AsRef::as_ref)
         .filter(|analysis| only.is_none_or(|ids| ids.contains(&analysis.id())))
-        .map(|analysis| (analysis.id(), analysis.run(context)))
+        .collect();
+    // The slow ones start first, so that the last to finish is not one that
+    // waited for a free thread.
+    let mut order: Vec<usize> = (0..chosen.len()).collect();
+    order.sort_by_key(|&index| {
+        !chosen
+            .get(index)
+            .is_some_and(|analysis| SLOW.contains(&analysis.id()))
+    });
+    let slots: Vec<Mutex<Option<Vec<Finding>>>> = chosen.iter().map(|_| Mutex::new(None)).collect();
+    let next = AtomicUsize::new(0);
+    let work = || {
+        while let Some(&index) = order.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let (Some(analysis), Some(slot)) = (chosen.get(index), slots.get(index)) else {
+                continue;
+            };
+            let found = analysis.run(context);
+            *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
+        }
+    };
+    let threads = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(chosen.len());
+    std::thread::scope(|scope| {
+        for _ in 1..threads {
+            // A thread that cannot be started leaves its share to the others.
+            let _ = std::thread::Builder::new()
+                .stack_size(WORKER_STACK)
+                .spawn_scoped(scope, work);
+        }
+        work();
+    });
+    chosen
+        .iter()
+        .zip(slots)
+        .map(|(analysis, slot)| {
+            let found = slot
+                .into_inner()
+                .unwrap_or_else(PoisonError::into_inner)
+                .unwrap_or_default();
+            (analysis.id(), found)
+        })
         .collect()
 }
+
+/// The analyses that take seconds on a large setup, started first.
+const SLOW: &[&str] = &[
+    "navmesh-conflicts",
+    "mods-collide-widely",
+    "objects-without-paths",
+    "placed-objects",
+];
+
+/// The stack of a thread that runs analyses.
+const WORKER_STACK: usize = 16 * 1024 * 1024;
 
 /// The findings of `lists` in report order, as [`run_all`] returns them.
 pub fn in_report_order(lists: impl IntoIterator<Item = Vec<Finding>>) -> Vec<Finding> {
@@ -278,5 +339,30 @@ mod tests {
     fn examples_are_sorted_unique_and_limited() {
         assert_eq!(examples(["c", "a", "b", "a"], 2), "a, b");
         assert_eq!(examples([], 3), "");
+    }
+
+    #[test]
+    fn analyses_side_by_side_report_what_one_after_the_other_report() {
+        let facts = Facts::default();
+        let context = Context::new(&facts, &mallet_core::NoModSource);
+        let side_by_side = run_each(&context, None);
+        let one_by_one: Vec<_> = all()
+            .iter()
+            .map(|analysis| {
+                (
+                    analysis.id(),
+                    analysis.run(&Context::new(&facts, &mallet_core::NoModSource)),
+                )
+            })
+            .collect();
+        assert_eq!(side_by_side, one_by_one);
+        let only = run_each(&context, Some(&["stray-plugins", "placed-objects"]));
+        let ids: Vec<_> = only.iter().map(|(id, _)| *id).collect();
+        let wanted: Vec<_> = all()
+            .iter()
+            .map(|analysis| analysis.id())
+            .filter(|id| ["stray-plugins", "placed-objects"].contains(id))
+            .collect();
+        assert_eq!(ids, wanted);
     }
 }

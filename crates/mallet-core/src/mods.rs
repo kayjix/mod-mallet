@@ -23,7 +23,7 @@ pub struct ModRef {
 ///
 /// Analyses only ever see this trait, never a concrete manager (ADR 0009).
 /// It grows one question at a time, as analyses need answers.
-pub trait ModSource {
+pub trait ModSource: Send + Sync {
     /// The mod that put the file at `path` into the game, if the manager
     /// deployed it.
     fn provider_of(&self, path: &GamePath) -> Option<ModRef>;

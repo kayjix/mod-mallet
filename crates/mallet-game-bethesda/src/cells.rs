@@ -117,11 +117,137 @@ pub(crate) fn read_where(
     plugin::read_request_where(&mut BufReader::new(file), request, descend).ok()
 }
 
+/// What the readers of [`read_ordered`] share.
+struct Handover<T> {
+    /// The reads that are done and not yet taken, by number.
+    ready: std::collections::HashMap<usize, T>,
+    /// How many reads were taken, in order.
+    taken: usize,
+    /// Whether a reader died.
+    failed: bool,
+}
+
+/// Marks the hand-over as failed when its reader panics, so that nobody
+/// waits for what will not come.
+struct OnPanic<'a, T>(&'a std::sync::Mutex<Handover<T>>, &'a std::sync::Condvar);
+
+impl<T> Drop for OnPanic<'_, T> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .failed = true;
+            self.1.notify_all();
+        }
+    }
+}
+
+/// Reads `count` things in parallel and hands them to `take` one after the
+/// other in the order of their numbers, so that what `take` builds does not
+/// depend on which read finished first. A read that is too far ahead of what
+/// was taken waits, so that not everything is held at once.
+pub(crate) fn read_ordered<T: Send>(
+    count: usize,
+    read: &(dyn Fn(usize) -> T + Sync),
+    take: &mut dyn FnMut(usize, T),
+) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Condvar, Mutex, PoisonError};
+
+    let threads = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .min(count);
+    if threads < 2 {
+        for number in 0..count {
+            take(number, read(number));
+        }
+        return;
+    }
+    let window = threads * 2;
+    let shared = Mutex::new(Handover {
+        ready: std::collections::HashMap::new(),
+        taken: 0,
+        failed: false,
+    });
+    let changed = Condvar::new();
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let reader = || {
+            let _guard = OnPanic(&shared, &changed);
+            loop {
+                let number = next.fetch_add(1, Ordering::Relaxed);
+                if number >= count {
+                    return;
+                }
+                let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                while number >= state.taken + window && !state.failed {
+                    state = changed.wait(state).unwrap_or_else(PoisonError::into_inner);
+                }
+                if state.failed {
+                    return;
+                }
+                drop(state);
+                let done = read(number);
+                shared
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .ready
+                    .insert(number, done);
+                changed.notify_all();
+            }
+        };
+        for _ in 0..threads {
+            scope.spawn(reader);
+        }
+        let _guard = OnPanic(&shared, &changed);
+        for number in 0..count {
+            let done = {
+                let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                loop {
+                    if let Some(done) = state.ready.remove(&number) {
+                        state.taken = number + 1;
+                        break Some(done);
+                    }
+                    if state.failed {
+                        break None;
+                    }
+                    state = changed.wait(state).unwrap_or_else(PoisonError::into_inner);
+                }
+            };
+            changed.notify_all();
+            let Some(done) = done else {
+                // A reader died: leave, the scope hands its panic on.
+                return;
+            };
+            take(number, done);
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn reads_are_taken_in_order_whichever_finishes_first() {
+        let mut taken = Vec::new();
+        let read = |number: usize| {
+            // The early ones are the slow ones.
+            std::thread::sleep(std::time::Duration::from_millis(
+                (30 - number.min(30)).try_into().unwrap_or(0),
+            ));
+            number * 2
+        };
+        read_ordered(40, &read, &mut |number, value| taken.push((number, value)));
+        let expected: Vec<(usize, usize)> = (0..40).map(|number| (number, number * 2)).collect();
+        assert_eq!(taken, expected);
+        let mut none = Vec::new();
+        read_ordered(0, &read, &mut |number, value| none.push((number, value)));
+        assert_eq!(none.len(), 0);
+    }
 
     fn block_label(group_type: u32, x: i16, y: i16) -> GroupLabel {
         let [y0, y1] = y.to_le_bytes();

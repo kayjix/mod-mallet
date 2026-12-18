@@ -74,12 +74,14 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use mallet_analysis::Context;
+use mallet_core::facts::navmeshes::NearHidden;
 use mallet_core::facts::{ExtenderReport, InstallerFacts};
 use mallet_core::{
     Facts, GameInfo, GamePath, InstalledPatch, LocationOrigin, LocationRole, ModInfo, ModSource,
     NoCache, NoModSource, Progress, ScanLocation, ScanReport, ScanStep, TextCache, report,
 };
 use mallet_game_bethesda::ingest::VirtualData;
+use mallet_game_bethesda::walkways::{Reading, read_each_with_destinations};
 use mallet_game_bethesda::{Game, crash_logs, ingest, locate, skse_log};
 use mallet_source_vortex::{VortexDeployment, VortexError};
 use mallet_store::{Store, StoreError};
@@ -495,26 +497,76 @@ fn scan_with(
     // objects.
     progress.step(ScanStep::Models);
     let started = Instant::now();
-    let mut wanted =
-        mallet_analysis::objects::models_to_check(&Context::new(&facts, mods.as_ref()));
-    // And those of objects mods placed without paths (ADR 0118).
-    if game.reads_walkways() {
-        wanted.extend(mallet_analysis::paths_unlaid::models_to_read(&facts));
-    }
-    (facts.navmeshes.near_hidden, facts.navmeshes.destinations) = walkways::near_hidden(
-        game,
-        &game_dir,
-        options.local_dir.as_deref(),
-        &facts,
-        &mut wanted,
-    );
-    facts.models = mallet_game_bethesda::models::read_models_with(
-        game,
-        &game_dir,
-        options.local_dir.as_deref(),
-        &wanted,
-        progress,
-    );
+    // What is to be read, worked out side by side, each from the facts as
+    // they are: the models of objects that may collide, those of objects
+    // mods placed without paths (ADR 0118), the cells around the objects
+    // the patch hides and their models, around the meshes mods replace for
+    // each other (ADR 0097) and around those Mod Mallet repairs.
+    let (wanted, between_plan, repaired_plan, hidden_around) = std::thread::scope(|scope| {
+        let facts = &facts;
+        let models = scope.spawn(|| {
+            let mut wanted =
+                mallet_analysis::objects::models_to_check(&Context::new(facts, mods.as_ref()));
+            if game.reads_walkways() {
+                wanted.extend(mallet_analysis::paths_unlaid::models_to_read(facts));
+            }
+            wanted
+        });
+        let hidden = scope.spawn(|| {
+            let mut models = std::collections::BTreeSet::new();
+            let around = walkways::near_hidden_places(facts, &mut models);
+            (models, around)
+        });
+        let between = scope.spawn(|| paths_between::plan_between(game, facts));
+        let repaired = paths_between::plan_repaired(game, facts);
+        let mut wanted = joined(models.join());
+        let (hidden_models, hidden_around) = joined(hidden.join());
+        wanted.extend(hidden_models);
+        (wanted, joined(between.join()), repaired, hidden_around)
+    });
+    // The paths around those places are read in one pass over the plugins,
+    // at the same time as the models.
+    let readings: Vec<Reading<'_>> = hidden_around
+        .iter()
+        .map(|around| Reading {
+            around,
+            paths_plugins: true,
+        })
+        .chain(between_plan.iter().map(|plan| Reading {
+            around: plan.around(),
+            paths_plugins: false,
+        }))
+        .chain(repaired_plan.iter().map(|plan| Reading {
+            around: plan.around(),
+            paths_plugins: true,
+        }))
+        .collect();
+    let (models, paths) = std::thread::scope(|scope| {
+        let paths = scope.spawn(|| {
+            let started = Instant::now();
+            let read = if readings.is_empty() {
+                Vec::new()
+            } else {
+                read_each_with_destinations(
+                    game,
+                    &game_dir,
+                    options.local_dir.as_deref(),
+                    &readings,
+                )
+            };
+            (read, started.elapsed())
+        });
+        let models = mallet_game_bethesda::models::read_models_with(
+            game,
+            &game_dir,
+            options.local_dir.as_deref(),
+            &wanted,
+            progress,
+        );
+        let paths = joined(paths.join());
+        (models, paths)
+    });
+    facts.models = models;
     tracing::info!(
         wanted = wanted.len(),
         read = facts.models.meshes.len(),
@@ -522,15 +574,26 @@ fn scan_with(
         elapsed_ms = started.elapsed().as_millis(),
         "read the models of objects that may collide"
     );
-
+    let (read, took) = paths;
+    let mut read = read.into_iter();
+    (facts.navmeshes.near_hidden, facts.navmeshes.destinations) = match hidden_around {
+        Some(_) => {
+            let (near, destinations) = read.next().unwrap_or_default();
+            walkways::near_hidden_read(&facts, &near, &destinations, took);
+            (near, destinations)
+        }
+        None => (NearHidden::default(), Vec::new()),
+    };
     // The paths around the meshes mods replace for each other, to tell
     // where characters lose something (ADR 0097).
-    facts.navmeshes.between =
-        paths_between::read_between(game, &game_dir, options.local_dir.as_deref(), &facts);
+    facts.navmeshes.between = between_plan
+        .as_ref()
+        .and_then(|plan| Some(paths_between::between_read(game, plan, read.next()?, took)));
     // Mod Mallet's own repairs of those meshes, read with its plugins of
     // paths, to tell whether each holds.
-    facts.navmeshes.repaired =
-        paths_between::read_repaired(game, &game_dir, options.local_dir.as_deref(), &facts);
+    facts.navmeshes.repaired = repaired_plan
+        .as_ref()
+        .and_then(|plan| Some(paths_between::repaired_read(game, plan, read.next()?, took)));
 
     progress.step(ScanStep::Checking);
     // The plugins that come with the game, which no mod manager deploys.
@@ -629,6 +692,12 @@ fn apply_manager_facts(
         mods,
         &facts.switched_off_plugins,
     );
+}
+
+/// The result of a thread that was waited for; a thread that panicked
+/// panics again here, as if its work had been done in place.
+fn joined<T>(result: std::thread::Result<T>) -> T {
+    result.unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 /// What the analyses made of a setup's facts: the findings and the parts

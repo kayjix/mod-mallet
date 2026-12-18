@@ -16,9 +16,9 @@ use mallet_core::facts::navmeshes::{
 use mallet_core::facts::objects::Place;
 use mallet_core::grid::{self, whole};
 use mallet_formats_bethesda::navmesh;
-use mallet_formats_bethesda::plugin::{self, GroupLabel, Record, group_type};
+use mallet_formats_bethesda::plugin::{self, GroupLabel, Plugin, Record, group_type};
 
-use crate::cells::{CHILDREN, cell_position, holds_any, land_parent, read_where, world_of};
+use crate::cells::{self, CHILDREN, cell_position, holds_any, land_parent, read_where, world_of};
 use crate::cut_anchors;
 use crate::destinations::{self, Collector};
 use crate::game::Game;
@@ -140,6 +140,81 @@ pub fn read_plugins_anchored(
     (near, destinations, anchors)
 }
 
+/// One reading of the plugins: the cells it asks for, and what it found.
+struct Job<'a> {
+    /// The cells to read.
+    around: &'a Around,
+    /// Whether Mod Mallet's plugins of paths are read too.
+    paths_plugins: bool,
+    /// What was found so far.
+    found: Found,
+}
+
+impl Job<'_> {
+    /// Whether this reading looks into the plugin `name`.
+    fn reads(&self, name: &str) -> bool {
+        self.paths_plugins || !crate::swap::is_paths_plugin(name)
+    }
+
+    /// Whether it asks for outside cells.
+    fn wants_outside(&self) -> bool {
+        self.around.worlds.values().any(|cells| !cells.is_empty())
+    }
+
+    /// Whether it asks for interior cells.
+    fn wants_inside(&self) -> bool {
+        !self.around.interiors.is_empty()
+    }
+}
+
+/// One of several readings made in one pass over the plugins
+/// ([`read_each_with_destinations`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Reading<'a> {
+    /// The cells to read.
+    pub around: &'a Around,
+    /// Whether Mod Mallet's plugins of paths are read too.
+    pub paths_plugins: bool,
+}
+
+/// The navigation meshes, the ground and the places characters walk to for
+/// each of `readings`, as [`read_with_destinations`] (with Mod Mallet's
+/// plugins of paths) or [`read_without_paths_with_destinations`] (without)
+/// returns them for its cells, in the order of `readings`, but with every
+/// plugin read once for all of them: what each reading finds does not
+/// depend on the others.
+pub fn read_each_with_destinations(
+    game: Game,
+    game_dir: &Path,
+    local_dir: Option<&Path>,
+    readings: &[Reading<'_>],
+) -> Vec<(NearHidden, Vec<PlacedDestination>)> {
+    let plugins = ingest::active_plugin_files(game, game_dir, local_dir);
+    read_batch(&plugins, readings)
+}
+
+/// As [`read_each_with_destinations`] for the active `plugins`.
+fn read_batch(
+    plugins: &[(String, PathBuf)],
+    readings: &[Reading<'_>],
+) -> Vec<(NearHidden, Vec<PlacedDestination>)> {
+    let mut jobs: Vec<Job<'_>> = readings
+        .iter()
+        .map(|reading| Job {
+            around: reading.around,
+            paths_plugins: reading.paths_plugins,
+            found: Found::default(),
+        })
+        .collect();
+    read_jobs(plugins, &mut jobs);
+    jobs.into_iter()
+        .map(|job| {
+            let (near, destinations, _, _) = finish(job.found);
+            (near, destinations)
+        })
+        .collect()
+}
+
 /// The shared reading: with `anchored`, the anchors too.
 fn read_found(
     plugins: &[(String, PathBuf)],
@@ -151,16 +226,38 @@ fn read_found(
     Vec<PlacedAnchor>,
     Swimming,
 ) {
-    let mut found = Found {
-        anchors: anchored.then(cut_anchors::Collector::default),
-        ..Found::default()
-    };
-    if around.worlds.values().any(|cells| !cells.is_empty()) {
-        outside(plugins, around, &mut found);
+    let mut jobs = [Job {
+        around,
+        paths_plugins: true,
+        found: Found {
+            anchors: anchored.then(cut_anchors::Collector::default),
+            ..Found::default()
+        },
+    }];
+    read_jobs(plugins, &mut jobs);
+    let [job] = jobs;
+    finish(job.found)
+}
+
+/// Reads the plugins for every job, each plugin once for all.
+fn read_jobs(plugins: &[(String, PathBuf)], jobs: &mut [Job<'_>]) {
+    if jobs.iter().any(Job::wants_outside) {
+        outside(plugins, jobs);
     }
-    if !around.interiors.is_empty() {
-        inside(plugins, around, &mut found);
+    if jobs.iter().any(Job::wants_inside) {
+        inside(plugins, jobs);
     }
+}
+
+/// What a reading found, once all plugins were read.
+fn finish(
+    mut found: Found,
+) -> (
+    NearHidden,
+    Vec<PlacedDestination>,
+    Vec<PlacedAnchor>,
+    Swimming,
+) {
     let destinations = std::mem::take(&mut found.destinations).finish();
     let anchors = found
         .anchors
@@ -270,57 +367,69 @@ impl Found {
     }
 }
 
-/// Reads the chosen outside cells of every plugin.
-#[allow(clippy::too_many_lines)]
-fn outside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
-    let all_cells: BTreeSet<(i32, i32)> = around.worlds.values().flatten().copied().collect();
-    let descend = |group: GroupLabel| holds_any(group, &all_cells);
-    let anchored = found.anchors.is_some();
-    let request = plugin::Request {
-        flat: if anchored {
-            &FLAT_ANCHORED
-        } else {
-            &destinations::BASES
-        },
-        nested: &[*b"WRLD"],
-        nested_records: if anchored {
-            &OUTSIDE_ANCHORED
-        } else {
-            &OUTSIDE
-        },
-        nested_overrides: &[],
-    };
-    let wanted_names: HashMap<String, &BTreeSet<(i32, i32)>> = around
-        .worlds
-        .iter()
-        .map(|(name, cells)| (name.to_lowercase(), cells))
-        .collect();
-    // The worldspaces read, with their names for people.
-    let mut worlds: HashMap<RecordId, String> = HashMap::new();
-    for (name, path) in plugins {
-        let Some(read) = read_where(path, &request, &descend) else {
-            continue;
-        };
+/// What one reading keeps while it goes through the plugins' outside
+/// cells.
+struct Outside {
+    /// Every cell it asks for.
+    all_cells: BTreeSet<(i32, i32)>,
+    /// The cells by the name of the worldspace (lower case).
+    wanted_names: HashMap<String, BTreeSet<(i32, i32)>>,
+    /// The worldspaces read, with their names for people.
+    worlds: HashMap<RecordId, String>,
+    /// Whether the groups that were read are exactly those this reading
+    /// enters.
+    exact: bool,
+}
+
+impl Outside {
+    /// The state of a reading of `around`.
+    fn new(around: &Around) -> Self {
+        Self {
+            all_cells: around.worlds.values().flatten().copied().collect(),
+            wanted_names: around
+                .worlds
+                .iter()
+                .map(|(name, cells)| (name.to_lowercase(), cells.clone()))
+                .collect(),
+            worlds: HashMap::new(),
+            exact: false,
+        }
+    }
+
+    /// Takes in what the plugin `name` says of the chosen cells. `read`
+    /// may hold more than this reading asked for: records in blocks it
+    /// would not have entered are left out.
+    #[allow(clippy::too_many_lines)]
+    fn take(&mut self, found: &mut Found, name: &str, read: &Plugin) {
         let masters = &read.header.masters;
         let localized = read.header.is_localized;
         // This plugin's versions of the chosen cells: where they lie.
         let mut cells: HashMap<RecordId, (RecordId, (i32, i32))> = HashMap::new();
+        let mut world_ids: HashMap<u32, RecordId> = HashMap::new();
         for record in &read.records {
+            if !self.exact
+                && !record
+                    .groups
+                    .iter()
+                    .all(|group| holds_any(*group, &self.all_cells))
+            {
+                continue;
+            }
             match &record.signature {
                 b"WRLD" => {
                     let id = record_id(record.form_id, masters, name);
                     if let Some(water) = terrain::world_water(record) {
                         found.world_water.insert(id.clone(), water);
                     }
-                    if worlds.contains_key(&id) {
+                    if self.worlds.contains_key(&id) {
                         continue;
                     }
                     let own_name = editor_id(record);
                     if let Some(chosen) = own_name
                         .as_ref()
-                        .and_then(|own| wanted_names.get(&own.to_lowercase()))
+                        .and_then(|own| self.wanted_names.get(&own.to_lowercase()))
                     {
-                        found.cells.insert(id.clone(), (*chosen).clone());
+                        found.cells.insert(id.clone(), chosen.clone());
                     } else if let Some(parent) = land_parent(record, masters, name)
                         && let Some(chosen) = found.cells.get(&parent).cloned()
                     {
@@ -329,7 +438,7 @@ fn outside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
                     } else {
                         continue;
                     }
-                    worlds.insert(id, own_name.unwrap_or_default());
+                    self.worlds.insert(id, own_name.unwrap_or_default());
                 }
                 b"CELL" => {
                     let Some(world) = world_of(record, masters, name) else {
@@ -364,7 +473,8 @@ fn outside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
                     let Some((world, (x, y))) = cell_of(record, masters, name, &cells) else {
                         continue;
                     };
-                    let place_name = worlds
+                    let place_name = self
+                        .worlds
                         .get(world)
                         .map(|world_name| format!("{world_name} {x},{y}"));
                     let place = Place::Exterior {
@@ -372,7 +482,9 @@ fn outside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
                     };
                     found.push_version(version(record, masters, name, place, place_name));
                 }
-                b"REFR" => placed_outside(found, record, masters, name, localized),
+                b"REFR" => {
+                    placed_outside(found, record, masters, name, localized, &mut world_ids);
+                }
                 b"ACHR" => placed_anchor_outside(found, record, masters, name),
                 signature if cut_anchors::BASES.contains(signature) => {
                     if let Some(anchors) = &mut found.anchors {
@@ -388,6 +500,109 @@ fn outside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
     }
 }
 
+/// Lets every reading in `jobs` that asks for cells and looks into the plugin
+/// `name` take in what the plugin says, with its state in `states`. The
+/// readings do not depend on each other, so a plugin with many records is
+/// taken in by all of them at the same time.
+fn each_job<S: Send>(
+    jobs: &mut [Job<'_>],
+    states: &mut [Option<S>],
+    name: &str,
+    many_records: bool,
+    work: &(dyn Fn(&mut Job<'_>, &mut S) + Sync),
+) {
+    let mut active: Vec<(&mut Job<'_>, &mut S)> = jobs
+        .iter_mut()
+        .zip(states.iter_mut())
+        .filter_map(|(job, state)| {
+            let state = state.as_mut()?;
+            job.reads(name).then_some((job, state))
+        })
+        .collect();
+    if !many_records || active.len() < 2 {
+        for (job, state) in active {
+            work(job, state);
+        }
+        return;
+    }
+    let first = active.pop();
+    std::thread::scope(|scope| {
+        for (job, state) in active {
+            scope.spawn(move || work(job, state));
+        }
+        if let Some((job, state)) = first {
+            work(job, state);
+        }
+    });
+}
+
+/// A plugin with this many records is taken in by the readings in parallel:
+/// below, starting threads costs more than it saves.
+#[cfg(not(test))]
+const MANY_RECORDS: usize = 2000;
+
+/// In tests every plugin is taken in in parallel, to test that.
+#[cfg(test)]
+const MANY_RECORDS: usize = 1;
+
+/// Reads the chosen outside cells of every plugin, for every job that asks
+/// for some: a plugin is read once, for the cells of all of them.
+fn outside(plugins: &[(String, PathBuf)], jobs: &mut [Job<'_>]) {
+    let mut states: Vec<Option<Outside>> = jobs
+        .iter()
+        .map(|job| job.wants_outside().then(|| Outside::new(job.around)))
+        .collect();
+    let all_cells: BTreeSet<(i32, i32)> = states
+        .iter()
+        .flatten()
+        .flat_map(|state| state.all_cells.iter().copied())
+        .collect();
+    for state in states.iter_mut().flatten() {
+        state.exact = state.all_cells == all_cells;
+    }
+    let descend = |group: GroupLabel| holds_any(group, &all_cells);
+    let anchored = jobs.iter().any(|job| job.found.anchors.is_some());
+    let request = plugin::Request {
+        flat: if anchored {
+            &FLAT_ANCHORED
+        } else {
+            &destinations::BASES
+        },
+        nested: &[*b"WRLD"],
+        nested_records: if anchored {
+            &OUTSIDE_ANCHORED
+        } else {
+            &OUTSIDE
+        },
+        nested_overrides: &[],
+    };
+    // Which plugins any job looks into.
+    let wanted: Vec<bool> = plugins
+        .iter()
+        .map(|(name, _)| {
+            jobs.iter()
+                .zip(&states)
+                .any(|(job, state)| state.is_some() && job.reads(name))
+        })
+        .collect();
+    let read = |index: usize| -> Option<Plugin> {
+        if !*wanted.get(index)? {
+            return None;
+        }
+        let (_, path) = plugins.get(index)?;
+        read_where(path, &request, &descend)
+    };
+    cells::read_ordered(plugins.len(), &read, &mut |index, read: Option<Plugin>| {
+        let (Some(read), Some((name, _))) = (read, plugins.get(index)) else {
+            return;
+        };
+        let many = read.records.len() >= MANY_RECORDS;
+        each_job(jobs, &mut states, name, many, &|job, state| {
+            state.take(&mut job.found, name, &read);
+        });
+    });
+}
+
 /// Takes in a placed object outside, if it stands in a chosen cell. Placed
 /// objects are kept by where they stand: those the game keeps loaded lie
 /// in a cell of their own.
@@ -397,16 +612,29 @@ fn placed_outside(
     masters: &[String],
     plugin_name: &str,
     localized: bool,
+    world_ids: &mut HashMap<u32, RecordId>,
 ) {
-    let Some(world) = world_of(record, masters, plugin_name) else {
+    let Some(label) = record
+        .groups
+        .iter()
+        .find(|group| group.group_type == group_type::WORLD_CHILDREN)
+        .map(|group| group.label)
+    else {
         return;
     };
-    let Some(chosen) = found.cells.get(&world) else {
+    // Most placed objects stand in worlds nobody asked for: the name of the
+    // world is made once per plugin.
+    let world = world_ids
+        .entry(label)
+        .or_insert_with(|| record_id(label, masters, plugin_name));
+    let Some(chosen) = found.cells.get(&*world) else {
         return;
     };
-    let place = Place::Exterior { worldspace: world };
+    let place = || Place::Exterior {
+        worldspace: world.clone(),
+    };
     if let Some(anchors) = &mut found.anchors {
-        anchors.placed(record, masters, plugin_name, place.clone(), |[x, y, _]| {
+        anchors.placed(record, masters, plugin_name, place(), |[x, y, _]| {
             chosen.contains(&(grid::cell_of(x), grid::cell_of(y)))
         });
     }
@@ -442,38 +670,37 @@ fn placed_anchor_outside(
     }
 }
 
-/// Reads the chosen interior cells of every plugin.
-fn inside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
-    // A plugin labels a cell's children by its form ID as it writes it,
-    // which depends on its masters: the number within the plugin decides
-    // which children are entered, the masters which are kept.
-    let numbers: BTreeSet<u32> = around.interiors.iter().map(|cell| cell.local_id).collect();
-    let descend = |group: GroupLabel| {
-        !CHILDREN.contains(&group.group_type) || numbers.contains(&(group.label & 0x00FF_FFFF))
-    };
-    let anchored = found.anchors.is_some();
-    let request = plugin::Request {
-        flat: if anchored {
-            &FLAT_ANCHORED
-        } else {
-            &destinations::BASES
-        },
-        nested: &[*b"CELL"],
-        nested_records: if anchored {
-            &[*b"CELL", NAVMESH, *b"REFR", *b"ACHR"]
-        } else {
-            &[*b"CELL", NAVMESH, *b"REFR"]
-        },
-        nested_overrides: &[],
-    };
-    let mut names: HashMap<RecordId, String> = HashMap::new();
-    for (name, path) in plugins {
-        let Some(read) = read_where(path, &request, &descend) else {
-            continue;
-        };
+/// What one reading keeps while it goes through the plugins' interior
+/// cells.
+struct Inside {
+    /// The local numbers of the cells it asks for.
+    numbers: BTreeSet<u32>,
+    /// The names of the cells, by cell.
+    names: HashMap<RecordId, String>,
+    /// Whether the groups that were read are exactly those this reading
+    /// enters.
+    exact: bool,
+}
+
+impl Inside {
+    /// Whether a group may hold children of a cell this reading asks for.
+    /// A plugin labels a cell's children by its form ID as it writes it,
+    /// which depends on its masters: the number within the plugin decides
+    /// which children are entered, the masters which are kept.
+    fn enters(&self, group: GroupLabel) -> bool {
+        !CHILDREN.contains(&group.group_type) || self.numbers.contains(&(group.label & 0x00FF_FFFF))
+    }
+
+    /// Takes in what the plugin `name` says of the chosen cells. `read` may
+    /// hold more than this reading asked for: records in groups it would
+    /// not have entered are left out.
+    fn take(&mut self, found: &mut Found, around: &Around, name: &str, read: &Plugin) {
         let masters = &read.header.masters;
         let localized = read.header.is_localized;
         for record in &read.records {
+            if !self.exact && !record.groups.iter().all(|group| self.enters(*group)) {
+                continue;
+            }
             if destinations::BASES.contains(&record.signature) {
                 found.destinations.base(record, masters, name, localized);
                 continue;
@@ -489,7 +716,7 @@ fn inside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
                 if around.interiors.contains(&id)
                     && let Some(cell_name) = editor_id(record)
                 {
-                    names.insert(id, cell_name);
+                    self.names.insert(id, cell_name);
                 }
                 continue;
             }
@@ -514,16 +741,86 @@ fn inside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
             if &record.signature == b"REFR" {
                 found
                     .destinations
-                    .placed(record, masters, name, localized, place, |_| true);
+                    .placed(record, masters, name, localized, || place, |_| true);
                 continue;
             }
             let place_name = match &place {
-                Place::Interior { cell } => names.get(cell).cloned(),
+                Place::Interior { cell } => self.names.get(cell).cloned(),
                 Place::Exterior { .. } => None,
             };
             found.push_version(version(record, masters, name, place, place_name));
         }
     }
+}
+
+/// Reads the chosen interior cells of every plugin, for every job that asks
+/// for some: a plugin is read once, for the cells of all of them.
+fn inside(plugins: &[(String, PathBuf)], jobs: &mut [Job<'_>]) {
+    let mut states: Vec<Option<Inside>> = jobs
+        .iter()
+        .map(|job| {
+            job.wants_inside().then(|| Inside {
+                numbers: job
+                    .around
+                    .interiors
+                    .iter()
+                    .map(|cell| cell.local_id)
+                    .collect(),
+                names: HashMap::new(),
+                exact: false,
+            })
+        })
+        .collect();
+    let all_numbers: BTreeSet<u32> = states
+        .iter()
+        .flatten()
+        .flat_map(|state| state.numbers.iter().copied())
+        .collect();
+    for state in states.iter_mut().flatten() {
+        state.exact = state.numbers == all_numbers;
+    }
+    let descend = |group: GroupLabel| {
+        !CHILDREN.contains(&group.group_type) || all_numbers.contains(&(group.label & 0x00FF_FFFF))
+    };
+    let anchored = jobs.iter().any(|job| job.found.anchors.is_some());
+    let request = plugin::Request {
+        flat: if anchored {
+            &FLAT_ANCHORED
+        } else {
+            &destinations::BASES
+        },
+        nested: &[*b"CELL"],
+        nested_records: if anchored {
+            &[*b"CELL", NAVMESH, *b"REFR", *b"ACHR"]
+        } else {
+            &[*b"CELL", NAVMESH, *b"REFR"]
+        },
+        nested_overrides: &[],
+    };
+    let wanted: Vec<bool> = plugins
+        .iter()
+        .map(|(name, _)| {
+            jobs.iter()
+                .zip(&states)
+                .any(|(job, state)| state.is_some() && job.reads(name))
+        })
+        .collect();
+    let read = |index: usize| -> Option<Plugin> {
+        if !*wanted.get(index)? {
+            return None;
+        }
+        let (_, path) = plugins.get(index)?;
+        read_where(path, &request, &descend)
+    };
+    cells::read_ordered(plugins.len(), &read, &mut |index, read: Option<Plugin>| {
+        let (Some(read), Some((name, _))) = (read, plugins.get(index)) else {
+            return;
+        };
+        let many = read.records.len() >= MANY_RECORDS;
+        each_job(jobs, &mut states, name, many, &|job, state| {
+            state.take(&mut job.found, job.around, name, &read);
+        });
+    });
 }
 
 /// One plugin's version of a navigation mesh; `None` in the second place
@@ -744,6 +1041,71 @@ mod tests {
 
     fn setup() -> (tempfile::TempDir, Vec<(String, PathBuf)>) {
         crate::test_support::plugin_files(&[("Skyrim.esm", game()), ("Docks.esp", a_mod())])
+    }
+
+    #[test]
+    fn readings_made_in_one_pass_find_what_each_finds_alone() {
+        let (_directory, mut plugins) = crate::test_support::plugin_files(&[
+            ("Skyrim.esm", game()),
+            ("Docks.esp", a_mod()),
+            ("Docks - Mod Mallet Paths.esp", a_mod()),
+        ]);
+        // More plugins than threads, so that the readers run ahead.
+        let (_more, extra) = crate::test_support::plugin_files(
+            &(0..40)
+                .map(|number| (format!("Extra{number}.esp"), a_mod()))
+                .collect::<Vec<_>>()
+                .iter()
+                .map(|(name, data)| (name.as_str(), data.clone()))
+                .collect::<Vec<_>>(),
+        );
+        plugins.extend(extra);
+        let inn = BTreeSet::from([RecordId::new("skyrim.esm", 0x100)]);
+        let arounds = [
+            Around {
+                worlds: BTreeMap::from([("tamriel".to_owned(), BTreeSet::from([(5, 3)]))]),
+                interiors: inn.clone(),
+            },
+            Around {
+                worlds: BTreeMap::from([("Tamriel".to_owned(), BTreeSet::from([(40, 40)]))]),
+                interiors: BTreeSet::new(),
+            },
+            Around {
+                worlds: BTreeMap::new(),
+                interiors: inn,
+            },
+            Around {
+                worlds: BTreeMap::from([(
+                    "Tamriel".to_owned(),
+                    BTreeSet::from([(5, 3), (40, 40)]),
+                )]),
+                interiors: BTreeSet::new(),
+            },
+            Around::default(),
+        ];
+        let without_paths: Vec<(String, PathBuf)> = plugins
+            .iter()
+            .filter(|(name, _)| !crate::swap::is_paths_plugin(name))
+            .cloned()
+            .collect();
+        let mut readings = Vec::new();
+        let mut alone = Vec::new();
+        for around in &arounds {
+            for paths_plugins in [true, false] {
+                readings.push(Reading {
+                    around,
+                    paths_plugins,
+                });
+                let read = if paths_plugins {
+                    &plugins
+                } else {
+                    &without_paths
+                };
+                alone.push(read_plugins_with_destinations(read, around));
+            }
+        }
+        assert_eq!(read_batch(&plugins, &readings), alone);
+        assert!(alone.iter().any(|(near, _)| !near.navmeshes.is_empty()));
     }
 
     /// A version as compared: the mesh, the plugin of the version, whether

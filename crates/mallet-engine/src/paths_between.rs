@@ -36,18 +36,38 @@ const OBJECTS_AROUND: f32 = 512.0;
 /// The most objects read for a graft: their models are read.
 const MOST_OBJECTS: usize = 600;
 
-/// The paths around every mesh that a later plugin replaces without an
-/// earlier mod's version, read once during the scan so that the analyses
-/// can tell where characters lose something (ADR 0097), and the places
-/// where a mod lays a mesh of its own beside another plugin's, to tell
-/// where they lie over each other. `None` where the game's navigation
-/// meshes are not read, or there is no such place.
-pub(crate) fn read_between(
+/// What the paths around the meshes mods replace for each other, or lay
+/// beside others', need read (ADR 0097), made by [`plan_between`].
+pub(crate) struct BetweenPlan {
+    /// The cells to read.
+    around: Around,
+    /// How many contested meshes, stacked places and places of objects
+    /// without paths there are, for the log.
+    counts: (usize, usize, usize),
+}
+
+/// What the paths around the meshes Mod Mallet repairs need read, made by
+/// [`plan_repaired`].
+pub(crate) struct RepairedPlan {
+    /// The cells to read.
+    around: Around,
+    /// How many meshes there are, for the log.
+    meshes: usize,
+}
+
+/// The cells around every mesh that a later plugin replaces without an
+/// earlier mod's version, to be read once during the scan so that the
+/// analyses can tell where characters lose something (ADR 0097), and around
+/// the places where a mod lays a mesh of its own beside another plugin's,
+/// to tell where they lie over each other. `None` where the game's
+/// navigation meshes are not read, or there is no such place. The cells are
+/// read with [`mallet_game_bethesda::walkways::read_each_with_destinations`]
+/// without Mod Mallet's plugins of paths, and made into the answer by
+/// [`between_read`].
+pub(crate) fn plan_between(
     game: mallet_game_bethesda::Game,
-    game_dir: &std::path::Path,
-    local_dir: Option<&std::path::Path>,
     facts: &mallet_core::Facts,
-) -> Option<BetweenMods> {
+) -> Option<BetweenPlan> {
     // Only where the geometry of meshes is read are the doors known.
     let geometry = facts
         .navmeshes
@@ -77,7 +97,6 @@ pub(crate) fn read_between(
     if contested.is_empty() && stacked.is_empty() && unlaid.is_empty() {
         return None;
     }
-    let started = std::time::Instant::now();
     let around = cells_around(
         facts,
         contested
@@ -86,44 +105,54 @@ pub(crate) fn read_between(
             .chain(stacked.iter().map(|place| (place, 0)))
             .chain(unlaid.iter().map(|place| (place, 0))),
     );
-    let (near, destinations) = mallet_game_bethesda::walkways::read_without_paths_with_destinations(
-        game, game_dir, local_dir, &around,
-    );
-    let mut official: Vec<String> = near
-        .navmeshes
-        .iter()
-        .filter(|shape| game.is_official(&shape.plugin))
-        .map(|shape| shape.plugin.clone())
-        .collect();
-    official.sort_unstable();
-    official.dedup();
-    tracing::info!(
-        meshes = contested.len(),
-        stacked = stacked.len(),
-        unlaid = unlaid.len(),
-        navmeshes = near.navmeshes.len(),
-        destinations = destinations.len(),
-        elapsed_ms = started.elapsed().as_millis(),
-        "read the paths around the meshes mods replace for each other or lay beside others"
-    );
-    Some(BetweenMods {
-        near,
-        destinations,
-        official,
+    Some(BetweenPlan {
+        around,
+        counts: (contested.len(), stacked.len(), unlaid.len()),
     })
 }
 
-/// The paths around every mesh between mods whose version the game uses is
-/// one of Mod Mallet's plugins of paths, read with every plugin, those
-/// included: to diagnose each repair as any winner is diagnosed (the losers'
-/// versions against the plugin's). `None` where there is no such mesh or
-/// the game's meshes are not read.
-pub(crate) fn read_repaired(
+impl BetweenPlan {
+    /// The cells to read.
+    pub(crate) fn around(&self) -> &Around {
+        &self.around
+    }
+}
+
+/// What was read for [`plan_between`]: the paths around the meshes.
+pub(crate) fn between_read(
     game: mallet_game_bethesda::Game,
-    game_dir: &std::path::Path,
-    local_dir: Option<&std::path::Path>,
+    plan: &BetweenPlan,
+    read: (NearHidden, Vec<PlacedDestination>),
+    elapsed: std::time::Duration,
+) -> BetweenMods {
+    let (near, destinations) = read;
+    let official = official_plugins(game, &near);
+    tracing::info!(
+        meshes = plan.counts.0,
+        stacked = plan.counts.1,
+        unlaid = plan.counts.2,
+        navmeshes = near.navmeshes.len(),
+        destinations = destinations.len(),
+        elapsed_ms = elapsed.as_millis(),
+        "read the paths around the meshes mods replace for each other or lay beside others"
+    );
+    BetweenMods {
+        near,
+        destinations,
+        official,
+    }
+}
+
+/// The cells around every mesh between mods whose version the game uses
+/// is one of Mod Mallet's plugins of paths, to be read with every plugin,
+/// those included: to diagnose each repair as any winner is diagnosed (the
+/// losers' versions against the plugin's). `None` where there is no such
+/// mesh or the game's meshes are not read. Made into the answer by
+/// [`repaired_read`].
+pub(crate) fn plan_repaired(
+    game: mallet_game_bethesda::Game,
     facts: &mallet_core::Facts,
-) -> Option<BetweenMods> {
+) -> Option<RepairedPlan> {
     if !game.reads_walkways() {
         return None;
     }
@@ -131,10 +160,45 @@ pub(crate) fn read_repaired(
     if places.is_empty() {
         return None;
     }
-    let started = std::time::Instant::now();
     let around = cells_around(facts, places.iter().map(|place| (place, 1)));
-    let (near, destinations) =
-        mallet_game_bethesda::walkways::read_with_destinations(game, game_dir, local_dir, &around);
+    Some(RepairedPlan {
+        around,
+        meshes: places.len(),
+    })
+}
+
+impl RepairedPlan {
+    /// The cells to read.
+    pub(crate) fn around(&self) -> &Around {
+        &self.around
+    }
+}
+
+/// What was read for [`plan_repaired`]: the paths around the meshes Mod
+/// Mallet repairs.
+pub(crate) fn repaired_read(
+    game: mallet_game_bethesda::Game,
+    plan: &RepairedPlan,
+    read: (NearHidden, Vec<PlacedDestination>),
+    elapsed: std::time::Duration,
+) -> BetweenMods {
+    let (near, destinations) = read;
+    let official = official_plugins(game, &near);
+    tracing::info!(
+        meshes = plan.meshes,
+        navmeshes = near.navmeshes.len(),
+        elapsed_ms = elapsed.as_millis(),
+        "read the paths around the meshes Mod Mallet repairs"
+    );
+    BetweenMods {
+        near,
+        destinations,
+        official,
+    }
+}
+
+/// The official plugins that have a mesh in `near`, sorted.
+fn official_plugins(game: mallet_game_bethesda::Game, near: &NearHidden) -> Vec<String> {
     let mut official: Vec<String> = near
         .navmeshes
         .iter()
@@ -143,17 +207,7 @@ pub(crate) fn read_repaired(
         .collect();
     official.sort_unstable();
     official.dedup();
-    tracing::info!(
-        meshes = places.len(),
-        navmeshes = near.navmeshes.len(),
-        elapsed_ms = started.elapsed().as_millis(),
-        "read the paths around the meshes Mod Mallet repairs"
-    );
-    Some(BetweenMods {
-        near,
-        destinations,
-        official,
-    })
+    official
 }
 
 /// The cells of `places` and, outside, those within each place's reach in

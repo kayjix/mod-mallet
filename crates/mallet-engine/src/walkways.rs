@@ -4,7 +4,6 @@
 //! would leave (ADR 0052). Only reads.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::path::Path;
 
 use mallet_analysis::navmesh_repair::{self, PathsRepair};
 use mallet_analysis::path_repair;
@@ -17,7 +16,6 @@ use mallet_core::grid::whole;
 use mallet_core::mesh::{CutOffPath, HiddenWalkways, PathRepair, Walkway};
 use mallet_core::walkway_repair::{DoorRelink, RepairedPaths, WalkwayRepair};
 use mallet_core::{Facts, InstalledPatch, ObjectRef};
-use mallet_game_bethesda::Game;
 use mallet_game_bethesda::area::{AreaObject, AreaReader};
 pub use mallet_game_bethesda::navmesh_records::NavmeshRecord;
 use mallet_game_bethesda::navmesh_records::Repaired;
@@ -40,17 +38,11 @@ pub(crate) fn hidden_by(patch: Option<&InstalledPatch>) -> Vec<RecordId> {
         .collect()
 }
 
-/// The navigation meshes and the ground around the objects that the
-/// patch in the game hides, as far as `facts` know them, and the places
-/// characters walk to there (ADR 0059): their models are added to
-/// `models`, to be read with the other models.
-pub(crate) fn near_hidden(
-    game: Game,
-    game_dir: &Path,
-    local_dir: Option<&Path>,
-    facts: &Facts,
-    models: &mut BTreeSet<String>,
-) -> (NearHidden, Vec<PlacedDestination>) {
+/// The cells around the objects that the patch in the game hides, as far
+/// as `facts` know them, whose navigation meshes, ground and the places
+/// characters walk to are to be read (ADR 0059): their models are added to
+/// `models`, to be read with the other models. `None` where there are none.
+pub(crate) fn near_hidden_places(facts: &Facts, models: &mut BTreeSet<String>) -> Option<Around> {
     let needs = walkways::hidden_needs(facts);
     models.extend(needs.models);
     let names: BTreeMap<&RecordId, &str> = facts
@@ -72,20 +64,23 @@ pub(crate) fn near_hidden(
                 .extend(cells);
         }
     }
-    if around.is_empty() {
-        return (NearHidden::default(), Vec::new());
-    }
-    let started = std::time::Instant::now();
-    let (near, destinations) =
-        mallet_game_bethesda::walkways::read_with_destinations(game, game_dir, local_dir, &around);
+    (!around.is_empty()).then_some(around)
+}
+
+/// Says what was read for [`near_hidden_places`].
+pub(crate) fn near_hidden_read(
+    facts: &Facts,
+    near: &NearHidden,
+    destinations: &[PlacedDestination],
+    elapsed: std::time::Duration,
+) {
     tracing::info!(
         hidden = facts.hidden_objects.len(),
         navmeshes = near.navmeshes.len(),
         destinations = destinations.len(),
-        elapsed_ms = started.elapsed().as_millis(),
+        elapsed_ms = elapsed.as_millis(),
         "read the paths around the objects the patch hides"
     );
-    (near, destinations)
 }
 
 /// The paths characters walk on that run over `objects`, which stand in
