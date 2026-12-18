@@ -155,6 +155,7 @@ impl Floors {
                     seeds,
                     least,
                     steps: whole_up(settings.connect_reach / settings.cell),
+                    door_steps: whole_up(settings.door_reach / settings.cell),
                 },
             );
         }

@@ -94,6 +94,9 @@ pub(crate) struct Settings {
     /// How far, in game units, a narrow passage may run that is put back to
     /// join a door or a large group of floors to the rest.
     pub(crate) connect_reach: f64,
+    /// How far, in game units, a narrow passage may run that is put back to
+    /// join a door to the net: stairs and corridors are longer than a gap.
+    pub(crate) door_reach: f64,
 }
 
 impl Settings {
@@ -122,6 +125,7 @@ impl Settings {
             wood_thing: 9_600.0,
             wood_spare: 160.0,
             connect_reach: 320.0,
+            door_reach: 1600.0,
         }
     }
 }

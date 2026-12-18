@@ -1016,6 +1016,7 @@ mod tests {
     /// build of the app: the objects are handed in as the build reads them
     /// (`ObjectShape`), and the door, whose kind they carry, is an opening.
     #[test]
+    #[allow(clippy::many_single_char_names)]
     fn a_doorway_in_a_wall_gets_a_path_through_it() {
         use mallet_core::facts::objects::{BaseKind, Bounds, Place, PlacedObject};
 

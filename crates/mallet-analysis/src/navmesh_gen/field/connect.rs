@@ -11,7 +11,8 @@
 //! a door or a marker stands on, and those that are a large part of the paths.
 //! It also stands a floor under a door that erosion left none under.
 
-use std::collections::{HashMap, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
 
 use super::{Floor, Floors, find, to_f64, whole_up};
 use crate::navmesh_gen::Settings;
@@ -32,6 +33,10 @@ const NEAR_SEED_HEIGHT: f64 = 140.0;
 /// through it, twice the columns, about: a doorway as wide as two radii is a
 /// way, a slit is none.
 const MOST_NARROW: u16 = 4;
+
+/// How much a floor nearer an edge than a character keeps costs more on the
+/// way to a door that is far from the net.
+const FAR_WEIGHT: u32 = 3;
 
 /// How many columns around the floor put back under a door come back with
 /// it.
@@ -57,6 +62,8 @@ pub(crate) struct Joining<'a> {
     pub(crate) least: usize,
     /// How long a way may be, in columns; 0 for none.
     pub(crate) steps: i32,
+    /// How long a way may be that joins the group of a door, in columns.
+    pub(crate) door_steps: i32,
 }
 
 impl Floors {
@@ -95,6 +102,7 @@ impl Floors {
 
     /// Joins every group that matters to another once. Whether a way was put
     /// back.
+    #[allow(clippy::too_many_lines)]
     fn one_pass(&mut self, joining: &Joining<'_>, seeded: &[u32]) -> bool {
         let (group, sizes, marked) = self.groups(seeded);
         let Some(main) = sizes
@@ -159,15 +167,33 @@ impl Floors {
                 roots: &roots,
                 from,
             };
-            // The net first; failing that, the nearest group that matters.
-            let Some((path, other)) = self
-                .way_to_another(joining, &classes, &start, &|other| other == net)
-                .or_else(|| {
-                    self.way_to_another(joining, &classes, &start, &|other| {
-                        class_matters.get(other).copied().unwrap_or(false)
-                    })
-                })
-            else {
+            // The net first; failing that, the nearest group that matters. A
+            // door's group gets longer ways, and in the end ways through a wood.
+            let near = Reach {
+                steps: joining.steps,
+                woods: false,
+                narrow: MOST_NARROW,
+                weigh: 0,
+            };
+            let is_net = |other: usize| other == net;
+            let does_matter = |other: usize| class_matters.get(other).copied().unwrap_or(false);
+            let mut found = self
+                .way_to_another(joining, &classes, &start, &is_net, near)
+                .or_else(|| self.way_to_another(joining, &classes, &start, &does_matter, near));
+            if found.is_none() && is_marked(number) {
+                let far = Reach {
+                    steps: joining.door_steps.max(joining.steps),
+                    woods: false,
+                    narrow: 0,
+                    weigh: FAR_WEIGHT,
+                };
+                let wood = Reach { woods: true, ..far };
+                found = self
+                    .way_to_another(joining, &classes, &start, &is_net, far)
+                    .or_else(|| self.way_to_another(joining, &classes, &start, &is_net, wood))
+                    .or_else(|| self.way_to_another(joining, &classes, &start, &does_matter, wood));
+            }
+            let Some((path, other)) = found else {
                 continue;
             };
             // A way one column wide is no polygon to speak of: the floors
@@ -379,15 +405,40 @@ impl Floors {
         classes: &Classes<'_>,
         start: &[u32],
         wanted: &dyn Fn(usize) -> bool,
+        reach: Reach,
     ) -> Option<(Vec<u32>, usize)> {
-        let mut parent: HashMap<u32, u32> = HashMap::new();
-        let mut queue: VecDeque<(u32, i32)> = VecDeque::new();
+        // For each floor reached: what the way to it costs, how many columns
+        // it is, and the floor before it.
+        let mut known: HashMap<u32, (u32, i32, u32)> = HashMap::new();
+        let mut queue: BinaryHeap<Reverse<(u32, u32, u32)>> = BinaryHeap::new();
+        let mut sequence = 0u32;
         for number in start {
-            parent.insert(*number, u32::MAX);
-            queue.push_back((*number, 0));
+            known.insert(*number, (0, 0, u32::MAX));
+            queue.push(Reverse((0, sequence, *number)));
+            sequence += 1;
         }
-        while let Some((here, taken)) = queue.pop_front() {
-            if taken >= joining.steps {
+        while let Some(Reverse((cost, _, here))) = queue.pop() {
+            let Some(&(best, taken, _)) = known.get(&here) else {
+                continue;
+            };
+            if cost > best {
+                continue;
+            }
+            let class = classes.class_of(here);
+            if let Some(other) = class
+                && other != classes.from
+                && wanted(other)
+                && self.get(here).is_some_and(|floor| floor.alive)
+            {
+                let mut path = Vec::new();
+                let mut at = known.get(&here).map_or(u32::MAX, |known| known.2);
+                while at != u32::MAX && classes.class_of(at) != Some(classes.from) {
+                    path.push(at);
+                    at = known.get(&at).map_or(u32::MAX, |known| known.2);
+                }
+                return Some((path, other));
+            }
+            if taken >= reach.steps {
                 continue;
             }
             for beyond in joining
@@ -402,35 +453,53 @@ impl Floors {
                     .get(index(*beyond))
                     .copied()
                     .unwrap_or(false);
-                if parent.contains_key(beyond) || left_out {
+                if left_out && !reach.woods {
                     continue;
                 }
                 let Some(floor) = self.get(*beyond) else {
                     continue;
                 };
                 let room = joining.clearance.get(index(*beyond)).copied().unwrap_or(0);
-                if !floor.alive && room < MOST_NARROW {
+                if !floor.alive && room < reach.narrow {
                     continue;
                 }
-                parent.insert(*beyond, here);
-                if floor.alive {
-                    let other = classes.class_of(*beyond);
-                    if other.is_some_and(|other| other != classes.from && wanted(other)) {
-                        let mut path = Vec::new();
-                        let mut at = here;
-                        while at != u32::MAX && classes.class_of(at) != Some(classes.from) {
-                            path.push(at);
-                            at = parent.get(&at).copied().unwrap_or(u32::MAX);
-                        }
-                        return other.map(|other| (path, other));
-                    }
+                // Floors nearer an edge than a character keeps cost more, so
+                // that a way takes the roomier floors where there are any.
+                let tight = if floor.alive {
+                    0
+                } else {
+                    u32::from(WIDE.saturating_sub(room))
+                };
+                let next = cost + 1 + reach.weigh * tight;
+                if known.get(beyond).is_some_and(|known| known.0 <= next) {
+                    continue;
                 }
-                queue.push_back((*beyond, taken + 1));
+                known.insert(*beyond, (next, taken + 1, here));
+                queue.push(Reverse((next, sequence, *beyond)));
+                sequence += 1;
             }
         }
         None
     }
 }
+
+/// How far, and through what, a way may run.
+#[derive(Clone, Copy)]
+struct Reach {
+    /// How many columns.
+    steps: i32,
+    /// Whether it may run through floors left out as a wood.
+    woods: bool,
+    /// How near an edge a floor taken away may have lain, twice the columns.
+    narrow: u16,
+    /// How much more a column costs for each step of twice a column that the
+    /// floor lies nearer an edge than [`WIDE`].
+    weigh: u32,
+}
+
+/// How far from an edge a floor lies that is no narrower than a character,
+/// twice the columns, about.
+const WIDE: u16 = 6;
 
 /// The groups of floors as classes of groups that were joined in a pass.
 struct Classes<'a> {

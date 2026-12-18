@@ -1598,6 +1598,7 @@ mod tests {
     }
 
     /// Whether some triangle of the made meshes holds the point `(x, y)`.
+    #[allow(clippy::many_single_char_names)]
     fn paths_at(built: &Built, x: f64, y: f64) -> bool {
         built.created.iter().any(|mesh| {
             mesh.shape.triangles.iter().any(|corners| {

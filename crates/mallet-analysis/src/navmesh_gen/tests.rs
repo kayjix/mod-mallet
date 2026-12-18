@@ -1218,3 +1218,55 @@ fn pillars_close_together_are_a_wood_outside_and_no_wood_inside() {
         area_of(&outside)
     );
 }
+
+/// A large room, a corridor `width` wide and `length` long, and at its end a
+/// room only 160 by 150, walled in.
+fn room_down_a_corridor(width: f64, length: f64) -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [1200.0 + length, 1024.0], 0.0);
+    let wall = |min: [f64; 2], max: [f64; 2]| block([min[0], min[1], 0.0], [max[0], max[1], 300.0]);
+    let (low, high) = (512.0 - width / 2.0, 512.0 + width / 2.0);
+    let end = 600.0 + length;
+    solids.extend(wall([600.0, 0.0], [end, low]));
+    solids.extend(wall([600.0, high], [end, 1024.0]));
+    solids.extend(wall([end, 0.0], [end + 176.0, 437.0]));
+    solids.extend(wall([end, 587.0], [end + 176.0, 1024.0]));
+    solids.extend(wall([end + 160.0, 437.0], [end + 176.0, 587.0]));
+    solids
+}
+
+fn door_joins(width: f64, length: f64, change: &dyn Fn(&mut Settings)) -> bool {
+    let solids = room_down_a_corridor(width, length);
+    let at = [length + 720.0, 512.0, 0.0];
+    let max = [1200.0 + length, 1024.0];
+    let meshes = made_with(&solids, [0.0, 0.0], max, &[at], change);
+    let room = mesh_at(&meshes, [at[0], at[1]], 0.0).expect("paths where the door stands");
+    let hall = mesh_at(&meshes, [200.0, 512.0], 0.0).expect("paths in the large room");
+    net_of(&meshes, hall).contains(&room)
+}
+
+#[test]
+fn a_door_down_a_corridor_longer_than_a_gap_is_joined_by_the_door_reach() {
+    assert!(door_joins(48.0, 640.0, &|_| {}));
+    // Left to the reach for large groups, the room stays an island.
+    assert!(!door_joins(48.0, 640.0, &|settings| settings.door_reach = 0.0));
+}
+
+#[test]
+fn a_door_down_a_slit_nobody_fits_through_is_still_joined() {
+    // Without a door, such a slit keeps the rooms apart; a door has to be
+    // reached, as the game's own paths do it.
+    assert!(door_joins(24.0, 240.0, &|_| {}));
+    assert!(!door_joins(24.0, 240.0, &|settings| settings
+        .connect_reach =
+        0.0));
+}
+
+#[test]
+fn a_door_in_a_wood_is_joined_to_the_open_ground_through_it() {
+    let solids = a_wood();
+    let door = [684.0, 684.0, 0.0];
+    let meshes = made_with(&solids, [0.0, 0.0], [2048.0, 2048.0], &[door], &|_| {});
+    let here = mesh_at(&meshes, [door[0], door[1]], 0.0).expect("paths where the door stands");
+    let open = mesh_at(&meshes, [200.0, 200.0], 0.0).expect("paths on the open ground");
+    assert!(net_of(&meshes, open).contains(&here));
+}
