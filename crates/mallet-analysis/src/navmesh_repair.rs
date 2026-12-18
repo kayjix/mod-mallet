@@ -29,7 +29,9 @@
 //! ([`NavmeshShape`]), so that whether everything is still reachable can be
 //! checked on it; new triangles are numbered after the old ones.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::stable::{HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden};
@@ -653,7 +655,7 @@ impl<'a> Work<'a> {
         // The corners of the open edges, once each, and the points on the
         // land between them.
         let mut points: Vec<Point> = Vec::new();
-        let mut known: HashMap<[i32; 3], usize> = HashMap::new();
+        let mut known: HashMap<[i32; 3], usize> = HashMap::default();
         let mut ends = Vec::with_capacity(edges.len());
         for edge in &edges {
             let mut index_of = |point: Point| {
@@ -867,7 +869,7 @@ impl<'a> Work<'a> {
             next.insert(*owner, number.saturating_add(1));
         }
         // The vertices the meshes already have at the corners.
-        let mut vertices: HashMap<(usize, usize), u32> = HashMap::new();
+        let mut vertices: HashMap<(usize, usize), u32> = HashMap::default();
         let mut ordered: Vec<(&(usize, usize), &&OpenEdge)> = sides.iter().collect();
         ordered.sort_by_key(|(ends, _)| **ends);
         for (&(from, to), side) in ordered {
@@ -875,7 +877,7 @@ impl<'a> Work<'a> {
             vertices.insert((side.navmesh, to), side.to_vertex);
         }
         // Which new triangle lies beyond each directed edge.
-        let mut beyond_edge: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut beyond_edge: HashMap<(usize, usize), usize> = HashMap::default();
         for (index, triangle) in triangles.iter().enumerate() {
             for edge in directed_edges(triangle) {
                 beyond_edge.insert(edge, index);
@@ -1161,7 +1163,7 @@ fn inner_points(
 /// Points on the land every [`LAND_STEP`] units under the `footprints`,
 /// outside.
 fn land_points(footprints: &[&Surface], land: &dyn Fn(f64, f64) -> Option<f64>) -> Vec<Point> {
-    let mut seen: HashSet<(i64, i64)> = HashSet::new();
+    let mut seen: HashSet<(i64, i64)> = HashSet::default();
     let mut found = Vec::new();
     for surface in footprints {
         let (min, max) = surface.bounds();
@@ -1219,7 +1221,7 @@ fn joined_groups(
     triangles: &[[usize; 3]],
     sides: &HashMap<(usize, usize), &OpenEdge>,
 ) -> Vec<Vec<usize>> {
-    let mut beyond_edge: HashMap<(usize, usize), usize> = HashMap::new();
+    let mut beyond_edge: HashMap<(usize, usize), usize> = HashMap::default();
     for (index, triangle) in triangles.iter().enumerate() {
         for edge in directed_edges(triangle) {
             beyond_edge.insert(edge, index);

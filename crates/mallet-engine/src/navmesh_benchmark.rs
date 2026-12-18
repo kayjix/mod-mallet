@@ -69,14 +69,26 @@ pub fn navmesh_benchmark(options: &ScanOptions, places: &[BenchmarkPlace]) -> Ve
 }
 
 /// Where the generator's time went at one place of the benchmark, per run.
+/// Where a place was run more than once, the times are the median of each
+/// stage over the runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BenchmarkTimings {
     /// The name of the place, as in [`BenchmarkPlace`].
     pub name: String,
-    /// The run from scratch.
+    /// How many times each of the two runs was made.
+    pub runs: usize,
+    /// The run from scratch (the median of its runs).
     pub from_scratch: Timings,
-    /// The run that grows the middle again.
+    /// The run that grows the middle again (the median of its runs).
     pub regrown: Timings,
+    /// The fastest and the slowest whole build of the run from scratch, in
+    /// microseconds: how much the runs differ.
+    pub from_scratch_range: [u64; 2],
+    /// The same for the run that grows the middle again.
+    pub regrown_range: [u64; 2],
+    /// Whether every run of the place gave the same numbers: it must, the
+    /// generator is deterministic.
+    pub same_every_run: bool,
 }
 
 /// As [`navmesh_benchmark`], also saying where the generator's time went at
@@ -85,6 +97,21 @@ pub fn navmesh_benchmark_timed(
     options: &ScanOptions,
     places: &[BenchmarkPlace],
 ) -> (Vec<PlaceQuality>, Vec<BenchmarkTimings>) {
+    navmesh_benchmark_runs(options, places, 1)
+}
+
+/// As [`navmesh_benchmark_timed`], making each run of a place `runs` times
+/// (at least once) and giving the median of the times, so that a change to
+/// the generator can be judged place by place. The scores are those of the
+/// first run; the others are only timed, and
+/// [`BenchmarkTimings::same_every_run`] says whether they gave the same
+/// numbers.
+pub fn navmesh_benchmark_runs(
+    options: &ScanOptions,
+    places: &[BenchmarkPlace],
+    runs: usize,
+) -> (Vec<PlaceQuality>, Vec<BenchmarkTimings>) {
+    let runs = runs.max(1);
     let Some((game, game_dir)) = options.known_game() else {
         return (unread(places), Vec::new());
     };
@@ -110,10 +137,29 @@ pub fn navmesh_benchmark_timed(
                     Some(hole_of(&read)),
                     picture_of(&place.name, "regrown").as_deref(),
                 );
+                let mut scratch_times = vec![scratch_time];
+                let mut regrown_times = vec![regrown_time];
+                let mut same_every_run = true;
+                for _ in 1..runs {
+                    let (again, time) = run(&read, None, None);
+                    same_every_run &= again == from_scratch;
+                    scratch_times.push(time);
+                    let (again, time) = run(&read, Some(hole_of(&read)), None);
+                    same_every_run &= again == regrown;
+                    regrown_times.push(time);
+                }
+                let range = |each: &[Timings]| {
+                    let totals = each.iter().map(|time| time.total);
+                    [totals.clone().min().unwrap_or(0), totals.max().unwrap_or(0)]
+                };
                 timings.push(BenchmarkTimings {
                     name: place.name.clone(),
-                    from_scratch: scratch_time,
-                    regrown: regrown_time,
+                    runs,
+                    from_scratch: Timings::median(&scratch_times),
+                    regrown: Timings::median(&regrown_times),
+                    from_scratch_range: range(&scratch_times),
+                    regrown_range: range(&regrown_times),
+                    same_every_run,
                 });
                 PlaceQuality {
                     name: place.name.clone(),
@@ -140,18 +186,47 @@ pub fn navmesh_benchmark_timed(
 
 /// Where the generator's time went at each place and summed over all, per stage
 /// with the shares of the whole, as text for a developer; a measure that is
-/// never compared with a baseline.
+/// never compared with a baseline. Where places were run more than once, each
+/// line says so and gives the median of every stage and the range of the
+/// whole build; the sum over all places is the sum of the medians.
 pub fn benchmark_timing_report(timings: &[BenchmarkTimings]) -> String {
     let mut out: Vec<String> = Vec::new();
     let (mut scratch, mut regrown) = (Timings::default(), Timings::default());
+    let more_than_once = timings.iter().any(|place| place.runs > 1);
+    let spread = |runs: usize, range: [u64; 2]| {
+        if runs > 1 {
+            format!(
+                " [median of {runs} runs, {} to {} ms]",
+                range[0] / 1000,
+                range[1] / 1000
+            )
+        } else {
+            String::new()
+        }
+    };
     for place in timings {
         out.push(format!("## {}", place.name));
-        out.push(format!("from scratch: {}", place.from_scratch.report()));
-        out.push(format!("regrown: {}", place.regrown.report()));
+        out.push(format!(
+            "from scratch: {}{}",
+            place.from_scratch.report(),
+            spread(place.runs, place.from_scratch_range)
+        ));
+        out.push(format!(
+            "regrown: {}{}",
+            place.regrown.report(),
+            spread(place.runs, place.regrown_range)
+        ));
+        if !place.same_every_run {
+            out.push("the runs did not give the same numbers".to_owned());
+        }
         scratch = scratch.plus(place.from_scratch);
         regrown = regrown.plus(place.regrown);
     }
-    out.push("## all places".to_owned());
+    out.push(if more_than_once {
+        "## all places (sum of the medians)".to_owned()
+    } else {
+        "## all places".to_owned()
+    });
     out.push(format!("from scratch: {}", scratch.report()));
     out.push(format!("regrown: {}", regrown.report()));
     out.join("\n")

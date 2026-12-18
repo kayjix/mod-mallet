@@ -12,7 +12,7 @@
 //! It also stands a floor under a door that erosion left none under.
 
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::BinaryHeap;
 
 use super::{Floor, Floors, find, to_f64, whole_up};
 use crate::navmesh_gen::Settings;
@@ -88,8 +88,9 @@ impl Floors {
             .collect();
         let seeded = self.stand_at_seeds(field, settings, joining.seeds, &large);
         self.link(self.agent, self.climb);
+        let mut known = Known::new();
         for _ in 0..PASSES {
-            if !self.one_pass(joining, &seeded) {
+            if !self.one_pass(joining, &seeded, &mut known) {
                 break;
             }
             self.link(self.agent, self.climb);
@@ -103,7 +104,7 @@ impl Floors {
     /// Joins every group that matters to another once. Whether a way was put
     /// back.
     #[allow(clippy::too_many_lines)]
-    fn one_pass(&mut self, joining: &Joining<'_>, seeded: &[u32]) -> bool {
+    fn one_pass(&mut self, joining: &Joining<'_>, seeded: &[u32], known: &mut Known) -> bool {
         let (group, sizes, marked) = self.groups(seeded);
         let Some(main) = sizes
             .iter()
@@ -178,8 +179,10 @@ impl Floors {
             let is_net = |other: usize| other == net;
             let does_matter = |other: usize| class_matters.get(other).copied().unwrap_or(false);
             let mut found = self
-                .way_to_another(joining, &classes, &start, &is_net, near)
-                .or_else(|| self.way_to_another(joining, &classes, &start, &does_matter, near));
+                .way_to_another(joining, &classes, &start, &is_net, near, known)
+                .or_else(|| {
+                    self.way_to_another(joining, &classes, &start, &does_matter, near, known)
+                });
             if found.is_none() && is_marked(number) {
                 let far = Reach {
                     steps: joining.door_steps.max(joining.steps),
@@ -189,9 +192,13 @@ impl Floors {
                 };
                 let wood = Reach { woods: true, ..far };
                 found = self
-                    .way_to_another(joining, &classes, &start, &is_net, far)
-                    .or_else(|| self.way_to_another(joining, &classes, &start, &is_net, wood))
-                    .or_else(|| self.way_to_another(joining, &classes, &start, &does_matter, wood));
+                    .way_to_another(joining, &classes, &start, &is_net, far, known)
+                    .or_else(|| {
+                        self.way_to_another(joining, &classes, &start, &is_net, wood, known)
+                    })
+                    .or_else(|| {
+                        self.way_to_another(joining, &classes, &start, &does_matter, wood, known)
+                    });
             }
             let Some((path, other)) = found else {
                 continue;
@@ -367,7 +374,7 @@ impl Floors {
                 }
             }
         }
-        let mut number_of: HashMap<usize, usize> = HashMap::new();
+        let mut number_of: Vec<usize> = vec![usize::MAX; self.all.len()];
         let mut group = vec![usize::MAX; self.all.len()];
         let mut sizes: Vec<usize> = Vec::new();
         for (number, floor) in self.all.iter().enumerate() {
@@ -375,10 +382,15 @@ impl Floors {
                 continue;
             }
             let root = find(&mut parent, number);
-            let known = *number_of.entry(root).or_insert_with(|| {
-                sizes.push(0);
-                sizes.len() - 1
-            });
+            let known = match number_of.get_mut(root) {
+                Some(slot) if *slot != usize::MAX => *slot,
+                Some(slot) => {
+                    sizes.push(0);
+                    *slot = sizes.len() - 1;
+                    *slot
+                }
+                None => continue,
+            };
             if let Some(slot) = group.get_mut(number) {
                 *slot = known;
             }
@@ -399,6 +411,8 @@ impl Floors {
 
     /// The floors to put back to join the group `from` to the nearest other
     /// group that `wanted` says, within the steps, and that group's number.
+    /// `known` holds what the search learns of the floors and is left as it
+    /// was found, empty.
     fn way_to_another(
         &self,
         joining: &Joining<'_>,
@@ -406,19 +420,35 @@ impl Floors {
         start: &[u32],
         wanted: &dyn Fn(usize) -> bool,
         reach: Reach,
+        known: &mut Known,
+    ) -> Option<(Vec<u32>, usize)> {
+        let found = self.search_way(joining, classes, start, wanted, reach, known);
+        known.clear();
+        found
+    }
+
+    fn search_way(
+        &self,
+        joining: &Joining<'_>,
+        classes: &Classes<'_>,
+        start: &[u32],
+        wanted: &dyn Fn(usize) -> bool,
+        reach: Reach,
+        known: &mut Known,
     ) -> Option<(Vec<u32>, usize)> {
         // For each floor reached: what the way to it costs, how many columns
         // it is, and the floor before it.
-        let mut known: HashMap<u32, (u32, i32, u32)> = HashMap::new();
-        let mut queue: BinaryHeap<Reverse<(u32, u32, u32)>> = BinaryHeap::new();
+        known.fit(self.all.len());
+        let mut waiting: Vec<Reverse<(u32, u32, u32)>> = Vec::with_capacity(start.len());
         let mut sequence = 0u32;
         for number in start {
-            known.insert(*number, (0, 0, u32::MAX));
-            queue.push(Reverse((0, sequence, *number)));
+            known.set(*number, (0, 0, u32::MAX));
+            waiting.push(Reverse((0, sequence, *number)));
             sequence += 1;
         }
+        let mut queue = BinaryHeap::from(waiting);
         while let Some(Reverse((cost, _, here))) = queue.pop() {
-            let Some(&(best, taken, _)) = known.get(&here) else {
+            let Some((best, taken, _)) = known.get(here) else {
                 continue;
             };
             if cost > best {
@@ -431,10 +461,10 @@ impl Floors {
                 && self.get(here).is_some_and(|floor| floor.alive)
             {
                 let mut path = Vec::new();
-                let mut at = known.get(&here).map_or(u32::MAX, |known| known.2);
+                let mut at = known.get(here).map_or(u32::MAX, |known| known.2);
                 while at != u32::MAX && classes.class_of(at) != Some(classes.from) {
                     path.push(at);
-                    at = known.get(&at).map_or(u32::MAX, |known| known.2);
+                    at = known.get(at).map_or(u32::MAX, |known| known.2);
                 }
                 return Some((path, other));
             }
@@ -471,10 +501,10 @@ impl Floors {
                     u32::from(WIDE.saturating_sub(room))
                 };
                 let next = cost + 1 + reach.weigh * tight;
-                if known.get(beyond).is_some_and(|known| known.0 <= next) {
+                if known.get(*beyond).is_some_and(|known| known.0 <= next) {
                     continue;
                 }
-                known.insert(*beyond, (next, taken + 1, here));
+                known.set(*beyond, (next, taken + 1, here));
                 queue.push(Reverse((next, sequence, *beyond)));
                 sequence += 1;
             }
@@ -482,6 +512,58 @@ impl Floors {
         None
     }
 }
+
+/// What a search for a way knows of the floors it reached, as a list of every
+/// floor that is only filled in for the floors reached, so that a search
+/// pays for those and not for all the floors; a floor is unknown until set.
+pub(crate) struct Known {
+    cells: Vec<(u32, i32, u32)>,
+    touched: Vec<u32>,
+}
+
+impl Known {
+    /// Knowing nothing yet.
+    pub(crate) fn new() -> Self {
+        Self {
+            cells: Vec::new(),
+            touched: Vec::new(),
+        }
+    }
+
+    /// Room for `floors` floors, all unknown.
+    fn fit(&mut self, floors: usize) {
+        if self.cells.len() < floors {
+            self.cells.resize(floors, UNKNOWN);
+        }
+    }
+
+    /// The cost, columns and floor before of a floor, if it was reached.
+    fn get(&self, floor: u32) -> Option<(u32, i32, u32)> {
+        self.cells
+            .get(index(floor))
+            .copied()
+            .filter(|cell| cell.0 != u32::MAX)
+    }
+
+    fn set(&mut self, floor: u32, what: (u32, i32, u32)) {
+        if let Some(cell) = self.cells.get_mut(index(floor)) {
+            *cell = what;
+            self.touched.push(floor);
+        }
+    }
+
+    /// Forgets every floor.
+    fn clear(&mut self) {
+        for floor in std::mem::take(&mut self.touched) {
+            if let Some(cell) = self.cells.get_mut(index(floor)) {
+                *cell = UNKNOWN;
+            }
+        }
+    }
+}
+
+/// A floor no search has reached.
+const UNKNOWN: (u32, i32, u32) = (u32::MAX, 0, u32::MAX);
 
 /// How far, and through what, a way may run.
 #[derive(Clone, Copy)]
@@ -525,10 +607,14 @@ fn index(number: u32) -> usize {
 }
 
 #[cfg(test)]
+mod reference;
+
+#[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
 
     use super::*;
+    use crate::stable::HashMap;
 
     /// A small deterministic generator of numbers, so that the cases are the
     /// same on every run.
@@ -554,7 +640,7 @@ mod tests {
         start: &[u32],
         wanted: &dyn Fn(usize) -> bool,
     ) -> Option<(Vec<u32>, usize)> {
-        let mut parent: HashMap<u32, u32> = HashMap::new();
+        let mut parent: HashMap<u32, u32> = HashMap::default();
         let mut queue: VecDeque<(u32, i32)> = VecDeque::new();
         for number in start {
             parent.insert(*number, u32::MAX);
@@ -648,6 +734,7 @@ mod tests {
                 regions: Vec::new(),
                 agent: 32,
                 climb: 11,
+                linked: None,
             },
             before,
         )
@@ -711,10 +798,79 @@ mod tests {
                     narrow: MOST_NARROW,
                     weigh: 0,
                 },
+                &mut Known::new(),
             );
             found_some += usize::from(old.is_some());
             assert_eq!(old, new, "case {case}");
         }
         assert!(found_some > 40, "only {found_some} cases found a way");
+    }
+
+    /// The search that keeps what it learns in a list of all floors is the
+    /// search that keeps it in a hash map, for every reach, and leaves
+    /// nothing behind for the next search.
+    #[test]
+    fn the_quick_way_is_the_old_way() {
+        let mut dice = Dice(0x5EED_0001);
+        let mut known = Known::new();
+        let mut found_some = 0;
+        for case in 0..600 {
+            let (width, depth) = (6 + i64::from(dice.next(12)), 6 + i64::from(dice.next(12)));
+            let (floors, before) = grid(&mut dice, width, depth);
+            let count = floors.all.len();
+            let groups = 2 + dice.next(4) as usize;
+            let group: Vec<usize> = floors
+                .all
+                .iter()
+                .map(|floor| {
+                    if floor.alive {
+                        dice.next(u32::try_from(groups).unwrap_or(2)) as usize
+                    } else {
+                        usize::MAX
+                    }
+                })
+                .collect();
+            let clearance: Vec<u16> = (0..count)
+                .map(|_| u16::try_from(dice.next(9)).unwrap_or(0))
+                .collect();
+            let left_out: Vec<bool> = (0..count).map(|_| dice.next(8) == 0).collect();
+            let roots: Vec<usize> = (0..groups).collect();
+            let from = dice.next(u32::try_from(groups).unwrap_or(2)) as usize;
+            let classes = Classes {
+                group: &group,
+                roots: &roots,
+                from,
+            };
+            let joining = Joining {
+                before: &before,
+                clearance: &clearance,
+                left_out: &left_out,
+                seeds: &[],
+                least: 1,
+                steps: 2 + i32::try_from(dice.next(14)).unwrap_or(2),
+                door_steps: 0,
+            };
+            let start: Vec<u32> = (0..count)
+                .filter(|number| group.get(*number) == Some(&from))
+                .filter_map(|number| u32::try_from(number).ok())
+                .collect();
+            let target = dice.next(u32::try_from(groups).unwrap_or(2)) as usize;
+            let wanted = |other: usize| other == target || target == from;
+            let reach = Reach {
+                steps: joining.steps,
+                woods: dice.next(2) == 0,
+                narrow: u16::try_from(dice.next(7)).unwrap_or(0),
+                weigh: dice.next(5),
+            };
+            let old = floors.reference_way_to_another(&joining, &classes, &start, &wanted, reach);
+            let new = floors.way_to_another(&joining, &classes, &start, &wanted, reach, &mut known);
+            found_some += usize::from(old.is_some());
+            assert_eq!(old, new, "case {case}");
+            assert!(
+                known.touched.is_empty(),
+                "case {case}: left something behind"
+            );
+        }
+        assert!(found_some > 100, "only {found_some} cases found a way");
     }
 }

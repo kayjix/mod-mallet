@@ -17,6 +17,8 @@ use super::raster::Heightfield;
 use super::wooded;
 
 mod connect;
+#[cfg(test)]
+mod reference;
 
 /// The four sides of a column: west, north, east, south.
 pub(crate) const DIRECTIONS: [(i64, i64); 4] = [(-1, 0), (0, 1), (1, 0), (0, -1)];
@@ -26,7 +28,7 @@ const SKY: i32 = i32::MAX / 4;
 
 /// One floor of a column.
 #[allow(clippy::struct_field_names)]
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Floor {
     /// Its column, west to east.
     pub(crate) x: i64,
@@ -45,7 +47,7 @@ pub(crate) struct Floor {
 }
 
 /// What is known of a region of floors.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Region {
     /// The outside cell it lies in; (0, 0) inside.
     pub(crate) cell: (i32, i32),
@@ -67,6 +69,9 @@ pub(crate) struct Floors {
     pub(crate) regions: Vec<Region>,
     agent: i32,
     climb: i32,
+    /// The flags of the floors (whether they stay) when the links were last
+    /// made, and the measures they were made with.
+    linked: Option<(Vec<bool>, i32, i32)>,
 }
 
 impl Floors {
@@ -92,6 +97,7 @@ impl Floors {
             regions: Vec::new(),
             agent,
             climb,
+            linked: None,
         };
         for y in 0..field.depth {
             for x in 0..field.width {
@@ -251,38 +257,111 @@ impl Floors {
 
     /// Links the floors that characters can step between, leaving out
     /// those taken away.
+    ///
+    /// A floor's links depend on its own flag and on those of the floors in
+    /// the four columns beside it, so after the first call only the floors
+    /// near a floor whose flag changed since the last call are looked at
+    /// again; the links are the same as if all were.
     fn link(&mut self, agent: i32, climb: i32) {
-        let mut links: Vec<[Option<u32>; 4]> = Vec::with_capacity(self.all.len());
-        for floor in &self.all {
-            let mut found = [None; 4];
-            if floor.alive {
-                for (slot, (dx, dy)) in found.iter_mut().zip(DIRECTIONS) {
-                    let Some((first, count)) = self.first_of(floor.x + dx, floor.y + dy) else {
-                        continue;
-                    };
-                    let mut best: Option<(i32, u32)> = None;
-                    for number in first..first.saturating_add(count) {
-                        let Some(other) = self.get(number) else {
-                            continue;
-                        };
-                        let room = floor.ceiling.min(other.ceiling) - floor.floor.max(other.floor);
-                        let off = (other.floor - floor.floor).abs();
-                        if other.alive
-                            && off <= climb
-                            && room >= agent
-                            && best.is_none_or(|(known, _)| off < known)
-                        {
-                            best = Some((off, number));
-                        }
+        let now: Vec<bool> = self.all.iter().map(|floor| floor.alive).collect();
+        let numbers: Vec<u32> = self.near_changes(&now, agent, climb).unwrap_or_else(|| {
+            (0..self.all.len())
+                .filter_map(|number| u32::try_from(number).ok())
+                .collect()
+        });
+        let made: Vec<[Option<u32>; 4]> = numbers
+            .iter()
+            .map(|number| self.links_of(*number, agent, climb))
+            .collect();
+        for (number, found) in numbers.into_iter().zip(made) {
+            if let Some(floor) = usize::try_from(number)
+                .ok()
+                .and_then(|number| self.all.get_mut(number))
+            {
+                floor.links = found;
+            }
+        }
+        self.linked = Some((now, agent, climb));
+    }
+
+    /// The floors whose links must be made again because a flag changed since
+    /// the last [`Self::link`], in order; `None` where all of them must be (the
+    /// first call, other measures, or so many changes that looking at all is
+    /// as quick).
+    fn near_changes(&self, now: &[bool], agent: i32, climb: i32) -> Option<Vec<u32>> {
+        let (was, was_agent, was_climb) = self.linked.as_ref()?;
+        if *was_agent != agent || *was_climb != climb || was.len() != now.len() {
+            return None;
+        }
+        let mut mark = vec![false; now.len()];
+        let mut count = 0usize;
+        for (number, (before, after)) in was.iter().zip(now).enumerate() {
+            if before == after {
+                continue;
+            }
+            let Some(floor) = self.all.get(number) else {
+                continue;
+            };
+            for (dx, dy) in std::iter::once((0, 0)).chain(DIRECTIONS) {
+                let Some((first, columns)) = self.first_of(floor.x + dx, floor.y + dy) else {
+                    continue;
+                };
+                for other in first..first.saturating_add(columns) {
+                    if let Some(slot) = usize::try_from(other)
+                        .ok()
+                        .and_then(|other| mark.get_mut(other))
+                        && !*slot
+                    {
+                        *slot = true;
+                        count += 1;
                     }
-                    *slot = best.map(|(_, number)| number);
                 }
             }
-            links.push(found);
+            if count.saturating_mul(2) > now.len() {
+                return None;
+            }
         }
-        for (floor, found) in self.all.iter_mut().zip(links) {
-            floor.links = found;
+        Some(
+            mark.iter()
+                .enumerate()
+                .filter(|(_, marked)| **marked)
+                .filter_map(|(number, _)| u32::try_from(number).ok())
+                .collect(),
+        )
+    }
+
+    /// The links of the floor `number`: the floor beyond each side that one
+    /// can step to (the nearest in height, the lowest number on a tie).
+    fn links_of(&self, number: u32, agent: i32, climb: i32) -> [Option<u32>; 4] {
+        let mut found = [None; 4];
+        let Some(floor) = self.get(number).filter(|floor| floor.alive) else {
+            return found;
+        };
+        for (slot, (dx, dy)) in found.iter_mut().zip(DIRECTIONS) {
+            let Some((first, count)) = self.first_of(floor.x + dx, floor.y + dy) else {
+                continue;
+            };
+            let Some(column) = usize::try_from(first).ok().and_then(|first| {
+                self.all
+                    .get(first..first.saturating_add(usize::try_from(count).ok()?))
+            }) else {
+                continue;
+            };
+            let mut best: Option<(i32, u32)> = None;
+            for (other, number) in column.iter().zip(first..) {
+                let room = floor.ceiling.min(other.ceiling) - floor.floor.max(other.floor);
+                let off = (other.floor - floor.floor).abs();
+                if other.alive
+                    && off <= climb
+                    && room >= agent
+                    && best.is_none_or(|(known, _)| off < known)
+                {
+                    best = Some((off, number));
+                }
+            }
+            *slot = best.map(|(_, number)| number);
         }
+        found
     }
 
     /// Takes away the floors closer than `radius` columns to an edge. The
@@ -392,19 +471,26 @@ impl Floors {
                 .map(|region| find(&mut group, region));
             label.push([own, None]);
         }
+        // Only the floors taken away take labels from their neighbours, each
+        // round from the labels the round began with.
+        let taken: Vec<usize> = self
+            .all
+            .iter()
+            .enumerate()
+            .filter(|(_, floor)| !floor.alive)
+            .map(|(number, _)| number)
+            .collect();
         for _ in 0..reach {
-            let seen = label.clone();
-            for (number, floor) in self.all.iter().enumerate() {
-                if floor.alive {
-                    continue;
-                }
-                let Some(mine) = label.get_mut(number) else {
+            let mut changes: Vec<(usize, [Option<usize>; 2])> = Vec::new();
+            for number in &taken {
+                let Some(first) = label.get(*number).copied() else {
                     continue;
                 };
-                for beyond in before.get(number).into_iter().flatten().flatten() {
+                let mut mine = first;
+                for beyond in before.get(*number).into_iter().flatten().flatten() {
                     let Some(theirs) = usize::try_from(*beyond)
                         .ok()
-                        .and_then(|beyond| seen.get(beyond))
+                        .and_then(|beyond| label.get(beyond))
                     else {
                         continue;
                     };
@@ -416,6 +502,17 @@ impl Floors {
                             *slot = Some(*found);
                         }
                     }
+                }
+                if mine != first {
+                    changes.push((*number, mine));
+                }
+            }
+            if changes.is_empty() {
+                break;
+            }
+            for (number, mine) in changes {
+                if let Some(slot) = label.get_mut(number) {
+                    *slot = mine;
                 }
             }
         }
@@ -432,6 +529,7 @@ impl Floors {
 
     /// Numbers the regions: floors that are linked, in one cell. Regions
     /// of too few floors are dropped unless a seed stands on them.
+    #[allow(clippy::too_many_lines)]
     fn cut_regions(&mut self, field: &Heightfield, settings: &Settings, cell_side: Option<f64>) {
         let cell_of = |floor: &Floor| -> (i32, i32) {
             let Some(side) = cell_side else {
@@ -455,8 +553,29 @@ impl Floors {
             below = below.saturating_add(1);
         }
         let layer_of = |number: usize| layers.get(number).copied().unwrap_or(u8::MAX);
-        let mut order: Vec<usize> = (0..self.all.len()).collect();
-        order.sort_by_key(|number| (layer_of(*number), *number));
+        // The floors by layer, the lowest first, by number within a layer.
+        let most_layers = layers.iter().copied().max().map_or(0, usize::from) + 1;
+        let mut start_of = vec![0usize; most_layers + 1];
+        for layer in &layers {
+            if let Some(slot) = start_of.get_mut(usize::from(*layer) + 1) {
+                *slot += 1;
+            }
+        }
+        for layer in 1..start_of.len() {
+            let before = start_of.get(layer - 1).copied().unwrap_or(0);
+            if let Some(slot) = start_of.get_mut(layer) {
+                *slot += before;
+            }
+        }
+        let mut order = vec![0usize; self.all.len()];
+        for (number, layer) in layers.iter().enumerate() {
+            if let Some(next) = start_of.get_mut(usize::from(*layer))
+                && let Some(slot) = order.get_mut(*next)
+            {
+                *slot = number;
+                *next += 1;
+            }
+        }
         let width = self.width;
         let column_of = |floor: &Floor| usize::try_from(floor.x + floor.y * width).unwrap_or(0);
         // The region that last took a floor of each column: a region has
@@ -464,6 +583,10 @@ impl Floors {
         // other seen from above.
         let mut owner: Vec<u32> = vec![0; usize::try_from(self.width * self.depth).unwrap_or(0)];
         let mut next = 1u32;
+        // Floors waiting to be looked at, by layer: lower floors first, and
+        // in the order they were found within a layer.
+        let mut waiting: Vec<std::collections::VecDeque<usize>> =
+            vec![std::collections::VecDeque::new(); most_layers];
         for start in order {
             let free = self
                 .all
@@ -475,8 +598,7 @@ impl Floors {
             let cell = cells.get(start).copied().unwrap_or((0, 0));
             // Lower floors first: what lies on the ground is one region, the
             // floors over it are others.
-            let mut heap = std::collections::BinaryHeap::new();
-            let mut sequence = 0u32;
+            let mut lowest = usize::from(layer_of(start));
             let mut size = 0usize;
             if let Some(floor) = self.all.get_mut(start) {
                 floor.region = next;
@@ -484,8 +606,23 @@ impl Floors {
                     *slot = next;
                 }
             }
-            heap.push(std::cmp::Reverse((layer_of(start), sequence, start)));
-            while let Some(std::cmp::Reverse((_, _, number))) = heap.pop() {
+            if let Some(queue) = waiting.get_mut(lowest) {
+                queue.push_back(start);
+            }
+            loop {
+                while waiting
+                    .get(lowest)
+                    .is_some_and(std::collections::VecDeque::is_empty)
+                    && lowest + 1 < waiting.len()
+                {
+                    lowest += 1;
+                }
+                let Some(number) = waiting
+                    .get_mut(lowest)
+                    .and_then(std::collections::VecDeque::pop_front)
+                else {
+                    break;
+                };
                 size += 1;
                 let Some(floor) = self.all.get(number) else {
                     continue;
@@ -507,12 +644,11 @@ impl Floors {
                         if let Some(slot) = owner.get_mut(column_of(other)) {
                             *slot = next;
                         }
-                        sequence += 1;
-                        heap.push(std::cmp::Reverse((
-                            layer_of(neighbour),
-                            sequence,
-                            neighbour,
-                        )));
+                        let layer = usize::from(layer_of(neighbour));
+                        if let Some(queue) = waiting.get_mut(layer) {
+                            queue.push_back(neighbour);
+                        }
+                        lowest = lowest.min(layer);
                     }
                 }
             }

@@ -7,7 +7,7 @@
 //! tests). The old paths do not change between two versions, so this keeps
 //! their parts once and counts the new parts on dense arrays.
 
-use std::collections::HashMap;
+use crate::stable::HashMap;
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden};
@@ -77,7 +77,7 @@ impl<'a> Dense<'a> {
     fn new(shapes: Vec<Option<&'a NavmeshShape>>) -> Self {
         let mut starts = Vec::with_capacity(shapes.len());
         let mut total = 0;
-        let mut ids = HashMap::new();
+        let mut ids = HashMap::default();
         for (index, shape) in shapes.iter().enumerate() {
             starts.push(total);
             if let Some(shape) = shape {

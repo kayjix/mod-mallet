@@ -211,6 +211,40 @@ impl Timings {
         }
     }
 
+    /// The median of every stage over `runs` (the mean of the two middle ones
+    /// where their number is even), each stage on its own: the total is the
+    /// median of the totals, not the sum of the medians. Nothing for no runs.
+    #[must_use]
+    pub fn median(runs: &[Self]) -> Self {
+        let of = |pick: fn(&Self) -> u64| -> u64 {
+            let mut each: Vec<u64> = runs.iter().map(pick).collect();
+            each.sort_unstable();
+            let middle = each.len() / 2;
+            match (
+                each.get(middle),
+                middle.checked_sub(1).and_then(|n| each.get(n)),
+            ) {
+                (Some(high), Some(low)) if each.len().is_multiple_of(2) => {
+                    low.saturating_add(*high) / 2
+                }
+                (Some(high), _) => *high,
+                _ => 0,
+            }
+        };
+        Self {
+            collision: of(|each| each.collision),
+            voxels: of(|each| each.voxels),
+            filter: of(|each| each.filter),
+            regions: of(|each| each.regions),
+            contours: of(|each| each.contours),
+            mesh: of(|each| each.mesh),
+            checks: of(|each| each.checks),
+            links: of(|each| each.links),
+            joints: of(|each| each.joints),
+            total: of(|each| each.total),
+        }
+    }
+
     /// The stages by name, in the order of the build, then the rest no stage
     /// counts and the whole.
     #[must_use]

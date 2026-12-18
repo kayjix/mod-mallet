@@ -11,7 +11,9 @@
 //! the neighbour changes by those links only). A door the place has gets
 //! the triangle next to it as its door triangle, as the Creation Kit does.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::stable::HashMap;
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{
@@ -515,7 +517,7 @@ fn link_borders(generation: &Generation<'_>, created: &mut [CreatedMesh]) -> Pat
     let mut inner: Vec<(usize, u32, usize, u32)> = Vec::new();
     let mut done: BTreeSet<(usize, u32, usize)> = BTreeSet::new();
     // The edges between two regions have the same ends on both sides.
-    let mut by_ends: HashMap<EdgeKey, Vec<(usize, u32, usize, i32)>> = HashMap::new();
+    let mut by_ends: HashMap<EdgeKey, Vec<(usize, u32, usize, i32)>> = HashMap::default();
     for (index, mesh) in created.iter().enumerate() {
         for (number, edge) in &mesh.portals {
             let Some((a, b)) = ends(&mesh.shape, *number, *edge) else {
@@ -806,7 +808,7 @@ const BUCKET: f64 = 64.0;
 
 impl PathIndex {
     pub(super) fn new(triangles: Vec<[[f64; 3]; 3]>) -> Self {
-        let mut buckets: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        let mut buckets: HashMap<(i64, i64), Vec<usize>> = HashMap::default();
         for (number, corners) in triangles.iter().enumerate() {
             let (low, high) =
                 corners
@@ -1061,7 +1063,7 @@ pub(super) fn lay_over(
     // One list of corners for all regions: where two regions meet, the
     // corners are the same, so that their triangles join.
     let mut corners: Vec<Point> = Vec::new();
-    let mut by_place: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    let mut by_place: HashMap<(i64, i64), Vec<usize>> = HashMap::default();
     let mut index_of = |at: Point, corners: &mut Vec<Point>| -> usize {
         let key = place_key(at);
         let known = by_place.entry(key).or_default();
@@ -1097,7 +1099,7 @@ pub(super) fn lay_over(
         }
     }
     // The open edges the new triangles lie beside.
-    let mut side_map: HashMap<(usize, usize), &OpenEdge> = HashMap::new();
+    let mut side_map: HashMap<(usize, usize), &OpenEdge> = HashMap::default();
     for side in &sides {
         let (Some(from), Some(to)) = (
             nearest(&corners, &by_place, side.from),
@@ -1291,7 +1293,7 @@ fn open_edges_of(
     max: [f64; 2],
 ) -> (Vec<Point>, Vec<(usize, usize)>, Vec<OpenEdge>) {
     let mut points: Vec<Point> = Vec::new();
-    let mut known: HashMap<[i64; 3], usize> = HashMap::new();
+    let mut known: HashMap<[i64; 3], usize> = HashMap::default();
     let mut segments = Vec::new();
     let mut sides = Vec::new();
     for index in work.used_in(place) {

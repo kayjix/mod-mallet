@@ -1590,3 +1590,20 @@ fn a_generated_place_carries_its_timings() {
     assert_eq!(generated.timings.links, 0);
     assert_eq!(generated.timings.total, 0);
 }
+
+#[test]
+fn the_median_of_the_timings_is_taken_stage_by_stage() {
+    let run = |regions: u64, total: u64| Timings {
+        regions,
+        total,
+        ..Timings::default()
+    };
+    // One run is its own median, and so is the middle one of three.
+    assert_eq!(Timings::median(&[run(7, 70)]), run(7, 70));
+    let three = [run(30, 100), run(10, 300), run(20, 200)];
+    assert_eq!(Timings::median(&three), run(20, 200));
+    // Of an even number the mean of the middle two; a stage on its own.
+    let four = [run(10, 5), run(40, 5), run(20, 5), run(30, 9)];
+    assert_eq!(Timings::median(&four), run(25, 5));
+    assert_eq!(Timings::median(&[]), Timings::default());
+}

@@ -7,7 +7,7 @@
 //! stairs: where a triangle's middle lies far above or below the ground,
 //! a point is added there and the net is made again.
 
-use std::collections::{HashMap, HashSet};
+use crate::stable::{HashMap, HashSet};
 
 use super::contour::{Corner, Edge};
 use super::field::Floors;
@@ -152,7 +152,7 @@ fn one(
 ) -> Option<RegionMesh> {
     let cell = settings.cell;
     let mut points: Vec<[f64; 3]> = Vec::new();
-    let mut known: HashMap<(i64, i64), usize> = HashMap::new();
+    let mut known: HashMap<(i64, i64), usize> = HashMap::default();
     let mut constraints: Vec<(usize, usize, Edge)> = Vec::new();
     let mut polygons: Vec<Vec<Xy>> = Vec::new();
     for outline in loops {
@@ -187,7 +187,7 @@ fn one(
     // Points inside, every few columns.
     let every = settings.sample.max(1);
     let gap = GAP * cell;
-    let mut bucket: HashMap<(i64, i64), Vec<Xy>> = HashMap::new();
+    let mut bucket: HashMap<(i64, i64), Vec<Xy>> = HashMap::default();
     let side = (gap * 2.0).max(1.0);
     let bucket_of = |x: f64, y: f64| (whole(x / side), whole(y / side));
     for point in &points {
@@ -224,10 +224,10 @@ fn one(
     }
     // The ends of the open edges of the paths beside this region, and
     // those edges: the triangles beside them join the paths.
-    let mut seam_pairs: HashSet<(usize, usize)> = HashSet::new();
+    let mut seam_pairs: HashSet<(usize, usize)> = HashSet::default();
     let mut seam_edges: Vec<(usize, usize)> = Vec::new();
     if let Some((seams, near)) = seams {
-        let mut at: HashMap<usize, usize> = HashMap::new();
+        let mut at: HashMap<usize, usize> = HashMap::default();
         for number in near {
             let Some(point) = seams.points.get(*number) else {
                 continue;
@@ -346,7 +346,7 @@ fn one(
         return None;
     }
     // Only the points the triangles use, renumbered.
-    let mut renumber: HashMap<usize, usize> = HashMap::new();
+    let mut renumber: HashMap<usize, usize> = HashMap::default();
     let mut vertices = Vec::new();
     let mut triangles = Vec::with_capacity(kept.len());
     for triangle in &kept {
@@ -361,13 +361,13 @@ fn one(
     }
     let _ = corners;
     // What lies beyond each edge.
-    let mut edge_of: HashMap<(usize, usize), usize> = HashMap::new();
+    let mut edge_of: HashMap<(usize, usize), usize> = HashMap::default();
     for (number, triangle) in triangles.iter().enumerate() {
         for (a, b) in directed(triangle) {
             edge_of.insert((a, b), number);
         }
     }
-    let mut outline: HashMap<(usize, usize), Edge> = HashMap::new();
+    let mut outline: HashMap<(usize, usize), Edge> = HashMap::default();
     for (from, to, kind) in &constraints {
         if let (Some(from), Some(to)) = (renumber.get(from), renumber.get(to)) {
             outline.insert((*from, *to), *kind);
@@ -392,7 +392,7 @@ fn one(
             sides
         })
         .collect();
-    let _: HashSet<usize> = HashSet::new();
+    let _: HashSet<usize> = HashSet::default();
     Some(RegionMesh {
         cell: (0, 0),
         region,
@@ -453,7 +453,7 @@ fn off_the_ground(
     let mut found: Vec<[f64; 3]> = Vec::new();
     // No two points closer than about 3 units: the net would have
     // triangles with no area.
-    let mut taken: std::collections::HashSet<(i64, i64)> = points
+    let mut taken: HashSet<(i64, i64)> = points
         .iter()
         .map(|point| (whole(point[0] / 3.0), whole(point[1] / 3.0)))
         .collect();
@@ -561,7 +561,7 @@ fn split_steep(
     // ones in, then those that stay alone.
     let mut with: Vec<usize> = (0..all.len()).collect();
     let mut without: Vec<usize> = (0..all.len()).collect();
-    let mut edge_of: HashMap<(usize, usize), usize> = HashMap::new();
+    let mut edge_of: HashMap<(usize, usize), usize> = HashMap::default();
     for (number, (triangle, steep)) in all.iter().enumerate() {
         for (from, to) in directed(triangle) {
             let key = (from.min(to), from.max(to));
@@ -574,7 +574,7 @@ fn split_steep(
         }
     }
     // A part with the steep ones in that holds two parts that stay.
-    let mut inside_part: HashMap<usize, HashSet<usize>> = HashMap::new();
+    let mut inside_part: HashMap<usize, HashSet<usize>> = HashMap::default();
     for (number, (_, steep)) in all.iter().enumerate() {
         if !*steep {
             let (whole_part, small_part) = (root(&mut with, number), root(&mut without, number));
@@ -673,7 +673,7 @@ pub(crate) fn fidelity(
 ) -> super::Stats {
     let cell = settings.cell;
     let mut stats = super::Stats::default();
-    let regions: std::collections::HashSet<usize> = meshes.iter().map(|mesh| mesh.region).collect();
+    let regions: HashSet<usize> = meshes.iter().map(|mesh| mesh.region).collect();
     stats.floors = floors
         .all
         .iter()
@@ -683,8 +683,7 @@ pub(crate) fn fidelity(
                 .is_some_and(|region| regions.contains(&region))
         })
         .count();
-    let mut covered: std::collections::HashSet<(usize, i64, i64, i32)> =
-        std::collections::HashSet::new();
+    let mut covered: HashSet<(usize, i64, i64, i32)> = HashSet::default();
     for mesh in meshes {
         for triangle in &mesh.triangles {
             let corners: Vec<[f64; 3]> = triangle
@@ -770,14 +769,14 @@ fn seam_points_by_region(
     settings: &Settings,
 ) -> Vec<Vec<usize>> {
     let mut beside: Vec<Vec<usize>> = vec![Vec::new(); floors.regions.len()];
-    let mut assigned: HashSet<(usize, usize)> = HashSet::new();
-    let mut regions_of: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut assigned: HashSet<(usize, usize)> = HashSet::default();
+    let mut regions_of: HashMap<usize, Vec<usize>> = HashMap::default();
     let climb = settings.climb + 8.0;
     for (number, point) in seams.points.iter().enumerate() {
         let Some((column, row)) = field.column_at(point[0], point[1]) else {
             continue;
         };
-        let mut regions: HashSet<usize> = HashSet::new();
+        let mut regions: HashSet<usize> = HashSet::default();
         for dy in -SEAM_FLOORS..=SEAM_FLOORS {
             for dx in -SEAM_FLOORS..=SEAM_FLOORS {
                 for floor in floors.column(column + dx, row + dy) {

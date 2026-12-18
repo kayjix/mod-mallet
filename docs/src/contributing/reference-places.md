@@ -207,6 +207,36 @@ only read:
 | `MALLET_BENCHMARK_ONLY=<text>` | `reference-places` runs only the benchmark and only the places whose name holds the text (about 25 seconds for a place) |
 | `MALLET_BENCHMARK_PICTURES=<folder>` | writes, per place and run, a picture seen from above (the game's paths red, the generated blue, both white; violet where a generated triangle lies more than 120 units over the land) and `.heights.png` with both coloured by height, and prints how far the generated paths lie above or below the game's where both cover a spot |
 
+### Judging speed place by place (`--runs`)
+
+The scores are the same on every run (the generator is deterministic, see the
+book of paths), but the times are not: other programs and the other cores of
+the machine change them by a tenth or more. One run of one place says little.
+`--runs N` makes each of the two runs of each place `N` times (1 to 99; the
+default is 1, so the normal command stays as fast) and prints the **median of
+every stage** over the runs, place by place:
+
+```powershell
+cargo xtask reference-places --runs 5
+```
+
+- The scores and the comparison with the baseline are those of the first run
+  of each place; the other runs are only timed. Each of them must give the
+  same numbers as the first: a place where they do not says so (`THE RUNS DID
+  NOT GIVE THE SAME NUMBERS`), which would be a bug of the generator.
+- The block *Where the generator's time went* gives, for each place, the stages
+  with their shares of the whole build, the median of each stage on its own
+  (so the total is the median of the totals, not the sum of the medians) and
+  the fastest and slowest whole build.
+- *Generator time per place* is one line per place: the median of the whole
+  build and of the *regions* step (floors, erosion, regions, the drop of small
+  ones), from scratch and regrown, in milliseconds. It is kept in
+  `reference-places-navmesh-medians.txt` and never compared with a baseline.
+- To compare two builds of the generator, build both, run them one after the
+  other (old, new, old, new) with the same `--runs`, and compare the medians
+  of the same place: a single pair of runs says nothing about a difference of
+  a few per cent.
+
 ### How it is kept and compared
 
 The benchmark has files of its own next to the baseline of the places, so
@@ -217,6 +247,8 @@ that the baseline of the places never has to change for it:
 | `reference-places-navmesh-baseline.json` | The baseline of the benchmark |
 | `reference-places-navmesh-last.json` | The last run |
 | `reference-places-navmesh-last.txt` | The last run, to read |
+| `reference-places-navmesh-times.txt` | Where the generator's time went, per place and stage |
+| `reference-places-navmesh-medians.txt` | The generator's median time per place (`--runs`) |
 
 - No benchmark baseline yet (an older setup of the tool): the run is kept
   as the baseline and nothing fails.
@@ -239,6 +271,7 @@ repository. They are not part of `cargo xtask ci` and not of this command.
 | Command | What it shows |
 |---|---|
 | `cargo test -p mallet-engine --release --test relay_probe -- --ignored --nocapture` | Lays the paths of every place where two nets lie over each other anew, in memory (a scan of about two minutes first), and prints the check and the rating of each |
+| `cargo test -p mallet-engine --release --lib stacked_proofs -- --ignored --nocapture` | The stacked places laid anew, one line each (rating, proof, given back, new triangles over kept old ones, places lost); fails if any new triangle lies over an old one that stays. `STACKED_ONLY=<text>` limits it to places whose name holds the text. Two runs print the same lines (apart from the times) |
 | `cargo test -p mallet-formats-bethesda --lib probe -- --ignored --nocapture` | The collision of models read from a folder (`MALLET_PROBE_MESHES`) or an archive (`MALLET_PROBE_BSA`) |
 | `cargo test -p mallet-formats-bethesda navi_ -- --ignored --nocapture` | The navigation info map of `Skyrim.esm` read and written back, and each entry rebuilt from its mesh |
 | `cargo test -p mallet-formats-bethesda cover_probe -- --ignored --nocapture` | What the cover word of the game's triangles proves |

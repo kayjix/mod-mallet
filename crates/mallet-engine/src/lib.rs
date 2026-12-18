@@ -108,7 +108,7 @@ pub use managers::ModManager;
 pub use mesh::mesh_view;
 pub use navmesh_benchmark::{
     BenchmarkPlace, BenchmarkTimings, benchmark_timing_report, navmesh_benchmark,
-    navmesh_benchmark_timed,
+    navmesh_benchmark_runs, navmesh_benchmark_timed,
 };
 pub use patch_archive::load_patch;
 pub use patch_clashes::patch_clashes;

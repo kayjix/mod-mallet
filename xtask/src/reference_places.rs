@@ -139,7 +139,7 @@ struct Summary {
 /// summaries with the baseline. With `accept`, the summaries become the
 /// new baseline. Fails if the setup cannot be found, or if a summary
 /// differs from the baseline and `accept` is not given.
-pub(crate) fn run(game_dir: Option<PathBuf>, accept: bool, navmesh: bool) -> Result<()> {
+pub(crate) fn run(game_dir: Option<PathBuf>, accept: bool, navmesh: bool, runs: u32) -> Result<()> {
     let game = Game::default();
     let game_dir = match game_dir {
         Some(dir) => dir,
@@ -157,7 +157,7 @@ pub(crate) fn run(game_dir: Option<PathBuf>, accept: bool, navmesh: bool) -> Res
     // holds the text (see `mallet_engine::navmesh_benchmark`).
     if std::env::var_os("MALLET_BENCHMARK_ONLY").is_some() {
         let folder = dev_folder()?;
-        return navmesh_run(&options, &folder, false);
+        return navmesh_run(&options, &folder, false, runs);
     }
     let moved = decided_moves();
     let mut reader = AreaReader::open(game, &game_dir, None);
@@ -218,7 +218,7 @@ pub(crate) fn run(game_dir: Option<PathBuf>, accept: bool, navmesh: bool) -> Res
     // The benchmark of the generator has its own baseline file, so that
     // the one above never has to change for it.
     let benchmark = if navmesh {
-        navmesh_run(&options, &folder, accept)
+        navmesh_run(&options, &folder, accept, runs)
     } else {
         Ok(())
     };
@@ -286,15 +286,28 @@ fn benchmark_places() -> Vec<BenchmarkPlace> {
 /// older baseline of the places does not hold: a missing one is made by
 /// this run, a place or a score the baseline lacks is told about without
 /// failing, a score that changed fails unless `accept` keeps it.
-fn navmesh_run(options: &mallet_engine::ScanOptions, folder: &Path, accept: bool) -> Result<()> {
+fn navmesh_run(
+    options: &mallet_engine::ScanOptions,
+    folder: &Path,
+    accept: bool,
+    runs: u32,
+) -> Result<()> {
     println!("\nNavigation mesh benchmark (the game's own plugins only):");
     let started = std::time::Instant::now();
-    let (scores, timings) = mallet_engine::navmesh_benchmark_timed(options, &benchmark_places());
+    let (scores, timings) = mallet_engine::navmesh_benchmark_runs(
+        options,
+        &benchmark_places(),
+        usize::try_from(runs).unwrap_or(1),
+    );
     println!("({} s)", started.elapsed().as_secs());
     let times = mallet_engine::benchmark_timing_report(&timings);
     println!("\nWhere the generator's time went (not part of the comparison):\n{times}");
     std::fs::write(folder.join("reference-places-navmesh-times.txt"), &times)
         .with_context(|| "the times could not be written".to_owned())?;
+    let table = medians_table(&timings);
+    println!("\nGenerator time per place, median of {runs} run(s):\n{table}");
+    std::fs::write(folder.join("reference-places-navmesh-medians.txt"), &table)
+        .with_context(|| "the medians could not be written".to_owned())?;
     let report = navmesh_text(&scores);
     println!("{report}");
     let last = folder.join("reference-places-navmesh-last.json");
@@ -343,6 +356,30 @@ fn navmesh_run(options: &mallet_engine::ScanOptions, folder: &Path, accept: bool
     anyhow::bail!(
         "the navigation mesh benchmark differs from the baseline; if every change is intended, run `cargo xtask reference-places --accept`"
     )
+}
+
+/// The generator's time per place, one line each: the median over the runs
+/// of the whole build and of the step that cuts the regions, from scratch
+/// and regrown, in milliseconds. Not compared with a baseline.
+fn medians_table(timings: &[mallet_engine::BenchmarkTimings]) -> String {
+    let ms = |micros: u64| micros / 1000;
+    let mut lines = Vec::new();
+    for place in timings {
+        lines.push(format!(
+            "{} | from scratch {} ms (regions {} ms) | regrown {} ms (regions {} ms){}",
+            place.name,
+            ms(place.from_scratch.total),
+            ms(place.from_scratch.regions),
+            ms(place.regrown.total),
+            ms(place.regrown.regions),
+            if place.same_every_run {
+                ""
+            } else {
+                " | THE RUNS DID NOT GIVE THE SAME NUMBERS"
+            }
+        ));
+    }
+    lines.join("\n")
 }
 
 /// The benchmark as text, one block per place.

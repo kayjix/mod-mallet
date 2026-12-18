@@ -225,7 +225,25 @@ pub fn relay_given_back(
         .filter(|object| &object.object.place == place && !object.is_opening())
         .filter_map(Surface::of_collision)
         .collect();
+    // The joints lay triangles in the gaps between corners; where one lies
+    // over an old triangle that stays it is taken out again.
+    let before_joints: std::collections::BTreeMap<usize, u32> = built
+        .repair
+        .navmeshes
+        .iter()
+        .map(|mesh| {
+            (
+                mesh.navmesh,
+                u32::try_from(mesh.after.triangles.len()).unwrap_or(u32::MAX),
+            )
+        })
+        .collect();
     super::joints::join_built(&mut built, &super::joints::blocked_by(&solids));
+    let over = overlap::drop_joined_over_kept(near, &mut built, &before_joints);
+    built.joints.triangles = built.joints.triangles.saturating_sub(over);
+    // Those corners stay joined at the corner only; no reason is named for
+    // them, so `steep`, `solid` and `wide` stay as the joints found them.
+    built.joints.left = built.joints.left.saturating_add(over);
     built.restored = keep.difference(&cut).copied().collect();
     built.given_back = u32::try_from(built.restored.len()).unwrap_or(u32::MAX);
     built.overlap_millis = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
@@ -663,6 +681,50 @@ mod tests {
             let at = super::super::centroid(corners);
             let count = laid.iter().filter(|other| inside(other, at)).count();
             assert_eq!(count, 1, "stacked new triangles at {at:?}");
+        }
+    }
+
+    /// What laying a stacked place gives (three meshes over each other, a
+    /// wall across them), without the times, which differ from run to run
+    /// and say nothing of what was made.
+    fn stacked_place() -> Built {
+        let mut built = lay(
+            &near(vec![
+                ground(0x210, "Skyrim.esm", 0),
+                ground(0x800, "Mod.esp", 10),
+                ground(0x900, "Other.esp", 400),
+            ]),
+            &[],
+        );
+        built.timings = super::super::Timings::default();
+        built.overlap_millis = 0;
+        built
+    }
+
+    /// The same input gives the same bytes every time, on one thread and on
+    /// four at once: no loop over a hash map and no order of threads decides
+    /// which of two equal ways or triangles is taken.
+    #[test]
+    fn a_stacked_place_is_built_the_same_every_time() {
+        let first = stacked_place();
+        assert!(first.repair.added() > 0, "something was laid");
+        for _ in 0..4 {
+            assert_eq!(stacked_place(), first, "a second run on this thread");
+        }
+        for threads in [1usize, 4] {
+            let runs: Vec<Built> = std::thread::scope(|scope| {
+                let handles: Vec<_> = (0..threads)
+                    .map(|_| scope.spawn(|| (0..3).map(|_| stacked_place()).collect::<Vec<_>>()))
+                    .collect();
+                handles
+                    .into_iter()
+                    .flat_map(|handle| handle.join().unwrap_or_default())
+                    .collect()
+            });
+            assert_eq!(runs.len(), threads * 3);
+            for run in runs {
+                assert_eq!(run, first, "{threads} thread(s)");
+            }
         }
     }
 
