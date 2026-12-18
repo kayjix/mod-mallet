@@ -8,7 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::cache::WorldCache;
-use super::fingerprint::{Fingerprints, InputKind};
+use super::fingerprint::{Fingerprints, InputKind, official_side};
+use super::hash::Hash128;
 use super::snapshot::{Cell, PlaceKey};
 use super::source::{CellChoice, WorldReader, WorldScope};
 
@@ -73,8 +74,32 @@ pub fn changed_since(reader: &mut dyn WorldReader, detector: &str, cache: &World
             .places
             .insert(store.place.clone(), CellChoice::Cells(cells));
     }
-    let snapshot = reader.read(&scope);
+    let mut snapshot = reader.read(&scope);
     let fingerprints = Fingerprints::of(&snapshot);
+    // A cell that was judged with damage in it also depends on what the game
+    // alone has around it: read that for these cells and look.
+    let mut rechecked: BTreeMap<PlaceKey, BTreeSet<Cell>> = BTreeMap::new();
+    for store in stores.iter().filter(|store| store.detector == detector) {
+        for (key, kept) in &store.cells {
+            let Some(cell) = super::cache::parse_cell_key(key) else {
+                continue;
+            };
+            if kept.official != Hash128::default()
+                && fingerprints.effective(&store.place, cell, detector) == kept.effective
+            {
+                let wanted = rechecked.entry(store.place.clone()).or_default();
+                let reach = i32::from(!store.place.is_interior());
+                for dx in -reach..=reach {
+                    for dy in -reach..=reach {
+                        wanted.insert((cell.0.saturating_add(dx), cell.1.saturating_add(dy)));
+                    }
+                }
+            }
+        }
+    }
+    if !rechecked.is_empty() {
+        reader.read_official(&mut snapshot, &rechecked);
+    }
     let mut differing: BTreeMap<(PlaceKey, Cell), Vec<InputKind>> = BTreeMap::new();
     for store in &stores {
         for (key, kept) in &store.cells {
@@ -86,6 +111,13 @@ pub fn changed_since(reader: &mut dyn WorldReader, detector: &str, cache: &World
                     None => vec![InputKind::Navmesh],
                     Some(now) => {
                         if fingerprints.effective(&store.place, cell, detector) == kept.effective {
+                            if kept.official == Hash128::default()
+                                || kept.official == official_side(&snapshot, &store.place, cell)
+                            {
+                                continue;
+                            }
+                            differing
+                                .insert((store.place.clone(), cell), vec![InputKind::Official]);
                             continue;
                         }
                         let mut kinds = now.differences(&kept.fingerprint);

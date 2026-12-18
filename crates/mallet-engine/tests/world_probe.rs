@@ -3083,3 +3083,161 @@ fn anchors_at_named_places() {
         );
     }
 }
+
+// ------------------------------------------------------------ follow-ups
+
+/// A run over Tamriel (the cells mods touch, or every cell with `PROBE_ALL`)
+/// without any cache, printed as lines to compare between two builds: the
+/// time of the read and of the judging, and every cell flagged with its
+/// classes. Read only.
+///
+/// Environment: `PROBE_ALL=1`, `PROBE_THREADS` (first number, default 12).
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_run() {
+    use mallet_engine::world::audited::AuditDetector;
+    use mallet_engine::world::detect::TriangleClass;
+    use mallet_engine::world::pool::Cores;
+    use mallet_engine::world::run::{WorldRequest, WorldServices, run_world};
+    use mallet_engine::world::snapshot::PlaceKey;
+    use mallet_engine::world::source::{CellChoice, WorldScope};
+    let setup = setup();
+    let all = std::env::var("PROBE_ALL").is_ok();
+    let mut scope = WorldScope::default();
+    scope.places.insert(
+        PlaceKey::World("Tamriel".to_owned()),
+        if all {
+            CellChoice::WithNavmesh
+        } else {
+            CellChoice::TouchedByMods
+        },
+    );
+    let (reader, models) = mallet_engine::world::setup::SetupReader::for_options(&setup.options)
+        .expect("the setup is known");
+    let mut request = WorldRequest::new(scope);
+    request.cores = mallet_engine::world::pool::Cores::Exact(
+        std::env::var("PROBE_THREADS")
+            .ok()
+            .and_then(|v| v.split(',').next().and_then(|n| n.parse().ok()))
+            .unwrap_or(12),
+    );
+    let (outcome, total) = timed(|| {
+        run_world(
+            WorldServices {
+                reader: Box::new(reader),
+                models,
+                detector: Arc::new(AuditDetector::new()),
+                cache: None,
+            },
+            &request,
+            &Arc::new(mallet_engine::world::pool::Control::new()),
+            None,
+        )
+    });
+    println!(
+        "FOLLOWUP_TIMES total {total:.0} ms, read {} ms, detect {} ms, cells {} done {}",
+        outcome.summary.read_ms,
+        outcome.summary.detect_ms,
+        outcome.summary.cells_total,
+        outcome.summary.cells_done
+    );
+    let mut flagged = 0usize;
+    for ((place, cell), found) in &outcome.results {
+        if !found.flagged() {
+            continue;
+        }
+        flagged += 1;
+        println!(
+            "FLAGGED {} {},{} buried={} inside={} notjudged={} inherited={} protected={:?}",
+            place.name(),
+            cell.0,
+            cell.1,
+            found.count(TriangleClass::Buried),
+            found.count(TriangleClass::InObject),
+            found.count(TriangleClass::NotJudged),
+            found.inherited,
+            found.protected
+        );
+    }
+    println!("FOLLOWUP_FLAGGED {flagged} of {}", outcome.results.len());
+}
+
+/// How many anchors Tamriel has, by kind, and what reading them costs.
+/// Read only.
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_anchors() {
+    let setup = setup();
+    let census = census(&setup);
+    let mut around = Around::default();
+    let cells = around.worlds.entry("Tamriel".to_owned()).or_default();
+    for c in census.navm_ext.keys().filter(|c| c.0 == "Tamriel") {
+        cells.insert((c.1, c.2));
+    }
+    let reader = open_reader(&setup);
+    let ((_, _, anchors), took) = timed(|| reader.navmeshes_anchored(&around));
+    let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
+    for anchor in &anchors {
+        *by_kind.entry(format!("{:?}", anchor.kind)).or_default() += 1;
+    }
+    println!(
+        "FOLLOWUP_ANCHORS {} cells, {} anchors in {took:.0} ms: {by_kind:?}",
+        cells.len(),
+        anchors.len()
+    );
+}
+
+/// The time of the game's side: the setup reader's read of the cells mods
+/// touch, then the batch read for the ring of the cells given in
+/// `PROBE_CELLS` (`x,y;x,y;...`, default some stacked places), each timed.
+/// Read only; not in the build before the batch read existed.
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_official_batch() {
+    use mallet_engine::world::setup::SetupReader;
+    use mallet_engine::world::snapshot::PlaceKey;
+    use mallet_engine::world::source::{CellChoice, WorldReader, WorldScope};
+    let setup = setup();
+    let mut reader = SetupReader::new(&setup.options).unwrap();
+    let mut scope = WorldScope::default();
+    let place = PlaceKey::World("Tamriel".to_owned());
+    scope
+        .places
+        .insert(place.clone(), CellChoice::TouchedByMods);
+    let (mut snapshot, took) = timed(|| reader.read(&scope));
+    let data = &snapshot.places[&place];
+    println!(
+        "FOLLOWUP_READ {took:.0} ms, {} cells, {} judged",
+        data.cells.len(),
+        data.scope.len()
+    );
+    let given: Vec<(i32, i32)> = std::env::var("PROBE_CELLS")
+        .unwrap_or_else(|_| "42,-23;44,-14;-7,-15;10,-24;9,-25;19,-17;2,-27".to_owned())
+        .split(';')
+        .filter_map(|pair| {
+            let (x, y) = pair.split_once(',')?;
+            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+        })
+        .collect();
+    let mut wanted = BTreeSet::new();
+    for (x, y) in &given {
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                wanted.insert((x + dx, y + dy));
+            }
+        }
+    }
+    let wanted_all = BTreeMap::from([(place.clone(), wanted.clone())]);
+    let ((), batch) = timed(|| {
+        mallet_engine::world::source::WorldReader::read_official(
+            &mut reader,
+            &mut snapshot,
+            &wanted_all,
+        )
+    });
+    println!(
+        "FOLLOWUP_BATCH {} wanted cells of {} named: {batch:.0} ms",
+        wanted.len(),
+        given.len()
+    );
+}

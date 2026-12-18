@@ -57,6 +57,18 @@ pub trait WorldReader: Send {
     /// [`super::snapshot::PlaceData::scope`].
     fn read(&mut self, scope: &WorldScope) -> WorldSnapshot;
 
+    /// Adds what the game alone (the official plugins, no mod) has to the
+    /// cells `wanted` of `snapshot` ([`super::snapshot::CellData::official`]),
+    /// in one batch read of just those cells. A reader that has nothing to
+    /// add, or whose snapshots carry it already, leaves `snapshot` as it is.
+    /// Cells that have it are not read again.
+    fn read_official(
+        &mut self,
+        _snapshot: &mut WorldSnapshot,
+        _wanted: &BTreeMap<PlaceKey, BTreeSet<Cell>>,
+    ) {
+    }
+
     /// The stamp of the plugins as they are now, without reading them:
     /// the same text [`WorldSnapshot::stamp`] has after a read.
     fn stamp(&self) -> String;

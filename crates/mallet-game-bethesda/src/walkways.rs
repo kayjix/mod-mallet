@@ -35,6 +35,9 @@ const FLAT_ANCHORED: [plugin::Signature; 6] =
 /// The records read inside a worldspace.
 const OUTSIDE: [plugin::Signature; 5] = [*b"WRLD", *b"CELL", NAVMESH, *b"LAND", *b"REFR"];
 
+/// The records read for the ground alone.
+const GROUND: [plugin::Signature; 3] = [*b"WRLD", *b"CELL", *b"LAND"];
+
 /// As [`OUTSIDE`], and the placed characters.
 const OUTSIDE_ANCHORED: [plugin::Signature; 6] =
     [*b"WRLD", *b"CELL", NAVMESH, *b"LAND", *b"REFR", *b"ACHR"];
@@ -138,6 +141,19 @@ pub fn read_plugins_anchored(
 ) -> (NearHidden, Vec<PlacedDestination>, Vec<PlacedAnchor>) {
     let (near, destinations, anchors, _) = read_found(plugins, around, true);
     (near, destinations, anchors)
+}
+
+/// The ground of the cells `around` in `plugins`, in the version the last of
+/// them has, and nothing else: a pass that takes in the worldspaces, the
+/// cells and their land only, which is far cheaper than reading the meshes
+/// and the placed objects as well. The same ground as
+/// [`read_plugins`] returns in [`NearHidden::ground`].
+pub fn read_plugins_ground(plugins: &[(String, PathBuf)], around: &Around) -> Vec<GroundCell> {
+    let mut found = Found::default();
+    if around.worlds.values().any(|cells| !cells.is_empty()) {
+        outside_with(plugins, around, &mut found, true);
+    }
+    found.finish_swimming().0.ground
 }
 
 /// The shared reading: with `anchored`, the anchors too.
@@ -273,17 +289,33 @@ impl Found {
 /// Reads the chosen outside cells of every plugin.
 #[allow(clippy::too_many_lines)]
 fn outside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
+    outside_with(plugins, around, found, false);
+}
+
+/// As [`outside`]; with `ground_only`, only the worldspaces, the cells and
+/// the land are read.
+#[allow(clippy::too_many_lines)]
+fn outside_with(
+    plugins: &[(String, PathBuf)],
+    around: &Around,
+    found: &mut Found,
+    ground_only: bool,
+) {
     let all_cells: BTreeSet<(i32, i32)> = around.worlds.values().flatten().copied().collect();
     let descend = |group: GroupLabel| holds_any(group, &all_cells);
     let anchored = found.anchors.is_some();
     let request = plugin::Request {
-        flat: if anchored {
+        flat: if ground_only {
+            &[]
+        } else if anchored {
             &FLAT_ANCHORED
         } else {
             &destinations::BASES
         },
         nested: &[*b"WRLD"],
-        nested_records: if anchored {
+        nested_records: if ground_only {
+            &GROUND
+        } else if anchored {
             &OUTSIDE_ANCHORED
         } else {
             &OUTSIDE
@@ -381,6 +413,12 @@ fn outside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
                 }
                 signature if destinations::BASES.contains(signature) => {
                     found.destinations.base(record, masters, name, localized);
+                    // The anchors want to know the doors too: what they link to.
+                    if signature == b"DOOR"
+                        && let Some(anchors) = &mut found.anchors
+                    {
+                        anchors.base(record, masters, name);
+                    }
                 }
                 _ => {}
             }
@@ -476,6 +514,11 @@ fn inside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
         for record in &read.records {
             if destinations::BASES.contains(&record.signature) {
                 found.destinations.base(record, masters, name, localized);
+                if &record.signature == b"DOOR"
+                    && let Some(anchors) = &mut found.anchors
+                {
+                    anchors.base(record, masters, name);
+                }
                 continue;
             }
             if cut_anchors::BASES.contains(&record.signature) {

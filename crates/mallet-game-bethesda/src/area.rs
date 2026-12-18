@@ -388,6 +388,15 @@ impl AreaReader {
         crate::walkways::read_plugins(&self.plugins, around)
     }
 
+    /// The ground of the cells `around` alone, as the last plugin has it:
+    /// the same as [`Self::navmeshes`] returns, without reading the meshes.
+    pub fn ground(
+        &self,
+        around: &crate::walkways::Around,
+    ) -> Vec<mallet_core::facts::navmeshes::GroundCell> {
+        crate::walkways::read_plugins_ground(&self.plugins, around)
+    }
+
     /// The navigation meshes and the ground of the cells `around`, every
     /// plugin's version, and the places characters walk to there (ADR
     /// 0059).
