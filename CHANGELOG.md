@@ -6,6 +6,47 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-18
+
+Plan 2, round 8: what round 7 left open. Nothing of what Mod Mallet writes
+has been tried in the game yet.
+
+### Added
+
+- A door characters reach only by swimming after a repair between mods is
+  marked "only by swimming", but only where the game's own paths reached
+  it dry.
+- A weekly Linux run fuzzes every reader of untrusted files for 60 s each;
+  `cargo deny` also checks the fuzz crate.
+
+### Changed
+
+- Paths made from nothing leave out wooded ground and boulder fields, stand
+  a floor under doors that had none and join stair wells and corridors to
+  the rooms at their ends. The benchmark mean rises from 75.6 to 77.5, all
+  nine doors of the plains are reached, and there are fewer triangles.
+- The relay gives back old paths unless a solid the patch adds or moves
+  stands in their way; cliffs and walls that were always there no longer
+  block them. 6 of the 12 stacked places on the reference setup now rate
+  good (was 2).
+- The first read of the Assets catalogue is about 2.5 times faster (5.4 s
+  to 2.1 s on a setup with 22,572 things), and the Assets list draws only
+  the rows in view, so 25,000 things scroll smoothly.
+- Step by step fits the window at 1280x720: the run result in two columns,
+  the Collisions step with its views on the left and the decisions on the
+  right; only lists scroll.
+- The Patch page's clash line no longer reads unchanged written patches
+  again.
+
+### Fixed
+
+- The report step and the Collisions page show the "not fine in the game"
+  sign for places decided as a whole collision too.
+- The Paths page's game view no longer shows an object displaced while you
+  move it, if the patch itself does not move it.
+- Gap fills between two mods' paths lay water over swimming ground, and a
+  move that carries a swimming deck lays water where the deck stood.
+
 ## [0.10.0] - 2026-12-18
 
 Plan 2, round 7: the points the last round left open. Nothing of what Mod
@@ -724,7 +765,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/kayjix/mod-mallet/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/kayjix/mod-mallet/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/kayjix/mod-mallet/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/kayjix/mod-mallet/compare/v0.8.0...v0.8.1
