@@ -133,3 +133,99 @@ fn every_cell_of_tamriel_a_mod_touches() {
         started.elapsed()
     );
 }
+
+/// The reader of the setup without the game alone: what the engine gave the
+/// detector before the second scene.
+struct WithoutTheGameAlone(SetupReader);
+
+impl mallet_engine::world::source::WorldReader for WithoutTheGameAlone {
+    fn read(&mut self, scope: &WorldScope) -> mallet_engine::world::snapshot::WorldSnapshot {
+        let mut snapshot = self.0.read(scope);
+        for place in snapshot.places.values_mut() {
+            for cell in place.cells.values_mut() {
+                cell.official = None;
+            }
+        }
+        snapshot
+    }
+
+    fn stamp(&self) -> String {
+        self.0.stamp()
+    }
+}
+
+/// Every cell of Tamriel a mod touches, judged by the audit with and
+/// without the second scene (the game alone): how many cells the game's own
+/// damage makes flagged, and how many are left for mods.
+#[test]
+#[ignore = "reads the real setup"]
+fn the_audit_with_and_without_the_game_alone() {
+    use mallet_engine::world::audited::AuditDetector;
+    use mallet_engine::world::detect::TriangleClass;
+    let mut scope = WorldScope::default();
+    scope.places.insert(
+        PlaceKey::World("Tamriel".to_owned()),
+        CellChoice::TouchedByMods,
+    );
+    let mut request = WorldRequest::new(scope);
+    request.cores = threads();
+    let mut flagged_cells = Vec::new();
+    for with_official in [false, true] {
+        let (reader, models) = SetupReader::for_options(&options()).unwrap();
+        let reader: Box<dyn mallet_engine::world::source::WorldReader> = if with_official {
+            Box::new(reader)
+        } else {
+            Box::new(WithoutTheGameAlone(reader))
+        };
+        let started = std::time::Instant::now();
+        let outcome = run_world(
+            WorldServices {
+                reader,
+                models,
+                detector: Arc::new(AuditDetector::new()),
+                cache: None,
+            },
+            &request,
+            &Arc::new(Control::new()),
+            None,
+        );
+        let flagged: Vec<_> = outcome
+            .results
+            .iter()
+            .filter(|(_, detection)| detection.flagged())
+            .map(|((_, cell), detection)| {
+                (
+                    *cell,
+                    detection.count(TriangleClass::Buried),
+                    detection.count(TriangleClass::InObject),
+                )
+            })
+            .collect();
+        let inherited: u32 = outcome.results.values().map(|d| d.inherited).sum();
+        println!(
+            "{}: {:?} in {:?}; {} of {} cells flagged ({} buried, {} inside triangles), {inherited} triangles inherited from the game",
+            if with_official {
+                "WITH the game alone"
+            } else {
+                "WITHOUT it"
+            },
+            outcome.summary.state,
+            started.elapsed(),
+            flagged.len(),
+            outcome.summary.cells_total,
+            flagged.iter().map(|f| u64::from(f.1)).sum::<u64>(),
+            flagged.iter().map(|f| u64::from(f.2)).sum::<u64>(),
+        );
+        println!(
+            "  read {} ms, detect {} ms",
+            outcome.summary.read_ms, outcome.summary.detect_ms
+        );
+        flagged_cells.push(flagged);
+    }
+    for (cell, buried, inside) in flagged_cells.last().unwrap().iter().take(40) {
+        println!(
+            "  still flagged: Tamriel {},{}: buried {buried}, inside {inside}",
+            cell.0, cell.1
+        );
+    }
+}

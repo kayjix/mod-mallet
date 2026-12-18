@@ -938,6 +938,7 @@ mod never_panics {
                         model: None,
                     })
                     .collect(),
+                official: None,
             };
             let _ = detector.detect(&input);
             let found = mallet_engine::world::audited::AuditDetector::new().detect(&input);

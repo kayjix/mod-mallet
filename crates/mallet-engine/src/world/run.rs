@@ -20,13 +20,13 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use super::cache::{KeptCell, PlaceStore, StoredCell, WorldCache, parse_cell_key};
-use super::detect::{CellDetection, CellDetector, CellInput, SolidObject};
+use super::detect::{CellDetection, CellDetector, CellInput, OfficialInput, SolidObject};
 use super::fingerprint::Fingerprints;
 use super::hash::Hash128;
 use super::models::{ModelCache, ModelSource};
 use super::pool::Cores;
 use super::pool::{Control, logical_cores, run_indexed, worker_count};
-use super::snapshot::{Cell, PlaceKey, WorldSnapshot};
+use super::snapshot::{Cell, OfficialLand, PlaceKey, WorldObject, WorldSnapshot};
 use super::source::{WorldReader, WorldScope};
 use super::tiles::{DEFAULT_TILE_SIZE, TileId, clamp_size, tile_of};
 
@@ -246,7 +246,88 @@ struct TileDone {
     detected: Vec<(Cell, Hash128, CellDetection)>,
 }
 
+/// The solid at `world_object`, with the surface of its model.
+fn solid_of<'a>(world_object: &'a WorldObject, models: &ModelCache) -> SolidObject<'a> {
+    SolidObject {
+        object: &world_object.object,
+        mesh: world_object
+            .model
+            .as_deref()
+            .and_then(|path| models.get(path)),
+        bounds: world_object.bounds.as_ref(),
+        kind: world_object.kind,
+        passable: world_object.passable,
+        model: world_object.model.as_deref(),
+    }
+}
+
+/// The cells whose objects the detector looks at for `cell`: the cell and,
+/// outside, its ring, in a fixed order.
+fn reach(place: &PlaceKey, cell: Cell) -> impl Iterator<Item = Cell> {
+    let reach = i32::from(!place.is_interior());
+    (-reach..=reach).flat_map(move |dy| {
+        (-reach..=reach).map(move |dx| (cell.0.saturating_add(dx), cell.1.saturating_add(dy)))
+    })
+}
+
 /// The objects of the cell and its ring of neighbours, in a fixed order.
+fn objects_of<'a>(
+    snapshot: &'a WorldSnapshot,
+    place: &PlaceKey,
+    cell: Cell,
+    models: &ModelCache,
+) -> Vec<SolidObject<'a>> {
+    let mut objects = Vec::new();
+    for near in reach(place, cell) {
+        let Some(neighbour) = snapshot.cell(place, near) else {
+            continue;
+        };
+        objects.extend(
+            neighbour
+                .objects
+                .iter()
+                .map(|solid| solid_of(solid, models)),
+        );
+    }
+    objects
+}
+
+/// The same objects as the game alone has them: what the setup has, less
+/// what a mod added or changed, plus the game's own versions of those. Each
+/// neighbour's objects stay sorted by their identity.
+fn official_objects_of<'a>(
+    snapshot: &'a WorldSnapshot,
+    place: &PlaceKey,
+    cell: Cell,
+    models: &ModelCache,
+) -> Vec<SolidObject<'a>> {
+    let mut objects = Vec::new();
+    for near in reach(place, cell) {
+        let Some(neighbour) = snapshot.cell(place, near) else {
+            continue;
+        };
+        let Some(official) = &neighbour.official else {
+            objects.extend(
+                neighbour
+                    .objects
+                    .iter()
+                    .map(|solid| solid_of(solid, models)),
+            );
+            continue;
+        };
+        let mut here: Vec<&WorldObject> = neighbour
+            .objects
+            .iter()
+            .filter(|solid| !official.removed.contains(&solid.object.id))
+            .chain(&official.added)
+            .collect();
+        here.sort_by(|a, b| a.object.id.cmp(&b.object.id));
+        objects.extend(here.into_iter().map(|solid| solid_of(solid, models)));
+    }
+    objects
+}
+
+/// What the detector gets for `cell`.
 fn input_for<'a>(
     snapshot: &'a WorldSnapshot,
     place: &'a PlaceKey,
@@ -254,33 +335,26 @@ fn input_for<'a>(
     models: &ModelCache,
 ) -> Option<CellInput<'a>> {
     let data = snapshot.cell(place, cell)?;
-    let mut objects = Vec::new();
-    let reach = i32::from(!place.is_interior());
-    for dy in -reach..=reach {
-        for dx in -reach..=reach {
-            let near = (cell.0.saturating_add(dx), cell.1.saturating_add(dy));
-            let Some(neighbour) = snapshot.cell(place, near) else {
-                continue;
-            };
-            for solid in &neighbour.objects {
-                objects.push(SolidObject {
-                    object: &solid.object,
-                    mesh: solid.model.as_deref().and_then(|path| models.get(path)),
-                    bounds: solid.bounds.as_ref(),
-                    kind: solid.kind,
-                    passable: solid.passable,
-                    model: solid.model.as_deref(),
-                });
-            }
-        }
-    }
+    let official = data.official.as_ref().map(|official| OfficialInput {
+        navmeshes: official
+            .meshes
+            .iter()
+            .filter_map(|slot| data.navmeshes.get(*slot))
+            .collect(),
+        ground: match &official.land {
+            OfficialLand::Same => data.ground.as_ref(),
+            OfficialLand::Differs(ground) => ground.as_ref(),
+        },
+        objects: official_objects_of(snapshot, place, cell, models),
+    });
     Some(CellInput {
         place,
         cell,
         navmeshes: &data.navmeshes,
         ground: data.ground.as_ref(),
         destinations: &data.destinations,
-        objects,
+        objects: objects_of(snapshot, place, cell, models),
+        official,
     })
 }
 

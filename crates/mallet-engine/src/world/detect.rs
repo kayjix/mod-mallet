@@ -34,6 +34,21 @@ pub struct SolidObject<'a> {
     pub model: Option<&'a str>,
 }
 
+/// What the game alone has in the cell and its ring: the second scene a
+/// detector judges against, so that damage the game itself has is not
+/// blamed on a mod.
+#[derive(Debug)]
+pub struct OfficialInput<'a> {
+    /// The versions of the navigation meshes of the cell that the game alone
+    /// uses. A mesh a mod made is not among them.
+    pub navmeshes: Vec<&'a NavmeshShape>,
+    /// The cell's ground in the game alone, if it has land.
+    pub ground: Option<&'a GroundCell>,
+    /// The objects of the cell and its neighbours in the game alone, in a
+    /// fixed order.
+    pub objects: Vec<SolidObject<'a>>,
+}
+
 /// Everything a detector may look at for one cell.
 #[derive(Debug)]
 pub struct CellInput<'a> {
@@ -50,6 +65,8 @@ pub struct CellInput<'a> {
     pub destinations: &'a [PlacedDestination],
     /// The objects in the cell and its neighbours, in a fixed order.
     pub objects: Vec<SolidObject<'a>>,
+    /// The same cell in the game alone, where the reader looked at it.
+    pub official: Option<OfficialInput<'a>>,
 }
 
 /// The classes of triangle a detector tells apart.
@@ -102,6 +119,11 @@ pub struct CellDetection {
     pub components: u32,
     /// How many of them nothing leads out of.
     pub closed_components: u32,
+    /// How many buried or inside triangles the game's own version of the
+    /// mesh has too: not counted in [`Self::hits`], the game's and not a
+    /// mod's.
+    #[serde(default)]
+    pub inherited: u32,
 }
 
 impl CellDetection {

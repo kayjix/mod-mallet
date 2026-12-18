@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, PlacedDestination};
 use mallet_core::facts::objects::{BaseKind, Bounds, PlacedObject};
 
@@ -81,6 +82,39 @@ pub struct WorldObject {
     pub passable: bool,
 }
 
+/// How the land of a cell looks in the game alone, where that differs from
+/// the setup's.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum OfficialLand {
+    /// The same as the setup's: no mod changes the land here.
+    #[default]
+    Same,
+    /// Different: the game alone has this land, or none (`None`) where a
+    /// mod added the land.
+    Differs(Option<GroundCell>),
+}
+
+/// What the game alone (the official plugins: the base game and what
+/// ships with it, no mod) has in a cell, kept as the difference to what the
+/// setup has, so that a cell no mod touches holds almost nothing. A
+/// detector judges the cell a second time against it and leaves the damage
+/// the game itself has out of what it reports.
+#[derive(Debug, Clone, Default)]
+pub struct OfficialCell {
+    /// The navigation meshes the game alone uses, by their place in
+    /// [`CellData::navmeshes`]: each mesh's version in the official plugins.
+    /// A mesh a mod made has none.
+    pub meshes: Vec<usize>,
+    /// The land of the game alone.
+    pub land: OfficialLand,
+    /// The objects of the cell in the setup that the game alone does not
+    /// have as they are: new, moved or changed by a mod.
+    pub removed: Vec<RecordId>,
+    /// The game's own version of the objects it has here and the setup has
+    /// not as they are.
+    pub added: Vec<WorldObject>,
+}
+
 /// Everything the read found for one cell.
 #[derive(Debug, Clone, Default)]
 pub struct CellData {
@@ -94,6 +128,8 @@ pub struct CellData {
     pub destinations: Vec<PlacedDestination>,
     /// The objects standing in the cell.
     pub objects: Vec<WorldObject>,
+    /// What the game alone has here, if the reader looked ([`OfficialCell`]).
+    pub official: Option<OfficialCell>,
 }
 
 impl CellData {

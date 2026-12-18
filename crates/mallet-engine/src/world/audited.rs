@@ -7,20 +7,27 @@
 //! walk to. The land of the cells around is not part of the input, so a
 //! triangle that lies over a neighbour's land is "no land known" and is not
 //! cut. Islands are only counted, never flagged.
+//!
+//! Where the engine also hands it the cell as the game alone has it (the
+//! official plugins, no mod), the cell is judged a second time against that
+//! and what the game's own version of a mesh has too is left out of the
+//! result: damage the game itself has is not blamed on a mod and no repair
+//! is offered for it (`CellDetection::inherited` counts what was left out).
 
 use std::collections::HashSet;
 
-use mallet_analysis::navmesh_audit::{self, Rules, Scene, anchors_of};
+use mallet_analysis::navmesh_audit::{self, Anchor, CellAudit, Rules, Scene, anchors_of};
 use mallet_analysis::walkways::Hidden;
 use mallet_core::facts::RecordId;
-use mallet_core::facts::navmeshes::NavmeshShape;
+use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape};
+use mallet_core::facts::objects::Place;
 
 use super::detect::{
-    CellDetection, CellDetector, CellInput, ClassHit, MeshTriangles, TriangleClass,
+    CellDetection, CellDetector, CellInput, ClassHit, MeshTriangles, SolidObject, TriangleClass,
 };
 
 /// The detector's version; change it with what it returns.
-const VERSION: &str = "audit-1";
+const VERSION: &str = "audit-2";
 
 /// See the module.
 #[derive(Debug, Default, Clone)]
@@ -34,27 +41,18 @@ impl AuditDetector {
     pub fn new() -> Self {
         Self::default()
     }
-}
 
-impl CellDetector for AuditDetector {
-    fn version(&self) -> &str {
-        VERSION
-    }
-
-    #[allow(clippy::too_many_lines)]
-    fn detect(&self, input: &CellInput<'_>) -> CellDetection {
-        let meshes: Vec<NavmeshShape> = input
-            .navmeshes
-            .iter()
-            .filter(|shape| shape.used)
-            .cloned()
-            .collect();
-        let Some(first) = meshes.first() else {
-            return CellDetection::default();
-        };
-        let place = first.place.clone();
-        let solids: Vec<&super::detect::SolidObject<'_>> = input
-            .objects
+    /// The audit of `meshes` against the land `ground` and the `objects` of
+    /// a scene.
+    fn audit(
+        &self,
+        place: &Place,
+        ground: Option<&GroundCell>,
+        objects: &[SolidObject<'_>],
+        meshes: &[NavmeshShape],
+        anchors: &[Anchor],
+    ) -> CellAudit {
+        let solids: Vec<&SolidObject<'_>> = objects
             .iter()
             .filter(|solid| {
                 !solid.passable && !solid.model.is_some_and(navmesh_audit::is_drawn_only)
@@ -69,32 +67,75 @@ impl CellDetector for AuditDetector {
                 kind: solid.kind,
             })
             .collect();
+        // Landscape, and outside the shells of ruins, are no solids to lie
+        // inside of (see `navmesh_audit::is_ruin_shell`).
+        let outside = matches!(place, Place::Exterior { .. });
         let natural: HashSet<&RecordId> = solids
             .iter()
             .filter(|solid| {
-                solid
-                    .model
-                    .is_some_and(mallet_game_bethesda::objects::model_is_natural)
+                solid.model.is_some_and(|model| {
+                    mallet_game_bethesda::objects::model_is_natural(model)
+                        || (outside && navmesh_audit::is_ruin_shell(model))
+                })
             })
             .map(|solid| &solid.object.id)
             .collect();
-        let ground: &[_] = input.ground.map_or(&[], std::slice::from_ref);
+        let ground: &[_] = ground.map_or(&[], std::slice::from_ref);
         let scene = Scene::new(
-            &place,
+            place,
             ground,
             &hidden,
             &|object| natural.contains(&object.object.id),
             &self.rules,
         );
-        let anchors = anchors_of(input.destinations, &place);
-        let audit = navmesh_audit::audit_cell(
+        navmesh_audit::audit_cell(
             &scene,
             &navmesh_audit::CellInput {
-                meshes: &meshes,
+                meshes,
                 official: None,
-                anchors: &anchors,
+                anchors,
             },
-        );
+        )
+    }
+}
+
+impl CellDetector for AuditDetector {
+    fn version(&self) -> &str {
+        VERSION
+    }
+
+    fn detect(&self, input: &CellInput<'_>) -> CellDetection {
+        let meshes: Vec<NavmeshShape> = input
+            .navmeshes
+            .iter()
+            .filter(|shape| shape.used)
+            .cloned()
+            .collect();
+        let Some(first) = meshes.first() else {
+            return CellDetection::default();
+        };
+        let place = first.place.clone();
+        let anchors = anchors_of(input.destinations, &place);
+        let mut audit = self.audit(&place, input.ground, &input.objects, &meshes, &anchors);
+        let mut inherited = 0;
+        // Only a cell with something flagged needs the game's own version:
+        // what it has too is the game's.
+        if audit.is_damaged()
+            && let Some(official) = &input.official
+        {
+            let versions: Vec<NavmeshShape> =
+                official.navmeshes.iter().map(|m| (*m).clone()).collect();
+            let known = self.audit(
+                &place,
+                official.ground,
+                &official.objects,
+                &versions,
+                &anchors,
+            );
+            let before = audit.buried() + audit.inside();
+            audit = audit.without_inherited(&meshes, &versions, &known);
+            inherited = before.saturating_sub(audit.buried() + audit.inside());
+        }
         let mut hits = Vec::new();
         for (class, pick) in [
             (
@@ -154,6 +195,7 @@ impl CellDetector for AuditDetector {
             hits,
             components: u32::try_from(audit.islands.len()).unwrap_or(u32::MAX),
             closed_components: u32::try_from(islands).unwrap_or(u32::MAX),
+            inherited: u32::try_from(inherited).unwrap_or(u32::MAX),
         }
     }
 }
@@ -173,6 +215,7 @@ mod tests {
             ground: None,
             destinations: &[],
             objects: Vec::new(),
+            official: None,
         };
         let found = AuditDetector::new().detect(&input);
         assert_eq!(found, CellDetection::default());

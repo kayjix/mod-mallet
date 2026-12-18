@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, PlacedDestination};
 
 use super::hash::{Hash128, Hasher128, unordered};
-use super::snapshot::{Cell, CellData, PlaceKey, WorldObject, WorldSnapshot};
+use super::snapshot::{Cell, CellData, OfficialLand, PlaceKey, WorldObject, WorldSnapshot};
 
 /// The hashes of what is read about one cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -147,6 +147,75 @@ fn hash_destination(destination: &PlacedDestination) -> Hash128 {
     hasher.finish()
 }
 
+/// The objects the game alone has that the setup does not have as they
+/// are, and the setup's that it does not have: they change a result as much
+/// as the setup's own objects do.
+fn hash_official_objects(data: &CellData) -> Vec<Hash128> {
+    let Some(official) = &data.official else {
+        return Vec::new();
+    };
+    let mut parts: Vec<Hash128> = official
+        .removed
+        .iter()
+        .map(|id| {
+            let mut hasher = Hasher128::new();
+            hasher.text("official-removed").text(&id.to_string());
+            hasher.finish()
+        })
+        .collect();
+    parts.extend(official.added.iter().map(|object| {
+        let mut hasher = Hasher128::new();
+        hasher.text("official-added").hash(hash_object(object));
+        hasher.finish()
+    }));
+    parts
+}
+
+/// The cell's land with the land of the game alone, where that differs.
+fn land_with_official(data: &CellData) -> Hash128 {
+    let Some(official) = &data.official else {
+        return data.land;
+    };
+    let OfficialLand::Differs(ground) = &official.land else {
+        return data.land;
+    };
+    let mut hasher = Hasher128::new();
+    hasher.text("official-land").hash(data.land);
+    match ground {
+        Some(ground) => {
+            hasher.number(1).number(ground.heights.len() as u64);
+            for height in &ground.heights {
+                hasher.int(i64::from(*height));
+            }
+            hasher.int(i64::from(ground.water.unwrap_or(i32::MIN)));
+        }
+        None => {
+            hasher.number(0);
+        }
+    }
+    hasher.finish()
+}
+
+/// The game alone's version of each navigation mesh of the cell, by plugin.
+fn official_winners(data: &CellData) -> Vec<Hash128> {
+    let Some(official) = &data.official else {
+        return Vec::new();
+    };
+    official
+        .meshes
+        .iter()
+        .filter_map(|slot| data.navmeshes.get(*slot))
+        .map(|shape| {
+            let mut hasher = Hasher128::new();
+            hasher
+                .text("official-winner")
+                .text(&shape.id.to_string())
+                .text(&shape.plugin.to_lowercase());
+            hasher.finish()
+        })
+        .collect()
+}
+
 impl CellFingerprint {
     /// The fingerprint of what was read for one cell.
     #[must_use]
@@ -162,12 +231,18 @@ impl CellFingerprint {
                         .text(&shape.id.to_string())
                         .text(&shape.plugin.to_lowercase());
                     hasher.finish()
-                }),
+                })
+                .chain(official_winners(data)),
         );
         Self {
             navmeshes: versions,
-            objects: unordered(data.objects.iter().map(hash_object)),
-            land: data.land,
+            objects: unordered(
+                data.objects
+                    .iter()
+                    .map(hash_object)
+                    .chain(hash_official_objects(data)),
+            ),
+            land: land_with_official(data),
             destinations: unordered(data.destinations.iter().map(hash_destination)),
             winners,
         }
