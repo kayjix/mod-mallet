@@ -186,7 +186,7 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
     }
     field.step_over_low_obstacles(units(settings.climb / settings.height));
     let covered = input.seams.map(|seams| seams.covered);
-    let mut floors = field::Floors::of(&field, settings, input.cell_side, covered);
+    let mut floors = field::Floors::of(&field, settings, input.cell_side, covered, input.rooted);
     floors.seed(
         &field,
         input.seeds,

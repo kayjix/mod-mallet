@@ -69,12 +69,14 @@ pub(crate) struct Floors {
 impl Floors {
     /// The floors of `field`, linked, with those within the radius of an
     /// edge taken away, cut into regions. `cell_side` is the width of an
-    /// outside cell, `None` inside; `world_origin` gives where column 0 lies.
+    /// outside cell, `None` inside; `bridges` puts back the floors erosion took
+    /// away where they alone keep two nets apart (paths made from nothing).
     pub(crate) fn of(
         field: &Heightfield,
         settings: &Settings,
         cell_side: Option<f64>,
         covered: Option<&dyn Fn([f64; 3]) -> bool>,
+        bridges: bool,
     ) -> Self {
         let agent = whole_up(settings.agent_height / settings.height);
         let climb = whole_up(settings.climb / settings.height);
@@ -124,7 +126,7 @@ impl Floors {
             settings,
             cell_side,
             &before,
-            radius.saturating_mul(2),
+            if bridges { radius.saturating_mul(2) } else { 0 },
         );
         // Floors where paths run already are left to them, after the erosion
         // that was made with them there.
@@ -301,19 +303,6 @@ impl Floors {
         self.link(self.agent, self.climb);
         self.cut_regions(field, settings, cell_side);
         let mut group: Vec<usize> = (0..self.regions.len()).collect();
-        fn find(group: &mut [usize], mut at: usize) -> usize {
-            while let Some(&parent) = group.get(at) {
-                if parent == at {
-                    break;
-                }
-                let grand = group.get(parent).copied().unwrap_or(parent);
-                if let Some(slot) = group.get_mut(at) {
-                    *slot = grand;
-                }
-                at = grand;
-            }
-            at
-        }
         for floor in &self.all {
             let Some(own) = self.region_of_floor(floor) else {
                 continue;
@@ -516,7 +505,7 @@ impl Floors {
             .enumerate()
             .map(|(index, region)| {
                 region.size >= least
-                    && !(region.seeded == false && roofed.get(index) == Some(&true))
+                    && (region.seeded || roofed.get(index) != Some(&true))
                     && reached.is_none_or(|reached| reached.get(index) == Some(&true))
             })
             .collect();
@@ -603,6 +592,21 @@ impl Floors {
         let region = self.get(floor)?.region;
         usize::try_from(region).ok()?.checked_sub(1)
     }
+}
+
+/// The group `at` belongs to, in a forest of groups kept as parents.
+fn find(group: &mut [usize], mut at: usize) -> usize {
+    while let Some(&parent) = group.get(at) {
+        if parent == at {
+            break;
+        }
+        let grand = group.get(parent).copied().unwrap_or(parent);
+        if let Some(slot) = group.get_mut(at) {
+            *slot = grand;
+        }
+        at = grand;
+    }
+    at
 }
 
 /// A float rounded up to a whole number.

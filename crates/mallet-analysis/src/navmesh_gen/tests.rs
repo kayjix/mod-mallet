@@ -178,7 +178,7 @@ fn cells_are_cut_at_their_border_with_the_same_corners_on_both_sides() {
         ys
     };
     let west = meshes.iter().find(|mesh| mesh.cell == (0, 0)).unwrap();
-    let east = meshes.iter().find(|mesh| mesh.cell == (1, 1)).unwrap();
+    let east = meshes.iter().find(|mesh| mesh.cell == (1, 0)).unwrap();
     let (a, b) = (border(west, 4096.0), border(east, 4096.0));
     assert!(a.len() > 4);
     assert_eq!(a, b);
@@ -788,7 +788,7 @@ fn rooms_joined(gap: f64) -> bool {
             max: [1024.0, 1024.0],
             cell_side: None,
             seeds: &[],
-            rooted: false,
+            rooted: true,
             seams: None,
         },
     )
