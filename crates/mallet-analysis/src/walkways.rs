@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
-use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden};
+use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, NearHidden};
 use mallet_core::facts::objects::{BaseKind, BaseObject, Bounds, Place, PlacedObject};
 use mallet_core::grid::{CELL_SIDE, cell_of};
 use mallet_core::{Facts, Finding, GamePath, Party, Subject, kinds};
@@ -1081,15 +1081,19 @@ pub(crate) struct Ground<'a> {
 
 impl<'a> Ground<'a> {
     pub(crate) fn new(near: &'a NearHidden) -> Self {
+        Self::of_cells(&near.ground)
+    }
+
+    /// The heights of the land of `ground`: what the audit of a cell reads
+    /// them from.
+    pub(crate) fn of_cells(ground: &'a [GroundCell]) -> Self {
         Self {
-            cells: near
-                .ground
+            cells: ground
                 .iter()
                 .filter(|cell| cell.heights.len() == GROUND_POINTS * GROUND_POINTS)
                 .map(|cell| ((&cell.worldspace, cell.x, cell.y), cell.heights.as_slice()))
                 .collect(),
-            water: near
-                .ground
+            water: ground
                 .iter()
                 .filter_map(|cell| Some(((&cell.worldspace, cell.x, cell.y), cell.water?)))
                 .collect(),

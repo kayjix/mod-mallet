@@ -75,6 +75,13 @@ pub enum Subject {
         /// The second of the two.
         second: Party,
     },
+    /// One place of the game: a cell outside, as `world|x,y`, or an
+    /// interior cell, as `cell:<editor id>`. Never a form id or a place in
+    /// the load order.
+    Place {
+        /// The place key.
+        place: String,
+    },
     /// The setup as a whole.
     Setup,
 }
@@ -92,6 +99,7 @@ impl Subject {
             Self::Pair { first, second } => {
                 format!("pair:{}+{}", first.identity(), second.identity())
             }
+            Self::Place { place } => format!("place:{place}"),
             Self::Setup => "setup".to_owned(),
         }
     }

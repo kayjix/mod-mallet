@@ -39,6 +39,7 @@ pub mod map;
 pub mod masters;
 pub mod meshes;
 pub mod missing_textures;
+pub mod navmesh_audit;
 mod navmesh_gen;
 pub mod navmesh_quality;
 pub mod navmesh_repair;

@@ -477,6 +477,18 @@ pub const NAVMESHES_OBJECTS_WITHOUT_PATHS: KindInfo = KindInfo {
     args: &["plugin", "count", "objects", "metres", "places"],
 };
 
+/// The paths of one place are damaged: some triangles lie buried in the
+/// ground or inside a solid object. Mod Mallet's own audit of the paths
+/// (not the game's) finds them; it never counts against the health of a
+/// setup (the findings are notes). The subject is the place, never a form
+/// id.
+pub const NAVMESHES_PATHS_DAMAGED: KindInfo = KindInfo {
+    id: "navmeshes.paths-damaged",
+    severity: Severity::Info,
+    confidence: Confidence::Likely,
+    args: &["place", "buried", "inside", "islands"],
+};
+
 /// The recent crash reports, summed up.
 pub const CRASHES_RECENT: KindInfo = KindInfo {
     id: "crashes.recent",
@@ -538,6 +550,7 @@ pub const ALL: &[KindInfo] = &[
     NAVMESHES_CHANGES_UNDONE,
     NAVMESHES_PATHS_STACKED,
     NAVMESHES_OBJECTS_WITHOUT_PATHS,
+    NAVMESHES_PATHS_DAMAGED,
     MESHES_MADE_FOR_OTHER_GAME,
     MESHES_TEXTURE_MISSING,
     MESHES_RETEXTURE_BYPASSED,
