@@ -101,6 +101,8 @@ pub struct Context<'a> {
     /// Where mods placed objects without paths, made when first asked
     /// for.
     unlaid: OnceCell<paths_unlaid::Unlaid>,
+    /// The mods that duplicate each other, made when first asked for.
+    twins: OnceCell<Vec<recommendations::TwinPair>>,
     /// What removing or switching off mods left behind, made when first
     /// asked for.
     removal: OnceCell<removal::Removal>,
@@ -119,6 +121,7 @@ impl<'a> Context<'a> {
             stacked: OnceCell::new(),
             unlaid: OnceCell::new(),
             removal: OnceCell::new(),
+            twins: OnceCell::new(),
         }
     }
 

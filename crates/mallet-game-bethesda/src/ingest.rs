@@ -260,6 +260,9 @@ pub fn read_setup_in(
 /// is shown again (the second version prefers Fallout 4's English names).
 const MARKER_CACHE: &str = "markers-2";
 
+/// The names of one plugin's string table, shared by those who need them.
+type Names = std::rc::Rc<HashMap<u32, String>>;
+
 /// Gathers the map markers of the plugins, with the files their names
 /// come from.
 struct MarkerReader<'a> {
@@ -270,6 +273,12 @@ struct MarkerReader<'a> {
     /// Keeps the markers of the game's own plugins.
     cache: &'a dyn TextCache,
     collector: markers::Collector,
+    /// The string tables of the setup, found when the first localized
+    /// plugin needs one.
+    index: std::cell::OnceCell<markers::StringIndex<'a>>,
+    /// The names last read, with the plugin they belong to: a plugin's
+    /// table is read once, however often its names are asked for.
+    last_names: std::cell::RefCell<Option<(String, Names)>>,
 }
 
 impl<'a> MarkerReader<'a> {
@@ -284,6 +293,8 @@ impl<'a> MarkerReader<'a> {
             archives,
             cache,
             collector: markers::Collector::new(game),
+            index: std::cell::OnceCell::new(),
+            last_names: std::cell::RefCell::new(None),
         }
     }
 
@@ -304,13 +315,26 @@ impl<'a> MarkerReader<'a> {
         self.collector.finish()
     }
 
-    /// The names of a localized plugin's strings; empty for any other.
-    fn names(&self, name: &str, plugin: &plugin::Plugin) -> HashMap<u32, String> {
-        if plugin.header.is_localized {
-            markers::string_table(name, self.loose, self.archives)
-        } else {
-            HashMap::new()
+    /// The names of a localized plugin's strings; empty for any other. A
+    /// table is read once: the plugin asked for last is remembered.
+    fn names(&self, name: &str, plugin: &plugin::Plugin) -> Names {
+        if !plugin.header.is_localized {
+            return std::rc::Rc::default();
         }
+        if let Ok(last) = self.last_names.try_borrow()
+            && let Some((last_name, names)) = last.as_ref()
+            && last_name == name
+        {
+            return std::rc::Rc::clone(names);
+        }
+        let index = self
+            .index
+            .get_or_init(|| markers::StringIndex::new(self.loose, self.archives));
+        let names = std::rc::Rc::new(index.table(name));
+        if let Ok(mut last) = self.last_names.try_borrow_mut() {
+            *last = Some((name.to_owned(), std::rc::Rc::clone(&names)));
+        }
+        names
     }
 
     /// The map markers of one of the game's own plugins: from the cache, or
@@ -967,6 +991,37 @@ mod tests {
             )
             .unwrap()
         }
+    }
+
+    #[test]
+    fn a_plugins_string_table_is_read_once() {
+        let directory = tempfile::tempdir().unwrap();
+        let table_file = directory.path().join("table.strings");
+        let mut table = 1u32.to_le_bytes().to_vec();
+        table.extend(5u32.to_le_bytes());
+        table.extend(7u32.to_le_bytes());
+        table.extend(0u32.to_le_bytes());
+        table.extend(b"Name\0");
+        fs::write(&table_file, table).unwrap();
+        let loose = vec![(
+            GamePath::new("data/strings/loc_english.strings"),
+            table_file.clone(),
+        )];
+        let localized = |flags| {
+            plugin::read(&mut io::Cursor::new(fixture::plugin(&[], flags, &[])), &[]).unwrap()
+        };
+        let reader = MarkerReader::new(Game::SkyrimSe, &loose, &[], &NoCache);
+
+        let first = reader.names("Loc.esp", &localized(0x80));
+        // The file is gone: a second asking is answered from what was read.
+        fs::remove_file(&table_file).unwrap();
+        let second = reader.names("Loc.esp", &localized(0x80));
+        assert!(std::rc::Rc::ptr_eq(&first, &second));
+        assert_eq!(first.get(&7).map(String::as_str), Some("Name"));
+        // Another plugin is asked for its own table.
+        assert!(reader.names("Other.esp", &localized(0x80)).is_empty());
+        // A plugin that is not localized has none.
+        assert!(reader.names("Loc.esp", &localized(0)).is_empty());
     }
 
     fn names(plugins: &[PluginFacts]) -> Vec<&str> {
