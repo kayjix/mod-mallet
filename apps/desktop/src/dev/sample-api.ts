@@ -2560,7 +2560,7 @@ export const sampleApi: Api = {
         fix: { type: "take-back" as const, loser: "Patch Hub.esp", doorsKeptOut: [] },
         removed: square(cx, cy, 0),
         added: [...square(cx + 300, cy, 0), ...square(cx + 300, cy + 300, 0)],
-        doors: [{ door, name: "Patch Hub Smithy", through: true }],
+        doors: [{ door, name: "Patch Hub Smithy", through: true, swimming: false }],
         reach: [],
       });
     }

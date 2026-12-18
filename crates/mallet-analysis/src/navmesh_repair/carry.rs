@@ -10,12 +10,13 @@
 //! carried triangles now touch, or by new triangles laid on the ground
 //! between (see `Work::lay_place`).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
-use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
+use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden};
 use mallet_core::facts::objects::Place;
 
+use super::generate::triangle_of;
 use super::{CarriedAlong, DoorFollowed, Moved, Work, midpoint, whole_point};
 use crate::contact::Point;
 use crate::geometry::mesh_vertex as vertex;
@@ -903,4 +904,32 @@ pub(super) fn in_carved(carry: &Carry, place: &Place, point: Point) -> bool {
         .carved
         .iter()
         .any(|(at, [a, b, c])| at == place && inside(*a, *b, *c, point))
+}
+
+/// The corners of the swimming triangles of `near` that `carried` moves away
+/// with a moved object (they keep their numbers, so a repair does not list
+/// them as taken out): where they stood, what is laid is water too.
+pub(super) fn swimming_moved(
+    near: &NearHidden,
+    carried: &[Carried],
+    swimming: &[BTreeSet<u32>],
+) -> Vec<[Point; 3]> {
+    let mut swum = Vec::new();
+    for each in carried {
+        let (Some(before), Some(water)) =
+            (near.navmeshes.get(each.navmesh), swimming.get(each.navmesh))
+        else {
+            continue;
+        };
+        for number in each
+            .triangles
+            .iter()
+            .filter(|number| water.contains(number))
+        {
+            if let Some(corners) = triangle_of(before, *number) {
+                swum.push(corners);
+            }
+        }
+    }
+    swum
 }

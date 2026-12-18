@@ -392,6 +392,10 @@ pub struct DoorAfter {
     pub name: Option<String>,
     /// Whether characters reach it and step through it with the repair.
     pub through: bool,
+    /// Whether the way there leads through swimming triangles, no dry way
+    /// does and the game's own paths did not reach it: characters swim to it,
+    /// which still counts as reached.
+    pub swimming: bool,
 }
 
 /// Every broken place between mods checked in full, and the repairs that

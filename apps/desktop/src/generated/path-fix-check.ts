@@ -191,6 +191,12 @@ export interface DoorAfter {
    */
   name?: string | null;
   /**
+   * Whether the way there leads through swimming triangles, no dry way
+   * does and the game's own paths did not reach it: characters swim to it,
+   * which still counts as reached.
+   */
+  swimming: boolean;
+  /**
    * Whether characters reach it and step through it with the repair.
    */
   through: boolean;

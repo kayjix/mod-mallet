@@ -471,7 +471,8 @@ pub fn repair_with_moves_swimming(
     swimming: &[BTreeSet<u32>],
 ) -> PathsRepair {
     let mut repair = repair_with_moves(near, hidden, carried, moved, carried_moved, standing);
-    let swum = relay::swimming_taken_out(near, &repair, swimming);
+    let mut swum = relay::swimming_taken_out(near, &repair, swimming);
+    swum.extend(carry::swimming_moved(near, carried_moved, swimming));
     relay::mark_swimming_repair(&mut repair, &swum);
     repair
 }
@@ -1474,6 +1475,21 @@ mod tests {
                 water,
             }],
         }
+    }
+
+    #[test]
+    fn only_swimming_triangles_of_the_carried_ones_are_listed_as_moved() {
+        let near = near(vec![ring_and_deck()], None);
+        let carried = vec![Carried {
+            hidden: 0,
+            navmesh: 0,
+            triangles: vec![8, 9],
+        }];
+        let water = vec![BTreeSet::from([9, 3])];
+        assert_eq!(carry::swimming_moved(&near, &carried, &water).len(), 1);
+        let none = carry::swimming_moved(&near, &carried, &[BTreeSet::new()]).len();
+        let missing = carry::swimming_moved(&near, &carried, &[]).len();
+        assert_eq!((none, missing), (0, 0));
     }
 
     #[test]

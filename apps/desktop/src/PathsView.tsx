@@ -977,6 +977,12 @@ function Consequences({
         return (
           <li key={`${door.door.plugin}:${door.door.localId}`} data-good={door.through}>
             {door.through ? t.doorThrough(name) : t.doorStill(name)}
+            {door.through && door.swimming && (
+              <>
+                {" "}
+                <Chip title={t.swimmingHint}>{t.swimmingMark}</Chip>
+              </>
+            )}
           </li>
         );
       })}

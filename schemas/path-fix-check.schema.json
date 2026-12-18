@@ -196,6 +196,10 @@
             "null"
           ]
         },
+        "swimming": {
+          "description": "Whether the way there leads through swimming triangles, no dry way\ndoes and the game's own paths did not reach it: characters swim to it,\nwhich still counts as reached.",
+          "type": "boolean"
+        },
         "through": {
           "description": "Whether characters reach it and step through it with the repair.",
           "type": "boolean"
@@ -203,7 +207,8 @@
       },
       "required": [
         "door",
-        "through"
+        "through",
+        "swimming"
       ]
     },
     "LostHow": {

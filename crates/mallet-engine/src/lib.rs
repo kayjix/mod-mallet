@@ -57,6 +57,7 @@ mod separation;
 mod settings;
 mod share;
 mod staging;
+mod swim_reach;
 mod switched_off;
 mod thumbnail;
 mod toolbox;

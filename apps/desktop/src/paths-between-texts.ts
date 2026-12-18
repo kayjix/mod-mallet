@@ -92,6 +92,9 @@ export interface PathsBetweenTexts {
   /** What happens to the doors with the repair. */
   doorThrough: (name: string) => string;
   doorStill: (name: string) => string;
+  /** A short mark on a door characters reach only by swimming, with its hint. */
+  swimmingMark: string;
+  swimmingHint: string;
   /** A door without a name. */
   aDoor: string;
   /** A place characters walked to that the loser's paths no longer reach. */
@@ -309,6 +312,8 @@ const en: PathsBetweenTexts = {
   legendLost: "What is lost",
   doorThrough: (name) => `Characters reach the door ${name} again and walk through it.`,
   doorStill: (name) => `Characters still do not use the door ${name}.`,
+  swimmingMark: "only by swimming",
+  swimmingHint: "The way there leads through water: characters swim, which counts as reaching it.",
   aDoor: "without a name",
   gone: (what, loser) =>
     `${capital(what)} is no longer on the paths: ${loser} took the paths there away, probably for something it built.`,
@@ -587,6 +592,8 @@ const de: PathsBetweenTexts = {
   legendLost: "Was verloren ist",
   doorThrough: (name) => `Figuren erreichen die Tür ${name} wieder und gehen hindurch.`,
   doorStill: (name) => `Figuren benutzen die Tür ${name} weiterhin nicht.`,
+  swimmingMark: "nur schwimmend",
+  swimmingHint: "Der Weg dorthin führt durch Wasser: Figuren schwimmen, das zählt als erreicht.",
   aDoor: "ohne Namen",
   gone: (what, loser) =>
     `${capital(what)} liegt nicht mehr auf den Wegen: ${loser} hat die Wege dort weggenommen, wohl für etwas, das es dort baut.`,
