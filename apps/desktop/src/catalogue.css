@@ -46,6 +46,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  /* The filters stay; only the list scrolls (it draws the rows in view only). */
+  overflow: hidden;
+}
+
+.catalogue-left > :not(.catalogue-scroll) {
+  flex: none;
+}
+
+.catalogue-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .catalogue-middle {
@@ -88,11 +101,6 @@
   list-style: none;
 }
 
-.catalogue-section {
-  display: grid;
-  gap: 3px;
-}
-
 .catalogue-section-head {
   display: flex;
   align-items: baseline;
@@ -115,10 +123,6 @@
   margin-left: auto;
   font-weight: 400;
   font-size: 0.8rem;
-}
-
-.catalogue-section > .catalogue-rows {
-  padding-left: 14px;
 }
 
 .catalogue-row {
@@ -315,4 +319,49 @@
 .catalogue-versions li:has(.catalogue-version[data-chosen="true"]) {
   border-color: var(--ok);
   box-shadow: 0 0 0 1px var(--ok);
+}
+
+/* The rows of the list have fixed heights (see `Catalogue.tsx`). */
+.catalogue-window {
+  margin: 0;
+  list-style: none;
+  box-sizing: content-box;
+}
+
+.catalogue-window-row {
+  box-sizing: border-box;
+  padding-bottom: 3px;
+}
+
+.catalogue-window-row > .catalogue-row,
+.catalogue-window-row > .catalogue-section-head {
+  height: 100%;
+  overflow: hidden;
+}
+
+.catalogue-window-row .catalogue-row {
+  align-content: center;
+}
+
+.catalogue-window-row .catalogue-row-name,
+.catalogue-window-row .catalogue-internal {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalogue-window-row .catalogue-row-from {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.catalogue-window-row .catalogue-section-head {
+  align-items: center;
+}
+
+/* A thing is set in under the head of its section. */
+.catalogue-window-row > .catalogue-row:not(.catalogue-set-row) {
+  width: calc(100% - 14px);
+  margin-left: 14px;
 }

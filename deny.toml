@@ -36,6 +36,9 @@ allow = [
     "ISC",
     "MIT",
     "MPL-2.0",
+    # libFuzzer's runtime (libfuzzer-sys, in fuzz/ only; nothing from it ships).
+    # The FSF lists it as compatible with the GPL.
+    "NCSA",
     "Unicode-3.0",
     "Zlib",
 ]

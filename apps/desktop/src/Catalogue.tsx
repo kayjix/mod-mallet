@@ -3,9 +3,10 @@
 // characters wear, on the same stage as the comparison of duels.
 
 import { Check, Pencil } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionResult, type ActionState, useAction, useSession } from "./Actions";
 import { AssetPlaces } from "./asset-places";
+import { WindowedList } from "./CatalogueWindow";
 import { setInGroup } from "./catalogue-groups";
 import { refreshAfterChoice } from "./catalogue-refresh";
 import {
@@ -42,9 +43,6 @@ type Origin = "all" | "chosen" | "game" | "creation-club" | "mods" | "changed" |
 type Selection = { kind: "item"; id: string } | { kind: "outfit"; id: string };
 
 const GROUPS: Group[] = ["characters", "weapons", "apparel", "items", "other"];
-
-/** How many rows a section of the list shows before *show more*. */
-const PAGE = 150;
 
 /** How many weapons a set puts on the stage. */
 const STAGE_WEAPONS = 2;
@@ -358,6 +356,16 @@ interface ListProps {
   onSelect: (selection: Selection) => void;
 }
 
+/** Row heights of the windowed lists, in pixels; the style gives rows exactly these. */
+const HEAD_HEIGHT = 35;
+const ITEM_HEIGHT = 58;
+const SET_HEIGHT = 80;
+
+/** One row of the list of things: a section's head or a thing. */
+type ListRow =
+  | { key: string; height: number; kind: "head"; title: string; count: number; open: boolean }
+  | { key: string; height: number; kind: "item"; item: CatalogueItem };
+
 function ItemList({
   index,
   choices,
@@ -369,8 +377,12 @@ function ItemList({
   onSelect,
 }: ListProps & { arrange: "category" | "material" }) {
   const c = useCatalogueTexts();
+  // The sections the user opened, by tab, arrangement and name.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const selectedId = selected?.kind === "item" ? selected.id : null;
   const sections = useMemo(() => {
     const found = new Map<string, CatalogueItem[]>();
+    let selectedSection: string | null = null;
     for (const item of index.catalogue.items) {
       if (
         GROUP_OF[item.category] !== group ||
@@ -380,42 +392,96 @@ function ItemList({
         continue;
       }
       const key = sectionOf(item, arrange, c);
-      found.set(key, [...(found.get(key) ?? []), item]);
+      const section = found.get(key);
+      if (section === undefined) {
+        found.set(key, [item]);
+      } else {
+        section.push(item);
+      }
+      if (item.id === selectedId) {
+        selectedSection = key;
+      }
     }
-    return [...found].sort(([a], [b]) => a.localeCompare(b));
-  }, [index, choices, group, arrange, origin, search, c]);
+    return { list: [...found].sort(([a], [b]) => a.localeCompare(b)), selectedSection };
+  }, [index, choices, group, arrange, origin, search, c, selectedId]);
 
-  if (sections.length === 0) {
+  const rows = useMemo(() => {
+    const flat: ListRow[] = [];
+    for (const [title, items] of sections.list) {
+      const name = `${group}|${arrange}|${title}`;
+      // A search, or the thing looked at, keeps its section open.
+      const open =
+        opened.has(name) ||
+        search !== "" ||
+        sections.list.length === 1 ||
+        sections.selectedSection === title;
+      flat.push({
+        key: `head|${name}`,
+        height: HEAD_HEIGHT,
+        kind: "head",
+        title,
+        count: items.length,
+        open,
+      });
+      if (open) {
+        for (const item of items) {
+          flat.push({ key: item.id, height: ITEM_HEIGHT, kind: "item", item });
+        }
+      }
+    }
+    return flat;
+  }, [sections, opened, group, arrange, search]);
+
+  if (sections.list.length === 0) {
     return <p className="aside">{c.nothingFound}</p>;
   }
-  const selectedId = selected?.kind === "item" ? selected.id : null;
   return (
-    <ul className="catalogue-list">
-      {sections.map(([title, items]) => (
-        <Section
-          key={title}
-          title={title}
-          count={items.length}
-          // A search, or the thing looked at, keeps its section open.
-          startOpen={search !== "" || sections.length === 1}
-          holdsSelected={items.some((item) => item.id === selectedId)}
-        >
-          <Paged
-            rows={items.map((item) => (
-              <li key={item.id}>
-                <ItemRow
-                  item={item}
-                  index={index}
-                  chosen={choices[item.id] !== undefined}
-                  selected={item.id === selectedId}
-                  onClick={() => onSelect({ kind: "item", id: item.id })}
-                />
-              </li>
-            ))}
+    <WindowedList
+      className="catalogue-scroll"
+      rows={rows}
+      focusKey={selectedId}
+      resetKey={`${group}|${arrange}|${origin}|${search}`}
+      render={(at) => {
+        const row = rows[at];
+        if (row === undefined) {
+          return null;
+        }
+        if (row.kind === "head") {
+          const name = `${group}|${arrange}|${row.title}`;
+          return (
+            <button
+              type="button"
+              className="catalogue-section-head"
+              aria-expanded={row.open}
+              onClick={() =>
+                setOpened((now) => {
+                  const next = new Set(now);
+                  if (row.open) {
+                    next.delete(name);
+                  } else {
+                    next.add(name);
+                  }
+                  return next;
+                })
+              }
+            >
+              <DisclosureMark open={row.open} />
+              <span>{row.title}</span>
+              <span className="aside">{row.count}</span>
+            </button>
+          );
+        }
+        return (
+          <ItemRow
+            item={row.item}
+            index={index}
+            chosen={choices[row.item.id] !== undefined}
+            selected={row.item.id === selectedId}
+            onClick={() => onSelect({ kind: "item", id: row.item.id })}
           />
-        </Section>
-      ))}
-    </ul>
+        );
+      }}
+    />
   );
 }
 
@@ -430,57 +496,6 @@ function sectionOf(item: CatalogueItem, arrange: "category" | "material", c: Cat
       : c.material(item.material);
   }
   return c.categories[item.category];
-}
-
-function Section({
-  title,
-  count,
-  startOpen,
-  holdsSelected,
-  children,
-}: {
-  title: string;
-  count: number;
-  startOpen: boolean;
-  holdsSelected: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(startOpen);
-  const shown = open || startOpen || holdsSelected;
-  return (
-    <li className="catalogue-section">
-      <button
-        type="button"
-        className="catalogue-section-head"
-        aria-expanded={shown}
-        onClick={() => setOpen(!shown)}
-      >
-        <DisclosureMark open={shown} />
-        <span>{title}</span>
-        <span className="aside">{count}</span>
-      </button>
-      {shown && <ul className="catalogue-rows">{children}</ul>}
-    </li>
-  );
-}
-
-/** Rows shown a page at a time, so that long sections stay quick. */
-function Paged({ rows }: { rows: ReactNode[] }) {
-  const c = useCatalogueTexts();
-  const [pages, setPages] = useState(1);
-  const limit = pages * PAGE;
-  return (
-    <>
-      {rows.slice(0, limit)}
-      {rows.length > limit && (
-        <li>
-          <button type="button" className="link-button" onClick={() => setPages(pages + 1)}>
-            {c.showMore(Math.min(PAGE, rows.length - limit))}
-          </button>
-        </li>
-      )}
-    </>
-  );
 }
 
 function ItemRow({
@@ -503,7 +518,9 @@ function ItemRow({
     .filter((found) => found?.origin === "mod");
   return (
     <button type="button" className="catalogue-row" aria-current={selected} onClick={onClick}>
-      <span className="catalogue-row-name">{nameOf(item)}</span>
+      <span className="catalogue-row-name" title={nameOf(item)}>
+        {nameOf(item)}
+      </span>
       <span className="catalogue-row-from">
         {source?.origin === "mod" && <span>{modName(source, index.modNames)}</span>}
         {changers.length > 0 && (
@@ -548,32 +565,44 @@ function OutfitList({ index, choices, group, origin, search, selected, onSelect 
       );
   }, [index, choices, group, origin, search]);
 
+  const rows = useMemo(
+    () => outfits.map((outfit) => ({ key: outfit.id, height: SET_HEIGHT })),
+    [outfits],
+  );
   if (outfits.length === 0) {
     return <p className="aside">{c.nothingFound}</p>;
   }
   const selectedId = selected?.kind === "outfit" ? selected.id : null;
   return (
-    <ul className="catalogue-list catalogue-rows">
-      <Paged
-        rows={outfits.map((outfit) => (
-          <li key={outfit.id}>
-            <button
-              type="button"
-              className="catalogue-row catalogue-set-row"
-              aria-current={outfit.id === selectedId}
-              onClick={() => onSelect({ kind: "outfit", id: outfit.id })}
-            >
-              <span className="catalogue-row-name">{outfitTitle(outfit, index)}</span>
-              <span className="catalogue-row-from">
-                <span>{c.setPieces(outfit.worn.length, outfit.weapons.length)}</span>
-                {outfit.characters > 0 && <span>{c.worn(outfit.characters)}</span>}
-              </span>
-              {outfit.editorId && <span className="catalogue-internal">{outfit.editorId}</span>}
-            </button>
-          </li>
-        ))}
-      />
-    </ul>
+    <WindowedList
+      className="catalogue-scroll"
+      rows={rows}
+      focusKey={selectedId}
+      resetKey={`${group}|${origin}|${search}`}
+      render={(at) => {
+        const outfit = outfits[at];
+        if (outfit === undefined) {
+          return null;
+        }
+        return (
+          <button
+            type="button"
+            className="catalogue-row catalogue-set-row"
+            aria-current={outfit.id === selectedId}
+            onClick={() => onSelect({ kind: "outfit", id: outfit.id })}
+          >
+            <span className="catalogue-row-name" title={outfitTitle(outfit, index)}>
+              {outfitTitle(outfit, index)}
+            </span>
+            <span className="catalogue-row-from">
+              <span>{c.setPieces(outfit.worn.length, outfit.weapons.length)}</span>
+              {outfit.characters > 0 && <span>{c.worn(outfit.characters)}</span>}
+            </span>
+            {outfit.editorId && <span className="catalogue-internal">{outfit.editorId}</span>}
+          </button>
+        );
+      }}
+    />
   );
 }
 

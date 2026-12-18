@@ -40,7 +40,6 @@ export interface CatalogueTexts {
   noMaterial: string;
   noRace: string;
   nothingFound: string;
-  showMore: (count: number) => string;
   pickSomething: string;
   /** How many characters wear an outfit. */
   worn: (count: number) => string;
@@ -218,7 +217,6 @@ const en: CatalogueTexts = {
   noMaterial: "No material",
   noRace: "No race",
   nothingFound: "Nothing matches.",
-  showMore: (count) => `Show ${count} more`,
   pickSomething: "Pick something on the left to look at it.",
   worn: (count) => (count === 1 ? "worn by 1 character" : `worn by ${count} characters`),
   setPieces: (worn, weapons) =>
@@ -354,7 +352,6 @@ const de: CatalogueTexts = {
   noMaterial: "Ohne Material",
   noRace: "Ohne Volk",
   nothingFound: "Nichts gefunden.",
-  showMore: (count) => `${count} weitere zeigen`,
   pickSomething: "Wähle links etwas aus, um es anzusehen.",
   worn: (count) => (count === 1 ? "von 1 Figur getragen" : `von ${count} Figuren getragen`),
   setPieces: (worn, weapons) =>

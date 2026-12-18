@@ -1,0 +1,53 @@
+name: Fuzzing
+
+# ADR 0013: the readers of untrusted files are fuzzed with libFuzzer on Linux.
+# It needs a nightly compiler and takes about ten minutes, so it runs weekly
+# and on request, not on every push. The quick check that does run on every
+# push is `cargo xtask fuzz-smoke`, part of `cargo xtask ci`.
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fuzz:
+    name: Fuzz the readers (Linux, nightly)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      # The tool is built with the nightly compiler, outside the repository's
+      # pinned toolchain.
+      - run: cargo +nightly install --locked cargo-fuzz
+        working-directory: ${{ runner.temp }}
+      # The starting files of every target, written by the stable build.
+      - run: cargo xtask fuzz-smoke --write-seeds fuzz/corpus
+      - name: Build every target
+        working-directory: fuzz
+        run: cargo +nightly fuzz build
+      - name: Run every target for 60 seconds
+        working-directory: fuzz
+        run: |
+          for target in $(cargo +nightly fuzz list); do
+            echo "::group::$target"
+            cargo +nightly fuzz run "$target" "corpus/$target" -- -max_total_time=60
+            echo "::endgroup::"
+          done
+      - name: Keep what a crash left behind
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts
+          if-no-files-found: ignore

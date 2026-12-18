@@ -18,7 +18,7 @@ use mallet_engine::ScanOptions;
 /// deleted first, so that the first read is the real one; without, a
 /// catalogue kept by an earlier run is read as the app reads it after a
 /// restart.
-pub(crate) fn run(fresh: bool, cache: Option<PathBuf>) -> Result<()> {
+pub(crate) fn run(fresh: bool, cache: Option<PathBuf>, write_json: Option<PathBuf>) -> Result<()> {
     let options = match mallet_engine::default_settings_path() {
         Some(path) => mallet_engine::load_settings(&path)
             .with_context(|| format!("the settings at {} could not be read", path.display()))?
@@ -58,6 +58,12 @@ pub(crate) fn run(fresh: bool, cache: Option<PathBuf>) -> Result<()> {
             "  [after a restart: from the cache file if one was kept]"
         }
     );
+
+    if let Some(path) = write_json {
+        let text = serde_json::to_string_pretty(&*catalogue)?;
+        std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
+        println!("catalogue written to {}", path.display());
+    }
 
     let (again, took) = timed(|| mallet_engine::catalogue_cached(&options, Some(&cache), language));
     println!(
