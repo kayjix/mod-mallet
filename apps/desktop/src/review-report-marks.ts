@@ -73,3 +73,8 @@ export function reportChecked(
 export function laterDay(a: number | null, b: number | null): number | null {
   return a === null ? b : b === null ? a : Math.max(a, b);
 }
+
+/** The later of two marks, either of which may be missing; a tie goes to `b`. */
+export function laterMark<T extends { at: number }>(a: T | null, b: T | null): T | null {
+  return a !== null && (b === null || a.at > b.at) ? a : b;
+}

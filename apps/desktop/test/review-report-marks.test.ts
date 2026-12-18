@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { laterDay, reportChecked, reportMark, spotPlaceKey } from "../src/review-report-marks.ts";
+import {
+  laterDay,
+  laterMark,
+  reportChecked,
+  reportMark,
+  spotPlaceKey,
+} from "../src/review-report-marks.ts";
 
 const at42 = spotPlaceKey({ type: "exterior", world: "Tamriel", x: 4, y: 2 });
 const entry = (key: string, at: number, extra: object = {}) => ({
@@ -58,5 +64,18 @@ describe("the fine tick of a place", () => {
     assert.equal(laterDay(100, null), 100);
     assert.equal(laterDay(null, 7), 7);
     assert.equal(laterDay(100, 7), 100);
+  });
+});
+
+describe("the later of two not-fine marks", () => {
+  test("the newer wins, a tie goes to the second, a missing one yields the other", () => {
+    const old = { at: 1, id: "old" };
+    const newer = { at: 2, id: "new" };
+    assert.equal(laterMark(old, newer), newer);
+    assert.equal(laterMark(newer, old), newer);
+    assert.equal(laterMark(old, { at: 1, id: "tie" })?.id, "tie");
+    assert.equal(laterMark(old, null), old);
+    assert.equal(laterMark(null, old), old);
+    assert.equal(laterMark(null, null), null);
   });
 });

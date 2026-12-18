@@ -100,7 +100,13 @@ import {
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { reachTexts } from "./reach-texts";
 import { RelayPaths } from "./relay-paths";
-import { laterDay, reportChecked, reportMark, spotPlaceKey } from "./review-report-marks";
+import {
+  laterDay,
+  laterMark,
+  reportChecked,
+  reportMark,
+  spotPlaceKey,
+} from "./review-report-marks";
 import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { Chip, EmptyState, LoadingLine, Notice } from "./ui/kit";
@@ -151,8 +157,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       [spotPlaceKey(conflict.location)],
       decisions.patchesOf(key).length > 0,
     );
-    const byKey = notFineMarks.get(key) ?? null;
-    return byPlace !== null && (byKey === null || byPlace.at > byKey.at) ? byPlace : byKey;
+    return laterMark(byPlace, notFineMarks.get(key) ?? null);
   };
   const conflicts = useMemo(
     () => (report.pathConflicts ?? []).filter((conflict) => !isSetAside(conflict, ignored)),

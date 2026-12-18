@@ -136,7 +136,13 @@ import {
   withRestores,
 } from "./restores";
 import { type Cluster, collisionClusters, passageKey, spotsInPassages } from "./review-clusters";
-import { laterDay, reportChecked, reportMark, spotPlaceKey } from "./review-report-marks";
+import {
+  laterDay,
+  laterMark,
+  reportChecked,
+  reportMark,
+  spotPlaceKey,
+} from "./review-report-marks";
 import { spotNotesTexts } from "./spot-notes-texts";
 import { DisablePluginsButton, ShowFilesButton, STILL_LOADED, stillFiles } from "./still-loaded";
 import { switchedOffTexts } from "./switched-off-texts";
@@ -712,7 +718,7 @@ export function Collisions({
       spots.some((item) => decision(item) !== undefined),
     );
     const byKeys = latestMark(notFine, keys);
-    return byPlace !== null && (byKeys === null || byPlace.at > byKeys.at) ? byPlace : byKeys;
+    return laterMark(byPlace, byKeys);
   };
   // The same for the "fine" tick: the day a visit found the spots fine, by
   // their decision keys or by the place.
@@ -2143,61 +2149,60 @@ function WorkList({
             {isOpen && without.length > 0 && <Orphans objects={without} />}
             {isOpen && (
               <ul className="work-items">
-                {visible.map((item, index) => (
-                  <li
-                    key={item.key}
-                    className={
-                      index > 0 && visible[index - 1]?.passage === item.passage
-                        ? "work-in-passage"
-                        : undefined
-                    }
-                  >
-                    <button
-                      type="button"
-                      className="work-item"
-                      aria-current={item === current || item.key === marked ? "true" : undefined}
-                      data-key={item.key}
-                      data-done={(checklist && decision(item) !== undefined) || undefined}
-                      onClick={() => onPick(item)}
+                {visible.map((item, index) => {
+                  const day = checkedOf(item);
+                  const mark = markOf(item);
+                  return (
+                    <li
+                      key={item.key}
+                      className={
+                        index > 0 && visible[index - 1]?.passage === item.passage
+                          ? "work-in-passage"
+                          : undefined
+                      }
                     >
-                      <PlaceIcon shape="circle" origin="spot" kind={item.kind} />
-                      <span className="work-item-text">
-                        <span className="work-item-names">
-                          {[
-                            ...new Set(
-                              item.sides.map((side) => side.parts[0]?.name ?? side.plugin),
-                            ),
-                          ].join(" · ")}
+                      <button
+                        type="button"
+                        className="work-item"
+                        aria-current={item === current || item.key === marked ? "true" : undefined}
+                        data-key={item.key}
+                        data-done={(checklist && decision(item) !== undefined) || undefined}
+                        onClick={() => onPick(item)}
+                      >
+                        <PlaceIcon shape="circle" origin="spot" kind={item.kind} />
+                        <span className="work-item-text">
+                          <span className="work-item-names">
+                            {[
+                              ...new Set(
+                                item.sides.map((side) => side.parts[0]?.name ?? side.plugin),
+                              ),
+                            ].join(" · ")}
+                          </span>
+                          <span className="aside">
+                            {by === "mods"
+                              ? item.region.label
+                              : item.sides.map((side) => side.plugin).join(" · ")}
+                          </span>
                         </span>
-                        <span className="aside">
-                          {by === "mods"
-                            ? item.region.label
-                            : item.sides.map((side) => side.plugin).join(" · ")}
-                        </span>
-                      </span>
-                      {pins.has(item.key) && (
-                        <span className="work-pin" title={pinText.pinned}>
-                          <PinIcon />
-                        </span>
-                      )}
-                      {checkedOf(item) !== null && (
-                        <span
-                          className="work-checked-mark"
-                          title={g.checkedBadge(dayOf(checkedOf(item) ?? 0, lang))}
-                        >
-                          <Icon of={Check} />
-                        </span>
-                      )}
-                      {markOf(item) !== null && (
-                        <NotFineSign
-                          mark={markOf(item) as NotFineMark}
-                          className="work-checked-mark"
-                        />
-                      )}
-                      <Status decided={decision(item)} doors={item.spot.doors} />
-                    </button>
-                  </li>
-                ))}
+                        {pins.has(item.key) && (
+                          <span className="work-pin" title={pinText.pinned}>
+                            <PinIcon />
+                          </span>
+                        )}
+                        {day !== null && (
+                          <span
+                            className="work-checked-mark"
+                            title={g.checkedBadge(dayOf(day, lang))}
+                          >
+                            <Icon of={Check} />
+                          </span>
+                        )}
+                        {mark !== null && <NotFineSign mark={mark} className="work-checked-mark" />}
+                        <Status decided={decision(item)} doors={item.spot.doors} />
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
