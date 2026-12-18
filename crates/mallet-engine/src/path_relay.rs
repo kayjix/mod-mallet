@@ -1044,6 +1044,11 @@ mod probe {
         )
     }
 
+    /// The most new triangles the probe lets lie over a triangle of the old
+    /// paths that stays (the overlap rule leaves a join it cannot spare; the
+    /// reference setup has 0 to 6).
+    const MOST_LEFT_OVER: usize = 8;
+
     /// Every stacked place of the real setup, read only: each laid anew in a
     /// box of its triangles plus 512 units, with the rating, how the reach is
     /// proved (a door or marker near the new paths, or the ways through the
@@ -1098,6 +1103,12 @@ mod probe {
             println!(
                 "{}",
                 proof_line(&format!("{} | {}", stack.place, stack.first), &build, &made)
+            );
+            let over = mallet_analysis::navmesh_repair::new_over_kept(&made.near, &made.built);
+            assert!(
+                over <= MOST_LEFT_OVER,
+                "{}: {over} new triangles over kept old ones (at most {MOST_LEFT_OVER})",
+                stack.place
             );
         }
     }

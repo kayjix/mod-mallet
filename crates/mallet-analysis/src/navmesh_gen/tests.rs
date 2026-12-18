@@ -1224,9 +1224,15 @@ fn pillars_close_together_are_a_wood_outside_and_no_wood_inside() {
 /// `(edge_x, 100)` to `(edge_x, `end`)`, the old triangles lying east of it
 /// (so, seen from the platform, the paths that stay are behind the edge).
 fn platform_beside_an_open_edge(edge_x: f64, end: f64) -> Vec<RegionMesh> {
+    platform_beside_a_raised_open_edge(edge_x, end, 0.0)
+}
+
+/// As [`platform_beside_an_open_edge`], the open edge `rise` units higher
+/// than the platform (the landing of a stair ends short of the old floor).
+fn platform_beside_a_raised_open_edge(edge_x: f64, end: f64, rise: f64) -> Vec<RegionMesh> {
     let solids = floor([0.0, 0.0], [600.0, 600.0], 0.0);
     let covered = |point: [f64; 3]| point[0] > edge_x;
-    let points = [[edge_x, 100.0, 0.0], [edge_x, end, 0.0]];
+    let points = [[edge_x, 100.0, rise], [edge_x, end, rise]];
     let segments = [(0, 1)];
     generate(
         &Settings::skyrim(16.0),
@@ -1279,4 +1285,20 @@ fn an_open_edge_far_beyond_the_ground_is_not_joined() {
     let meshes = platform_beside_an_open_edge(900.0, 500.0);
     assert_ne!(meshes.len(), 0);
     assert!(!lies_on_the_edge(&meshes, 900.0, 500.0));
+}
+
+#[test]
+fn a_landing_short_of_the_old_floor_in_length_and_height_is_joined() {
+    // The tower's landing: the new floor ends 17 units short of the open edge
+    // and the edge lies 8 units higher.
+    let meshes = platform_beside_a_raised_open_edge(617.0, 500.0, 8.0);
+    let at =
+        |vertex: [f64; 3], y: f64| (vertex[0] - 617.0).abs() < 1.0 && (vertex[1] - y).abs() < 1.0;
+    let joined = meshes.iter().any(|mesh| {
+        mesh.triangles.iter().any(|triangle| {
+            let corners = triangle.map(|corner| mesh.vertices[corner]);
+            corners.iter().any(|a| at(*a, 100.0)) && corners.iter().any(|b| at(*b, 500.0))
+        })
+    });
+    assert!(joined, "{meshes:#?}");
 }
