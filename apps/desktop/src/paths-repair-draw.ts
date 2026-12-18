@@ -37,34 +37,60 @@ function corners(triangles: PathTriangles): Float32Array {
   return flat;
 }
 
+/** How a lit part stands out, as a lit mod's paths do in the paths mode. */
+const LIT_RGBA = [0.94, 0.89, 0.26, 0.8] as const;
+
+/** How much of its strength a part keeps while another is lit. */
+const FADED = 0.35;
+
 /**
  * The groups that draw `repair`: the new paths with their edges (striped
  * while new or only proposed, dotted once settled), the paths taken out as
- * red outlines.
+ * red outlines. The part the legend lights stands out in the colour of a lit
+ * mod, and the other part steps back.
  */
 export function repairGroups(repair: PathsOverlay, look: RepairLook): PathGroup[] {
   const groups: PathGroup[] = [];
+  const someLit = look.lit === "added" || look.lit === "removed";
   if (repair.removed.length > 0) {
     const lit = look.lit === "removed";
-    groups.push({
-      corners: corners(repair.removed),
-      colour: [...REMOVED_RGB, lit ? 0.7 : 0.85],
-      pattern: lit ? "hatch" : "outline",
-      edges: lit,
-    });
+    groups.push(
+      lit
+        ? { corners: corners(repair.removed), colour: [...LIT_RGBA], pattern: "solid", edges: true }
+        : {
+            corners: corners(repair.removed),
+            colour: [...REMOVED_RGB, someLit ? 0.85 * FADED : 0.85],
+            pattern: "outline",
+            edges: false,
+          },
+    );
   }
   if (repair.added.length > 0) {
     const lit = look.lit === "added";
-    const glow = lit ? 1 : look.glow;
-    const striped = look.proposed || glow > 0.4;
-    groups.push({
-      corners: corners(repair.added),
-      colour: [...ADDED_RGB, look.proposed ? 0.6 : 0.6 + 0.35 * glow],
-      pattern: striped ? "stripes" : "dots",
-      edges: true,
-    });
+    const striped = look.proposed || look.glow > 0.4;
+    groups.push(
+      lit
+        ? { corners: corners(repair.added), colour: [...LIT_RGBA], pattern: "solid", edges: true }
+        : {
+            corners: corners(repair.added),
+            colour: [
+              ...ADDED_RGB,
+              (look.proposed ? 0.6 : 0.6 + 0.35 * look.glow) * (someLit ? FADED : 1),
+            ],
+            pattern: striped ? "stripes" : "dots",
+            edges: !someLit,
+          },
+    );
   }
   return groups;
+}
+
+/** The paths around a repair, stepped back while a part of the legend is lit. */
+export function fadedGroups(groups: readonly PathGroup[]): PathGroup[] {
+  return groups.map((group) => {
+    const [r, g, b, a] = group.colour;
+    return { ...group, colour: [r, g, b, a * FADED], edges: false };
+  });
 }
 
 /** What a card was last seen to be: which place, and whether its repair was chosen. */

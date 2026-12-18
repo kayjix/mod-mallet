@@ -46,30 +46,34 @@ export function RepairSwitch({
 /** The entries of what the card draws, to put into the legend box. */
 export function RepairEntries({
   entries,
-  lit,
-  onLight,
+  pinned,
+  onPoint,
+  onPin,
   t,
 }: {
   entries: RepairEntry[];
-  lit: RepairEntryKind | null;
-  onLight: (kind: RepairEntryKind | null) => void;
+  /** The entry a click keeps lit, as the mods' list does. */
+  pinned: RepairEntryKind | null;
+  /** The entry the pointer or the keyboard is on, lit while it stays there. */
+  onPoint: (kind: RepairEntryKind | null) => void;
+  onPin: (kind: RepairEntryKind | null) => void;
   t: PathsBetweenTexts;
 }) {
   return (
     <div className="paths-repair-legend">
       {entries.length > 0 && (
-        <ul className="paths-legend-list" onMouseLeave={() => onLight(null)}>
+        <ul className="paths-legend-list" onMouseLeave={() => onPoint(null)}>
           {entries.map((entry) => (
             <li key={entry.kind}>
               <button
                 type="button"
                 className="paths-legend-mod"
                 title={t.legendRepairHint}
-                aria-pressed={lit === entry.kind}
-                onMouseEnter={() => onLight(entry.kind)}
-                onFocus={() => onLight(entry.kind)}
-                onBlur={() => onLight(null)}
-                onClick={() => onLight(lit === entry.kind ? null : entry.kind)}
+                aria-pressed={pinned === entry.kind}
+                onMouseEnter={() => onPoint(entry.kind)}
+                onFocus={() => onPoint(entry.kind)}
+                onBlur={() => onPoint(null)}
+                onClick={() => onPin(pinned === entry.kind ? null : entry.kind)}
               >
                 <span className="paths-swatch" data-style={SWATCH[entry.kind]} aria-hidden="true" />
                 <span className="paths-legend-mod-name" title={entry.label}>

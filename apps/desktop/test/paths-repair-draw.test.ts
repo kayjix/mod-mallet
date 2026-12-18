@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { clamp } from "../src/paths-clamp.ts";
-import { newlyChosen, repairGroups } from "../src/paths-repair-draw.ts";
+import { fadedGroups, newlyChosen, repairGroups } from "../src/paths-repair-draw.ts";
 
 const triangle = [
   [0, 0, 0],
@@ -33,10 +33,38 @@ describe("how a repair is drawn", () => {
     assert.equal(groups.find((group) => group.edges)?.pattern, "stripes");
   });
 
-  test("takes out in outline, and lights the legend's choice", () => {
+  test("takes out in outline", () => {
     assert.equal(repairGroups(repair, { glow: 0, proposed: false })[0]?.pattern, "outline");
-    const lit = repairGroups(repair, { glow: 0, proposed: false, lit: "added" });
-    assert.equal(lit.find((group) => group.edges)?.pattern, "stripes");
+  });
+
+  test("the paths it brings back stand out when lit, also while only proposed", () => {
+    // Before, a lit proposed repair drew just as it did unlit (0.13.1).
+    const plain = repairGroups(repair, { glow: 0, proposed: true });
+    const lit = repairGroups(repair, { glow: 0, proposed: true, lit: "added" });
+    const [takenOut, broughtBack] = lit;
+    assert.equal(broughtBack?.pattern, "solid");
+    assert.notDeepEqual(broughtBack?.colour, plain[1]?.colour);
+    assert.ok((takenOut?.colour[3] ?? 1) < (plain[0]?.colour[3] ?? 0));
+  });
+
+  test("the paths it takes away stand out when lit", () => {
+    const [takenOut, broughtBack] = repairGroups(repair, {
+      glow: 0,
+      proposed: false,
+      lit: "removed",
+    });
+    assert.equal(takenOut?.pattern, "solid");
+    assert.equal(broughtBack?.edges, false);
+  });
+
+  test("the paths around step back while a part is lit", () => {
+    const around = repairGroups(repair, { glow: 0, proposed: false });
+    const faded = fadedGroups(around);
+    assert.equal(faded.length, around.length);
+    for (const [index, group] of faded.entries()) {
+      assert.ok(group.colour[3] < (around[index]?.colour[3] ?? 0));
+      assert.equal(group.edges, false);
+    }
   });
 
   test("draws nothing for no repair", () => {

@@ -75,6 +75,7 @@ import { pathsModeTexts } from "./paths-mode-texts";
 import { lostArea } from "./paths-relay";
 import {
   type ChosenSeen,
+  fadedGroups,
   newlyChosen,
   type RepairLook,
   repairGroups,
@@ -1100,7 +1101,9 @@ function PathsStage({
   // What the view shows: the game as it is now, or with the repair; and
   // which part of the legend is lit.
   const [view, setView] = useState<RepairView>("repair");
-  const [lit, setLit] = useState<RepairEntryKind | null>(null);
+  const [pointedEntry, setPointedEntry] = useState<RepairEntryKind | null>(null);
+  const [pinnedEntry, setPinnedEntry] = useState<RepairEntryKind | null>(null);
+  const lit = pointedEntry ?? pinnedEntry;
   const fix = check?.fix ?? null;
   const repair = useMemo<PathsOverlay | null>(
     () =>
@@ -1172,7 +1175,13 @@ function PathsStage({
   const switcher = switchable ? <RepairSwitch view={view} onView={setView} t={t} /> : null;
   const extra =
     entries.length > 0 && (view === "repair" || !switchable) ? (
-      <RepairEntries entries={entries} lit={lit} onLight={setLit} t={t} />
+      <RepairEntries
+        entries={entries}
+        pinned={pinnedEntry}
+        onPoint={setPointedEntry}
+        onPin={setPinnedEntry}
+        t={t}
+      />
     ) : null;
   const pathsMode = usePathsMode({
     area,
@@ -1188,8 +1197,9 @@ function PathsStage({
   const paths = useMemo<PathsOverlay | null>(() => {
     const base = withPaths(pathsMode.overlay, null);
     const look: RepairLook = { glow, proposed: !chosen, lit };
+    const around = base?.groups ?? [];
     const groups = [
-      ...(base?.groups ?? []),
+      ...(lit !== null && view === "repair" ? fadedGroups(around) : around),
       ...(repair !== null && view === "repair" ? repairGroups(repair, look) : []),
     ];
     const marks = [...(base?.marks ?? []), ...(rings === null ? [] : [rings])];
