@@ -129,7 +129,6 @@ app does not do yet:
   any threading (the scan 74 s to 47 s, the engine four times as fast) but
   it changes every shell; not decided here, left for a record of its own
   ([ADR 0125](0125-mimalloc-is-the-allocator-of-the-shells.md) decided it).
-  it changes every shell; not decided here, left for a record of its own.
 
 ## Changed on 2026-12-18: the game alone as a second scene
 

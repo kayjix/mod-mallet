@@ -327,7 +327,7 @@ fn the_game_alone_changes_the_fingerprint_of_a_cell_and_its_neighbours() {
     let base = world(3, 6, 6);
     let before = Fingerprints::of(&base);
     let effective = |snapshot: &WorldSnapshot, cell: Cell| {
-        Fingerprints::of(snapshot).effective(&tamriel(), cell, "audit-2")
+        Fingerprints::of(snapshot).effective(&tamriel(), cell, "audit-4")
     };
     // The game's land under the cell differs.
     let mut land = base.clone();
