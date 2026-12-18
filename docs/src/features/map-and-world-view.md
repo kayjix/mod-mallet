@@ -54,7 +54,7 @@ The engine keeps what it read for the 3D views per game and folder: the plugins 
 
 - Deleted objects and objects the game starts with switched off: by their own "initially disabled" flag, or because their chain of enable parents (`XESP`, "opposite of parent" honoured) says so. Chains are followed up to 32 parents; a parent that was not read, or a chain that comes back to itself, counts as switched on.
 - Base objects without a `.nif` model, or whose model path contains "marker" (markers the game does not show).
-- Characters (`ACHR` is not read), effects and lighting.
+- Characters as models (placed characters, `ACHR`, are read and drawn as a figure sign with the *Places to sit, lean, work* switch, see [3D interaction](3d-interaction.md)), effects and lighting.
 - In Skyrim's meshes, surfaces with an effect shader (`BSEffectShaderProperty`: glow, flames, mist); Fallout 4 keeps them, because its glass uses them. Hidden nodes.
 - Mod Mallet's own plugins of moves (`placing_plugins`, `swap::is_moves_plugin`): what is placed is read without them, and each move is drawn from the decisions, once, where the object stands without it. A move taken back in the decisions shows the object back in place even while an older plugin of moves still moves it in the game.
 - Trees, when "Show trees" is off.
@@ -132,6 +132,7 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 - **2026-12-17**: the Names switch has three states (off, places only, everything) and `off` really draws no text; it is in the interior view and the comparison stage too; the cards of a place, a cell and a spot open the place file.
 - **2026-12-18**: the Map page opens in the 3D relief for a user who never chose; the choice of *Map* or *3D relief* is kept for the next time (`map-mode.ts`, local storage `mod-mallet.mapMode`).
 - **2026-12-18**: in the narrow list of places at 1280x720 a long chip name (such as *Clashes of mods*) wraps inside its chip instead of pushing the column sideways; a switch chip whose words are cut elsewhere shows them in full as a tooltip.
+- **2026-12-18**: the list of what a place up close leaves out no longer says characters are not read: placed characters are read and drawn as a figure sign since the harbour package; only their models are left out.
 
 Where the records and the code differ, the code is described above:
 
