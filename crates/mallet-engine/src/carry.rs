@@ -23,7 +23,7 @@ use mallet_core::reach::{ReachAfter, WalkwayReach};
 use mallet_core::walkway_repair::RepairedPaths;
 use mallet_game_bethesda::area::AreaObject;
 use mallet_game_bethesda::navmesh_records::{AddedDoor, NavmeshRecord, Repaired};
-use mallet_game_bethesda::walkways::Around;
+use mallet_game_bethesda::walkways::{Around, Swimming};
 
 use crate::ScanOptions;
 use crate::area::reader;
@@ -54,6 +54,10 @@ struct Area {
     meshes: BTreeMap<String, ModelMesh>,
     /// Every version of the meshes of the cells around.
     near: NearHidden,
+    /// By mesh of `near`, the triangles the plugins flag as water: characters
+    /// swim there, and what is laid where such a triangle was taken out is
+    /// water too.
+    swimming: Swimming,
     /// The places characters walk to there.
     destinations: Vec<PlacedDestination>,
     /// The cells read.
@@ -111,13 +115,14 @@ impl Area {
             .collect();
         let carried = walkways::carried(&hidden, &self.near);
         let carried_moved = walkways::carried(&moved_objects, &self.near);
-        navmesh_repair::repair_with_moves(
+        navmesh_repair::repair_with_moves_swimming(
             &self.near,
             &hidden,
             &carried,
             &moved,
             &carried_moved,
             &standing,
+            &self.swimming,
         )
     }
 
@@ -201,10 +206,10 @@ fn read_area(
     let skip: HashSet<&RecordId> = moved_ids.iter().chain(&hidden_ids).collect();
     let standing = standing_near(&mut reader, &around_objects, &spots, &skip, cell.as_ref());
     let around = cells_around(place, cell.as_ref(), &spots);
-    let (near, destinations) = if found_moves.is_empty() {
-        (NearHidden::default(), Vec::new())
+    let (near, destinations, swimming) = if found_moves.is_empty() {
+        (NearHidden::default(), Vec::new(), Vec::new())
     } else {
-        reader.navmeshes_to_repair_with_destinations(&around)
+        reader.navmeshes_to_repair_swimming(&around)
     };
     drop(reader);
 
@@ -233,6 +238,7 @@ fn read_area(
         standing,
         meshes,
         near,
+        swimming,
         destinations,
         around,
     })

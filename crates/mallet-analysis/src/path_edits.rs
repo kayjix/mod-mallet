@@ -141,6 +141,8 @@ pub struct Editor<'a> {
     destinations: &'a [PlacedDestination],
     used: HashMap<&'a RecordId, usize>,
     meshes: BTreeMap<usize, EditedMesh>,
+    /// By mesh, the triangles the plugins flag as water (characters swim there).
+    swimming: Vec<BTreeSet<u32>>,
 }
 
 impl<'a> Editor<'a> {
@@ -158,7 +160,17 @@ impl<'a> Editor<'a> {
                 .map(|(index, shape)| (&shape.id, index))
                 .collect(),
             meshes: BTreeMap::new(),
+            swimming: Vec::new(),
         }
+    }
+
+    /// Tells the editor which triangles of each mesh of `near` the plugins
+    /// flag as water (by the number of the mesh): a triangle laid where one of
+    /// them was taken out is water too.
+    #[must_use]
+    pub fn with_swimming(mut self, swimming: &[BTreeSet<u32>]) -> Self {
+        self.swimming = swimming.to_vec();
+        self
     }
 
     /// Makes `edit`, or says why it is refused; a refused edit changes
@@ -178,6 +190,7 @@ impl<'a> Editor<'a> {
             near: self.near,
             destinations: self.destinations,
             used: &self.used,
+            swimming: &self.swimming,
             ground: Ground::new(self.near),
             meshes: self.meshes.clone(),
             applied: Applied {
@@ -261,6 +274,7 @@ struct Work<'a, 'b> {
     near: &'a NearHidden,
     destinations: &'a [PlacedDestination],
     used: &'b HashMap<&'a RecordId, usize>,
+    swimming: &'b [BTreeSet<u32>],
     ground: Ground<'a>,
     meshes: BTreeMap<usize, EditedMesh>,
     applied: Applied,
@@ -270,6 +284,29 @@ struct Work<'a, 'b> {
 }
 
 impl Work<'_, '_> {
+    /// Whether a new triangle with the middle `at` replaces a swimming one
+    /// taken out by an edit.
+    fn replaces_swimming(&self, at: Point) -> bool {
+        let mut swum: Vec<[Point; 3]> = Vec::new();
+        for (index, edited) in &self.meshes {
+            let (Some(before), Some(water)) =
+                (self.near.navmeshes.get(*index), self.swimming.get(*index))
+            else {
+                continue;
+            };
+            for number in edited
+                .removed
+                .iter()
+                .filter(|number| water.contains(number))
+            {
+                if let Some(corners) = corners_of(before, *number) {
+                    swum.push(corners.map(|corner| corner.map(f64::from)));
+                }
+            }
+        }
+        crate::navmesh_repair::over_swimming(&swum, at)
+    }
+
     fn run(&mut self) -> Result<(), PathEditRefusal> {
         match self.applied.edit.tool.clone() {
             PathTool::Block { triangles } => self.block(&triangles),
@@ -1123,6 +1160,7 @@ impl Work<'_, '_> {
                     .and_then(|shape| world_of(&shape.place))
                     .and_then(|world| self.ground.water(world, x, y))
                     .is_some_and(|surface| z < surface)
+                    || self.replaces_swimming([x, y, z])
             });
             let mesh = self.edit(*owner).ok_or(PathEditRefusal::NotRead)?;
             mesh.after.triangles.push(corners);

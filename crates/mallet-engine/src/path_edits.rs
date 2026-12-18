@@ -32,6 +32,8 @@ const EARLIER_WITHIN: i32 = 2;
 struct Read {
     near: NearHidden,
     destinations: Vec<PlacedDestination>,
+    /// By mesh of `near`, the triangles the plugins flag as water.
+    swimming: Vec<std::collections::BTreeSet<u32>>,
     around: Around,
 }
 
@@ -58,10 +60,11 @@ fn read(options: &ScanOptions, locations: &[&PathLocation]) -> Option<Read> {
             }
         }
     }
-    let (near, destinations) = reader.navmeshes_to_repair_with_destinations(&around);
+    let (near, destinations, swimming) = reader.navmeshes_to_repair_swimming(&around);
     Some(Read {
         near,
         destinations,
+        swimming,
         around,
     })
 }
@@ -112,7 +115,7 @@ pub fn path_edit(
         .chain(before_it.iter().map(|other| &other.location))
         .collect();
     let read = read(options, &locations)?;
-    let mut editor = Editor::new(&read.near, &read.destinations);
+    let mut editor = Editor::new(&read.near, &read.destinations).with_swimming(&read.swimming);
     let mut made = Vec::new();
     let mut earlier_refused = Vec::new();
     for other in &before_it {
@@ -317,7 +320,7 @@ pub(crate) fn edit_records(
     // are left out, and the rest made again without them.
     let mut excluded = excluded.clone();
     loop {
-        let mut editor = Editor::new(&read.near, &read.destinations);
+        let mut editor = Editor::new(&read.near, &read.destinations).with_swimming(&read.swimming);
         let mut made: Vec<(String, BTreeSet<String>)> = Vec::new();
         let mut refused: Vec<RefusedEdit> = Vec::new();
         for edit in &edits {

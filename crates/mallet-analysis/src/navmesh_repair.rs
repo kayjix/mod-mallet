@@ -46,7 +46,7 @@ mod carry;
 mod generate;
 mod relay;
 
-pub use build::{Built, build};
+pub use build::Built;
 pub(crate) use build::{stood_in, unpathed_ground};
 pub use carry::{SLIDE, TOUCH};
 pub use generate::triangle_of as triangle_corners;
@@ -54,6 +54,7 @@ pub use generate::{
     CreatedMesh, GeneratedQuality, Generation, cells_of_box, cells_with_meshes, generate, join,
     join_swimming,
 };
+pub use relay::over_swimming;
 pub use relay::{REGION_MARGIN, Region, relay, relay_swimming};
 
 /// How far from a hidden object, seen from above, new paths are laid and
@@ -437,6 +438,26 @@ pub fn repair_with_moves(
             .count();
     let carried = work.carried_along(&carry);
     work.finish(laid, bare, carried, carry)
+}
+
+/// As [`repair_with_moves`], knowing which triangles of each mesh of `near`
+/// the plugins flag as water (`swimming`, by the number of the mesh):
+/// characters swim there, and the new triangles laid where a swimming
+/// triangle was taken out are water too (a carried triangle keeps its flag,
+/// as it keeps its number).
+pub fn repair_with_moves_swimming(
+    near: &NearHidden,
+    hidden: &[Hidden<'_>],
+    carried: &[Carried],
+    moved: &[Moved<'_>],
+    carried_moved: &[Carried],
+    standing: &[Hidden<'_>],
+    swimming: &[BTreeSet<u32>],
+) -> PathsRepair {
+    let mut repair = repair_with_moves(near, hidden, carried, moved, carried_moved, standing);
+    let swum = relay::swimming_taken_out(near, &repair, swimming);
+    relay::mark_swimming_repair(&mut repair, &swum);
+    repair
 }
 
 /// The meshes being repaired: copies of those that change.
@@ -1481,6 +1502,42 @@ mod tests {
         // One new vertex: the point on the land in the middle.
         assert_eq!(after.vertices.len(), 13);
         assert_eq!(after.vertices[12], [512, 512, 0]);
+    }
+
+    /// A carried-away stretch of swimming paths gives water to what is laid
+    /// in its place (a pier's bottom, a harbour): the deck here lies 60
+    /// units over the land, within the 96 a new triangle may lie under it.
+    #[test]
+    fn what_is_laid_where_swimming_paths_were_taken_out_is_water() {
+        let mut deck = ring_and_deck();
+        for corner in &mut deck.vertices[8..12] {
+            corner[2] = 60;
+        }
+        let near = near(vec![deck], None);
+        let (object, mut bounds) = hull();
+        bounds.max[2] = 60;
+        let hidden = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+        }];
+        let carried = carried(&hidden, &near);
+        let dry = repair_with_moves(&near, &hidden, &carried, &[], &[], &[]);
+        assert!(dry.navmeshes[0].water.is_empty());
+        assert_ne!(dry.navmeshes[0].added, Vec::<u32>::new());
+        let swimming = [BTreeSet::from([8, 9])];
+        let wet = repair_with_moves_swimming(&near, &hidden, &carried, &[], &[], &[], &swimming);
+        let mesh = &wet.navmeshes[0];
+        assert_eq!(mesh.removed, BTreeSet::from([8, 9]));
+        assert_eq!(
+            mesh.water,
+            mesh.added.iter().copied().collect::<BTreeSet<u32>>(),
+            "everything laid over the swimming deck is water"
+        );
+        // What was not swimming stays dry.
+        let other =
+            repair_with_moves_swimming(&near, &hidden, &carried, &[], &[], &[], &[BTreeSet::new()]);
+        assert!(other.navmeshes[0].water.is_empty());
     }
 
     #[test]

@@ -356,7 +356,10 @@ mod probe {
         clippy::too_many_lines,
         clippy::unwrap_used,
         clippy::indexing_slicing,
-        clippy::print_stdout
+        clippy::print_stdout,
+        clippy::many_single_char_names,
+        clippy::format_push_string,
+        clippy::unnecessary_sort_by
     )]
 
     use std::collections::BTreeMap;
@@ -705,6 +708,10 @@ mod probe {
                 within: Some(within),
             }),
         };
+        println!(
+            "FOOT {},{},{},{},{}",
+            low[0], low[1], high[0], high[1], low[2]
+        );
         let made = made(&options, &build, &[], &[]).unwrap();
         let inside_xy =
             |p: [f64; 3]| p[0] >= low[0] && p[0] <= high[0] && p[1] >= low[1] && p[1] <= high[1];
@@ -820,6 +827,114 @@ mod probe {
         println!(
             "solid share of the footprint (percent) by height above the foot: {solid_share:?}"
         );
+        // The paths over a grid of columns of the footprint: the heights
+        // (above the foot) of every triangle that covers the column.
+        for (label, after) in [("before", false), ("after", true)] {
+            let net = Net::of(&made, after);
+            let mut triangles = Vec::new();
+            for (mesh, shape) in net.shapes.iter().enumerate() {
+                for number in 0..shape.triangles.len() as u32 {
+                    if net.removed[mesh].contains(&number) {
+                        continue;
+                    }
+                    if let Some(corners) =
+                        mallet_analysis::navmesh_repair::triangle_corners(shape, number)
+                    {
+                        triangles.push(corners);
+                    }
+                }
+            }
+            println!(
+                "columns of the footprint, {label} (heights above the foot of the paths over them):"
+            );
+            for j in (0..12).rev() {
+                let mut line = String::new();
+                for i in 0..12 {
+                    let x = low[0] + (high[0] - low[0]) * (f64::from(i) + 0.5) / 12.0;
+                    let y = low[1] + (high[1] - low[1]) * (f64::from(j) + 0.5) / 12.0;
+                    let mut found: Vec<i64> = Vec::new();
+                    for t in &triangles {
+                        let d = (t[1][1] - t[2][1]) * (t[0][0] - t[2][0])
+                            + (t[2][0] - t[1][0]) * (t[0][1] - t[2][1]);
+                        if d.abs() < 1e-9 {
+                            continue;
+                        }
+                        let a = ((t[1][1] - t[2][1]) * (x - t[2][0])
+                            + (t[2][0] - t[1][0]) * (y - t[2][1]))
+                            / d;
+                        let b = ((t[2][1] - t[0][1]) * (x - t[2][0])
+                            + (t[0][0] - t[2][0]) * (y - t[2][1]))
+                            / d;
+                        let c = 1.0 - a - b;
+                        if a >= 0.0 && b >= 0.0 && c >= 0.0 {
+                            found
+                                .push((a * t[0][2] + b * t[1][2] + c * t[2][2] - low[2]).round()
+                                    as i64);
+                        }
+                    }
+                    found.sort_unstable();
+                    line.push_str(&format!("{:>12}", format!("{found:?}")));
+                }
+                println!("{line}");
+            }
+        }
+        // Every standing object of the cell, mod or not: which of them hold
+        // the footprint at the foot's own levels (0 to 256 units above it).
+        {
+            let reader = reader(&options).unwrap();
+            let mut reader = reader.lock().unwrap();
+            let all = reader.objects("Tamriel", centre, 2048.0);
+            let mut every_pair: Vec<(PlacedObject, ObjectShape)> = Vec::new();
+            for object in &all {
+                let shape = ObjectShape::of(&mut reader, object);
+                if shape.passable || (shape.model.is_none() && shape.bounds.is_none()) {
+                    continue;
+                }
+                if let Some(found) = placed_object(object, None) {
+                    every_pair.push((found, shape));
+                }
+            }
+            drop(reader);
+            let every_meshes = crate::reach::meshes_of(&options, &every_pair).unwrap();
+            let mut holders: Vec<(usize, String)> = Vec::new();
+            for (object, shape) in &every_pair {
+                let one = [shape.hidden(object, &every_meshes)];
+                let solids_one = Solids::of(&one);
+                let mut inside = 0;
+                for band in 0..4 {
+                    let z = low[2] + f64::from(band) * 64.0 + 32.0;
+                    for i in 0..32 {
+                        for j in 0..32 {
+                            let x = low[0] + (high[0] - low[0]) * (f64::from(i) + 0.5) / 32.0;
+                            let y = low[1] + (high[1] - low[1]) * (f64::from(j) + 0.5) / 32.0;
+                            if solids_one.holds_point([x, y, z]) {
+                                inside += 1;
+                            }
+                        }
+                    }
+                }
+                if inside > 0 {
+                    holders.push((
+                        inside,
+                        format!(
+                            "{:?} {:?} box {} at {:?}",
+                            object.plugin,
+                            shape.model,
+                            shape.bounds.is_some(),
+                            object.position
+                        ),
+                    ));
+                }
+            }
+            holders.sort_by(|a, b| b.0.cmp(&a.0));
+            println!(
+                "objects that hold the footprint below 256 (samples of 4096): {}",
+                holders.len()
+            );
+            for (inside, what) in holders.iter().take(12) {
+                println!("  {inside:>5} {what}");
+            }
+        }
         let check = crate::path_build::describe(&build, &made);
         println!(
             "check: taken out {} inside buildings {} laid {} quality {:?} reached {:?} lost {:?}",

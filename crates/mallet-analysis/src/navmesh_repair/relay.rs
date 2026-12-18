@@ -120,7 +120,13 @@ const WATER_ABOVE: f64 = 24.0;
 /// (as the plugins flag them). Characters swim there, over the bottom of a
 /// harbour, so such a triangle is never cut as lying inside a building, and
 /// the new triangles that take the place of a swimming one are water too.
-#[allow(clippy::too_many_lines)]
+///
+/// A triangle that was cut because it lies in the region, and that nothing
+/// new was laid over and that does not lie inside an object, is given back (the region is
+/// laid once more with it left in): a hole where the generator found no
+/// ground that joins the paths around is worse than the old triangle (the
+/// foot of a tower of a mod, built into a cliff, is such a place; so is a
+/// stretch of water the generator lays nothing over).
 pub fn relay_swimming(
     near: &NearHidden,
     place: &Place,
@@ -130,6 +136,49 @@ pub fn relay_swimming(
     destinations: &[PlacedDestination],
     swimming: &[BTreeSet<u32>],
 ) -> Built {
+    let (first, uncovered) = relay_pass(
+        near,
+        place,
+        region,
+        world,
+        gone,
+        destinations,
+        swimming,
+        &BTreeSet::new(),
+    );
+    // Nothing laid at all is no region laid anew: the caller refuses it as it
+    // is (nothing joins), not by giving everything back.
+    if uncovered.is_empty() || first.repair.added() == 0 {
+        return first;
+    }
+    relay_pass(
+        near,
+        place,
+        region,
+        world,
+        gone,
+        destinations,
+        swimming,
+        &uncovered,
+    )
+    .0
+}
+
+/// One pass of [`relay_swimming`] with the triangles of `keep` (mesh of
+/// `near`, number) left in. Returns what was made and the triangles cut
+/// because they lie in the region that no new triangle lies over and no
+/// object holds.
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+fn relay_pass(
+    near: &NearHidden,
+    place: &Place,
+    region: &Region,
+    world: &[Hidden<'_>],
+    gone: &[Hidden<'_>],
+    destinations: &[PlacedDestination],
+    swimming: &[BTreeSet<u32>],
+    keep: &BTreeSet<(usize, u32)>,
+) -> (Built, BTreeSet<(usize, u32)>) {
     let here = |object: &&Hidden<'_>| &object.object.place == place;
     let surfaces: Vec<Surface> = world
         .iter()
@@ -141,6 +190,8 @@ pub fn relay_swimming(
     let mut high = region.max;
     let mut carved: Vec<[Point; 3]> = Vec::new();
     let mut swum: Vec<[Point; 3]> = Vec::new();
+    // What was cut for lying in the region only, not for lying in a building.
+    let mut region_cut: Vec<(usize, u32, [Point; 3])> = Vec::new();
     let mut inside = 0usize;
     let beside = region.widened(INSIDE_REACH);
     for index in work.used_in(place) {
@@ -149,6 +200,9 @@ pub fn relay_swimming(
         };
         let mut taken = Vec::new();
         for number in 0..u32::try_from(shape.triangles.len()).unwrap_or(0) {
+            if keep.contains(&(index, number)) {
+                continue;
+            }
             let Some(corners) = triangle_of(shape, number) else {
                 continue;
             };
@@ -176,6 +230,9 @@ pub fn relay_swimming(
                 if swims {
                     swum.push(corners);
                 }
+                if !in_solid {
+                    region_cut.push((index, number, corners));
+                }
             }
         }
         if !taken.is_empty() {
@@ -187,7 +244,7 @@ pub fn relay_swimming(
         }
     }
     if work.removed.is_empty() {
-        return Built::default();
+        return (Built::default(), BTreeSet::new());
     }
     work.cut();
     let inside = u32::try_from(inside).unwrap_or(u32::MAX);
@@ -222,17 +279,51 @@ pub fn relay_swimming(
     let mut built = lay_over(work, near, place, window, solids, &ground, destinations);
     built.inside_buildings = inside;
     mark_swimming(&mut built, &swum);
-    built
+    // What was cut and nothing new lies over: the generator found no ground
+    // there that joins the paths around.
+    let mut laid: Vec<[Point; 3]> = Vec::new();
+    for mesh in &built.repair.navmeshes {
+        for number in &mesh.added {
+            if let Some(corners) = triangle_of(&mesh.after, *number) {
+                laid.push(corners);
+            }
+        }
+    }
+    let laid = super::generate::PathIndex::new(laid);
+    let uncovered = region_cut
+        .into_iter()
+        .filter(|(_, _, corners)| {
+            let middle = super::centroid(corners);
+            !laid.covers(middle) && !surfaces.iter().any(|surface| surface.encloses(middle))
+        })
+        .map(|(index, number, _)| (index, number))
+        .collect();
+    (built, uncovered)
 }
 
 /// Flags as water the new triangles that lie where a swimming triangle was
 /// cut: seen from above inside it, at most [`WATER_BELOW`] under and
 /// [`WATER_ABOVE`] over its plane.
 pub(super) fn mark_swimming(built: &mut Built, swum: &[[Point; 3]]) {
+    mark_swimming_repair(&mut built.repair, swum);
+}
+
+/// Whether a new triangle with the middle `at` lies where one of the `swum`
+/// triangles (swimming ones that were taken out) was: seen from above inside
+/// it, at most [`WATER_BELOW`] under and [`WATER_ABOVE`] over its plane.
+pub fn over_swimming(swum: &[[Point; 3]], at: Point) -> bool {
+    swum.iter().any(|old| {
+        super::build::plane_at(old, at[0], at[1])
+            .is_some_and(|height| at[2] - height <= WATER_ABOVE && height - at[2] <= WATER_BELOW)
+    })
+}
+
+/// As [`mark_swimming`], for the meshes of any repair.
+pub(super) fn mark_swimming_repair(repair: &mut super::PathsRepair, swum: &[[Point; 3]]) {
     if swum.is_empty() {
         return;
     }
-    for mesh in &mut built.repair.navmeshes {
+    for mesh in &mut repair.navmeshes {
         for number in &mesh.added {
             let Some(corners) = triangle_of(&mesh.after, *number) else {
                 continue;
@@ -247,6 +338,29 @@ pub(super) fn mark_swimming(built: &mut Built, swum: &[[Point; 3]]) {
             }
         }
     }
+}
+
+/// The corners of the swimming triangles of `near` that `repair` takes out,
+/// where [`mark_swimming_repair`] finds the new triangles that replace them.
+pub(super) fn swimming_taken_out(
+    near: &NearHidden,
+    repair: &super::PathsRepair,
+    swimming: &[BTreeSet<u32>],
+) -> Vec<[Point; 3]> {
+    let mut swum = Vec::new();
+    for mesh in &repair.navmeshes {
+        let (Some(before), Some(water)) =
+            (near.navmeshes.get(mesh.navmesh), swimming.get(mesh.navmesh))
+        else {
+            continue;
+        };
+        for number in mesh.removed.iter().filter(|number| water.contains(number)) {
+            if let Some(corners) = triangle_of(before, *number) {
+                swum.push(corners);
+            }
+        }
+    }
+    swum
 }
 
 #[cfg(test)]
@@ -821,5 +935,65 @@ mod tests {
         assert!(!surface.encloses([512.0, 640.0, 0.0]), "on its top");
         assert!(surface.encloses([512.0, 640.0, -60.0]), "in it");
         assert!(!surface.encloses([512.0, 700.0, -60.0]), "beside it");
+    }
+
+    /// The foot of a mod's tower, built into a cliff: the old paths there
+    /// lie on a level the generator makes nothing on (here a platform in the
+    /// air, no land under it). Cut and not laid again they would be a hole;
+    /// they stay, and the net they belong to stays whole.
+    #[test]
+    fn what_the_generator_lays_nothing_over_is_given_back() {
+        let near = near(vec![
+            ground(0x210, "Skyrim.esm", 0),
+            ground(0x800, "Mod.esp", 300),
+        ]);
+        let built = lay(&near, &[]);
+        assert!(built.repair.added() > 0, "the ground is laid anew");
+        let platform = built.repair.navmeshes.iter().find(|mesh| mesh.navmesh == 1);
+        assert!(
+            platform.is_none_or(|mesh| mesh.removed.is_empty()),
+            "the platform's triangles are not cut: {platform:?}"
+        );
+        let ground_mesh = built
+            .repair
+            .navmeshes
+            .iter()
+            .find(|mesh| mesh.navmesh == 0)
+            .unwrap();
+        assert!(
+            !ground_mesh.removed.is_empty(),
+            "what is laid anew replaces the ground"
+        );
+    }
+
+    /// A swimming stretch the generator lays no triangle over is simply not
+    /// laid: its old triangles stay instead of a hole in the water.
+    #[test]
+    fn a_swimming_stretch_without_new_triangles_stays() {
+        let (object, bounds) = wall();
+        let world = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+        }];
+        let near = near(vec![
+            ground(0x210, "Skyrim.esm", 0),
+            ground(0x800, "Mod.esp", -400),
+        ]);
+        let swimmers: BTreeSet<u32> = (0..32).collect();
+        let built = relay_swimming(
+            &near,
+            &outside(),
+            &region(),
+            &world,
+            &[],
+            &[],
+            &[BTreeSet::new(), swimmers],
+        );
+        let water = built.repair.navmeshes.iter().find(|mesh| mesh.navmesh == 1);
+        assert!(
+            water.is_none_or(|mesh| mesh.removed.is_empty()),
+            "the swimming triangles stay: {water:?}"
+        );
     }
 }

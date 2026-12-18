@@ -3,6 +3,7 @@
 - Status: accepted; changed by [ADR 0119](0119-the-navmesh-non-goal-opened-further.md)
 - Date: 2026-11-29
 - Read now: [Paths characters walk](../features/paths.md) describes how this works today ([ADR 0108](0108-feature-books-describe-the-app.md))
+- Note (2026-12-18): the builder this record describes (`navmesh_repair::build`) was removed from the code with its tests; nothing called it since ADR 0119, and it knew nothing of the water flag. The scan of places without paths still uses its ground rules (`stood_in`, `unpathed_ground`); see the book.
 - Changes: the non-goal "Not a navmesh generator" in [Vision and non-goals](../product/vision.md) (which ruled out laying paths for a new building); [ADR 0058](0058-paths-repaired-on-the-ground-below.md) (the plugin of paths may carry triangles laid where no hidden or moved object stood)
 
 ## Context

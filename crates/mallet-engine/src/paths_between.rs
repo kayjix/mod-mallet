@@ -840,6 +840,24 @@ pub(crate) fn record_for(
         check(options, &choice.navmesh, &choice.location).ok_or(PathFixRefusal::NotRead)?;
     let reader = reader(options).ok_or(PathFixRefusal::NotRead)?;
     let reader = reader.lock().map_err(|_| PathFixRefusal::NotRead)?;
+    let copy_water = |before: &NavmeshShape,
+                      after: &NavmeshShape,
+                      water: &BTreeSet<u32>|
+     -> Option<NavmeshRecord> {
+        let empty = BTreeSet::new();
+        reader
+            .navmesh_records(
+                &checked.around,
+                &[Repaired {
+                    before,
+                    after,
+                    removed: &empty,
+                    water,
+                }],
+            )
+            .into_iter()
+            .next()
+    };
     let copy = |before: &NavmeshShape, after: &NavmeshShape| -> Option<NavmeshRecord> {
         let empty = BTreeSet::new();
         reader
@@ -942,7 +960,15 @@ pub(crate) fn record_for(
             let winner = winner()?;
             let winner_record = copy(winner, winner).ok_or(PathFixRefusal::NotCopied)?;
             let after = after()?;
-            let mut record = copy(winner, after).ok_or(PathFixRefusal::NotCopied)?;
+            let water = filled_water(
+                winner,
+                &winner_record.triangle_flags(),
+                loser_shape,
+                &loser_record.triangle_flags(),
+                after,
+                graft,
+            );
+            let mut record = copy_water(winner, after, &water).ok_or(PathFixRefusal::NotCopied)?;
             record.doors_in = added_doors(&loser_record.door_entries(), &graft.doors)?;
             // Grafted triangles keep the loser's flags, pieces of a split
             // triangle the winner's.
@@ -981,6 +1007,65 @@ pub(crate) fn record_for(
             Ok(records)
         }
     }
+}
+
+/// The flag the plugins give a triangle characters swim in.
+const WATER_FLAG: u16 = 0x0200;
+
+/// The triangles a graft lays in the gaps between the two borders (neither
+/// grafted from the loser nor pieces cut from the winner's triangles) that
+/// lie over a swimming triangle of either version: they are water, so that
+/// paths between the two do not run through a swimming stretch as if it were
+/// dry ground. Grafted triangles keep the flags of the loser, pieces those
+/// of the winner; the game's own flags decide, never a guess.
+fn filled_water(
+    winner: &NavmeshShape,
+    winner_flags: &[u16],
+    loser: &NavmeshShape,
+    loser_flags: &[u16],
+    after: &NavmeshShape,
+    graft: &mallet_analysis::paths_graft::Graft,
+) -> BTreeSet<u32> {
+    let swimming_of = |shape: &NavmeshShape, flags: &[u16]| -> Vec<[[f64; 3]; 3]> {
+        flags
+            .iter()
+            .enumerate()
+            .filter(|(_, flag)| **flag & WATER_FLAG != 0)
+            .filter_map(|(number, _)| {
+                let corners = mallet_analysis::navmesh_repair::triangle_corners(
+                    shape,
+                    u32::try_from(number).ok()?,
+                )?;
+                Some(corners)
+            })
+            .collect()
+    };
+    let mut swum = swimming_of(winner, winner_flags);
+    swum.extend(swimming_of(loser, loser_flags));
+    if swum.is_empty() {
+        return BTreeSet::new();
+    }
+    let made: BTreeSet<u32> = graft
+        .grafted
+        .iter()
+        .map(|(_, at)| *at)
+        .chain(graft.cut.iter().map(|(at, _)| *at))
+        .collect();
+    let first = u32::try_from(winner.triangles.len()).unwrap_or(u32::MAX);
+    (first..u32::try_from(after.triangles.len()).unwrap_or(first))
+        .filter(|number| !made.contains(number))
+        .filter(|number| {
+            mallet_analysis::navmesh_repair::triangle_corners(after, *number).is_some_and(
+                |corners| {
+                    let total = corners.iter().fold([0.0; 3], |sum, corner| {
+                        [sum[0] + corner[0], sum[1] + corner[1], sum[2] + corner[2]]
+                    });
+                    let at = total.map(|value| value / 3.0);
+                    mallet_analysis::navmesh_repair::over_swimming(&swum, at)
+                },
+            )
+        })
+        .collect()
 }
 
 /// The door entries to add for `doors` (triangle in the copy, triangle in
@@ -1102,5 +1187,71 @@ mod tests {
         );
         assert_eq!(navmesh_id("skyrim.esm"), None);
         assert_eq!(navmesh_id("skyrim.esm:xyz"), None);
+    }
+
+    /// A square of two triangles from 0,0 to 100,100 at `z`, a mesh of its
+    /// own.
+    fn square(local_id: u32, x: i32, z: i32) -> NavmeshShape {
+        use mallet_core::facts::navmeshes::Beyond;
+        NavmeshShape {
+            id: RecordId::new("skyrim.esm", local_id),
+            plugin: "Skyrim.esm".to_owned(),
+            used: true,
+            place: mallet_core::facts::objects::Place::Exterior {
+                worldspace: RecordId::new("skyrim.esm", 0x3C),
+            },
+            place_name: None,
+            vertices: vec![[x, 0, z], [x + 100, 0, z], [x + 100, 100, z], [x, 100, z]],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+            edges: vec![[const { Beyond::Nothing }; 3]; 2],
+            doors: Vec::new(),
+        }
+    }
+
+    /// Triangles laid in the gap between a graft and the winner's paths are
+    /// water where a swimming triangle of either version lies under them,
+    /// and only those; the grafted ones keep the loser's flags.
+    #[test]
+    fn what_a_graft_lays_over_a_swimming_stretch_is_water() {
+        let winner = square(0x100, 0, 0);
+        let loser = square(0x100, 0, 10);
+        // `after`: the winner's two triangles, a grafted one (4), a piece
+        // cut (5) and two laid in the gap (2, 3), a third far away (6).
+        let mut after = winner.clone();
+        after
+            .vertices
+            .extend([[1000, 0, 0], [1100, 0, 0], [1100, 100, 0]]);
+        after
+            .triangles
+            .extend([[0, 1, 2], [0, 2, 3], [4, 5, 6], [0, 2, 3], [4, 5, 6]]);
+        after.edges = vec![[const { mallet_core::facts::navmeshes::Beyond::Nothing }; 3]; 7];
+        let graft = mallet_analysis::paths_graft::Graft {
+            after: after.clone(),
+            neighbours: Vec::new(),
+            grafted: vec![(0, 4)],
+            cut: vec![(5, 0)],
+            doors: Vec::new(),
+            counts: mallet_analysis::paths_graft::GraftCounts::default(),
+        };
+        // The loser's square swims; the winner's does not.
+        let wet = filled_water(
+            &winner,
+            &[0, 0],
+            &loser,
+            &[WATER_FLAG, WATER_FLAG],
+            &after,
+            &graft,
+        );
+        assert_eq!(
+            wet,
+            BTreeSet::from([2, 3]),
+            "over the loser's water, not far away"
+        );
+        let dry = filled_water(&winner, &[0, 0], &loser, &[0, 0], &after, &graft);
+        assert!(dry.is_empty());
+        // The winner's own flags count as well.
+        let wet_winner = filled_water(&winner, &[WATER_FLAG, 0], &loser, &[0, 0], &after, &graft);
+        assert!(wet_winner.is_subset(&BTreeSet::from([2, 3])));
+        assert!(!wet_winner.is_empty());
     }
 }

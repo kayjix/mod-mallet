@@ -125,6 +125,7 @@ fn holds_together(editor: &Editor<'_>, near: &NearHidden) -> bool {
         near,
         destinations: &[],
         used: &used,
+        swimming: &[],
         ground: Ground::new(near),
         meshes: editor.edited().clone(),
         applied: Applied {
@@ -410,6 +411,69 @@ fn an_outline_between_two_paths_is_filled_on_the_land_and_joins_both() {
         assert!(corners.iter().all(|corner| corner[2] == 0), "{corners:?}");
     }
     assert!(holds_together(&editor, &near));
+}
+
+#[test]
+fn triangles_laid_where_swimming_paths_were_taken_out_are_water() {
+    let near = near();
+    // The second square is a swimming stretch: both its triangles.
+    let swimming = vec![BTreeSet::new(), BTreeSet::from([0, 1])];
+    let mut editor = Editor::new(&near, &[]).with_swimming(&swimming);
+    editor
+        .apply(&edit(PathTool::Block {
+            triangles: vec![triangle(0x200, 0), triangle(0x200, 1)],
+        }))
+        .unwrap();
+    // An outline from the first square over the hole and past it.
+    let applied = editor
+        .apply(&edit(PathTool::Fill {
+            outline: vec![
+                [1200, 1000, 0],
+                [1800, 1000, 0],
+                [1800, 1200, 0],
+                [1200, 1200, 0],
+            ],
+        }))
+        .unwrap();
+    assert_ne!(applied.added, Vec::new());
+    let mut wet = 0;
+    let mut dry = 0;
+    for (mesh, number) in &applied.added {
+        let edited = &editor.edited()[mesh];
+        let corners = corners_of(&edited.after, *number).unwrap();
+        let x = corners.iter().map(|corner| corner[0]).sum::<i32>() / 3;
+        let water = edited.water.contains(number);
+        if x >= 1600 {
+            assert!(
+                water,
+                "triangle {number} at {x} lies over the swimming stretch"
+            );
+            wet += 1;
+        } else {
+            assert!(!water, "triangle {number} at {x} lies on dry ground");
+            dry += 1;
+        }
+    }
+    assert!(wet > 0, "something is laid over the stretch");
+    assert!(dry > 0, "and something beside it");
+    // Without the flags nothing is water, as before.
+    let mut plain = Editor::new(&near, &[]);
+    plain
+        .apply(&edit(PathTool::Block {
+            triangles: vec![triangle(0x200, 0), triangle(0x200, 1)],
+        }))
+        .unwrap();
+    plain
+        .apply(&edit(PathTool::Fill {
+            outline: vec![
+                [1200, 1000, 0],
+                [1800, 1000, 0],
+                [1800, 1200, 0],
+                [1200, 1200, 0],
+            ],
+        }))
+        .unwrap();
+    assert!(plain.edited().values().all(|mesh| mesh.water.is_empty()));
 }
 
 #[test]

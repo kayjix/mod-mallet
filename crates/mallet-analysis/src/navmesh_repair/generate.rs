@@ -763,7 +763,7 @@ pub fn cells_of_box(min: [f64; 2], max: [f64; 2]) -> BTreeSet<(i32, i32)> {
 }
 
 /// The paths that stay, to ask whether a point lies on them.
-struct PathIndex {
+pub(super) struct PathIndex {
     triangles: Vec<[[f64; 3]; 3]>,
     buckets: HashMap<(i64, i64), Vec<usize>>,
 }
@@ -772,7 +772,7 @@ struct PathIndex {
 const BUCKET: f64 = 64.0;
 
 impl PathIndex {
-    fn new(triangles: Vec<[[f64; 3]; 3]>) -> Self {
+    pub(super) fn new(triangles: Vec<[[f64; 3]; 3]>) -> Self {
         let mut buckets: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
         for (number, corners) in triangles.iter().enumerate() {
             let (low, high) =
@@ -795,7 +795,7 @@ impl PathIndex {
 
     /// Whether `point` lies on a triangle seen from above, at about its
     /// height (a step).
-    fn covers(&self, point: [f64; 3]) -> bool {
+    pub(super) fn covers(&self, point: [f64; 3]) -> bool {
         let key = (bucket_of(point[0]), bucket_of(point[1]));
         self.buckets.get(&key).is_some_and(|numbers| {
             numbers.iter().any(|number| {
