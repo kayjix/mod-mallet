@@ -76,3 +76,24 @@ export function scrollToShow(
   }
   return Math.max(0, top - Math.min(48, height / 4));
 }
+
+/** The font size the row heights were drawn for, in pixels. */
+export const BASE_FONT_PX = 16;
+
+/**
+ * How much taller than drawn the rows must be for a root font size of
+ * `rootPx` pixels: their text is set in rem, so a larger font would cut
+ * the text of a row of fixed height. Never below 1 (the rows keep their
+ * padding), never absurd, and 1 for a size that cannot be read.
+ */
+export function rowScale(rootPx: number): number {
+  if (!Number.isFinite(rootPx) || rootPx <= 0) {
+    return 1;
+  }
+  return Math.min(3, Math.max(1, rootPx / BASE_FONT_PX));
+}
+
+/** A drawn row height, in pixels, for the given scale (whole pixels). */
+export function scaledHeight(height: number, scale: number): number {
+  return Math.ceil(height * scale);
+}

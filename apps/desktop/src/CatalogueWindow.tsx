@@ -2,7 +2,7 @@
 // (see `catalogue-window.ts`), so that 25,000 things scroll smoothly.
 
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { layoutOf, scrollToShow, visibleRows } from "./catalogue-window";
+import { layoutOf, rowScale, scrollToShow, visibleRows } from "./catalogue-window";
 
 /** How many rows are drawn above and below what is in view. */
 const OVERSCAN = 6;
@@ -122,4 +122,30 @@ export function WindowedList({
       </ul>
     </div>
   );
+}
+
+/** The scale for the root font size as the page has it now. */
+const readScale = () =>
+  rowScale(Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+
+/**
+ * How much taller the rows must be than drawn, for the root font size now
+ * (`rowScale`); follows a change of the font size or of the zoom.
+ */
+export function useRowScale(): number {
+  const [scale, setScale] = useState(readScale);
+  useEffect(() => {
+    const update = () => setScale(readScale());
+    window.addEventListener("resize", update);
+    const watcher = new MutationObserver(update);
+    watcher.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "class"],
+    });
+    return () => {
+      window.removeEventListener("resize", update);
+      watcher.disconnect();
+    };
+  }, []);
+  return scale;
 }

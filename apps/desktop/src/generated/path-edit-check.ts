@@ -500,6 +500,12 @@ export interface ReachChange {
    * What happens to it.
    */
   outcome: "gone" | "cut-off" | "longer";
+  /**
+   * Whether the way after leads through water, or no way leads there
+   * on dry ground: a longer way or a cut-off place that characters
+   * reach only by swimming. Only set where the repair makes it so.
+   */
+  swimming?: boolean;
 }
 /**
  * A way characters walk, to draw.

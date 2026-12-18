@@ -2563,7 +2563,20 @@ export const sampleApi: Api = {
         removed: square(cx, cy, 0),
         added: [...square(cx + 300, cy, 0), ...square(cx + 300, cy + 300, 0)],
         doors: [{ door, name: "Patch Hub Smithy", through: true, swimming: false }],
-        reach: [],
+        // A place reached only by swimming once the repair is made.
+        reach: [
+          {
+            outcome: "cut-off" as const,
+            swimming: true,
+            destination: {
+              kind: "furniture" as const,
+              name: "Boat house bench",
+              object: { plugin: "Patch Hub.esp", localId: 0x813 },
+              position: [cx + 500, cy + 200, -40] as [number, number, number],
+              cell: "Tamriel",
+            },
+          },
+        ],
       });
     }
     // The inn's upper floor, grafted: the winner changed the ground

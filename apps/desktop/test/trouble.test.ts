@@ -21,7 +21,7 @@ import {
   previewWay,
   troubleById,
 } from "../src/trouble.ts";
-import { type TakeEvery, takeBackOffers, takeWay } from "../src/trouble-run.ts";
+import { meshesLeft, type TakeEvery, takeBackOffers, takeWay } from "../src/trouble-run.ts";
 
 const ROADS = "Roads.esp";
 const CITY = "City.esp";
@@ -328,4 +328,56 @@ test("only safe offers that take a mod's paths back are kept, for places nobody 
     kept.map((each) => each.decision.key),
     ["pathfix:a"],
   );
+});
+
+test("broken meshes without a safe repair or a decision are counted as left to the Paths page", () => {
+  const broken = [
+    { navmesh: "Skyrim.esm:4" },
+    { navmesh: "skyrim.esm:4" },
+    { navmesh: "skyrim.esm:5" },
+    { navmesh: "skyrim.esm:6" },
+  ];
+  assert.equal(meshesLeft(broken, {}), 3);
+  assert.equal(meshesLeft(broken, { "pathfix:skyrim.esm:4": "{}" }), 2);
+  assert.equal(meshesLeft(broken, { "pathfix:skyrim.esm:5": "leave" }), 2);
+  assert.equal(meshesLeft([], {}), 0);
+});
+
+test("trimming reports the broken meshes no safe repair covered", async () => {
+  const conflict = (x: number) => ({
+    navmesh: `skyrim.esm:${x}`,
+    winner: ROADS,
+    location: { type: "exterior", world: "Tamriel", x, y: 0 },
+    state: { type: "broken", loser: "x", lost: [] },
+  });
+  const withPaths = {
+    ...report,
+    pathConflicts: [conflict(4), conflict(5)],
+  } as unknown as RenderedReport;
+  const api = {
+    safePathRepairs: async () => ({
+      checks: [],
+      offers: [
+        {
+          decision: { key: "pathfix:skyrim.esm:4", value: "{}" },
+          kind: "take-back",
+          safety: { type: "safe" },
+        },
+      ],
+    }),
+  } as unknown as Api;
+  const done = await takeWay(
+    api,
+    {
+      way: "trim",
+      report: withPaths,
+      plugins: [ROADS],
+      places: [],
+      choices: {},
+      survey: new Map(),
+    },
+    takeEvery,
+  );
+  assert.equal(done.paths.length, 1);
+  assert.equal(done.pathsLeft, 1);
 });

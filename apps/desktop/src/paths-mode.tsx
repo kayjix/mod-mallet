@@ -795,7 +795,7 @@ export function usePathsMode(input: {
             <Row style="mod" label={p.mods} count={counts.styles.mod} p={p} />
             {mods.length > 0 && (
               <li className="paths-legend-mods">
-                <ul onMouseLeave={() => setPointed(null)}>
+                <ul title={p.modsHint} onMouseLeave={() => setPointed(null)}>
                   {mods.map(({ maker, index, count }) => (
                     <li key={maker.plugin}>
                       <button
@@ -818,7 +818,6 @@ export function usePathsMode(input: {
                     </li>
                   ))}
                 </ul>
-                <p className="aside">{p.modsHint}</p>
               </li>
             )}
             <Row style="repaired" label={p.repaired} count={counts.styles.repaired} p={p} />

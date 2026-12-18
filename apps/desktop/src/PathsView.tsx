@@ -992,7 +992,9 @@ function Consequences({
           change.outcome === "gone"
             ? t.gone(what, loser)
             : change.outcome === "cut-off"
-              ? r.cutOff(what)
+              ? change.swimming
+                ? r.notOnFoot(what)
+                : r.cutOff(what)
               : r.longer(
                   what,
                   change.from === null || change.from === undefined ? "" : r.what(change.from),
@@ -1005,6 +1007,12 @@ function Consequences({
             data-good="false"
           >
             {text}
+            {change.swimming && (
+              <>
+                {" "}
+                <Chip title={t.swimmingHint}>{t.swimmingMark}</Chip>
+              </>
+            )}
           </li>
         );
       })}

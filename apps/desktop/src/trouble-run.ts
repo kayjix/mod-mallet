@@ -25,6 +25,24 @@ export interface WayResult {
   result: TakeResult;
   /** The repairs of paths kept: the mod's changes taken back (trimming only). */
   paths: PathRepairOffer[];
+  /**
+   * The broken meshes of the mod's paths that no safe repair covers and
+   * nobody decided: a deliberate limit, left to the Paths page (trimming
+   * only).
+   */
+  pathsLeft: number;
+}
+
+/** The patch choice that holds the repair of the mesh `navmesh`. */
+const repairKey = (navmesh: string): string => `pathfix:${navmesh.toLowerCase()}`;
+
+/** How many of the `broken` meshes (once each) have no repair decision in `choices`. */
+export function meshesLeft(broken: readonly { navmesh: string }[], choices: PatchChoices): number {
+  return new Set(
+    broken
+      .map((conflict) => repairKey(conflict.navmesh))
+      .filter((key) => choices[key] === undefined),
+  ).size;
 }
 
 /**
@@ -83,13 +101,15 @@ export async function takeWay(
   });
   let choices = result.choices;
   let paths: PathRepairOffer[] = [];
+  let pathsLeft = 0;
   if (input.way === "trim") {
     const broken = brokenPathsAt(input.report, input.plugins, null);
     if (broken.length > 0) {
       const found = await api.safePathRepairs(broken).catch(() => null);
       paths = found === null ? [] : takeBackOffers(found.offers, choices);
       choices = withOffers(choices, paths);
+      pathsLeft = meshesLeft(broken, choices);
     }
   }
-  return { choices, result, paths };
+  return { choices, result, paths, pathsLeft };
 }

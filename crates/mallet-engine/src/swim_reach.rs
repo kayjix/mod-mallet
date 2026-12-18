@@ -4,9 +4,10 @@
 //! are looked at again with every swimming triangle left out; a place that
 //! only the first look reaches is reached by swimming. Only reads.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mallet_analysis::navmesh_repair::{over_swimming, triangle_corners};
+use mallet_analysis::reachability::{Outcome, Reach, Reachability, reachability};
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden, PlacedDestination};
 
@@ -101,6 +102,55 @@ pub(crate) fn only_by_swimming(
         check.reached && check.through
     };
     used(after) && !used(dried) && !used(before)
+}
+
+/// The same comparison of `before` and `after` as `real` (from
+/// [`reachability`]), on dry ground only (`swum` is where characters swim):
+/// the destinations of the longer ways of `real` that no dry way leads to
+/// after the change (a way through water), and the
+/// cut-off places of the dry look that `real` does not list at all, which
+/// characters still reach by swimming. A place the game reaches only by
+/// swimming already, before the change, is in neither: that is not the
+/// change's doing.
+pub(crate) fn swimming_reaches(
+    before: &[NavmeshShape],
+    after: &[NavmeshShape],
+    swum: &[[[f64; 3]; 3]],
+    destinations: &[PlacedDestination],
+    real: &Reachability,
+) -> (HashSet<usize>, Vec<Reach>) {
+    if swum.is_empty() {
+        return (HashSet::new(), Vec::new());
+    }
+    let dried = reachability(&dry(before, swum), &dry(after, swum), destinations);
+    // Water leaves a place without a dry way, and often without dry ground
+    // to stand on: the dry look calls that gone as well as cut off.
+    let cut_off = |reach: &&Reach| matches!(reach.outcome, Outcome::CutOff | Outcome::Gone);
+    let by_swimming = real
+        .reaches
+        .iter()
+        .filter(|reach| matches!(reach.outcome, Outcome::Longer { .. }))
+        .filter(|reach| {
+            dried
+                .reaches
+                .iter()
+                .filter(cut_off)
+                .any(|dry| dry.destination == reach.destination)
+        })
+        .map(|reach| reach.destination)
+        .collect();
+    let listed: HashSet<usize> = real.reaches.iter().map(|reach| reach.destination).collect();
+    let only_dry = dried
+        .reaches
+        .iter()
+        .filter(cut_off)
+        .filter(|reach| !listed.contains(&reach.destination))
+        .map(|reach| Reach {
+            outcome: Outcome::CutOff,
+            ..reach.clone()
+        })
+        .collect();
+    (by_swimming, only_dry)
 }
 
 #[cfg(test)]
@@ -269,5 +319,137 @@ mod tests {
             shape.edges.first().map(|edges| edges[1].clone()),
             Some(Beyond::Triangle(1))
         );
+    }
+
+    /// Four triangles: `strip`'s three along x, and a fourth, dry one beside
+    /// them. Its edges are given by `edges`.
+    fn with_bypass(edges: &[[Beyond; 3]; 4]) -> NavmeshShape {
+        let mut shape = strip(0);
+        let first = u32::try_from(shape.vertices.len()).unwrap_or(0);
+        shape
+            .vertices
+            .extend([[100, 300, 0], [200, 300, 0], [100, 400, 0]]);
+        shape.triangles.push([first, first + 1, first + 2]);
+        shape.edges = edges.to_vec();
+        shape.doors.clear();
+        shape
+    }
+
+    /// A bed on the last triangle: no door, so no way leads out from it.
+    fn bed() -> PlacedDestination {
+        PlacedDestination {
+            kind: DestinationKind::Furniture,
+            leads_to: None,
+            ..door()
+        }
+    }
+
+    const NONE: Beyond = Beyond::Nothing;
+
+    fn leaves() -> Beyond {
+        Beyond::Link {
+            navmesh: id(2),
+            triangle: 0,
+        }
+    }
+
+    /// Dry ground from the exit to the door's triangle, around the water.
+    fn around_the_water() -> NavmeshShape {
+        with_bypass(&[
+            [leaves(), Beyond::Triangle(3), NONE],
+            [NONE, NONE, NONE],
+            [Beyond::Triangle(3), NONE, NONE],
+            [Beyond::Triangle(0), Beyond::Triangle(2), NONE],
+        ])
+    }
+
+    /// The way around is taken out: only the way through the water is left.
+    fn through_the_water() -> NavmeshShape {
+        let mut shape = strip(0);
+        shape.doors.clear();
+        shape
+    }
+
+    fn real_from(before: &NavmeshShape, after: &NavmeshShape) -> Reachability {
+        reachability(
+            std::slice::from_ref(before),
+            std::slice::from_ref(after),
+            &[bed()],
+        )
+    }
+
+    #[test]
+    fn a_place_cut_off_on_dry_ground_but_reached_by_swimming_is_marked() {
+        let (before, after) = (around_the_water(), through_the_water());
+        let swum = water_under_the_middle();
+        let real = real_from(&before, &after);
+        assert!(
+            real.reaches.is_empty(),
+            "swimming still reaches it: {real:?}"
+        );
+        let (longer, only_dry) = swimming_reaches(
+            std::slice::from_ref(&before),
+            std::slice::from_ref(&after),
+            &swum,
+            &[bed()],
+            &real,
+        );
+        assert!(longer.is_empty());
+        assert_eq!(only_dry.len(), 1);
+        assert_eq!(
+            only_dry.first().map(|reach| reach.outcome),
+            Some(Outcome::CutOff)
+        );
+    }
+
+    #[test]
+    fn a_longer_way_through_the_water_is_marked() {
+        let (before, after) = (around_the_water(), through_the_water());
+        let swum = water_under_the_middle();
+        let real = Reachability {
+            checked: 1,
+            reaches: vec![Reach {
+                destination: 0,
+                outcome: Outcome::Longer { from: 0 },
+                before: None,
+                after: None,
+            }],
+        };
+        let (longer, only_dry) = swimming_reaches(
+            std::slice::from_ref(&before),
+            std::slice::from_ref(&after),
+            &swum,
+            &[bed()],
+            &real,
+        );
+        assert!(longer.contains(&0));
+        // Listed already, so it is not told twice.
+        assert_eq!(only_dry.len(), 0);
+    }
+
+    #[test]
+    fn without_water_or_without_a_change_nothing_is_marked() {
+        let (before, after) = (around_the_water(), through_the_water());
+        let real = real_from(&before, &after);
+        let none = swimming_reaches(
+            std::slice::from_ref(&before),
+            std::slice::from_ref(&after),
+            &[],
+            &[bed()],
+            &real,
+        );
+        assert!(none.0.is_empty() && none.1.is_empty());
+        // The game reached it only by swimming before as well: not the change's doing.
+        let swum = water_under_the_middle();
+        let wet = through_the_water();
+        let real = real_from(&wet, &wet);
+        let (longer, only_dry) = swimming_reaches(
+            std::slice::from_ref(&wet),
+            std::slice::from_ref(&wet),
+            &swum,
+            &[bed()],
+            &real,
+        );
+        assert!(longer.is_empty() && only_dry.is_empty());
     }
 }

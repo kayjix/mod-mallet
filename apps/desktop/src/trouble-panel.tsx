@@ -320,6 +320,7 @@ function PatchWay({
               )}
             </p>
           )}
+          {done.result.pathsLeft > 0 && <p>{x.pathsLeft(done.result.pathsLeft)}</p>}
           <TakenNote
             result={done.result.result}
             labelOf={() => null}
