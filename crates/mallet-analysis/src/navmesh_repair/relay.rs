@@ -747,6 +747,48 @@ mod tests {
         assert!(cut_inside, "a triangle in the foundation is cut");
     }
 
+    /// A door inside is an opening, not a solid: the paths under a block
+    /// that is a door are not cut for lying in a building, those under the
+    /// same block as a fixed object are.
+    #[test]
+    fn a_door_inside_is_no_building_for_the_relay() {
+        use mallet_core::facts::objects::BaseKind;
+        let cell = Place::Interior {
+            cell: id("Skyrim.esm", 0x77),
+        };
+        let object = PlacedObject {
+            id: id("Door.esp", 0x800),
+            plugin: "Door.esp".to_owned(),
+            base: id("Door.esp", 0x801),
+            place: cell.clone(),
+            position: [800, 800, 0],
+            rotation: [0, 0, 0],
+            scale: 1000,
+            persistent: false,
+            large: false,
+            moved: None,
+        };
+        let bounds = Bounds {
+            min: [-300, -300, -80],
+            max: [300, 300, 100],
+        };
+        let model = block(bounds.min, bounds.max);
+        let mut shape = ground(0x210, "Skyrim.esm", 0);
+        shape.place = cell.clone();
+        let region = Region::around([[256.0, 256.0], [512.0, 512.0]], 0.0).unwrap();
+        let cut = |kind: Option<BaseKind>| {
+            let world = [Hidden {
+                object: &object,
+                mesh: Some(&model),
+                bounds: Some(&bounds),
+                kind,
+            }];
+            relay(&near(vec![shape.clone()]), &cell, &region, &world, &[], &[]).inside_buildings
+        };
+        assert!(cut(None) > 0, "a fixed object cuts the paths under it");
+        assert_eq!(cut(Some(BaseKind::Door)), 0, "a door does not");
+    }
+
     /// The tower of [`paths_inside_a_foundation_are_cut_and_counted`], the
     /// world it stands in and the region short of it.
     fn tower_and_region() -> (PlacedObject, Bounds, ModelMesh, Region) {
