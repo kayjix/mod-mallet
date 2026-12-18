@@ -794,7 +794,7 @@ fn a_run_stopped_before_the_second_pass_is_not_kept_as_judged_against_the_game()
     let mut same = Lazy::new(&snapshot);
     same.setup.stamp = "stamp-2".to_owned();
     let found = changed_since(&mut same, &version, &cache());
-    assert!(!found.changed.is_empty());
+    assert_ne!(found.changed.len(), 0);
     assert!(
         found
             .changed
