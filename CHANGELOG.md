@@ -6,6 +6,15 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-18
+
+### Fixed
+
+- In the paths legend of a repair, a click on "paths it brings back", "paths
+  the repair takes away" or "what is lost" keeps that part lit, as a click on
+  a mod does. The lit part stands out and everything else steps back, also
+  while the repair is only proposed.
+
 ## [0.13.1] - 2026-12-18
 
 ### Fixed
@@ -838,7 +847,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.13.2...HEAD
+[0.13.2]: https://github.com/kayjix/mod-mallet/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/kayjix/mod-mallet/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/kayjix/mod-mallet/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/kayjix/mod-mallet/compare/v0.11.0...v0.12.0
