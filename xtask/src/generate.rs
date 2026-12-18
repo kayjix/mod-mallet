@@ -173,6 +173,10 @@ const DESKTOP_CONTRACTS: &[(&str, &str)] = &[
         "apps/desktop/src/generated/safe-path-repairs.ts",
     ),
     (
+        "schemas/world-check.schema.json",
+        "apps/desktop/src/generated/world-check.ts",
+    ),
+    (
         "schemas/written-patch.schema.json",
         "apps/desktop/src/generated/written-patch.ts",
     ),
@@ -267,6 +271,7 @@ pub(crate) fn run(root: &Path, check: bool) -> Result<()> {
         schema_of::<mallet_core::paths_between::SafePathRepairs>(
             "schemas/safe-path-repairs.schema.json",
         )?,
+        schema_of::<mallet_core::paths_world::WorldCheck>("schemas/world-check.schema.json")?,
         schema_of::<mallet_core::paths_between::WrittenPatch>("schemas/written-patch.schema.json")?,
         schema_of::<mallet_core::path_edits::PathEditCheck>("schemas/path-edit-check.schema.json")?,
         schema_of::<mallet_core::path_build::PathBuildCheck>(

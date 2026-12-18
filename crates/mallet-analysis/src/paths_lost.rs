@@ -625,7 +625,7 @@ pub fn with_changed(
 /// loser, by a plugin it builds on, or by the game. A door the winner
 /// placed and cut off in its own version, which the loser's older version
 /// happens to reach, is the winner's own matter, not one between the two.
-fn lost_with(
+pub(crate) fn lost_with(
     loser: &NavmeshShape,
     neighbours: &[&NavmeshShape],
     game: &[NavmeshShape],

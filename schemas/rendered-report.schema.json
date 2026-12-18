@@ -3175,6 +3175,13 @@
           "items": {
             "$ref": "#/$defs/RepairPlace"
           }
+        },
+        "world": {
+          "description": "What the user chose for whole places in \"Mallet your world\": buried\ntriangles dissolved, an earlier mod's paths grafted back. Each is\nchecked again, against its fingerprint, when the plugin is written.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldChoice"
+          }
         }
       },
       "required": [
@@ -5058,6 +5065,32 @@
         "to"
       ]
     },
+    "WorldChoice": {
+      "description": "What the user chose to have done in one place, as the patch carries it.",
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "description": "The fingerprint of the place when the choice was made (see the\nengine's `world_fingerprint`): the repair is refused when the plugin\nis written if the place reads otherwise by then.",
+          "type": "string"
+        },
+        "location": {
+          "description": "The cell.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "steps": {
+          "description": "The steps, in the order they are made.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldStep"
+          }
+        }
+      },
+      "required": [
+        "location",
+        "fingerprint",
+        "steps"
+      ]
+    },
     "WorldMap": {
       "description": "Where mods place objects in the world, cell by cell, and where objects\nof two mods collide.",
       "type": "object",
@@ -5115,6 +5148,47 @@
           "description": "A mod.",
           "type": "string",
           "const": "mod"
+        }
+      ]
+    },
+    "WorldStep": {
+      "description": "One thing done in a place.",
+      "oneOf": [
+        {
+          "description": "The triangles that lie buried under the land are cut out of the\npaths of every mesh of the cell that has some. They keep their\nnumbers; nothing leads onto them or away from them.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "dissolve"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The paths of an earlier mod are grafted back into the mesh a later\nmod overrode for no reason, with the obstacle check of the\nprovenance.",
+          "type": "object",
+          "properties": {
+            "loser": {
+              "description": "The plugin whose paths are grafted.",
+              "type": "string"
+            },
+            "navmesh": {
+              "description": "The mesh, as in [`crate::paths_between::PathConflict::navmesh`].",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "graft"
+            }
+          },
+          "required": [
+            "type",
+            "navmesh",
+            "loser"
+          ]
         }
       ]
     }

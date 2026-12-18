@@ -20,6 +20,9 @@ pub enum RepairKind {
     Edit,
     /// The paths that went along with objects the patch moves.
     Carried,
+    /// What the user chose for one place in "Mallet your world": buried
+    /// triangles dissolved, an earlier mod's paths grafted back.
+    World,
 }
 
 /// What reading the plugin of paths back shows for one repair: whether
