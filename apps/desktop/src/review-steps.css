@@ -628,3 +628,9 @@ button.review-tile:hover {
     overflow-y: auto;
   }
 }
+
+/* The tick of a place found fine in the game stands a little off its name. */
+.review-report-places .work-checked-mark {
+  margin-left: 4px;
+  vertical-align: middle;
+}

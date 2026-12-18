@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { reportMark, spotPlaceKey } from "../src/review-report-marks.ts";
+import { laterDay, reportChecked, reportMark, spotPlaceKey } from "../src/review-report-marks.ts";
 
 const at42 = spotPlaceKey({ type: "exterior", world: "Tamriel", x: 4, y: 2 });
 const entry = (key: string, at: number, extra: object = {}) => ({
@@ -34,5 +34,29 @@ describe("the not-fine mark of a report row", () => {
     const test = entry("test:solitude-harbour", 3, { test: "solitude-harbour" });
     assert.deepEqual(reportMark([test], ["Tamriel|-16,22"], true), { at: 3 });
     assert.equal(reportMark([test], [at42], true), null);
+  });
+});
+
+describe("the fine tick of a place", () => {
+  const days = new Map([
+    ["Tamriel|4,2", 100],
+    ["Tamriel|5,2", 300],
+  ]);
+  test("a place checked fine as a whole shows the tick whatever key its decision has", () => {
+    assert.equal(reportChecked(days, [at42], true), 100);
+  });
+  test("another place, or a place the patch leaves alone, shows none", () => {
+    assert.equal(reportChecked(days, ["Tamriel|9,9"], true), null);
+    assert.equal(reportChecked(days, [at42], false), null);
+    assert.equal(reportChecked(days, [], true), null);
+  });
+  test("the latest day of the spots' places counts", () => {
+    assert.equal(reportChecked(days, [at42, "Tamriel|5,2"], true), 300);
+  });
+  test("the later of the key's day and the place's day wins", () => {
+    assert.equal(laterDay(null, null), null);
+    assert.equal(laterDay(100, null), 100);
+    assert.equal(laterDay(null, 7), 7);
+    assert.equal(laterDay(100, 7), 100);
   });
 });

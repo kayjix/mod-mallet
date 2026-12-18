@@ -3,12 +3,13 @@
 // the way to each place, what is still open, what to try in the game, and
 // the full report with every part's name below.
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
-import { useNotFinePlaces } from "./checked-marks";
+import { useCheckedPlaces, useNotFinePlaces } from "./checked-marks";
 import type { NotFineMark } from "./game-check-tests";
+import { dayOf, gameCheckTexts } from "./game-check-texts";
 import type { RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { NotFineSign } from "./not-fine-mark";
@@ -17,7 +18,7 @@ import { passagePlace } from "./passages";
 import { pinsOf } from "./patch";
 import { PinIcon } from "./pins";
 import { type Cluster, decidedOf, openIn } from "./review-clusters";
-import { reportMark, spotPlaceKey } from "./review-report-marks";
+import { reportChecked, reportMark, spotPlaceKey } from "./review-report-marks";
 import { useReviewStepTexts } from "./review-step-texts";
 import { managerOf } from "./review-steps";
 import type { ReviewStep } from "./review-texts";
@@ -45,6 +46,8 @@ interface PlaceLine {
   hidden: [number, number];
   /** The latest time the place was not fine in the game, if it was. */
   notFine: NotFineMark | null;
+  /** The latest time the place was found fine in the game, if it was. */
+  checked: number | null;
 }
 
 /** The places of one pair of mods. */
@@ -73,12 +76,13 @@ export function ReportStep({
   onStep: (step: ReviewStep) => void;
 }) {
   const s = useReviewStepTexts();
-  const { patchChoices, showPinned, showPatch } = useSession();
+  const { patchChoices, showPinned, showPatch, lang } = useSession();
   const { decisions } = useDecisions();
   const manager = managerOf(report);
   const hidden = decisions.hiddenKeys;
   const worlds = report.map.worlds;
   const notFine = useNotFinePlaces(report);
+  const checkedPlaces = useCheckedPlaces(report);
 
   // Place by place, pair by pair, in the order of the collisions step.
   const pairs = new Map<string, PairLine>();
@@ -130,6 +134,11 @@ export function ReportStep({
       hidden: flip ? [count[1], count[0]] : count,
       notFine: reportMark(
         notFine,
+        cluster.spots.map(({ item }) => spotPlaceKey(item.spot.location)),
+        kept !== null,
+      ),
+      checked: reportChecked(
+        checkedPlaces,
         cluster.spots.map(({ item }) => spotPlaceKey(item.spot.location)),
         kept !== null,
       ),
@@ -241,6 +250,16 @@ export function ReportStep({
                           <li key={place.key}>
                             <span>
                               {place.name}
+                              {place.checked !== null && (
+                                <span
+                                  className="work-checked-mark"
+                                  title={gameCheckTexts[lang].checkedBadge(
+                                    dayOf(place.checked, lang),
+                                  )}
+                                >
+                                  <Icon of={Check} />
+                                </span>
+                              )}
                               {place.notFine !== null && <NotFineSign mark={place.notFine} />}
                             </span>
                             <span className="review-state" data-decided={!place.open}>

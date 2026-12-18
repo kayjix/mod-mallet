@@ -18,6 +18,7 @@ import { useKeyHint } from "./key-settings";
 import { CELL } from "./map-places";
 import type { PatchChoices } from "./patch";
 import type { MarkShape, PathGroup, PathMarks, PathPattern, PathsOverlay } from "./paths-layer";
+import { LegendBox } from "./paths-legend-box";
 import { pathsModeTexts } from "./paths-mode-texts";
 import { PATH_OPACITIES, pathsOpacity } from "./paths-opacity";
 import { REPAIR, repairKey } from "./repair-paths";
@@ -554,6 +555,8 @@ export function usePathsMode(input: {
    * paths where the repair is part of it; shown with the triangles only.
    */
   extra?: ReactNode;
+  /** The switch of what the view shows, which stays in sight when the legend is closed. */
+  switcher?: ReactNode;
   /**
    * Shows the paths as the game has them now: no repair of the patch
    * counts, nor its choices in the problems.
@@ -765,10 +768,27 @@ export function usePathsMode(input: {
       );
     }
     legend = (
-      <section className="paths-legend" aria-label={w.title}>
-        <strong className="paths-legend-title">{w.title}</strong>
+      <LegendBox
+        className="paths-mode-legend paths-legend"
+        title={w.title}
+        show={p.legendShow}
+        hide={p.legendHide}
+        glimpse={
+          routes !== undefined && routes !== null && routes !== "far"
+            ? ROUTE_STYLES.filter((style) => countRoutes(routes).styles[style] > 0).map((style) => (
+                <span
+                  key={style}
+                  className="routes-swatch"
+                  data-patrol={style === "patrol" || undefined}
+                  style={{ color: ROUTE_COLOURS[style] }}
+                  title={w.styles[style]}
+                />
+              ))
+            : undefined
+        }
+      >
         {body}
-      </section>
+      </LegendBox>
     );
   } else if (on) {
     let body: ReactNode;
@@ -841,12 +861,37 @@ export function usePathsMode(input: {
         </>
       );
     }
+    const glimpseOf = (style: string, label: string) => (
+      <span key={style} className="paths-swatch" data-style={style} title={label} />
+    );
     legend = (
-      <section className="paths-mode-legend" aria-label={p.title}>
-        <strong className="paths-legend-title">{p.title}</strong>
+      <LegendBox
+        className="paths-mode-legend"
+        title={p.title}
+        show={p.legendShow}
+        hide={p.legendHide}
+        switcher={input.switcher}
+        glimpse={
+          drawn === null ? undefined : (
+            <>
+              {drawn.counts.styles.game > 0 && glimpseOf("game", p.game)}
+              {drawn.counts.styles.mod > 0 && glimpseOf("mod", p.mods)}
+              {drawn.counts.styles.repaired > 0 && glimpseOf("repaired", p.repaired)}
+              {drawn.counts.styles.takenOut > 0 && glimpseOf("takenOut", p.takenOut)}
+              {drawn.counts.styles.overNothing > 0 && glimpseOf("overNothing", p.overNothing)}
+              {found.problems.length > 0 && (
+                <span
+                  className="paths-problem-mark"
+                  title={p.problemsTitle(found.problems.length)}
+                />
+              )}
+            </>
+          )
+        }
+      >
         {input.extra}
         {body}
-      </section>
+      </LegendBox>
     );
   }
   return { on, tool, legend, overlay, spec, paths: shown, show: () => setOn(true) };

@@ -9,6 +9,9 @@ export interface PathsModeTexts {
   /** The switch for the places where characters sit, lean, sleep or work. */
   actions: string;
   title: string;
+  /** The tooltips of the legend's button: to open it, to close it. */
+  legendShow: string;
+  legendHide: string;
   reading: string;
   failed: string;
   /** Where the view is too far away to read paths. */
@@ -45,6 +48,8 @@ export const pathsModeTexts: Record<Lang, PathsModeTexts> = {
       "Shows where characters walk: the game's paths, those of mods, the repairs of Mod Mallet, and where your choices leave paths over nothing.",
     actions: "Sit, lean, sleep, work",
     title: "Where characters walk",
+    legendShow: "Show the legend",
+    legendHide: "Hide the legend",
     reading: "Reading the paths…",
     failed: "The paths here could not be read.",
     tooFar: "Come closer to see the paths.",
@@ -83,6 +88,8 @@ export const pathsModeTexts: Record<Lang, PathsModeTexts> = {
       "Zeigt, wo Figuren laufen: die Wege des Spiels, die von Mods, die Reparaturen von Mod Mallet und wo deine Entscheidungen Wege über dem Nichts lassen.",
     actions: "Sitzen, lehnen, schlafen, arbeiten",
     title: "Wo Figuren laufen",
+    legendShow: "Legende zeigen",
+    legendHide: "Legende ausblenden",
     reading: "Wege werden gelesen …",
     failed: "Die Wege hier konnten nicht gelesen werden.",
     tooFar: "Komm näher heran, um die Wege zu sehen.",

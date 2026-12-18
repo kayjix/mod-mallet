@@ -509,6 +509,22 @@ export function checkedDecisions(rows: CheckRow[], patch: BookPatch): Map<string
   return found;
 }
 
+/**
+ * The places of the patch a visit in the game found fine, by place key, with
+ * the day: what a page goes by where the decision at a place is kept under
+ * another key than its spot's.
+ */
+export function checkedPlaces(rows: CheckRow[], patch: BookPatch): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const row of rows) {
+    const state = stateOfRow(row, patch);
+    if (state.status === "fine") {
+      found.set(row.key, Math.max(found.get(row.key) ?? 0, state.check.at));
+    }
+  }
+  return found;
+}
+
 /** The latest of the days (Unix milliseconds) in `days` that `keys` have, if any has one. */
 export function latestCheck(
   days: ReadonlyMap<string, number>,

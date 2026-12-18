@@ -11,7 +11,12 @@ import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
 import { activePatch } from "./book";
-import { useCheckedInGame, useNotFineInGame } from "./checked-marks";
+import {
+  useCheckedInGame,
+  useCheckedPlaces,
+  useNotFineInGame,
+  useNotFinePlaces,
+} from "./checked-marks";
 import type { Decisions, PatchRef } from "./decisions";
 import { useEditTarget } from "./edit-target";
 import type { NotFineMark } from "./game-check-tests";
@@ -64,7 +69,9 @@ import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./path
 import { CardHead, ClampedText, consoleOf, type FilterChip, FilterChips } from "./paths-card";
 import { sceneProps, stillMoves } from "./paths-game-view";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
+import { LegendBox } from "./paths-legend-box";
 import { usePathsMode, withPaths } from "./paths-mode";
+import { pathsModeTexts } from "./paths-mode-texts";
 import { lostArea } from "./paths-relay";
 import {
   type ChosenSeen,
@@ -74,9 +81,10 @@ import {
   useRepairGlow,
 } from "./paths-repair-draw";
 import {
+  RepairEntries,
   type RepairEntry,
   type RepairEntryKind,
-  RepairLegend,
+  RepairSwitch,
   type RepairView,
 } from "./paths-repair-legend";
 import { StackCard, stackKey, stackMiddle, stackOverlay } from "./paths-stacked";
@@ -92,6 +100,7 @@ import {
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { reachTexts } from "./reach-texts";
 import { RelayPaths } from "./relay-paths";
+import { laterDay, reportChecked, reportMark, spotPlaceKey } from "./review-report-marks";
 import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { Chip, EmptyState, LoadingLine, Notice } from "./ui/kit";
@@ -117,10 +126,33 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
   const { decisions } = useDecisions();
   const t = pathsBetweenTexts[lang];
   const checkedDays = useCheckedInGame(report);
+  const checkedPlaceDays = useCheckedPlaces(report);
   const notFineMarks = useNotFineInGame(report);
-  const checkedTitle = (key: string): string | null => {
-    const day = checkedDays.get(key);
-    return day === undefined ? null : gameCheckTexts[lang].checkedBadge(dayOf(day, lang));
+  const notFinePlaces = useNotFinePlaces(report);
+  // The tick and the sign of a mesh: by the key of its repair, and by the
+  // place it lies at, as a decision of the whole collision is kept under
+  // another key. Only where the patch repairs it.
+  const checkedTitle = (conflict: PathConflict): string | null => {
+    const key = pathFixKey(conflict.navmesh);
+    const day = laterDay(
+      checkedDays.get(key) ?? null,
+      reportChecked(
+        checkedPlaceDays,
+        [spotPlaceKey(conflict.location)],
+        decisions.patchesOf(key).length > 0,
+      ),
+    );
+    return day === null ? null : gameCheckTexts[lang].checkedBadge(dayOf(day, lang));
+  };
+  const notFineOf = (conflict: PathConflict): NotFineMark | null => {
+    const key = pathFixKey(conflict.navmesh);
+    const byPlace = reportMark(
+      notFinePlaces,
+      [spotPlaceKey(conflict.location)],
+      decisions.patchesOf(key).length > 0,
+    );
+    const byKey = notFineMarks.get(key) ?? null;
+    return byPlace !== null && (byKey === null || byPlace.at > byKey.at) ? byPlace : byKey;
   };
   const conflicts = useMemo(
     () => (report.pathConflicts ?? []).filter((conflict) => !isSetAside(conflict, ignored)),
@@ -298,8 +330,8 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       quiet={quiet}
       open={conflict.navmesh === chosen}
       decision={decisions.pathDecision(conflict.navmesh)}
-      checkedTitle={checkedTitle(pathFixKey(conflict.navmesh))}
-      notFine={notFineMarks.get(pathFixKey(conflict.navmesh)) ?? null}
+      checkedTitle={checkedTitle(conflict)}
+      notFine={notFineOf(conflict)}
       verdict={verdictOf(conflict.navmesh)}
       known={checkOf(background, conflict.navmesh)}
       onToggle={() => setChosen(conflict.navmesh === chosen ? null : conflict.navmesh)}
@@ -1131,17 +1163,11 @@ function PathsStage({
     () => (asInGame ? stillMoves(patchChoices) : null),
     [asInGame, patchChoices],
   );
+  // The switch stays in sight; the entries are the legend's, shown with the repair.
+  const switcher = switchable ? <RepairSwitch view={view} onView={setView} t={t} /> : null;
   const extra =
-    entries.length > 0 || switchable ? (
-      <RepairLegend
-        entries={entries}
-        lit={lit}
-        onLight={setLit}
-        view={switchable ? view : "repair"}
-        onView={setView}
-        repairShown={switchable}
-        t={t}
-      />
+    entries.length > 0 && (view === "repair" || !switchable) ? (
+      <RepairEntries entries={entries} lit={lit} onLight={setLit} t={t} />
     ) : null;
   const pathsMode = usePathsMode({
     area,
@@ -1152,6 +1178,7 @@ function PathsStage({
     remember: PATHS_MODE,
     mesh: true,
     extra,
+    switcher,
   });
   const paths = useMemo<PathsOverlay | null>(() => {
     const base = withPaths(pathsMode.overlay, null);
@@ -1220,7 +1247,17 @@ function PathsStage({
   // Where the paths mode is off, the repair's part stands in a box of its own.
   const legendShown =
     pathsMode.legend ??
-    (extra === null ? null : <section className="paths-mode-legend">{extra}</section>);
+    (extra === null && switcher === null ? null : (
+      <LegendBox
+        className="paths-mode-legend"
+        title={pathsModeTexts[lang].title}
+        show={pathsModeTexts[lang].legendShow}
+        hide={pathsModeTexts[lang].legendHide}
+        switcher={switcher}
+      >
+        {extra}
+      </LegendBox>
+    ));
   const tools = <>{pathsMode.tool}</>;
 
   if (location.type === "interior") {

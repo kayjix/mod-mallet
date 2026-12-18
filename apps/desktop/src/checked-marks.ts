@@ -7,7 +7,7 @@
 import { useMemo } from "react";
 import { useSession } from "./Actions";
 import { activePatch, tickedOf } from "./book";
-import { type CheckRow, checkedDecisions, checkListOf } from "./game-check";
+import { type CheckRow, checkedDecisions, checkedPlaces, checkListOf } from "./game-check";
 import {
   type NotFineMark,
   type NotFinePlace,
@@ -66,6 +66,18 @@ export function useCheckedInGame(report: RenderedReport): ReadonlyMap<string, nu
   return useMemo(
     () =>
       checks === null ? new Map<string, number>() : checkedDecisions(checks.rows, checks.patch),
+    [checks],
+  );
+}
+
+/**
+ * The places of the patch being edited that a visit in the game found fine,
+ * by place key, with the day.
+ */
+export function useCheckedPlaces(report: RenderedReport): ReadonlyMap<string, number> {
+  const checks = useActiveChecks(report, "checked");
+  return useMemo(
+    () => (checks === null ? new Map<string, number>() : checkedPlaces(checks.rows, checks.patch)),
     [checks],
   );
 }

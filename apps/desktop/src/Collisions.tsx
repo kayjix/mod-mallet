@@ -23,7 +23,12 @@ import { ActionPlaceInfo } from "./action-places";
 import { MoveApartChoice, MoveApartPanel, useMoveApart } from "./apart-panel";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
 import { isCollision } from "./arrange";
-import { useCheckedInGame, useNotFineInGame, useNotFinePlaces } from "./checked-marks";
+import {
+  useCheckedInGame,
+  useCheckedPlaces,
+  useNotFineInGame,
+  useNotFinePlaces,
+} from "./checked-marks";
 import { useCollisionStepTexts } from "./collision-step-texts";
 import { collisionsBarTexts } from "./collisions-bar-texts";
 import { collisionsTexts } from "./collisions-texts";
@@ -131,7 +136,7 @@ import {
   withRestores,
 } from "./restores";
 import { type Cluster, collisionClusters, passageKey, spotsInPassages } from "./review-clusters";
-import { reportMark, spotPlaceKey } from "./review-report-marks";
+import { laterDay, reportChecked, reportMark, spotPlaceKey } from "./review-report-marks";
 import { spotNotesTexts } from "./spot-notes-texts";
 import { DisablePluginsButton, ShowFilesButton, STILL_LOADED, stillFiles } from "./still-loaded";
 import { switchedOffTexts } from "./switched-off-texts";
@@ -558,6 +563,7 @@ export function Collisions({
   const pinText = usePinTexts();
   // Where a visit in the game found a spot fine, by its decision key.
   const checked = useCheckedInGame(report);
+  const checkedPlaceDays = useCheckedPlaces(report);
   const notFine = useNotFineInGame(report);
   const notFinePlaces = useNotFinePlaces(report);
   // Spots pinned to solve later by hand (ADR 0050): a filter of their own.
@@ -707,6 +713,19 @@ export function Collisions({
     );
     const byKeys = latestMark(notFine, keys);
     return byPlace !== null && (byKeys === null || byPlace.at > byKeys.at) ? byPlace : byKeys;
+  };
+  // The same for the "fine" tick: the day a visit found the spots fine, by
+  // their decision keys or by the place.
+  const checkedOfSpots = (keys: readonly string[]): number | null => {
+    const spots = keys.flatMap((key) => byKey.get(key) ?? []);
+    return laterDay(
+      latestCheck(checked, keys),
+      reportChecked(
+        checkedPlaceDays,
+        spots.map((item) => spotPlaceKey(item.spot.location)),
+        spots.some((item) => decision(item) !== undefined),
+      ),
+    );
   };
   const passages = useMemo(() => {
     const found = new Map<string, Item[]>();
@@ -1718,7 +1737,7 @@ export function Collisions({
             searching={needle !== ""}
             decision={decision}
             pins={pins}
-            checked={checked}
+            checkedOf={(item) => checkedOfSpots([item.key])}
             markOf={(item) => markOfSpots([item.key])}
             onPick={go}
             passageAt={openedPassage?.key ?? null}
@@ -1789,8 +1808,7 @@ export function Collisions({
                           onHideAnyway={hideAnyway}
                           onKeep={(side) => keepWhole(openedPassage, side)}
                           onUndecide={() => undecidePassage(openedPassage)}
-                          checkedDay={latestCheck(
-                            checked,
+                          checkedDay={checkedOfSpots(
                             openedPassage.spots.map((member) => member.key),
                           )}
                           notFine={markOfSpots(openedPassage.spots.map((member) => member.key))}
@@ -1842,8 +1860,7 @@ export function Collisions({
                     }
                   : null
               }
-              checkedDay={latestCheck(
-                checked,
+              checkedDay={checkedOfSpots(
                 openedPassage === null
                   ? [shownItem.key]
                   : openedPassage.spots.map((member) => member.key),
@@ -1974,8 +1991,8 @@ interface WorkListProps {
   decision: (item: Item) => string | null | undefined;
   /** The spots pinned to solve later, by key. */
   pins: Set<string>;
-  /** The spots a visit in the game found fine, by key, with the day. */
-  checked: ReadonlyMap<string, number>;
+  /** The day a visit in the game found a spot fine, by its key or its place. */
+  checkedOf: (item: Item) => number | null;
   /** What a visit in the game found not fine at a spot: by its key or its place. */
   markOf: (item: Item) => NotFineMark | null;
   onPick: (item: Item) => void;
@@ -1998,7 +2015,7 @@ function WorkList({
   searching,
   decision,
   pins,
-  checked,
+  checkedOf,
   markOf,
   onPick,
   passageAt,
@@ -2163,10 +2180,10 @@ function WorkList({
                           <PinIcon />
                         </span>
                       )}
-                      {checked.has(item.key) && (
+                      {checkedOf(item) !== null && (
                         <span
                           className="work-checked-mark"
-                          title={g.checkedBadge(dayOf(checked.get(item.key) ?? 0, lang))}
+                          title={g.checkedBadge(dayOf(checkedOf(item) ?? 0, lang))}
                         >
                           <Icon of={Check} />
                         </span>
