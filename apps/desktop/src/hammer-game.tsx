@@ -12,7 +12,6 @@ import { drawPower, drawScene, HEIGHT, type Speck, WIDTH } from "./hammer-game-d
 import {
   angleOf,
   type Creature,
-  GOAL_METRES,
   hitCreature,
   metresOf,
   obstaclesBetween,
@@ -21,7 +20,7 @@ import {
   sweep,
 } from "./hammer-game-physics";
 import { addScore, readScores, type Score, writeScores } from "./hammer-game-scores";
-import { dispatchAchievement, OPEN_GAME } from "./hammer-game-store";
+import { announceFound, dispatchAchievement, OPEN_GAME, watchGoal } from "./hammer-game-store";
 import { useHammerGameTexts } from "./hammer-game-texts";
 import { InfoTip } from "./info-tip";
 import { malletColours } from "./mallet-skin";
@@ -239,8 +238,9 @@ function HammerGame({ onClose }: { onClose: () => void }) {
             );
           }
         }
-        if (!g.goalSent && metresOf(g.creature.furthest) >= GOAL_METRES) {
-          g.goalSent = true;
+        const goal = watchGoal(g.goalSent, metresOf(g.creature.furthest));
+        g.goalSent = goal.sent;
+        if (goal.fire) {
           dispatchAchievement("game-distance-100");
         }
         if (g.creature.done) {
@@ -452,9 +452,6 @@ function HammerGame({ onClose }: { onClose: () => void }) {
   );
 }
 
-// Tells the achievements once per session that the game was found.
-let foundSent = false;
-
 /**
  * Where the game is mounted: it waits for the event that opens it, over
  * whatever page is shown. Opening it is itself an achievement.
@@ -467,9 +464,8 @@ export function HammerGameHost() {
     return () => window.removeEventListener(OPEN_GAME, onOpen);
   }, []);
   useEffect(() => {
-    if (open && !foundSent) {
-      foundSent = true;
-      dispatchAchievement("secret-game");
+    if (open) {
+      announceFound();
     }
   }, [open]);
   return open ? createPortal(<HammerGame onClose={() => setOpen(false)} />, document.body) : null;

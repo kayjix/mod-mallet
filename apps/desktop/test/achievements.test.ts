@@ -6,10 +6,13 @@ import { test } from "node:test";
 import { achievementText, skinNames } from "../src/achievement-texts.ts";
 import {
   ACHIEVEMENTS,
+  type DecisionLook,
+  decisionMade,
   earnedBy,
   emptyProgress,
   evaluate,
   isEventAchievement,
+  LOADING_GRACE_MS,
   parseProgress,
   type Snapshot,
   showsToasts,
@@ -247,4 +250,49 @@ test("applying a skin sets the properties and the attribute, and the classic cle
   applySkin(skinOf(CLASSIC), root);
   assert.equal(set.size, 0);
   assert.equal(attributes.get("data-mallet-skin"), CLASSIC);
+});
+
+const report = { scan: 1 };
+const look = (signature: string, patch = "p1", seen: unknown = report): DecisionLook => ({
+  patch,
+  signature,
+  report: seen,
+  reportAt: 1000,
+});
+const later = 1000 + LOADING_GRACE_MS + 10;
+
+test("the very first decision in an empty patch counts as a decision", () => {
+  assert.ok(decisionMade(look("{}"), { patch: "p1", signature: '{"a":"b"}', report }, later));
+});
+
+test("a later decision counts, an unchanged patch does not", () => {
+  assert.ok(
+    decisionMade(look('{"a":"b"}'), { patch: "p1", signature: '{"a":"c"}', report }, later),
+  );
+  assert.ok(
+    !decisionMade(look('{"a":"b"}'), { patch: "p1", signature: '{"a":"b"}', report }, later),
+  );
+  assert.ok(!decisionMade(null, { patch: "p1", signature: '{"a":"b"}', report }, later));
+});
+
+test("switching the patch is not a decision, whatever it holds", () => {
+  assert.ok(!decisionMade(look("{}"), { patch: "p2", signature: '{"a":"b"}', report }, later));
+  assert.ok(
+    !decisionMade(look('{"x":"y"}'), { patch: "p2", signature: '{"a":"b"}', report }, later),
+  );
+  assert.ok(!decisionMade(look("{}", ""), { patch: "p1", signature: '{"a":"b"}', report }, later));
+});
+
+test("choices that load into an empty patch are not a decision", () => {
+  // With a new scan.
+  assert.ok(
+    !decisionMade(look("{}"), { patch: "p1", signature: '{"a":"b"}', report: { scan: 2 } }, later),
+  );
+  // Right after the report appeared.
+  assert.ok(!decisionMade(look("{}"), { patch: "p1", signature: '{"a":"b"}', report }, 1000 + 100));
+});
+
+test("the night owl fires for a first decision between 3 and 5", () => {
+  const changed = decisionMade(look("{}"), { patch: "p1", signature: '{"a":"b"}', report }, later);
+  assert.ok(earnedWith({ changed, hour: 4 }).includes("night-owl"));
 });

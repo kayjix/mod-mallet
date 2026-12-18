@@ -37,7 +37,7 @@ function smoothstep(t: number): number {
 /** The height of the snow at `x`: a flat plateau, a cliff, then hills. */
 export function terrainY(x: number): number {
   const hills =
-    82 + 30 * Math.sin(x / 190 + 1.1) + 18 * Math.sin(x / 71 + 0.3) + 8 * Math.sin(x / 29);
+    82 + 9 * Math.sin(x / 190 + 1.1) + 6 * Math.sin(x / 71 + 0.3) + 3 * Math.sin(x / 29);
   if (x <= CLIFF_X) {
     return PLATEAU;
   }
@@ -75,8 +75,21 @@ const KINDS: readonly ObstacleKind[] = [
   "mammoth",
 ];
 
+/** The chunks made so far: a flight asks for the same ones every step. */
+const chunkCache = new Map<number, Obstacle[]>();
+
 /** The things lying in one chunk; none in the chunks before the cliff's foot. */
 export function obstaclesOfChunk(index: number): Obstacle[] {
+  const known = chunkCache.get(index);
+  if (known !== undefined) {
+    return known;
+  }
+  const made = makeChunk(index);
+  chunkCache.set(index, made);
+  return made;
+}
+
+function makeChunk(index: number): Obstacle[] {
   if (index < 1) {
     return [];
   }
@@ -171,9 +184,14 @@ export function angleOf(t: number): number {
   return 10 + 60 * Math.min(1, Math.max(0, t));
 }
 
+/** The speed of the softest hit, in pixels per second. */
+const SPEED_MIN = 190;
+/** How much faster the hardest hit is than the softest, in pixels per second. */
+const SPEED_SPAN = 410;
+
 /** The launch speed in pixels per second for a gauge position. */
 export function speedOf(t: number): number {
-  return 220 + 650 * Math.min(1, Math.max(0, t));
+  return SPEED_MIN + SPEED_SPAN * Math.min(1, Math.max(0, t));
 }
 
 /** The velocity of the hit for the two gauge positions. */
@@ -190,7 +208,14 @@ export function hitCreature(angleT: number, powerT: number): Creature {
 }
 
 /** A hard limit on one flight, in seconds, so that nothing runs for ever. */
-const MAX_AGE = 60;
+export const MAX_AGE = 40;
+/** A hard limit on the distance, in metres: the flight ends there at the latest. */
+export const MAX_METRES = 250;
+/** How fast a rolling cabbage loses speed on snow, per second. */
+const GROUND_DRAG = 3;
+/** What a mushroom throws the cabbage up with, at the least and at the most. */
+const MUSHROOM_MIN = 330;
+const MUSHROOM_MAX = 350;
 
 function nearest(
   obstacles: readonly Obstacle[],
@@ -222,7 +247,7 @@ export function stepCreature(c: Creature, dt: number, obstacles: readonly Obstac
     const into = vx * nx + vy * ny;
     if (into < 0) {
       const ice = nearest(obstacles, x, "ice") !== undefined;
-      const e = Math.abs(into) < 90 ? 0 : ice ? 0.2 : 0.42;
+      const e = Math.abs(into) < 90 ? 0 : ice ? 0.2 : 0.25;
       vx -= (1 + e) * into * nx;
       vy -= (1 + e) * into * ny;
       if (e > 0) {
@@ -232,7 +257,7 @@ export function stepCreature(c: Creature, dt: number, obstacles: readonly Obstac
     grounded = Math.abs(into) < 90;
     if (grounded) {
       const ice = nearest(obstacles, x, "ice") !== undefined;
-      vx *= Math.max(0, 1 - (ice ? 0.3 : 1.7) * dt);
+      vx *= Math.max(0, 1 - (ice ? 0.3 : GROUND_DRAG) * dt);
       // Downhill speeds it up, uphill slows it down.
       vx -= GRAVITY * slope * 0.3 * dt;
     }
@@ -244,18 +269,18 @@ export function stepCreature(c: Creature, dt: number, obstacles: readonly Obstac
     const along = Math.abs(x - o.x);
     const low = y - RADIUS <= terrainY(o.x) + 40;
     if (o.kind === "mushroom" && along < 32 && y - RADIUS <= terrainY(o.x) + 34 && vy <= 0) {
-      vy = Math.max(640, -vy * 1.1 + 320);
-      vx *= 1.03;
+      vy = Math.min(MUSHROOM_MAX, Math.max(MUSHROOM_MIN, -vy * 0.7 + 160));
+      vx *= 1.02;
       used.push(o.id);
       event = "mushroom";
     } else if ((o.kind === "hive" || o.kind === "thorns") && along < 30 && low) {
-      vx *= o.kind === "hive" ? 0.12 : 0.25;
+      vx *= o.kind === "hive" ? 0.5 : 0.4;
       vy = Math.min(vy, 0) * 0.3;
       used.push(o.id);
       event = o.kind;
     } else if (o.kind === "mammoth" && along < o.width / 2 && y - RADIUS <= terrainY(o.x) + 74) {
-      vy = 560;
-      vx = Math.max(vx, 0) + 190;
+      vy = 420;
+      vx = Math.max(vx, 0) + 90;
       used.push(o.id);
       event = "mammoth";
     }
@@ -275,7 +300,7 @@ export function stepCreature(c: Creature, dt: number, obstacles: readonly Obstac
     age,
     used,
     furthest: Math.max(c.furthest, x),
-    done: stillFor > 0.6 || age > MAX_AGE,
+    done: stillFor > 0.6 || age > MAX_AGE || metresOf(Math.max(c.furthest, x)) >= MAX_METRES,
     event,
   };
 }
