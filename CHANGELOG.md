@@ -6,6 +6,16 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-18
+
+### Fixed
+
+- The window no longer goes blank right after it opens when the patch you
+  edit has a check list or is in the game (0.13.0).
+- An error inside the window now shows a short notice with a button that
+  loads it again, and goes into the app's log, instead of leaving an
+  empty window.
+
 ## [0.13.0] - 2026-12-18
 
 Plan 2, round 10: doors inside, stacked paths and a smaller legend.
@@ -828,7 +838,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/kayjix/mod-mallet/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/kayjix/mod-mallet/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/kayjix/mod-mallet/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/kayjix/mod-mallet/compare/v0.10.0...v0.11.0
