@@ -1850,6 +1850,13 @@ export interface Finding {
         type: "pair";
       }
     | {
+        /**
+         * The place key.
+         */
+        place: string;
+        type: "place";
+      }
+    | {
         type: "setup";
       };
 }

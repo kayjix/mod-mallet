@@ -431,6 +431,22 @@ navmeshes-objects-without-paths = Eine Mod hat Dinge dorthin gestellt, wo Figure
     .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Eine Mod, die etwas baut, sollte dieses Netz ändern, damit Figuren um ihre Mauern herum und auf ihre Böden hinauf gehen. Diese Mod hat ihre Dinge aufgestellt, ohne das zu tun. Figuren versuchen dann, geradewegs durch eine Mauer oder einen Felsen zu gehen, bleiben davor stehen oder betreten nie ein Deck oder einen Boden, den die Mod hinzugefügt hat.
     .remedy = Öffne die Seite Wege: Dort steht jeder Ort, und man sieht, wo die Wege des Spiels durch die Dinge der Mod laufen. Sieh auf der Seite der Mod nach einem Update oder Patch, der ihre Wege hinzufügt. Sonst kann Mod Mallet auf deinen Klick Wege für einen Ort bauen, als Versuch: Es schneidet die Wege um die Dinge der Mod heraus und legt neue um sie herum und auf ihre Böden. Sieh dir das Ergebnis in der Ansicht an, bevor du es behältst, und beobachte die Figuren dort im Spiel. Laufen sie dort gut, ist nichts zu tun.
 
+navmeshes-paths-damaged = Einige Wege an einem Ort sind vergraben oder stecken in Dingen
+    .headline = Beschädigte Wege in { $place }
+    .summary =
+        In { $place } liegen { $buried ->
+            [one] 1 Wegstück
+           *[other] { $buried } Wegstücke
+        } vergraben im Boden, { $inside ->
+            [one] 1 Wegstück steckt
+           *[other] { $inside } Wegstücke stecken
+        } in einem festen Objekt und { $islands ->
+            [one] 1 kleines Stück ist
+           *[other] { $islands } kleine Stücke sind
+        } vom Rest abgeschnitten. Ein Ort ist draußen mit Weltraum und Zelle angegeben, innen mit seinem internen Namen.
+    .explanation = Das Spiel legt auf den Boden jedes Ortes ein unsichtbares Netz, über das Figuren ihren Weg finden: sein Navigationsnetz. Ändert eine Mod den Boden oder stellt etwas Großes hin, können Teile dieses Netzes unter den Boden oder in einen Felsen oder eine Mauer geraten. Figuren bleiben dort dann stehen oder nehmen einen langen Umweg. Die Wege des Spiels liegen an vielen Stellen ein Stück im Boden, das lässt Mod Mallet in Ruhe. Das ist nur ein Hinweis: Er senkt die Gesundheit deines Setups nicht.
+    .remedy = Laufen die Figuren dort gut, ist nichts zu tun. Mod Mallet hat nur hingesehen; es ändert von sich aus nichts.
+
 meshes-made-for-other-game = Modelle einer Mod wurden für ein anderes Spiel gemacht
     .headline =
         { $count ->
