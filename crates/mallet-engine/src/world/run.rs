@@ -249,6 +249,11 @@ impl Tracker {
 
 /// A cell to judge, the hash its result is kept under and the result kept
 /// under it, if there is one.
+/// What a damaged result is kept under when the second pass did not get to
+/// judge it: no game's side ever hashes to this, so the cell is judged again
+/// by the next run, and a check sees that it differs.
+const NOT_JUDGED_ALONE: Hash128 = Hash128(1);
+
 type PlannedCell = (Cell, Hash128, Option<KeptCell>);
 
 /// One tile with cells still to judge.
@@ -681,6 +686,18 @@ fn run_inner(
             (!slots.is_empty()).then_some((index, slots))
         })
         .collect();
+    // Which of these cells were really judged against the game alone: a stop
+    // or a failure leaves the first judgement, which lacks that scene.
+    let pending: BTreeSet<(PlaceKey, Cell)> = second
+        .iter()
+        .filter_map(|(index, slots)| Some((work.get(*index)?, finished_of(&done, *index)?, slots)))
+        .flat_map(|(item, finished, slots)| {
+            slots.iter().filter_map(move |slot| {
+                Some((item.tile.place.clone(), finished.detected.get(*slot)?.0))
+            })
+        })
+        .collect();
+    let mut completed: BTreeSet<(PlaceKey, Cell)> = BTreeSet::new();
     if !second.is_empty() && control.checkpoint() {
         let cells: Vec<(&PlaceKey, Cell)> = second
             .iter()
@@ -718,12 +735,15 @@ fn run_inner(
                     let Some((cell, _, _)) = finished.detected.get(*slot) else {
                         continue;
                     };
+                    if !control.checkpoint() {
+                        continue;
+                    }
                     // Nothing to judge against where the reader had nothing.
                     if snapshot
                         .cell(&item.tile.place, *cell)
                         .is_none_or(|data| data.official.is_none())
-                        || !control.checkpoint()
                     {
+                        found.push((*slot, None));
                         continue;
                     }
                     let detection = std::panic::catch_unwind(AssertUnwindSafe(|| {
@@ -741,10 +761,14 @@ fn run_inner(
         .map(Option::unwrap_or_default)
         .collect();
         for ((index, _), found) in second.iter().zip(again) {
-            let Some(Some(finished)) = done.get_mut(*index) else {
+            let (Some(item), Some(Some(finished))) = (work.get(*index), done.get_mut(*index))
+            else {
                 continue;
             };
             for (slot, detection) in found {
+                if let Some((cell, _, _)) = finished.detected.get(slot) {
+                    completed.insert((item.tile.place.clone(), *cell));
+                }
                 if let (Some(detection), Some(entry)) = (detection, finished.detected.get_mut(slot))
                 {
                     entry.2 = detection;
@@ -759,10 +783,13 @@ fn run_inner(
         };
         for (cell, _, detection) in &finished.detected {
             if damaged(detection) {
-                official_of.insert(
-                    (item.tile.place.clone(), *cell),
-                    official_side(&snapshot, &item.tile.place, *cell),
-                );
+                let key = (item.tile.place.clone(), *cell);
+                let alone = if pending.contains(&key) && !completed.contains(&key) {
+                    NOT_JUDGED_ALONE
+                } else {
+                    official_side(&snapshot, &item.tile.place, *cell)
+                };
+                official_of.insert(key, alone);
             }
         }
         if let Some(cache) = &services.cache {

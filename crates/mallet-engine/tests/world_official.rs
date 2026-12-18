@@ -563,6 +563,8 @@ struct Lazy {
     setup: WorldSnapshot,
     official: BTreeMap<Cell, OfficialCell>,
     asked: Arc<Mutex<Vec<BTreeSet<Cell>>>>,
+    /// Stops the run as soon as the game alone is asked for.
+    stop: Option<Arc<Control>>,
 }
 
 impl Lazy {
@@ -580,6 +582,7 @@ impl Lazy {
             setup,
             official,
             asked: Arc::default(),
+            stop: None,
         }
     }
 }
@@ -604,6 +607,9 @@ impl WorldReader for Lazy {
                 .filter(|cell| data.cells.get(cell).is_none_or(|d| d.official.is_none()))
                 .collect();
             self.asked.lock().unwrap().push(todo.clone());
+            if let Some(control) = &self.stop {
+                control.cancel();
+            }
             for cell in todo {
                 data.cells.entry(cell).or_default().official =
                     Some(self.official.get(&cell).cloned().unwrap_or_default());
@@ -617,6 +623,7 @@ impl WorldReader for Lazy {
 }
 
 fn run_lazy(reader: Lazy, cache: Option<mallet_engine::world::cache::WorldCache>) -> WorldOutcome {
+    let control = reader.stop.clone().unwrap_or_default();
     let mut request = WorldRequest::new(WorldScope::default());
     request.cores = Cores::Exact(2);
     request.logical_cores = Some(16);
@@ -629,7 +636,7 @@ fn run_lazy(reader: Lazy, cache: Option<mallet_engine::world::cache::WorldCache>
             cache,
         },
         &request,
-        &Arc::new(Control::new()),
+        &control,
         None,
     )
 }
@@ -768,4 +775,35 @@ fn the_check_after_a_scan_notices_a_change_on_the_games_side_alone() {
             .all(|place| place.what == vec![InputKind::Official])
     );
     assert!(found.changed.iter().any(|place| place.cell == (1, 1)));
+}
+
+#[test]
+fn a_run_stopped_before_the_second_pass_is_not_kept_as_judged_against_the_game() {
+    use mallet_engine::world::changed::changed_since;
+    use mallet_engine::world::fingerprint::InputKind;
+    let dir = tempfile::tempdir().unwrap();
+    let cache = || mallet_engine::world::cache::WorldCache::new(dir.path(), "skyrimse");
+    let snapshot = mixed_world();
+    // The run is stopped when the game alone is asked for: the first
+    // judgement, made without it, is all that was kept.
+    let mut stopped = Lazy::new(&snapshot);
+    stopped.stop = Some(Arc::new(Control::new()));
+    let _ = run_lazy(stopped, Some(cache()));
+    // The check sees that the damaged cells were not judged against it.
+    let version = AuditDetector::new().version().to_owned();
+    let mut same = Lazy::new(&snapshot);
+    same.setup.stamp = "stamp-2".to_owned();
+    let found = changed_since(&mut same, &version, &cache());
+    assert!(!found.changed.is_empty());
+    assert!(
+        found
+            .changed
+            .iter()
+            .all(|place| place.what == vec![InputKind::Official])
+    );
+    // The next run judges them again and gets what a whole run gets.
+    let whole = run_lazy(Lazy::new(&snapshot), None);
+    let next = run_lazy(Lazy::new(&snapshot), Some(cache()));
+    assert!(next.summary.cells_detected > 0);
+    assert_eq!(bytes_of(&whole), bytes_of(&next));
 }

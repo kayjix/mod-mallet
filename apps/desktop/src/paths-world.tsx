@@ -522,7 +522,6 @@ function PlaceRow({
             {silent && <Chip title={m.notHereHint}>{w.malAway}</Chip>}
           </span>
         )}
-
         {changedHere && <span className="world-quiet">{w.changedHere}</span>}
         <span className="paths-row-chevron" aria-hidden="true" />
       </button>
