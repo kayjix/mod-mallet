@@ -13,6 +13,8 @@ import { keyTexts } from "./key-texts";
 import { MalSetting } from "./mal";
 import { malTexts } from "./mal-texts";
 import { Places } from "./Places";
+import { MalPathsMemory, MalPathsSetting } from "./paths-mal";
+import { pathsMalTexts } from "./paths-mal-texts";
 import { preferenceTexts } from "./preference-texts";
 import { PreferencesSection } from "./preferences-settings";
 import { graphicsCard } from "./render-stats";
@@ -136,6 +138,12 @@ export function SettingsView({
                 </Row>
                 <Row label={malTexts[lang].setting} note={malTexts[lang].settingNote}>
                   <MalSetting />
+                </Row>
+                <Row label={pathsMalTexts[lang].setting} note={pathsMalTexts[lang].settingNote}>
+                  <MalPathsSetting />
+                </Row>
+                <Row label={pathsMalTexts[lang].forget} note={pathsMalTexts[lang].silentList}>
+                  <MalPathsMemory />
                 </Row>
                 <Row label={s.settingsLog} note={s.settingsLogNote}>
                   {logFile !== null && <code className="path">{logFile}</code>}

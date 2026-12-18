@@ -65,6 +65,13 @@ import type { SteamAchievements } from "./generated/steam-achievements";
 import type { WalkwayReach } from "./generated/walkway-reach";
 import type { WalkwayRepair } from "./generated/walkway-repair";
 import type { RecheckPart, WatchPoll } from "./generated/watch-poll";
+import type { WorldCheck } from "./generated/world-check";
+import type {
+  WorldEstimate,
+  WorldProgress,
+  WorldResults,
+  WorldRunRequest,
+} from "./generated/world-module";
 import type { Lang } from "./i18n";
 import type { PlaceKind } from "./place-kinds";
 
@@ -334,6 +341,33 @@ export interface Api {
   pathEdit(edit: PathEdit, earlier: PathEdit[]): Promise<PathEditCheck | null>;
   /** The doors of a place and whether the paths lead through each (ADR 0098). */
   pathDoors(location: PathLocation): Promise<PathDoors | null>;
+  /**
+   * What a run of "Mallet your world" would cost, from what the user chose,
+   * before it starts. Reads nothing.
+   */
+  worldEstimate(request: WorldRunRequest): Promise<WorldEstimate>;
+  /** Starts a run in the background; only on the user's button. Rejects while a run goes on. */
+  worldStart(request: WorldRunRequest): Promise<void>;
+  /** Makes the run wait before its next cell or place. */
+  worldPause(): Promise<void>;
+  /** Lets a paused run go on. */
+  worldResume(): Promise<void>;
+  /** Stops the run; what it found is kept. */
+  worldCancel(): Promise<void>;
+  /** How far the run is and what it found, place by place. */
+  worldResults(): Promise<WorldResults>;
+  /** Calls `listener` as the run moves on. Returns the function that stops listening. */
+  onWorldProgress(listener: (progress: WorldProgress) => void): () => void;
+  /** What the run found at one place, with the triangles to draw; null if it did not look there. */
+  worldPlace(key: string): Promise<WorldCheck | null>;
+  /**
+   * What one place offers: who placed what, what lies buried, what an
+   * earlier mod's paths would bring back. Only reads. Null if the setup
+   * cannot be read.
+   */
+  worldCheck(location: PathLocation, stacks: PathStack[]): Promise<WorldCheck | null>;
+  /** How many places changed since a run looked at them; null where no run is kept. */
+  worldChanged(): Promise<number | null>;
   /** What repairing the paths over objects about to be hidden does (ADR 0058). */
   walkwayRepair(
     worldOrCell: string,
@@ -563,6 +597,21 @@ const tauriApi: Api = {
     invoke<[number, number][]>("relay_conflict_points", { location, conflicts, stacks, around }),
   pathEdit: (edit, earlier) => invoke<PathEditCheck | null>("path_edit", { edit, earlier }),
   pathDoors: (location) => invoke<PathDoors | null>("path_doors", { location }),
+  worldEstimate: (request) => invoke<WorldEstimate>("world_estimate", { request }),
+  worldStart: (request) => invoke<undefined>("world_start", { request }),
+  worldPause: () => invoke<undefined>("world_pause"),
+  worldResume: () => invoke<undefined>("world_resume"),
+  worldCancel: () => invoke<undefined>("world_cancel"),
+  worldResults: () => invoke<WorldResults>("world_results"),
+  onWorldProgress: (listener) => {
+    const stopped = listen<WorldProgress>("world-progress", (event) => listener(event.payload));
+    return () => {
+      void stopped.then((stop) => stop());
+    };
+  },
+  worldPlace: (key) => invoke<WorldCheck | null>("world_place", { key }),
+  worldCheck: (location, stacks) => invoke<WorldCheck | null>("world_check", { location, stacks }),
+  worldChanged: () => invoke<number | null>("world_changed"),
   walkwayRepair: (worldOrCell, x, y, objects) =>
     invoke<WalkwayRepair | null>("walkway_repair", { worldOrCell, x, y, objects }),
   movedWalkways: (worldOrCell, x, y, moves, hidden) =>

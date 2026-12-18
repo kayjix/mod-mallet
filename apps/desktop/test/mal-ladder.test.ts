@@ -1,0 +1,58 @@
+// Tests Mal's ladder: the rungs of a place from the gentlest, the next
+// rung that was not turned down, "no more ideas" at the end, and a choice
+// that makes only the step of the rung.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { choiceOfRung, nextRung, rungId, rungsOf } from "../src/mal-ladder.ts";
+import { check, stables } from "./support/world-fixtures.ts";
+
+const graft = (loser: string) => ({
+  type: "graft" as const,
+  navmesh: "Skyrim.esm:0A1B3",
+  loser,
+});
+
+test("the gentlest rung comes first: dissolving before grafting", () => {
+  const rungs = rungsOf(check(stables, [graft("A.esp"), { type: "dissolve" }]));
+  assert.deepEqual(
+    rungs.map((rung) => rung.finding),
+    ["buried", "displaced"],
+  );
+});
+
+test("each mod's version is a rung of its own, named the same on every machine", () => {
+  const rungs = rungsOf(check(stables, [graft("A.esp"), graft("B.esp")]));
+  assert.deepEqual(
+    rungs.map((rung) => rung.id),
+    ["graft:skyrim.esm:0a1b3:a.esp", "graft:skyrim.esm:0a1b3:b.esp"],
+  );
+  assert.equal(rungId({ type: "dissolve" }), "dissolve");
+});
+
+test("again goes to the next rung and never to one turned down", () => {
+  const rungs = rungsOf(check(stables, [{ type: "dissolve" }, graft("A.esp"), graft("B.esp")]));
+  assert.equal(nextRung(rungs, [])?.id, "dissolve");
+  assert.equal(nextRung(rungs, ["dissolve"])?.finding, "displaced");
+  assert.equal(nextRung(rungs, ["dissolve", rungs[1]?.id ?? ""])?.id, rungs[2]?.id);
+});
+
+test("when every rung was turned down Mal has no more ideas", () => {
+  const rungs = rungsOf(check(stables, [{ type: "dissolve" }]));
+  assert.equal(nextRung(rungs, ["dissolve"]), null);
+  assert.equal(nextRung([], []), null);
+});
+
+test("a place with nothing offered has no rungs", () => {
+  assert.deepEqual(rungsOf(check(stables, [])), []);
+  assert.deepEqual(rungsOf(null), []);
+});
+
+test("the choice of a rung carries only its step and the fingerprint of the place", () => {
+  const offered = check(stables, [{ type: "dissolve" }, graft("A.esp")]);
+  const rung = rungsOf(offered)[1];
+  assert.ok(rung);
+  const choice = choiceOfRung(offered, rung);
+  assert.deepEqual(choice.steps, [graft("A.esp")]);
+  assert.equal(choice.fingerprint, "f1");
+});

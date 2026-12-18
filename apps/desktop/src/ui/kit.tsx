@@ -52,6 +52,8 @@ export interface Choice<T extends string> {
   count?: number;
   /** What the choice means, in a tooltip. */
   hint?: string;
+  /** Not to be chosen now; the hint says why. */
+  disabled?: boolean;
 }
 
 /** Switches between the parts of a page. */
@@ -116,6 +118,7 @@ export function Segmented<T extends string>({
           key={item.id}
           aria-pressed={value === item.id}
           title={item.hint}
+          disabled={item.disabled}
           onClick={() => onChange(item.id)}
         >
           {item.label}

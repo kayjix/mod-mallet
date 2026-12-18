@@ -1,0 +1,51 @@
+/* Mal's proposal inside a card of the page of paths: a small mallet and one
+   sentence, the answers beneath. In the list, never over the view. */
+
+.mal-proposal {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+}
+
+.mal-proposal[data-state="done"] {
+  align-items: center;
+  border-left-color: var(--ok, var(--accent));
+}
+
+.mal-mark {
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.mal-bubble {
+  display: grid;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mal-says {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mal-proposal[data-state="done"] .mal-says {
+  flex: 1;
+}
+
+.mal-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.mal-counter {
+  color: var(--muted);
+  font-size: 0.85rem;
+}

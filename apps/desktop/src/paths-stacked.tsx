@@ -12,10 +12,12 @@ import { readablePlace } from "./paths-between";
 import type { PathsBetweenTexts } from "./paths-between-texts";
 import { CardHead, ClampedText, consoleOf } from "./paths-card";
 import type { PathsOverlay } from "./paths-layer";
+import { MalProposal } from "./paths-mal";
 import { stackArea } from "./paths-relay";
 import { pathsStackedTexts } from "./paths-stacked-texts";
 import { RelayPaths } from "./relay-paths";
 import { Chip } from "./ui/kit";
+import type { WorldDrawn } from "./world-drawn";
 
 /** The prefix of a stacked place's key among the page's open cards. */
 const STACK = "stack:";
@@ -50,6 +52,7 @@ export function StackCard({
   open,
   onToggle,
   onRelay,
+  onMal,
   t,
 }: {
   report: RenderedReport;
@@ -58,6 +61,8 @@ export function StackCard({
   onToggle: () => void;
   /** The paths of the place laid anew, for the view to draw; null to draw it as it is. */
   onRelay?: (check: PathBuildCheck | null) => void;
+  /** What Mal tries at the place, for the view to draw; null to draw it as it is. */
+  onMal?: (drawn: WorldDrawn | null) => void;
   t: PathsBetweenTexts;
 }) {
   const { lang } = useSession();
@@ -98,6 +103,14 @@ export function StackCard({
               t={t}
             />
             <RelayPaths area={stackArea(stack)} onCheck={onRelay} />
+            {onMal !== undefined && (
+              <MalProposal
+                scope={report}
+                location={stack.location}
+                stacks={report.pathStacks ?? []}
+                onPreview={onMal}
+              />
+            )}
             <p className="paths-cannot">
               <InfoTip
                 text={[

@@ -80,6 +80,7 @@ export interface PatchTexts {
   /** Paths built, as an experiment, for things a mod placed without any (ADR 0118). */
   pathBuilt: (mod: string, place: string) => string;
   pathRelaid: (place: string) => string;
+  pathWorld: (place: string) => string;
   /** An edit of the paths by hand in a place (ADR 0098), by the tool's name. */
   pathEdited: (tool: PathTool["type"], place: string) => string;
   fileChoice: (winner: string, loser: string) => string;
@@ -258,6 +259,7 @@ const en: PatchTexts = {
   pathFixLeft: (place) => `Paths between mods left as they are in ${place}`,
   pathBuilt: (mod, place) => `Paths built for ${mod}’s things in ${place} (experimental)`,
   pathRelaid: (place) => `Paths laid anew in ${place}`,
+  pathWorld: (place) => `Paths tidied in ${place}`,
   pathEdited: (tool, place) => `Paths edited by hand in ${place}: ${pathEditTexts.en.tools[tool]}`,
   fileChoice: (winner, loser) => `${winner}’s files used where ${loser} brings the same ones`,
   unknownDuel: "A file choice the last scan did not find",
@@ -450,6 +452,7 @@ const de: PatchTexts = {
   pathFixLeft: (place) => `Wege zwischen Mods so gelassen in ${place}`,
   pathBuilt: (mod, place) => `Wege für die Dinge von ${mod} gebaut in ${place} (Versuch)`,
   pathRelaid: (place) => `Wege neu verlegt in ${place}`,
+  pathWorld: (place) => `Wege aufgeräumt in ${place}`,
   pathEdited: (tool, place) =>
     `Wege von Hand geändert in ${place}: ${pathEditTexts.de.tools[tool]}`,
   fileChoice: (winner, loser) => `Dateien von ${winner} genommen, wo ${loser} dieselben mitbringt`,

@@ -6,7 +6,7 @@
 // next step. Changed paths that still work and those Mod Mallet repaired
 // are folded away below.
 
-import { Check } from "lucide-react";
+import { Check, Hammer } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
@@ -32,6 +32,8 @@ import type {
   RenderedReport,
 } from "./generated/rendered-report";
 import type { PathRepairOffer } from "./generated/safe-path-repairs";
+import type { WorldCheck } from "./generated/world-check";
+import type { WorldPlace } from "./generated/world-module";
 import type { PathProof } from "./generated/written-patch";
 import { InteriorView } from "./InteriorView";
 import { InfoTip } from "./info-tip";
@@ -70,6 +72,7 @@ import { CardHead, ClampedText, consoleOf, type FilterChip, FilterChips } from "
 import { sceneProps, stillMoves } from "./paths-game-view";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { LegendBox } from "./paths-legend-box";
+import { MalProposal } from "./paths-mal";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { pathsModeTexts } from "./paths-mode-texts";
 import { leanTitle, lostArea } from "./paths-relay";
@@ -99,6 +102,8 @@ import {
   unlaidOverlay,
 } from "./paths-unlaid";
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
+import { WorldModule } from "./paths-world";
+import { pathsWorldTexts } from "./paths-world-texts";
 import { reachTexts } from "./reach-texts";
 import { relayDrawn } from "./relay-drawn";
 import { RelayPaths } from "./relay-paths";
@@ -113,6 +118,8 @@ import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { Chip, EmptyState, LoadingLine, Notice } from "./ui/kit";
 import { ExtraViewTools } from "./view-tool-control";
+import { keptWorldChoice } from "./world-choice";
+import { type WorldDrawn, worldDrawn } from "./world-drawn";
 import "./paths-between.css";
 
 /** The groups of places the list can show, in the order of its chips. */
@@ -267,6 +274,42 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     [report],
   );
   const check = shown !== null && checked?.mesh === shown.navmesh ? checked.check : null;
+  // Mallet your world, under this page: its place open in the view, and what Mal tries on a card.
+  const [worldOpen, setWorldOpen] = useState(false);
+  const [worldPlace, setWorldPlace] = useState<{
+    place: WorldPlace;
+    check: WorldCheck | null;
+  } | null>(null);
+  const [malDrawn, setMalDrawn] = useState<{ key: string; drawn: WorldDrawn } | null>(null);
+  const onMal = useCallback((key: string, drawn: WorldDrawn | null) => {
+    setMalDrawn((before) =>
+      drawn === null ? (before?.key === key ? null : before) : { key, drawn },
+    );
+  }, []);
+  const { api: worldApi, patchChoices: keptChoices } = useSession();
+  const worldTexts = pathsWorldTexts[lang];
+  const worldKey = worldPlace?.place.key ?? "";
+  const worldPreview = useCallback(
+    (drawn: WorldDrawn | null) => onMal(worldKey, drawn),
+    [onMal, worldKey],
+  );
+  const openWorldPlace = useCallback(
+    (place: WorldPlace | null) => {
+      setMalDrawn(null);
+      if (place === null) {
+        setWorldPlace(null);
+        return;
+      }
+      setWorldPlace({ place, check: null });
+      void worldApi
+        .worldPlace(place.key)
+        .then((found) =>
+          setWorldPlace((now) => (now?.place.key === place.key ? { place, check: found } : now)),
+        )
+        .catch(() => {});
+    },
+    [worldApi],
+  );
 
   // Which group of places the list shows: the counts are its filter chips.
   const sectionOf = (key: string | null): Section | null => {
@@ -344,6 +387,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       onToggle={() => setChosen(conflict.navmesh === chosen ? null : conflict.navmesh)}
       onCheck={onCheck}
       onRelay={onBuilt}
+      onMal={onMal}
       t={t}
     />
   );
@@ -355,7 +399,33 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     <section className="paths-page">
       <div className="paths-columns">
         <nav className="paths-lists" aria-label={t.listLabel}>
-          {(groups.broken.length > 0 || unlaid.length > 0) && (
+          {worldOpen && (
+            <WorldModule
+              report={report}
+              around={shown?.location ?? shownStack?.location ?? shownUnlaid?.location ?? null}
+              chosen={worldPlace?.place.key ?? null}
+              check={worldPlace?.check ?? null}
+              onChoose={openWorldPlace}
+              onPreview={worldPreview}
+              onClose={() => {
+                setWorldOpen(false);
+                setWorldPlace(null);
+                setMalDrawn(null);
+              }}
+            />
+          )}
+          {!worldOpen && (
+            <button
+              type="button"
+              className="small world-open"
+              title={worldTexts.openHint}
+              onClick={() => setWorldOpen(true)}
+            >
+              <Icon of={Hammer} />
+              {worldTexts.open}
+            </button>
+          )}
+          {!worldOpen && (groups.broken.length > 0 || unlaid.length > 0) && (
             <RepairAllSafe
               report={report}
               checks={background}
@@ -369,14 +439,14 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
               t={t}
             />
           )}
-          {active !== null && (
+          {!worldOpen && active !== null && (
             <FilterChips chips={chips} value={active} onChange={setFilter} t={t} />
           )}
-          {active === "broken" && conflictList(groups.broken, false)}
-          {active === "repaired" && conflictList(groups.repaired, true)}
-          {active === "unchecked" && conflictList(groups.unchecked, true)}
-          {active === "works" && conflictList(groups.works, true)}
-          {active === "stacked" && (
+          {!worldOpen && active === "broken" && conflictList(groups.broken, false)}
+          {!worldOpen && active === "repaired" && conflictList(groups.repaired, true)}
+          {!worldOpen && active === "unchecked" && conflictList(groups.unchecked, true)}
+          {!worldOpen && active === "works" && conflictList(groups.works, true)}
+          {!worldOpen && active === "stacked" && (
             <ul className="paths-list">
               {stacks.map((stack) => {
                 const key = stackKey(stack);
@@ -388,13 +458,14 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
                     open={key === chosen}
                     onToggle={() => setChosen(key === chosen ? null : key)}
                     onRelay={(found) => onBuilt(key, found)}
+                    onMal={(drawn) => onMal(key, drawn)}
                     t={t}
                   />
                 );
               })}
             </ul>
           )}
-          {active === "unlaid" && (
+          {!worldOpen && active === "unlaid" && (
             <ul className="paths-list">
               {unlaid.map((place) => {
                 const key = unlaidKey(place);
@@ -413,7 +484,34 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             </ul>
           )}
         </nav>
-        {shown !== null ? (
+        {worldOpen ? (
+          worldPlace !== null ? (
+            <PathsStage
+              key={`world:${worldPlace.place.key}`}
+              report={report}
+              location={worldPlace.place.location}
+              finding={`world:${worldPlace.place.key}`}
+              lost={[]}
+              check={null}
+              decision={undefined}
+              stack={null}
+              drawn={
+                malDrawn?.key === worldPlace.place.key
+                  ? malDrawn.drawn
+                  : worldDrawn(
+                      worldPlace.check,
+                      keptWorldChoice(keptChoices, worldPlace.place.location)?.steps ??
+                        worldPlace.check?.choice?.steps ??
+                        null,
+                      worldTexts,
+                    )
+              }
+              t={t}
+            />
+          ) : (
+            <p className="aside paths-pick">{t.pick}</p>
+          )
+        ) : shown !== null ? (
           <PathsStage
             key={shown.navmesh}
             report={report}
@@ -423,7 +521,11 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             check={check}
             decision={decisions.pathDecision(shown.navmesh)}
             stack={null}
-            drawn={relayDrawn(built?.key === shown.navmesh ? built.check : null, u)}
+            drawn={
+              malDrawn?.key === shown.navmesh
+                ? malDrawn.drawn
+                : relayDrawn(built?.key === shown.navmesh ? built.check : null, u)
+            }
             t={t}
           />
         ) : shownStack !== null ? (
@@ -436,7 +538,11 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             check={null}
             decision={undefined}
             stack={shownStack}
-            drawn={relayDrawn(built?.key === stackKey(shownStack) ? built.check : null, u)}
+            drawn={
+              malDrawn?.key === stackKey(shownStack)
+                ? malDrawn.drawn
+                : relayDrawn(built?.key === stackKey(shownStack) ? built.check : null, u)
+            }
             t={t}
           />
         ) : shownUnlaid !== null ? (
@@ -492,6 +598,7 @@ function ConflictCard({
   onToggle,
   onCheck,
   onRelay,
+  onMal,
   t,
 }: {
   report: RenderedReport;
@@ -511,12 +618,18 @@ function ConflictCard({
   onCheck: (mesh: string, check: PathFixCheck | null) => void;
   /** The paths of the place laid anew, for the view to draw; null to draw it as it is. */
   onRelay: (mesh: string, check: PathBuildCheck | null) => void;
+  /** What Mal tries at the place, for the view to draw; null to draw it as it is. */
+  onMal: (key: string, drawn: WorldDrawn | null) => void;
   t: PathsBetweenTexts;
 }) {
   const place = readablePlace(report, conflict);
   const state = pathState(conflict);
   const loser = state.type === "broken" ? state.loser : (conflict.losers[0] ?? "");
   const lost = t.lostLine(lostCounts(lostOf(conflict)), conflict.doorsCutOff);
+  const malHere = useCallback(
+    (drawn: WorldDrawn | null) => onMal(conflict.navmesh, drawn),
+    [onMal, conflict.navmesh],
+  );
   const bodyId = useId();
   const card = useRef<HTMLLIElement>(null);
   // A card the user opens comes into sight; one that starts open does not move the list.
@@ -612,6 +725,12 @@ function ConflictCard({
             onCheck={onCheck}
             onRelay={onRelay}
             t={t}
+          />
+          <MalProposal
+            scope={report}
+            location={conflict.location}
+            stacks={report.pathStacks ?? []}
+            onPreview={malHere}
           />
         </div>
       )}

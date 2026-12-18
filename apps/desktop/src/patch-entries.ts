@@ -20,6 +20,7 @@ import { PATHFIX, readPathDecision } from "./paths-between";
 import { REPAIR } from "./repair-paths";
 import { isRestoreKey, restoreOf } from "./restores";
 import { pluginsInKey } from "./switched-off";
+import { PATHWORLD, placeNameOf, readWorldChoice } from "./world-choice";
 
 export { GROUPS, type Group };
 
@@ -313,6 +314,20 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
           ...base,
           group: "paths",
           text: build.relay != null ? p.pathRelaid(place) : p.pathBuilt(modOf(build.plugin), place),
+          where: place,
+          target: null,
+        });
+        continue;
+      }
+    }
+    if (key.startsWith(PATHWORLD)) {
+      const choice = readWorldChoice(value);
+      if (choice !== null) {
+        const place = placeNameOf(choice.location);
+        entries.push({
+          ...base,
+          group: "paths",
+          text: p.pathWorld(place),
           where: place,
           target: null,
         });

@@ -58,6 +58,16 @@ import {
 import { manyFindings, SAMPLE_MANY } from "./sample-many";
 import { onSampleScanProgress, simulateScan } from "./sample-scan";
 import { sealedBook } from "./sample-seal";
+import {
+  onSampleWorldProgress,
+  sampleWorldCancel,
+  sampleWorldCheck,
+  sampleWorldEstimate,
+  sampleWorldPause,
+  sampleWorldResults,
+  sampleWorldResume,
+  sampleWorldStart,
+} from "./sample-world";
 
 type Two = Record<Lang, string>;
 const two = (en: string, de: string): Two => ({ en, de });
@@ -2664,6 +2674,19 @@ export const sampleApi: Api = {
   relayConflictPoints: async (location, conflicts, stacks, around) =>
     conflictPoints(location, conflicts, stacks, around),
   pathDoors: () => later(sampleDoors()),
+  worldEstimate: (request) => later(sampleWorldEstimate(request)),
+  worldStart: (request) => sampleWorldStart(request),
+  worldPause: async () => sampleWorldPause(),
+  worldResume: async () => sampleWorldResume(),
+  worldCancel: async () => sampleWorldCancel(),
+  worldResults: async () => sampleWorldResults(),
+  onWorldProgress: onSampleWorldProgress,
+  worldPlace: async (key) => {
+    const found = sampleWorldResults().places.find((place) => place.key === key);
+    return found === undefined ? null : sampleWorldCheck(found.location);
+  },
+  worldCheck: async (location) => sampleWorldCheck(location),
+  worldChanged: async () => 0,
   // The repair of the dock's paths (made up): two pieces on the planks
   // taken out, four laid on the bed of the water below.
   walkwayRepair: (worldOrCell, x, y, objects) => {

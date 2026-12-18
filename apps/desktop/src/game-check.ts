@@ -18,6 +18,7 @@ import { PATHBUILD, readPathBuild } from "./path-builds.ts";
 import { PATHEDIT, readPathEdit } from "./path-edits.ts";
 import { PATHFIX, readPathDecision } from "./paths-between.ts";
 import { isRestoreKey, objectOfRestoreKey } from "./restores.ts";
+import { PATHWORLD, readWorldChoice } from "./world-choice.ts";
 
 /** What a patch did at a place, as far as the player can see it. */
 export type CheckKind =
@@ -373,6 +374,10 @@ function placesOfDecision(key: string, value: string | null, find: Finders): Che
   if (key.startsWith(PATHBUILD)) {
     const build = readPathBuild(value);
     return build === null ? [] : [placeOfSpot(build.location)];
+  }
+  if (key.startsWith(PATHWORLD)) {
+    const choice = readWorldChoice(value);
+    return choice === null ? [] : [placeOfSpot(choice.location)];
   }
   if (key.startsWith(PATHEDIT)) {
     const edit = readPathEdit(value);

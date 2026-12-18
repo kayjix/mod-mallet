@@ -628,6 +628,97 @@ fn relay_conflict_points(
     mallet_engine::conflict_points(&location, &conflicts, &stacks, around)
 }
 
+/// What a run of "Mallet your world" would cost, from what the user chose,
+/// before it starts. Reads nothing.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn world_estimate(
+    request: mallet_core::world_module::WorldRunRequest,
+) -> mallet_core::world_module::WorldEstimate {
+    mallet_engine::world_estimate(&request)
+}
+
+/// Starts a run of "Mallet your world" in the background, only because the
+/// user pressed the button. Its progress goes on to the window as
+/// `world-progress` events; the run only reads.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn world_start(
+    app: tauri::AppHandle,
+    module: tauri::State<'_, mallet_engine::WorldModule>,
+    request: mallet_core::world_module::WorldRunRequest,
+) -> Result<(), String> {
+    let sink: mallet_engine::ProgressSink = std::sync::Arc::new(move |progress| {
+        // A window that is gone cannot be told; the run goes on.
+        let _ = app.emit("world-progress", *progress);
+    });
+    module
+        .start(&settings()?.scan_options(), request, sink)
+        .map_err(|error| error.to_string())
+}
+
+/// Makes the run wait before its next cell or place.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn world_pause(module: tauri::State<'_, mallet_engine::WorldModule>) {
+    module.pause();
+}
+
+/// Lets a paused run go on.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn world_resume(module: tauri::State<'_, mallet_engine::WorldModule>) {
+    module.resume();
+}
+
+/// Stops the run; what it found so far is kept.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn world_cancel(module: tauri::State<'_, mallet_engine::WorldModule>) {
+    module.cancel();
+}
+
+/// How far the run is and what it found, place by place.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn world_results(
+    module: tauri::State<'_, mallet_engine::WorldModule>,
+) -> mallet_core::world_module::WorldResults {
+    module.results()
+}
+
+/// What the run found at one place, with the triangles to draw.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn world_place(
+    module: tauri::State<'_, mallet_engine::WorldModule>,
+    key: String,
+) -> Option<mallet_core::paths_world::WorldCheck> {
+    module.place(&key)
+}
+
+/// What one place offers in "Mallet your world": who placed what and whose
+/// paths serve it, what lies buried, what a graft brings back. Only reads.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn world_check(
+    location: mallet_core::paths_between::PathLocation,
+    stacks: Vec<mallet_core::paths_between::PathStack>,
+) -> Result<Option<mallet_core::paths_world::WorldCheck>, String> {
+    Ok(mallet_engine::world_check(
+        &settings()?.scan_options(),
+        &location,
+        &stacks,
+    ))
+}
+
+/// How many places changed since a run looked at them, by the files that
+/// run kept; nothing if no run was kept or the setup is not known.
+#[tauri::command(async)]
+fn world_changed() -> Result<Option<u32>, String> {
+    Ok(mallet_engine::world_changed(&settings()?.scan_options()))
+}
+
 /// The doors of a place and whether the paths lead through each, for the
 /// path tools (ADR 0098). Only reads.
 #[tauri::command(async)]
@@ -1404,6 +1495,7 @@ pub fn run() -> tauri::Result<()> {
         let _ = mallet_engine::start_logging(&dir);
     }
     tauri::Builder::default()
+        .manage(mallet_engine::WorldModule::default())
         // Only the open dialog is granted (capabilities/default.json): it
         // names a place to read, it reads and writes nothing itself.
         .plugin(tauri_plugin_dialog::init())
@@ -1498,6 +1590,15 @@ pub fn run() -> tauri::Result<()> {
             relay_conflict_points,
             path_edit,
             path_doors,
+            world_estimate,
+            world_start,
+            world_pause,
+            world_resume,
+            world_cancel,
+            world_results,
+            world_place,
+            world_check,
+            world_changed,
             area_paths,
             area_routes,
             area_mesh,

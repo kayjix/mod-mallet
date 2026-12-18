@@ -36,6 +36,7 @@ import { PATHFIX, pathFixesOf, pathFixPlugin } from "./paths-between";
 import { repairsOf } from "./repair-paths";
 import { isRestoreKey, objectOfRestoreKey, restoreOf, withRestoreMoves } from "./restores";
 import { splitWaiting } from "./switched-off";
+import { PATHWORLD, pathWorldsOf, readWorldChoice } from "./world-choice";
 
 export * from "./book";
 
@@ -57,6 +58,15 @@ export function pluginsOf(decisions: PatchChoices): Map<string, string> {
   const found = new Map<string, string>();
   for (const [key, value] of Object.entries(decisions)) {
     if (key.startsWith(DUEL) || key.startsWith(NO_REPAIR)) {
+      continue;
+    }
+    // A place tidied in Mallet your world is about the mods whose paths come back.
+    if (key.startsWith(PATHWORLD)) {
+      for (const step of readWorldChoice(value)?.steps ?? []) {
+        if (step.type === "graft" && !found.has(step.loser.toLowerCase())) {
+          found.set(step.loser.toLowerCase(), step.loser);
+        }
+      }
       continue;
     }
     // A repair between mods names the mesh by its first plugin; the plugin
@@ -142,6 +152,8 @@ export function writtenPatch(
   repairs.edits = pathEditsOf(active);
   // The paths built for things placed without any (ADR 0118), experimental.
   repairs.builds = pathBuildsOf(active);
+  // The places tidied in Mallet your world: buried paths cut out, paths grafted back.
+  repairs.world = pathWorldsOf(active);
   const plugins = [...pluginsOf(ticked).values()].sort((a, b) => a.localeCompare(b));
   const mods = [
     ...new Set(plugins.map(modOfPlugin).filter((mod): mod is string => mod !== null)),
@@ -166,7 +178,8 @@ export function writtenPatch(
       repairs.places.length > 0 ||
       (repairs.between ?? []).length > 0 ||
       (repairs.edits ?? []).length > 0 ||
-      (repairs.builds ?? []).length > 0
+      (repairs.builds ?? []).length > 0 ||
+      (repairs.world ?? []).length > 0
         ? repairs
         : null,
     manifest,
