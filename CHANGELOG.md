@@ -6,6 +6,48 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-18
+
+Plan 2, round 13: a faster scan, a world check that knows what the game
+itself got wrong and keeps away from what characters need, clearer answers
+for Mal, and a height cut for rooms. Nothing of what Mod Mallet writes has
+been tried in the game yet.
+
+### Added
+
+- Rooms in the 3D view can be cut away from above: switch on "Cut away from
+  above" and move the slider at the right edge in metres (arrow keys one
+  metre, Shift five, the mouse wheel too). A double-click puts the cut just
+  above the spot. What is cut away cannot be picked.
+- Paths laid anew say in the tooltip of their quality chip how many corner
+  gaps were joined and why the others stayed open (too steep, something
+  solid in the way, too wide).
+
+### Changed
+
+- A scan of a large setup takes about half the time (74.6 s to 35.5 s on a
+  setup with 379 plugins): string tables are read once and found through an
+  index, duplicate-mod pairs are worked out once, and a faster memory
+  allocator is used.
+- Mal's proposals answer with *Show me*, *Do it* and, where there is another
+  repair, *Another way*; a quiet *Don't ask here again* replaces the old
+  wording, which read like "try again".
+- "Mallet your world" leaves alone the ground near levers, buttons and
+  trigger boxes, where characters start and markers, and says how many
+  triangles it left alone and why. A graft refused because the later mod
+  really changes the paths has its own explanation.
+- The world check compares each flagged place with the game alone: damage
+  the game itself has is no longer blamed on a mod or offered for repair.
+- The voxel step of the path generator is faster with identical results.
+
+### Fixed
+
+- The world check never saw the land on a real setup, because a city's copy
+  of the land hid the world's own; paths buried under the ground were
+  therefore never found. A mod that only changes the land is now checked.
+- The terrain heights and water of a few worlds no longer vary between two
+  scans of the same setup.
+
 ## [0.15.0] - 2026-12-18
 
 Plan 2, round 12: the first step of "Mallet your world". Mod Mallet can now
@@ -921,7 +963,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/kayjix/mod-mallet/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/kayjix/mod-mallet/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/kayjix/mod-mallet/compare/v0.13.3...v0.14.0
 [0.13.3]: https://github.com/kayjix/mod-mallet/compare/v0.13.2...v0.13.3
