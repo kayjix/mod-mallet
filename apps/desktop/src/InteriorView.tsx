@@ -631,6 +631,9 @@ export function InteriorView({
     let gone = false;
     setState("loading");
     setArea(null);
+    // A cut of another place does not carry over.
+    setCutMetres(null);
+    heightsSeen.current = "";
     pickNothing();
     api
       .interiorObjects(cell)
@@ -857,7 +860,7 @@ export function InteriorView({
     }
     const start = drag.current;
     if (start === null && editing.target === "paths") {
-      editing.point(rayAtPointer(event.clientX, event.clientY), edgeShare());
+      editing.point(rayAtPointer(event.clientX, event.clientY), edgeShare(), cutNow.current);
       return;
     }
     if (start === null) {
@@ -916,7 +919,7 @@ export function InteriorView({
     drag.current = null;
     if (start !== null && !start.moved && !start.turn && editing.target === "paths") {
       // On paths a click picks pieces of path, never an object (ADR 0095).
-      editing.pick(rayAtPointer(start.x, start.y), pickHowOf(event), edgeShare());
+      editing.pick(rayAtPointer(start.x, start.y), pickHowOf(event), edgeShare(), cutNow.current);
       return;
     }
     if (start !== null && !start.moved && !start.turn) {

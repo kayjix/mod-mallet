@@ -6,7 +6,6 @@ import {
   clampMetres,
   cutHeight,
   cutSpan,
-  hitsBelowCut,
   isCutAway,
   keyMetres,
   metresLabel,
@@ -77,15 +76,9 @@ test("the cut is shown in metres with a decimal only where needed", () => {
 });
 
 test("what is above the cut is left out of the hits", () => {
-  const hits = [{ z: 10 }, { z: 100 }, { z: 200 }];
   assert.equal(isCutAway(101, 100), true);
   assert.equal(isCutAway(100, 100), false);
   assert.equal(isCutAway(1e6, null), false);
-  assert.deepEqual(
-    hitsBelowCut(hits, (hit) => hit.z, 100),
-    [{ z: 10 }, { z: 100 }],
-  );
-  assert.equal(hitsBelowCut(hits, (hit) => hit.z, null).length, 3);
   assert.equal(shaderCut(null), NO_CUT);
   assert.equal(shaderCut(35), 35);
 });

@@ -1759,7 +1759,7 @@ export class AreaLayer {
     }
     const byMaterial = new Map<string, Batch>();
     for (const model of this.models.values()) {
-      if (!Array.isArray(model.surfaces)) {
+      if (!Array.isArray(model.surfaces) || model.count === 0) {
         continue;
       }
       for (const surface of model.surfaces) {
@@ -1975,13 +1975,15 @@ export class AreaLayer {
     height: number,
     view = 0,
   ): AreaObject | null {
-    return this.pickAt(matrix, exaggeration, x, y, width, height, view)?.object ?? null;
+    return this.pickAt(matrix, exaggeration, x, y, width, height, view, false)?.object ?? null;
   }
 
   /**
    * Like {@link pick}, with the height of the point drawn there, in game
    * units: where the height cut is on, what it cuts away is neither picked
-   * nor seen through.
+   * nor seen through. The height is only worked out where `withHeight` is
+   * set (a double-click), so that hovering costs no second picture; beyond
+   * plus and minus {@link HEIGHT_RANGE} units it reads as that limit.
    */
   pickAt(
     matrix: Mat4,
@@ -1991,6 +1993,7 @@ export class AreaLayer {
     width: number,
     height: number,
     view = 0,
+    withHeight = true,
   ): { object: AreaObject; z: number } | null {
     if (this.disposed || this.instances.length === 0) {
       return null;
@@ -1999,18 +2002,22 @@ export class AreaLayer {
     const frame = gl.createFramebuffer();
     const colour = gl.createRenderbuffer();
     const depth = gl.createRenderbuffer();
-    const heights = gl.createRenderbuffer();
+    const heights = withHeight ? gl.createRenderbuffer() : null;
     gl.bindRenderbuffer(gl.RENDERBUFFER, colour);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, width, height);
-    gl.bindRenderbuffer(gl.RENDERBUFFER, heights);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, width, height);
+    if (heights !== null) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, heights);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, width, height);
+    }
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
     gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colour);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.RENDERBUFFER, heights);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    if (heights !== null) {
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.RENDERBUFFER, heights);
+    }
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, heights !== null ? gl.COLOR_ATTACHMENT1 : gl.NONE]);
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -2027,12 +2034,16 @@ export class AreaLayer {
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
     const level = new Uint8Array(4);
-    gl.readBuffer(gl.COLOR_ATTACHMENT1);
-    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, level);
+    if (heights !== null) {
+      gl.readBuffer(gl.COLOR_ATTACHMENT1);
+      gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, level);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.deleteFramebuffer(frame);
     gl.deleteRenderbuffer(colour);
-    gl.deleteRenderbuffer(heights);
+    if (heights !== null) {
+      gl.deleteRenderbuffer(heights);
+    }
     gl.deleteRenderbuffer(depth);
     const id = (pixel[0] ?? 0) + (pixel[1] ?? 0) * 256 + (pixel[2] ?? 0) * 65536;
     const object = id === 0 ? null : (this.order[id - 1]?.object ?? null);

@@ -109,15 +109,6 @@ export function isCutAway(z: number, cut: number | null): boolean {
   return cut !== null && z > cut;
 }
 
-/** The hits a cut leaves: those at or below it, in their order. */
-export function hitsBelowCut<T>(
-  hits: readonly T[],
-  heightOf: (hit: T) => number,
-  cut: number | null,
-): T[] {
-  return hits.filter((hit) => !isCutAway(heightOf(hit), cut));
-}
-
 /**
  * The height the shaders compare with: a height far beyond any place where
  * there is no cut, as a uniform cannot hold infinity.

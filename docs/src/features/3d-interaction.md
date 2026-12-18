@@ -97,7 +97,11 @@ are in `height-cut.ts`, the switch and the slider in `height-cut-controls.tsx`.
   `AreaLayer.pickAt` can say where), so that the floor clicked and what
   stands on it stay. The first click of it picks as always.
 - A click or hover never picks an object above the cut: the picking pass
-  discards what the picture discards.
+  discards what the picture discards. In the edit target *Paths*, `pickPiece`
+  skips a triangle whose point met lies above the cut. The picking pass writes
+  its second picture of heights only for a double-click, not for hovering.
+  The slider's keys stay its own in move mode (the view's key handler leaves
+  `.height-cut-track` alone).
 - Interiors only: the open world's 3D views (`MapView3D`) have no cut.
 
 ### The magic wand
@@ -472,9 +476,10 @@ changed.
   developer, and nothing of it in the game.
 - The height cut was tried in the browser preview with sample data (whose
   room is flat and draws only after a nudge of the camera), not on a room
-  with stacked floors such as the Temple of the Divines. In the edit target
-  *Paths* a click can still pick a piece of path above the cut: the pieces
-  are picked by a ray, which knows nothing of the cut.
+  with stacked floors such as the Temple of the Divines. The slider spans
+  every object of the place, so one far from the room stretches it, and a
+  height beyond 131072 units up or down reads as that limit. The cut starts
+  anew in each place.
 - Step by step's three views have the wand, picking and a short card, but no move mode, ring or edit target; a move there is made in Map collisions.
 - Looked at on 2026-12-16 (originally three suspected bugs of 2026-11-28):
   - The ring's *hide or show what is picked* now keeps out what the engine
@@ -555,4 +560,4 @@ changed.
 - 2026-12-17: the harbour package (P10): what stands on a moved group goes along in the move mode (`AreaLayer.carriedAlong`, the rule of `carry.ts`: within 32 units above a level surface of a picked model, no closer surface that stays or land between; a link to a picked object decides where nothing lies under the foot): furniture, idle markers, X markers and placed characters. Placed characters (`ACHR`, `AreaObjects.characters`) are read, drawn as a figure sign with the *Places to sit, lean, work* switch, picked and moved like the places, and have a card line with who they are and what they do (the base character's name, the first package's internal name). The badges count them as *characters*. Not tried in the real window or in the game.
 - 2026-12-17: the Names switch (T) has three states (off, places only, everything) and is in every 3D view again, the interior and the comparison stage included; off draws no text, a tooltip names what the pointer is on. The object card has a button to open the place file of the place the object stands at.
 - 2026-12-17: leftovers of the map views (package 24): a place pin under the pointer clears the name of an object behind it, so with the names off or on places only the tooltip never shows a stale object name.
-- 2026-12-18: the height cut of the interior view: a switch (scissors) and a slider along the right edge cut away everything above a height like a section, keys and wheel step it by metres, a double-click sets it 2.5 m above the point clicked, and picking ignores what is cut.
+- 2026-12-18: the height cut of the interior view (slider keys kept in move mode, paths above the cut not picked): a switch (scissors) and a slider along the right edge cut away everything above a height like a section, keys and wheel step it by metres, a double-click sets it 2.5 m above the point clicked, and picking ignores what is cut.
