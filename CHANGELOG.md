@@ -6,6 +6,42 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-18
+
+Plan 2, round 9: stacked places, an honest generator benchmark and the
+rest of round 8. Nothing of what Mod Mallet writes has been tried in the
+game yet.
+
+### Added
+
+- The check of a repair between mods also marks longer ways and cut-off
+  places that characters reach only by swimming, not just doors.
+- Trimming a mod says how many of its broken paths no safe repair covers;
+  they stay with the Paths page.
+- The generator benchmark has twelve places, seven of them new and never
+  used for tuning (Windhelm, snowy hills, a pine wood, Markarth's
+  outskirts, a snowy slope, a Dwemer ruin, Dragonsreach).
+
+### Changed
+
+- Paths laid anew over a conflict join parts of the old paths they would
+  cut off (a tower's upper floor, a stable door, a chair) by giving back
+  the way the old paths had. All 12 stacked places of the reference setup
+  now rate good, JK's Rift Retreat tower included (6 before).
+- A door or map marker the old paths did not reach either no longer keeps
+  a repaired place from rating good; one only the new paths reach counts.
+- The benchmark counts a door as reached only on the main net, for the
+  game's meshes and the generated ones alike, so its numbers are honest
+  (the old five places read 75.0, not 77.5).
+- Paths made from nothing no longer leave out roofed regions or woods
+  inside buildings.
+- Assets list rows grow with the font size.
+
+### Fixed
+
+- The not-fine sign shows on every collision row whose place was not fine,
+  also when the whole collision was decided.
+
 ## [0.11.0] - 2026-12-18
 
 Plan 2, round 8: what round 7 left open. Nothing of what Mod Mallet writes
@@ -765,7 +801,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/kayjix/mod-mallet/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/kayjix/mod-mallet/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/kayjix/mod-mallet/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/kayjix/mod-mallet/compare/v0.8.1...v0.9.0
