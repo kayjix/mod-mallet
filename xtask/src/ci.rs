@@ -86,6 +86,11 @@ pub(crate) fn run(root: &Path, skip_desktop: bool, require_tools: bool) -> Resul
         let mut deny = tools::cargo();
         deny.current_dir(root).args(["deny", "check"]);
         tools::run(deny, "cargo deny")?;
+        // The fuzz crate has a workspace of its own, so it is checked apart.
+        let mut deny = tools::cargo();
+        deny.current_dir(root)
+            .args(["deny", "--manifest-path", "fuzz/Cargo.toml", "check"]);
+        tools::run(deny, "cargo deny (fuzz)")?;
     } else {
         skip(
             &mut skipped,

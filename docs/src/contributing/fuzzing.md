@@ -44,7 +44,7 @@ member of the workspace** (the root `Cargo.toml` excludes it and it has a
 workspace of its own): libFuzzer needs a nightly compiler, the rest of the
 project builds on stable. A workspace crate cannot inherit versions from
 outside the workspace, so `libfuzzer-sys` is named in `fuzz/Cargo.toml`
-itself, and `cargo deny` does not see it; nothing from it ships. The
+itself. `cargo deny` checks it apart (`cargo deny --manifest-path fuzz/Cargo.toml check`, a second step of `cargo xtask ci`), which is why `deny.toml` allows the license NCSA of libFuzzer's runtime; nothing from it ships. The
 architecture check (`xtask/src/architecture.rs`) reads its manifest and lets
 it depend on the reader crates only.
 
@@ -72,10 +72,4 @@ nothing more. The smoke test is what runs everywhere.
 - The libFuzzer targets have not run for a full minute each on any machine
   yet: this one lacks the AddressSanitizer runtime. Installing the Visual
   Studio component, or running them on Linux, would do it.
-- No CI job runs them, so [ADR 0013](../adr/0013-untrusted-input.md)'s
-  fuzzing in CI is not yet met; a Linux job running each target for 60
-  seconds with nightly would. Until then the smoke test (in `cargo xtask ci`,
-  with a watchdog that ends the run if a reader does not return in 20
-  seconds) is the guard.
-- `libfuzzer-sys` is pinned in `fuzz/Cargo.toml` and is not checked by
-  `cargo deny`.
+- The workflow `.github/workflows/fuzz.yml` (Linux, nightly Rust, every Monday and on request) writes the starting files, builds every target and runs each for 60 seconds, keeping `fuzz/artifacts` if one crashes. It is not part of the workflow that runs on every push, which has the smoke test. It has not run on GitHub yet.
