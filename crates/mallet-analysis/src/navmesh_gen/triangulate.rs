@@ -35,6 +35,16 @@ const STEEPER_THAN_WALKED: f64 = 20.0;
 /// more is left out of the paths (it is no place for an experiment).
 const MOST_POINTS: usize = 12_000;
 
+/// How many columns beyond an open edge of the paths that stay, on its open
+/// side, ground of a region may lie and still be joined to it: a landing a
+/// wall's erosion took away leaves a gap of two or three columns between the
+/// last floor of a stair and the edge it leads to.
+const SEAM_REACH: f64 = 4.5;
+
+/// How many columns around an end of an open edge a region's floor may lie to
+/// count as beside it.
+const SEAM_FLOORS: i64 = 4;
+
 /// What lies beyond one edge of a generated triangle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Side {
@@ -248,7 +258,7 @@ fn one(
                     f64::midpoint(a[0], b[0]) - dy / length * cell,
                     f64::midpoint(a[1], b[1]) + dx / length * cell,
                 ];
-                if inside(&polygons, probe) || near_polygon(&polygons, probe, 1.5 * cell) {
+                if inside(&polygons, probe) || near_polygon(&polygons, probe, SEAM_REACH * cell) {
                     seam_edges.push((*from, *to));
                     seam_pairs.insert((*from, *to));
                     seam_pairs.insert((*to, *from));
@@ -613,7 +623,9 @@ fn near_polygon(polygons: &[Vec<Xy>], point: Xy, distance: f64) -> bool {
 }
 
 /// The ends of open edges that lie beside each region, by region: within
-/// two columns of one of its floors, a step apart in height at most.
+/// [`SEAM_FLOORS`] columns of one of its floors, a step apart in height at
+/// most; and of an edge with one end beside a region, the other end too, so
+/// that the whole edge is one the region's triangles can lie on.
 fn seam_points_by_region(
     field: &Heightfield,
     floors: &Floors,
@@ -621,14 +633,16 @@ fn seam_points_by_region(
     settings: &Settings,
 ) -> Vec<Vec<usize>> {
     let mut beside: Vec<Vec<usize>> = vec![Vec::new(); floors.regions.len()];
+    let mut assigned: HashSet<(usize, usize)> = HashSet::new();
+    let mut regions_of: HashMap<usize, Vec<usize>> = HashMap::new();
     let climb = settings.climb + 8.0;
     for (number, point) in seams.points.iter().enumerate() {
         let Some((column, row)) = field.column_at(point[0], point[1]) else {
             continue;
         };
         let mut regions: HashSet<usize> = HashSet::new();
-        for dy in -2..=2 {
-            for dx in -2..=2 {
+        for dy in -SEAM_FLOORS..=SEAM_FLOORS {
+            for dx in -SEAM_FLOORS..=SEAM_FLOORS {
                 for floor in floors.column(column + dx, row + dy) {
                     if (field.z_of(floor.floor) - point[2]).abs() <= climb
                         && let Some(region) = floors.region_of_floor(floor)
@@ -639,8 +653,22 @@ fn seam_points_by_region(
             }
         }
         for region in regions {
-            if let Some(list) = beside.get_mut(region) {
+            if assigned.insert((region, number))
+                && let Some(list) = beside.get_mut(region)
+            {
                 list.push(number);
+                regions_of.entry(number).or_default().push(region);
+            }
+        }
+    }
+    for (first, second) in seams.segments {
+        for (here, other) in [(first, second), (second, first)] {
+            for region in regions_of.get(here).cloned().unwrap_or_default() {
+                if assigned.insert((region, *other))
+                    && let Some(list) = beside.get_mut(region)
+                {
+                    list.push(*other);
+                }
             }
         }
     }

@@ -17,7 +17,7 @@ use mallet_core::facts::objects::Place;
 
 use super::generate::{lay_over, triangle_of};
 use super::give_back::Changed;
-use super::{Built, Work, pockets};
+use super::{Built, Work, overlap, pockets};
 use crate::contact::Point;
 use crate::navmesh_gen::Tri;
 use crate::walkways::{Hidden, Surface};
@@ -203,7 +203,11 @@ pub fn relay_given_back(
         }
         built = pass(&keep).0;
     }
-    built.given_back = u32::try_from(keep.len()).unwrap_or(u32::MAX);
+    // What was given back must not lie under what was laid.
+    overlap::stitch(near, &mut built, &keep);
+    let spots = overlap::Spots::new(near, place, (region.min, region.max), destinations);
+    let cut = overlap::settle(near, &mut built, &keep, &spots);
+    built.given_back = u32::try_from(keep.len().saturating_sub(cut)).unwrap_or(u32::MAX);
     built
 }
 

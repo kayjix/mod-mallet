@@ -1218,3 +1218,65 @@ fn pillars_close_together_are_a_wood_outside_and_no_wood_inside() {
         area_of(&outside)
     );
 }
+
+/// What the generator makes over a platform of 600 by 600 units that the
+/// paths that stay border on the east, at `edge_x`: an open edge from
+/// `(edge_x, 100)` to `(edge_x, `end`)`, the old triangles lying east of it
+/// (so, seen from the platform, the paths that stay are behind the edge).
+fn platform_beside_an_open_edge(edge_x: f64, end: f64) -> Vec<RegionMesh> {
+    let solids = floor([0.0, 0.0], [600.0, 600.0], 0.0);
+    let covered = |point: [f64; 3]| point[0] > edge_x;
+    let points = [[edge_x, 100.0, 0.0], [edge_x, end, 0.0]];
+    let segments = [(0, 1)];
+    generate(
+        &Settings::skyrim(16.0),
+        &Input {
+            solids: &solids,
+            min: [-128.0, -128.0],
+            max: [1024.0, 1024.0],
+            cell_side: None,
+            seeds: &[],
+            rooted: false,
+            seams: Some(&Seams {
+                covered: &covered,
+                points: &points,
+                segments: &segments,
+            }),
+        },
+    )
+    .map_or_else(Vec::new, |made| made.meshes)
+}
+
+/// Whether some triangle has the open edge from `(x, 100)` to `(x, end)` as
+/// one of its edges: the new paths join the paths that stay there.
+fn lies_on_the_edge(meshes: &[RegionMesh], x: f64, end: f64) -> bool {
+    let at = |vertex: [f64; 3], y: f64| (vertex[0] - x).abs() < 1.0 && (vertex[1] - y).abs() < 1.0;
+    meshes.iter().any(|mesh| {
+        mesh.triangles.iter().any(|triangle| {
+            let corners = triangle.map(|corner| mesh.vertices[corner]);
+            corners.iter().any(|a| at(*a, 100.0)) && corners.iter().any(|b| at(*b, end))
+        })
+    })
+}
+
+#[test]
+fn the_paths_that_stay_are_joined_over_a_gap_of_a_few_columns() {
+    // The platform's paths end a margin short of its edge at 600; the open
+    // edge lies 20 units beyond that: a gap of about three columns.
+    let meshes = platform_beside_an_open_edge(620.0, 500.0);
+    assert!(lies_on_the_edge(&meshes, 620.0, 500.0), "{meshes:#?}");
+}
+
+#[test]
+fn an_open_edge_whose_far_end_lies_beyond_the_ground_is_joined_too() {
+    // One end of the edge is far from any floor of the platform.
+    let meshes = platform_beside_an_open_edge(620.0, 1000.0);
+    assert!(lies_on_the_edge(&meshes, 620.0, 1000.0), "{meshes:#?}");
+}
+
+#[test]
+fn an_open_edge_far_beyond_the_ground_is_not_joined() {
+    let meshes = platform_beside_an_open_edge(900.0, 500.0);
+    assert_ne!(meshes.len(), 0);
+    assert!(!lies_on_the_edge(&meshes, 900.0, 500.0));
+}
