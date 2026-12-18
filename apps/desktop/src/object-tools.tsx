@@ -15,7 +15,7 @@ import { MoveIcon, SitIcon, TreeIcon } from "./ui/view-icons";
 import { useViewControlTexts } from "./view-control-texts";
 import type { ViewToolSpec } from "./view-tool-control";
 import { viewToolTexts } from "./view-tool-texts";
-import { Eye, useMarkings, useTreesShown } from "./view-tools";
+import { Eye, useMarkings, useMarkingsReplacement, useTreesShown } from "./view-tools";
 import { useWandTexts, WandIcon, wandLevelSay } from "./wand";
 
 /** The levels of the magic wand, from off to the highest. */
@@ -38,7 +38,11 @@ export function useObjectTools({
   const m = useMovesTexts();
   const v = viewToolTexts[lang];
   const { decisions, setChoices } = useDecisions();
-  const [markings, setMarkings] = useMarkings();
+  const [storedMarkings, setStoredMarkings] = useMarkings();
+  // A page may give the eye another meaning (the repair of the page of paths).
+  const replaced = useMarkingsReplacement();
+  const markings = replaced?.on ?? storedMarkings;
+  const setMarkings = replaced?.onChange ?? setStoredMarkings;
   const [trees, setTrees] = useTreesShown();
   const actions = useActionIconsShown();
   const switched = (now: boolean, set: (on: boolean) => void) => () => {
@@ -130,7 +134,7 @@ export function useObjectTools({
     },
     {
       id: "markings",
-      label: v.markings,
+      label: replaced?.label ?? v.markings,
       icon: <Eye open={markings} />,
       on: markings,
       order: 70,

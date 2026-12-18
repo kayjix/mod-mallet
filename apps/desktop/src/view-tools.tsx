@@ -5,7 +5,7 @@
 // in the others, with the same way back.
 
 import { Eye as EyeIcon, EyeOff, MapPin, Minus, Tags, Type } from "lucide-react";
-import { type ReactNode, useEffect, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useSyncExternalStore } from "react";
 import { useSession } from "./Actions";
 import { ActionIconsToggle } from "./action-places";
 import type { Lang } from "./i18n";
@@ -115,6 +115,29 @@ export function useNamesMode(): [NamesMode, (mode: NamesMode) => void] {
   return [value, setNames];
 }
 
+/**
+ * What a page puts in place of the markings switch: the eye at the right of
+ * the bar then switches what the page says (the repair of the page of paths)
+ * and the markings, which a page without collisions has no use for, are left
+ * out. Its ring tool follows.
+ */
+export interface MarkingsReplacement {
+  on: boolean;
+  onChange: (on: boolean) => void;
+  /** What it switches, in words: the tooltip. */
+  label: string;
+}
+
+const MarkingsReplaced = createContext<MarkingsReplacement | null>(null);
+
+/** Gives the views inside it another meaning for the eye of the markings. */
+export const ReplaceMarkings = MarkingsReplaced.Provider;
+
+/** The replacement of the markings switch the page gave, if any. */
+export function useMarkingsReplacement(): MarkingsReplacement | null {
+  return useContext(MarkingsReplaced);
+}
+
 /** An eye, open or struck through. */
 export function Eye({ open }: { open: boolean }) {
   return <Icon of={open ? EyeIcon : EyeOff} className="eye" />;
@@ -131,6 +154,19 @@ export function MarkingsTool({ legend }: { legend?: ReactNode }) {
   const [on, setOn] = useMarkings();
   const [bindings] = useKeyBindings();
   const k = useKeyTexts();
+  const replaced = useMarkingsReplacement();
+  if (replaced !== null) {
+    return (
+      <span className="view-tool markings-tool">
+        <IconToggle
+          on={replaced.on}
+          onChange={replaced.onChange}
+          icon={<Eye open={replaced.on} />}
+          label={replaced.label}
+        />
+      </span>
+    );
+  }
   return (
     <span className="view-tool markings-tool">
       <IconToggle

@@ -15,6 +15,9 @@ import { malTexts } from "./mal-texts";
 import { Places } from "./Places";
 import { MalPathsMemory, MalPathsSetting } from "./paths-mal";
 import { pathsMalTexts } from "./paths-mal-texts";
+import { CORES, useWorldCoresDefault } from "./paths-world-cores";
+import { pathsWorldCoresTexts } from "./paths-world-cores-texts";
+import { pathsWorldTexts } from "./paths-world-texts";
 import { preferenceTexts } from "./preference-texts";
 import { PreferencesSection } from "./preferences-settings";
 import { graphicsCard } from "./render-stats";
@@ -66,6 +69,9 @@ export function SettingsView({
   const watchText = watchTextsOf(lang);
   const [tab, setTab] = useState<Tab>("general");
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [worldCores, setWorldCores] = useWorldCoresDefault();
+  const coresTexts = pathsWorldCoresTexts[lang];
+  const worldTexts = pathsWorldTexts[lang];
   const [logFile, setLogFile] = useState<string | null>(null);
   // Asked once: a drawing context of its own tells which card draws.
   const [card] = useState(graphicsCard);
@@ -144,6 +150,22 @@ export function SettingsView({
                 </Row>
                 <Row label={pathsMalTexts[lang].forget} note={pathsMalTexts[lang].silentList}>
                   <MalPathsMemory />
+                </Row>
+                <Row label={coresTexts.label} note={coresTexts.note}>
+                  <Segmented
+                    label={coresTexts.label}
+                    items={CORES.map((id) => ({
+                      id,
+                      label:
+                        id === "few"
+                          ? worldTexts.coresFew(2)
+                          : id === "half"
+                            ? worldTexts.coresHalf
+                            : worldTexts.coresAll,
+                    }))}
+                    value={worldCores}
+                    onChange={setWorldCores}
+                  />
                 </Row>
                 <Row label={s.settingsLog} note={s.settingsLogNote}>
                   {logFile !== null && <code className="path">{logFile}</code>}

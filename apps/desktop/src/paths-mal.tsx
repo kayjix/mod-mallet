@@ -22,9 +22,9 @@ import { Hammer } from "./Mallet";
 import { choiceOfRung, hasAnotherRung, nextRung, type Rung, rungsOf } from "./mal-ladder";
 import {
   acceptanceStale,
+  changedSince,
   counts,
   isSilent,
-  mayLook,
   mayPropose,
   rejectedOf,
   useMalMemory,
@@ -105,18 +105,19 @@ export function MalProposal({
   const w = pathsWorldTexts[lang];
   const [memory, setMemory] = useMalMemory(game);
   const key = placeKeyOf(location);
-  const allowed = mayLook(memory, key);
   const kept = keptWorldChoice(decisions.choices, location);
   const [check, setCheck] = useState<WorldCheck | null | undefined>(undefined);
   const [tried, setTried] = useState(false);
   const [left, setLeft] = useState(false);
-  // Looking only while Mal may speak: a place Mal stays away from is not read for Mal.
+  // Looking only while Mal is on. A place Mal stays away from is read only to see
+  // whether it changed since, for the quiet line; Mal makes no proposal there.
+  const reads = memory.enabled;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new card or scan reads anew
   useEffect(() => {
     setCheck(undefined);
     setTried(false);
     setLeft(false);
-    if (!allowed) {
+    if (!reads) {
       return;
     }
     let current = true;
@@ -128,7 +129,7 @@ export function MalProposal({
     return () => {
       current = false;
     };
-  }, [api, scope, key, allowed]);
+  }, [api, scope, key, reads]);
 
   const rungs = useMemo(() => rungsOf(check ?? null), [check]);
   const rejected =
@@ -175,7 +176,19 @@ export function MalProposal({
     );
   }
   if (isSilent(memory, key)) {
-    return null;
+    // "Don't ask here again": Mal stays away, and says only whether the place changed since.
+    if (!memory.enabled) {
+      return null;
+    }
+    const changed =
+      check !== undefined && check !== null && changedSince(memory, key, check.fingerprint);
+    return (
+      <div className="mal-proposal" data-state="silent">
+        <MalMark />
+        <span className="mal-says">{changed ? `${t.silent} · ${t.changedSince}` : t.silent}</span>
+        <UndoButton label={t.undo} onClick={() => setMemory(withoutSilence(memory, key))} />
+      </div>
+    );
   }
   if (
     !mayPropose(memory, key) ||

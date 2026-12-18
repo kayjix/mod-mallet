@@ -7,11 +7,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import type { PathBuildCheck } from "./generated/path-build-check";
 import type { RenderedReport, UnlaidPaths } from "./generated/rendered-report";
-import { InfoTip } from "./info-tip";
 import { isBuilt, withPathBuild } from "./path-builds";
 import { readablePlace } from "./paths-between";
 import type { PathsBetweenTexts } from "./paths-between-texts";
-import { CardHead, ClampedText, consoleOf } from "./paths-card";
+import { CardHead, CardLine, consoleOf, ShowAll } from "./paths-card";
 import type { PathsOverlay } from "./paths-layer";
 import { jointsNote, leanTitle } from "./paths-relay";
 import { pathsRelayTexts } from "./paths-relay-texts";
@@ -90,6 +89,15 @@ export function UnlaidCard({
       card.current?.scrollIntoView({ block: "nearest" });
     }
   }, [open]);
+  const unlaidItems = [
+    { key: "objects", text: s.itemObjects(place.objects.length) },
+    ...(place.blockedSquareMetres > 0
+      ? [{ key: "blocked", text: s.itemBlocked(place.blockedSquareMetres) }]
+      : []),
+    ...(place.groundSquareMetres > 0
+      ? [{ key: "ground", text: s.itemGround(place.groundSquareMetres) }]
+      : []),
+  ];
   return (
     <li ref={card} className="paths-card" data-open={open || undefined}>
       <button
@@ -113,19 +121,23 @@ export function UnlaidCard({
         <div className="paths-card-body" id={bodyId}>
           <div className="paths-info">
             <CardHead command={consoleOf(place.location)} t={t} />
-            <ClampedText
-              text={s.what(
+            <CardLine
+              kind="problem"
+              text={s.whatShort(place.plugin, place.objects.length)}
+              more={`${s.what(
                 place.plugin,
                 place.objects.length,
                 place.blockedSquareMetres,
                 place.groundSquareMetres,
-              )}
-              t={t}
+              )} ${s.why}`}
+            />
+            <CardLine
+              kind="suggestion"
+              text={s.nextShort(place.plugin)}
+              more={[s.nextPatch(place.plugin), s.nextNothing].join(" ")}
             />
             <BuildPaths place={place} onCheck={onCheck} />
-            <p className="paths-cannot">
-              <InfoTip text={[s.why, s.nextPatch(place.plugin), s.nextNothing].join(" ")} />
-            </p>
+            <ShowAll title={t.allProblems(unlaidItems.length)} lines={unlaidItems} />
           </div>
         </div>
       )}

@@ -3,6 +3,7 @@
 // card is about, each of which can be lit like the mods.
 
 import type { PathsBetweenTexts } from "./paths-between-texts";
+import type { RepairView } from "./paths-repair-view";
 import { Segmented } from "./ui/kit";
 import "./paths-repair.css";
 
@@ -15,8 +16,7 @@ export interface RepairEntry {
   label: string;
 }
 
-/** What the view shows: the game as it is now, or with the repair. */
-export type RepairView = "game" | "repair";
+export type { RepairView };
 
 /** The switch of what the view shows; it stays in sight when the legend is closed. */
 export function RepairSwitch({

@@ -73,26 +73,31 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A sentence clamped to a few lines, with "more". */
-.paths-clamped {
-  margin: 0;
-}
-
-.paths-clamped button {
-  margin-left: var(--space-1);
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--brand);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 .paths-filters {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* The short form of an open card: one line each for the problem and what can be done. */
+.paths-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+}
+
+.paths-line-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paths-line[data-kind="problem"] .paths-line-text {
+  color: var(--muted);
+  font-size: 0.9rem;
 }

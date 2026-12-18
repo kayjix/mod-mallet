@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { clamp } from "../src/paths-clamp.ts";
 import { fadedGroups, newlyChosen, repairGroups } from "../src/paths-repair-draw.ts";
 
 const triangle = [
@@ -69,20 +68,6 @@ describe("how a repair is drawn", () => {
 
   test("draws nothing for no repair", () => {
     assert.deepEqual(repairGroups({ removed: [], added: [] }, { glow: 0, proposed: false }), []);
-  });
-});
-
-describe("a clamped sentence", () => {
-  test("stays whole where short", () => {
-    assert.equal(clamp("Short."), "Short.");
-  });
-
-  test("is cut at a word and ends with an ellipsis", () => {
-    const text = "word ".repeat(60).trim();
-    const cut = clamp(text);
-    assert.ok(cut.length <= 141);
-    assert.ok(cut.endsWith("…"));
-    assert.ok(!cut.slice(0, -1).endsWith(" "));
   });
 });
 

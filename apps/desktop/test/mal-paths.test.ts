@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { nextRung, rungsOf } from "../src/mal-ladder.ts";
 import {
   acceptanceStale,
   changedSince,
@@ -22,6 +23,13 @@ import {
   withRejected,
   withSilence,
 } from "../src/mal-paths.ts";
+import { check, stables } from "./support/world-fixtures.ts";
+
+const graft = (loser: string) => ({
+  type: "graft" as const,
+  navmesh: "Skyrim.esm:0A1B3",
+  loser,
+});
 
 test("Mal begins on and remembers nothing", () => {
   const memory = freshMemory();
@@ -115,4 +123,87 @@ test("Mal may look at a place unless it is off or told to stay away", () => {
   assert.equal(mayLook(silent, "a"), false);
   assert.equal(mayLook(withEnabled(freshMemory(), false), "a"), false);
   assert.equal(mayLook(withAcceptance(freshMemory(), "a", "f"), "a"), true);
+});
+
+// What is kept for the next start: the text of the browser's storage as
+// every version of the window wrote it.
+const restart = (memory: ReturnType<typeof freshMemory>) => parseMemory(JSON.stringify(memory));
+
+test("another way is remembered per place, also after a restart", () => {
+  const rungs = rungsOf(check(stables, [{ type: "dissolve" }, graft("A.esp"), graft("B.esp")]));
+  let memory = freshMemory();
+  // The first proposal starts at the gentlest rung.
+  assert.equal(nextRung(rungs, rejectedOf(memory, "k", "f1"))?.id, "dissolve");
+  memory = withRejected(memory, "k", "f1", "dissolve");
+  const after = restart(memory);
+  assert.deepEqual(after, memory);
+  // The next proposal at that place starts from the next rung, not from the first.
+  assert.equal(nextRung(rungs, rejectedOf(after, "k", "f1"))?.id, rungs[1]?.id);
+  // Another place is untouched.
+  assert.equal(nextRung(rungs, rejectedOf(after, "other", "f1"))?.id, "dissolve");
+  // Turned down once more after the restart: it goes on from there.
+  const again = withRejected(after, "k", "f1", rungs[1]?.id ?? "");
+  assert.equal(nextRung(rungs, rejectedOf(restart(again), "k", "f1"))?.id, rungs[2]?.id);
+});
+
+test("what was turned down does not count once the place reads otherwise", () => {
+  const rungs = rungsOf(check(stables, [{ type: "dissolve" }, graft("A.esp")]));
+  const memory = restart(withRejected(freshMemory(), "k", "f1", "dissolve"));
+  assert.equal(nextRung(rungs, rejectedOf(memory, "k", "f2"))?.id, "dissolve");
+});
+
+test("not asking again is kept, and the quiet line comes only once the place changed", () => {
+  const memory = restart(withSilence(freshMemory(), "k", "f1"));
+  assert.equal(isSilent(memory, "k"), true);
+  assert.equal(changedSince(memory, "k", "f1"), false);
+  assert.equal(changedSince(memory, "k", "f2"), true);
+  // Whatever the place reads like now, Mal makes no proposal by itself.
+  assert.equal(mayPropose(memory, "k"), false);
+  // Taking it back is the only way to be asked again.
+  assert.equal(mayPropose(withoutSilence(memory, "k"), "k"), true);
+  assert.equal(changedSince(withoutSilence(memory, "k"), "k", "f2"), false);
+});
+
+test("a silence set without a fingerprint never claims a change", () => {
+  const memory = parseMemory(JSON.stringify({ places: { k: { state: "silent" } } }));
+  assert.equal(isSilent(memory, "k"), true);
+  assert.equal(changedSince(memory, "k", "f9"), false);
+});
+
+test("kept text of older versions of the window still reads", () => {
+  // Without the switch, with fields missing, with fields of a later version.
+  const old = parseMemory(
+    JSON.stringify({
+      places: {
+        a: { state: "silent", fingerprint: "f" },
+        b: { rejected: ["dissolve"] },
+        c: { state: "forgotten", fingerprint: 7, rejected: "no", extra: true },
+        d: 5,
+        e: null,
+      },
+      later: { anything: 1 },
+    }),
+  );
+  assert.equal(old.enabled, true);
+  assert.deepEqual(old.places.a, { state: "silent", fingerprint: "f", rejected: [] });
+  assert.deepEqual(old.places.b, { state: null, fingerprint: "", rejected: ["dissolve"] });
+  assert.deepEqual(old.places.c, { state: null, fingerprint: "", rejected: [] });
+  assert.equal(old.places.d, undefined);
+  assert.equal(old.places.e, undefined);
+});
+
+test("kept text that is no memory at all is Mal before anything was said", () => {
+  for (const text of [
+    "",
+    "null",
+    "[]",
+    "3",
+    '"x"',
+    "true",
+    "{",
+    '{"places":5}',
+    '{"places":null}',
+  ]) {
+    assert.deepEqual(parseMemory(text), freshMemory(), text);
+  }
 });
