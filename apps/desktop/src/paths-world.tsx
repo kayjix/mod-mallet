@@ -36,7 +36,7 @@ import { usePathsMalTexts } from "./paths-mal-texts";
 import { pathsWorldTexts } from "./paths-world-texts";
 import { Icon } from "./ui/icon";
 import { Chip, Segmented } from "./ui/kit";
-import { keptWorldChoice, withWorldChoice } from "./world-choice";
+import { type AcceptedCheck, acceptAll, keptWorldChoice, withWorldChoice } from "./world-choice";
 import type { WorldDrawn } from "./world-drawn";
 import {
   firstGroup,
@@ -58,6 +58,7 @@ const IDLE: WorldResults = {
   progress: { phase: "idle", paused: false, done: 0, total: 0, found: 0 },
   places: [],
   failed: 0,
+  skipped: 0,
   changed: 0,
 };
 
@@ -228,18 +229,14 @@ export function WorldModule({
     hint: w.groupHint[each],
   }));
 
-  const acceptAll = async () => {
-    let choices = decisions.choices;
-    let remembered: MalMemory = memory;
+  const acceptGood = async () => {
+    const checks: AcceptedCheck[] = [];
     for (const place of good) {
-      const check = await api.worldPlace(place.key).catch(() => null);
-      if (check?.choice != null) {
-        choices = withWorldChoice(choices, place.location, check.choice);
-        remembered = withAcceptance(remembered, place.key, check.fingerprint);
-      }
+      checks.push({ place, check: await api.worldPlace(place.key).catch(() => null) });
     }
-    setChoices(choices);
-    setMemory(remembered);
+    const taken = acceptAll(decisions.choices, memory, checks);
+    setChoices(taken.choices);
+    setMemory(taken.memory);
   };
   const lookAtRest = () => {
     const next =
@@ -385,7 +382,7 @@ export function WorldModule({
                   type="button"
                   className="small primary"
                   title={w.acceptAllHint}
-                  onClick={() => void acceptAll()}
+                  onClick={() => void acceptGood()}
                 >
                   {w.acceptAll(good.length)}
                 </button>
@@ -437,9 +434,13 @@ function statusLine(
     case "checking":
       return progress.paused ? w.paused : w.checking(progress.done, progress.total);
     case "finished":
-      return results.failed > 0
-        ? `${w.finished(progress.found)} ${w.failed(results.failed)}`
-        : w.finished(progress.found);
+      return [
+        w.finished(progress.found),
+        results.failed > 0 ? w.failed(results.failed) : "",
+        results.skipped > 0 ? w.skipped(results.skipped) : "",
+      ]
+        .filter((part) => part !== "")
+        .join(" ");
     case "stopped":
       return w.stopped(progress.found);
     default:

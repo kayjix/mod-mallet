@@ -1407,12 +1407,19 @@
         "progress": {
           "description": "How far it got.",
           "$ref": "#/$defs/WorldProgress"
+        },
+        "skipped": {
+          "description": "How many places were left out because a run checks only so many; they\nwere found but not looked at.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         }
       },
       "required": [
         "progress",
         "places",
         "failed",
+        "skipped",
         "changed"
       ]
     },

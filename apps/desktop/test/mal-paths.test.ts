@@ -5,11 +5,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  acceptanceStale,
   changedSince,
   counts,
   freshMemory,
   isAccepted,
   isSilent,
+  mayLook,
   mayPropose,
   parseMemory,
   rejectedOf,
@@ -92,4 +94,25 @@ test("damaged kept text is Mal before anything was said", () => {
   );
   assert.equal(kept.enabled, false);
   assert.deepEqual(kept.places.k?.rejected, ["a"]);
+});
+
+test("an acceptance stands while the patch keeps the choice for the same place", () => {
+  const memory = withAcceptance(freshMemory(), "tamriel|1,2", "f1");
+  assert.equal(acceptanceStale(memory, "tamriel|1,2", "f1", "f1"), false);
+  assert.equal(acceptanceStale(memory, "tamriel|1,2", "f1", null), false);
+});
+
+test("an acceptance is stale when the choice was taken back or the place changed", () => {
+  const memory = withAcceptance(freshMemory(), "tamriel|1,2", "f1");
+  assert.equal(acceptanceStale(memory, "tamriel|1,2", null, "f1"), true);
+  assert.equal(acceptanceStale(memory, "tamriel|1,2", "f1", "f2"), true);
+  assert.equal(acceptanceStale(freshMemory(), "tamriel|1,2", null, null), false);
+});
+
+test("Mal may look at a place unless it is off or told to stay away", () => {
+  const silent = withSilence(freshMemory(), "a", "f");
+  assert.equal(mayLook(freshMemory(), "a"), true);
+  assert.equal(mayLook(silent, "a"), false);
+  assert.equal(mayLook(withEnabled(freshMemory(), false), "a"), false);
+  assert.equal(mayLook(withAcceptance(freshMemory(), "a", "f"), "a"), true);
 });

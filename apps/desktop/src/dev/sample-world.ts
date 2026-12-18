@@ -189,6 +189,7 @@ let current: WorldResults = {
   progress: { phase: "idle", paused: false, done: 0, total: 0, found: 0 },
   places: [],
   failed: 0,
+  skipped: 0,
   changed: 0,
 };
 let paused = false;
@@ -243,6 +244,7 @@ export async function sampleWorldStart(request: WorldRunRequest): Promise<void> 
     progress: { phase: "reading", paused: false, done: 0, total: 0, found: 0 },
     places: [],
     failed: 0,
+    skipped: 0,
     changed: 0,
   };
   publish({});

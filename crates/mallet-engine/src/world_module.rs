@@ -57,6 +57,8 @@ pub enum StartError {
     UnknownSetup,
     /// The style asked for is not built yet.
     StyleNotBuilt,
+    /// The system gave no thread for the run.
+    NoThread,
 }
 
 impl std::fmt::Display for StartError {
@@ -65,11 +67,28 @@ impl std::fmt::Display for StartError {
             Self::Running => "a run is going on",
             Self::UnknownSetup => "the setup is not known",
             Self::StyleNotBuilt => "this style is not built yet",
+            Self::NoThread => "the system gave no thread for the run",
         })
     }
 }
 
 impl std::error::Error for StartError {}
+
+/// Frees the module when a run ends, however it ends: a run that panicked
+/// must not leave the module "going on" for the rest of the session.
+struct Free(WorldModule);
+
+impl Drop for Free {
+    fn drop(&mut self) {
+        let mut state = self.0.lock();
+        if state.running {
+            state.running = false;
+            state.control = None;
+            state.results.progress.paused = false;
+            state.results.progress.phase = WorldPhase::Stopped;
+        }
+    }
+}
 
 #[derive(Default)]
 struct State {
@@ -173,21 +192,30 @@ fn add_known(scope: &mut WorldScope, known: &[PathLocation]) {
     }
 }
 
+/// The number of checks a run really does: never more than it checks at most.
+fn most_checked(checks: u32) -> u32 {
+    checks.min(u32::try_from(MOST_CHECKED).unwrap_or(u32::MAX))
+}
+
 /// What a run of `request` is expected to cost, before it starts. Reads
 /// nothing of the setup.
 #[must_use]
 pub fn world_estimate(request: &WorldRunRequest) -> WorldEstimate {
     let known_extra = u32::try_from(request.known.len()).unwrap_or(u32::MAX);
     let (cells, checks, known) = match &request.scope {
-        WorldScopeChoice::Whole => (WHOLE_CELLS, WHOLE_CELLS / 60 + known_extra, true),
+        WorldScopeChoice::Whole => (
+            WHOLE_CELLS,
+            most_checked(WHOLE_CELLS / 60 + known_extra),
+            true,
+        ),
         WorldScopeChoice::Area { radius, .. } => {
             let side = radius.clamp(&1, &8).saturating_mul(2).saturating_add(1);
             let cells = side.saturating_mul(side);
-            (cells, cells / 10, true)
+            (cells, most_checked(cells / 10), true)
         }
         WorldScopeChoice::Touched => (
             TOUCHED_GUESS.saturating_add(known_extra),
-            known_extra.saturating_add(TOUCHED_GUESS / 10),
+            most_checked(known_extra.saturating_add(TOUCHED_GUESS / 10)),
             false,
         ),
     };
@@ -271,13 +299,15 @@ impl WorldModule {
                     detector: Arc::new(AuditDetector::new()),
                     cache,
                 };
+                // Whatever happens in the run, even a panic, the module is free again.
+                let _free = Free(module.clone());
                 module.run(&options, services, &request, &control, &sink);
             });
         if spawned.is_err() {
             let mut state = self.lock();
             state.running = false;
             state.control = None;
-            return Err(StartError::UnknownSetup);
+            return Err(StartError::NoThread);
         }
         Ok(())
     }
@@ -324,7 +354,10 @@ impl WorldModule {
         };
         let outcome = run_world(services, &engine, control, Some(events));
         let failed = outcome.summary.cells_failed;
-        let candidates = candidates_of(&outcome.results, &request.known);
+        let mut candidates = candidates_of(&outcome.results, &request.known);
+        let skipped =
+            u32::try_from(candidates.len().saturating_sub(MOST_CHECKED)).unwrap_or(u32::MAX);
+        candidates.truncate(MOST_CHECKED);
         let total = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
         self.publish(sink, |progress| {
             progress.phase = WorldPhase::Checking;
@@ -361,6 +394,7 @@ impl WorldModule {
             let mut state = self.lock();
             state.results.places = places;
             state.results.failed = failed;
+            state.results.skipped = skipped;
             state.running = false;
             state.control = None;
         }
@@ -447,7 +481,6 @@ fn candidates_of(
             found.push((location.clone(), detection));
         }
     }
-    found.truncate(MOST_CHECKED);
     found
 }
 
@@ -739,5 +772,54 @@ mod tests {
         );
         assert_eq!(found.len(), 2);
         assert!(found.first().is_some_and(|(place, _)| *place == here()));
+    }
+
+    #[test]
+    fn a_run_that_panics_frees_the_module() {
+        let module = WorldModule::default();
+        {
+            let mut state = module.lock();
+            state.running = true;
+            state.control = Some(Arc::new(Control::new()));
+        }
+        let inner = module.clone();
+        let ended = std::thread::spawn(move || {
+            let _free = Free(inner);
+            // A deliberate panic stands for a bug in the run.
+            std::panic::resume_unwind(Box::new("the run broke"));
+        })
+        .join();
+        assert!(ended.is_err());
+        assert!(!module.lock().running);
+        assert!(module.lock().control.is_none());
+        assert_eq!(module.results().progress.phase, WorldPhase::Stopped);
+    }
+
+    #[test]
+    fn the_estimate_counts_no_more_checks_than_a_run_does() {
+        let mut many = request(WorldScopeChoice::Touched);
+        many.known = (0..2_000)
+            .map(|x| PathLocation::Exterior {
+                world: "Tamriel".to_owned(),
+                x,
+                y: 0,
+            })
+            .collect();
+        let estimate = world_estimate(&many);
+        // At most 400 checks of 1.5 seconds each, plus the cells.
+        assert!(estimate.seconds <= 400 * 2 + estimate_seconds(estimate.cells, 1));
+    }
+
+    #[test]
+    fn candidates_beyond_the_most_checked_are_all_listed_for_the_run_to_count() {
+        let known: Vec<PathLocation> = (0..450)
+            .map(|x| PathLocation::Exterior {
+                world: "Tamriel".to_owned(),
+                x,
+                y: 0,
+            })
+            .collect();
+        let found = candidates_of(&BTreeMap::new(), &known);
+        assert_eq!(found.len(), 450);
     }
 }

@@ -49,6 +49,7 @@ export interface PathsWorldTexts {
   finished: (found: number) => string;
   stopped: (found: number) => string;
   failed: (count: number) => string;
+  skipped: (count: number) => string;
   nothingFound: string;
   changed: (count: number) => string;
   /** The groups. */
@@ -135,6 +136,8 @@ const en: PathsWorldTexts = {
         : `Done. ${found} places to repair.`,
   stopped: (found) => `Stopped. ${found === 1 ? "1 place" : `${found} places`} to repair so far.`,
   failed: (count) => `${count === 1 ? "1 cell" : `${count} cells`} could not be judged.`,
+  skipped: (count) =>
+    `${count === 1 ? "1 more place was" : `${count} more places were`} left out: a run checks only so many.`,
   nothingFound: "Nothing found here.",
   changed: (count) =>
     `${count === 1 ? "1 place changed" : `${count} places changed`} since the last run`,
@@ -230,6 +233,8 @@ const de: PathsWorldTexts = {
   stopped: (found) => `Gestoppt. Bisher ${found === 1 ? "1 Ort" : `${found} Orte`} zu reparieren.`,
   failed: (count) =>
     `${count === 1 ? "1 Zelle" : `${count} Zellen`} konnte${count === 1 ? "" : "n"} nicht beurteilt werden.`,
+  skipped: (count) =>
+    `${count === 1 ? "1 weiterer Ort wurde" : `${count} weitere Orte wurden`} ausgelassen: Ein Lauf prüft nur so viele.`,
   nothingFound: "Hier wurde nichts gefunden.",
   changed: (count) => `${count === 1 ? "1 Ort" : `${count} Orte`} seit dem letzten Lauf geändert`,
   groupLabel: "Was gefunden wurde",

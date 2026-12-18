@@ -763,6 +763,11 @@ export interface WorldResults {
    */
   places: WorldPlace[];
   progress: WorldProgress;
+  /**
+   * How many places were left out because a run checks only so many; they
+   * were found but not looked at.
+   */
+  skipped: number;
 }
 /**
  * One place a run found something at.

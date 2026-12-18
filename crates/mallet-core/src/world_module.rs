@@ -186,6 +186,9 @@ pub struct WorldResults {
     pub places: Vec<WorldPlace>,
     /// How many cells could not be judged at all (no result).
     pub failed: u32,
+    /// How many places were left out because a run checks only so many; they
+    /// were found but not looked at.
+    pub skipped: u32,
     /// How many places the last scan's setup changed at since they were
     /// looked at (known only after a check).
     pub changed: u32,

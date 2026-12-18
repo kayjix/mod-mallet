@@ -3,7 +3,7 @@
 // what lies there, why it matters and what can be done. The view draws both
 // sides' triangles; the paths of the place can be laid anew (package 2C).
 
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { useSession } from "./Actions";
 import type { PathBuildCheck } from "./generated/path-build-check";
 import type { PathStack, RenderedReport } from "./generated/rendered-report";
@@ -62,10 +62,13 @@ export function StackCard({
   /** The paths of the place laid anew, for the view to draw; null to draw it as it is. */
   onRelay?: (check: PathBuildCheck | null) => void;
   /** What Mal tries at the place, for the view to draw; null to draw it as it is. */
-  onMal?: (drawn: WorldDrawn | null) => void;
+  onMal?: (key: string, drawn: WorldDrawn | null) => void;
   t: PathsBetweenTexts;
 }) {
   const { lang } = useSession();
+  // Stable, or Mal's proposal would redraw the view on every render of the page.
+  const key = stackKey(stack);
+  const malHere = useCallback((drawn: WorldDrawn | null) => onMal?.(key, drawn), [onMal, key]);
   const s = pathsStackedTexts[lang];
   const place = readablePlace(report, stack);
   const bodyId = useId();
@@ -108,7 +111,7 @@ export function StackCard({
                 scope={report}
                 location={stack.location}
                 stacks={report.pathStacks ?? []}
-                onPreview={onMal}
+                onPreview={malHere}
               />
             )}
             <p className="paths-cannot">

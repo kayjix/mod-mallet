@@ -4,7 +4,8 @@
 // carried into the patch's plugin of paths. Pure, so that a test can run it.
 
 import type { WorldCheck, WorldChoice } from "./generated/world-check";
-import type { PathLocation } from "./generated/world-module";
+import type { PathLocation, WorldPlace } from "./generated/world-module";
+import { type MalMemory, withAcceptance } from "./mal-paths.ts";
 
 /** Choices by key; `null` is a choice made and taken back. */
 type PatchChoices = Record<string, string | null>;
@@ -88,4 +89,31 @@ export function choiceWith(check: WorldCheck, steps: WorldChoice["steps"]): Worl
   return steps.length === 0
     ? null
     : { location: check.location, fingerprint: check.fingerprint, steps };
+}
+
+/** A place of the results with what the run kept of it (null where nothing could be read). */
+export interface AcceptedCheck {
+  place: WorldPlace;
+  check: WorldCheck | null;
+}
+
+/**
+ * "Accept all the good ones": the choice of every place that has one goes
+ * into the patch, and Mal remembers each as accepted. A place whose check
+ * could not be read, or that offers no choice, is left as it is.
+ */
+export function acceptAll(
+  choices: PatchChoices,
+  memory: MalMemory,
+  checks: AcceptedCheck[],
+): { choices: PatchChoices; memory: MalMemory } {
+  let nextChoices = choices;
+  let nextMemory = memory;
+  for (const { place, check } of checks) {
+    if (check?.choice != null) {
+      nextChoices = withWorldChoice(nextChoices, place.location, check.choice);
+      nextMemory = withAcceptance(nextMemory, place.key, check.fingerprint);
+    }
+  }
+  return { choices: nextChoices, memory: nextMemory };
 }

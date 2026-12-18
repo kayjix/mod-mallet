@@ -9,7 +9,7 @@
 // goes up Mal's ladder to the next way and never offers one turned down at
 // this place again; "not here any more" keeps Mal quiet there for good.
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import type { Api } from "./api";
 import type { PathStack } from "./generated/rendered-report";
@@ -19,9 +19,10 @@ import { InfoTip } from "./info-tip";
 import { Hammer } from "./Mallet";
 import { choiceOfRung, nextRung, type Rung, rungsOf } from "./mal-ladder";
 import {
+  acceptanceStale,
   counts,
-  isAccepted,
   isSilent,
+  mayLook,
   mayPropose,
   rejectedOf,
   useMalMemory,
@@ -102,7 +103,8 @@ export function MalProposal({
   const w = pathsWorldTexts[lang];
   const [memory, setMemory] = useMalMemory(game);
   const key = placeKeyOf(location);
-  const allowed = mayPropose(memory, key);
+  const allowed = mayLook(memory, key);
+  const kept = keptWorldChoice(decisions.choices, location);
   const [check, setCheck] = useState<WorldCheck | null | undefined>(undefined);
   const [tried, setTried] = useState(false);
   const [left, setLeft] = useState(false);
@@ -138,13 +140,24 @@ export function MalProposal({
     [check, rung, tried, w],
   );
   // The view follows the way Mal tries; it is drawn as it is when Mal is not trying.
+  // The callback is read through a ref: one that is new on every render must not redraw in a loop.
+  const preview = useRef(onPreview);
+  preview.current = onPreview;
   useEffect(() => {
-    onPreview(drawn);
-    return () => onPreview(null);
-  }, [drawn, onPreview]);
-
-  const kept = keptWorldChoice(decisions.choices, location);
-  if (kept !== null || isAccepted(memory, key)) {
+    preview.current(drawn);
+    return () => preview.current(null);
+  }, [drawn]);
+  // What was accepted but was taken back in the patch, or no longer fits the place, is forgotten.
+  const stale = acceptanceStale(memory, key, kept?.fingerprint ?? null, check?.fingerprint ?? null);
+  useEffect(() => {
+    if (stale) {
+      setMemory(withoutSilence(memory, key));
+    }
+  }, [stale, memory, key, setMemory]);
+  if (stale) {
+    return null;
+  }
+  if (kept !== null) {
     return (
       <div className="mal-proposal" data-state="done">
         <MalMark />
@@ -162,7 +175,13 @@ export function MalProposal({
   if (isSilent(memory, key)) {
     return null;
   }
-  if (!allowed || left || check === undefined || check === null || rungs.length === 0) {
+  if (
+    !mayPropose(memory, key) ||
+    left ||
+    check === undefined ||
+    check === null ||
+    rungs.length === 0
+  ) {
     return null;
   }
   const fingerprint = check.fingerprint;
@@ -202,17 +221,18 @@ export function MalProposal({
             <button type="button" className="small" onClick={() => setLeft(true)}>
               {t.leave}
             </button>
-          ) : !tried ? (
-            <button
-              type="button"
-              className="small"
-              title={t.showHint}
-              onClick={() => setTried(true)}
-            >
-              {t.show}
-            </button>
           ) : (
             <>
+              {!tried && (
+                <button
+                  type="button"
+                  className="small"
+                  title={t.showHint}
+                  onClick={() => setTried(true)}
+                >
+                  {t.show}
+                </button>
+              )}
               <button
                 type="button"
                 className="small primary"

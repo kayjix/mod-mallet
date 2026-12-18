@@ -369,9 +369,8 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
     }),
   );
 
-  if (conflicts.length === 0 && stacks.length === 0 && unlaid.length === 0) {
-    return <EmptyState>{t.empty}</EmptyState>;
-  }
+  // With nothing reported the module can still be started: it finds places the scan did not report.
+  const nothing = conflicts.length === 0 && stacks.length === 0 && unlaid.length === 0;
   const row = (conflict: PathConflict, quiet: boolean) => (
     <ConflictCard
       key={conflict.navmesh}
@@ -458,7 +457,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
                     open={key === chosen}
                     onToggle={() => setChosen(key === chosen ? null : key)}
                     onRelay={(found) => onBuilt(key, found)}
-                    onMal={(drawn) => onMal(key, drawn)}
+                    onMal={onMal}
                     t={t}
                   />
                 );
@@ -573,6 +572,8 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             })()}
             t={t}
           />
+        ) : nothing ? (
+          <EmptyState>{t.empty}</EmptyState>
         ) : (
           <p className="aside paths-pick">{t.pick}</p>
         )}

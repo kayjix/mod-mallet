@@ -79,6 +79,29 @@ export function isAccepted(memory: MalMemory, key: string): boolean {
   return known(memory, key).state === "accepted";
 }
 
+/** Whether Mal may read the place for a proposal: on, and not told to stay away. */
+export function mayLook(memory: MalMemory, key: string): boolean {
+  return memory.enabled && !isSilent(memory, key);
+}
+
+/**
+ * Whether what Mal remembers as accepted no longer holds: the choice is
+ * gone from the patch (taken back there), or the place reads otherwise than
+ * when it was accepted. `keptFingerprint` is that of the choice in the
+ * patch, `fingerprint` that of the place now (null while not read).
+ */
+export function acceptanceStale(
+  memory: MalMemory,
+  key: string,
+  keptFingerprint: string | null,
+  fingerprint: string | null,
+): boolean {
+  return (
+    isAccepted(memory, key) &&
+    (keptFingerprint === null || (fingerprint !== null && keptFingerprint !== fingerprint))
+  );
+}
+
 /** Whether Mal may make a proposal for the place: on, not told to stay away, nothing accepted. */
 export function mayPropose(memory: MalMemory, key: string): boolean {
   return memory.enabled && known(memory, key).state === null;

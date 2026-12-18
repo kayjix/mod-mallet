@@ -4,7 +4,9 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { freshMemory, isAccepted } from "../src/mal-paths.ts";
 import {
+  acceptAll,
   keptWorldChoice,
   pathWorldKey,
   pathWorldsOf,
@@ -13,7 +15,7 @@ import {
   readWorldChoice,
   withWorldChoice,
 } from "../src/world-choice.ts";
-import { field, inn, stables } from "./support/world-fixtures.ts";
+import { check, field, inn, place, stables } from "./support/world-fixtures.ts";
 
 const choice = (location: typeof stables) => ({
   location,
@@ -58,4 +60,25 @@ test("the patch gets the choices in the order of their keys, and nothing damaged
 test("a place is named for people by its cell or its world and cell", () => {
   assert.equal(placeNameOf(stables), "Tamriel 42,-23");
   assert.equal(placeNameOf(inn), "OldTownInn");
+});
+
+test("accept all keeps the choice of every place that has one and remembers it", () => {
+  const good = check(stables, [{ type: "dissolve" }]);
+  const nothing = check(field, []);
+  const taken = acceptAll({}, freshMemory(), [
+    { place: place(stables, "tamriel|42,-23", "repairable"), check: good },
+    { place: place(field, "tamriel|8,-3", "repairable"), check: nothing },
+    { place: place(inn, "cell:oldtowninn", "repairable"), check: null },
+  ]);
+  assert.deepEqual(Object.keys(taken.choices), [pathWorldKey(stables)]);
+  assert.equal(isAccepted(taken.memory, "tamriel|42,-23"), true);
+  assert.equal(isAccepted(taken.memory, "tamriel|8,-3"), false);
+  assert.equal(isAccepted(taken.memory, "cell:oldtowninn"), false);
+});
+
+test("accept all changes nothing where nothing was read", () => {
+  const memory = freshMemory();
+  const taken = acceptAll({ other: "x" }, memory, []);
+  assert.deepEqual(taken.choices, { other: "x" });
+  assert.equal(taken.memory, memory);
 });

@@ -640,8 +640,9 @@ fn world_estimate(
 
 /// Starts a run of "Mallet your world" in the background, only because the
 /// user pressed the button. Its progress goes on to the window as
-/// `world-progress` events; the run only reads.
-#[tauri::command]
+/// `world-progress` events; the run only reads. Off the main thread, as it
+/// opens the game's archives before the run goes to its own thread.
+#[tauri::command(async)]
 #[allow(clippy::needless_pass_by_value)]
 fn world_start(
     app: tauri::AppHandle,
