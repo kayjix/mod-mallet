@@ -86,6 +86,11 @@ export interface BuriedCount {
    */
   carried: number;
   /**
+   * The triangles dissolved, by their corners, to draw (at most a few
+   * hundred).
+   */
+  cut?: [[number, number, number], [number, number, number], [number, number, number]][];
+  /**
    * How many are dissolved.
    */
   dissolved: number;
@@ -153,6 +158,11 @@ export interface WorldChoice {
  * for no reason, as far as it is checked.
  */
 export interface WorldGraft {
+  /**
+   * The triangles of the earlier mod's paths the graft brings back, to
+   * draw.
+   */
+  added?: [[number, number, number], [number, number, number], [number, number, number]][];
   /**
    * What the override is for: only a preventive one is grafted.
    */
@@ -295,6 +305,10 @@ export interface WorldGraft {
    * The mesh, as in [`crate::paths_between::PathConflict::navmesh`].
    */
   navmesh: string;
+  /**
+   * The triangles of the winner's version the graft takes out, to draw.
+   */
+  removed?: [[number, number, number], [number, number, number], [number, number, number]][];
 }
 /**
  * A placed object, by the plugin that placed it first and its number in

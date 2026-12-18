@@ -241,6 +241,10 @@ pub struct BuriedCount {
     pub needed: u32,
     /// How many are dissolved.
     pub dissolved: u32,
+    /// The triangles dissolved, by their corners, to draw (at most a few
+    /// hundred).
+    #[serde(default)]
+    pub cut: Vec<[[i32; 3]; 3]>,
 }
 
 /// The graft of an earlier mod's paths into a mesh a later mod overrode
@@ -255,6 +259,13 @@ pub struct WorldGraft {
     /// What the check says: a graft with the plugin it grafts and what it
     /// restores, or why none is made.
     pub fix: crate::paths_between::PathFix,
+    /// The triangles of the winner's version the graft takes out, to draw.
+    #[serde(default)]
+    pub removed: Vec<[[i32; 3]; 3]>,
+    /// The triangles of the earlier mod's paths the graft brings back, to
+    /// draw.
+    #[serde(default)]
+    pub added: Vec<[[i32; 3]; 3]>,
 }
 
 /// What one place offers in "Mallet your world": who placed what and whose

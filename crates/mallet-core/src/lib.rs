@@ -42,6 +42,7 @@ pub mod path_edits;
 pub mod paths_between;
 pub mod paths_world;
 pub mod placed;
+pub mod world_module;
 
 pub mod preferences;
 pub mod progress;

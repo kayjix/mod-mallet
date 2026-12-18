@@ -269,6 +269,7 @@ fn input_for<'a>(
                     bounds: solid.bounds.as_ref(),
                     kind: solid.kind,
                     passable: solid.passable,
+                    model: solid.model.as_deref(),
                 });
             }
         }

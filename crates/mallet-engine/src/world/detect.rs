@@ -30,6 +30,8 @@ pub struct SolidObject<'a> {
     pub kind: Option<BaseKind>,
     /// Whether characters walk through it. Such objects are not solid.
     pub passable: bool,
+    /// The model's path below the data directory, where the object has one.
+    pub model: Option<&'a str>,
 }
 
 /// Everything a detector may look at for one cell.

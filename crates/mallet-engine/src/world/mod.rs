@@ -5,7 +5,8 @@
 //!
 //! - [`snapshot`]: what one read of the setup holds, cut into cells; shared
 //!   by all workers, never changed after the read.
-//! - [`detect`]: the detector a run is given, a pure function of one cell.
+//! - [`detect`]: the detector a run is given, a pure function of one cell;
+//!   [`audited`] is the one the app uses.
 //! - [`tiles`]: how cells are cut into tiles, and the order tiles are
 //!   repaired in.
 //! - [`pool`]: workers, the core cap, stop and pause.
@@ -15,6 +16,7 @@
 //! - [`run`]: the run itself and its handle; [`changed`]: the cheap check
 //!   after a scan; [`setup`]: the reader of the real setup.
 
+pub mod audited;
 pub mod cache;
 pub mod changed;
 pub mod detect;

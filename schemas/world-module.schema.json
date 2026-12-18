@@ -1,0 +1,1571 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WorldModuleTypes",
+  "description": "Everything of the module the window reads, as one type for the\ngenerated schema.",
+  "type": "object",
+  "properties": {
+    "check": {
+      "description": "What one place offers.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorldCheck"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "estimate": {
+      "description": "What it costs.",
+      "$ref": "#/$defs/WorldEstimate"
+    },
+    "request": {
+      "description": "What the user asks.",
+      "$ref": "#/$defs/WorldRunRequest"
+    },
+    "results": {
+      "description": "What it found.",
+      "$ref": "#/$defs/WorldResults"
+    }
+  },
+  "required": [
+    "request",
+    "estimate",
+    "results"
+  ],
+  "$defs": {
+    "BuriedCount": {
+      "description": "What the triangles under the land of one mesh come to.",
+      "type": "object",
+      "properties": {
+        "buried": {
+          "description": "How many lie more than 64 units under the land.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "carried": {
+          "description": "Of those, how many are left alone because an object carries them.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cut": {
+          "description": "The triangles dissolved, by their corners, to draw (at most a few\nhundred).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        },
+        "dissolved": {
+          "description": "How many are dissolved.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "navmesh": {
+          "description": "The mesh, as in [`crate::paths_between::PathConflict::navmesh`].",
+          "type": "string"
+        },
+        "needed": {
+          "description": "How many are left alone because the paths would then lose a place.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "protected": {
+          "description": "Of those, how many are left alone because doors, places characters\nwalk to or other meshes hang on them.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "triangles": {
+          "description": "How many triangles it has.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "navmesh",
+        "triangles",
+        "buried",
+        "carried",
+        "protected",
+        "needed",
+        "dissolved"
+      ]
+    },
+    "DestinationKind": {
+      "description": "What kind of place characters walk to.",
+      "oneOf": [
+        {
+          "description": "A door, which may lead into another cell.",
+          "type": "string",
+          "const": "door"
+        },
+        {
+          "description": "Furniture: a bed, a chair, a work station.",
+          "type": "string",
+          "const": "furniture"
+        },
+        {
+          "description": "A spot where characters stand or do something, an idle marker.",
+          "type": "string",
+          "const": "idle-marker"
+        },
+        {
+          "description": "A place of the world map.",
+          "type": "string",
+          "const": "map-marker"
+        },
+        {
+          "description": "An object a quest or a character's routine sends characters to.",
+          "type": "string",
+          "const": "used"
+        }
+      ]
+    },
+    "LoserServes": {
+      "description": "One earlier mod's paths and what only they serve.",
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "description": "The plugin.",
+          "type": "string"
+        },
+        "serves": {
+          "description": "What only its version of the mesh serves (`S_X`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ServedPlace"
+          }
+        }
+      },
+      "required": [
+        "plugin",
+        "serves"
+      ]
+    },
+    "ObjectRef": {
+      "description": "A placed object, by the plugin that placed it first and its number in\nthat plugin. Unlike a form ID as the game shows it, this does not\ndepend on the load order.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "description": "The object's number in that plugin.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugin": {
+          "description": "The plugin's file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "localId"
+      ]
+    },
+    "OverrideChange": {
+      "description": "What an override changed against the version it was made from.",
+      "type": "object",
+      "properties": {
+        "added": {
+          "description": "Triangles the override has that its base does not.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "baseTriangles": {
+          "description": "How many triangles its base has.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cut": {
+          "description": "Triangles it leads nowhere from that its base led on from.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "doors": {
+          "description": "Doors its version connects that its base's does not.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "few": {
+          "description": "Whether its changes are no more than a version of the game itself\ndiffers from its base by, or few.",
+          "type": "boolean"
+        },
+        "objectsNear": {
+          "description": "Things the overriding plugin placed within 512 units of what it\nchanged.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "removed": {
+          "description": "Triangles its base has that it does not.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "added",
+        "removed",
+        "cut",
+        "baseTriangles",
+        "doors",
+        "objectsNear",
+        "few"
+      ]
+    },
+    "OverrideClass": {
+      "description": "What an override of a mesh is for (concept 3 and 7).",
+      "oneOf": [
+        {
+          "description": "It changes little or nothing and its version serves nothing of its\nown: made as a precaution, as when a mod saves the game's mesh\nagain.",
+          "type": "string",
+          "const": "preventive"
+        },
+        {
+          "description": "It lays paths its own version alone serves, or places things only\nits version reaches.",
+          "type": "string",
+          "const": "own-paths"
+        },
+        {
+          "description": "Both the override and the version it overrode serve something of\ntheir own.",
+          "type": "string",
+          "const": "mixed"
+        }
+      ]
+    },
+    "PathFix": {
+      "description": "What repairing one mesh would do, or why it is not repaired.",
+      "oneOf": [
+        {
+          "description": "The loser's version is written as it is: the winner's version only\ncarries the paths both were made from.",
+          "type": "object",
+          "properties": {
+            "doorsKeptOut": {
+              "description": "The doors the winner took out that stay out, by the plugin that\nplaced them.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObjectRef"
+              }
+            },
+            "loser": {
+              "description": "The plugin whose version is brought back.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "take-back"
+            }
+          },
+          "required": [
+            "type",
+            "loser",
+            "doorsKeptOut"
+          ]
+        },
+        {
+          "description": "The earlier mod's own paths, where the winner has none, are added to\nthe winner's version and joined to it; the winner's paths stay as\nthey are.",
+          "type": "object",
+          "properties": {
+            "doors": {
+              "description": "The doors whose paths come along.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObjectRef"
+              }
+            },
+            "leftOut": {
+              "description": "How many of the earlier mod's triangles are left out: where the\nwinner has paths of its own there, where objects now stand, or\nwhere they would join nothing.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "loser": {
+              "description": "The plugin whose paths are grafted.",
+              "type": "string"
+            },
+            "neighbours": {
+              "description": "How many neighbouring meshes change with it, for the links\nbetween them.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "restored": {
+              "description": "How many of the lost places characters reach again.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "triangles": {
+              "description": "How many triangles are added.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "graft"
+            }
+          },
+          "required": [
+            "type",
+            "loser",
+            "triangles",
+            "doors",
+            "neighbours",
+            "leftOut",
+            "restored"
+          ]
+        },
+        {
+          "description": "Door entries of the losers are added to the triangles of the\nwinner's version that have the same corners, or to the triangle, of\nthe winner's or a neighbouring mesh, that now lies where the loser's\ndoor triangle lay.",
+          "type": "object",
+          "properties": {
+            "doors": {
+              "description": "The doors.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ObjectRef"
+              }
+            },
+            "loser": {
+              "description": "The plugin of the first door re-attached.",
+              "type": "string"
+            },
+            "moved": {
+              "description": "How many of them go onto the triangle that now lies there rather\nthan one with the loser's corners: each is walked through after\nthe repair, or it is left out.",
+              "type": "integer",
+              "format": "uint32",
+              "default": 0,
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "doors"
+            }
+          },
+          "required": [
+            "type",
+            "loser",
+            "doors"
+          ]
+        },
+        {
+          "description": "Nothing is repaired.",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "description": "Why.",
+              "$ref": "#/$defs/PathFixRefusal"
+            },
+            "type": {
+              "type": "string",
+              "const": "refused"
+            }
+          },
+          "required": [
+            "type",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "PathFixRefusal": {
+      "description": "Why a mesh between mods is not repaired.",
+      "oneOf": [
+        {
+          "description": "The game is not one whose plugins Mod Mallet writes.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unsupported-game"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The mesh or its versions could not be read.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-read"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The winner's version already has what the losers changed.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "nothing-lost"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Several plugins changed it without each other's version.",
+          "type": "object",
+          "properties": {
+            "losers": {
+              "description": "Those plugins.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "independent"
+            }
+          },
+          "required": [
+            "type",
+            "losers"
+          ]
+        },
+        {
+          "description": "No version was found that both the winner and the loser were made\nfrom.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "no-base"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The winner changed the paths there itself: both changes would\nhave to be joined.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "winner-changed"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Taking the loser's version back would break links to neighbouring\nmeshes that work today.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "How many.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "links-would-break"
+            }
+          },
+          "required": [
+            "type",
+            "count"
+          ]
+        },
+        {
+          "description": "Mod Mallet's own repair over hidden objects changes the same mesh\nin this patch; that repair is kept.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "repaired-over-hidden"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Its cell or worldspace cannot be copied into a plugin.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-copied"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Both mods laid the paths of the same place, each its own way: the\nearlier mod's own paths lie over the winner's.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "same-place"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The earlier mod's own paths lie where objects other mods placed now\nstand.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "blocked"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The earlier mod's own paths would not meet the winner's anywhere.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-joined"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The mesh would have more triangles than it can number.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "too-large"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "With the earlier mod's paths grafted in, characters would still not\nreach anything that is lost.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "restores-nothing"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The graft would cost characters places they reach today.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "How many.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "would-lose"
+            }
+          },
+          "required": [
+            "type",
+            "count"
+          ]
+        },
+        {
+          "description": "Another repair of this patch changes a neighbouring mesh the graft\nhas to change too; that repair is kept.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "neighbour-taken"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The repair was chosen for another mod's version of the mesh than\nthe one a new check finds: the setup changed since.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "setup-changed"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "PathLocation": {
+      "description": "Where a mesh lies.",
+      "oneOf": [
+        {
+          "description": "In a cell of a worldspace.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "exterior"
+            },
+            "world": {
+              "description": "The worldspace's internal name.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The cell's column.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "description": "The cell's row.",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "required": [
+            "type",
+            "world",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "description": "In an interior cell.",
+          "type": "object",
+          "properties": {
+            "cell": {
+              "description": "The cell's internal name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "interior"
+            }
+          },
+          "required": [
+            "type",
+            "cell"
+          ]
+        }
+      ]
+    },
+    "PathProvenance": {
+      "description": "The provenance of one mesh with an override.",
+      "type": "object",
+      "properties": {
+        "base": {
+          "description": "The version the winner was made from (`B`), if found.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change": {
+          "description": "What it changed.",
+          "$ref": "#/$defs/OverrideChange"
+        },
+        "class": {
+          "description": "What the override is for; `None` where there is no mod before the\nwinner that it was made without.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OverrideClass"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "losers": {
+          "description": "Each earlier mod the winner was made without, and what only its\nversion serves.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LoserServes"
+          }
+        },
+        "navmesh": {
+          "description": "The mesh, as in [`crate::paths_between::PathConflict::navmesh`].",
+          "type": "string"
+        },
+        "winner": {
+          "description": "The plugin whose version the game uses (`Y`).",
+          "type": "string"
+        },
+        "winnerServes": {
+          "description": "What only the winner's version serves (`S_Y`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ServedPlace"
+          }
+        }
+      },
+      "required": [
+        "navmesh",
+        "winner",
+        "change",
+        "winnerServes",
+        "losers"
+      ]
+    },
+    "PathStack": {
+      "description": "A place where two plugins laid paths over each other: triangles of two\ndifferent meshes lie on the same floor, one over the other, without a\nlink between them. The game takes one of them at each spot, so\ncharacters there may walk oddly, get stuck or take detours. What the\nfinding `navmeshes.paths-stacked` is about, one place and pair at a\ntime.",
+      "type": "object",
+      "properties": {
+        "finding": {
+          "description": "The finding about the pair it belongs to.",
+          "type": "string"
+        },
+        "first": {
+          "description": "One plugin that laid the paths, a mod; of two mods the first by\nname, so that the pair does not depend on the load order.",
+          "type": "string"
+        },
+        "firstTriangles": {
+          "description": "The triangles of [`Self::first`] that lie over the other's, by\ntheir corners, to draw (at most a few hundred).",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        },
+        "game": {
+          "description": "Whether [`Self::second`] is one of the game's own plugins: a mod\nlaid paths over the game's.",
+          "type": "boolean"
+        },
+        "location": {
+          "description": "Where it lies, for reading it again.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "navmeshes": {
+          "description": "The meshes whose triangles lie over each other, as in\n[`PathConflict::navmesh`], sorted.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "place": {
+          "description": "Where it lies, for people, as in [`PathConflict::place`].",
+          "type": "string"
+        },
+        "second": {
+          "description": "The other plugin: a mod, or one of the game's own plugins.",
+          "type": "string"
+        },
+        "secondTriangles": {
+          "description": "The triangles of [`Self::second`] that lie under or over them.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        },
+        "squareMetres": {
+          "description": "How much ground the two cover twice, in square metres, rounded up.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "place",
+        "location",
+        "first",
+        "second",
+        "game",
+        "navmeshes",
+        "squareMetres",
+        "firstTriangles",
+        "secondTriangles",
+        "finding"
+      ]
+    },
+    "PlaceCase": {
+      "description": "Which of the two ways two plugins' paths meet a place is.",
+      "oneOf": [
+        {
+          "description": "A later mod overrode a mesh an earlier mod changed.",
+          "type": "string",
+          "const": "between-mods"
+        },
+        {
+          "description": "Two plugins laid meshes of their own over each other.",
+          "type": "string",
+          "const": "stacked"
+        },
+        {
+          "description": "Both.",
+          "type": "string",
+          "const": "both"
+        },
+        {
+          "description": "Neither: nothing is contested and nothing lies over anything.",
+          "type": "string",
+          "const": "neither"
+        }
+      ]
+    },
+    "PlaceProvenance": {
+      "description": "What `world_provenance` finds in one place.",
+      "type": "object",
+      "properties": {
+        "case": {
+          "description": "Which case the place is.",
+          "$ref": "#/$defs/PlaceCase"
+        },
+        "location": {
+          "description": "The cell.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "meshes": {
+          "description": "Each mesh of the cell with more than one version.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PathProvenance"
+          }
+        },
+        "placed": {
+          "description": "Who placed what characters walk to there (cell and its eight\nneighbours), most first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlacerCount"
+          }
+        },
+        "stacks": {
+          "description": "Each pair of plugins whose meshes lie over each other here.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StackProvenance"
+          }
+        }
+      },
+      "required": [
+        "location",
+        "placed",
+        "meshes",
+        "stacks",
+        "case"
+      ]
+    },
+    "PlacerCount": {
+      "description": "How many of the things characters walk to in a place a plugin placed.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "description": "How many.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "plugin": {
+          "description": "The plugin that placed them first, in lower case.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "count"
+      ]
+    },
+    "ServedPlace": {
+      "description": "One place characters walk to and who had a hand in it.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "What kind of place it is.",
+          "$ref": "#/$defs/DestinationKind"
+        },
+        "movedBy": {
+          "description": "The plugin whose version of it the game uses.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name, where known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "object": {
+          "description": "The reference, by the plugin that first placed it.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "placedBy": {
+          "description": "The plugin that placed it first, in lower case.",
+          "type": "string"
+        },
+        "position": {
+          "description": "Where it stands, in whole game units.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "required": [
+        "object",
+        "kind",
+        "placedBy",
+        "movedBy",
+        "position"
+      ]
+    },
+    "StackProvenance": {
+      "description": "The provenance of two plugins' meshes laid over each other.",
+      "type": "object",
+      "properties": {
+        "first": {
+          "description": "One plugin that laid the paths, as in [`crate::paths_between::PathStack`].",
+          "type": "string"
+        },
+        "firstServes": {
+          "description": "What only the first's meshes serve: characters reach it with them\nand not without them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ServedPlace"
+          }
+        },
+        "game": {
+          "description": "Whether the second is one of the game's own plugins.",
+          "type": "boolean"
+        },
+        "redundant": {
+          "description": "How many places near the stack characters reach with either\nplugin's meshes alone: nothing depends on one of the two there.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "second": {
+          "description": "The other.",
+          "type": "string"
+        },
+        "secondServes": {
+          "description": "What only the second's meshes serve.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ServedPlace"
+          }
+        }
+      },
+      "required": [
+        "first",
+        "second",
+        "game",
+        "firstServes",
+        "secondServes",
+        "redundant"
+      ]
+    },
+    "WorldCheck": {
+      "description": "What one place offers in \"Mallet your world\": who placed what and whose\npaths serve it, the triangles that lie buried, the graft that is safe,\nand the choice that makes both.",
+      "type": "object",
+      "properties": {
+        "buried": {
+          "description": "The buried triangles of each mesh of the cell.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuriedCount"
+          }
+        },
+        "choice": {
+          "description": "What choosing the place does, `None` where nothing is to be done.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorldChoice"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fingerprint": {
+          "description": "The fingerprint of the place as it was read.",
+          "type": "string"
+        },
+        "grafts": {
+          "description": "The grafts of the preventive overrides.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldGraft"
+          }
+        },
+        "location": {
+          "description": "The cell.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "provenance": {
+          "description": "Who placed what, and whose paths serve it.",
+          "$ref": "#/$defs/PlaceProvenance"
+        }
+      },
+      "required": [
+        "location",
+        "fingerprint",
+        "provenance",
+        "buried",
+        "grafts"
+      ]
+    },
+    "WorldChoice": {
+      "description": "What the user chose to have done in one place, as the patch carries it.",
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "description": "The fingerprint of the place when the choice was made (see the\nengine's `world_fingerprint`): the repair is refused when the plugin\nis written if the place reads otherwise by then.",
+          "type": "string"
+        },
+        "location": {
+          "description": "The cell.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "steps": {
+          "description": "The steps, in the order they are made.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldStep"
+          }
+        }
+      },
+      "required": [
+        "location",
+        "fingerprint",
+        "steps"
+      ]
+    },
+    "WorldCores": {
+      "description": "How many cores a run may use.",
+      "oneOf": [
+        {
+          "description": "Two.",
+          "type": "string",
+          "const": "few"
+        },
+        {
+          "description": "Half of them. The default.",
+          "type": "string",
+          "const": "half"
+        },
+        {
+          "description": "All of them; only when the user asks.",
+          "type": "string",
+          "const": "all"
+        }
+      ]
+    },
+    "WorldEstimate": {
+      "description": "What a run is expected to cost, before it starts.",
+      "type": "object",
+      "properties": {
+        "cells": {
+          "description": "About how many cells it judges.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "known": {
+          "description": "Whether the number of cells is known from an earlier run or the\nscope (false: a guess).",
+          "type": "boolean"
+        },
+        "seconds": {
+          "description": "About how many seconds it takes.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "threads": {
+          "description": "How many threads it works on.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "cells",
+        "threads",
+        "seconds",
+        "known"
+      ]
+    },
+    "WorldGraft": {
+      "description": "The graft of an earlier mod's paths into a mesh a later mod overrode\nfor no reason, as far as it is checked.",
+      "type": "object",
+      "properties": {
+        "added": {
+          "description": "The triangles of the earlier mod's paths the graft brings back, to\ndraw.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        },
+        "class": {
+          "description": "What the override is for: only a preventive one is grafted.",
+          "$ref": "#/$defs/OverrideClass"
+        },
+        "fix": {
+          "description": "What the check says: a graft with the plugin it grafts and what it\nrestores, or why none is made.",
+          "$ref": "#/$defs/PathFix"
+        },
+        "navmesh": {
+          "description": "The mesh, as in [`crate::paths_between::PathConflict::navmesh`].",
+          "type": "string"
+        },
+        "removed": {
+          "description": "The triangles of the winner's version the graft takes out, to draw.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        }
+      },
+      "required": [
+        "navmesh",
+        "class",
+        "fix"
+      ]
+    },
+    "WorldGroup": {
+      "description": "What became of a place.",
+      "oneOf": [
+        {
+          "description": "A step passed its check: the place can be repaired.",
+          "type": "string",
+          "const": "repairable"
+        },
+        {
+          "description": "The paths there are on purpose or hang on doors and places\ncharacters walk to: nothing is touched.",
+          "type": "string",
+          "const": "intentional"
+        },
+        {
+          "description": "A model or the land could not be read: nothing is cut.",
+          "type": "string",
+          "const": "not-judged"
+        },
+        {
+          "description": "Nothing the milestone can do is safe there.",
+          "type": "string",
+          "const": "unrepairable"
+        }
+      ]
+    },
+    "WorldPhase": {
+      "description": "Where a run is.",
+      "oneOf": [
+        {
+          "description": "No run.",
+          "type": "string",
+          "const": "idle"
+        },
+        {
+          "description": "Reading the setup.",
+          "type": "string",
+          "const": "reading"
+        },
+        {
+          "description": "Looking at the cells.",
+          "type": "string",
+          "const": "looking"
+        },
+        {
+          "description": "Checking what can be done in the places found.",
+          "type": "string",
+          "const": "checking"
+        },
+        {
+          "description": "Done.",
+          "type": "string",
+          "const": "finished"
+        },
+        {
+          "description": "Stopped by the user; what was done is kept.",
+          "type": "string",
+          "const": "stopped"
+        }
+      ]
+    },
+    "WorldPlace": {
+      "description": "One place a run found something at.",
+      "type": "object",
+      "properties": {
+        "buried": {
+          "description": "How many triangles lie buried.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "displaced": {
+          "description": "Whether an override of a later mod pushed other paths out for no\nreason here.",
+          "type": "boolean"
+        },
+        "dissolved": {
+          "description": "How many of them a repair dissolves.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "fingerprint": {
+          "description": "The fingerprint of the place when it was looked at; a change since\nis what \"changed since\" means.",
+          "type": "string"
+        },
+        "grafted": {
+          "description": "How many paths an earlier mod's version brings back.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "group": {
+          "description": "What became of it.",
+          "$ref": "#/$defs/WorldGroup"
+        },
+        "inside": {
+          "description": "How many lie inside objects.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "key": {
+          "description": "The key of the place, as the patch keeps it (no form id, no case).",
+          "type": "string"
+        },
+        "location": {
+          "description": "Where it lies.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "name": {
+          "description": "The name for people: the cell's name, or the worldspace and the\ncell's column and row.",
+          "type": "string"
+        },
+        "notJudged": {
+          "description": "How many could not be judged.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "location",
+        "key",
+        "name",
+        "group",
+        "buried",
+        "dissolved",
+        "inside",
+        "notJudged",
+        "grafted",
+        "displaced",
+        "fingerprint"
+      ]
+    },
+    "WorldProgress": {
+      "description": "How far a run is, for the window.",
+      "type": "object",
+      "properties": {
+        "done": {
+          "description": "Places or cells looked at so far (cells while looking, places while\nchecking).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "found": {
+          "description": "Places found so far that something can be done at.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "paused": {
+          "description": "Whether the workers wait.",
+          "type": "boolean"
+        },
+        "phase": {
+          "description": "Where it is.",
+          "$ref": "#/$defs/WorldPhase"
+        },
+        "total": {
+          "description": "Of how many.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "phase",
+        "paused",
+        "done",
+        "total",
+        "found"
+      ]
+    },
+    "WorldResults": {
+      "description": "How a run ended and what it found.",
+      "type": "object",
+      "properties": {
+        "changed": {
+          "description": "How many places the last scan's setup changed at since they were\nlooked at (known only after a check).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "failed": {
+          "description": "How many cells could not be judged at all (no result).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "places": {
+          "description": "The places, by their key.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorldPlace"
+          }
+        },
+        "progress": {
+          "description": "How far it got.",
+          "$ref": "#/$defs/WorldProgress"
+        }
+      },
+      "required": [
+        "progress",
+        "places",
+        "failed",
+        "changed"
+      ]
+    },
+    "WorldRunRequest": {
+      "description": "What the user asked of a run.",
+      "type": "object",
+      "properties": {
+        "cores": {
+          "description": "How many cores.",
+          "$ref": "#/$defs/WorldCores",
+          "default": "half"
+        },
+        "known": {
+          "description": "The places the last scan found something at (paths between mods,\npaths over each other): they are looked at whatever the scope says\nwhen it is not an area.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PathLocation"
+          }
+        },
+        "scope": {
+          "description": "Which places.",
+          "$ref": "#/$defs/WorldScopeChoice"
+        },
+        "stacks": {
+          "description": "The places where paths lie over each other, as the scan found\nthem; the checks of the places need them.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PathStack"
+          }
+        },
+        "style": {
+          "description": "How far.",
+          "$ref": "#/$defs/WorldStyle",
+          "default": "minimal"
+        }
+      },
+      "required": [
+        "scope"
+      ]
+    },
+    "WorldScopeChoice": {
+      "description": "Which places a run looks at.",
+      "oneOf": [
+        {
+          "description": "The places mods touched: cells where a mod adds a version of the\npaths or places solid things, and the places the scan found\nsomething at.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "touched"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The cells around one place.",
+          "type": "object",
+          "properties": {
+            "location": {
+              "description": "The middle.",
+              "$ref": "#/$defs/PathLocation"
+            },
+            "radius": {
+              "description": "How many cells around it, in every direction (1 to 8).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "area"
+            }
+          },
+          "required": [
+            "type",
+            "location",
+            "radius"
+          ]
+        },
+        {
+          "description": "Every cell with paths of the main world (milestone 1: Tamriel).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "whole"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "WorldStep": {
+      "description": "One thing done in a place.",
+      "oneOf": [
+        {
+          "description": "The triangles that lie buried under the land are cut out of the\npaths of every mesh of the cell that has some. They keep their\nnumbers; nothing leads onto them or away from them.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "dissolve"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The paths of an earlier mod are grafted back into the mesh a later\nmod overrode for no reason, with the obstacle check of the\nprovenance.",
+          "type": "object",
+          "properties": {
+            "loser": {
+              "description": "The plugin whose paths are grafted.",
+              "type": "string"
+            },
+            "navmesh": {
+              "description": "The mesh, as in [`crate::paths_between::PathConflict::navmesh`].",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "graft"
+            }
+          },
+          "required": [
+            "type",
+            "navmesh",
+            "loser"
+          ]
+        }
+      ]
+    },
+    "WorldStyle": {
+      "description": "How far a run goes.",
+      "oneOf": [
+        {
+          "description": "Only dissolving buried triangles and grafting back what a mod\noverrode for no reason.",
+          "type": "string",
+          "const": "minimal"
+        },
+        {
+          "description": "Every step of the ladder. Not built yet: a run asked for it is\nrefused.",
+          "type": "string",
+          "const": "thorough"
+        }
+      ]
+    }
+  }
+}

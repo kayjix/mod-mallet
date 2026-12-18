@@ -66,6 +66,25 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cut": {
+          "description": "The triangles dissolved, by their corners, to draw (at most a few\nhundred).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        },
         "dissolved": {
           "description": "How many are dissolved.",
           "type": "integer",
@@ -954,6 +973,25 @@
       "description": "The graft of an earlier mod's paths into a mesh a later mod overrode\nfor no reason, as far as it is checked.",
       "type": "object",
       "properties": {
+        "added": {
+          "description": "The triangles of the earlier mod's paths the graft brings back, to\ndraw.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        },
         "class": {
           "description": "What the override is for: only a preventive one is grafted.",
           "$ref": "#/$defs/OverrideClass"
@@ -965,6 +1003,25 @@
         "navmesh": {
           "description": "The mesh, as in [`crate::paths_between::PathConflict::navmesh`].",
           "type": "string"
+        },
+        "removed": {
+          "description": "The triangles of the winner's version the graft takes out, to draw.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
         }
       },
       "required": [

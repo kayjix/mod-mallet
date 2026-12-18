@@ -66,6 +66,7 @@ mod unreal;
 mod versions;
 mod walkways;
 pub mod world;
+mod world_module;
 
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -135,6 +136,7 @@ pub use thumbnail::mesh_thumbnails;
 pub use toolbox::{game_art, restart_manager, toolbox};
 pub use versions::{asset_versions, asset_view};
 pub use walkways::{NavmeshRecord, hidden_walkways, repaired_navmeshes, walkway_repair};
+pub use world_module::{ProgressSink, StartError, WorldModule, world_changed, world_estimate};
 
 /// Where to look. Every field that is `None` is detected automatically.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

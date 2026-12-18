@@ -350,6 +350,26 @@ fn protection_points(destinations: &[PlacedDestination]) -> Vec<[f64; 3]> {
         .collect()
 }
 
+/// How many triangles of a repair are handed to the window to draw.
+const MOST_DRAWN: usize = 600;
+
+/// The corners of the triangles `numbers` of `shape`, to draw: at most
+/// [`MOST_DRAWN`]; triangles with a corner that does not exist are skipped.
+fn cut_corners(shape: Option<&NavmeshShape>, numbers: &[u32]) -> Vec<[[i32; 3]; 3]> {
+    let Some(shape) = shape else {
+        return Vec::new();
+    };
+    numbers
+        .iter()
+        .filter_map(|number| {
+            let corners = shape.triangles.get(usize::try_from(*number).ok()?)?;
+            let at = |corner: u32| shape.vertices.get(usize::try_from(corner).ok()?).copied();
+            Some([at(corners[0])?, at(corners[1])?, at(corners[2])?])
+        })
+        .take(MOST_DRAWN)
+        .collect()
+}
+
 /// Which of the cell's meshes have triangles to dissolve, and what becomes
 /// of the buried ones: by mesh, the counts and the triangles to dissolve.
 fn buried_of(options: &ScanOptions, read: &Read) -> Vec<(BuriedCount, RecordId, Vec<u32>)> {
@@ -384,6 +404,7 @@ fn buried_of(options: &ScanOptions, read: &Read) -> Vec<(BuriedCount, RecordId, 
                 protected: count(found.protected),
                 needed: count(needed),
                 dissolved: count(taken.len()),
+                cut: cut_corners(read.near.navmeshes.get(index), &taken),
             },
             id,
             taken,
@@ -588,6 +609,8 @@ pub fn world_check(
         grafts.push(WorldGraft {
             navmesh: mesh.navmesh.clone(),
             class: OverrideClass::Preventive,
+            removed: check.removed.iter().take(MOST_DRAWN).copied().collect(),
+            added: check.added.iter().take(MOST_DRAWN).copied().collect(),
             fix: check.fix,
         });
     }

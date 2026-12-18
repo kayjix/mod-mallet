@@ -935,10 +935,13 @@ mod never_panics {
                         bounds: None,
                         kind: None,
                         passable: false,
+                        model: None,
                     })
                     .collect(),
             };
             let _ = detector.detect(&input);
+            let found = mallet_engine::world::audited::AuditDetector::new().detect(&input);
+            prop_assert!(found.hits.iter().all(|hit| hit.count > 0));
         }
 
         #[test]
