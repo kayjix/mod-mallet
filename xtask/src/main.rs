@@ -82,6 +82,11 @@ enum Task {
         /// reads the game's own cells and takes a while.
         #[arg(long)]
         no_navmesh: bool,
+        /// How many times the generator is timed at each place of the benchmark;
+        /// the times printed are the median of each stage over the runs (the
+        /// scores are those of the first run). One run keeps the command fast.
+        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=99))]
+        runs: u32,
     },
     /// Time the Assets catalogue on this machine's real setup: the first read
     /// and the read from Mod Mallet's cache. Only reads the setup; build with
@@ -134,7 +139,8 @@ fn main() -> ExitCode {
             game_dir,
             accept,
             no_navmesh,
-        } => reference_places::run(game_dir, accept, !no_navmesh),
+            runs,
+        } => reference_places::run(game_dir, accept, !no_navmesh, runs),
         Task::CatalogueTiming {
             fresh,
             cache,
