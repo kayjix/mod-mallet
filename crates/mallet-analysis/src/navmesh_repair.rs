@@ -1459,6 +1459,7 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&bounds),
+            kind: None,
         }];
         let carried = carried(&hidden, near);
         repair(near, &hidden, &carried)
@@ -1553,6 +1554,7 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&bounds),
+            kind: None,
         }];
         let carried = carried(&hidden, &near);
         let dry = repair_with_moves(&near, &hidden, &carried, &[], &[], &[]);
@@ -1587,6 +1589,7 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&bounds),
+            kind: None,
         }];
         let carried = carried(&hidden, &near);
         let dry = repair(&near, &hidden, &carried);
@@ -1717,12 +1720,12 @@ mod tests {
             let (door_object, door_bounds) = column(0x810, [1000, 300, 0]);
             let moved = [
                 Moved {
-                    object: Hidden { object: &pier, mesh: None, bounds: Some(&bounds) },
+                    object: Hidden { object: &pier, mesh: None, bounds: Some(&bounds), kind: None },
                     offset: offset.map(|value| f64::from(value) / 16.0),
                     turn: f64::from(turn),
                 },
                 Moved {
-                    object: Hidden { object: &door_object, mesh: None, bounds: Some(&door_bounds) },
+                    object: Hidden { object: &door_object, mesh: None, bounds: Some(&door_bounds), kind: None },
                     offset: offset.map(|value| f64::from(value) / 64.0),
                     turn: 0.0,
                 },
@@ -1807,6 +1810,7 @@ mod tests {
                 object: &object,
                 mesh: None,
                 bounds: Some(&bounds),
+                kind: None,
             },
             offset,
             turn,
@@ -1815,6 +1819,7 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&bounds),
+            kind: None,
         }];
         let carried = carried(&objects, near);
         repair_with_moves(near, &[], &[], &moved, &carried, &[])
@@ -1836,6 +1841,7 @@ mod tests {
                 object: &object,
                 mesh: None,
                 bounds: Some(&bounds),
+                kind: None,
             },
             offset: [100.0, -50.0, 10.0],
             turn: 0.524_f64.to_degrees(),
@@ -1949,6 +1955,7 @@ mod tests {
                 object: &object,
                 mesh: None,
                 bounds: Some(&bounds),
+                kind: None,
             },
             offset: [0.0, 766.0, 0.0],
             turn: 0.0,
@@ -1991,6 +1998,7 @@ mod tests {
                 object: &object,
                 mesh: None,
                 bounds: Some(&bounds),
+                kind: None,
             },
             offset: [1100.0, 0.0, 0.0],
             turn: 0.0,
@@ -2018,6 +2026,7 @@ mod tests {
                 object: &object,
                 mesh: None,
                 bounds: Some(&bounds),
+                kind: None,
             },
             offset: [600.0, 0.0, 0.0],
             turn: 0.0,
@@ -2026,12 +2035,14 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&bounds),
+            kind: None,
         }];
         let carried = carried(&objects, &near);
         let standing = [Hidden {
             object: &rock,
             mesh: None,
             bounds: Some(&rock_bounds),
+            kind: None,
         }];
         let repair = repair_with_moves(&near, &[], &[], &moved, &carried, &standing);
         let after = &repair.navmeshes[0].after;

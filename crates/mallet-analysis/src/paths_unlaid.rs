@@ -362,6 +362,7 @@ fn look_at(
                 .as_ref()
                 .and_then(|model| facts.models.meshes.get(model)),
             bounds: solid_box(Some(base)),
+            kind: None,
         };
         let Some(surface) = Surface::of(&hidden) else {
             continue;

@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden};
-use mallet_core::facts::objects::{BaseObject, Bounds, Place, PlacedObject};
+use mallet_core::facts::objects::{BaseKind, BaseObject, Bounds, Place, PlacedObject};
 use mallet_core::grid::{CELL_SIDE, cell_of};
 use mallet_core::{Facts, Finding, GamePath, Party, Subject, kinds};
 
@@ -184,6 +184,19 @@ pub struct Hidden<'a> {
     /// The box around its model, if known: the surface where the model
     /// was not read.
     pub bounds: Option<&'a Bounds>,
+    /// What kind of object its base is, where known: a closed door inside is
+    /// an opening for the paths made new, not a wall ([`Self::is_opening`]).
+    pub kind: Option<BaseKind>,
+}
+
+impl Hidden<'_> {
+    /// Whether the object is a door inside a building: characters open it,
+    /// so paths made new run through it and it is left out of what stops
+    /// them. Outside, a door stands in the wall of a house, which stays a
+    /// wall.
+    pub fn is_opening(&self) -> bool {
+        self.kind == Some(BaseKind::Door) && matches!(self.object.place, Place::Interior { .. })
+    }
 }
 
 /// A version of a navigation mesh that runs over a hidden object.
@@ -273,6 +286,7 @@ pub fn hidden_needs(facts: &Facts) -> HiddenNeeds {
                     object,
                     mesh: None,
                     bounds: solid_box(base),
+                    kind: base.map(|base| base.kind),
                 }));
             }
         }
@@ -300,6 +314,7 @@ impl Analysis for HiddenWalkways {
                     .and_then(|base| base.model.as_ref())
                     .and_then(|model| facts.models.meshes.get(model)),
                 bounds: solid_box(*base),
+                kind: base.map(|base| base.kind),
             })
             .collect();
         let near = &facts.navmeshes.near_hidden;
@@ -1295,6 +1310,7 @@ mod tests {
             object,
             mesh: None,
             bounds: Some(bounds),
+            kind: None,
         }];
         carried(&hidden, near)
             .iter()
@@ -1406,6 +1422,7 @@ mod tests {
             object: &object,
             mesh: Some(&ramp),
             bounds: Some(&base.bounds),
+            kind: None,
         }];
         let found: Vec<usize> = carried(&hidden, &near)
             .iter()
@@ -1441,6 +1458,7 @@ mod tests {
                 object: &object,
                 mesh: Some(model),
                 bounds: Some(&base.bounds),
+                kind: None,
             }];
             carried(&hidden, &near())
                 .iter()
@@ -1611,6 +1629,7 @@ mod tests {
             object: &object,
             mesh: Some(&model),
             bounds: Some(&base.bounds),
+            kind: None,
         };
         let surface = Surface::of_collision(&hidden).unwrap();
         assert!(!surface.encloses([1000.0, 1000.0, 100.0]), "in the hall");
@@ -1625,6 +1644,7 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&base.bounds),
+            kind: None,
         };
         let surface = Surface::of_collision(&hidden).unwrap();
         // Under an arch, a bridge or an overhang the box says solid; it is

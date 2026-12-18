@@ -101,7 +101,11 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         return Built::default();
     }
     let mut solids: Vec<Tri> = Vec::new();
-    for hidden in generation.solids {
+    for hidden in generation
+        .solids
+        .iter()
+        .filter(|hidden| !hidden.is_opening())
+    {
         if let Some(surface) = Surface::of_collision(hidden) {
             solids.extend(
                 surface
@@ -863,7 +867,7 @@ pub fn join_swimming(
     let Some(place) = new.first().map(|object| &object.object.place) else {
         return Built::default();
     };
-    let here = |object: &&Hidden<'_>| &object.object.place == place;
+    let here = |object: &&Hidden<'_>| &object.object.place == place && !object.is_opening();
     let new: Vec<Surface> = new
         .iter()
         .filter(here)
@@ -1296,7 +1300,7 @@ fn open_edges_of(
 #[cfg(test)]
 mod tests {
     use mallet_core::facts::navmeshes::GroundCell;
-    use mallet_core::facts::objects::{Bounds, PlacedObject};
+    use mallet_core::facts::objects::{BaseKind, Bounds, PlacedObject};
 
     use super::*;
 
@@ -1411,6 +1415,7 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&bounds),
+            kind: None,
         }];
         join(&near(land), &hidden, &[])
     }
@@ -1567,5 +1572,112 @@ mod tests {
         assert!(built.repair.removed() > 0);
         assert!(built.repair.added() > 0);
         assert_ne!(built.repair.laid.len(), 0);
+    }
+
+    fn room() -> Place {
+        Place::Interior {
+            cell: id("House.esp", 0x10),
+        }
+    }
+
+    /// A box standing in the interior `room`, from `min` to `max`.
+    fn block(number: u32, min: [i32; 3], max: [i32; 3]) -> (PlacedObject, Bounds) {
+        let object = PlacedObject {
+            id: id("House.esp", 0x800 + number),
+            plugin: "House.esp".to_owned(),
+            base: id("House.esp", 0x900 + number),
+            place: room(),
+            position: [0, 0, 0],
+            rotation: [0, 0, 0],
+            scale: 1000,
+            persistent: false,
+            large: false,
+            moved: None,
+        };
+        (object, Bounds { min, max })
+    }
+
+    /// Whether some triangle of the made meshes holds the point `(x, y)`.
+    fn paths_at(built: &Built, x: f64, y: f64) -> bool {
+        built.created.iter().any(|mesh| {
+            mesh.shape.triangles.iter().any(|corners| {
+                let at = |index: u32| {
+                    mesh.shape
+                        .vertices
+                        .get(usize::try_from(index).unwrap_or(usize::MAX))
+                        .map(|v| (f64::from(v[0]), f64::from(v[1])))
+                };
+                let (Some(a), Some(b), Some(c)) = (at(corners[0]), at(corners[1]), at(corners[2]))
+                else {
+                    return false;
+                };
+                let side = |p: (f64, f64), q: (f64, f64)| {
+                    (q.0 - p.0) * (y - p.1) - (q.1 - p.1) * (x - p.0)
+                };
+                let signs = [side(a, b), side(b, c), side(c, a)];
+                signs.iter().all(|s| *s >= 0.0) || signs.iter().all(|s| *s <= 0.0)
+            })
+        })
+    }
+
+    /// Two rooms with a wall between them, and a door standing in the wall's
+    /// doorway; the kind says what the door is.
+    fn two_rooms(door_kind: Option<BaseKind>) -> Built {
+        let blocks = [
+            block(1, [0, 0, -32], [1200, 1000, 0]),
+            block(2, [0, 0, 0], [1200, 24, 300]),
+            block(3, [0, 976, 0], [1200, 1000, 300]),
+            block(4, [0, 0, 0], [24, 1000, 300]),
+            block(5, [1176, 0, 0], [1200, 1000, 300]),
+            block(6, [588, 24, 0], [612, 400, 300]),
+            block(7, [588, 600, 0], [612, 976, 300]),
+            block(8, [588, 400, 0], [612, 600, 200]),
+        ];
+        let hidden: Vec<Hidden<'_>> = blocks
+            .iter()
+            .enumerate()
+            .map(|(index, (object, bounds))| Hidden {
+                object,
+                mesh: None,
+                bounds: Some(bounds),
+                kind: if index == 7 { door_kind } else { None },
+            })
+            .collect();
+        let place = room();
+        generate(&Generation {
+            near: &NearHidden::default(),
+            place: &place,
+            cells: &BTreeSet::new(),
+            solids: &hidden,
+            destinations: &[],
+            own: "Mod Mallet - Paths.esp",
+        })
+    }
+
+    #[test]
+    fn a_closed_door_inside_is_an_opening_the_paths_run_through() {
+        let built = two_rooms(Some(BaseKind::Door));
+        assert!(paths_at(&built, 300.0, 500.0), "the room has paths");
+        assert!(paths_at(&built, 900.0, 500.0), "so has the other");
+        assert!(paths_at(&built, 600.0, 500.0), "and the doorway");
+    }
+
+    #[test]
+    fn a_wall_that_is_no_door_stays_closed() {
+        let built = two_rooms(None);
+        assert!(!paths_at(&built, 600.0, 500.0));
+    }
+
+    #[test]
+    fn a_door_outside_stays_a_wall() {
+        let (mut object, bounds) = block(1, [0, 0, 0], [24, 100, 200]);
+        object.place = outside();
+        let door = Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+            kind: Some(BaseKind::Door),
+        };
+        assert!(!door.is_opening());
     }
 }

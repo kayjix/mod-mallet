@@ -231,6 +231,7 @@ pub fn plan_with(
                     object: object.object,
                     mesh: object.mesh,
                     bounds: object.bounds,
+                    kind: None,
                 };
                 if made_with(plugin) {
                     own.push(shape);

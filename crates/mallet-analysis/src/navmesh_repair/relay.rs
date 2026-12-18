@@ -235,7 +235,7 @@ fn relay_pass(
     keep: &BTreeSet<(usize, u32)>,
     before: Option<&[Hidden<'_>]>,
 ) -> (Built, Uncovered) {
-    let here = |object: &&Hidden<'_>| &object.object.place == place;
+    let here = |object: &&Hidden<'_>| &object.object.place == place && !object.is_opening();
     let surfaces: Vec<Surface> = world
         .iter()
         .filter(here)
@@ -554,6 +554,7 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&bounds),
+            kind: None,
         }];
         relay(near, &outside(), &region(), &world, &[], doors)
     }
@@ -725,6 +726,7 @@ mod tests {
             object: &object,
             mesh: Some(&model),
             bounds: Some(&bounds),
+            kind: None,
         }];
         // The region lies away from the block, 100 units short of it.
         let region = Region::around([[256.0, 256.0], [512.0, 512.0]], 0.0).unwrap();
@@ -778,6 +780,7 @@ mod tests {
             object: &object,
             mesh: Some(&model),
             bounds: Some(&bounds),
+            kind: None,
         }];
         let near = near(vec![ground(0x210, "Skyrim.esm", 0)]);
         let all: BTreeSet<u32> = (0..32).collect();
@@ -812,6 +815,7 @@ mod tests {
             object: &object,
             mesh: Some(&model),
             bounds: Some(&bounds),
+            kind: None,
         }];
         let near = near(vec![ground(0x210, "Skyrim.esm", 0)]);
         let dry = super::super::generate::join(&near, &world, &[]);
@@ -846,6 +850,7 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&bounds),
+            kind: None,
         }];
         let near = near(vec![ground(0x210, "Skyrim.esm", 0)]);
         let dry = relay(&near, &outside(), &region(), &world, &[], &[]);
@@ -975,6 +980,7 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&bounds),
+            kind: None,
         }];
         let region = Region::around([[256.0, 256.0], [512.0, 512.0]], 0.0).unwrap();
         let built = relay(
@@ -1000,6 +1006,7 @@ mod tests {
             object: &object,
             mesh: Some(&model),
             bounds: Some(&bounds),
+            kind: None,
         };
         let surface = Surface::of(&hidden).unwrap();
         assert!(!surface.encloses([512.0, 640.0, 0.0]), "on its top");
@@ -1111,6 +1118,7 @@ mod tests {
             object: &object,
             mesh: None,
             bounds: Some(&bounds),
+            kind: None,
         }];
         let near = near(vec![
             ground(0x210, "Skyrim.esm", 0),
@@ -1258,6 +1266,7 @@ mod give_back_tests {
             object,
             mesh: none,
             bounds: Some(bounds),
+            kind: None,
         }
     }
 

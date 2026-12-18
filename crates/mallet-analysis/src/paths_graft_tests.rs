@@ -232,6 +232,7 @@ fn triangles_under_an_object_the_loser_did_not_know_are_left_out() {
         object: &object,
         mesh: None::<&ModelMesh>,
         bounds: Some(&bounds),
+        kind: None,
     }];
     let grafted = graft(&game, &loser, &[&game], &[], &objects, &[], &[]).unwrap();
     assert!(grafted.counts.blocked >= 2, "{:?}", grafted.counts);
@@ -245,6 +246,7 @@ fn triangles_under_an_object_the_loser_did_not_know_are_left_out() {
         object: &object,
         mesh: None,
         bounds: Some(&bounds),
+        kind: None,
     }];
     let (reason, _) = graft(&game, &loser, &[&game], &[], &objects, &[], &[]).unwrap_err();
     assert_eq!(reason, GraftRefusal::Blocked);
@@ -838,6 +840,7 @@ fn a_gap_is_not_filled_through_a_wall() {
         object: &object,
         mesh: Some(&mesh),
         bounds: None,
+        kind: None,
     }];
     let closed = graft(&winner, &loser, &[], &[], &[], &[], &own)
         .is_ok_and(|made| notch_closed(&made, &winner));
@@ -847,6 +850,7 @@ fn a_gap_is_not_filled_through_a_wall() {
         object: &object,
         mesh: Some(&mesh),
         bounds: None,
+        kind: None,
     }];
     let closed = graft(&winner, &loser, &[], &[], &others, &[], &[])
         .is_ok_and(|made| notch_closed(&made, &winner));
@@ -863,6 +867,7 @@ fn an_object_the_losers_paths_run_through_is_no_wall_to_a_gap() {
         object: &object,
         mesh: Some(&mesh),
         bounds: None,
+        kind: None,
     }];
     let made = graft(&winner, &loser, &[], &[], &[], &[], &own).unwrap();
     assert!(notch_closed(&made, &winner), "{:?}", made.counts);
@@ -901,6 +906,7 @@ fn an_object_the_losers_paths_run_through_elsewhere_is_still_a_wall_here() {
         object: &object,
         mesh: Some(&mesh),
         bounds: None,
+        kind: None,
     }];
     let closed = graft(&winner, &loser, &[], &[], &[], &[], &own)
         .is_ok_and(|made| notch_closed(&made, &winner));
@@ -918,6 +924,7 @@ fn a_thin_wall_of_another_mod_leaves_out_the_triangles_it_runs_through() {
         object: &object,
         mesh: Some(&mesh),
         bounds: None,
+        kind: None,
     };
     let surface = Surface::of(&hidden).unwrap();
     let square = [
@@ -939,6 +946,7 @@ fn ground_a_beam_overhead_and_a_wall_beside_do_not_cross() {
             object,
             mesh: Some(mesh),
             bounds: None,
+            kind: None,
         })
         .unwrap()
     };

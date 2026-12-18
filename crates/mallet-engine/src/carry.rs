@@ -83,6 +83,7 @@ impl Area {
             object: &shaped.object,
             mesh,
             bounds: mesh.is_none().then_some(shaped.bounds.as_ref()).flatten(),
+            kind: None,
         }
     }
 
@@ -135,6 +136,7 @@ impl Area {
                     object: &shaped.object,
                     mesh: None,
                     bounds: None,
+                    kind: None,
                 },
                 offset: each.offset.map(f64::from),
                 turn: f64::from(each.turn),
@@ -225,6 +227,7 @@ fn read_area(
                     model: shaped.model.clone(),
                     bounds: shaped.bounds,
                     passable: false,
+                    kind: None,
                 },
             )
         })

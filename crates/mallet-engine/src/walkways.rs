@@ -12,7 +12,7 @@ use mallet_analysis::walkways::{self, Carried, Hidden};
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
-use mallet_core::facts::objects::{Bounds, Place, PlacedObject};
+use mallet_core::facts::objects::{BaseKind, Bounds, Place, PlacedObject};
 use mallet_core::grid::whole;
 use mallet_core::mesh::{CutOffPath, HiddenWalkways, PathRepair, Walkway};
 use mallet_core::walkway_repair::{DoorRelink, RepairedPaths, WalkwayRepair};
@@ -254,6 +254,8 @@ pub(crate) struct ObjectShape {
     pub(crate) bounds: Option<Bounds>,
     /// Whether it is an item, a light or a plant: no path is laid around it.
     pub(crate) passable: bool,
+    /// What kind of object its base is, where known.
+    pub(crate) kind: Option<BaseKind>,
 }
 
 impl ObjectShape {
@@ -264,6 +266,7 @@ impl ObjectShape {
             model: (!base.model.is_empty()).then(|| base.model.clone()),
             bounds: base.bounds,
             passable: base.passable,
+            kind: base.kind,
         })
     }
 
@@ -278,6 +281,7 @@ impl ObjectShape {
             object,
             mesh: self.model.as_ref().and_then(|model| meshes.get(model)),
             bounds: self.bounds.as_ref(),
+            kind: self.kind,
         }
     }
 }

@@ -1011,4 +1011,82 @@ mod tests {
         let chosen = reached_before(&[], &[square(0x100)], near);
         assert_eq!(chosen.len(), 1);
     }
+
+    /// A doorway in a wall inside a house gets paths through it in the
+    /// build of the app: the objects are handed in as the build reads them
+    /// (`ObjectShape`), and the door, whose kind they carry, is an opening.
+    #[test]
+    fn a_doorway_in_a_wall_gets_a_path_through_it() {
+        use mallet_core::facts::objects::{BaseKind, Bounds, Place, PlacedObject};
+
+        let cell = Place::Interior { cell: id(0x10) };
+        let shaped = |number: u32, min: [i32; 3], max: [i32; 3], kind: Option<BaseKind>| {
+            let object = PlacedObject {
+                id: id(0x800 + number),
+                plugin: "House.esp".to_owned(),
+                base: id(0x900 + number),
+                place: cell.clone(),
+                position: [0, 0, 0],
+                rotation: [0, 0, 0],
+                scale: 1000,
+                persistent: false,
+                large: false,
+                moved: None,
+            };
+            let shape = ObjectShape {
+                bounds: Some(Bounds { min, max }),
+                kind,
+                ..ObjectShape::default()
+            };
+            (object, shape)
+        };
+        let door = Some(BaseKind::Door);
+        let placed = [
+            shaped(1, [0, 0, -32], [1200, 1000, 0], None),
+            shaped(2, [0, 0, 0], [1200, 24, 300], None),
+            shaped(3, [0, 976, 0], [1200, 1000, 300], None),
+            shaped(4, [0, 0, 0], [24, 1000, 300], None),
+            shaped(5, [1176, 0, 0], [1200, 1000, 300], None),
+            shaped(6, [588, 24, 0], [612, 400, 300], None),
+            shaped(7, [588, 600, 0], [612, 976, 300], None),
+            shaped(8, [588, 400, 0], [612, 600, 200], door),
+        ];
+        let meshes = BTreeMap::new();
+        let solids: Vec<Hidden<'_>> = placed
+            .iter()
+            .map(|(object, shape)| shape.hidden(object, &meshes))
+            .collect();
+        let built = navmesh_repair::generate(&navmesh_repair::Generation {
+            near: &NearHidden::default(),
+            place: &cell,
+            cells: &BTreeSet::new(),
+            solids: &solids,
+            destinations: &[],
+            own: "Mod Mallet - Paths.esp",
+        });
+        let covers = |x: f64, y: f64| {
+            built.created.iter().any(|mesh| {
+                mesh.shape.triangles.iter().any(|corners| {
+                    let at = |index: u32| {
+                        mesh.shape
+                            .vertices
+                            .get(usize::try_from(index).unwrap_or(usize::MAX))
+                            .map(|v| (f64::from(v[0]), f64::from(v[1])))
+                    };
+                    let (Some(a), Some(b), Some(c)) =
+                        (at(corners[0]), at(corners[1]), at(corners[2]))
+                    else {
+                        return false;
+                    };
+                    let side = |p: (f64, f64), q: (f64, f64)| {
+                        (q.0 - p.0) * (y - p.1) - (q.1 - p.1) * (x - p.0)
+                    };
+                    let signs = [side(a, b), side(b, c), side(c, a)];
+                    signs.iter().all(|s| *s >= 0.0) || signs.iter().all(|s| *s <= 0.0)
+                })
+            })
+        };
+        assert!(covers(300.0, 500.0) && covers(900.0, 500.0));
+        assert!(covers(600.0, 500.0), "a path runs through the doorway");
+    }
 }

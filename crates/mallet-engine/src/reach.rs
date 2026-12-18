@@ -442,6 +442,7 @@ fn look(
                 object,
                 mesh: None,
                 bounds: shape.bounds.as_ref(),
+                kind: shape.kind,
             };
             for (x, y) in walkways::cells_reached(&hidden) {
                 for dx in -MARGIN..=MARGIN {
