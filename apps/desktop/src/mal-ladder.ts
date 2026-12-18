@@ -1,6 +1,6 @@
 // Mal's ladder for a place (concept 6 and 7): the repairs a place offers,
 // from the gentlest to the harder, and the way Mal goes up it when the user
-// says "Nonsense, again". Pure, so that a test can run it.
+// says "Another way". Pure, so that a test can run it.
 
 import type { WorldCheck, WorldChoice } from "./generated/world-check";
 
@@ -47,4 +47,16 @@ export function nextRung(rungs: readonly Rung[], rejected: readonly string[]): R
 /** The choice that makes only the step of `rung`, for the place of `check`. */
 export function choiceOfRung(check: WorldCheck, rung: Rung): WorldChoice {
   return { location: check.location, fingerprint: check.fingerprint, steps: [rung.step] };
+}
+
+/**
+ * Whether Mal has another way to offer once `current` is set aside: only
+ * then is "Another way" shown at all.
+ */
+export function hasAnotherRung(
+  rungs: readonly Rung[],
+  rejected: readonly string[],
+  current: Rung | null,
+): boolean {
+  return current !== null && nextRung(rungs, [...rejected, current.id]) !== null;
 }

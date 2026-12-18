@@ -1,13 +1,14 @@
 // Mal on the cards of the page of paths: where the engine finds something
 // it could repair at a place (paths buried in the ground, or paths a later
 // mod pushed out for no good reason), Mal says so in one sentence on the
-// card, and the user answers with "Perfect", "Nonsense, again" or "Not here
-// any more". Never a banner, never over the view of the place: the bubble
+// card, and the user answers with "Do it", "Another way" (only where there is
+// one) or "Don't ask here again"; ignoring the bubble is the no. Never a banner, never over the view of the place: the bubble
 // sits in the card, in the list.
 //
-// "Show me" draws what Mal would change in the view of the place; "again"
-// goes up Mal's ladder to the next way and never offers one turned down at
-// this place again; "not here any more" keeps Mal quiet there for good.
+// "Show me" draws what Mal would change in the view of the place (then
+// "Hide" takes it away); "another way" goes up Mal's ladder to the next way
+// and never offers one turned down at this place again; "don't ask here
+// again" keeps Mal quiet there for good.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
@@ -17,7 +18,7 @@ import type { WorldCheck } from "./generated/world-check";
 import type { PathLocation } from "./generated/world-module";
 import { InfoTip } from "./info-tip";
 import { Hammer } from "./Mallet";
-import { choiceOfRung, nextRung, type Rung, rungsOf } from "./mal-ladder";
+import { choiceOfRung, hasAnotherRung, nextRung, type Rung, rungsOf } from "./mal-ladder";
 import {
   acceptanceStale,
   counts,
@@ -185,6 +186,7 @@ export function MalProposal({
     return null;
   }
   const fingerprint = check.fingerprint;
+  const hasAnother = hasAnotherRung(rungs, rejected, rung);
   const sentence = (rung?.finding ?? rungs[0]?.finding) === "buried" ? t.buried : t.displaced;
   const tip =
     (rung?.finding ?? "buried") === "buried"
@@ -223,20 +225,18 @@ export function MalProposal({
             </button>
           ) : (
             <>
-              {!tried && (
-                <button
-                  type="button"
-                  className="small"
-                  title={t.showHint}
-                  onClick={() => setTried(true)}
-                >
-                  {t.show}
-                </button>
-              )}
+              <button
+                type="button"
+                className="small"
+                title={tried ? t.hideHint : t.showHint}
+                onClick={() => setTried(!tried)}
+              >
+                {tried ? t.hide : t.show}
+              </button>
               <button
                 type="button"
                 className="small primary"
-                title={t.perfectHint}
+                title={t.acceptHint}
                 onClick={() => {
                   setChoices(
                     withWorldChoice(decisions.choices, location, choiceOfRung(check, rung)),
@@ -244,16 +244,18 @@ export function MalProposal({
                   setMemory(withAcceptance(memory, key, fingerprint));
                 }}
               >
-                {t.perfect}
+                {t.accept}
               </button>
-              <button
-                type="button"
-                className="small"
-                title={t.againHint}
-                onClick={() => setMemory(withRejected(memory, key, fingerprint, rung.id))}
-              >
-                {t.again}
-              </button>
+              {hasAnother && (
+                <button
+                  type="button"
+                  className="small"
+                  title={t.anotherHint}
+                  onClick={() => setMemory(withRejected(memory, key, fingerprint, rung.id))}
+                >
+                  {t.another}
+                </button>
+              )}
             </>
           )}
           {notHere}

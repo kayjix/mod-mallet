@@ -1,7 +1,7 @@
 // What Mal remembers about the places of the Paths page, per game: whether
 // Mal makes proposals at all, which places the user told Mal to stay away
-// from ("Not here any more"), which proposals were turned down ("Nonsense,
-// again") and which were accepted. A habit of this window, kept in the
+// from ("Don't ask here again"), which proposals were turned down ("Another
+// way") and which were accepted. A habit of this window, kept in the
 // browser's storage like the other things the window remembers per game.
 // Pure functions on a plain value, so that a test can run them; the store
 // at the end only keeps the value.
@@ -10,7 +10,7 @@ import { useSyncExternalStore } from "react";
 
 /** What Mal knows of one place. */
 export interface MalPlace {
-  /** Silent: Mal stays away for good. Accepted: the user said "Perfect". */
+  /** Silent: Mal stays away for good. Accepted: the user said "Do it". */
   state: "silent" | "accepted" | null;
   /** The fingerprint of the place when the state was set or a proposal turned down. */
   fingerprint: string;
@@ -107,7 +107,7 @@ export function mayPropose(memory: MalMemory, key: string): boolean {
   return memory.enabled && known(memory, key).state === null;
 }
 
-/** "Not here any more": Mal stays away from the place, for the place as it reads now. */
+/** "Don't ask here again": Mal stays away from the place, for the place as it reads now. */
 export function withSilence(memory: MalMemory, key: string, fingerprint: string): MalMemory {
   return put(memory, key, { ...known(memory, key), state: "silent", fingerprint });
 }
@@ -117,7 +117,7 @@ export function withoutSilence(memory: MalMemory, key: string): MalMemory {
   return put(memory, key, { state: null, fingerprint: "", rejected: [] });
 }
 
-/** "Perfect": the place is accepted as it reads now. */
+/** "Do it": the place is accepted as it reads now. */
 export function withAcceptance(memory: MalMemory, key: string, fingerprint: string): MalMemory {
   return put(memory, key, { state: "accepted", fingerprint, rejected: [] });
 }
@@ -142,7 +142,7 @@ export function rejectedOf(memory: MalMemory, key: string, fingerprint: string):
   return place.fingerprint === fingerprint ? place.rejected : [];
 }
 
-/** "Nonsense, again": the rung is turned down for this place and never offered again. */
+/** "Another way": the rung is turned down for this place and never offered again. */
 export function withRejected(
   memory: MalMemory,
   key: string,

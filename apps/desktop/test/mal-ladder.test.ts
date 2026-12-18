@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choiceOfRung, nextRung, rungId, rungsOf } from "../src/mal-ladder.ts";
+import { choiceOfRung, hasAnotherRung, nextRung, rungId, rungsOf } from "../src/mal-ladder.ts";
 import { check, stables } from "./support/world-fixtures.ts";
 
 const graft = (loser: string) => ({
@@ -55,4 +55,13 @@ test("the choice of a rung carries only its step and the fingerprint of the plac
   const choice = choiceOfRung(offered, rung);
   assert.deepEqual(choice.steps, [graft("A.esp")]);
   assert.equal(choice.fingerprint, "f1");
+});
+
+test("Another way is offered only where a next rung is left", () => {
+  const one = rungsOf(check(stables, [{ type: "dissolve" }]));
+  assert.equal(hasAnotherRung(one, [], one[0] ?? null), false);
+  const two = rungsOf(check(stables, [{ type: "dissolve" }, graft("A.esp")]));
+  assert.equal(hasAnotherRung(two, [], two[0] ?? null), true);
+  assert.equal(hasAnotherRung(two, ["dissolve"], two[1] ?? null), false);
+  assert.equal(hasAnotherRung(two, [], null), false);
 });
