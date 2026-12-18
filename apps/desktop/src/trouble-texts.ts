@@ -258,7 +258,7 @@ const de: TroubleTexts = {
   left: (count) =>
     `${count} ${count === 1 ? "Ort blieb" : "Orte blieben"} dir überlassen: Dort laufen Figuren auf dem, was wegginge, oder es hängt am Spiel.`,
   pathsLeft: (count) =>
-    `${count} kaputte${count === 1 ? "s Weg-Mesh hat" : " Weg-Meshes haben"} keine sichere Reparatur und bleiben bei den Wegen.`,
+    `${count} kaputte${count === 1 ? "s Weg-Mesh hat" : " Weg-Meshes haben"} keine sichere Reparatur und bleib${count === 1 ? "t" : "en"} bei den Wegen.`,
   cancel: "Abbrechen",
   nothingToDo: "Hier ließ sich nichts entscheiden.",
   removeAsk: (mod) => `${mod} in deinem Mod-Manager ausschalten?`,

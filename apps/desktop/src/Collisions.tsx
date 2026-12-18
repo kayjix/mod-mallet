@@ -1719,7 +1719,7 @@ export function Collisions({
             decision={decision}
             pins={pins}
             checked={checked}
-            notFine={notFine}
+            markOf={(item) => markOfSpots([item.key])}
             onPick={go}
             passageAt={openedPassage?.key ?? null}
             onPassage={openPassage}
@@ -1976,8 +1976,8 @@ interface WorkListProps {
   pins: Set<string>;
   /** The spots a visit in the game found fine, by key, with the day. */
   checked: ReadonlyMap<string, number>;
-  /** The spots a visit in the game found not fine, by key. */
-  notFine: ReadonlyMap<string, NotFineMark>;
+  /** What a visit in the game found not fine at a spot: by its key or its place. */
+  markOf: (item: Item) => NotFineMark | null;
   onPick: (item: Item) => void;
   /** The passage framed in the view, by key. */
   passageAt: string | null;
@@ -1999,7 +1999,7 @@ function WorkList({
   decision,
   pins,
   checked,
-  notFine,
+  markOf,
   onPick,
   passageAt,
   onPassage,
@@ -2171,9 +2171,9 @@ function WorkList({
                           <Icon of={Check} />
                         </span>
                       )}
-                      {notFine.has(item.key) && (
+                      {markOf(item) !== null && (
                         <NotFineSign
-                          mark={notFine.get(item.key) as NotFineMark}
+                          mark={markOf(item) as NotFineMark}
                           className="work-checked-mark"
                         />
                       )}

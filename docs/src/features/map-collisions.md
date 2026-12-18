@@ -980,3 +980,4 @@ not known to be right, or not built yet:
 - 2026-12-17: leftovers of the collisions (package 24): what a mod's wand takes lives in `wand-objects.ts` (`objectsWithWand`) and is tested, including the case-insensitive plugin match; the *Pinned spots* paragraph names ADR 0050.
 - 2026-12-18: the relay behind the spot's path repair gives back the cut paths that nothing new is laid over (a tower's foot level, a swimming stretch), so a region laid anew leaves no hole where the generator made nothing; see the paths book.
 - 2026-12-18 (P10): a move that carries a swimming deck gives water to the paths laid where the deck stood; end-to-end tests of the carry and of the repair over a hidden object with water (see the book of paths).
+- 2026-12-18: a spot in the list shows its not-fine sign also where the whole collision was decided under another key (the sign was only drawn for a decision under the spot's own key); checked live with the sample.

@@ -4,12 +4,15 @@
 //! are looked at again with every swimming triangle left out; a place that
 //! only the first look reaches is reached by swimming. Only reads.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use mallet_analysis::navmesh_repair::{over_swimming, triangle_corners};
 use mallet_analysis::reachability::{Outcome, Reach, Reachability, reachability};
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden, PlacedDestination};
+use mallet_core::reach::ReachChange;
+
+use crate::reach::changes_of;
 
 /// The corners of every triangle the plugins flag as water in `near`, of
 /// every version read (`swimming` by mesh of `near`, as the reader gives
@@ -151,6 +154,45 @@ pub(crate) fn swimming_reaches(
         })
         .collect();
     (by_swimming, only_dry)
+}
+
+/// The changes of `found` for the window with the swimming mark set: on
+/// the ones [`swimming_reaches`] finds reached through water, and the
+/// cut-off places only the dry look lists, added as cut off by swimming.
+pub(crate) fn marked_changes(
+    before: &[NavmeshShape],
+    after: &[NavmeshShape],
+    swum: &[[[f64; 3]; 3]],
+    destinations: &[PlacedDestination],
+    found: &Reachability,
+    cell: impl Fn(&PlacedDestination) -> String,
+) -> Vec<ReachChange> {
+    let (wet, only_dry) = swimming_reaches(before, after, swum, destinations, found);
+    let swimming_ids: BTreeSet<&RecordId> = wet
+        .iter()
+        .filter_map(|index| destinations.get(*index))
+        .map(|destination| &destination.id)
+        .collect();
+    let mut changes = changes_of(found, destinations, &BTreeMap::new(), &cell);
+    for change in &mut changes {
+        change.swimming = swimming_ids.iter().any(|id| {
+            id.plugin == change.destination.object.plugin
+                && id.local_id == change.destination.object.local_id
+        });
+    }
+    let extra = Reachability {
+        checked: 0,
+        reaches: only_dry,
+    };
+    changes.extend(
+        changes_of(&extra, destinations, &BTreeMap::new(), &cell)
+            .into_iter()
+            .map(|change| ReachChange {
+                swimming: true,
+                ..change
+            }),
+    );
+    changes
 }
 
 #[cfg(test)]
@@ -451,5 +493,75 @@ mod tests {
             &real,
         );
         assert!(longer.is_empty() && only_dry.is_empty());
+    }
+
+    fn named(_: &PlacedDestination) -> String {
+        "Tamriel".to_owned()
+    }
+
+    #[test]
+    fn a_cut_off_place_only_the_dry_look_lists_reaches_the_window_marked() {
+        let (before, after) = (around_the_water(), through_the_water());
+        let real = real_from(&before, &after);
+        let changes = marked_changes(
+            std::slice::from_ref(&before),
+            std::slice::from_ref(&after),
+            &water_under_the_middle(),
+            &[bed()],
+            &real,
+            named,
+        );
+        assert_eq!(changes.len(), 1, "{changes:?}");
+        let change = changes.first().unwrap();
+        assert!(change.swimming);
+        assert_eq!(change.destination.object.local_id, 0x10);
+    }
+
+    #[test]
+    fn a_longer_way_through_the_water_is_marked_on_the_listed_change_once() {
+        let (before, after) = (around_the_water(), through_the_water());
+        let real = Reachability {
+            checked: 1,
+            reaches: vec![Reach {
+                destination: 0,
+                outcome: Outcome::Longer { from: 0 },
+                before: None,
+                after: None,
+            }],
+        };
+        let changes = marked_changes(
+            std::slice::from_ref(&before),
+            std::slice::from_ref(&after),
+            &water_under_the_middle(),
+            &[bed()],
+            &real,
+            named,
+        );
+        assert_eq!(changes.len(), 1, "{changes:?}");
+        assert!(changes.first().unwrap().swimming);
+    }
+
+    #[test]
+    fn without_water_the_changes_are_not_marked() {
+        let (before, after) = (around_the_water(), through_the_water());
+        let real = Reachability {
+            checked: 1,
+            reaches: vec![Reach {
+                destination: 0,
+                outcome: Outcome::CutOff,
+                before: None,
+                after: None,
+            }],
+        };
+        let changes = marked_changes(
+            std::slice::from_ref(&before),
+            std::slice::from_ref(&after),
+            &[],
+            &[bed()],
+            &real,
+            named,
+        );
+        assert_eq!(changes.len(), 1);
+        assert!(!changes.first().unwrap().swimming);
     }
 }

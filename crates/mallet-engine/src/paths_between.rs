@@ -840,34 +840,7 @@ fn consequences(checked: &Checked, repaired: bool) -> (Vec<DoorAfter>, Vec<Reach
         let place = checked.place.clone();
         let inside = checked.inside;
         let cell = |at: &PlacedDestination| crate::reach::cell_name(&place, inside, at);
-        let (wet, only_dry) =
-            swim_reach::swimming_reaches(&before, &after, &swum, &checked.destinations, &found);
-        let swimming_ids: BTreeSet<&RecordId> = wet
-            .iter()
-            .filter_map(|index| checked.destinations.get(*index))
-            .map(|destination| &destination.id)
-            .collect();
-        let mut changes =
-            crate::reach::changes_of(&found, &checked.destinations, &BTreeMap::new(), cell);
-        for change in &mut changes {
-            change.swimming = swimming_ids.iter().any(|id| {
-                id.plugin == change.destination.object.plugin
-                    && id.local_id == change.destination.object.local_id
-            });
-        }
-        let extra = reachability::Reachability {
-            checked: 0,
-            reaches: only_dry,
-        };
-        changes.extend(
-            crate::reach::changes_of(&extra, &checked.destinations, &BTreeMap::new(), cell)
-                .into_iter()
-                .map(|change| ReachChange {
-                    swimming: true,
-                    ..change
-                }),
-        );
-        changes
+        swim_reach::marked_changes(&before, &after, &swum, &checked.destinations, &found, cell)
     } else {
         Vec::new()
     };
