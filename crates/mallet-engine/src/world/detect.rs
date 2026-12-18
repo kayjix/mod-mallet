@@ -1,0 +1,132 @@
+//! What the engine asks of a detector, and what it gets back (ADR 0124).
+//!
+//! The detection itself is a pure function of one cell: it reads nothing,
+//! writes nothing and takes no clock, so that equal input gives equal
+//! output and a result can be kept for as long as the input is the same.
+//! The engine calls it for every cell, in parallel, with nothing but the
+//! cell's own data and the objects in the cell and the ring of cells around
+//! it (the halo). A detector must not depend on anything farther away: the
+//! cache would not notice a change there.
+
+use std::sync::Arc;
+
+use mallet_core::facts::models::ModelMesh;
+use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, PlacedDestination};
+use mallet_core::facts::objects::{BaseKind, Bounds, PlacedObject};
+
+use super::snapshot::{Cell, PlaceKey};
+
+/// One object near the cell, with the surface of its model.
+#[derive(Debug, Clone)]
+pub struct SolidObject<'a> {
+    /// The reference.
+    pub object: &'a PlacedObject,
+    /// The model's surface, shared by every cell that uses the model, if
+    /// the object stops characters and its model could be read.
+    pub mesh: Option<Arc<ModelMesh>>,
+    /// The box around the model, where known.
+    pub bounds: Option<&'a Bounds>,
+    /// What kind of object the base is.
+    pub kind: Option<BaseKind>,
+    /// Whether characters walk through it. Such objects are not solid.
+    pub passable: bool,
+}
+
+/// Everything a detector may look at for one cell.
+#[derive(Debug)]
+pub struct CellInput<'a> {
+    /// Where the cell lies.
+    pub place: &'a PlaceKey,
+    /// The cell, as column and row (`(0, 0)` inside).
+    pub cell: Cell,
+    /// Every plugin's version of the navigation meshes of the cell, in load
+    /// order; `used` marks the one the game uses.
+    pub navmeshes: &'a [NavmeshShape],
+    /// The cell's ground, if it has land.
+    pub ground: Option<&'a GroundCell>,
+    /// The places characters walk to in the cell.
+    pub destinations: &'a [PlacedDestination],
+    /// The objects in the cell and its neighbours, in a fixed order.
+    pub objects: Vec<SolidObject<'a>>,
+}
+
+/// The classes of triangle a detector tells apart.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum TriangleClass {
+    /// Far below the ground, with nothing carrying it.
+    Buried,
+    /// Inside something solid that nothing carries.
+    InObject,
+    /// Part of an area that no door, link or other mesh leads out of.
+    Island,
+    /// Could not be judged (a model or the land could not be read).
+    NotJudged,
+}
+
+/// The triangles of one class in one navigation mesh version.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MeshTriangles {
+    /// The navigation mesh, as `plugin:number` of the plugin that first
+    /// defined it (never a load position).
+    pub navmesh: String,
+    /// The plugin of the version the triangles are in, in lower case.
+    pub plugin: String,
+    /// The triangles' numbers, ascending.
+    pub triangles: Vec<u32>,
+}
+
+/// How many triangles of one class a cell has, and which.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ClassHit {
+    /// The class.
+    pub class: TriangleClass,
+    /// How many triangles.
+    pub count: u32,
+    /// Which, by mesh. Ordered by mesh, then plugin.
+    pub meshes: Vec<MeshTriangles>,
+}
+
+/// What a detector found in one cell.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CellDetection {
+    /// How many triangles of the version the game uses were looked at.
+    pub judged: u32,
+    /// Only the classes that were found, in the order of
+    /// [`TriangleClass`].
+    pub hits: Vec<ClassHit>,
+    /// How many separate areas the walkable triangles form.
+    pub components: u32,
+    /// How many of them nothing leads out of.
+    pub closed_components: u32,
+}
+
+impl CellDetection {
+    /// The triangles of `class`.
+    #[must_use]
+    pub fn count(&self, class: TriangleClass) -> u32 {
+        self.hits
+            .iter()
+            .find(|hit| hit.class == class)
+            .map_or(0, |hit| hit.count)
+    }
+
+    /// Whether anything was found that deserves a look.
+    #[must_use]
+    pub fn flagged(&self) -> bool {
+        self.hits
+            .iter()
+            .any(|hit| hit.class != TriangleClass::Island && hit.count > 0)
+    }
+}
+
+/// A detection of problems in one cell. See the module's rules.
+pub trait CellDetector: Send + Sync {
+    /// The detector's version. A change makes every kept result stale, so
+    /// change it with every change of what [`Self::detect`] returns.
+    fn version(&self) -> &str;
+
+    /// Looks at one cell.
+    fn detect(&self, input: &CellInput<'_>) -> CellDetection;
+}

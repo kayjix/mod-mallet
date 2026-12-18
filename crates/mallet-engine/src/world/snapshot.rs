@@ -1,0 +1,140 @@
+//! What one big read of the setup holds, cut into cells (ADR 0124).
+//!
+//! The read is done once, one thread, and the tile workers then only look at
+//! this: it is never changed again, so any number of threads can share it.
+
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, PlacedDestination};
+use mallet_core::facts::objects::{BaseKind, Bounds, PlacedObject};
+
+use super::hash::Hash128;
+
+/// A cell, as column and row.
+pub type Cell = (i32, i32);
+
+/// Where a cell lies: a worldspace (`Tamriel`) or one interior cell. The
+/// name is the one the game's files give, never a load position.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum PlaceKey {
+    /// Outside: a worldspace by its internal name.
+    World(String),
+    /// Inside: one cell by its editor ID.
+    Interior(String),
+}
+
+impl PlaceKey {
+    /// The name, without telling outside from inside.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::World(name) | Self::Interior(name) => name,
+        }
+    }
+
+    /// Whether this is an interior cell, which is its own tile and has no
+    /// neighbours.
+    #[must_use]
+    pub fn is_interior(&self) -> bool {
+        matches!(self, Self::Interior(_))
+    }
+
+    /// A text that names the place in a file name: lower case letters,
+    /// digits, `-` and `_`; anything else is spelt out so that two names
+    /// never share one.
+    #[must_use]
+    pub fn file_stem(&self) -> String {
+        let (kind, name) = match self {
+            Self::World(name) => ("w", name),
+            Self::Interior(name) => ("i", name),
+        };
+        let mut stem = String::from(kind);
+        stem.push('-');
+        for character in name.to_lowercase().chars() {
+            if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
+                stem.push(character);
+            } else {
+                let _ = write!(stem, "~{:x}", u32::from(character));
+            }
+        }
+        stem
+    }
+}
+
+/// An object placed in or near a cell, with what the detection needs of its
+/// base: the model to take the collision from, the box, the kind.
+#[derive(Debug, Clone)]
+pub struct WorldObject {
+    /// The reference.
+    pub object: PlacedObject,
+    /// The model path of the base, only for an object that stops
+    /// characters (the collision is taken from it).
+    pub model: Option<String>,
+    /// The box around the base's model, where known.
+    pub bounds: Option<Bounds>,
+    /// What kind of object the base is.
+    pub kind: Option<BaseKind>,
+    /// Whether characters walk through it.
+    pub passable: bool,
+}
+
+/// Everything the read found for one cell.
+#[derive(Debug, Clone, Default)]
+pub struct CellData {
+    /// Every plugin's version of the navigation meshes of the cell.
+    pub navmeshes: Vec<NavmeshShape>,
+    /// The cell's ground, if it has land.
+    pub ground: Option<GroundCell>,
+    /// A fingerprint of the cell's land, taken where it was read.
+    pub land: Hash128,
+    /// The places characters walk to in the cell.
+    pub destinations: Vec<PlacedDestination>,
+    /// The objects standing in the cell.
+    pub objects: Vec<WorldObject>,
+}
+
+impl CellData {
+    /// Whether the cell has a navigation mesh the game uses: the cells the
+    /// engine judges.
+    #[must_use]
+    pub fn has_navmesh(&self) -> bool {
+        self.navmeshes.iter().any(|shape| shape.used)
+    }
+}
+
+/// The cells of one place.
+#[derive(Debug, Clone, Default)]
+pub struct PlaceData {
+    /// By cell: the cells to judge and the ring of neighbours around them
+    /// that are only read. Cells that hold nothing are not here.
+    pub cells: BTreeMap<Cell, CellData>,
+    /// The cells to judge, the ones the scope chose. Those of them without
+    /// a navigation mesh are skipped.
+    pub scope: std::collections::BTreeSet<Cell>,
+}
+
+/// The result of one read of the setup, shared by every worker.
+#[derive(Debug, Clone, Default)]
+pub struct WorldSnapshot {
+    /// By place.
+    pub places: BTreeMap<PlaceKey, PlaceData>,
+    /// A text that changes when a plugin was added, removed, replaced or
+    /// reordered (the files' names, sizes and times in load order). Equal
+    /// stamps mean that nothing was read differently, so a check can stop
+    /// before reading.
+    pub stamp: String,
+    /// A rough number of bytes the snapshot holds, to cap the workers by
+    /// memory.
+    pub approx_bytes: u64,
+}
+
+impl WorldSnapshot {
+    /// The data of a cell.
+    #[must_use]
+    pub fn cell(&self, place: &PlaceKey, cell: Cell) -> Option<&CellData> {
+        self.places.get(place)?.cells.get(&cell)
+    }
+}

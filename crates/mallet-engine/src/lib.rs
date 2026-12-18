@@ -64,6 +64,7 @@ mod toolbox;
 mod unreal;
 mod versions;
 mod walkways;
+pub mod world;
 
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};

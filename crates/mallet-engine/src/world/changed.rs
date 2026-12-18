@@ -1,0 +1,121 @@
+//! Which places changed since they were last judged (ADR 0124).
+//!
+//! This is the check after a scan. It never judges anything: it reads the
+//! inputs of the places the fingerprint store knows, hashes them and compares.
+//! When the plugins are the same files in the same order as at the last run
+//! it does not even read.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::cache::WorldCache;
+use super::fingerprint::{Fingerprints, InputKind};
+use super::snapshot::{Cell, PlaceKey};
+use super::source::{CellChoice, WorldReader, WorldScope};
+
+/// One place whose inputs differ from those it was judged under.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ChangedPlace {
+    /// Where.
+    pub place: PlaceKey,
+    /// The cell (`(0, 0)` inside).
+    pub cell: Cell,
+    /// What changed; never empty.
+    pub what: Vec<InputKind>,
+}
+
+/// The answer of [`changed_since`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Changes {
+    /// How many places were judged before.
+    pub known: u32,
+    /// The places that changed, in the order of place and cell.
+    pub changed: Vec<ChangedPlace>,
+    /// Whether the answer was given without reading, because the plugins
+    /// are the same files in the same order.
+    pub without_reading: bool,
+}
+
+/// Which of the places judged in earlier runs changed since. Costs a few
+/// seconds at most for the whole world, nothing when the plugins did not
+/// change. Places never judged are not reported: nothing was decided for
+/// them.
+pub fn changed_since(reader: &mut dyn WorldReader, detector: &str, cache: &WorldCache) -> Changes {
+    let stores = cache.stored_places();
+    let known: u32 = stores
+        .iter()
+        .map(|store| u32::try_from(store.cells.len()).unwrap_or(u32::MAX))
+        .sum();
+    let mut changes = Changes {
+        known,
+        ..Changes::default()
+    };
+    if stores.is_empty() {
+        changes.without_reading = true;
+        return changes;
+    }
+    let stamp = reader.stamp();
+    if stores
+        .iter()
+        .all(|store| store.stamp == stamp && store.detector == detector)
+    {
+        changes.without_reading = true;
+        return changes;
+    }
+
+    let mut scope = WorldScope::default();
+    for store in &stores {
+        let cells: BTreeSet<Cell> = store
+            .cells
+            .keys()
+            .filter_map(|key| super::cache::parse_cell_key(key))
+            .collect();
+        scope
+            .places
+            .insert(store.place.clone(), CellChoice::Cells(cells));
+    }
+    let snapshot = reader.read(&scope);
+    let fingerprints = Fingerprints::of(&snapshot);
+    let mut differing: BTreeMap<(PlaceKey, Cell), Vec<InputKind>> = BTreeMap::new();
+    for store in &stores {
+        for (key, kept) in &store.cells {
+            let Some(cell) = super::cache::parse_cell_key(key) else {
+                continue;
+            };
+            let kinds = if store.detector == detector {
+                match fingerprints.cell(&store.place, cell) {
+                    None => vec![InputKind::Navmesh],
+                    Some(now) => {
+                        if fingerprints.effective(&store.place, cell, detector) == kept.effective {
+                            continue;
+                        }
+                        let mut kinds = now.differences(&kept.fingerprint);
+                        if kinds.is_empty() {
+                            kinds.push(InputKind::Neighbours);
+                        }
+                        kinds
+                    }
+                }
+            } else {
+                vec![InputKind::Detector]
+            };
+            differing.insert((store.place.clone(), cell), kinds);
+        }
+    }
+    // Plugins that changed without changing a place (a reordering that kept
+    // every winner, a plugin that touches nothing here): remember the new
+    // stamp, so that the next check can stop before reading.
+    if differing.is_empty() {
+        for store in stores.iter().filter(|store| store.detector == detector) {
+            let mut store = store.clone();
+            store.stamp.clone_from(&snapshot.stamp);
+            if let Err(error) = cache.save_store(&store.place.clone(), &store) {
+                tracing::warn!(%error, "a stamp could not be kept");
+            }
+        }
+    }
+    changes.changed = differing
+        .into_iter()
+        .map(|((place, cell), what)| ChangedPlace { place, cell, what })
+        .collect();
+    changes
+}

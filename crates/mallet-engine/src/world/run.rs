@@ -1,0 +1,648 @@
+//! One run of the tile engine, from the read to the results (ADR 0124).
+//!
+//! A run is started by the user's button and ends when its work is done or
+//! stopped. Its steps:
+//!
+//! 1. **Read** the setup once for the whole scope, one thread.
+//! 2. **Plan**: cut the cells to judge into tiles, fingerprint every cell,
+//!    take the results kept for cells whose inputs are unchanged.
+//! 3. **Detect**: the tiles that still have cells to judge run in parallel,
+//!    each cell on its own, with the model surfaces read once and shared.
+//!    Every tile's results are kept as soon as it is done, so a stopped run
+//!    loses nothing it finished.
+//! 4. **Save** the fingerprints of the cells that were judged.
+
+use std::collections::BTreeMap;
+use std::panic::AssertUnwindSafe;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use super::cache::{KeptCell, PlaceStore, StoredCell, WorldCache};
+use super::detect::{CellDetection, CellDetector, CellInput, SolidObject};
+use super::fingerprint::Fingerprints;
+use super::hash::Hash128;
+use super::models::{ModelCache, ModelSource};
+use super::pool::Cores;
+use super::pool::{Control, logical_cores, run_indexed, worker_count};
+use super::snapshot::{Cell, PlaceKey, WorldSnapshot};
+use super::source::{WorldReader, WorldScope};
+use super::tiles::{DEFAULT_TILE_SIZE, TileId, clamp_size, tile_of};
+
+/// Where a run is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum Phase {
+    /// Not started.
+    #[default]
+    Waiting,
+    /// Reading the setup.
+    Reading,
+    /// Cutting into tiles and looking at what is kept.
+    Planning,
+    /// Judging cells.
+    Detecting,
+    /// Keeping the fingerprints.
+    Saving,
+    /// All work done.
+    Finished,
+    /// Stopped by the user before all work was done.
+    Stopped,
+}
+
+/// How far a run is, for the window to show: `cells_done` of `cells_total`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct Progress {
+    /// Where the run is.
+    pub phase: Phase,
+    /// Whether the workers are waiting.
+    pub paused: bool,
+    /// The cells to judge. Known once planning is done.
+    pub cells_total: u32,
+    /// The cells judged so far, kept results included.
+    pub cells_done: u32,
+    /// Of those, the cells whose result was kept from an earlier run.
+    pub cells_cached: u32,
+    /// The tiles with cells still to judge when the run started.
+    pub tiles_total: u32,
+    /// Of those, the tiles done.
+    pub tiles_done: u32,
+}
+
+/// What the window is told while a run goes on.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WorldEvent {
+    /// The run moved on. Sent when the phase changes and at most a few times
+    /// a second while cells are judged.
+    Progress(Progress),
+    /// The run ended.
+    Finished(RunSummary),
+}
+
+/// Receives the events of a run, on whatever thread they happen. It must
+/// return quickly.
+pub type EventSink = Arc<dyn Fn(&WorldEvent) + Send + Sync>;
+
+/// How a run ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum RunState {
+    /// Every cell was judged or taken from the results kept.
+    #[default]
+    Finished,
+    /// The user stopped it. What was done is kept.
+    Stopped,
+}
+
+/// What a run did, in numbers. Timings are for people to read; they are not
+/// part of the results.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct RunSummary {
+    /// How it ended.
+    pub state: RunState,
+    /// The cells to judge.
+    pub cells_total: u32,
+    /// The cells that have a result now.
+    pub cells_done: u32,
+    /// Of those, taken from earlier runs.
+    pub cells_cached: u32,
+    /// Of those, judged now.
+    pub cells_detected: u32,
+    /// Cells whose detection failed; they have no result.
+    pub cells_failed: u32,
+    /// Tiles that had cells to judge.
+    pub tiles_run: u32,
+    /// Threads used.
+    pub workers: u32,
+    /// Models read from the game's files (each once).
+    pub models_read: u32,
+    /// Milliseconds spent reading the setup.
+    pub read_ms: u64,
+    /// Milliseconds spent judging.
+    pub detect_ms: u64,
+    /// Megabytes the one shared read holds, roughly.
+    pub read_megabytes: u64,
+}
+
+/// What a run returns.
+#[derive(Debug, Clone, Default)]
+pub struct WorldOutcome {
+    /// The result of every cell that has one, by place and cell. Equal input
+    /// gives equal results, whatever the number of threads.
+    pub results: BTreeMap<(PlaceKey, Cell), CellDetection>,
+    /// How the run went.
+    pub summary: RunSummary,
+}
+
+/// What a run is asked to do.
+#[derive(Debug, Clone)]
+pub struct WorldRequest {
+    /// Which cells to judge.
+    pub scope: WorldScope,
+    /// The edge of a tile in cells.
+    pub tile_size: u32,
+    /// How many cores to use.
+    pub cores: Cores,
+    /// Most megabytes the run may use, if any. Holds the number of workers
+    /// back; the one read comes first.
+    pub memory_budget_megabytes: Option<u64>,
+    /// Whether the workers ask for the system's lowest priority. On by
+    /// default: a run must not make the game or the window stutter.
+    pub low_priority: bool,
+    /// Judge every cell again, whatever is kept.
+    pub force: bool,
+    /// The logical cores of the machine, if not to be asked of the system
+    /// (for tests).
+    pub logical_cores: Option<usize>,
+}
+
+impl WorldRequest {
+    /// A request for `scope` with the defaults.
+    #[must_use]
+    pub fn new(scope: WorldScope) -> Self {
+        Self {
+            scope,
+            tile_size: DEFAULT_TILE_SIZE,
+            cores: Cores::default(),
+            memory_budget_megabytes: None,
+            low_priority: true,
+            force: false,
+            logical_cores: None,
+        }
+    }
+}
+
+/// What a run works with.
+pub struct WorldServices {
+    /// Reads the setup.
+    pub reader: Box<dyn WorldReader>,
+    /// Reads model surfaces.
+    pub models: Arc<dyn ModelSource>,
+    /// Judges cells.
+    pub detector: Arc<dyn CellDetector>,
+    /// Keeps results and fingerprints between runs; `None` keeps nothing.
+    pub cache: Option<WorldCache>,
+}
+
+/// Tells the window how far the run is.
+struct Tracker {
+    state: Mutex<(Progress, Instant)>,
+    sink: Option<EventSink>,
+    control: Arc<Control>,
+}
+
+impl Tracker {
+    fn new(sink: Option<EventSink>, control: Arc<Control>) -> Self {
+        Self {
+            state: Mutex::new((Progress::default(), Instant::now())),
+            sink,
+            control,
+        }
+    }
+
+    fn get(&self) -> Progress {
+        let mut progress = self
+            .state
+            .lock()
+            .map_or_else(|_| Progress::default(), |state| state.0);
+        progress.paused = self.control.is_paused();
+        progress
+    }
+
+    /// Changes the progress and tells the sink: always when `always`, else
+    /// at most every 100 milliseconds.
+    fn change(&self, always: bool, change: impl FnOnce(&mut Progress)) {
+        let (snapshot, send) = {
+            let Ok(mut state) = self.state.lock() else {
+                return;
+            };
+            change(&mut state.0);
+            let due = always || state.1.elapsed() >= Duration::from_millis(100);
+            if due {
+                state.1 = Instant::now();
+            }
+            (state.0, due)
+        };
+        if send && let Some(sink) = &self.sink {
+            let mut progress = snapshot;
+            progress.paused = self.control.is_paused();
+            sink(&WorldEvent::Progress(progress));
+        }
+    }
+}
+
+/// One tile with cells still to judge.
+struct TileWork {
+    tile: TileId,
+    /// The cells to judge, with the hash their result will be kept under.
+    misses: Vec<(Cell, Hash128)>,
+    /// The results kept and still good.
+    kept: BTreeMap<Cell, KeptCell>,
+}
+
+struct TileDone {
+    detected: Vec<(Cell, Hash128, CellDetection)>,
+}
+
+/// The objects of the cell and its ring of neighbours, in a fixed order.
+fn input_for<'a>(
+    snapshot: &'a WorldSnapshot,
+    place: &'a PlaceKey,
+    cell: Cell,
+    models: &ModelCache,
+) -> Option<CellInput<'a>> {
+    let data = snapshot.cell(place, cell)?;
+    let mut objects = Vec::new();
+    let reach = i32::from(!place.is_interior());
+    for dy in -reach..=reach {
+        for dx in -reach..=reach {
+            let near = (cell.0.saturating_add(dx), cell.1.saturating_add(dy));
+            let Some(neighbour) = snapshot.cell(place, near) else {
+                continue;
+            };
+            for solid in &neighbour.objects {
+                objects.push(SolidObject {
+                    object: &solid.object,
+                    mesh: solid.model.as_deref().and_then(|path| models.get(path)),
+                    bounds: solid.bounds.as_ref(),
+                    kind: solid.kind,
+                    passable: solid.passable,
+                });
+            }
+        }
+    }
+    Some(CellInput {
+        place,
+        cell,
+        navmeshes: &data.navmeshes,
+        ground: data.ground.as_ref(),
+        destinations: &data.destinations,
+        objects,
+    })
+}
+
+/// Runs the engine to the end (or until `control` stops it), on this
+/// thread and the workers it starts. Use [`WorldRun::start`] to run it in
+/// the background.
+pub fn run_world(
+    mut services: WorldServices,
+    request: &WorldRequest,
+    control: &Arc<Control>,
+    sink: Option<EventSink>,
+) -> WorldOutcome {
+    let tracker = Tracker::new(sink, Arc::clone(control));
+    run_with(&mut services, request, control, &tracker)
+}
+
+/// A run that tells `tracker` how it goes.
+fn run_with(
+    services: &mut WorldServices,
+    request: &WorldRequest,
+    control: &Arc<Control>,
+    tracker: &Tracker,
+) -> WorldOutcome {
+    let outcome = run_inner(services, request, control, tracker);
+    tracker.change(true, |progress| {
+        progress.phase = match outcome.summary.state {
+            RunState::Finished => Phase::Finished,
+            RunState::Stopped => Phase::Stopped,
+        };
+    });
+    if let Some(sink) = &tracker.sink {
+        sink(&WorldEvent::Finished(outcome.summary));
+    }
+    outcome
+}
+
+#[allow(clippy::too_many_lines)]
+fn run_inner(
+    services: &mut WorldServices,
+    request: &WorldRequest,
+    control: &Arc<Control>,
+    tracker: &Tracker,
+) -> WorldOutcome {
+    let size = clamp_size(request.tile_size);
+    let detector = services.detector.version().to_owned();
+    let mut summary = RunSummary::default();
+    let stopped = |mut outcome: WorldOutcome| {
+        outcome.summary.state = RunState::Stopped;
+        outcome
+    };
+
+    // 1. Read.
+    tracker.change(true, |progress| progress.phase = Phase::Reading);
+    if !control.checkpoint() {
+        return stopped(WorldOutcome::default());
+    }
+    let started = Instant::now();
+    let snapshot = services.reader.read(&request.scope);
+    summary.read_ms = elapsed_ms(started);
+    summary.read_megabytes = snapshot.approx_bytes / 1_048_576;
+    if !control.checkpoint() {
+        return stopped(WorldOutcome {
+            summary,
+            ..WorldOutcome::default()
+        });
+    }
+
+    // 2. Plan.
+    tracker.change(true, |progress| progress.phase = Phase::Planning);
+    let fingerprints = Fingerprints::of(&snapshot);
+    let mut tiles: BTreeMap<TileId, Vec<Cell>> = BTreeMap::new();
+    for (place, data) in &snapshot.places {
+        for &cell in &data.scope {
+            if snapshot
+                .cell(place, cell)
+                .is_some_and(super::snapshot::CellData::has_navmesh)
+            {
+                tiles
+                    .entry(tile_of(place, cell, size))
+                    .or_default()
+                    .push(cell);
+            }
+        }
+    }
+    let mut results: BTreeMap<(PlaceKey, Cell), CellDetection> = BTreeMap::new();
+    let mut work: Vec<TileWork> = Vec::new();
+    let mut effective_of: BTreeMap<(PlaceKey, Cell), Hash128> = BTreeMap::new();
+    let mut cells_total = 0u32;
+    for (tile, cells) in &tiles {
+        let kept_all = match (&services.cache, request.force) {
+            (Some(cache), false) => cache.load_tile(tile, size, &detector),
+            _ => BTreeMap::new(),
+        };
+        let mut misses = Vec::new();
+        let mut kept = BTreeMap::new();
+        for &cell in cells {
+            cells_total += 1;
+            let effective = fingerprints.effective(&tile.place, cell, &detector);
+            effective_of.insert((tile.place.clone(), cell), effective);
+            match kept_all.get(&cell) {
+                Some(found) if found.effective == effective => {
+                    results.insert((tile.place.clone(), cell), found.detection.clone());
+                    kept.insert(cell, found.clone());
+                }
+                _ => misses.push((cell, effective)),
+            }
+        }
+        if !misses.is_empty() {
+            work.push(TileWork {
+                tile: tile.clone(),
+                misses,
+                kept,
+            });
+        }
+    }
+    let cells_cached = u32::try_from(results.len()).unwrap_or(u32::MAX);
+    summary.cells_total = cells_total;
+    summary.cells_cached = cells_cached;
+    summary.tiles_run = u32::try_from(work.len()).unwrap_or(u32::MAX);
+    tracker.change(true, |progress| {
+        progress.cells_total = cells_total;
+        progress.cells_cached = cells_cached;
+        progress.cells_done = cells_cached;
+        progress.tiles_total = summary.tiles_run;
+        progress.tiles_done = 0;
+        progress.phase = Phase::Detecting;
+    });
+
+    // 3. Detect.
+    let logical = request.logical_cores.unwrap_or_else(logical_cores);
+    let workers = worker_count(
+        request.cores,
+        logical,
+        request.memory_budget_megabytes,
+        summary.read_megabytes,
+        work.len(),
+    );
+    summary.workers = u32::try_from(workers).unwrap_or(u32::MAX);
+    let model_cache = ModelCache::new(Arc::clone(&services.models));
+    let failed = AtomicU32::new(0);
+    let detect_started = Instant::now();
+    let done: Vec<Option<TileDone>> = run_indexed(
+        work.len(),
+        workers,
+        request.low_priority,
+        control,
+        &|index| {
+            let Some(item) = work.get(index) else {
+                return TileDone {
+                    detected: Vec::new(),
+                };
+            };
+            let mut detected = Vec::new();
+            for (cell, effective) in &item.misses {
+                if !control.checkpoint() {
+                    break;
+                }
+                let found = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                    input_for(&snapshot, &item.tile.place, *cell, &model_cache)
+                        .map(|input| services.detector.detect(&input))
+                }));
+                match found {
+                    Ok(Some(detection)) => {
+                        detected.push((*cell, *effective, detection));
+                        tracker.change(false, |progress| progress.cells_done += 1);
+                    }
+                    _ => {
+                        failed.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            }
+            // Keep what this tile has, also when it was stopped half way.
+            if let Some(cache) = &services.cache {
+                let mut all = item.kept.clone();
+                for (cell, effective, detection) in &detected {
+                    all.insert(
+                        *cell,
+                        KeptCell {
+                            effective: *effective,
+                            detection: detection.clone(),
+                        },
+                    );
+                }
+                if let Err(error) = cache.save_tile(&item.tile, size, &detector, &all) {
+                    tracing::warn!(%error, "a tile's results could not be kept");
+                }
+            }
+            tracker.change(false, |progress| progress.tiles_done += 1);
+            TileDone { detected }
+        },
+    );
+    summary.detect_ms = elapsed_ms(detect_started);
+    summary.models_read = u32::try_from(model_cache.counts().0).unwrap_or(u32::MAX);
+    summary.cells_failed = failed.load(Ordering::Relaxed);
+    let mut judged_now: Vec<(PlaceKey, Cell)> = Vec::new();
+    for (item, finished) in work.iter().zip(done) {
+        let Some(finished) = finished else {
+            // The tile's work failed as a whole: its cells have no result.
+            summary.cells_failed = summary
+                .cells_failed
+                .saturating_add(u32::try_from(item.misses.len()).unwrap_or(u32::MAX));
+            continue;
+        };
+        for (cell, _, detection) in finished.detected {
+            results.insert((item.tile.place.clone(), cell), detection);
+            judged_now.push((item.tile.place.clone(), cell));
+        }
+    }
+    summary.cells_detected = u32::try_from(judged_now.len()).unwrap_or(u32::MAX);
+    summary.cells_done = u32::try_from(results.len()).unwrap_or(u32::MAX);
+
+    // 4. Save the fingerprints of the cells that have a result.
+    tracker.change(true, |progress| progress.phase = Phase::Saving);
+    if let Some(cache) = &services.cache {
+        let mut by_place: BTreeMap<&PlaceKey, Vec<Cell>> = BTreeMap::new();
+        for (place, cell) in results.keys() {
+            by_place.entry(place).or_default().push(*cell);
+        }
+        for (place, cells) in by_place {
+            let mut store = cache
+                .load_store(place)
+                .filter(|store| store.detector == detector)
+                .unwrap_or_else(|| PlaceStore::empty(place, &detector));
+            for cell in cells {
+                if let (Some(fingerprint), Some(effective)) = (
+                    fingerprints.cell(place, cell),
+                    effective_of.get(&(place.clone(), cell)),
+                ) {
+                    store.set(
+                        cell,
+                        StoredCell {
+                            fingerprint: *fingerprint,
+                            effective: *effective,
+                        },
+                    );
+                }
+            }
+            store.stamp.clone_from(&snapshot.stamp);
+            if let Err(error) = cache.save_store(place, &store) {
+                tracing::warn!(%error, "the fingerprints of a place could not be kept");
+            }
+        }
+    }
+    summary.state = if control.is_cancelled() && summary.cells_done < summary.cells_total {
+        RunState::Stopped
+    } else {
+        RunState::Finished
+    };
+    tracker.change(true, |progress| progress.cells_done = summary.cells_done);
+    WorldOutcome { results, summary }
+}
+
+fn elapsed_ms(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// How long a run will take, roughly, in seconds, for `cells` cells to
+/// judge on `threads` threads. From the measurements of 2026-12-18 (one
+/// read of about a second plus four milliseconds a cell, judging 44
+/// milliseconds a cell, and a speed-up that stops at about three times with
+/// the system's allocator).
+#[must_use]
+pub fn estimate_seconds(cells: u32, threads: usize) -> u32 {
+    let cells = f64::from(cells);
+    let speed_up = match threads {
+        0 | 1 => 1.0,
+        2 => 1.3,
+        3..=5 => 2.2,
+        6..=11 => 3.0,
+        _ => 3.1,
+    };
+    let seconds = 1.0 + cells * 0.004 + cells * 0.044 / speed_up;
+    // The estimate is a few seconds to a few minutes, far below u32.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let rounded = seconds.ceil() as u32;
+    rounded
+}
+
+/// A run in the background: the window starts it, watches its progress and
+/// may pause, resume or stop it. Dropping the handle does not stop the run.
+pub struct WorldRun {
+    control: Arc<Control>,
+    tracker: Arc<Tracker>,
+    thread: Mutex<Option<JoinHandle<WorldOutcome>>>,
+}
+
+impl WorldRun {
+    /// Starts a run on a thread of its own and returns at once. `sink`, if
+    /// any, is told of every step.
+    #[must_use]
+    pub fn start(services: WorldServices, request: WorldRequest, sink: Option<EventSink>) -> Self {
+        let control = Arc::new(Control::new());
+        let tracker = Arc::new(Tracker::new(sink, Arc::clone(&control)));
+        let thread = {
+            let control = Arc::clone(&control);
+            let tracker = Arc::clone(&tracker);
+            std::thread::Builder::new()
+                .name("mallet-world".to_owned())
+                .spawn(move || {
+                    if request.low_priority {
+                        let _ = thread_priority::set_current_thread_priority(
+                            thread_priority::ThreadPriority::Min,
+                        );
+                    }
+                    let mut services = services;
+                    run_with(&mut services, &request, &control, &tracker)
+                })
+                .ok()
+        };
+        Self {
+            control,
+            tracker,
+            thread: Mutex::new(thread),
+        }
+    }
+
+    /// How far the run is.
+    #[must_use]
+    pub fn progress(&self) -> Progress {
+        self.tracker.get()
+    }
+
+    /// Stops the run after the cells being judged. What was done is kept.
+    pub fn cancel(&self) {
+        self.control.cancel();
+    }
+
+    /// Makes the workers wait before their next cell.
+    pub fn pause(&self) {
+        self.control.pause();
+    }
+
+    /// Lets the workers go on.
+    pub fn resume(&self) {
+        self.control.resume();
+    }
+
+    /// Whether the run has ended.
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.thread.lock().map_or(true, |thread| {
+            thread.as_ref().is_none_or(JoinHandle::is_finished)
+        })
+    }
+
+    /// Waits for the run to end and returns what it found. `None` if the
+    /// results were taken before or the run's thread failed.
+    #[must_use]
+    pub fn wait(&self) -> Option<WorldOutcome> {
+        let handle = self.thread.lock().ok()?.take()?;
+        handle.join().ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_estimate_grows_with_cells_and_shrinks_with_threads() {
+        assert!(estimate_seconds(1680, 12) < estimate_seconds(1680, 2));
+        assert!(estimate_seconds(100, 12) < estimate_seconds(1680, 12));
+        assert!(estimate_seconds(0, 1) >= 1);
+        // The measured job: 1,680 cells on 12 threads took about 24 s
+        // without the read; the estimate is of that order.
+        let seconds = estimate_seconds(1680, 12);
+        assert!((20..=45).contains(&seconds), "{seconds}");
+    }
+}
