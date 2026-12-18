@@ -13,6 +13,7 @@ use mallet_core::facts::objects::{Place, PlacedObject};
 use mallet_game_bethesda::Game;
 use mallet_game_bethesda::area::{AreaObject, AreaReader, CellLand};
 use mallet_game_bethesda::ingest::VirtualData;
+use mallet_game_bethesda::land_textures::{LandTextures, road_coverage};
 use mallet_game_bethesda::lod_library::LodLibrary;
 use mallet_game_bethesda::walkways::Around;
 
@@ -39,6 +40,8 @@ pub struct SetupReader {
     /// without any mod.
     official: AreaReader,
     plugins: Vec<(String, PathBuf)>,
+    /// The landscape textures, to tell the roads painted into the land.
+    textures: Option<Arc<LandTextures>>,
 }
 
 impl SetupReader {
@@ -60,6 +63,7 @@ impl SetupReader {
             reader,
             official,
             plugins,
+            textures: crate::area::land_textures(options),
         })
     }
 
@@ -268,7 +272,13 @@ fn main_worldspace<'a>(meshes: impl Iterator<Item = &'a NavmeshShape>) -> Option
         .map(|(id, _)| id.clone())
 }
 
-fn land_hash(land: &CellLand) -> Hash128 {
+/// How much of each point of the cell's land is road, where the cell has any.
+fn roads_of(land: &CellLand, textures: Option<&LandTextures>) -> Option<Vec<u8>> {
+    let textures = textures?;
+    road_coverage(&land.quarters, |texture| textures.is_road(texture))
+}
+
+fn land_hash(land: &CellLand, roads: Option<&[u8]>) -> Hash128 {
     let mut hasher = Hasher128::new();
     hasher.int(i64::from(land.x)).int(i64::from(land.y));
     hasher.number(land.heights.len() as u64);
@@ -276,6 +286,12 @@ fn land_hash(land: &CellLand) -> Hash128 {
         hasher.number(u64::from(height.to_bits()));
     }
     hasher.number(u64::from(land.water.map_or(0, f32::to_bits)));
+    // The roads belong to what the cell is: a mod that repaints them changes
+    // which holes are slits.
+    hasher.number(roads.map_or(0, <[u8]>::len) as u64);
+    for share in roads.unwrap_or_default() {
+        hasher.number(u64::from(*share));
+    }
     hasher.finish()
 }
 
@@ -465,7 +481,10 @@ impl SetupReader {
             for land in &lands {
                 let cell = (land.x, land.y);
                 if read.contains(&cell) {
-                    data.entry(cell).or_default().land = land_hash(land);
+                    let roads = roads_of(land, self.textures.as_deref());
+                    let entry = data.entry(cell).or_default();
+                    entry.land = land_hash(land, roads.as_deref());
+                    entry.roads = roads;
                 }
             }
             drop(lands);

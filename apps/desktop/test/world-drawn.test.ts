@@ -92,3 +92,50 @@ test("the middle of nothing is nothing", () => {
   assert.equal(middleOf([]), null);
   assert.deepEqual(middleOf([triangle(0)]), [100 / 3, 100 / 3, 0]);
 });
+
+test("closing slits is drawn as paths laid, green, with an entry of its own", () => {
+  const base = offered();
+  base.slits = {
+    closed: 2,
+    leftWide: 1,
+    leftWater: 0,
+    leftDoor: 0,
+    leftAnchor: 0,
+    leftBlocked: 0,
+    laid: [triangle(1000), triangle(1200)],
+  };
+  const drawn = worldDrawn(base, [{ type: "slits", closed: 2 }], texts);
+  assert.equal(drawn?.overlay.removed.length, 0);
+  assert.equal(drawn?.overlay.added.length, 2);
+  assert.deepEqual(drawn?.entries, [{ kind: "added", label: texts.legendSlits }]);
+  // Nothing laid, nothing drawn.
+  assert.equal(worldDrawn(offered(), [{ type: "slits", closed: 0 }], texts), null);
+});
+
+test("holes over roads that stay open are only shown, as rings with a legend entry", () => {
+  const base = offered();
+  base.slits = {
+    closed: 0,
+    leftWide: 2,
+    leftWater: 0,
+    leftDoor: 0,
+    leftAnchor: 0,
+    leftBlocked: 0,
+    laid: [],
+    leftAt: [
+      [100, 200, 0],
+      [300, 400, 10],
+    ],
+  };
+  // Even where the choice has no step at all, the open holes are drawn.
+  const drawn = worldDrawn(base, null, texts);
+  assert.equal(drawn?.overlay.removed.length, 0);
+  assert.equal(drawn?.overlay.added.length, 0);
+  assert.deepEqual(
+    Array.from(drawn?.overlay.marks?.[0]?.points ?? []),
+    [100, 200, 0, 300, 400, 10],
+  );
+  assert.equal(drawn?.overlay.marks?.[0]?.shape, "ring");
+  assert.deepEqual(drawn?.entries, [{ kind: "open", label: texts.legendSlitsOpen }]);
+  assert.deepEqual(drawn?.centre, [200, 300, 5]);
+});

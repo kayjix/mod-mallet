@@ -998,6 +998,7 @@ mod never_panics {
                 navmeshes: &shapes,
                 ground: Some(&ground_cell),
                 ring_ground: Vec::new(),
+                roads: mallet_analysis::navmesh_repair::Roads::default(),
                 destinations: &[],
                 anchors: Vec::new(),
                 objects: objects

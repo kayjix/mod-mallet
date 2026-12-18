@@ -10,10 +10,12 @@ export interface PathsMalTexts {
   label: string;
   /** The sentence for what lies buried, and for paths pushed out. */
   buried: string;
+  slits: string;
   displaced: string;
   /** The tooltip behind ⓘ: it may name the mods. */
   buriedTip: (places: number) => string;
   displacedTip: (mods: string[]) => string;
+  slitsTip: (slits: number) => string;
   /** Starts the preview in the 3D view. */
   show: string;
   showHint: string;
@@ -52,11 +54,14 @@ export interface PathsMalTexts {
 const en: PathsMalTexts = {
   label: "Mal's suggestion",
   buried: "Some paths here lie buried under the ground where nobody can walk. I can cut them out.",
+  slits: "The paths have narrow gaps over a road here. I can close them.",
   displaced: "Another mod's paths were pushed out here for no good reason. I can bring them back.",
   buriedTip: (places) =>
     `${places === 1 ? "1 path triangle lies" : `${places} path triangles lie`} well below the land with nothing carrying them. Mal cuts them out; nothing near a door or a place characters walk to is touched.`,
   displacedTip: (mods) =>
     `A later mod replaced the paths of ${mods.join(", ")} without needing to. Mal grafts those paths back, only where no object or hole the later mod respected is in the way.`,
+  slitsTip: (slits) =>
+    `${slits === 1 ? "1 gap" : `${slits} gaps`} of at most about two metres between paths over a road. Mal lays a triangle or two over each, only where the ground is walkable, dry and free of objects, and away from doors and places characters walk to.`,
   show: "Show me",
   showHint: "Draws what I would change in the view; nothing is written yet.",
   hide: "Hide",
@@ -94,11 +99,14 @@ const de: PathsMalTexts = {
   label: "Mals Vorschlag",
   buried:
     "Hier liegen Wege vergraben unter dem Boden, auf denen niemand gehen kann. Ich kann sie herausschneiden.",
+  slits: "Die Wege haben hier schmale Lücken über einer Straße. Ich kann sie schließen.",
   displaced: "Die Wege einer anderen Mod wurden hier ohne Not verdrängt. Ich kann sie zurückholen.",
   buriedTip: (places) =>
     `${places === 1 ? "1 Wegdreieck liegt" : `${places} Wegdreiecke liegen`} weit unter dem Land, und nichts trägt sie. Mal schneidet sie heraus; nichts in der Nähe einer Tür oder eines Ziels von Figuren wird angefasst.`,
   displacedTip: (mods) =>
     `Eine spätere Mod hat die Wege von ${mods.join(", ")} ersetzt, ohne es zu brauchen. Mal pfropft diese Wege wieder auf, nur wo kein Objekt und kein Loch im Weg ist, das die spätere Mod beachtet hat.`,
+  slitsTip: (slits) =>
+    `${slits === 1 ? "1 Lücke" : `${slits} Lücken`} von höchstens etwa zwei Metern zwischen Wegen über einer Straße. Mal legt über jede ein oder zwei Dreiecke, nur wo der Boden begehbar, trocken und frei von Objekten ist und weit von Türen und Zielen von Figuren liegt.`,
   show: "Zeig mal",
   showHint: "Zeichnet in der Ansicht, was ich ändern würde; noch wird nichts geschrieben.",
   hide: "Ausblenden",

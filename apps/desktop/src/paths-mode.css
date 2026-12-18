@@ -185,6 +185,13 @@
   background: none;
 }
 
+.paths-swatch[data-style="open"] {
+  --swatch: rgb(240 228 66);
+  border-width: 2px;
+  border-radius: 50%;
+  background: none;
+}
+
 .paths-swatch[data-style="overNothing"] {
   --swatch: rgb(204 121 167);
   background:

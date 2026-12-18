@@ -20,6 +20,7 @@ use std::collections::HashSet;
 use mallet_analysis::navmesh_audit::{
     self, Anchor, CellAudit, Rules, Scene, anchors_of, anchors_of_placed,
 };
+use mallet_analysis::navmesh_repair::{SlitContext, decide_slits, slit_candidates};
 use mallet_analysis::walkways::Hidden;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape};
@@ -57,21 +58,8 @@ impl AuditDetector {
         meshes: &[NavmeshShape],
         anchors: &[Anchor],
     ) -> CellAudit {
-        let solids: Vec<&SolidObject<'_>> = objects
-            .iter()
-            .filter(|solid| {
-                !solid.passable && !solid.model.is_some_and(navmesh_audit::is_drawn_only)
-            })
-            .collect();
-        let hidden: Vec<Hidden<'_>> = solids
-            .iter()
-            .map(|solid| Hidden {
-                object: solid.object,
-                mesh: solid.mesh.as_deref(),
-                bounds: solid.bounds,
-                kind: solid.kind,
-            })
-            .collect();
+        let solids = solid_objects(objects);
+        let hidden = hidden_of(&solids);
         // Landscape, and outside the shells of ruins, are no solids to lie
         // inside of (see `navmesh_audit::is_ruin_shell`).
         let outside = matches!(place, Place::Exterior { .. });
@@ -102,6 +90,65 @@ impl AuditDetector {
             },
         )
     }
+}
+
+/// The objects that stop characters: what is passable or only drawn does not.
+fn solid_objects<'a, 'b>(objects: &'b [SolidObject<'a>]) -> Vec<&'b SolidObject<'a>> {
+    objects
+        .iter()
+        .filter(|solid| !solid.passable && !solid.model.is_some_and(navmesh_audit::is_drawn_only))
+        .collect()
+}
+
+/// The solid objects as the audit and the slits look at them.
+fn hidden_of<'b>(solids: &[&'b SolidObject<'_>]) -> Vec<Hidden<'b>> {
+    solids
+        .iter()
+        .map(|solid| Hidden {
+            object: solid.object,
+            mesh: solid.mesh.as_deref(),
+            bounds: solid.bounds,
+            kind: solid.kind,
+        })
+        .collect()
+}
+
+/// How many slits in the paths over roads of `meshes` a repair closes: the
+/// same judgement as the place's check makes, with the objects of the cell and
+/// its ring.
+fn closable_slits(
+    input: &CellInput<'_>,
+    meshes: &[NavmeshShape],
+    land: &[&GroundCell],
+    anchors: &[Anchor],
+) -> u32 {
+    let mut closed = 0usize;
+    let mut ground: Option<Vec<GroundCell>> = None;
+    for shape in meshes {
+        let candidates: Vec<_> = slit_candidates(shape, &input.roads)
+            .into_iter()
+            .filter(|slit| !slit.triangles().is_empty())
+            .collect();
+        if candidates.is_empty() {
+            continue;
+        }
+        let ground =
+            ground.get_or_insert_with(|| land.iter().map(|cell| (*cell).clone()).collect());
+        let solids = solid_objects(&input.objects);
+        let hidden = hidden_of(&solids);
+        closed += decide_slits(
+            shape,
+            candidates,
+            &SlitContext {
+                ground,
+                solids: &hidden,
+                anchors,
+            },
+        )
+        .closed
+        .len();
+    }
+    u32::try_from(closed).unwrap_or(u32::MAX)
 }
 
 /// What no cut may come close to in the cell and its ring: the places
@@ -235,6 +282,7 @@ impl CellDetector for AuditDetector {
             closed_components: u32::try_from(islands).unwrap_or(u32::MAX),
             inherited: u32::try_from(inherited).unwrap_or(u32::MAX),
             protected: protected_of(&audit),
+            slits: closable_slits(input, &meshes, &land, &anchors),
         }
     }
 }
@@ -243,6 +291,7 @@ impl CellDetector for AuditDetector {
 mod tests {
     use super::*;
     use crate::world::snapshot::PlaceKey;
+    use mallet_analysis::navmesh_repair::Roads;
 
     #[test]
     fn a_cell_without_a_used_mesh_has_nothing_to_find() {
@@ -253,6 +302,7 @@ mod tests {
             navmeshes: &[],
             ground: None,
             ring_ground: Vec::new(),
+            roads: Roads::default(),
             destinations: &[],
             anchors: Vec::new(),
             objects: Vec::new(),
@@ -325,6 +375,91 @@ mod tests {
         }
     }
 
+    /// Two blocks of two triangles each with a slit of `gap` units between
+    /// them, flat at height 0, in the cell (0, 0).
+    fn slit_cell(gap: i32) -> NavmeshShape {
+        let (left, right) = (1000, 1000 + gap);
+        NavmeshShape {
+            id: RecordId::new("skyrim.esm", 0x20),
+            plugin: "Skyrim.esm".to_owned(),
+            used: true,
+            place: mallet_core::facts::objects::Place::Exterior {
+                worldspace: world_id(),
+            },
+            place_name: Some("Tamriel 0,0".to_owned()),
+            vertices: vec![
+                [0, 0, 0],
+                [left, 0, 0],
+                [left, 500, 0],
+                [0, 500, 0],
+                [right, 0, 0],
+                [right + 1000, 0, 0],
+                [right + 1000, 500, 0],
+                [right, 500, 0],
+            ],
+            triangles: vec![[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]],
+            edges: {
+                use mallet_core::facts::navmeshes::Beyond::{Nothing, Triangle};
+                vec![
+                    [Nothing, Nothing, Triangle(1)],
+                    [Triangle(0), Nothing, Nothing],
+                    [Nothing, Nothing, Triangle(3)],
+                    [Triangle(2), Nothing, Nothing],
+                ]
+            },
+            doors: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_slit_over_a_road_flags_the_cell_where_a_repair_closes_it() {
+        use mallet_core::facts::navmeshes::PlacedAnchorKind;
+        let place = PlaceKey::World("Flat".to_owned());
+        let flat = |water: Option<i32>| mallet_core::facts::navmeshes::GroundCell {
+            worldspace: world_id(),
+            x: 0,
+            y: 0,
+            heights: vec![0; 33 * 33],
+            water,
+        };
+        let on_road = || {
+            let mut roads = Roads::new();
+            roads.insert((0, 0), vec![255; 33 * 33]);
+            roads
+        };
+        let detect =
+            |gap: i32,
+             roads: Roads,
+             ground: &mallet_core::facts::navmeshes::GroundCell,
+             anchors: Vec<&mallet_core::facts::navmeshes::PlacedAnchor>| {
+                let shapes = [slit_cell(gap)];
+                AuditDetector::new().detect(&CellInput {
+                    place: &place,
+                    cell: (0, 0),
+                    navmeshes: &shapes,
+                    ground: Some(ground),
+                    ring_ground: Vec::new(),
+                    roads,
+                    destinations: &[],
+                    anchors,
+                    objects: Vec::new(),
+                    official: None,
+                })
+            };
+        let dry = flat(None);
+        let found = detect(100, on_road(), &dry, Vec::new());
+        assert_eq!(found.slits, 1);
+        assert!(found.flagged());
+        // Off the road, too wide, over water, near an anchor: not closed.
+        assert_eq!(detect(100, Roads::new(), &dry, Vec::new()).slits, 0);
+        assert_eq!(detect(200, on_road(), &dry, Vec::new()).slits, 0);
+        assert_eq!(detect(100, on_road(), &flat(Some(50)), Vec::new()).slits, 0);
+        let near = anchor(PlacedAnchorKind::Activator, [1050, 250, 0]);
+        let held = detect(100, on_road(), &dry, vec![&near]);
+        assert_eq!(held.slits, 0);
+        assert!(!held.flagged());
+    }
+
     #[test]
     fn a_buried_triangle_near_an_anchor_stays_found_and_is_told_protected() {
         use mallet_core::facts::navmeshes::PlacedAnchorKind;
@@ -338,6 +473,7 @@ mod tests {
                 navmeshes: &shapes,
                 ground: Some(&ground),
                 ring_ground: Vec::new(),
+                roads: Roads::default(),
                 destinations: &[],
                 anchors,
                 objects: Vec::new(),

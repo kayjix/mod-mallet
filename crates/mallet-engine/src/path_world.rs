@@ -39,6 +39,8 @@ use crate::ScanOptions;
 use crate::area::reader;
 use crate::walkways::{ObjectShape, placed_object};
 
+mod slits;
+
 /// How far around the middle of the cell objects are read, in game units:
 /// the cell and the eight around it.
 const OBJECTS_RADIUS: f32 = 6144.0;
@@ -429,6 +431,22 @@ fn cut_corners(shape: Option<&NavmeshShape>, numbers: &[u32]) -> Vec<[[i32; 3]; 
         .collect()
 }
 
+/// The triangles the dissolving takes out, by mesh (its name in lower case).
+fn dissolved_by_mesh(
+    buried: &[(BuriedCount, RecordId, Vec<u32>)],
+) -> BTreeMap<String, BTreeSet<u32>> {
+    buried
+        .iter()
+        .filter(|(_, _, taken)| !taken.is_empty())
+        .map(|(_, id, taken)| {
+            (
+                id.to_string().to_lowercase(),
+                taken.iter().copied().collect(),
+            )
+        })
+        .collect()
+}
+
 /// Which of the cell's meshes have triangles to dissolve, and what becomes
 /// of the buried ones: by mesh, the counts and the triangles to dissolve.
 fn buried_of(options: &ScanOptions, read: &Read) -> Vec<(BuriedCount, RecordId, Vec<u32>)> {
@@ -709,9 +727,24 @@ pub fn world_check(
         });
     }
     let fingerprint = fingerprint(&read);
+    let grafted: BTreeSet<String> = grafts
+        .iter()
+        .map(|graft| graft.navmesh.to_lowercase())
+        .collect();
+    let slit_meshes = slits::settle(
+        slits::find(options, &read),
+        &grafted,
+        &dissolved_by_mesh(&buried),
+    );
+    let slit_count = slits::count_of(&slit_meshes);
     let mut steps = Vec::new();
     if buried.iter().any(|(count, _, _)| count.dissolved > 0) {
         steps.push(WorldStep::Dissolve);
+    }
+    if slit_count.closed > 0 {
+        steps.push(WorldStep::Slits {
+            closed: slit_count.closed,
+        });
     }
     for graft in &grafts {
         if let PathFix::Graft { loser, .. } = &graft.fix {
@@ -736,6 +769,8 @@ pub fn world_check(
             .map(|(count, _, _)| count.dissolved)
             .sum::<u32>(),
         grafts = grafts.len(),
+        slits_closed = slit_count.closed,
+        slits_left = slit_count.left(),
         elapsed_ms = started.elapsed().as_millis(),
         "checked a place for Mallet your world"
     );
@@ -745,6 +780,7 @@ pub fn world_check(
         provenance,
         buried: buried.into_iter().map(|(count, _, _)| count).collect(),
         grafts,
+        slits: slit_count,
         choice,
     })
 }
@@ -766,9 +802,29 @@ pub(crate) fn world_records(
         .iter()
         .filter_map(|step| match step {
             WorldStep::Graft { navmesh, .. } => Some(navmesh.to_lowercase()),
-            WorldStep::Dissolve => None,
+            WorldStep::Dissolve | WorldStep::Slits { .. } => None,
         })
         .collect();
+    // The slits are found again, and the place is refused as changed where
+    // the number is not the one the choice was made with.
+    let slit_meshes = match choice.steps.iter().find_map(|step| match step {
+        WorldStep::Slits { closed } => Some(*closed),
+        _ => None,
+    }) {
+        Some(closed) => {
+            let dissolved = if choice.steps.contains(&WorldStep::Dissolve) {
+                dissolved_by_mesh(&buried_of(options, &read))
+            } else {
+                BTreeMap::new()
+            };
+            let found = slits::settle(slits::find(options, &read), &grafted, &dissolved);
+            if slits::count_of(&found).closed != closed {
+                return Err(PathFixRefusal::SetupChanged);
+            }
+            found
+        }
+        None => Vec::new(),
+    };
     for step in &choice.steps {
         match step {
             WorldStep::Graft { navmesh, loser } => {
@@ -797,11 +853,16 @@ pub(crate) fn world_records(
                 }
             }
             WorldStep::Dissolve => {
-                for (record, shape) in dissolve_records(options, &read, &grafted)? {
+                for (record, shape) in dissolve_records(options, &read, &grafted, &slit_meshes)? {
                     add_record(&mut records, record, shape)?;
                 }
             }
+            // Made after the loop, with what the other steps write.
+            WorldStep::Slits { .. } => {}
         }
+    }
+    for (record, shape) in slit_records(options, &read, &grafted, &slit_meshes, &records)? {
+        add_record(&mut records, record, shape)?;
     }
     if records.is_empty() {
         return Err(PathFixRefusal::NothingLost);
@@ -829,11 +890,12 @@ fn add_record(
 /// The records that dissolve the buried triangles of every mesh of the cell
 /// that has some, except the meshes in `grafted` (a mesh is written once; it
 /// is looked at again the next time). Refused where cutting would change
-/// another mesh.
+/// another mesh. The slits of `slit_meshes` are closed in the same mesh.
 fn dissolve_records(
     options: &ScanOptions,
     read: &Read,
     grafted: &BTreeSet<String>,
+    slit_meshes: &[slits::MeshSlits],
 ) -> Result<Vec<(NavmeshRecord, NavmeshShape)>, PathFixRefusal> {
     let used = read.used();
     // Counted before the reader is locked: counting takes the same lock, and
@@ -871,12 +933,16 @@ fn dissolve_records(
         };
         let removed: BTreeSet<u32> = taken.iter().copied().collect();
         let empty = BTreeSet::new();
+        let mut planned = planned.clone();
+        if let Some(mesh) = slit_meshes.iter().find(|mesh| mesh.id == id) {
+            mallet_analysis::navmesh_repair::lay_slits(&mut planned, &removed, &mesh.found.closed);
+        }
         let record = reader
             .navmesh_records(
                 &read.around,
                 &[Repaired {
                     before,
-                    after: planned,
+                    after: &planned,
                     removed: &removed,
                     water: &empty,
                 }],
@@ -884,7 +950,61 @@ fn dissolve_records(
             .into_iter()
             .next()
             .ok_or(PathFixRefusal::NotCopied)?;
-        out.push((record, planned.clone()));
+        out.push((record, planned));
+    }
+    Ok(out)
+}
+
+/// The records that close the slits of the meshes of `slit_meshes` that no
+/// other step of the choice writes (`written`) and that are not grafted into.
+fn slit_records(
+    options: &ScanOptions,
+    read: &Read,
+    grafted: &BTreeSet<String>,
+    slit_meshes: &[slits::MeshSlits],
+    written: &[(NavmeshRecord, NavmeshShape)],
+) -> Result<Vec<(NavmeshRecord, NavmeshShape)>, PathFixRefusal> {
+    let todo: Vec<&slits::MeshSlits> = slit_meshes
+        .iter()
+        .filter(|mesh| {
+            !mesh.found.closed.is_empty()
+                && !grafted.contains(&mesh.id.to_string().to_lowercase())
+                && !written
+                    .iter()
+                    .any(|(record, _)| record.navmesh.to_string() == mesh.id.to_string())
+        })
+        .collect();
+    if todo.is_empty() {
+        return Ok(Vec::new());
+    }
+    let used = read.used();
+    let reader = reader(options).ok_or(PathFixRefusal::NotRead)?;
+    let reader = reader.lock().map_err(|_| PathFixRefusal::NotRead)?;
+    let mut out = Vec::new();
+    for mesh in todo {
+        let Some(before) = used.iter().find(|shape| shape.id == mesh.id) else {
+            continue;
+        };
+        let mut planned = before.clone();
+        let removed = BTreeSet::new();
+        mallet_analysis::navmesh_repair::lay_slits(&mut planned, &removed, &mesh.found.closed);
+        if planned.triangles.len() == before.triangles.len() {
+            continue;
+        }
+        let record = reader
+            .navmesh_records(
+                &read.around,
+                &[Repaired {
+                    before,
+                    after: &planned,
+                    removed: &removed,
+                    water: &removed,
+                }],
+            )
+            .into_iter()
+            .next()
+            .ok_or(PathFixRefusal::NotCopied)?;
+        out.push((record, planned));
     }
     Ok(out)
 }

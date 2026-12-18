@@ -9,31 +9,49 @@ export interface Rung {
   /** What the rejected combinations are remembered by. */
   id: string;
   /** What is wrong, which Mal's sentence says. */
-  finding: "buried" | "displaced";
+  finding: "buried" | "slits" | "displaced";
   /** The step made on this rung. */
   step: WorldChoice["steps"][number];
 }
 
+const ORDER: Record<Rung["finding"], number> = { buried: 0, slits: 1, displaced: 2 };
+
+function findingOf(step: WorldChoice["steps"][number]): Rung["finding"] {
+  switch (step.type) {
+    case "dissolve":
+      return "buried";
+    case "slits":
+      return "slits";
+    default:
+      return "displaced";
+  }
+}
+
 /** The id of a rung of a step, lower case, the same on every machine. */
 export function rungId(step: WorldChoice["steps"][number]): string {
-  return step.type === "dissolve"
-    ? "dissolve"
-    : `graft:${step.navmesh.toLowerCase()}:${step.loser.toLowerCase()}`;
+  switch (step.type) {
+    case "dissolve":
+      return "dissolve";
+    case "slits":
+      return "slits";
+    default:
+      return `graft:${step.navmesh.toLowerCase()}:${step.loser.toLowerCase()}`;
+  }
 }
 
 /**
- * The rungs of a place, gentlest first: dissolving what lies buried, then
- * each graft of an earlier mod's paths (one rung per mod's version, so that
+ * The rungs of a place, gentlest first: dissolving what lies buried, closing
+ * the slits over roads, then each graft of an earlier mod's paths (one rung per mod's version, so that
  * "again" can try another mod's version).
  */
 export function rungsOf(check: WorldCheck | null): Rung[] {
   const steps = check?.choice?.steps ?? [];
   const rungs: Rung[] = steps.map((step) => ({
     id: rungId(step),
-    finding: step.type === "dissolve" ? "buried" : "displaced",
+    finding: findingOf(step),
     step,
   }));
-  return rungs.sort((a, b) => (a.finding === b.finding ? 0 : a.finding === "buried" ? -1 : 1));
+  return rungs.sort((a, b) => ORDER[a.finding] - ORDER[b.finding]);
 }
 
 /**

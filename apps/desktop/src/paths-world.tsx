@@ -11,7 +11,7 @@ import { Hammer as HammerIcon, Pause, Play, Square } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import type { PathStack, RenderedReport } from "./generated/rendered-report";
-import type { WorldCheck, WorldChoice } from "./generated/world-check";
+import type { SlitCount, WorldCheck, WorldChoice } from "./generated/world-check";
 import type {
   PathLocation,
   WorldEstimate,
@@ -494,9 +494,12 @@ function PlaceRow({
   const refused = place.graftRefusal ?? null;
   // An open card shows its place in the view beside the list; the card itself
   // only grows where there is something to answer or to read.
-  const hasBody = silent || place.group === "repairable";
+  const slitsLeft = check?.slits === undefined ? 0 : slitsLeftOf(check.slits);
+  const slitsClosed = check?.slits?.closed ?? 0;
+  const hasBody = silent || place.group === "repairable" || slitsClosed + slitsLeft > 0;
   const parts = [
     place.buried > 0 ? w.buried(place.buried) : null,
+    (place.slits ?? 0) > 0 ? w.slitsClosed(place.slits ?? 0) : null,
     protectedPaths > 0 ? w.protectedPaths(protectedPaths) : null,
     place.displaced ? w.displaced : null,
     place.inside > 0 ? w.inside(place.inside) : null,
@@ -532,6 +535,11 @@ function PlaceRow({
               {m.undo}
             </button>
           )}
+          {check?.slits !== undefined && slitsClosed + slitsLeft > 0 && (
+            <span className="world-quiet" title={w.slitsHint(check.slits)}>
+              {w.slitsLine(slitsClosed, slitsLeft)}
+            </span>
+          )}
           {place.group === "repairable" &&
             (memory.enabled && !silent ? (
               <MalProposal
@@ -547,6 +555,11 @@ function PlaceRow({
       )}
     </li>
   );
+}
+
+/** How many holes over roads a check leaves open, for whatever reason. */
+function slitsLeftOf(slits: SlitCount): number {
+  return slits.leftWide + slits.leftWater + slits.leftDoor + slits.leftAnchor + slits.leftBlocked;
 }
 
 /** Keeps the repair of an open place in the patch, or takes it back, for places Mal does not speak about. */

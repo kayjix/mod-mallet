@@ -8,7 +8,7 @@ import { Segmented } from "./ui/kit";
 import "./paths-repair.css";
 
 /** The kinds of entry: ringed things lost, paths the repair brings back, takes away, doors. */
-export type RepairEntryKind = "lost" | "added" | "removed";
+export type RepairEntryKind = "lost" | "added" | "removed" | "open";
 
 /** One entry of the legend. */
 export interface RepairEntry {
@@ -64,7 +64,7 @@ export function RepairEntries({
       {entries.length > 0 && (
         <ul className="paths-legend-list" onMouseLeave={() => onPoint(null)}>
           {entries.map((entry) => (
-            <li key={entry.kind}>
+            <li key={`${entry.kind}:${entry.label}`}>
               <button
                 type="button"
                 className="paths-legend-mod"
@@ -92,4 +92,5 @@ const SWATCH: Record<RepairEntryKind, string> = {
   lost: "lost",
   added: "repaired",
   removed: "takenOut",
+  open: "open",
 };

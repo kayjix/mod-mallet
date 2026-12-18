@@ -32,7 +32,8 @@ export function showsGame(view: RepairView): boolean {
 
 /**
  * The groups of triangles a view draws: those around the repair (stepped
- * back while a part of the legend is lit) and, only with the repair shown,
+ * back while a part of the legend is lit, `stepBack`, which follows
+ * the lit part of the repair unless given) and, only with the repair shown,
  * the repair itself. As in the game, the repair is never drawn.
  */
 export function drawnGroups(
@@ -40,10 +41,10 @@ export function drawnGroups(
   repair: PathsOverlay | null,
   view: RepairView,
   look: RepairLook,
+  stepBack: boolean = (look.lit ?? null) !== null,
 ): PathGroup[] {
-  const lit = look.lit ?? null;
   return [
-    ...(lit !== null && repairVisible(view) ? fadedGroups(around) : around),
+    ...(stepBack && repairVisible(view) ? fadedGroups(around) : around),
     ...(repair !== null && repairVisible(view) ? repairGroups(repair, look) : []),
   ];
 }

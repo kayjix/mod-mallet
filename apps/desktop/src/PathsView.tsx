@@ -1339,9 +1339,15 @@ function PathsStage({
   });
   const paths = useMemo<PathsOverlay | null>(() => {
     const base = withPaths(pathsMode.overlay, null);
-    const look: RepairLook = { glow, proposed: !chosen, lit };
-    const groups = drawnGroups(base?.groups ?? [], repair, view, look);
-    const marks = [...(base?.marks ?? []), ...(rings === null ? [] : [rings])];
+    // A lit road hole steps the paths around back, but lights nothing of the
+    // repair itself.
+    const look: RepairLook = { glow, proposed: !chosen, lit: lit === "open" ? null : lit };
+    const groups = drawnGroups(base?.groups ?? [], repair, view, look, lit !== null);
+    const marks = [
+      ...(base?.marks ?? []),
+      ...(rings === null ? [] : [rings]),
+      ...(repair !== null && repairVisible(view) ? (repair.marks ?? []) : []),
+    ];
     if (base === null && groups.length === 0 && marks.length === 0) {
       return null;
     }

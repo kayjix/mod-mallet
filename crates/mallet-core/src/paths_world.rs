@@ -18,10 +18,10 @@ use crate::reach::DestinationKind;
 /// (see [`place_key`]) holds the JSON of a [`WorldChoice`].
 pub const PATHWORLD_PREFIX: &str = "pathworld:";
 
-/// The version of the detection of buried triangles and of the provenance
-/// rules. A choice stores the fingerprint of the place made with it, so a
-/// change of the rules makes every stored choice old.
-pub const WORLD_VERSION: u32 = 2;
+/// The version of the detection of buried triangles, of slits over roads and
+/// of the provenance rules. A choice stores the fingerprint of the place made
+/// with it, so a change of the rules makes every stored choice old.
+pub const WORLD_VERSION: u32 = 3;
 
 /// The key of a place for choices and caches: the worldspace and the cell
 /// outside (`tamriel|42,-23`), `cell:` and the internal name inside. Lower
@@ -62,6 +62,14 @@ pub enum WorldStep {
     /// paths of every mesh of the cell that has some. They keep their
     /// numbers; nothing leads onto them or away from them.
     Dissolve,
+    /// The narrow slits in the paths over roads are closed: two edges of one
+    /// mesh that face each other across at most 160 units, over a road, where
+    /// the ground between is walkable.
+    Slits {
+        /// How many slits the check found to close; the write refuses the
+        /// place as changed where it finds another number then.
+        closed: u32,
+    },
     /// The paths of an earlier mod are grafted back into the mesh a later
     /// mod overrode for no reason, with the obstacle check of the
     /// provenance.
@@ -308,6 +316,47 @@ pub struct WorldGraft {
     pub added: Vec<[[i32; 3]; 3]>,
 }
 
+/// What the holes in the paths over the roads of one place come to: the slits
+/// that are closed, and the holes over roads that are left alone, by why.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SlitCount {
+    /// How many slits (at most 160 units wide) are closed.
+    pub closed: u32,
+    /// How many holes over roads are left because they are wider than a
+    /// slit.
+    pub left_wide: u32,
+    /// How many are left because they lie over water.
+    pub left_water: u32,
+    /// How many are left because a door is there.
+    pub left_door: u32,
+    /// How many are left because a place characters walk to or start from
+    /// lies near.
+    pub left_anchor: u32,
+    /// How many are left because something solid stands there, the floor is
+    /// steep or far from the land, or other paths lie over it.
+    pub left_blocked: u32,
+    /// The triangles that close the slits, to draw (at most a few hundred).
+    #[serde(default)]
+    pub laid: Vec<[[i32; 3]; 3]>,
+    /// The middle of each hole over a road that is left alone, to mark where
+    /// (at most a few hundred).
+    #[serde(default)]
+    pub left_at: Vec<[i32; 3]>,
+}
+
+impl SlitCount {
+    /// How many holes over roads are left alone, for whatever reason.
+    #[must_use]
+    pub fn left(&self) -> u32 {
+        self.left_wide
+            .saturating_add(self.left_water)
+            .saturating_add(self.left_door)
+            .saturating_add(self.left_anchor)
+            .saturating_add(self.left_blocked)
+    }
+}
+
 /// What one place offers in "Mallet your world": who placed what and whose
 /// paths serve it, the triangles that lie buried, the graft that is safe,
 /// and the choice that makes both.
@@ -324,6 +373,9 @@ pub struct WorldCheck {
     pub buried: Vec<BuriedCount>,
     /// The grafts of the preventive overrides.
     pub grafts: Vec<WorldGraft>,
+    /// The slits in the paths over roads, closed or left.
+    #[serde(default)]
+    pub slits: SlitCount,
     /// What choosing the place does, `None` where nothing is to be done.
     pub choice: Option<WorldChoice>,
 }
@@ -361,6 +413,7 @@ mod tests {
             fingerprint: "ab".to_owned(),
             steps: vec![
                 WorldStep::Dissolve,
+                WorldStep::Slits { closed: 3 },
                 WorldStep::Graft {
                     navmesh: "skyrim.esm:0F33C4".to_owned(),
                     loser: "X.esp".to_owned(),

@@ -903,6 +903,26 @@
           ]
         },
         {
+          "description": "The narrow slits in the paths over roads are closed: two edges of one\nmesh that face each other across at most 160 units, over a road, where\nthe ground between is walkable.",
+          "type": "object",
+          "properties": {
+            "closed": {
+              "description": "How many slits the check found to close; the write refuses the\nplace as changed where it finds another number then.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "slits"
+            }
+          },
+          "required": [
+            "type",
+            "closed"
+          ]
+        },
+        {
           "description": "The paths of an earlier mod are grafted back into the mesh a later\nmod overrode for no reason, with the obstacle check of the\nprovenance.",
           "type": "object",
           "properties": {

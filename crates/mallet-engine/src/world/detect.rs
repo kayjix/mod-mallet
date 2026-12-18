@@ -10,6 +10,7 @@
 
 use std::sync::Arc;
 
+use mallet_analysis::navmesh_repair::Roads;
 use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, PlacedAnchor, PlacedDestination};
 use mallet_core::facts::objects::{BaseKind, Bounds, PlacedObject};
@@ -69,6 +70,8 @@ pub struct CellInput<'a> {
     /// fixed order: a path near the edge of the cell can lie over a
     /// neighbour's land.
     pub ring_ground: Vec<&'a GroundCell>,
+    /// The roads painted into the land of the cell and the ring around it.
+    pub roads: Roads,
     /// The places characters walk to in the cell.
     pub destinations: &'a [PlacedDestination],
     /// The things no cut may come close to in the cell and the ring of
@@ -151,6 +154,10 @@ pub struct CellDetection {
     /// cut is told here and never dropped.
     #[serde(default)]
     pub protected: Vec<ProtectedHit>,
+    /// How many slits in the paths over roads a repair closes: narrow gaps
+    /// between two edges of one mesh where the ground between is walkable.
+    #[serde(default)]
+    pub slits: u32,
 }
 
 impl CellDetection {
@@ -166,9 +173,11 @@ impl CellDetection {
     /// Whether anything was found that deserves a look.
     #[must_use]
     pub fn flagged(&self) -> bool {
-        self.hits
-            .iter()
-            .any(|hit| hit.class != TriangleClass::Island && hit.count > 0)
+        self.slits > 0
+            || self
+                .hits
+                .iter()
+                .any(|hit| hit.class != TriangleClass::Island && hit.count > 0)
     }
 }
 

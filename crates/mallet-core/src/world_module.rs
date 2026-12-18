@@ -171,6 +171,9 @@ pub struct WorldPlace {
     /// start, markers).
     #[serde(default)]
     pub protected: u32,
+    /// How many slits in the paths over roads a repair closes here.
+    #[serde(default)]
+    pub slits: u32,
     /// How many paths an earlier mod's version brings back.
     pub grafted: u32,
     /// Why a graft of an earlier mod's paths is refused here, where one was

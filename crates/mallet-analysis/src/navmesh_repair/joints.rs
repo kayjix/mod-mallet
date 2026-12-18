@@ -514,7 +514,7 @@ fn refusal(
 }
 
 /// The lowest and highest east and north of a triangle.
-fn footprint(triangle: &[Point; 3]) -> ([f64; 2], [f64; 2]) {
+pub(super) fn footprint(triangle: &[Point; 3]) -> ([f64; 2], [f64; 2]) {
     triangle
         .iter()
         .fold(([f64::MAX; 2], [f64::MIN; 2]), |(low, high), corner| {
@@ -537,7 +537,7 @@ fn closes(
 
 /// Whether two triangles overlap seen from above, at heights less than
 /// [`LEVEL`] apart; touching along an edge or at a corner is no overlap.
-fn lies_over(a: &[Point; 3], b: &[Point; 3]) -> bool {
+pub(super) fn lies_over(a: &[Point; 3], b: &[Point; 3]) -> bool {
     let heights = |triangle: &[Point; 3]| {
         triangle
             .iter()

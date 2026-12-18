@@ -124,6 +124,9 @@ pub struct CellData {
     pub ground: Option<GroundCell>,
     /// A fingerprint of the cell's land, taken where it was read.
     pub land: Hash128,
+    /// How much of each of the 33 by 33 points of the land is road, from 0
+    /// to 255, where the cell has a road (southern row first).
+    pub roads: Option<Vec<u8>>,
     /// The places characters walk to in the cell.
     pub destinations: Vec<PlacedDestination>,
     /// The things no cut may come close to that stand in the cell:
