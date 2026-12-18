@@ -6,6 +6,61 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-19
+
+Plan 2, round 14: roads without slits, a world check that keeps city
+worlds apart and reads the game alone only where it must, a scan that uses
+every core, steadier paths for stacked places, and paths laid anew after a
+hand move. Nothing of what Mod Mallet writes has been tried in the game
+yet.
+
+### Added
+
+- "Mallet your world" closes narrow slits (up to 160 units) in the paths
+  over roads, and lists places that only have such slits. Holes in a road
+  it leaves open (too wide, over water, at a door, near something
+  characters use) are drawn as yellow rings in the 3D view.
+- After you move objects by hand, the paths around them are laid anew, as
+  after "Move apart"; good results are kept for you, and Mod Mallet says
+  whether characters still reach the benches, beds and other places that
+  went along.
+- Settings has a default for how many cores "Mallet your world" uses: few,
+  half (the default) or all.
+- `cargo xtask reference-places --runs N` prints the median generator time
+  per place.
+
+### Changed
+
+- A scan runs its checks side by side on all cores and reads the plugins
+  once for the paths: about 60 % of the time before, with the same report
+  and about 0.2 GB more memory at its peak.
+- The selected card on the Paths page is short, one line for the problem
+  and one for the suggestion; the rest sits behind an expand control, and
+  "Show all" lists everything lost or broken there.
+- Mal remembers "Another way" per place, even after a restart; "Don't ask
+  here again" leaves a quiet "changed here" line when the place changes.
+- "Mallet your world" reads the game's own files only for cells where it
+  found damage, protects more anchors (what doors and markers link to,
+  anchors switched off at the start that something switches on) and lists
+  mods that lay paths of their own as not repairable, with the reason.
+- "Move apart" looks for path conflicts along the whole pier or ship, and
+  its reach line counts only the new paths.
+- Roads are recognised by whole words in the ground texture's name.
+
+### Fixed
+
+- The paths of city worlds (Whiterun, Solitude, Windhelm, Riften,
+  Markarth) were mixed into Tamriel's cells by cell number.
+- A run of "Mallet your world" stopped half way no longer counts its cells
+  as compared with the game alone; they are checked again next time.
+- Paths for places where several navmeshes lie over each other are built
+  the same way every time, and no new triangle lies over an old one that
+  stays.
+- The eye in the 3D view switches the drawn repair off, so the place shows
+  as it is in the game today.
+- The number of slits a place says it closes matches what is written to
+  the patch.
+
 ## [0.16.0] - 2026-12-18
 
 Plan 2, round 13: a faster scan, a world check that knows what the game
@@ -963,7 +1018,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/kayjix/mod-mallet/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/kayjix/mod-mallet/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/kayjix/mod-mallet/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/kayjix/mod-mallet/compare/v0.13.3...v0.14.0
