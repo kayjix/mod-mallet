@@ -4,7 +4,9 @@
 //! 1. **Voxels** ([`raster`]). The land's and the models' triangles are
 //!    cut into columns of a few game units; each column keeps the solid
 //!    stretches of height in it. A stretch whose top faces up no steeper
-//!    than characters walk is a floor.
+//!    than characters walk is a floor. Where the columns lost a floor between
+//!    two others a step apart (the riser of a stair, a crack, a threshold),
+//!    paths made from nothing get one ([`bridge`]).
 //! 2. **Floors** ([`field`]). A floor with room for a character above it;
 //!    floors are linked where a character can step between them. The floors
 //!    within a character's radius of an edge are taken away (erosion).
@@ -21,6 +23,7 @@
 
 #![allow(clippy::many_single_char_names)]
 
+pub(crate) mod bridge;
 pub(crate) mod contour;
 pub(crate) mod field;
 pub(crate) mod raster;
@@ -217,6 +220,15 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
         field.add(settings, tri);
     }
     field.step_over_low_obstacles(units(settings.climb / settings.height));
+    // Paths made from nothing: floors over the gaps between floors that are a
+    // step apart, which the columns lost (a stair's riser, a crack, a
+    // threshold). Next to paths that exist, the ground is left as it is.
+    if input.seams.is_none() {
+        field.bridge_gaps(
+            units(settings.agent_height / settings.height),
+            units(settings.climb / settings.height),
+        );
+    }
     let covered = input.seams.map(|seams| seams.covered);
     let mut floors = field::Floors::of(
         &field,

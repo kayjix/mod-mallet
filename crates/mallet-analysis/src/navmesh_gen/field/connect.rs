@@ -523,3 +523,198 @@ impl Classes<'_> {
 fn index(number: u32) -> usize {
     usize::try_from(number).unwrap_or(usize::MAX)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+
+    use super::*;
+
+    /// A small deterministic generator of numbers, so that the cases are the
+    /// same on every run.
+    struct Dice(u64);
+
+    impl Dice {
+        fn next(&mut self, below: u32) -> u32 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            u32::try_from((self.0 >> 33) % u64::from(below.max(1))).unwrap_or(0)
+        }
+    }
+
+    /// The breadth-first search that the way to another group was before it
+    /// became a cheapest-way search (commit a112245): kept here to hold the
+    /// new one to it, with the weight at 0.
+    fn breadth_first(
+        floors: &Floors,
+        joining: &Joining<'_>,
+        classes: &Classes<'_>,
+        start: &[u32],
+        wanted: &dyn Fn(usize) -> bool,
+    ) -> Option<(Vec<u32>, usize)> {
+        let mut parent: HashMap<u32, u32> = HashMap::new();
+        let mut queue: VecDeque<(u32, i32)> = VecDeque::new();
+        for number in start {
+            parent.insert(*number, u32::MAX);
+            queue.push_back((*number, 0));
+        }
+        while let Some((here, taken)) = queue.pop_front() {
+            if taken >= joining.steps {
+                continue;
+            }
+            for beyond in joining
+                .before
+                .get(index(here))
+                .into_iter()
+                .flatten()
+                .flatten()
+            {
+                let left_out = joining
+                    .left_out
+                    .get(index(*beyond))
+                    .copied()
+                    .unwrap_or(false);
+                if parent.contains_key(beyond) || left_out {
+                    continue;
+                }
+                let Some(floor) = floors.get(*beyond) else {
+                    continue;
+                };
+                let room = joining.clearance.get(index(*beyond)).copied().unwrap_or(0);
+                if !floor.alive && room < MOST_NARROW {
+                    continue;
+                }
+                parent.insert(*beyond, here);
+                if floor.alive {
+                    let other = classes.class_of(*beyond);
+                    if other.is_some_and(|other| other != classes.from && wanted(other)) {
+                        let mut path = Vec::new();
+                        let mut at = here;
+                        while at != u32::MAX && classes.class_of(at) != Some(classes.from) {
+                            path.push(at);
+                            at = parent.get(&at).copied().unwrap_or(u32::MAX);
+                        }
+                        return other.map(|other| (path, other));
+                    }
+                }
+                queue.push_back((*beyond, taken + 1));
+            }
+        }
+        None
+    }
+
+    /// A grid of `width` by `depth` floors, one in each column, some taken
+    /// away, in groups.
+    fn grid(dice: &mut Dice, width: i64, depth: i64) -> (Floors, Vec<[Option<u32>; 4]>) {
+        let mut all = Vec::new();
+        let mut before = Vec::new();
+        let at = |x: i64, y: i64| -> Option<u32> {
+            (x >= 0 && y >= 0 && x < width && y < depth)
+                .then(|| u32::try_from(x + y * width).ok())
+                .flatten()
+        };
+        for y in 0..depth {
+            for x in 0..width {
+                all.push(Floor {
+                    x,
+                    y,
+                    floor: 0,
+                    ceiling: super::super::SKY,
+                    links: [None; 4],
+                    region: 0,
+                    alive: dice.next(10) < 6,
+                });
+                let mut links = [None; 4];
+                for (slot, (dx, dy)) in links.iter_mut().zip(super::super::DIRECTIONS) {
+                    // A few walls: no link where one stands.
+                    if dice.next(12) != 0 {
+                        *slot = at(x + dx, y + dy);
+                    }
+                }
+                before.push(links);
+            }
+        }
+        let columns = (0..width * depth)
+            .map(|number| (u32::try_from(number).unwrap_or(0), 1))
+            .collect();
+        (
+            Floors {
+                width,
+                depth,
+                columns,
+                all,
+                regions: Vec::new(),
+                agent: 32,
+                climb: 11,
+            },
+            before,
+        )
+    }
+
+    #[test]
+    fn a_way_with_no_weight_is_the_breadth_first_way_of_old() {
+        let mut dice = Dice(0x00C0_FFEE);
+        let mut found_some = 0;
+        for case in 0..400 {
+            let (width, depth) = (6 + i64::from(dice.next(10)), 6 + i64::from(dice.next(10)));
+            let (floors, before) = grid(&mut dice, width, depth);
+            let count = floors.all.len();
+            let groups = 2 + dice.next(4) as usize;
+            let group: Vec<usize> = floors
+                .all
+                .iter()
+                .map(|floor| {
+                    if floor.alive {
+                        dice.next(u32::try_from(groups).unwrap_or(2)) as usize
+                    } else {
+                        usize::MAX
+                    }
+                })
+                .collect();
+            let clearance: Vec<u16> = (0..count)
+                .map(|_| u16::try_from(dice.next(9)).unwrap_or(0))
+                .collect();
+            let left_out: Vec<bool> = (0..count).map(|_| dice.next(8) == 0).collect();
+            let roots: Vec<usize> = (0..groups).collect();
+            let from = dice.next(u32::try_from(groups).unwrap_or(2)) as usize;
+            let classes = Classes {
+                group: &group,
+                roots: &roots,
+                from,
+            };
+            let joining = Joining {
+                before: &before,
+                clearance: &clearance,
+                left_out: &left_out,
+                seeds: &[],
+                least: 1,
+                steps: 2 + i32::try_from(dice.next(14)).unwrap_or(2),
+                door_steps: 0,
+            };
+            let start: Vec<u32> = (0..count)
+                .filter(|number| group.get(*number) == Some(&from))
+                .filter_map(|number| u32::try_from(number).ok())
+                .collect();
+            let target = dice.next(u32::try_from(groups).unwrap_or(2)) as usize;
+            let wanted = |other: usize| other == target || target == from;
+            let old = breadth_first(&floors, &joining, &classes, &start, &wanted);
+            let new = floors.way_to_another(
+                &joining,
+                &classes,
+                &start,
+                &wanted,
+                Reach {
+                    steps: joining.steps,
+                    woods: false,
+                    narrow: MOST_NARROW,
+                    weigh: 0,
+                },
+            );
+            found_some += usize::from(old.is_some());
+            assert_eq!(old, new, "case {case}");
+        }
+        assert!(found_some > 40, "only {found_some} cases found a way");
+    }
+}
