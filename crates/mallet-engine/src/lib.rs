@@ -50,6 +50,7 @@ mod raster;
 mod reach;
 mod recheck;
 mod relay_proposal;
+mod relay_through;
 mod routes;
 mod script_owners;
 mod separation;

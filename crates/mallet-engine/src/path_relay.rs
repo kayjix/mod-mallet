@@ -315,7 +315,19 @@ pub(crate) fn made(
         .iter()
         .map(|(object, shape)| shape.hidden(object, &meshes))
         .collect();
-    let result = navmesh_repair::relay_swimming(
+    // The world as the game has it before the patch, for what the give-back
+    // may not undo: what stands where it stood, and what the patch moves or
+    // hides, at its old place.
+    let before: Vec<Hidden<'_>> = standing
+        .iter()
+        .filter(|(object, _)| !moved.contains_key(&object.id))
+        .map(|(object, shape)| shape.hidden(object, &meshes))
+        .chain(
+            gone.iter()
+                .map(|(object, shape)| shape.hidden(object, &meshes)),
+        )
+        .collect();
+    let result = navmesh_repair::relay_given_back(
         &near,
         &place,
         &region,
@@ -323,7 +335,9 @@ pub(crate) fn made(
         &left,
         &destinations,
         &swimming,
+        Some(&before),
     );
+    drop(before);
     drop(world);
     drop(left);
     if result.too_large || result.repair.added() > MOST_LAID {
@@ -598,6 +612,13 @@ mod probe {
             }),
         };
         let made = made(&options, &build, &[], &[]).unwrap();
+        println!(
+            "GIVE-BACK: {} of {} triangles cut in the region are given back (cut left {}, laid {})",
+            made.built.given_back,
+            made.built.given_back as usize + made.built.repair.removed(),
+            made.built.repair.removed(),
+            made.built.repair.added()
+        );
         let (mut cut, mut cut_swimming) = (0, 0);
         let (mut laid, mut laid_swimming) = (0, 0);
         for repaired in &made.built.repair.navmeshes {
@@ -713,6 +734,13 @@ mod probe {
             low[0], low[1], high[0], high[1], low[2]
         );
         let made = made(&options, &build, &[], &[]).unwrap();
+        println!(
+            "GIVE-BACK: {} of {} triangles cut in the region are given back (cut left {}, laid {})",
+            made.built.given_back,
+            made.built.given_back as usize + made.built.repair.removed(),
+            made.built.repair.removed(),
+            made.built.repair.added()
+        );
         let inside_xy =
             |p: [f64; 3]| p[0] >= low[0] && p[0] <= high[0] && p[1] >= low[1] && p[1] <= high[1];
         // Before: the paths of the game and mods under the tower footprint.

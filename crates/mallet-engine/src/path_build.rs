@@ -545,6 +545,7 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
         inside_buildings: fresh
             .inside_buildings
             .saturating_add(joined.inside_buildings),
+        given_back: fresh.given_back.saturating_add(joined.given_back),
     }
 }
 
@@ -695,11 +696,24 @@ fn rate(made: &Made, after: &[NavmeshShape], lost: usize) -> Option<PathBuildQua
         .iter()
         .filter(|spot| spot.state == SpotState::Reached)
         .count();
+    // No door or marker near: where every way through the region is kept,
+    // those stand in for them (`relay_through`); where one is not, nothing is
+    // proved, as before.
+    let (reached, of) = if chosen.is_empty() {
+        let through = crate::relay_through::through_ways(made);
+        if through.kept == through.of {
+            (through.kept, through.of)
+        } else {
+            (0, 0)
+        }
+    } else {
+        (count(reached), count(chosen.len()))
+    };
     Some(PathBuildQuality::rate(
         generated.coverage,
         generated.clearance,
-        count(reached),
-        count(chosen.len()),
+        reached,
+        of,
         count(lost),
     ))
 }
