@@ -44,6 +44,7 @@ import type { SafePathRepairs } from "../generated/safe-path-repairs";
 import type { PatchClash, PathProof, RepairProof } from "../generated/written-patch";
 import type { Lang } from "../i18n";
 import { conflictPoints } from "./conflict-points";
+import { bigCatalogue, SAMPLE_BIG_CATALOGUE } from "./sample-big-catalogue";
 import { heavyMesh, heavyObjects, heavyTexture, SAMPLE_HEAVY } from "./sample-heavy";
 import {
   houseBox,
@@ -2221,7 +2222,8 @@ export const sampleApi: Api = {
       // Slower than other answers, so the shimmer can be seen.
       600,
     ),
-  catalogue: () => later(sampleCatalogue()),
+  catalogue: () =>
+    later(SAMPLE_BIG_CATALOGUE ? bigCatalogue(sampleCatalogue()) : sampleCatalogue()),
   assetVersions: (models) => later(withChoices(sampleVersions(models))),
   assetView: (path, version) => later(sampleCube(path, SAMPLE_COLOURS[version] ?? "#8a8a8a")),
   assetChoices: () => later({ ...assetChoices }),
