@@ -3313,3 +3313,238 @@ fn followup_equivalence() {
     );
     assert_eq!(bytes(&first), bytes(&second));
 }
+
+/// What stands behind each cell of `PROBE_CELLS` (`x,y;x,y;...`) that the
+/// audit flags: the versions of its meshes and who wrote them, whether a mod
+/// changed the land, the solid objects of mods in the cell and its ring, the
+/// models among them that could not be read, and what the audit found.
+/// Read only; for sorting the flagged cells into real damage, edge cells,
+/// ruin shells and the rest.
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_cells() {
+    use mallet_engine::world::audited::AuditDetector;
+    use mallet_engine::world::detect::TriangleClass;
+    use mallet_engine::world::pool::Cores;
+    use mallet_engine::world::run::{WorldRequest, WorldServices, run_world};
+    use mallet_engine::world::setup::SetupReader;
+    use mallet_engine::world::snapshot::{OfficialLand, PlaceKey};
+    use mallet_engine::world::source::{FixedReader, WorldReader, WorldScope};
+    let setup = setup();
+    let cells: Vec<(i32, i32)> = std::env::var("PROBE_CELLS")
+        .unwrap_or_default()
+        .split(';')
+        .filter_map(|pair| {
+            let (x, y) = pair.split_once(',')?;
+            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+        })
+        .collect();
+    let place = PlaceKey::World("Tamriel".to_owned());
+    let (mut reader, models) = SetupReader::for_options(&setup.options).unwrap();
+    let scope = WorldScope::cells("Tamriel", cells.iter().copied());
+    let mut snapshot = reader.read(&scope);
+    let mut wanted = BTreeSet::new();
+    for (x, y) in &cells {
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                wanted.insert((x + dx, y + dy));
+            }
+        }
+    }
+    reader.read_official(&mut snapshot, &BTreeMap::from([(place.clone(), wanted)]));
+    let mut request = WorldRequest::new(scope);
+    request.cores = Cores::Exact(4);
+    let outcome = run_world(
+        WorldServices {
+            reader: Box::new(FixedReader::new(snapshot.clone())),
+            models: Arc::clone(&models),
+            detector: Arc::new(AuditDetector::new()),
+            cache: None,
+        },
+        &request,
+        &Arc::new(mallet_engine::world::pool::Control::new()),
+        None,
+    );
+    for cell in &cells {
+        let Some(data) = snapshot.cell(&place, *cell) else {
+            println!("CELL {},{}: not read", cell.0, cell.1);
+            continue;
+        };
+        let meshes: Vec<String> = data
+            .navmeshes
+            .iter()
+            .map(|m| {
+                format!(
+                    "{}{}:{}({} tri)",
+                    m.plugin,
+                    if m.used { "*" } else { "" },
+                    m.id.local_id,
+                    m.triangles.len()
+                )
+            })
+            .collect();
+        let land = match data.official.as_ref().map(|o| &o.land) {
+            Some(OfficialLand::Same) => "land as the game's".to_owned(),
+            Some(OfficialLand::Differs(Some(_))) => "a mod changed the land".to_owned(),
+            Some(OfficialLand::Differs(None)) => "a mod added the land".to_owned(),
+            None => "land not compared".to_owned(),
+        };
+        let mut unread: BTreeMap<String, usize> = BTreeMap::new();
+        let mut modded: BTreeMap<String, usize> = BTreeMap::new();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                let Some(near) = snapshot.cell(&place, (cell.0 + dx, cell.1 + dy)) else {
+                    continue;
+                };
+                for object in &near.objects {
+                    let Some(model) = &object.model else {
+                        continue;
+                    };
+                    if models.read(model).is_none() {
+                        *unread
+                            .entry(format!("{model} ({})", object.object.plugin))
+                            .or_default() += 1;
+                    }
+                    if !is_official_name(&object.object.plugin) {
+                        *modded.entry(object.object.plugin.clone()).or_default() += 1;
+                    }
+                }
+            }
+        }
+        // The solid things mods placed in the cell itself, by model.
+        let mut own: BTreeMap<String, usize> = BTreeMap::new();
+        for object in &data.objects {
+            if let Some(model) = &object.model
+                && !is_official_name(&object.object.plugin)
+            {
+                *own.entry(format!("{model} ({})", object.object.plugin))
+                    .or_default() += 1;
+            }
+        }
+        let own: Vec<(String, usize)> = {
+            let mut list: Vec<(String, usize)> = own.into_iter().collect();
+            list.sort_by_key(|entry| std::cmp::Reverse(entry.1));
+            list.truncate(10);
+            list
+        };
+        // Where the objects with a model named in PROBE_MODEL stand (any owner).
+        if let Ok(wanted) = std::env::var("PROBE_MODEL") {
+            for object in (-1..=1)
+                .flat_map(|dx| (-1..=1).map(move |dy| (cell.0 + dx, cell.1 + dy)))
+                .filter_map(|near| snapshot.cell(&place, near))
+                .flat_map(|near| near.objects.iter())
+            {
+                if object
+                    .model
+                    .as_deref()
+                    .is_some_and(|model| model.contains(&wanted))
+                {
+                    println!(
+                        "OBJECT {},{}: {} {} at {:?} turned {:?} scale {} bounds {:?} kind {:?}",
+                        cell.0,
+                        cell.1,
+                        object.model.as_deref().unwrap_or(""),
+                        object.object.plugin,
+                        object.object.position,
+                        object.object.rotation,
+                        object.object.scale,
+                        object.bounds,
+                        object.kind
+                    );
+                }
+            }
+            if let Some(ground) = &data.ground {
+                println!(
+                    "LAND {},{}: heights from {:?} to {:?}",
+                    cell.0,
+                    cell.1,
+                    ground.heights.iter().min(),
+                    ground.heights.iter().max()
+                );
+            }
+        }
+        let found = outcome.results.get(&(place.clone(), *cell));
+        let (buried, inside, not_judged) = found.map_or((0, 0, 0), |f| {
+            (
+                f.count(TriangleClass::Buried),
+                f.count(TriangleClass::InObject),
+                f.count(TriangleClass::NotJudged),
+            )
+        });
+        let hit_meshes: Vec<String> = found
+            .into_iter()
+            .flat_map(|f| &f.hits)
+            .flat_map(|hit| {
+                hit.meshes.iter().map(move |m| {
+                    format!(
+                        "{:?} {} {} x{}",
+                        hit.class,
+                        m.navmesh,
+                        m.plugin,
+                        m.triangles.len()
+                    )
+                })
+            })
+            .collect();
+        println!(
+            "CELL {},{}: buried {buried} inside {inside} not judged {not_judged}; meshes {meshes:?}; {land}; mods' solid things near {modded:?}; unread models near {unread:?}; hits {hit_meshes:?}; solid things of mods in the cell {own:?}",
+            cell.0, cell.1
+        );
+    }
+}
+
+/// The corners and the map frame of Tamriel as the game's own plugin gives
+/// them, to tell edge cells. Read only.
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_bounds() {
+    let setup = setup();
+    let (name, path) = setup.plugins.first().expect("a plugin").clone();
+    let request = Request {
+        flat: &[],
+        nested: &[*b"WRLD"],
+        nested_records: &[*b"WRLD"],
+        nested_overrides: &[],
+    };
+    let file = File::open(&path).unwrap();
+    let read = plugin::read_request_where(&mut BufReader::new(file), &request, &|_| false).unwrap();
+    for record in &read.records {
+        if &record.signature != b"WRLD" || edid(record).as_deref() != Some("Tamriel") {
+            continue;
+        }
+        let float = |data: &[u8], at: usize| {
+            data.get(at..at + 4)
+                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+        };
+        for signature in [b"NAM0", b"NAM9"] {
+            if let Some(data) = record.first(signature) {
+                println!(
+                    "BOUNDS {} {}: {:?} {:?} in cells {:?} {:?}",
+                    name,
+                    String::from_utf8_lossy(signature),
+                    float(data, 0),
+                    float(data, 4),
+                    float(data, 0).map(|v| (v / 4096.0).floor()),
+                    float(data, 4).map(|v| (v / 4096.0).floor()),
+                );
+            }
+        }
+        if let Some(data) = record.first(b"MNAM") {
+            let int = |at: usize| {
+                data.get(at..at + 2)
+                    .map(|b| i16::from_le_bytes(b.try_into().unwrap()))
+            };
+            println!(
+                "BOUNDS MNAM usable {:?} x {:?}, north-west cell {:?},{:?}, south-east cell {:?},{:?}",
+                data.get(0..4)
+                    .map(|b| i32::from_le_bytes(b.try_into().unwrap())),
+                data.get(4..8)
+                    .map(|b| i32::from_le_bytes(b.try_into().unwrap())),
+                int(8),
+                int(10),
+                int(12),
+                int(14)
+            );
+        }
+    }
+}

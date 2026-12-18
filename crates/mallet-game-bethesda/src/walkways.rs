@@ -863,7 +863,7 @@ mod tests {
         assert_eq!(full.len(), 1);
         assert_eq!(read_plugins_ground(&plugins, &around), full);
         // No cell chosen, no ground.
-        assert!(read_plugins_ground(&plugins, &Around::default()).is_empty());
+        assert_eq!(read_plugins_ground(&plugins, &Around::default()).len(), 0);
     }
 
     #[test]
