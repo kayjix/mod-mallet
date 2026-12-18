@@ -145,12 +145,18 @@ The contract of the detector and of a fingerprint grew; the rest stands.
   found something, and leaves out what the game's own version of the mesh has
   too (`CellDetection::inherited` counts it). A detector still must not look
   beyond the ring of the cell.
+- **The detector gets the land of the ring.** `CellInput::ring_ground` and
+  `OfficialInput::ring_ground` hold the land of the eight cells around (the
+  fingerprint already carried it): a path near the edge of a cell can lie over
+  a neighbour's land. The detector's version is `audit-3`. The reader keeps
+  only the land of the worldspace itself, not that of a worldspace standing on
+  its land.
 - **What a fingerprint holds** now includes that difference: the objects
   the game alone has that the setup does not have as they are (and the other
   way round) go into the hash of the cell's objects, the game's land where it
   differs into the hash of its land, and which version of each mesh the game
   alone uses into the winners. The ring of neighbours carries them with the
-  objects and the land. The detector's version is `audit-2`.
+  objects and the land.
 - **Read once, not twice.** The measurements (book of the paths, *The tile
   engine*) put the extra read at about 7 s next to the setup's own 12 s on
   the reference setup, almost all of it parsing `Skyrim.esm` again; on a

@@ -3,10 +3,10 @@
 //! (ADR 0124).
 //!
 //! It judges one cell from what the engine hands it: the cell's land, the
-//! objects in the cell and the ring around it, and the places characters
-//! walk to. The land of the cells around is not part of the input, so a
-//! triangle that lies over a neighbour's land is "no land known" and is not
-//! cut. Islands are only counted, never flagged.
+//! objects in the cell and the ring around it, the land of the cell and of
+//! the ring (a path near the edge of a cell can lie over a neighbour's
+//! land), and the places characters walk to. Islands are only counted,
+//! never flagged.
 //!
 //! Where the engine also hands it the cell as the game alone has it (the
 //! official plugins, no mod), the cell is judged a second time against that
@@ -27,7 +27,7 @@ use super::detect::{
 };
 
 /// The detector's version; change it with what it returns.
-const VERSION: &str = "audit-2";
+const VERSION: &str = "audit-3";
 
 /// See the module.
 #[derive(Debug, Default, Clone)]
@@ -47,7 +47,7 @@ impl AuditDetector {
     fn audit(
         &self,
         place: &Place,
-        ground: Option<&GroundCell>,
+        ground: &[&GroundCell],
         objects: &[SolidObject<'_>],
         meshes: &[NavmeshShape],
         anchors: &[Anchor],
@@ -80,10 +80,10 @@ impl AuditDetector {
             })
             .map(|solid| &solid.object.id)
             .collect();
-        let ground: &[_] = ground.map_or(&[], std::slice::from_ref);
+        let ground: Vec<GroundCell> = ground.iter().map(|cell| (*cell).clone()).collect();
         let scene = Scene::new(
             place,
-            ground,
+            &ground,
             &hidden,
             &|object| natural.contains(&object.object.id),
             &self.rules,
@@ -116,7 +116,12 @@ impl CellDetector for AuditDetector {
         };
         let place = first.place.clone();
         let anchors = anchors_of(input.destinations, &place);
-        let mut audit = self.audit(&place, input.ground, &input.objects, &meshes, &anchors);
+        let land: Vec<&GroundCell> = input
+            .ground
+            .into_iter()
+            .chain(input.ring_ground.iter().copied())
+            .collect();
+        let mut audit = self.audit(&place, &land, &input.objects, &meshes, &anchors);
         let mut inherited = 0;
         // Only a cell with something flagged needs the game's own version:
         // what it has too is the game's.
@@ -125,13 +130,12 @@ impl CellDetector for AuditDetector {
         {
             let versions: Vec<NavmeshShape> =
                 official.navmeshes.iter().map(|m| (*m).clone()).collect();
-            let known = self.audit(
-                &place,
-                official.ground,
-                &official.objects,
-                &versions,
-                &anchors,
-            );
+            let known_land: Vec<&GroundCell> = official
+                .ground
+                .into_iter()
+                .chain(official.ring_ground.iter().copied())
+                .collect();
+            let known = self.audit(&place, &known_land, &official.objects, &versions, &anchors);
             let before = audit.buried() + audit.inside();
             audit = audit.without_inherited(&meshes, &versions, &known);
             inherited = before.saturating_sub(audit.buried() + audit.inside());
@@ -213,6 +217,7 @@ mod tests {
             cell: (0, 0),
             navmeshes: &[],
             ground: None,
+            ring_ground: Vec::new(),
             destinations: &[],
             objects: Vec::new(),
             official: None,

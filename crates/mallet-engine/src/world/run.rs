@@ -26,9 +26,10 @@ use super::hash::Hash128;
 use super::models::{ModelCache, ModelSource};
 use super::pool::Cores;
 use super::pool::{Control, logical_cores, run_indexed, worker_count};
-use super::snapshot::{Cell, OfficialLand, PlaceKey, WorldObject, WorldSnapshot};
+use super::snapshot::{Cell, CellData, OfficialLand, PlaceKey, WorldObject, WorldSnapshot};
 use super::source::{WorldReader, WorldScope};
 use super::tiles::{DEFAULT_TILE_SIZE, TileId, clamp_size, tile_of};
+use mallet_core::facts::navmeshes::GroundCell;
 
 /// Where a run is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -327,6 +328,21 @@ fn official_objects_of<'a>(
     objects
 }
 
+/// The ground of the cells around `cell` (not the cell itself), in the order
+/// of [`reach`], as `ground_of` gives it.
+fn ring_ground_of<'a>(
+    snapshot: &'a WorldSnapshot,
+    place: &PlaceKey,
+    cell: Cell,
+    ground_of: impl Fn(&'a CellData) -> Option<&'a GroundCell>,
+) -> Vec<&'a GroundCell> {
+    reach(place, cell)
+        .filter(|near| *near != cell)
+        .filter_map(|near| snapshot.cell(place, near))
+        .filter_map(ground_of)
+        .collect()
+}
+
 /// What the detector gets for `cell`.
 fn input_for<'a>(
     snapshot: &'a WorldSnapshot,
@@ -345,6 +361,12 @@ fn input_for<'a>(
             OfficialLand::Same => data.ground.as_ref(),
             OfficialLand::Differs(ground) => ground.as_ref(),
         },
+        ring_ground: ring_ground_of(snapshot, place, cell, |near| {
+            match near.official.as_ref().map(|official| &official.land) {
+                Some(OfficialLand::Differs(ground)) => ground.as_ref(),
+                _ => near.ground.as_ref(),
+            }
+        }),
         objects: official_objects_of(snapshot, place, cell, models),
     });
     Some(CellInput {
@@ -352,6 +374,7 @@ fn input_for<'a>(
         cell,
         navmeshes: &data.navmeshes,
         ground: data.ground.as_ref(),
+        ring_ground: ring_ground_of(snapshot, place, cell, |near| near.ground.as_ref()),
         destinations: &data.destinations,
         objects: objects_of(snapshot, place, cell, models),
         official,

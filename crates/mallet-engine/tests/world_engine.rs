@@ -926,6 +926,7 @@ mod never_panics {
                 cell: (0, 0),
                 navmeshes: &shapes,
                 ground: Some(&ground_cell),
+                ring_ground: Vec::new(),
                 destinations: &[],
                 objects: objects
                     .iter()

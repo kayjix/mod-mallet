@@ -577,8 +577,10 @@ fn calibrate() {
                                     islands: audit.islands.len(),
                                     small_islands: audit.small_islands(),
                                     left_when_game_alone: {
-                                        // The game alone as the second scene: every triangle the
-                                        // audit flags is flagged in the game's own version too.
+                                        // A check of the matching only, 0 by construction: the
+                                        // game's audit is compared with itself, so every flagged
+                                        // triangle matches. It says nothing about the rules'
+                                        // false positives; the raw count above does.
                                         let own = audit.without_inherited(&meshes, &meshes, &audit);
                                         own.buried() + own.inside()
                                     },
@@ -635,7 +637,7 @@ fn calibrate() {
         if which == 0 {
             let left = mine.iter().filter(|r| r.left_when_game_alone > 0).count();
             println!(
-                "  WITH THE GAME ALONE AS THE SECOND SCENE (without_inherited against the same meshes): {left} of {total_cells} cells flagged, {} triangles left",
+                "  MATCHING CHECK, 0 BY CONSTRUCTION (without_inherited of the game against itself, not a false-positive rate): {left} of {total_cells} cells flagged, {} triangles left",
                 mine.iter().map(|r| r.left_when_game_alone).sum::<usize>()
             );
         }

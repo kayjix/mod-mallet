@@ -506,3 +506,41 @@ mod never_panics {
         }
     }
 }
+
+/// The strip of [`mesh`] turned to run west from its first corner, so that
+/// most of it lies in the cell to the west (the winding is kept).
+fn reaching_west(cell: Cell, plugin: &str, used: bool) -> NavmeshShape {
+    let mut shape = mesh(cell, plugin, used, 0);
+    let from = cell.0 * 4096 + 500;
+    for vertex in &mut shape.vertices {
+        vertex[0] = cell.0 * 4096 + 4 - (vertex[0] - from);
+    }
+    for triangle in &mut shape.triangles {
+        triangle.swap(1, 2);
+    }
+    shape
+}
+
+#[test]
+fn a_mod_that_raises_the_land_of_a_neighbour_is_blamed_for_the_paths_over_it() {
+    let mut snapshot = world(3, 0, 0);
+    cell_mut(&mut snapshot, (1, 1)).navmeshes = vec![
+        reaching_west((1, 1), "skyrim.esm", false),
+        reaching_west((1, 1), "mod.esp", true),
+    ];
+    // The land stays as the game has it: the strip is healthy.
+    let outcome = audit(&snapshot, 2);
+    assert!(!found(&outcome, (1, 1)).flagged());
+    // The mod raises the land of the cell to the west, not of the cell the
+    // strip belongs to.
+    {
+        let neighbour = cell_mut(&mut snapshot, (0, 1));
+        neighbour.ground = Some(ground((0, 1), 300));
+        neighbour.official.as_mut().unwrap().land = OfficialLand::Differs(Some(ground((0, 1), 0)));
+    }
+    let outcome = audit(&snapshot, 2);
+    let result = found(&outcome, (1, 1));
+    assert!(result.flagged());
+    assert!(result.count(TriangleClass::Buried) > 0);
+    assert_eq!(result.inherited, 0);
+}

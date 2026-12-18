@@ -220,12 +220,67 @@ fn the_audit_with_and_without_the_game_alone() {
             "  read {} ms, detect {} ms",
             outcome.summary.read_ms, outcome.summary.detect_ms
         );
+        // The cell the feature exists for: a mod's land over the game's meshes.
+        let key = (PlaceKey::World("Tamriel".to_owned()), (44, -14));
+        println!(
+            "  Tamriel 44,-14: {}",
+            outcome.results.get(&key).map_or_else(
+                || "not judged (not in the scope)".to_owned(),
+                |d| format!(
+                    "judged {}, buried {}, inside {}, inherited {}",
+                    d.judged,
+                    d.count(TriangleClass::Buried),
+                    d.count(TriangleClass::InObject),
+                    d.inherited
+                )
+            )
+        );
         flagged_cells.push(flagged);
     }
     for (cell, buried, inside) in flagged_cells.last().unwrap().iter().take(40) {
         println!(
             "  still flagged: Tamriel {},{}: buried {buried}, inside {inside}",
             cell.0, cell.1
+        );
+    }
+}
+
+/// A cell a mod only changes the land of (Tamriel 44,-14 on the reference
+/// setup), judged by the audit with its ring: what the engine finds there.
+#[test]
+#[ignore = "reads the real setup"]
+fn a_cell_where_a_mod_changes_the_land() {
+    use mallet_engine::world::audited::AuditDetector;
+    use mallet_engine::world::detect::TriangleClass;
+    let mut request = WorldRequest::new(WorldScope::cells("Tamriel", [(44, -14)]));
+    request.cores = threads();
+    let (reader, models) = SetupReader::for_options(&options()).unwrap();
+    let outcome = run_world(
+        WorldServices {
+            reader: Box::new(reader),
+            models,
+            detector: Arc::new(AuditDetector::new()),
+            cache: None,
+        },
+        &request,
+        &Arc::new(Control::new()),
+        None,
+    );
+    let key = (PlaceKey::World("Tamriel".to_owned()), (44, -14));
+    let found = outcome.results.get(&key).unwrap();
+    assert!(
+        found.count(TriangleClass::Buried) > 0,
+        "a mod's land over the game's meshes is damage"
+    );
+    for ((_, cell), detection) in &outcome.results {
+        println!(
+            "Tamriel {},{}: judged {}, buried {}, inside {}, inherited {}",
+            cell.0,
+            cell.1,
+            detection.judged,
+            detection.count(TriangleClass::Buried),
+            detection.count(TriangleClass::InObject),
+            detection.inherited
         );
     }
 }

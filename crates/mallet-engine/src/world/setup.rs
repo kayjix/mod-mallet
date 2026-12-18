@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
-use mallet_core::facts::navmeshes::{GroundCell, NearHidden};
+use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, NearHidden};
 use mallet_core::facts::objects::{Place, PlacedObject};
 use mallet_game_bethesda::Game;
 use mallet_game_bethesda::area::{AreaObject, AreaReader, CellLand};
@@ -125,8 +125,8 @@ fn placed_object(object: &AreaObject, cell: Option<&RecordId>) -> Option<PlacedO
 struct OfficialRead {
     /// The versions of the navigation meshes the game alone uses, by cell.
     navmeshes: Vec<(Cell, mallet_core::facts::navmeshes::NavmeshShape)>,
-    /// The game alone's land, by cell.
-    ground: BTreeMap<Cell, GroundCell>,
+    /// The game alone's land, of every worldspace that has it.
+    ground: Vec<GroundCell>,
 }
 
 /// Whether two placed objects are the same thing in the same place: what
@@ -168,10 +168,11 @@ fn attach_official(
     objects: &BTreeMap<Cell, Vec<WorldObject>>,
     wanted: &BTreeSet<Cell>,
 ) {
-    let OfficialRead {
-        navmeshes,
-        mut ground,
-    } = read;
+    let OfficialRead { navmeshes, ground } = read;
+    let mut ground: BTreeMap<Cell, GroundCell> = ground
+        .into_iter()
+        .map(|cell| ((cell.x, cell.y), cell))
+        .collect();
     let mut meshes: BTreeMap<Cell, Vec<usize>> = BTreeMap::new();
     for (cell, shape) in &navmeshes {
         let Some(slot) = data.get(cell).and_then(|cell_data| {
@@ -216,9 +217,7 @@ fn attach_official(
             .cloned()
             .collect();
         let official_ground = ground.remove(cell);
-        // Only cells with paths are judged, so only theirs have land to
-        // compare.
-        let land = if !own.has_navmesh() || official_ground == own.ground {
+        let land = if official_ground == own.ground {
             OfficialLand::Same
         } else {
             OfficialLand::Differs(official_ground)
@@ -232,6 +231,20 @@ fn attach_official(
             added,
         });
     }
+}
+
+/// The worldspace most of `meshes` lie in.
+fn main_worldspace(meshes: &[NavmeshShape]) -> Option<RecordId> {
+    let mut counts: BTreeMap<&RecordId, usize> = BTreeMap::new();
+    for shape in meshes {
+        if let Place::Exterior { worldspace } = &shape.place {
+            *counts.entry(worldspace).or_default() += 1;
+        }
+    }
+    counts
+        .into_iter()
+        .max_by_key(|(_, count)| *count)
+        .map(|(id, _)| id.clone())
 }
 
 fn land_hash(land: &CellLand) -> Hash128 {
@@ -257,9 +270,7 @@ fn read_official(reader: &AreaReader, around: &Around) -> OfficialRead {
         let cell = cell_of_point(f64::from(vertex[0]), f64::from(vertex[1]));
         read.navmeshes.push((cell, shape));
     }
-    for ground in near.ground {
-        read.ground.insert((ground.x, ground.y), ground);
-    }
+    read.ground = near.ground;
     read
 }
 
@@ -313,7 +324,8 @@ impl SetupReader {
         let mut around = Around::default();
         let cells = around.worlds.entry(world.to_owned()).or_default();
         match choice {
-            CellChoice::Cells(set) => cells.extend(set.iter().copied()),
+            // The ring too: its land is part of what a cell is judged against.
+            CellChoice::Cells(set) => cells.extend(ring(set)),
             CellChoice::WithNavmesh | CellChoice::TouchedByMods => {
                 for x in -SEARCH_RADIUS..SEARCH_RADIUS {
                     for y in -SEARCH_RADIUS..SEARCH_RADIUS {
@@ -333,12 +345,18 @@ impl SetupReader {
                 (SEARCH_RADIUS, SEARCH_RADIUS),
             ]),
         });
-        let game_alone =
+        let mut game_alone =
             read_game_alone(&mut self.official, world, &around, game_centre, game_radius);
         {
             let (near, destinations) = self.reader.navmeshes_with_destinations(&around);
             let mut data: BTreeMap<Cell, CellData> = BTreeMap::new();
             let NearHidden { navmeshes, ground } = near;
+            // A worldspace that stands on the land of another has land cells
+            // with the same numbers: only the land of the world itself counts.
+            let world_id = main_worldspace(&navmeshes);
+            let own_land =
+                |cell: &GroundCell| world_id.as_ref().is_none_or(|id| &cell.worldspace == id);
+            game_alone.0.ground.retain(own_land);
             for shape in navmeshes {
                 let Some(vertex) = shape.vertices.first() else {
                     continue;
@@ -346,10 +364,9 @@ impl SetupReader {
                 let cell = cell_of_point(f64::from(vertex[0]), f64::from(vertex[1]));
                 data.entry(cell).or_default().navmeshes.push(shape);
             }
-            for cell_ground in ground {
-                if let Some(cell_data) = data.get_mut(&(cell_ground.x, cell_ground.y)) {
-                    cell_data.ground = Some(cell_ground);
-                }
+            for cell_ground in ground.into_iter().filter(own_land) {
+                let key = (cell_ground.x, cell_ground.y);
+                data.entry(key).or_default().ground = Some(cell_ground);
             }
             for destination in destinations {
                 let cell = cell_of_point(
@@ -362,6 +379,12 @@ impl SetupReader {
             }
 
             // 2. The cells that could be judged: those with a mesh the game uses.
+            let game_ground: BTreeMap<Cell, &GroundCell> = game_alone
+                .0
+                .ground
+                .iter()
+                .map(|cell| ((cell.x, cell.y), cell))
+                .collect();
             let candidates: BTreeSet<Cell> = data
                 .iter()
                 .filter(|(cell, data)| {
@@ -435,9 +458,12 @@ impl SetupReader {
                     .copied()
                     .filter(|cell| {
                         data.get(cell).is_some_and(|d| {
-                            d.navmeshes
-                                .iter()
-                                .any(|shape| !self.game.is_official(&shape.plugin))
+                            // A mod that only changes the land counts too: its
+                            // land can lie over the game's meshes.
+                            d.ground.as_ref() != game_ground.get(cell).copied()
+                                || d.navmeshes
+                                    .iter()
+                                    .any(|shape| !self.game.is_official(&shape.plugin))
                                 || d.objects.iter().any(|o| {
                                     !o.passable
                                         && o.model.is_some()
