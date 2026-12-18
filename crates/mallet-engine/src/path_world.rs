@@ -718,10 +718,13 @@ fn dissolve_records(
     grafted: &BTreeSet<String>,
 ) -> Result<Vec<(NavmeshRecord, NavmeshShape)>, PathFixRefusal> {
     let used = read.used();
+    // Counted before the reader is locked: counting takes the same lock, and
+    // a mutex is not reentrant.
+    let buried = buried_of(options, read);
     let reader = reader(options).ok_or(PathFixRefusal::NotRead)?;
     let reader = reader.lock().map_err(|_| PathFixRefusal::NotRead)?;
     let mut out = Vec::new();
-    for (count, id, taken) in buried_of(options, read) {
+    for (count, id, taken) in buried {
         if taken.is_empty() || grafted.contains(&count.navmesh.to_lowercase()) {
             continue;
         }
@@ -772,7 +775,9 @@ fn dissolve_records(
 /// each place's meshes and the repair's key in `origins` for the read-back
 /// proof; a place whose records are not written is named in `refused` by its
 /// key, with the reason. A mesh another repair of the patch writes refuses
-/// the place whole.
+/// the place whole; this runs before the paths to build, which check their
+/// own meshes against the records of this choice, so the order is safe both
+/// ways.
 pub(crate) fn add_world_records(
     options: &ScanOptions,
     repairs: &PathRepairs,

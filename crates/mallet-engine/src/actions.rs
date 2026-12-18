@@ -663,8 +663,10 @@ fn proved_paths(
 > {
     use mallet_core::repair_proof::RepairKind;
     let asked = repairs.between.clone();
+    // The places of "Mallet your world" taken out, each with its reason.
+    let mut dropped: Vec<mallet_core::walkway_repair::RefusedPath> = Vec::new();
     loop {
-        let built = crate::paths::paths_plugin(scan, repairs, own, moved)?;
+        let mut built = crate::paths::paths_plugin(scan, repairs, own, moved)?;
         let (proofs, others) = match &built.plugin.bytes {
             Some(bytes) => (
                 if asked.is_empty() {
@@ -716,6 +718,7 @@ fn proved_paths(
             && drop_edits.is_empty()
             && drop_world.is_empty()
         {
+            built.refused.append(&mut dropped);
             return Ok((built, proofs, others));
         }
         for proof in &differ {
@@ -735,6 +738,16 @@ fn proved_paths(
         repairs
             .edits
             .retain(|edit| !drop_edits.contains(&edit.id.as_str()));
+        for proof in others
+            .iter()
+            .filter(|proof| drop_world.contains(&proof.key.as_str()))
+        {
+            let reason = world_drop_reason(proof);
+            dropped.push(mallet_core::walkway_repair::RefusedPath {
+                navmesh: proof.key.clone(),
+                reason: mallet_core::walkway_repair::PathRefusal::Between { reason },
+            });
+        }
         repairs.world.retain(|choice| {
             !drop_world.contains(&mallet_core::paths_world::place_key(&choice.location).as_str())
         });
@@ -945,5 +958,58 @@ fn outcome_of(reply: Result<link::Reply, LinkError>) -> ActionOutcome {
             status: ActionStatus::Failed,
             detail: Some(error.to_string()),
         },
+    }
+}
+
+/// Why a place of "Mallet your world" was taken out after its read-back:
+/// it would cost places they reach today, it reads back otherwise than
+/// planned, or the places could not be looked at.
+fn world_drop_reason(
+    proof: &mallet_core::repair_proof::RepairProof,
+) -> mallet_core::paths_between::PathFixRefusal {
+    use mallet_core::paths_between::PathFixRefusal;
+    if !proof.lost.is_empty() {
+        PathFixRefusal::WouldLose {
+            count: u32::try_from(proof.lost.len()).unwrap_or(u32::MAX),
+        }
+    } else if !proof.as_planned {
+        PathFixRefusal::SetupChanged
+    } else {
+        PathFixRefusal::NotRead
+    }
+}
+
+#[cfg(test)]
+mod world_drop_tests {
+    use super::*;
+    use mallet_core::paths_between::PathFixRefusal;
+    use mallet_core::repair_proof::{RepairKind, RepairProof};
+
+    fn proof(as_planned: bool, reach_checked: bool, lost: &[&str]) -> RepairProof {
+        RepairProof {
+            kind: RepairKind::World,
+            key: "tamriel 1,2".to_owned(),
+            meshes: 1,
+            written: 1,
+            as_planned,
+            reach_checked,
+            lost: lost.iter().map(|each| (*each).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn a_dropped_place_always_has_a_reason() {
+        assert_eq!(
+            world_drop_reason(&proof(true, true, &["a", "b"])),
+            PathFixRefusal::WouldLose { count: 2 }
+        );
+        assert_eq!(
+            world_drop_reason(&proof(false, true, &[])),
+            PathFixRefusal::SetupChanged
+        );
+        assert_eq!(
+            world_drop_reason(&proof(true, false, &[])),
+            PathFixRefusal::NotRead
+        );
     }
 }
