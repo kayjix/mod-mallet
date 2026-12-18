@@ -74,6 +74,36 @@ fn mesh(place: Place, vertices: Vec<[i32; 3]>, triangles: Vec<[u32; 3]>) -> Navm
     }
 }
 
+/// The thresholds without the rules about flecks and lost paths, so that a
+/// test of one rule is not made a test of the others.
+fn plain_rules() -> Rules {
+    Rules {
+        fleck_most_triangles: 0,
+        ..Rules::default()
+    }
+}
+
+/// A strip of `count` triangles of 100 units from the corner `x`, `y`, at
+/// height `z`, joined along the edges they share.
+fn strip(place: Place, [x, y, z]: [i32; 3], count: usize) -> NavmeshShape {
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+    for column in 0..=(count / 2 + 1) {
+        let at = x + i32::try_from(column).unwrap_or(0) * 100;
+        vertices.push([at, y, z]);
+        vertices.push([at, y + 100, z]);
+    }
+    for number in 0..count {
+        let a = u32::try_from(number).unwrap_or(0);
+        triangles.push(if number % 2 == 0 {
+            [a, a + 1, a + 2]
+        } else {
+            [a, a + 2, a + 1]
+        });
+    }
+    mesh(place, vertices, triangles)
+}
+
 /// One triangle of 100 units at the corner `x`, `y`, at height `z`.
 fn one(place: Place, [x, y, z]: [i32; 3]) -> NavmeshShape {
     mesh(
@@ -137,7 +167,7 @@ fn audit_with(
     objects: &[Hidden<'_>],
     anchors: &[Anchor],
 ) -> CellAudit {
-    let rules = Rules::default();
+    let rules = plain_rules();
     let scene = Scene::new(place, ground, objects, &|_| false, &rules);
     audit_cell(
         &scene,
@@ -357,7 +387,7 @@ fn islands_are_compared_with_the_official_version() {
         .doors
         .push((1, RecordId::new("Skyrim.esm", 0x900)));
     let official = [one_piece];
-    let rules = Rules::default();
+    let rules = plain_rules();
     let ground = [land(0)];
     let scene = Scene::new(&outside(), &ground, &[], &|_| false, &rules);
     let audit = audit_cell(
@@ -570,7 +600,7 @@ fn a_hole_that_follows_a_rock_is_intentional_and_a_bare_one_is_a_gap() {
         bounds: None,
         kind: Some(BaseKind::Static),
     }];
-    let rules = Rules::default();
+    let rules = plain_rules();
     let obstacles = Scene::new(&outside(), &[], &hidden, &|_| false, &rules);
     // The hole is the rock's footprint, with the paths' margin.
     let hole = square_region(960.0, 960.0, 80.0);
@@ -599,7 +629,7 @@ fn a_rug_is_no_obstacle_and_an_unread_solid_box_is() {
         kind: Some(BaseKind::Static),
     }];
     let hole = square_region(960.0, 960.0, 80.0);
-    let rules = Rules::default();
+    let rules = plain_rules();
     let scene = Scene::new(&outside(), &[], &rug, &|_| false, &rules);
     assert_eq!(scene.judge_hole(&hole), Hole::Gap);
     let bounds = Bounds {
@@ -628,7 +658,7 @@ fn a_hole_in_a_wood_is_intentional() {
     // A hole 1000 units wide with one big rock in its middle: less than
     // 80 % of it lies near a rock, but the middle is a wood.
     let hole = square_region(1000.0, 1000.0, 1000.0);
-    let rules = Rules::default();
+    let rules = plain_rules();
     let scene = Scene::new(&outside(), &[], &hidden, &|_| false, &rules);
     assert_eq!(scene.judge_hole(&hole), Hole::Wood);
 }
@@ -799,7 +829,7 @@ fn a_piece_of_landscape_is_no_solid_to_lie_inside_of() {
     }];
     let ground = [land(-10_000)];
     let meshes = [one(outside(), [900, 900, 120])];
-    let rules = Rules::default();
+    let rules = plain_rules();
     let audit = |natural: bool| {
         let scene = Scene::new(&outside(), &ground, &hidden, &|_| natural, &rules);
         audit_cell(
@@ -911,7 +941,7 @@ fn an_island_is_only_hidden_by_the_same_mesh() {
         .push((1, RecordId::new("Skyrim.esm", 0x901)));
     let meshes = [first, second];
     let official = [official_first, official_second];
-    let rules = Rules::default();
+    let rules = plain_rules();
     let ground = [land(0)];
     let scene = Scene::new(&outside(), &ground, &[], &|_| false, &rules);
     let audit = audit_cell(
@@ -931,4 +961,132 @@ fn an_island_is_only_hidden_by_the_same_mesh() {
         .map(|island| (island.mesh, island.in_official == Some(true)))
         .collect();
     assert_eq!(new, vec![(0, true), (0, false), (1, false), (1, false)]);
+}
+
+/// The audit of `meshes` over the level land at `height`, with the rules of
+/// the calibration (the default).
+fn audit_calibrated(meshes: &[NavmeshShape], height: i32) -> CellAudit {
+    let rules = Rules::default();
+    let ground = [land(height)];
+    let scene = Scene::new(&outside(), &ground, &[], &|_| false, &rules);
+    audit_cell(
+        &scene,
+        &CellInput {
+            meshes,
+            official: None,
+            anchors: &[],
+        },
+    )
+}
+
+/// A strip of `total` triangles on the land (height 0) of which the corners
+/// numbered `deep` lie `depth` under it.
+fn strip_with_deep(
+    total: usize,
+    deep: std::ops::RangeInclusive<usize>,
+    depth: i32,
+) -> NavmeshShape {
+    let mut shape = strip(outside(), [1000, 1000, 0], total);
+    for (number, vertex) in shape.vertices.iter_mut().enumerate() {
+        if deep.contains(&number) {
+            vertex[2] = -depth;
+        }
+    }
+    shape
+}
+
+#[test]
+fn a_fleck_of_a_few_triangles_in_the_ground_is_not_damage() {
+    // Three triangles 300 under the land: a seam of the land, counted.
+    let audit = audit_calibrated(&[strip_with_deep(12, 4..=8, 300)], 0);
+    assert_eq!(audit.buried(), 0);
+    assert_eq!(audit.meshes[0].flecks, 3);
+    assert!(!audit.is_damaged());
+    // Four are a stretch of path in the ground.
+    let audit = audit_calibrated(&[strip_with_deep(12, 4..=9, 300)], 0);
+    assert_eq!(audit.buried(), 4);
+    assert_eq!(audit.meshes[0].flecks, 0);
+    assert_eq!(audit.meshes[0].buried_depths.len(), 4);
+}
+
+#[test]
+fn paths_far_under_the_land_or_buried_almost_whole_are_still_damage() {
+    // A mod that raises a mountain over a village buries meshes the way the
+    // game's own world edge does (Tamriel 44,-14: 94 % of a mesh, 780 to
+    // 2,500 units deep): nothing in the cell tells them apart, so nothing is
+    // hidden by depth or by share; the comparison with the game alone is
+    // what leaves out the game's own.
+    let audit = audit_calibrated(&[strip_with_deep(12, 4..=9, 2500)], 0);
+    assert_eq!(audit.buried(), 4);
+    let audit = audit_calibrated(&[strip_with_deep(10, 1..=11, 800)], 0);
+    assert_eq!(audit.buried(), 9);
+    assert!(audit.is_damaged());
+}
+
+#[test]
+fn the_shells_of_ruins_outside_are_no_solids_to_lie_inside_of() {
+    assert!(is_ruin_shell(
+        "meshes/dungeons/dwemer/bghalls/dwehallbgendcapexbg01.nif"
+    ));
+    assert!(is_ruin_shell(
+        "meshes/dungeons/nordic/exterior/towers/nortowerruins01.nif"
+    ));
+    assert!(!is_ruin_shell(
+        "meshes/architecture/whiterun/wrbuildings/wrhouse01.nif"
+    ));
+    assert!(!is_ruin_shell("meshes/clutter/crate01.nif"));
+}
+
+#[test]
+fn the_grid_of_solids_changes_no_answer() {
+    use crate::walkways::Solids;
+    // A field of boxes and a huge one, and triangles all over: asked of the
+    // solids near the spot or of every one in turn, the answer is the same.
+    let model = box_mesh([-300, -300, 0], [300, 300, 600]);
+    let huge = box_mesh([-90_000, -90_000, 0], [90_000, 90_000, 20]);
+    let mut objects = Vec::new();
+    for column in 0..12 {
+        for row in 0..12 {
+            objects.push(placed(
+                outside(),
+                [column * 1500 - 5000, row * 1500 - 5000, 0],
+            ));
+        }
+    }
+    let giant = placed(outside(), [0, 0, -100]);
+    let mut hidden: Vec<Hidden<'_>> = objects
+        .iter()
+        .map(|object| Hidden {
+            object,
+            mesh: Some(&model),
+            bounds: None,
+            kind: Some(BaseKind::Static),
+        })
+        .collect();
+    hidden.push(Hidden {
+        object: &giant,
+        mesh: Some(&huge),
+        bounds: None,
+        kind: Some(BaseKind::Static),
+    });
+    let solids = Solids::of(&hidden);
+    let mut inside = 0;
+    for x in (-6000..12_000).step_by(350) {
+        for y in (-6000..12_000).step_by(410) {
+            for z in [-50.0, 10.0, 100.0, 300.0, 700.0] {
+                let (x, y) = (f64::from(x), f64::from(y));
+                let triangle = [[x, y, z], [x + 90.0, y, z], [x, y + 90.0, z]];
+                let fast = solids.hold_triangle(triangle);
+                assert_eq!(
+                    fast,
+                    solids.hold_triangle_unindexed(triangle),
+                    "{x} {y} {z}"
+                );
+                inside += usize::from(fast);
+            }
+        }
+    }
+    assert!(inside > 0);
+    assert!(solids.holds_point([1000.0, 1000.0, 300.0]));
+    assert!(!solids.holds_point([80_000.0, 80_000.0, 3000.0]));
 }

@@ -27,6 +27,7 @@ use mallet_core::{Facts, Finding, GamePath, Party, Subject, kinds};
 use crate::contact::Point;
 use crate::geometry::{mesh_corners, triangle_middle};
 use crate::objects::placed_points;
+use crate::spatial::Grid;
 use crate::{Analysis, Context, examples, reachability};
 
 /// The file Base Object Swapper reads Mod Mallet's patch from (ADR 0025).
@@ -1170,34 +1171,63 @@ fn index_value(index: usize) -> f64 {
 /// The solid parts of some placed objects, as the paths of a place are
 /// checked against them: what the relay cuts paths inside of. Objects whose
 /// model was not read are not part of it ([`Surface::encloses`]).
+///
+/// The surfaces are sorted into a grid over the plane, so a question looks
+/// at the few solids near the spot and its cost does not grow with the
+/// number of objects of a tile.
 #[derive(Default)]
-pub struct Solids(Vec<Surface>);
+pub struct Solids {
+    surfaces: Vec<Surface>,
+    grid: Grid,
+}
 
 impl Solids {
     /// The solids of `objects`, by the collision of their models.
     #[must_use]
     pub fn of(objects: &[Hidden<'_>]) -> Self {
-        Self(objects.iter().filter_map(Surface::of_collision).collect())
+        let surfaces: Vec<Surface> = objects.iter().filter_map(Surface::of_collision).collect();
+        let grid = Grid::new(surfaces.iter().map(|surface| {
+            let (min, max) = surface.bounds();
+            ([min[0], min[1]], [max[0], max[1]])
+        }));
+        Self { surfaces, grid }
     }
 
     /// Whether the triangle with `corners` lies inside any of them.
     #[must_use]
     pub fn hold_triangle(&self, corners: [[f64; 3]; 3]) -> bool {
-        self.0
-            .iter()
+        let fold = |axis: usize, pick: fn(f64, f64) -> f64, start: f64| {
+            corners
+                .iter()
+                .map(|corner| corner.get(axis).copied().unwrap_or_default())
+                .fold(start, pick)
+        };
+        // `encloses` looks a hair beside its points.
+        let low = [fold(0, f64::min, f64::MAX), fold(1, f64::min, f64::MAX)];
+        let high = [fold(0, f64::max, f64::MIN), fold(1, f64::max, f64::MIN)];
+        self.grid
+            .near(low, high, 1.0)
+            .into_iter()
+            .filter_map(|number| self.surfaces.get(number))
             .any(|surface| surface.encloses_triangle(corners))
     }
 
     /// Whether the point lies inside any of them.
     #[must_use]
     pub fn holds_point(&self, point: [f64; 3]) -> bool {
-        self.0.iter().any(|surface| surface.encloses(point))
+        // `encloses` looks a hair beside the point.
+        let spot = [point[0], point[1]];
+        self.grid
+            .near(spot, spot, 1.0)
+            .into_iter()
+            .filter_map(|number| self.surfaces.get(number))
+            .any(|surface| surface.encloses(point))
     }
 
     /// The least and greatest corner of the box around all of them, if any.
     #[must_use]
     pub fn bounds(&self) -> Option<([f64; 3], [f64; 3])> {
-        self.0
+        self.surfaces
             .iter()
             .map(Surface::bounds)
             .reduce(|(low, high), (l, h)| {
@@ -1207,7 +1237,19 @@ impl Solids {
                 )
             })
     }
+
+    /// The same question as [`Self::hold_triangle`], asked of every solid
+    /// in turn: what the test did before it had a grid, kept for the
+    /// measurements and the test that the grid changes no answer.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn hold_triangle_unindexed(&self, corners: [[f64; 3]; 3]) -> bool {
+        self.surfaces
+            .iter()
+            .any(|surface| surface.encloses_triangle(corners))
+    }
 }
+
 /// The corners of a box: bit 1 of the number picks the larger x, bit 2
 /// the larger y, bit 4 the larger z.
 fn box_points(min: [i32; 3], max: [i32; 3]) -> Vec<[i32; 3]> {

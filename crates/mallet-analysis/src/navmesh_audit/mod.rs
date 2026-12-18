@@ -36,6 +36,7 @@
 
 mod classify;
 mod finding;
+mod groups;
 mod holes;
 mod index;
 mod islands;
@@ -87,6 +88,9 @@ pub struct Rules {
     /// A door, a marker, furniture or another thing characters walk to
     /// within this distance of an island explains it, in game units.
     pub island_near: f64,
+    /// A stretch of buried triangles (joined by shared edges) of at most
+    /// this many triangles is a fleck, not damage ([`groups`]).
+    pub fleck_most_triangles: usize,
 }
 
 impl Default for Rules {
@@ -98,6 +102,7 @@ impl Default for Rules {
             inside_points: 4,
             island_most_triangles: 32,
             island_near: 128.0,
+            fleck_most_triangles: 3,
         }
     }
 }
@@ -130,6 +135,9 @@ pub struct MeshAudit {
     pub buried_depths: Vec<i32>,
     /// The triangles inside a solid object, by number.
     pub inside: Vec<u32>,
+    /// How many buried triangles are only flecks: stretches of a few
+    /// triangles, not called damage.
+    pub flecks: u32,
     /// The triangles that lie where a solid object of an unread model
     /// stands, by number.
     pub not_judged: Vec<u32>,
@@ -252,6 +260,7 @@ pub fn audit_cell(scene: &Scene<'_>, input: &CellInput<'_>) -> CellAudit {
                 Class::NotJudged => mesh.not_judged.push(number),
             }
         }
+        groups::settle(shape, &mut mesh, rules);
         audit.meshes.push(mesh);
         audit.islands.extend(islands::islands_of(
             slot,
@@ -306,4 +315,17 @@ pub fn is_drawn_only(model: &str) -> bool {
     ["meshes/effects/", "meshes/sky/", "meshes/magic/"]
         .iter()
         .any(|prefix| model.starts_with(prefix))
+}
+
+/// Whether a model is a piece of the architecture of a ruin, a fort or a
+/// tomb seen from outside (`meshes/dungeons/`: Dwemer halls and facades,
+/// Nordic towers, walls and dwellings). They are shells with passages: the
+/// game's own paths run through their halls by design, so a path inside one
+/// is not a path inside a solid. They still carry paths and stand in the way
+/// of holes. Meant for objects placed outside; inside, the pieces are the
+/// rooms themselves. `model` is the path below the data directory, as the
+/// base objects give it (lower case).
+#[must_use]
+pub fn is_ruin_shell(model: &str) -> bool {
+    model.starts_with("meshes/dungeons/")
 }
