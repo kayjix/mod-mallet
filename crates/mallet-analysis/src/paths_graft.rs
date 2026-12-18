@@ -184,6 +184,9 @@ pub struct Graft {
     /// seam: its number in [`Self::after`] and the winner's triangle it was
     /// cut from, which keeps its number.
     pub cut: Vec<(u32, u32)>,
+    /// The numbers in [`Self::after`] of the triangles laid in gaps between
+    /// the two borders (they belong to neither version).
+    pub filled: Vec<u32>,
     /// Each door attached: the triangle in [`Self::after`], the triangle in
     /// the loser's version, and the door.
     pub doors: Vec<(u32, u32, RecordId)>,
@@ -775,6 +778,7 @@ pub fn graft(
         after,
         neighbours,
         cut,
+        filled: filled_parts.iter().map(|index| number_of(*index)).collect(),
         grafted: parts
             .iter()
             .enumerate()

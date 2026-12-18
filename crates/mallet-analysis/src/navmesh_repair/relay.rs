@@ -363,6 +363,34 @@ pub(super) fn swimming_taken_out(
     swum
 }
 
+/// The corners of the swimming triangles of `near` that `carried` moves away
+/// with a moved object (they keep their numbers, so `repair` does not list
+/// them as taken out): where they stood, what is laid is water too.
+pub(super) fn swimming_moved(
+    near: &NearHidden,
+    carried: &[crate::walkways::Carried],
+    swimming: &[BTreeSet<u32>],
+) -> Vec<[Point; 3]> {
+    let mut swum = Vec::new();
+    for each in carried {
+        let (Some(before), Some(water)) =
+            (near.navmeshes.get(each.navmesh), swimming.get(each.navmesh))
+        else {
+            continue;
+        };
+        for number in each
+            .triangles
+            .iter()
+            .filter(|number| water.contains(number))
+        {
+            if let Some(corners) = triangle_of(before, *number) {
+                swum.push(corners);
+            }
+        }
+    }
+    swum
+}
+
 #[cfg(test)]
 mod tests {
     use mallet_core::facts::RecordId;

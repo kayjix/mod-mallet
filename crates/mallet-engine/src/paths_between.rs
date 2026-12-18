@@ -25,6 +25,7 @@ use mallet_game_bethesda::walkways::Around;
 
 use crate::ScanOptions;
 use crate::area::reader;
+use crate::swim_reach;
 use crate::walkways::{ObjectShape, placed_object};
 
 /// How far around the grafted triangles objects are read as what they
@@ -192,6 +193,8 @@ pub(crate) struct Checked {
     /// The meshes of its cell and those around, every version but Mod
     /// Mallet's own copies.
     near: NearHidden,
+    /// By mesh of `near`, the triangles the plugins flag as water.
+    swimming: Vec<BTreeSet<u32>>,
     /// The places characters walk to there.
     destinations: Vec<PlacedDestination>,
     /// The cells read.
@@ -268,7 +271,7 @@ pub(crate) fn check(
             (cell.clone(), true)
         }
     };
-    let (near, destinations) = reader.navmeshes_to_repair_with_destinations(&around);
+    let (near, destinations, swimming) = reader.navmeshes_to_repair_swimming(&around);
     let ancestry = reader.ancestry().clone();
     drop(reader);
 
@@ -437,6 +440,7 @@ pub(crate) fn check(
     drop(neighbours);
     Some(Checked {
         near,
+        swimming,
         destinations,
         around,
         versions,
@@ -796,12 +800,14 @@ fn consequences(checked: &Checked, repaired: bool) -> (Vec<DoorAfter>, Vec<Reach
     } else {
         before.clone()
     };
+    let swum = swim_reach::swimming_corners(&checked.near, &checked.swimming);
     let doors = checked
         .plan
         .lost_doors
         .iter()
         .map(|door| {
             let check = reachability::door_check(&after, &checked.destinations, door);
+            let through = check.reached && check.through;
             DoorAfter {
                 door: object(door),
                 name: checked
@@ -809,7 +815,9 @@ fn consequences(checked: &Checked, repaired: bool) -> (Vec<DoorAfter>, Vec<Reach
                     .iter()
                     .find(|destination| destination.id == *door)
                     .and_then(|destination| destination.name.clone()),
-                through: check.reached && check.through,
+                through,
+                swimming: through
+                    && swim_reach::only_by_swimming(&after, &swum, &checked.destinations, door),
             }
         })
         .collect();
@@ -986,6 +994,13 @@ pub(crate) fn record_for(
                 if let (Some(flags), Ok(triangle)) =
                     (flags_of(&loser_flags, *from), u16::try_from(*at))
                 {
+                    // A triangle laid over swimming ground is water, whatever the
+                    // triangle it was laid beside is.
+                    let flags = if water.contains(at) {
+                        flags | WATER_FLAG
+                    } else {
+                        flags
+                    };
                     record.kept_flags.push(KeptFlags { triangle, flags });
                 }
             }
@@ -1012,8 +1027,8 @@ pub(crate) fn record_for(
 /// The flag the plugins give a triangle characters swim in.
 const WATER_FLAG: u16 = 0x0200;
 
-/// The triangles a graft lays in the gaps between the two borders (neither
-/// grafted from the loser nor pieces cut from the winner's triangles) that
+/// The triangles a graft lays in the gaps between the two borders (`filled`,
+/// not grafted from the loser nor pieces cut from the winner's triangles) that
 /// lie over a swimming triangle of either version: they are water, so that
 /// paths between the two do not run through a swimming stretch as if it were
 /// dry ground. Grafted triangles keep the flags of the loser, pieces those
@@ -1045,15 +1060,10 @@ fn filled_water(
     if swum.is_empty() {
         return BTreeSet::new();
     }
-    let made: BTreeSet<u32> = graft
-        .grafted
+    graft
+        .filled
         .iter()
-        .map(|(_, at)| *at)
-        .chain(graft.cut.iter().map(|(at, _)| *at))
-        .collect();
-    let first = u32::try_from(winner.triangles.len()).unwrap_or(u32::MAX);
-    (first..u32::try_from(after.triangles.len()).unwrap_or(first))
-        .filter(|number| !made.contains(number))
+        .copied()
         .filter(|number| {
             mallet_analysis::navmesh_repair::triangle_corners(after, *number).is_some_and(
                 |corners| {
@@ -1230,6 +1240,7 @@ mod tests {
             neighbours: Vec::new(),
             grafted: vec![(0, 4)],
             cut: vec![(5, 0)],
+            filled: vec![2, 3, 6],
             doors: Vec::new(),
             counts: mallet_analysis::paths_graft::GraftCounts::default(),
         };

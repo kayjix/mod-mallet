@@ -470,7 +470,8 @@ pub fn repair_with_moves_swimming(
     swimming: &[BTreeSet<u32>],
 ) -> PathsRepair {
     let mut repair = repair_with_moves(near, hidden, carried, moved, carried_moved, standing);
-    let swum = relay::swimming_taken_out(near, &repair, swimming);
+    let mut swum = relay::swimming_taken_out(near, &repair, swimming);
+    swum.extend(relay::swimming_moved(near, carried_moved, swimming));
     relay::mark_swimming_repair(&mut repair, &swum);
     repair
 }
