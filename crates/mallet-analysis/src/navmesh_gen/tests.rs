@@ -178,7 +178,7 @@ fn cells_are_cut_at_their_border_with_the_same_corners_on_both_sides() {
         ys
     };
     let west = meshes.iter().find(|mesh| mesh.cell == (0, 0)).unwrap();
-    let east = meshes.iter().find(|mesh| mesh.cell == (1, 0)).unwrap();
+    let east = meshes.iter().find(|mesh| mesh.cell == (1, 1)).unwrap();
     let (a, b) = (border(west, 4096.0), border(east, 4096.0));
     assert!(a.len() > 4);
     assert_eq!(a, b);
@@ -765,4 +765,81 @@ fn a_door_standing_in_the_hollow_keeps_it() {
     )
     .unwrap();
     assert_eq!(hollow(&made.meshes), 1);
+}
+
+/// Two rooms of open ground with a thin wall between them and a doorway
+/// `gap` wide in it, made with columns of 8 units.
+fn two_rooms(gap: f64) -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [1024.0, 1024.0], 0.0);
+    let (low, high) = (512.0 - gap / 2.0, 512.0 + gap / 2.0);
+    solids.extend(block([508.0, 0.0, 0.0], [516.0, low, 300.0]));
+    solids.extend(block([508.0, high, 0.0], [516.0, 1024.0, 300.0]));
+    solids
+}
+
+fn rooms_joined(gap: f64) -> bool {
+    let solids = two_rooms(gap);
+    let settings = Settings::skyrim(8.0);
+    let meshes = generate(
+        &settings,
+        &Input {
+            solids: &solids,
+            min: [0.0, 0.0],
+            max: [1024.0, 1024.0],
+            cell_side: None,
+            seeds: &[],
+            rooted: false,
+            seams: None,
+        },
+    )
+    .unwrap()
+    .meshes;
+    let west = mesh_at(&meshes, [200.0, 512.0], 0.0).expect("paths in the west room");
+    let east = mesh_at(&meshes, [800.0, 512.0], 0.0).expect("paths in the east room");
+    net_of(&meshes, west).contains(&east)
+}
+
+#[test]
+fn a_doorway_as_wide_as_two_margins_still_joins_the_rooms() {
+    // 48 wide: each margin (24) takes its half and no floor of its own is
+    // left in it; the floors taken away there are what keeps the rooms one
+    // net.
+    assert!(rooms_joined(48.0));
+    assert!(rooms_joined(64.0));
+}
+
+#[test]
+fn a_wall_with_a_slit_nobody_fits_through_keeps_the_rooms_apart() {
+    assert!(!rooms_joined(0.0));
+    assert!(!rooms_joined(16.0));
+}
+
+/// Ground in the cells (256 units wide) 0 and 2 and, between them in cell 1,
+/// a strip 128 wide: too small a region to keep for itself. With `far`
+/// the ground of cell 2 is there and the strip joins two regions; without,
+/// it only hangs from the ground of cell 0.
+fn strip_between_cells(far: bool) -> Vec<RegionMesh> {
+    let mut solids = floor([0.0, 0.0], [256.0, 768.0], 0.0);
+    solids.extend(floor([256.0, 320.0], [512.0, 448.0], 0.0));
+    if far {
+        solids.extend(floor([512.0, 0.0], [768.0, 768.0], 0.0));
+    }
+    run_rooted(&solids, [0.0, 0.0], [768.0, 768.0], Some(256.0), true)
+}
+
+fn in_the_middle_cell(meshes: &[RegionMesh]) -> usize {
+    meshes.iter().filter(|mesh| mesh.cell == (1, 1)).count()
+}
+
+#[test]
+fn a_small_region_that_joins_two_larger_ones_stays() {
+    let meshes = strip_between_cells(true);
+    assert_eq!(in_the_middle_cell(&meshes), 1);
+}
+
+#[test]
+fn a_small_region_that_hangs_from_one_larger_one_is_left_out() {
+    let meshes = strip_between_cells(false);
+    assert_eq!(in_the_middle_cell(&meshes), 0);
+    assert!(meshes.iter().any(|mesh| mesh.cell == (0, 0)));
 }

@@ -116,7 +116,16 @@ impl Floors {
             }
         }
         floors.link(agent, climb);
-        floors.erode(whole_up(settings.agent_radius / settings.cell));
+        let before: Vec<[Option<u32>; 4]> = floors.all.iter().map(|floor| floor.links).collect();
+        let radius = whole_up(settings.agent_radius / settings.cell);
+        floors.erode(radius);
+        floors.put_back_bridges(
+            field,
+            settings,
+            cell_side,
+            &before,
+            radius.saturating_mul(2),
+        );
         // Floors where paths run already are left to them, after the erosion
         // that was made with them there.
         if let Some(covered) = covered {
@@ -269,6 +278,100 @@ impl Floors {
                 floor.alive = false;
             }
         }
+    }
+
+    /// Puts back the floors erosion took away where they were all that kept
+    /// two groups of regions apart: a stair's foot in a doorway as narrow as
+    /// two wall margins is eroded away entirely, and with it the way from the
+    /// stair to the ground in front of it. A taken-away floor comes back when
+    /// both groups lie within `reach` steps over `before`, the links the
+    /// floors had before erosion. A character can stand there; it is only
+    /// nearer a wall than paths usually keep.
+    fn put_back_bridges(
+        &mut self,
+        field: &Heightfield,
+        settings: &Settings,
+        cell_side: Option<f64>,
+        before: &[[Option<u32>; 4]],
+        reach: i32,
+    ) {
+        if reach < 1 {
+            return;
+        }
+        self.link(self.agent, self.climb);
+        self.cut_regions(field, settings, cell_side);
+        let mut group: Vec<usize> = (0..self.regions.len()).collect();
+        fn find(group: &mut [usize], mut at: usize) -> usize {
+            while let Some(&parent) = group.get(at) {
+                if parent == at {
+                    break;
+                }
+                let grand = group.get(parent).copied().unwrap_or(parent);
+                if let Some(slot) = group.get_mut(at) {
+                    *slot = grand;
+                }
+                at = grand;
+            }
+            at
+        }
+        for floor in &self.all {
+            let Some(own) = self.region_of_floor(floor) else {
+                continue;
+            };
+            for beyond in floor.links.iter().flatten() {
+                if let Some(other) = self.region_of(*beyond) {
+                    let (a, b) = (find(&mut group, own), find(&mut group, other));
+                    if let Some(slot) = group.get_mut(a) {
+                        *slot = b;
+                    }
+                }
+            }
+        }
+        // For every floor, up to two groups within the steps taken so far.
+        let mut label: Vec<[Option<usize>; 2]> = Vec::with_capacity(self.all.len());
+        for floor in &self.all {
+            let own = self
+                .region_of_floor(floor)
+                .filter(|_| floor.alive)
+                .map(|region| find(&mut group, region));
+            label.push([own, None]);
+        }
+        for _ in 0..reach {
+            let seen = label.clone();
+            for (number, floor) in self.all.iter().enumerate() {
+                if floor.alive {
+                    continue;
+                }
+                let Some(mine) = label.get_mut(number) else {
+                    continue;
+                };
+                for beyond in before.get(number).into_iter().flatten().flatten() {
+                    let Some(theirs) = usize::try_from(*beyond)
+                        .ok()
+                        .and_then(|beyond| seen.get(beyond))
+                    else {
+                        continue;
+                    };
+                    for found in theirs.iter().flatten() {
+                        if mine.contains(&Some(*found)) {
+                            continue;
+                        }
+                        if let Some(slot) = mine.iter_mut().find(|slot| slot.is_none()) {
+                            *slot = Some(*found);
+                        }
+                    }
+                }
+            }
+        }
+        for (floor, label) in self.all.iter_mut().zip(&label) {
+            if !floor.alive && label.iter().all(Option::is_some) {
+                floor.alive = true;
+            }
+        }
+        for floor in &mut self.all {
+            floor.region = 0;
+        }
+        self.regions.clear();
     }
 
     /// Numbers the regions: floors that are linked, in one cell. Regions
