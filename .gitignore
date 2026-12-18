@@ -36,3 +36,8 @@ Thumbs.db
 
 # Snapshot files awaiting review
 *.snap.new
+
+# Fuzzing: build output, found crashes and the corpus (docs/src/contributing/fuzzing.md)
+/fuzz/target/
+/fuzz/artifacts/
+/fuzz/corpus/

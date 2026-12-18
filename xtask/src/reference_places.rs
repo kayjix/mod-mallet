@@ -405,7 +405,7 @@ fn navmesh_compare(before: &[PlaceQuality], now: &[PlaceQuality]) -> (Vec<String
 
 /// Where the summaries are kept: `mod-mallet\dev` in the local application
 /// data, outside every repository.
-fn dev_folder() -> Result<PathBuf> {
+pub(crate) fn dev_folder() -> Result<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("XDG_DATA_HOME").map(PathBuf::from))

@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "xtask", "apps/desktop/src-tauri"]
+# The fuzz targets need a nightly compiler and are built apart
+# (docs/src/contributing/fuzzing.md).
+exclude = ["fuzz"]
 # Plain `cargo build` and `cargo test` leave the desktop app out: compiling
 # it needs the built web frontend. `cargo xtask ci` covers it.
 default-members = ["crates/*", "xtask"]

@@ -1,0 +1,93 @@
+# The fuzz targets for the readers of untrusted files (ADR 0013).
+#
+# This crate is not a member of the workspace (the root `Cargo.toml` excludes
+# it): `cargo-fuzz` needs a nightly compiler, the rest of the project builds
+# on stable. A workspace dependency cannot be inherited from outside the
+# workspace, so the version of `libfuzzer-sys` is written here. See
+# `docs/src/contributing/fuzzing.md`.
+[package]
+name = "mallet-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+mallet-format-fomod = { path = "../crates/mallet-format-fomod" }
+mallet-formats-bethesda = { path = "../crates/mallet-formats-bethesda" }
+mallet-game-bethesda = { path = "../crates/mallet-game-bethesda" }
+
+[lib]
+name = "mallet_fuzz"
+path = "src/lib.rs"
+
+[[bin]]
+name = "plugin"
+path = "fuzz_targets/plugin.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bsa"
+path = "fuzz_targets/bsa.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ba2"
+path = "fuzz_targets/ba2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nif"
+path = "fuzz_targets/nif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "navmesh"
+path = "fuzz_targets/navmesh.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "steam_stats"
+path = "fuzz_targets/steam_stats.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fomod"
+path = "fuzz_targets/fomod.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dds"
+path = "fuzz_targets/dds.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "small_files"
+path = "fuzz_targets/small_files.rs"
+test = false
+doc = false
+bench = false
+
+# A workspace of its own, so that no other `Cargo.toml` above this folder
+# claims the crate as a member.
+[workspace]

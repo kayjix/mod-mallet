@@ -6,8 +6,10 @@
 
 mod app;
 mod architecture;
+mod catalogue_timing;
 mod ci;
 mod commit_msg;
+mod fuzz_smoke;
 mod generate;
 mod reference_places;
 mod tools;
@@ -81,6 +83,36 @@ enum Task {
         #[arg(long)]
         no_navmesh: bool,
     },
+    /// Time the Assets catalogue on this machine's real setup: the first read
+    /// and the read from Mod Mallet's cache. Only reads the setup; build with
+    /// `--release`.
+    CatalogueTiming {
+        /// Delete the cache file of this command first, so that the first read
+        /// is a real one. Without it, the cache a run kept is read.
+        #[arg(long)]
+        fresh: bool,
+        /// Use this cache file instead of the one of this command, for example
+        /// a copy of the app's own cache (`--fresh` deletes it).
+        #[arg(long)]
+        cache: Option<PathBuf>,
+    },
+    /// Feed every reader of untrusted files (plugins, archives, meshes,
+    /// navigation meshes, Steam's key-values, installers, textures) damaged
+    /// and random input and fail if one panics or hangs. A quick stand-in
+    /// for the fuzz targets in `fuzz/`, which need a nightly compiler.
+    FuzzSmoke {
+        /// How many inputs each reader gets.
+        #[arg(long, default_value_t = 20_000)]
+        inputs: u32,
+        /// The seed of the random numbers; the same seed gives the same
+        /// inputs.
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// Write the starting files as a corpus for `cargo fuzz` into this
+        /// folder (one folder per target) and stop.
+        #[arg(long)]
+        write_seeds: Option<PathBuf>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -99,6 +131,12 @@ fn main() -> ExitCode {
             accept,
             no_navmesh,
         } => reference_places::run(game_dir, accept, !no_navmesh),
+        Task::CatalogueTiming { fresh, cache } => catalogue_timing::run(fresh, cache),
+        Task::FuzzSmoke {
+            inputs,
+            seed,
+            write_seeds,
+        } => fuzz_smoke::run(&root, inputs, seed, write_seeds.as_deref()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

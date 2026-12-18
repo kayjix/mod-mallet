@@ -167,4 +167,5 @@
 - [Dependencies](contributing/dependencies.md)
 - [Releases](contributing/releases.md)
 - [Reference places](contributing/reference-places.md)
+- [Fuzzing the readers](contributing/fuzzing.md)
 - [Tests in the game](contributing/in-game-tests.md)
