@@ -1,0 +1,61 @@
+/* The slider of the height cut, along the right edge of a room view. */
+.height-cut {
+  position: absolute;
+  top: 58px;
+  right: 8px;
+  bottom: 56px;
+  display: flex;
+  width: 54px;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.height-cut-track {
+  position: relative;
+  width: 22px;
+  height: 100%;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  cursor: ns-resize;
+  pointer-events: auto;
+  touch-action: none;
+  outline-offset: 2px;
+}
+
+/* What is cut away: the track above the cut, shaded. */
+.height-cut-above {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  border-radius: 11px 11px 0 0;
+  background: color-mix(in srgb, var(--brand) 22%, transparent);
+  pointer-events: none;
+}
+
+.height-cut-thumb {
+  position: absolute;
+  right: -3px;
+  left: -3px;
+  height: 4px;
+  margin-bottom: -2px;
+  border-radius: 2px;
+  background: var(--brand);
+  pointer-events: none;
+}
+
+.height-cut-label {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}

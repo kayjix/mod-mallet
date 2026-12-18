@@ -67,6 +67,39 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
 In `MapView3D` the trees, places and the picking tools show only while the
 view draws the objects near the place.
 
+### The height cut
+
+In the interior view (Map collisions, the Paths page and the other pages
+that show a room) a switch in the bar, a pair of scissors ("Cut away from
+above"), cuts away everything above a chosen height like a section view, so
+that a roof or a floor stacked above does not hide the room below. It is off
+at first and kept per kind of view (`mallet.heightCut.interior`). The rules
+are in `height-cut.ts`, the switch and the slider in `height-cut-controls.tsx`.
+
+- The cut is made in the shaders of `AreaLayer` (`setCut`: a fragment above
+  the height is discarded, in the picture and in the picking pass), not by
+  hiding objects: a tall object that spans several floors is cut, not
+  removed, and its cut faces stay open. The paths layer takes the cut as the
+  upper end of its slice, so paths above it go too, next to the floor
+  control. The places where characters do something and the names above the
+  cut are left out.
+- With the switch on, a slim vertical slider stands along the right edge of
+  the view (no panel, nothing scrolls). Its bottom is the lowest point of
+  what is drawn, its top the highest (`AreaLayer.heightRange`: the box of
+  each model as placed, and the spot of each object whose model has not
+  arrived); it shows the cut in metres above the lowest point (a metre is
+  70 game units) and starts one metre below the top. Up and down arrows
+  move it by a metre, with Shift by five, Page up and down by five, Home is
+  the top and End the bottom; the wheel over the slider steps too, and a drag
+  sets it to whole metres.
+- A double-click on something in the view sets the cut 2.5 metres above the
+  point clicked (the picking pass also writes the height of each point, so
+  `AreaLayer.pickAt` can say where), so that the floor clicked and what
+  stands on it stay. The first click of it picks as always.
+- A click or hover never picks an object above the cut: the picking pass
+  discards what the picture discards.
+- Interiors only: the open world's 3D views (`MapView3D`) have no cut.
+
 ### The magic wand
 
 The wand (`wand.tsx`, rules in `wand-chain.ts`, geometry in `boxes.ts`, all
@@ -437,6 +470,11 @@ changed.
   the browser preview with sample data and, for the wand, with read-only
   measurements on the user's setup; not in the real app window by the
   developer, and nothing of it in the game.
+- The height cut was tried in the browser preview with sample data (whose
+  room is flat and draws only after a nudge of the camera), not on a room
+  with stacked floors such as the Temple of the Divines. In the edit target
+  *Paths* a click can still pick a piece of path above the cut: the pieces
+  are picked by a ray, which knows nothing of the cut.
 - Step by step's three views have the wand, picking and a short card, but no move mode, ring or edit target; a move there is made in Map collisions.
 - Looked at on 2026-12-16 (originally three suspected bugs of 2026-11-28):
   - The ring's *hide or show what is picked* now keeps out what the engine
@@ -517,3 +555,4 @@ changed.
 - 2026-12-17: the harbour package (P10): what stands on a moved group goes along in the move mode (`AreaLayer.carriedAlong`, the rule of `carry.ts`: within 32 units above a level surface of a picked model, no closer surface that stays or land between; a link to a picked object decides where nothing lies under the foot): furniture, idle markers, X markers and placed characters. Placed characters (`ACHR`, `AreaObjects.characters`) are read, drawn as a figure sign with the *Places to sit, lean, work* switch, picked and moved like the places, and have a card line with who they are and what they do (the base character's name, the first package's internal name). The badges count them as *characters*. Not tried in the real window or in the game.
 - 2026-12-17: the Names switch (T) has three states (off, places only, everything) and is in every 3D view again, the interior and the comparison stage included; off draws no text, a tooltip names what the pointer is on. The object card has a button to open the place file of the place the object stands at.
 - 2026-12-17: leftovers of the map views (package 24): a place pin under the pointer clears the name of an object behind it, so with the names off or on places only the tooltip never shows a stale object name.
+- 2026-12-18: the height cut of the interior view: a switch (scissors) and a slider along the right edge cut away everything above a height like a section, keys and wheel step it by metres, a double-click sets it 2.5 m above the point clicked, and picking ignores what is cut.
