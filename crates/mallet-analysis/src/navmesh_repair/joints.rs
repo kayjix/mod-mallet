@@ -21,6 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
+use mallet_core::facts::objects::Place;
 
 use super::build::Built;
 use super::{MIN_AREA, MIN_UPWARD, upward};
@@ -29,7 +30,11 @@ use crate::tin::orient;
 use crate::walkways::Surface;
 
 /// The widest gap, in game units, that one triangle closes between two
-/// fans: the far side of the new triangle. About seven metres.
+/// fans: the far side of the new triangle. About seven metres. This is wider
+/// than the slits closed between roads (160): the triangle always has the
+/// shared corner as its third point and only fills the wedge between paths
+/// that already touch there, and a solid, a steep floor or another triangle
+/// in it refuses it.
 const SPAN: f64 = 512.0;
 
 /// Two triangles whose heights are further apart than this, in game units,
@@ -110,6 +115,11 @@ pub(crate) fn blocked_by(surfaces: &[Surface]) -> impl Fn([Point; 3]) -> bool + 
 pub(super) fn join_built(built: &mut Built, blocked: Blocked<'_>) {
     let mut total = Joints::default();
     for mesh in &mut built.repair.navmeshes {
+        // Inside a house the game's own paths are kept as they are: a
+        // triangle more there only lowers the score against them.
+        if matches!(mesh.after.place, Place::Interior { .. }) {
+            continue;
+        }
         let fresh: BTreeSet<u32> = mesh.added.iter().chain(&mesh.moved).copied().collect();
         if fresh.is_empty() {
             continue;
@@ -124,6 +134,9 @@ pub(super) fn join_built(built: &mut Built, blocked: Blocked<'_>) {
         total = total.plus(laid.joints);
     }
     for created in &mut built.created {
+        if matches!(created.shape.place, Place::Interior { .. }) {
+            continue;
+        }
         let laid = join_shape(&mut created.shape, &BTreeSet::new(), None, blocked);
         for (number, first, second) in &laid.triangles {
             if created.water.contains(first) || created.water.contains(second) {
@@ -439,11 +452,32 @@ fn refusal(
     if blocked(new) {
         return Some("solid");
     }
+    let (low, high) = footprint(&new);
     pins.values()
         .flatten()
         .filter(|(_, corner)| *corner == 0)
-        .any(|(number, _)| corners(shape, *number).is_some_and(|other| lies_over(&new, &other)))
+        .filter_map(|(number, _)| corners(shape, *number))
+        .filter(|other| {
+            let (other_low, other_high) = footprint(other);
+            other_low[0] < high[0]
+                && low[0] < other_high[0]
+                && other_low[1] < high[1]
+                && low[1] < other_high[1]
+        })
+        .any(|other| lies_over(&new, &other))
         .then_some("covered")
+}
+
+/// The lowest and highest east and north of a triangle.
+fn footprint(triangle: &[Point; 3]) -> ([f64; 2], [f64; 2]) {
+    triangle
+        .iter()
+        .fold(([f64::MAX; 2], [f64::MIN; 2]), |(low, high), corner| {
+            (
+                [low[0].min(corner[0]), low[1].min(corner[1])],
+                [high[0].max(corner[0]), high[1].max(corner[1])],
+            )
+        })
 }
 
 /// Whether the triangle of `gap` may be laid.
@@ -714,6 +748,70 @@ mod tests {
             }
         }
         assert!(laid.joints.found >= 1);
+    }
+
+    fn built_over(shape: NavmeshShape, added: Vec<u32>, water: &[u32]) -> Built {
+        let mut built = Built::default();
+        built.repair.navmeshes.push(super::super::RepairedNavmesh {
+            navmesh: 0,
+            after: shape,
+            removed: BTreeSet::new(),
+            added,
+            water: water.iter().copied().collect(),
+            moved: BTreeSet::new(),
+            blocked: BTreeSet::new(),
+        });
+        built
+    }
+
+    #[test]
+    fn the_pass_over_a_built_repair_joins_and_counts() {
+        let mut built = built_over(corner_only(), vec![1], &[]);
+        join_built(&mut built, &nothing);
+        assert_eq!(built.joints.found, 1);
+        assert_eq!(built.joints.triangles, 1);
+        let mesh = &built.repair.navmeshes[0];
+        assert_eq!(mesh.added, vec![1, 2]);
+        assert_eq!(mesh.after.triangles.len(), 3);
+    }
+
+    #[test]
+    fn a_joint_triangle_beside_water_is_water() {
+        let mut built = built_over(corner_only(), vec![1], &[0]);
+        join_built(&mut built, &nothing);
+        assert!(built.repair.navmeshes[0].water.contains(&2));
+    }
+
+    #[test]
+    fn nothing_new_nothing_joined() {
+        let mut built = built_over(corner_only(), Vec::new(), &[]);
+        join_built(&mut built, &nothing);
+        assert_eq!(built.joints, Joints::default());
+        assert_eq!(built.repair.navmeshes[0].after.triangles.len(), 2);
+    }
+
+    #[test]
+    fn interiors_are_left_as_they_are() {
+        let mut shape = corner_only();
+        shape.place = Place::Interior { cell: id() };
+        let mut built = built_over(shape, vec![1], &[]);
+        join_built(&mut built, &nothing);
+        assert_eq!(built.joints, Joints::default());
+        assert_eq!(built.repair.navmeshes[0].after.triangles.len(), 2);
+    }
+
+    #[test]
+    fn a_triangle_that_lies_far_off_does_not_cover_the_gap() {
+        let mut shape = corner_only();
+        shape
+            .vertices
+            .extend([[5000, 5000, 0], [5200, 5000, 0], [5000, 5200, 0]]);
+        shape.triangles.push([5, 6, 7]);
+        shape
+            .edges
+            .push([Beyond::Nothing, Beyond::Nothing, Beyond::Nothing]);
+        let laid = join_shape(&mut shape, &BTreeSet::new(), None, &nothing);
+        assert_eq!(laid.joints.triangles, 1);
     }
 
     #[test]

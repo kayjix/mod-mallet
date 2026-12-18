@@ -955,7 +955,6 @@ pub fn join_swimming(
         .collect();
     let mut built = lay_over(work, near, place, (min, max), solids, &carved, &[]);
     built.inside_buildings = u32::try_from(inside).unwrap_or(u32::MAX);
-    super::relay::mark_swimming(&mut built, &swum);
     let (blocks_new, blocks_around) = (
         super::joints::blocked_by(&new),
         super::joints::blocked_by(&around),
@@ -963,6 +962,9 @@ pub fn join_swimming(
     super::joints::join_built(&mut built, &|corners| {
         blocks_new(corners) || blocks_around(corners)
     });
+    // After the joints, so that a triangle laid over swimming ground between
+    // two dry neighbours is flagged as water too.
+    super::relay::mark_swimming(&mut built, &swum);
     built
 }
 
