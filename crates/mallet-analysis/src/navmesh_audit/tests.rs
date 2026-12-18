@@ -137,15 +137,16 @@ fn audit_with(
     objects: &[Hidden<'_>],
     anchors: &[Anchor],
 ) -> CellAudit {
-    audit_cell(&CellInput {
-        place,
-        meshes,
-        official: None,
-        ground,
-        objects,
-        anchors,
-        rules: &Rules::default(),
-    })
+    let rules = Rules::default();
+    let scene = Scene::new(place, ground, objects, &|_| false, &rules);
+    audit_cell(
+        &scene,
+        &CellInput {
+            meshes,
+            official: None,
+            anchors,
+        },
+    )
 }
 
 fn audit_land(meshes: &[NavmeshShape], ground: &[GroundCell]) -> CellAudit {
@@ -154,7 +155,7 @@ fn audit_land(meshes: &[NavmeshShape], ground: &[GroundCell]) -> CellAudit {
 
 #[test]
 fn a_triangle_clearly_under_the_land_is_buried() {
-    let audit = audit_land(&[one(outside(), [1000, 1000, -100])], &[land(0)]);
+    let audit = audit_land(&[one(outside(), [1000, 1000, -300])], &[land(0)]);
     assert_eq!(audit.meshes[0].buried, vec![0]);
     assert!(audit.is_damaged());
 }
@@ -211,8 +212,8 @@ fn inside_there_is_no_land_and_nothing_is_buried() {
 
 #[test]
 fn a_surface_that_carries_makes_a_buried_triangle_a_floor() {
-    // A slab of a model lies under the triangle, 100 under the land.
-    let model = box_mesh([-500, -500, -140], [500, 500, -100]);
+    // A slab of a model lies under the triangle, 300 under the land.
+    let model = box_mesh([-500, -500, -340], [500, 500, -300]);
     let object = placed(outside(), [1000, 1000, 0]);
     let hidden = [Hidden {
         object: &object,
@@ -220,7 +221,7 @@ fn a_surface_that_carries_makes_a_buried_triangle_a_floor() {
         bounds: None,
         kind: Some(BaseKind::Static),
     }];
-    let meshes = [one(outside(), [1000, 1000, -95])];
+    let meshes = [one(outside(), [1000, 1000, -295])];
     let audit = audit_with(&outside(), &meshes, &[land(0)], &hidden, &[]);
     assert_eq!(audit.buried(), 0);
     assert_eq!(audit.meshes[0].carried, 1);
@@ -337,7 +338,7 @@ fn doors_links_and_markers_explain_a_piece() {
         navmesh: RecordId::new("Skyrim.esm", 0x501),
         triangle: 4,
     };
-    assert!(audit_land(&[shape], &[land(0)]).islands.is_empty());
+    assert_eq!(audit_land(&[shape], &[land(0)]).islands.len(), 0);
     // A marker 60 units away explains the second piece.
     let anchors = [Anchor {
         kind: AnchorKind::IdleMarker,
@@ -356,15 +357,17 @@ fn islands_are_compared_with_the_official_version() {
         .doors
         .push((1, RecordId::new("Skyrim.esm", 0x900)));
     let official = [one_piece];
-    let audit = audit_cell(&CellInput {
-        place: &outside(),
-        meshes: &shapes,
-        official: Some(&official),
-        ground: &[land(0)],
-        objects: &[],
-        anchors: &[],
-        rules: &Rules::default(),
-    });
+    let rules = Rules::default();
+    let ground = [land(0)];
+    let scene = Scene::new(&outside(), &ground, &[], &|_| false, &rules);
+    let audit = audit_cell(
+        &scene,
+        &CellInput {
+            meshes: &shapes,
+            official: Some(&official),
+            anchors: &[],
+        },
+    );
     assert_eq!(audit.official_islands, Some(1));
     assert_eq!(audit.small_islands(), 2);
     // The island at the origin is in the official version too.
@@ -567,18 +570,22 @@ fn a_hole_that_follows_a_rock_is_intentional_and_a_bare_one_is_a_gap() {
         bounds: None,
         kind: Some(BaseKind::Static),
     }];
-    let obstacles = Obstacles::of(&hidden, &outside());
+    let rules = Rules::default();
+    let obstacles = Scene::new(&outside(), &[], &hidden, &|_| false, &rules);
     // The hole is the rock's footprint, with the paths' margin.
     let hole = square_region(960.0, 960.0, 80.0);
-    assert_eq!(obstacles.judge(&hole), Hole::Obstacle);
-    assert!(obstacles.judge(&hole).is_intentional());
+    assert_eq!(obstacles.judge_hole(&hole), Hole::Obstacle);
+    assert!(obstacles.judge_hole(&hole).is_intentional());
     // Far from any rock, a gap.
     let gap = square_region(3000.0, 3000.0, 200.0);
-    assert_eq!(obstacles.judge(&gap), Hole::Gap);
+    assert_eq!(obstacles.judge_hole(&gap), Hole::Gap);
     // Nothing standing anywhere: a gap too.
-    assert_eq!(Obstacles::default().judge(&gap), Hole::Gap);
+    assert_eq!(
+        Scene::new(&outside(), &[], &[], &|_| false, &rules).judge_hole(&gap),
+        Hole::Gap
+    );
     // No ground to cover: nothing to fill.
-    assert_eq!(obstacles.judge(&[]), Hole::Obstacle);
+    assert_eq!(obstacles.judge_hole(&[]), Hole::Obstacle);
 }
 
 #[test]
@@ -592,7 +599,9 @@ fn a_rug_is_no_obstacle_and_an_unread_solid_box_is() {
         kind: Some(BaseKind::Static),
     }];
     let hole = square_region(960.0, 960.0, 80.0);
-    assert_eq!(Obstacles::of(&rug, &outside()).judge(&hole), Hole::Gap);
+    let rules = Rules::default();
+    let scene = Scene::new(&outside(), &[], &rug, &|_| false, &rules);
+    assert_eq!(scene.judge_hole(&hole), Hole::Gap);
     let bounds = Bounds {
         min: [-40, -40, 0],
         max: [40, 40, 100],
@@ -603,10 +612,8 @@ fn a_rug_is_no_obstacle_and_an_unread_solid_box_is() {
         bounds: Some(&bounds),
         kind: Some(BaseKind::Static),
     }];
-    assert_eq!(
-        Obstacles::of(&unread, &outside()).judge(&hole),
-        Hole::Obstacle
-    );
+    let scene = Scene::new(&outside(), &[], &unread, &|_| false, &rules);
+    assert_eq!(scene.judge_hole(&hole), Hole::Obstacle);
 }
 
 #[test]
@@ -621,12 +628,14 @@ fn a_hole_in_a_wood_is_intentional() {
     // A hole 1000 units wide with one big rock in its middle: less than
     // 80 % of it lies near a rock, but the middle is a wood.
     let hole = square_region(1000.0, 1000.0, 1000.0);
-    assert_eq!(Obstacles::of(&hidden, &outside()).judge(&hole), Hole::Wood);
+    let rules = Rules::default();
+    let scene = Scene::new(&outside(), &[], &hidden, &|_| false, &rules);
+    assert_eq!(scene.judge_hole(&hole), Hole::Wood);
 }
 
 #[test]
 fn the_finding_is_a_note_about_a_place() {
-    let audit = audit_land(&[one(outside(), [1000, 1000, -100])], &[land(0)]);
+    let audit = audit_land(&[one(outside(), [1000, 1000, -300])], &[land(0)]);
     let place = exterior_key("Tamriel", 42, -23);
     assert_eq!(place, "Tamriel|42,-23");
     let finding = damaged_paths(&place, &audit).expect("damaged");
@@ -741,20 +750,20 @@ proptest! {
             .into_iter()
             .map(|position| Anchor { kind: AnchorKind::Activator, position })
             .collect();
-        let audit = audit_cell(&CellInput {
-            place: &place,
-            meshes: &shapes,
-            official: Some(&official),
-            ground: &ground,
-            objects: &hidden,
-            anchors: &anchors,
-            rules: &Rules::default(),
-        });
+        let rules = Rules::default();
+        let scene = Scene::new(&place, &ground, &hidden, &|_| false, &rules);
+        let audit = audit_cell(
+            &scene,
+            &CellInput {
+                meshes: &shapes,
+                official: Some(&official),
+                anchors: &anchors,
+            },
+        );
         let _ = (audit.buried(), audit.inside(), audit.new_islands(), audit.is_damaged());
         let protection = Protection::of(&shapes, &anchors);
         let _ = (protection.count(), protection.reason(0, 0));
-        let obstacles = Obstacles::of(&hidden, &place);
-        let _ = obstacles.judge(&square_region(0.0, 0.0, 300.0));
+        let _ = scene.judge_hole(&square_region(0.0, 0.0, 300.0));
         let _ = damaged_paths("Tamriel|0,0", &audit);
     }
 
@@ -766,6 +775,111 @@ proptest! {
             .chunks(3)
             .filter_map(|chunk| Some([*chunk.first()?, *chunk.get(1)?, *chunk.get(2)?]))
             .collect();
-        let _ = Obstacles::default().judge(&region);
+        let rules = Rules::default();
+        let _ = Scene::new(&outside(), &[], &[], &|_| false, &rules).judge_hole(&region);
     }
+}
+
+#[test]
+fn a_piece_of_landscape_is_no_solid_to_lie_inside_of() {
+    let model = box_mesh([-300, -300, 0], [300, 300, 300]);
+    let object = placed(outside(), [1000, 1000, 0]);
+    let hidden = [Hidden {
+        object: &object,
+        mesh: Some(&model),
+        bounds: None,
+        kind: Some(BaseKind::Static),
+    }];
+    let ground = [land(-10_000)];
+    let meshes = [one(outside(), [900, 900, 120])];
+    let rules = Rules::default();
+    let audit = |natural: bool| {
+        let scene = Scene::new(&outside(), &ground, &hidden, &|_| natural, &rules);
+        audit_cell(
+            &scene,
+            &CellInput {
+                meshes: &meshes,
+                official: None,
+                anchors: &[],
+            },
+        )
+    };
+    assert_eq!(audit(false).inside(), 1);
+    assert_eq!(audit(true).inside(), 0);
+    // It still stands in the way of a hole.
+    let scene = Scene::new(&outside(), &ground, &hidden, &|_| true, &rules);
+    assert_eq!(
+        scene.judge_hole(&square_region(900.0, 900.0, 200.0)),
+        Hole::Obstacle
+    );
+}
+
+#[test]
+fn models_that_are_only_drawn_are_not_solids() {
+    assert!(is_drawn_only("meshes/sky/cloudshape01.nif"));
+    assert!(is_drawn_only("meshes/effects/ambient/fxmistlow01long.nif"));
+    assert!(is_drawn_only("meshes/magic/clearskyfogfx512.nif"));
+    assert!(!is_drawn_only("meshes/landscape/rocks/rockl01.nif"));
+    assert!(!is_drawn_only(""));
+}
+
+#[test]
+fn a_path_under_the_water_is_judged_against_no_land() {
+    let wet = GroundCell {
+        water: Some(50),
+        ..land(0)
+    };
+    let audit = audit_land(&[one(outside(), [1000, 1000, -400])], &[wet]);
+    assert_eq!(audit.buried(), 0);
+    assert_eq!(audit.meshes[0].wet, 1);
+    // Above the water's surface the land counts again.
+    let wet = GroundCell {
+        water: Some(-500),
+        ..land(0)
+    };
+    assert_eq!(
+        audit_land(&[one(outside(), [1000, 1000, -400])], &[wet]).buried(),
+        1
+    );
+}
+
+#[test]
+fn damage_the_official_version_has_too_is_not_a_mods() {
+    // Two triangles under the land; the official version has the first.
+    let both = mesh(
+        outside(),
+        vec![
+            [1000, 1000, -400],
+            [1100, 1000, -400],
+            [1000, 1100, -400],
+            [2000, 1000, -400],
+            [2100, 1000, -400],
+            [2000, 1100, -400],
+        ],
+        vec![[0, 1, 2], [3, 4, 5]],
+    );
+    let old = mesh(
+        outside(),
+        vec![[1000, 1000, -400], [1100, 1000, -400], [1000, 1100, -400]],
+        vec![[2, 0, 1]],
+    );
+    let ground = [land(0)];
+    let now = audit_land(std::slice::from_ref(&both), &ground);
+    assert_eq!(now.buried(), 2);
+    let before = audit_land(std::slice::from_ref(&old), &ground);
+    assert_eq!(before.buried(), 1);
+    let fresh = now.without_inherited(
+        std::slice::from_ref(&both),
+        std::slice::from_ref(&old),
+        &before,
+    );
+    assert_eq!(fresh.buried(), 1);
+    assert_eq!(fresh.meshes[0].buried, vec![1]);
+    assert_eq!(fresh.meshes[0].buried_depths.len(), 1);
+    // A mesh the official version does not have is all new.
+    let mut other = old.clone();
+    other.id = RecordId::new("Skyrim.esm", 0x777);
+    let fresh = now.without_inherited(std::slice::from_ref(&both), &[other], &before);
+    assert_eq!(fresh.buried(), 2);
+    assert!(fresh.meshes[0].is_damaged());
 }

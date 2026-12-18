@@ -237,6 +237,8 @@ pub(crate) fn distance_to(corners: &[Point; 3], point: Point) -> f64 {
 }
 
 /// How far `x`, `y` lies from a triangle seen from above: 0 inside it.
+// a, b, c are the corners.
+#[allow(clippy::many_single_char_names)]
 pub(crate) fn flat_distance_to(corners: &[Point; 3], x: f64, y: f64) -> f64 {
     let [a, b, c] = *corners;
     let side = |from: Point, to: Point| {

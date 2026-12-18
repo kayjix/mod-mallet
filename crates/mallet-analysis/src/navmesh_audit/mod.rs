@@ -2,10 +2,11 @@
 //! which must never be touched ("Mallet your world", concept v2, sections 3
 //! to 5 and 7).
 //!
-//! Nothing here reads a file or changes a mesh. For one cell it takes what
-//! was read of it ([`CellInput`]: its meshes, the land, the objects with
-//! the shapes of their models, the things characters walk to) and tells, per
-//! mesh, which triangles fall into which class ([`CellAudit`]):
+//! Nothing here reads a file or changes a mesh. A tile of the world is read
+//! once and its land and objects, with the shapes of their models, are put into
+//! a [`Scene`] (built once, shared between threads, never changed by asking).
+//! For one cell the audit then takes its meshes and the things characters walk
+//! to ([`CellInput`]) and tells, per mesh, which triangles fall into which class ([`CellAudit`]):
 //!
 //! - **buried**: the middle and every corner lie more than
 //!   [`Rules::buried_below`] under the land, and no surface carries the
@@ -25,8 +26,8 @@
 //!   with the official version of the cell.
 //!
 //! The rules a repair must obey are data it reads: [`Protection`] (the
-//! triangles no repair may touch and why) and [`Obstacles`] (the holes that
-//! are meant to be there). [`damaged_paths`] makes the one finding about a
+//! triangles no repair may touch and why) and [`Scene::judge_hole`] (whether a
+//! hole is meant to be there). [`damaged_paths`] makes the one finding about a
 //! place; it never counts against the health of a setup.
 //!
 //! The calibration against the game's own paths is in
@@ -38,22 +39,22 @@ mod finding;
 mod holes;
 mod index;
 mod islands;
+mod official;
 mod protect;
 #[cfg(test)]
 mod tests;
 
-use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape};
-use mallet_core::facts::objects::Place;
+use mallet_core::facts::navmeshes::NavmeshShape;
 
+pub use classify::Scene;
 pub use finding::{damaged_paths, exterior_key, interior_key};
-pub use holes::{Hole, INTENTIONAL_SHARE, OBSTACLE_REACH, Obstacles, WOOD_RADIUS, WOOD_SHARE};
+pub use holes::{Hole, INTENTIONAL_SHARE, OBSTACLE_REACH, WOOD_RADIUS, WOOD_SHARE};
 pub use islands::Island;
 pub use protect::{
     Anchor, AnchorKind, NEXT_TO_DOOR, Protection, Reason, TARGET_RADIUS, TRIGGER_RADIUS, anchors_of,
 };
 
-use crate::walkways::{Hidden, Surface};
-use classify::{Class, Judge, all_corners};
+use classify::{Class, all_corners};
 
 /// How far above a surface a path may lie and still stand on it, in game
 /// units (the rule of [`crate::walkways`]).
@@ -73,6 +74,14 @@ pub struct Rules {
     /// Where the middle lies deeper than this under the land, the triangle
     /// is counted as shallow, for the calibration only.
     pub shallow_from: f64,
+    /// The land is drawn in triangles; the audit blends four points. On a
+    /// slope the two differ by up to half the height between the four
+    /// points, so this share of it is taken off the depth of a path under
+    /// the land (0 for none).
+    pub relief_share: f64,
+    /// A triangle lies inside a solid object when at least this many of its
+    /// middle and the three points near its corners do (1 to 4).
+    pub inside_points: usize,
     /// An island is small up to this many triangles.
     pub island_most_triangles: usize,
     /// A door, a marker, furniture or another thing characters walk to
@@ -83,8 +92,10 @@ pub struct Rules {
 impl Default for Rules {
     fn default() -> Self {
         Self {
-            buried_below: 64.0,
+            buried_below: 128.0,
             shallow_from: 16.0,
+            relief_share: 0.5,
+            inside_points: 4,
             island_most_triangles: 32,
             island_near: 128.0,
         }
@@ -93,27 +104,15 @@ impl Default for Rules {
 
 /// What was read of one cell.
 pub struct CellInput<'a> {
-    /// The cell: the worldspace outside, the cell inside. The objects and
-    /// the land are those of this place.
-    pub place: &'a Place,
     /// The meshes of the cell, the version the game uses of each, in a fixed
     /// order. The audit names them by their place in this list.
     pub meshes: &'a [NavmeshShape],
     /// The same meshes in the game's official version, where known: the
     /// yardstick for islands, which the game has on purpose.
     pub official: Option<&'a [NavmeshShape]>,
-    /// The land of the cell, in the version the game uses. Cells next to it
-    /// help for triangles on the border. Empty inside.
-    pub ground: &'a [GroundCell],
-    /// The objects in and around the cell with the shapes of their models,
-    /// as far as they were read: only objects characters bump into belong
-    /// here (those that are not passable).
-    pub objects: &'a [Hidden<'a>],
     /// The things characters walk to or start from, in the cell and a
     /// little beyond it.
     pub anchors: &'a [Anchor],
-    /// The thresholds.
-    pub rules: &'a Rules,
 }
 
 /// What the audit found for one mesh.
@@ -125,6 +124,10 @@ pub struct MeshAudit {
     pub triangles: usize,
     /// The buried triangles, by number.
     pub buried: Vec<u32>,
+    /// How deep each buried triangle lies: the least depth of its middle and
+    /// corners under the land, in whole game units, in the order of
+    /// [`Self::buried`]. Tells how far a threshold could be raised.
+    pub buried_depths: Vec<i32>,
     /// The triangles inside a solid object, by number.
     pub inside: Vec<u32>,
     /// The triangles that lie where a solid object of an unread model
@@ -136,6 +139,9 @@ pub struct MeshAudit {
     /// How many triangles have their middle 16 to 64 units under the land:
     /// the game's normal, never flagged.
     pub shallow: u32,
+    /// How many triangles lie under the water of their cell: paths to swim
+    /// on, not judged against the land.
+    pub wet: u32,
     /// How many triangles have an unknown height of the land under them
     /// (outside only): the buried rule cannot judge them.
     pub no_land: u32,
@@ -217,8 +223,8 @@ impl CellAudit {
 /// nonsense in the input (triangles with corners that do not exist, edges
 /// beyond the triangles) is skipped.
 #[must_use]
-pub fn audit_cell(input: &CellInput<'_>) -> CellAudit {
-    let judge = Judge::new(input.place, input.ground, input.objects, input.rules);
+pub fn audit_cell(scene: &Scene<'_>, input: &CellInput<'_>) -> CellAudit {
+    let rules = scene.rules;
     let mut audit = CellAudit::default();
     for (slot, shape) in input.meshes.iter().enumerate() {
         let mut mesh = MeshAudit {
@@ -231,13 +237,17 @@ pub fn audit_cell(input: &CellInput<'_>) -> CellAudit {
                 mesh.unreadable += 1;
                 continue;
             };
-            let (class, notes) = judge.class(corners);
+            let (class, notes) = scene.class(corners);
             mesh.no_land += u32::from(notes.no_land);
+            mesh.wet += u32::from(notes.wet);
             mesh.shallow += u32::from(notes.shallow && class == Class::Healthy);
             match class {
                 Class::Healthy => {}
                 Class::Carried => mesh.carried += 1,
-                Class::Buried => mesh.buried.push(number),
+                Class::Buried => {
+                    mesh.buried.push(number);
+                    mesh.buried_depths.push(whole_depth(notes.least_depth));
+                }
                 Class::Inside => mesh.inside.push(number),
                 Class::NotJudged => mesh.not_judged.push(number),
             }
@@ -247,8 +257,8 @@ pub fn audit_cell(input: &CellInput<'_>) -> CellAudit {
             slot,
             shape,
             input.anchors,
-            input.rules.island_near,
-            input.rules.island_most_triangles,
+            rules.island_near,
+            rules.island_most_triangles,
         ));
     }
     if let Some(official) = input.official {
@@ -258,43 +268,37 @@ pub fn audit_cell(input: &CellInput<'_>) -> CellAudit {
                 slot,
                 shape,
                 input.anchors,
-                input.rules.island_near,
-                input.rules.island_most_triangles,
+                rules.island_near,
+                rules.island_most_triangles,
             ));
         }
         audit.official_islands = Some(known.iter().filter(|island| island.small).count());
         for island in &mut audit.islands {
             island.in_official = Some(known.iter().any(|other| {
                 (other.middle[0] - island.middle[0]).hypot(other.middle[1] - island.middle[1])
-                    <= input.rules.island_near
+                    <= rules.island_near
             }));
         }
     }
     audit
 }
 
-/// The surface that can carry a path: a model's (collision, else drawn
-/// shape) where it was read, else the box of an object that is solid within
-/// its box.
-fn surface_of_floor(hidden: &Hidden<'_>) -> Option<Surface> {
-    match hidden.mesh {
-        Some(_) => Surface::of(hidden),
-        None => surface_of_unread_solid(hidden),
-    }
+/// A depth in whole game units, saturating.
+#[allow(clippy::cast_possible_truncation)]
+fn whole_depth(depth: Option<f64>) -> i32 {
+    // Clamped, so the conversion cannot overflow; not a number becomes 0.
+    depth.unwrap_or_default().round().clamp(-2.0e9, 2.0e9) as i32
 }
 
-/// The box of a solid object whose model was not read; `None` for an
-/// object whose model was read, or whose box says nothing about its shape
-/// (a tree's open crown).
-fn surface_of_unread_solid(hidden: &Hidden<'_>) -> Option<Surface> {
-    if hidden.mesh.is_some() || !hidden.kind.is_some_and(|kind| kind.box_is_solid()) {
-        return None;
-    }
-    Surface::of(hidden)
-}
-
-/// The solid an object closes by the collision of its read model.
-fn surface_of_collision(hidden: &Hidden<'_>) -> Option<Surface> {
-    hidden.mesh?;
-    Surface::of_collision(hidden)
+/// Whether a model is only drawn and nobody bumps into it: effects (mist,
+/// splashes, rapids), the sky and magic. Their boxes are big and stand over
+/// the ground, so they must not be handed to the audit as solid objects; the
+/// calibration found them to make up most of what could not be judged.
+/// `model` is the path below the data directory, as the base objects give
+/// it (lower case, `meshes/...`).
+#[must_use]
+pub fn is_drawn_only(model: &str) -> bool {
+    ["meshes/effects/", "meshes/sky/", "meshes/magic/"]
+        .iter()
+        .any(|prefix| model.starts_with(prefix))
 }

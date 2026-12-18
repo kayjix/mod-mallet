@@ -942,6 +942,13 @@ impl Surface {
     /// this surface closes: at least two of its middle and its three corners
     /// (drawn a tenth towards the middle) do ([`Self::encloses`]).
     pub(crate) fn encloses_triangle(&self, corners: [Point; 3]) -> bool {
+        self.enclosed_points(corners) >= 2
+    }
+
+    /// How many of the middle of the triangle of paths with `corners` and the
+    /// three points near its corners lie inside the solid this surface
+    /// closes ([`Self::encloses`]): 0 to 4.
+    pub(crate) fn enclosed_points(&self, corners: [Point; 3]) -> usize {
         let middle = [0, 1, 2].map(|axis| {
             corners
                 .iter()
@@ -958,7 +965,7 @@ impl Surface {
             });
             inside += usize::from(self.encloses(point));
         }
-        inside >= 2
+        inside
     }
 
     /// Every triangle of the surface, by its corners.
@@ -1111,6 +1118,16 @@ impl<'a> Ground<'a> {
     /// The height of the land at `x`, `y` in `world`, between its four
     /// nearest points.
     pub(crate) fn height(&self, world: &RecordId, x: f64, y: f64) -> Option<f64> {
+        self.height_and_relief(world, x, y)
+            .map(|(height, _)| height)
+    }
+
+    /// The height of the land at `x`, `y` in `world` as [`Self::height`],
+    /// and the relief of the square of four points it lies in: the least
+    /// difference between its highest and lowest point, in game units. The
+    /// game draws the land in triangles, not as this blend of four points;
+    /// on steep ground the two differ by up to half the relief.
+    pub(crate) fn height_and_relief(&self, world: &RecordId, x: f64, y: f64) -> Option<(f64, f64)> {
         let (column, row) = (cell_of(x), cell_of(y));
         let heights = self.cells.get(&(world, column, row))?;
         let local = |value: f64, cell: i32| {
@@ -1125,9 +1142,16 @@ impl<'a> Ground<'a> {
                 .get(line * GROUND_POINTS + point)
                 .map(|height| f64::from(*height))
         };
-        let southern = at(point, line)? * (1.0 - along) + at(point + 1, line)? * along;
-        let northern = at(point, line + 1)? * (1.0 - along) + at(point + 1, line + 1)? * along;
-        Some(southern * (1.0 - across) + northern * across)
+        let (south_west, south_east) = (at(point, line)?, at(point + 1, line)?);
+        let (north_west, north_east) = (at(point, line + 1)?, at(point + 1, line + 1)?);
+        let southern = south_west * (1.0 - along) + south_east * along;
+        let northern = north_west * (1.0 - along) + north_east * along;
+        let (low, high) = [south_west, south_east, north_west, north_east]
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(low, high), corner| {
+                (low.min(*corner), high.max(*corner))
+            });
+        Some((southern * (1.0 - across) + northern * across, high - low))
     }
 }
 

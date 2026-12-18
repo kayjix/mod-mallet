@@ -4519,6 +4519,24 @@
           ]
         },
         {
+          "description": "One place of the game: a cell outside, as `world|x,y`, or an\ninterior cell, as `cell:<editor id>`. Never a form id or a place in\nthe load order.",
+          "type": "object",
+          "properties": {
+            "place": {
+              "description": "The place key.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "place"
+            }
+          },
+          "required": [
+            "type",
+            "place"
+          ]
+        },
+        {
           "description": "The setup as a whole.",
           "type": "object",
           "properties": {
