@@ -6,6 +6,32 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-18
+
+Plan 2, round 11: paths made from nothing reach more doors, and laying a
+place anew is faster and says what it leans on. Nothing of what Mod Mallet
+writes has been tried in the game yet.
+
+### Changed
+
+- Paths made from nothing cut steep slivers across stairs and ramps instead
+  of dropping them, and bridge gaps of up to three columns between floors a
+  step apart. The Dwemer ruin of the benchmark reaches 16 of 16 doors
+  (before 7), Dragonsreach 6 of 9 and the plains 7 of 9. No score fell.
+- Laying a place anew over a mod conflict keeps the old paths it puts back
+  from lying under the new ones, now several times faster (well under half a
+  second per place), and none of the 12 stacked reference places keeps such
+  a pair.
+- The quality chip of paths laid anew says in its tooltip when the result
+  relies on old paths that were put back.
+- The open paths legend in the 3D views is shorter and scrolls inside
+  itself.
+
+### Fixed
+
+- In the Collisions list a place name keeps room beside a long status and a
+  game-check mark.
+
 ## [0.13.3] - 2026-12-18
 
 ### Fixed
@@ -856,7 +882,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.13.3...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/kayjix/mod-mallet/compare/v0.13.3...v0.14.0
 [0.13.3]: https://github.com/kayjix/mod-mallet/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/kayjix/mod-mallet/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/kayjix/mod-mallet/compare/v0.13.0...v0.13.1
