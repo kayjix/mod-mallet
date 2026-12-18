@@ -117,6 +117,7 @@ impl CellDetector for ProvisionalDetector {
             hits,
             components,
             closed_components,
+            inherited: 0,
         }
     }
 }

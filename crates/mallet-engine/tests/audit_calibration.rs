@@ -118,9 +118,11 @@ struct Row {
     not_judged: usize,
     carried: u32,
     shallow: usize,
+    flecks: u32,
     no_land: u32,
     islands: usize,
     small_islands: usize,
+    left_when_game_alone: usize,
     solids: usize,
     unread: usize,
 }
@@ -233,7 +235,8 @@ fn calibrate() {
                 bounds: base.bounds,
                 kind: base.kind,
                 natural: !base.model.is_empty()
-                    && mallet_game_bethesda::objects::model_is_natural(&base.model),
+                    && (mallet_game_bethesda::objects::model_is_natural(&base.model)
+                        || (env("AUDIT_RUIN", true) && navmesh_audit::is_ruin_shell(&base.model))),
             });
     }
     drop(placed);
@@ -335,12 +338,15 @@ fn calibrate() {
     let audit_us = AtomicUsize::new(0);
     let prep_us = AtomicUsize::new(0);
     let rows: Mutex<Vec<(usize, Row)>> = Mutex::new(Vec::new());
+    let details: Mutex<BTreeMap<(i32, i32), String>> = Mutex::new(BTreeMap::new());
     let started = Instant::now();
     let lowest = depths.iter().copied().fold(f64::MAX, f64::min);
     let inside_points: usize = env("AUDIT_INSIDE_POINTS", Rules::default().inside_points);
     let rules = Rules {
         buried_below: lowest,
         inside_points,
+        fleck_most_triangles: env("AUDIT_FLECK", Rules::default().fleck_most_triangles),
+        relief_share: env("AUDIT_RELIEF", Rules::default().relief_share),
         ..Rules::default()
     };
     std::thread::scope(|scope| {
@@ -513,6 +519,41 @@ fn calibrate() {
                                 .iter()
                                 .flat_map(|m| m.buried_depths.iter().copied())
                                 .collect();
+                            if audit.buried() + audit.inside() > 0 {
+                                // What kind of flagged cell this is: how much of each mesh is
+                                // buried, where a buried piece meets a healthy one (a border:
+                                // damage in the making), how deep, and what the cell is near.
+                                let mut text = String::new();
+                                for mesh in &audit.meshes {
+                                    if mesh.buried.is_empty() {
+                                        continue;
+                                    }
+                                    let shape = &meshes[mesh.mesh];
+                                    let buried: BTreeSet<u32> = mesh.buried.iter().copied().collect();
+                                    let border = mesh
+                                        .buried
+                                        .iter()
+                                        .filter(|number| {
+                                            shape.edges.get(**number as usize).is_some_and(|edges| {
+                                                edges.iter().any(|edge| match edge {
+                                                    mallet_core::facts::navmeshes::Beyond::Triangle(o) => !buried.contains(o),
+                                                    mallet_core::facts::navmeshes::Beyond::Link { .. } => true,
+                                                    mallet_core::facts::navmeshes::Beyond::Nothing => false,
+                                                })
+                                            })
+                                        })
+                                        .count();
+                                    let mut d = mesh.buried_depths.clone();
+                                    d.sort_unstable();
+                                    let doors = shape.doors.len();
+                                    text.push_str(&format!(
+                                        " [mesh {} of {} tris: {} buried, border {border}, depth {}/{}/{}, doors {doors}, carried {}]",
+                                        shape.id, shape.triangles.len(), d.len(),
+                                        d.first().unwrap_or(&0), d.get(d.len() / 2).unwrap_or(&0), d.last().unwrap_or(&0), mesh.carried
+                                    ));
+                                }
+                                details.lock().unwrap().insert((cx, cy), text);
+                            }
                             for (which, depth) in depths.iter().enumerate() {
                                 let row = Row {
                                     cell: (cx, cy),
@@ -531,9 +572,18 @@ fn calibrate() {
                                     not_judged: audit.not_judged(),
                                     carried: audit.meshes.iter().map(|m| m.carried).sum(),
                                     shallow: audit.shallow(),
+                                    flecks: audit.meshes.iter().map(|m| m.flecks).sum(),
                                     no_land: audit.meshes.iter().map(|m| m.no_land).sum(),
                                     islands: audit.islands.len(),
                                     small_islands: audit.small_islands(),
+                                    left_when_game_alone: {
+                                        // A check of the matching only, 0 by construction: the
+                                        // game's audit is compared with itself, so every flagged
+                                        // triangle matches. It says nothing about the rules'
+                                        // false positives; the raw count above does.
+                                        let own = audit.without_inherited(&meshes, &meshes, &audit);
+                                        own.buried() + own.inside()
+                                    },
                                     solids: hidden.len(),
                                     unread,
                                 };
@@ -546,6 +596,11 @@ fn calibrate() {
         }
     });
     println!("audited in {:.1} s", started.elapsed().as_secs_f64());
+    if std::env::var("AUDIT_DETAIL").is_ok() {
+        for (cell, text) in details.lock().unwrap().iter() {
+            println!("  DETAIL {}:{text}", exterior_key(&world, cell.0, cell.1));
+        }
+    }
     for (kind, (triangles, cells)) in kinds_inside.lock().unwrap().iter() {
         println!(
             "  INSIDE KIND {kind}: {triangles} triangle-hits in {} cells",
@@ -579,6 +634,13 @@ fn calibrate() {
             "  of the buried triangles {wet} lie under the water of their cell; cells flagged when those are left out: {dry_cells}"
         );
         let inside: usize = mine.iter().map(|r| r.inside).sum();
+        if which == 0 {
+            let left = mine.iter().filter(|r| r.left_when_game_alone > 0).count();
+            println!(
+                "  MATCHING CHECK, 0 BY CONSTRUCTION (without_inherited of the game against itself, not a false-positive rate): {left} of {total_cells} cells flagged, {} triangles left",
+                mine.iter().map(|r| r.left_when_game_alone).sum::<usize>()
+            );
+        }
         println!(
             "THRESHOLD {depth:>5.0}: {total_cells} cells, {triangles} triangles; flagged cells {} ({:.2} %): buried in {buried_cells} cells ({buried} triangles, {:.3} %), inside objects in {inside_cells} cells ({inside} triangles, {:.3} %)",
             flagged.len(),
@@ -591,6 +653,8 @@ fn calibrate() {
             let carried: u32 = mine.iter().map(|r| r.carried).sum();
             let shallow: usize = mine.iter().map(|r| r.shallow).sum();
             let no_land: u32 = mine.iter().map(|r| r.no_land).sum();
+            let flecks: u32 = mine.iter().map(|r| r.flecks).sum();
+            println!("  not called damage: flecks {flecks} triangles");
             let islands: usize = mine.iter().map(|r| r.islands).sum();
             let small: usize = mine.iter().map(|r| r.small_islands).sum();
             let island_cells = mine.iter().filter(|r| r.small_islands > 0).count();

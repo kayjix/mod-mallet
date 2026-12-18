@@ -25,7 +25,9 @@
 //! `batch` (one big read against many small), `engine` (one read for the
 //! world, then tiles in parallel from memory: the design the numbers
 //! recommend), `cells_parallel`, `scan_parts` (steps of a scan, plugin
-//! reading in parallel).
+//! reading in parallel), `solids_index` (the in-object test at tile sizes 2,
+//! 4, 6 and 8, asked of every solid and asked of the solids near the spot,
+//! in one process, interleaved).
 //!
 //! Environment: `PROBE_CACHE` (copy of `cache.sqlite`), `PROBE_THREADS`
 //! (comma separated, default `1,2,6,12,24`), `PROBE_GEN=0` leaves the
@@ -959,7 +961,13 @@ fn compute(loaded: Loaded, job: &Job<'_>, with_generator: bool) -> Outcome {
                         out.shallow += 1;
                     }
                 }
-                if !flag && solids.hold_triangle(points) {
+                if !flag
+                    && (if UNINDEXED.load(Ordering::Relaxed) {
+                        solids.hold_triangle_unindexed(points)
+                    } else {
+                        solids.hold_triangle(points)
+                    })
+                {
                     out.in_object += 1;
                     flag = true;
                 }
@@ -2471,5 +2479,363 @@ fn engine() {
         "  END TO END (one read {:.0} ms serial + fill + tiles): see lines above; add {:.0} ms for the read",
         t_objects + t_nav + t_prep,
         t_objects + t_nav + t_prep
+    );
+}
+
+// ------------------------------------------------ the in-object test
+
+/// Asks every solid in turn, as the in-object test did before it had a
+/// grid, instead of the grid (for `solids_index`).
+static UNINDEXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn median(values: &mut [f64]) -> f64 {
+    values.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    values.get(values.len() / 2).copied().unwrap_or(0.0)
+}
+
+/// Detection cost per owned cell at tile sizes 2, 4, 6 and 8, with the
+/// in-object test asked of every solid in turn (old) and of the solids near
+/// the spot (the grid, new), in the same process, interleaved, repeated; the
+/// median of the rounds. One thread, so that the numbers are the work and not
+/// the scheduling. Environment: `PROBE_BOX` (`west,south,east,north` cells,
+/// default `-6,-14,14,10`), `PROBE_SIZES` (default `2,4,6,8`), `PROBE_ROUNDS`
+/// (default 5), `PROBE_OFFICIAL=1` (the game's plugins alone).
+#[test]
+#[ignore = "reads the real setup"]
+fn solids_index() {
+    let setup = setup();
+    let rounds: usize = std::env::var("PROBE_ROUNDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(5);
+    let sizes: Vec<i32> = std::env::var("PROBE_SIZES")
+        .unwrap_or_else(|_| "2,4,6,8".to_owned())
+        .split(',')
+        .filter_map(|v| v.trim().parse().ok())
+        .collect();
+    let bounds: Vec<i32> = std::env::var("PROBE_BOX")
+        .unwrap_or_else(|_| "-6,-14,14,10".to_owned())
+        .split(',')
+        .filter_map(|v| v.trim().parse().ok())
+        .collect();
+    let (bw, bs, be, bn) = (bounds[0], bounds[1], bounds[2], bounds[3]);
+    let mut reader = open_reader(&setup);
+    if std::env::var("PROBE_OFFICIAL").is_ok() {
+        reader = reader.official_only();
+    }
+    warm(&mut reader);
+    let nav = if std::env::var("PROBE_OFFICIAL").is_ok() {
+        open_reader(&setup).official_only()
+    } else {
+        open_reader(&setup)
+    };
+    let side = (be - bw + 1).max(bn - bs + 1) + 4;
+    let (x0, y0) = (bw - 2, bs - 2);
+    let centre = [
+        ((2 * x0 + side) as f32) * 2048.0,
+        ((2 * y0 + side) as f32) * 2048.0,
+    ];
+    let radius = (side as f32) * 2048.0 - 1.0;
+    let (placed, t_objects) = timed(|| {
+        let objects = reader.objects("Tamriel", centre, radius);
+        let _land = reader.land("Tamriel", centre, radius);
+        objects
+    });
+    let mut around = Around::default();
+    let cells = around.worlds.entry("Tamriel".to_owned()).or_default();
+    for x in bw..=be {
+        for y in bs..=bn {
+            cells.insert((x, y));
+        }
+    }
+    let ((near, _destinations), t_nav) = timed(|| nav.navmeshes_with_destinations(&around));
+    let mut prepared: Vec<((i32, i32), Prepared)> = Vec::new();
+    for object in &placed {
+        let Some(base) = reader.base(&object.base).cloned() else {
+            continue;
+        };
+        let Some(po) = placed_object(object, None) else {
+            continue;
+        };
+        prepared.push((
+            cell_of_point(f64::from(object.position[0]), f64::from(object.position[1])),
+            Prepared {
+                object: po,
+                model: (!base.passable && !base.model.is_empty()).then(|| base.model.clone()),
+                bounds: base.bounds,
+                kind: base.kind,
+                passable: base.passable,
+            },
+        ));
+    }
+    let mut by_cell: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+    for (index, (cell, _)) in prepared.iter().enumerate() {
+        by_cell.entry(*cell).or_default().push(index);
+    }
+    let mut shapes_by_cell: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+    for (index, shape) in near.navmeshes.iter().enumerate() {
+        if let Some(v) = shape.vertices.first() {
+            shapes_by_cell
+                .entry(cell_of_point(f64::from(v[0]), f64::from(v[1])))
+                .or_default()
+                .push(index);
+        }
+    }
+    let ground_by_cell: HashMap<(i32, i32), usize> = near
+        .ground
+        .iter()
+        .enumerate()
+        .map(|(index, g)| ((g.x, g.y), index))
+        .collect();
+    let (models, _) = Models::new(&setup);
+    let wanted: BTreeSet<String> = prepared
+        .iter()
+        .filter_map(|(_, p)| p.model.clone())
+        .collect();
+    let (_, t_models) = timed(|| {
+        for path in &wanted {
+            let _ = models.get(path);
+        }
+    });
+    println!(
+        "SOLIDS INDEX: box {bw},{bs}..{be},{bn}: {} objects ({} models read in {t_models:.0} ms), {} meshes with paths; read {t_objects:.0} + {t_nav:.0} ms",
+        placed.len(),
+        wanted.len(),
+        shapes_by_cell.values().filter(|v| !v.is_empty()).count()
+    );
+    drop(placed);
+
+    for &k in &sizes {
+        let tile_of = |c: (i32, i32)| (c.0.div_euclid(k) * k, c.1.div_euclid(k) * k);
+        let tiles: Vec<(i32, i32)> = shapes_by_cell
+            .keys()
+            .filter(|c| (bw..=be).contains(&c.0) && (bs..=bn).contains(&c.1))
+            .map(|c| tile_of(*c))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let owned_cells: usize = shapes_by_cell
+            .keys()
+            .filter(|c| (bw..=be).contains(&c.0) && (bs..=bn).contains(&c.1))
+            .count();
+        let slice = |(x, y): (i32, i32)| -> Loaded {
+            let mut near_tile = NearHidden::default();
+            for cx in x..x + k {
+                for cy in y..y + k {
+                    for &i in shapes_by_cell.get(&(cx, cy)).into_iter().flatten() {
+                        near_tile.navmeshes.push(near.navmeshes[i].clone());
+                    }
+                    if let Some(&g) = ground_by_cell.get(&(cx, cy)) {
+                        near_tile.ground.push(near.ground[g].clone());
+                    }
+                }
+            }
+            let mut objects = Vec::new();
+            for cx in x - 1..x + k + 1 {
+                for cy in y - 1..y + k + 1 {
+                    for &i in by_cell.get(&(cx, cy)).into_iter().flatten() {
+                        let p = &prepared[i].1;
+                        let mesh = p.model.as_ref().and_then(|m| models.get(m));
+                        objects.push((p.object.clone(), mesh, p.bounds, p.kind, p.passable));
+                    }
+                }
+            }
+            Loaded {
+                out: Outcome::default(),
+                t: Times::default(),
+                placed_len: objects.len(),
+                near: near_tile,
+                destinations: Vec::new(),
+                prepared: objects,
+            }
+        };
+        let slices: Vec<Loaded> = tiles.iter().map(|tile| slice(*tile)).collect();
+        let pass = |unindexed: bool| -> (f64, f64, usize, usize) {
+            UNINDEXED.store(unindexed, Ordering::Relaxed);
+            let (mut build, mut detect, mut in_object, mut buried) = (0.0, 0.0, 0, 0);
+            for (loaded, tile) in slices.iter().zip(&tiles) {
+                let job = Job {
+                    world: Some("Tamriel"),
+                    interior: None,
+                    owned: (tile.0, tile.1, tile.0 + k - 1, tile.1 + k - 1),
+                    halo: 1,
+                };
+                let out = compute(loaded.clone(), &job, false);
+                build += out.times.solids;
+                detect += out.times.detect;
+                in_object += out.in_object;
+                buried += out.buried;
+            }
+            (build, detect, in_object, buried)
+        };
+        // One warm-up pass of each.
+        let _ = pass(true);
+        let _ = pass(false);
+        let (mut old_build, mut old_detect, mut new_build, mut new_detect) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut found = (0, 0);
+        for _ in 0..rounds {
+            let old = pass(true);
+            let new = pass(false);
+            assert_eq!(
+                (old.2, old.3),
+                (new.2, new.3),
+                "the grid must not change an answer"
+            );
+            found = (new.2, new.3);
+            old_build.push(old.0);
+            old_detect.push(old.1);
+            new_build.push(new.0);
+            new_detect.push(new.1);
+        }
+        let per = |total: f64| total / owned_cells.max(1) as f64;
+        let (ob, od, nb, nd) = (
+            median(&mut old_build),
+            median(&mut old_detect),
+            median(&mut new_build),
+            median(&mut new_detect),
+        );
+        println!(
+            "  tile {k}x{k}: {} tiles, {owned_cells} owned cells with paths ({} in object, {} buried): per owned cell, medians of {rounds} rounds: old detect {:.2} ms + solids {:.2} ms = {:.2} ms; new detect {:.2} ms + solids {:.2} ms = {:.2} ms; detect {:.1}x faster",
+            tiles.len(),
+            found.0,
+            found.1,
+            per(od),
+            per(ob),
+            per(od + ob),
+            per(nd),
+            per(nb),
+            per(nd + nb),
+            od / nd.max(1e-9)
+        );
+    }
+    UNINDEXED.store(false, Ordering::Relaxed);
+}
+
+// ------------------------------------------------ the game alone
+
+/// What the second scene costs: the one batch read of the official plugins
+/// (meshes, land, objects, their bases) beside the setup's own read of
+/// every Tamriel cell with a mesh, each timed alone and the whole read of
+/// the engine's reader (`SetupReader`, which does both) in the end.
+/// Environment: `PROBE_ROUNDS` (reads of each, default 3).
+#[test]
+#[ignore = "reads the real setup"]
+fn official_read() {
+    use mallet_engine::world::setup::SetupReader;
+    use mallet_engine::world::snapshot::PlaceKey;
+    use mallet_engine::world::source::{CellChoice, WorldReader, WorldScope};
+    let setup = setup();
+    let rounds: usize = std::env::var("PROBE_ROUNDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3);
+    let centre = [0.0f32, 0.0];
+    let radius = 202.0f32 * 2048.0;
+    let mut around = Around::default();
+    let cells = around.worlds.entry("Tamriel".to_owned()).or_default();
+    for x in -100..100 {
+        for y in -100..100 {
+            cells.insert((x, y));
+        }
+    }
+    let (mut mine, mut theirs) = (Vec::new(), Vec::new());
+    for round in 0..rounds {
+        let mut all = open_reader(&setup);
+        let nav_all = open_reader(&setup);
+        let mut game = open_reader(&setup).official_only();
+        let nav_game = open_reader(&setup).official_only();
+        let (_, t_all) = timed(|| {
+            warm(&mut all);
+            let near = nav_all.navmeshes_with_destinations(&around);
+            let objects = all.objects("Tamriel", centre, radius);
+            let land = all.land("Tamriel", centre, radius);
+            let mut n = 0usize;
+            for object in &objects {
+                n += usize::from(all.base(&object.base).is_some());
+            }
+            std::hint::black_box((&near, objects.len(), land.len(), n));
+        });
+        let (_, t_game) = timed(|| {
+            warm(&mut game);
+            let near = nav_game.navmeshes_with_destinations(&around);
+            let objects = game.objects("Tamriel", centre, radius);
+            let land = game.land("Tamriel", centre, radius);
+            let mut n = 0usize;
+            for object in &objects {
+                n += usize::from(game.base(&object.base).is_some());
+            }
+            std::hint::black_box((&near, objects.len(), land.len(), n));
+        });
+        println!(
+            "  round {round}: the setup's own read {t_all:.0} ms, the game alone {t_game:.0} ms"
+        );
+        if round == 0 {
+            // Where the time of each goes: bases, meshes, objects, land.
+            for (name, official) in [("the setup", false), ("the game alone", true)] {
+                let mut reader = open_reader(&setup);
+                let mut nav = open_reader(&setup);
+                if official {
+                    reader = reader.official_only();
+                    nav = nav.official_only();
+                }
+                let (_, t_bases) = timed(|| warm(&mut reader));
+                let (_, t_nav) = timed(|| nav.navmeshes_with_destinations(&around));
+                let (objects, t_objects) = timed(|| reader.objects("Tamriel", centre, radius));
+                let (land, t_land) = timed(|| reader.land("Tamriel", centre, radius));
+                let (_, t_each) = timed(|| {
+                    objects
+                        .iter()
+                        .filter(|object| reader.base(&object.base).is_some())
+                        .count()
+                });
+                println!(
+                    "    {name}: bases {t_bases:.0} ms, meshes {t_nav:.0} ms, {} objects {t_objects:.0} ms, {} land cells {t_land:.0} ms, a base for each object {t_each:.0} ms",
+                    objects.len(),
+                    land.len()
+                );
+            }
+        }
+        mine.push(t_all);
+        theirs.push(t_game);
+    }
+    println!(
+        "OFFICIAL READ (Tamriel, every cell): setup {:.0} ms, game alone {:.0} ms (median of {rounds}), the game alone is {:.1} % of the setup's read",
+        median(&mut mine.clone()),
+        median(&mut theirs.clone()),
+        100.0 * median(&mut theirs.clone()) / median(&mut mine.clone())
+    );
+    // The engine's reader, which does both and sorts the second into cells.
+    let options = setup.options.clone();
+    let mut reader = SetupReader::new(&options).unwrap();
+    let mut scope = WorldScope::default();
+    scope.places.insert(
+        PlaceKey::World("Tamriel".to_owned()),
+        CellChoice::TouchedByMods,
+    );
+    let (snapshot, took) = timed(|| reader.read(&scope));
+    let place = &snapshot.places[&PlaceKey::World("Tamriel".to_owned())];
+    let with_official = place
+        .cells
+        .values()
+        .filter(|cell| cell.official.is_some())
+        .count();
+    let deltas: usize = place
+        .cells
+        .values()
+        .filter_map(|cell| cell.official.as_ref())
+        .map(|official| official.removed.len() + official.added.len())
+        .sum();
+    let differing: usize = place
+        .cells
+        .values()
+        .filter_map(|cell| cell.official.as_ref())
+        .filter(|official| official.land != mallet_engine::world::snapshot::OfficialLand::Same)
+        .count();
+    println!(
+        "SETUP READER (touched Tamriel cells, both worlds): {took:.0} ms, {} cells, {} judged, {with_official} with the game alone, {deltas} objects differ in all, land differs in {differing} cells, about {} MB",
+        place.cells.len(),
+        place.scope.len(),
+        snapshot.approx_bytes / 1_048_576
     );
 }

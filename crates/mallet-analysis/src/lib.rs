@@ -62,6 +62,7 @@ pub mod removal;
 pub mod routes;
 pub mod separation;
 pub mod setup;
+mod spatial;
 pub mod stray;
 pub mod switched_off;
 mod technical;

@@ -2,13 +2,13 @@
 //! for the whole scope, cut into cells, and the model surfaces from the
 //! game's files. Only reads.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
-use mallet_core::facts::navmeshes::{GroundCell, NearHidden};
+use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, NearHidden};
 use mallet_core::facts::objects::{Place, PlacedObject};
 use mallet_game_bethesda::Game;
 use mallet_game_bethesda::area::{AreaObject, AreaReader, CellLand};
@@ -18,7 +18,9 @@ use mallet_game_bethesda::walkways::Around;
 
 use super::hash::{Hash128, Hasher128};
 use super::models::ModelSource;
-use super::snapshot::{Cell, CellData, PlaceData, PlaceKey, WorldObject, WorldSnapshot};
+use super::snapshot::{
+    Cell, CellData, OfficialCell, OfficialLand, PlaceData, PlaceKey, WorldObject, WorldSnapshot,
+};
 use super::source::{CellChoice, WorldReader, WorldScope};
 use crate::ScanOptions;
 
@@ -33,6 +35,9 @@ const CELL: f64 = 4096.0;
 pub struct SetupReader {
     game: Game,
     reader: AreaReader,
+    /// The same setup with the official plugins alone: what the game has
+    /// without any mod.
+    official: AreaReader,
     plugins: Vec<(String, PathBuf)>,
 }
 
@@ -48,9 +53,12 @@ impl SetupReader {
             options.local_dir.as_deref(),
             &VirtualData::default(),
         );
+        let reader = AreaReader::open(game, &game_dir, options.local_dir.as_deref());
+        let official = reader.official_only();
         Some(Self {
             game,
-            reader: AreaReader::open(game, &game_dir, options.local_dir.as_deref()),
+            reader,
+            official,
             plugins,
         })
     }
@@ -111,6 +119,134 @@ fn placed_object(object: &AreaObject, cell: Option<&RecordId>) -> Option<PlacedO
     })
 }
 
+/// What the game alone (the official plugins) has in the cells of one
+/// read, taken in one batch beside the setup's own read.
+#[derive(Default)]
+struct OfficialRead {
+    /// The versions of the navigation meshes the game alone uses, by cell.
+    navmeshes: Vec<(Cell, mallet_core::facts::navmeshes::NavmeshShape)>,
+    /// The game alone's land, of every worldspace that has it.
+    ground: Vec<GroundCell>,
+}
+
+/// Whether two placed objects are the same thing in the same place: what
+/// tells a mod's change from the game's own version.
+fn same_object(a: &WorldObject, b: &WorldObject) -> bool {
+    a.object.id == b.object.id
+        && a.object.base == b.object.base
+        && a.object.position == b.object.position
+        && a.object.rotation == b.object.rotation
+        && a.object.scale == b.object.scale
+        && a.model == b.model
+        && a.passable == b.passable
+}
+
+/// An object as the detection needs it, with what its base says.
+fn world_object(
+    reader: &mut AreaReader,
+    object: &AreaObject,
+    cell: Option<&RecordId>,
+) -> Option<WorldObject> {
+    let base = reader.base(&object.base).cloned()?;
+    let placed = placed_object(object, cell)?;
+    Some(WorldObject {
+        object: placed,
+        model: (!base.passable && !base.model.is_empty()).then(|| base.model.clone()),
+        bounds: base.bounds,
+        kind: base.kind,
+        passable: base.passable,
+    })
+}
+
+/// Sets what the game alone has on every cell of `data` that is `wanted`:
+/// its versions of the meshes, its land and the difference of its objects to
+/// the setup's. `objects` are the game's objects, by cell. A cell that only
+/// the game has objects in is added.
+fn attach_official(
+    data: &mut BTreeMap<Cell, CellData>,
+    read: OfficialRead,
+    objects: &BTreeMap<Cell, Vec<WorldObject>>,
+    wanted: &BTreeSet<Cell>,
+) {
+    let OfficialRead { navmeshes, ground } = read;
+    let mut ground: BTreeMap<Cell, GroundCell> = ground
+        .into_iter()
+        .map(|cell| ((cell.x, cell.y), cell))
+        .collect();
+    let mut meshes: BTreeMap<Cell, Vec<usize>> = BTreeMap::new();
+    for (cell, shape) in &navmeshes {
+        let Some(slot) = data.get(cell).and_then(|cell_data| {
+            cell_data.navmeshes.iter().position(|mine| {
+                mine.id == shape.id && mine.plugin.eq_ignore_ascii_case(&shape.plugin)
+            })
+        }) else {
+            continue;
+        };
+        meshes.entry(*cell).or_default().push(slot);
+    }
+    for cell in wanted {
+        let own = data.entry(*cell).or_default();
+        let mut game = objects.get(cell).cloned().unwrap_or_default();
+        game.sort_by(|a, b| a.object.id.cmp(&b.object.id));
+        let mine: HashMap<&RecordId, &WorldObject> = own
+            .objects
+            .iter()
+            .map(|object| (&object.object.id, object))
+            .collect();
+        let theirs: HashMap<&RecordId, &WorldObject> = game
+            .iter()
+            .map(|object| (&object.object.id, object))
+            .collect();
+        let removed: Vec<RecordId> = own
+            .objects
+            .iter()
+            .filter(|object| {
+                !theirs
+                    .get(&object.object.id)
+                    .is_some_and(|other| same_object(object, other))
+            })
+            .map(|object| object.object.id.clone())
+            .collect();
+        let added: Vec<WorldObject> = game
+            .iter()
+            .filter(|object| {
+                !mine
+                    .get(&object.object.id)
+                    .is_some_and(|other| same_object(other, object))
+            })
+            .cloned()
+            .collect();
+        let official_ground = ground.remove(cell);
+        let land = if official_ground == own.ground {
+            OfficialLand::Same
+        } else {
+            OfficialLand::Differs(official_ground)
+        };
+        let mut slots = meshes.remove(cell).unwrap_or_default();
+        slots.sort_unstable();
+        own.official = Some(OfficialCell {
+            meshes: slots,
+            land,
+            removed,
+            added,
+        });
+    }
+}
+
+/// The worldspace most of `meshes` lie in.
+fn main_worldspace(meshes: &[NavmeshShape]) -> Option<RecordId> {
+    let mut counts: BTreeMap<&RecordId, usize> = BTreeMap::new();
+    for shape in meshes {
+        if let Place::Exterior { worldspace } = &shape.place {
+            *counts.entry(worldspace).or_default() += 1;
+        }
+    }
+    counts
+        .into_iter()
+        .max_by_key(|(_, count)| *count)
+        .map(|(id, _)| id.clone())
+}
+
 fn land_hash(land: &CellLand) -> Hash128 {
     let mut hasher = Hasher128::new();
     hasher.int(i64::from(land.x)).int(i64::from(land.y));
@@ -122,6 +258,63 @@ fn land_hash(land: &CellLand) -> Hash128 {
     hasher.finish()
 }
 
+/// What the game alone has in the cells `around`: one more batch read, of
+/// the official plugins only.
+fn read_official(reader: &AreaReader, around: &Around) -> OfficialRead {
+    let (near, _) = reader.navmeshes_with_destinations(around);
+    let mut read = OfficialRead::default();
+    for shape in near.navmeshes.into_iter().filter(|shape| shape.used) {
+        let Some(vertex) = shape.vertices.first() else {
+            continue;
+        };
+        let cell = cell_of_point(f64::from(vertex[0]), f64::from(vertex[1]));
+        read.navmeshes.push((cell, shape));
+    }
+    read.ground = near.ground;
+    read
+}
+
+/// Everything the game alone has in the cells of a worldspace `around`
+/// and the rectangle `centre`, `radius`: meshes, land and objects by cell.
+/// It runs beside the read of the setup, on its own reader.
+fn read_game_alone(
+    reader: &mut AreaReader,
+    world: &str,
+    around: &Around,
+    centre: [f32; 2],
+    radius: f32,
+) -> (OfficialRead, BTreeMap<Cell, Vec<WorldObject>>) {
+    let read = read_official(reader, around);
+    let mut objects: BTreeMap<Cell, Vec<WorldObject>> = BTreeMap::new();
+    for object in reader.objects(world, centre, radius) {
+        let cell = cell_of_point(f64::from(object.position[0]), f64::from(object.position[1]));
+        if let Some(found) = world_object(reader, &object, None) {
+            objects.entry(cell).or_default().push(found);
+        }
+    }
+    (read, objects)
+}
+
+/// The rectangle that holds `cells` and the ring around them, as the
+/// centre and the half side the readers of objects and land take.
+fn square_of(cells: &BTreeSet<Cell>) -> ([f32; 2], f32) {
+    let read = ring(cells);
+    let (west, east) = bounds(read.iter().map(|c| c.0));
+    let (south, north) = bounds(read.iter().map(|c| c.1));
+    let width = f64::from(east - west + 1) * CELL;
+    let height = f64::from(north - south + 1) * CELL;
+    // A rectangle that is not square is read as the square around it. Cell
+    // numbers are small, so the conversions to `f32` lose nothing.
+    #[allow(clippy::cast_possible_truncation)]
+    (
+        [
+            (f64::from(west) * CELL + width / 2.0) as f32,
+            (f64::from(south) * CELL + height / 2.0) as f32,
+        ],
+        (width.max(height) / 2.0 - 1.0).max(1.0) as f32,
+    )
+}
+
 impl SetupReader {
     /// Reads what the cells of one worldspace hold. The cells to judge are
     /// [`PlaceData::scope`] of the result.
@@ -131,7 +324,8 @@ impl SetupReader {
         let mut around = Around::default();
         let cells = around.worlds.entry(world.to_owned()).or_default();
         match choice {
-            CellChoice::Cells(set) => cells.extend(set.iter().copied()),
+            // The ring too: its land is part of what a cell is judged against.
+            CellChoice::Cells(set) => cells.extend(ring(set)),
             CellChoice::WithNavmesh | CellChoice::TouchedByMods => {
                 for x in -SEARCH_RADIUS..SEARCH_RADIUS {
                     for y in -SEARCH_RADIUS..SEARCH_RADIUS {
@@ -140,122 +334,154 @@ impl SetupReader {
                 }
             }
         }
-        let (near, destinations) = self.reader.navmeshes_with_destinations(&around);
-        let mut data: BTreeMap<Cell, CellData> = BTreeMap::new();
-        let NearHidden { navmeshes, ground } = near;
-        for shape in navmeshes {
-            let Some(vertex) = shape.vertices.first() else {
-                continue;
-            };
-            let cell = cell_of_point(f64::from(vertex[0]), f64::from(vertex[1]));
-            data.entry(cell).or_default().navmeshes.push(shape);
-        }
-        for cell_ground in ground {
-            if let Some(cell_data) = data.get_mut(&(cell_ground.x, cell_ground.y)) {
-                cell_data.ground = Some(cell_ground);
+        // The game alone: one more batch read, of the official plugins, on its
+        // own reader: about 7 s on the reference setup, where the setup's own
+        // read takes 12 s (`world_probe official_read`). On a thread beside it
+        // the two together were slower (the allocator), so it runs after.
+        let (game_centre, game_radius) = square_of(&match choice {
+            CellChoice::Cells(set) => set.clone(),
+            _ => BTreeSet::from([
+                (-SEARCH_RADIUS, -SEARCH_RADIUS),
+                (SEARCH_RADIUS, SEARCH_RADIUS),
+            ]),
+        });
+        let mut game_alone =
+            read_game_alone(&mut self.official, world, &around, game_centre, game_radius);
+        {
+            let (near, destinations) = self.reader.navmeshes_with_destinations(&around);
+            let mut data: BTreeMap<Cell, CellData> = BTreeMap::new();
+            let NearHidden { navmeshes, ground } = near;
+            // A worldspace that stands on the land of another has land cells
+            // with the same numbers: only the land of the world itself counts.
+            let world_id = main_worldspace(&navmeshes);
+            let own_land =
+                |cell: &GroundCell| world_id.as_ref().is_none_or(|id| &cell.worldspace == id);
+            game_alone.0.ground.retain(own_land);
+            for shape in navmeshes {
+                let Some(vertex) = shape.vertices.first() else {
+                    continue;
+                };
+                let cell = cell_of_point(f64::from(vertex[0]), f64::from(vertex[1]));
+                data.entry(cell).or_default().navmeshes.push(shape);
             }
-        }
-        for destination in destinations {
-            let cell = cell_of_point(
-                f64::from(destination.position[0]),
-                f64::from(destination.position[1]),
-            );
-            if let Some(cell_data) = data.get_mut(&cell) {
-                cell_data.destinations.push(destination);
+            for cell_ground in ground.into_iter().filter(own_land) {
+                let key = (cell_ground.x, cell_ground.y);
+                data.entry(key).or_default().ground = Some(cell_ground);
             }
-        }
+            for destination in destinations {
+                let cell = cell_of_point(
+                    f64::from(destination.position[0]),
+                    f64::from(destination.position[1]),
+                );
+                if let Some(cell_data) = data.get_mut(&cell) {
+                    cell_data.destinations.push(destination);
+                }
+            }
 
-        // 2. The cells that could be judged: those with a mesh the game uses.
-        let candidates: BTreeSet<Cell> = data
-            .iter()
-            .filter(|(cell, data)| {
-                data.has_navmesh()
-                    && match choice {
-                        CellChoice::Cells(set) => set.contains(cell),
-                        _ => true,
-                    }
-            })
-            .map(|(cell, _)| *cell)
-            .collect();
-        if candidates.is_empty() {
-            return PlaceData::default();
-        }
-
-        // 3. The objects and the land, one pass over the rectangle of the
-        //    candidates and the ring around them.
-        let read = ring(&candidates);
-        let (west, east) = bounds(read.iter().map(|c| c.0));
-        let (south, north) = bounds(read.iter().map(|c| c.1));
-        let width = f64::from(east - west + 1) * CELL;
-        let height = f64::from(north - south + 1) * CELL;
-        // A rectangle that is not square is read as the square around it;
-        // what lies outside the cells wanted is dropped just below. Cell
-        // numbers are small, so the conversions to `f32` lose nothing.
-        #[allow(clippy::cast_possible_truncation)]
-        let (centre, radius) = (
-            [
-                (f64::from(west) * CELL + width / 2.0) as f32,
-                (f64::from(south) * CELL + height / 2.0) as f32,
-            ],
-            (width.max(height) / 2.0 - 1.0).max(1.0) as f32,
-        );
-        let objects = self.reader.objects(world, centre, radius);
-        let lands = self.reader.land(world, centre, radius);
-        for land in &lands {
-            let cell = (land.x, land.y);
-            if read.contains(&cell) {
-                data.entry(cell).or_default().land = land_hash(land);
-            }
-        }
-        drop(lands);
-        for object in objects {
-            let cell = cell_of_point(f64::from(object.position[0]), f64::from(object.position[1]));
-            if !read.contains(&cell) {
-                continue;
-            }
-            let Some(base) = self.reader.base(&object.base).cloned() else {
-                continue;
-            };
-            let Some(placed) = placed_object(&object, None) else {
-                continue;
-            };
-            data.entry(cell).or_default().objects.push(WorldObject {
-                object: placed,
-                model: (!base.passable && !base.model.is_empty()).then(|| base.model.clone()),
-                bounds: base.bounds,
-                kind: base.kind,
-                passable: base.passable,
-            });
-        }
-        for cell in data.values_mut() {
-            cell.objects.sort_by(|a, b| a.object.id.cmp(&b.object.id));
-        }
-
-        // 4. The cells to judge, and nothing beyond their ring.
-        let core: BTreeSet<Cell> = match choice {
-            CellChoice::TouchedByMods => candidates
+            // 2. The cells that could be judged: those with a mesh the game uses.
+            let game_ground: BTreeMap<Cell, &GroundCell> = game_alone
+                .0
+                .ground
                 .iter()
-                .copied()
-                .filter(|cell| {
-                    data.get(cell).is_some_and(|d| {
-                        d.navmeshes
-                            .iter()
-                            .any(|shape| !self.game.is_official(&shape.plugin))
-                            || d.objects.iter().any(|o| {
-                                !o.passable
-                                    && o.model.is_some()
-                                    && !self.game.is_official(o.object.owner())
-                            })
-                    })
+                .map(|cell| ((cell.x, cell.y), cell))
+                .collect();
+            let candidates: BTreeSet<Cell> = data
+                .iter()
+                .filter(|(cell, data)| {
+                    data.has_navmesh()
+                        && match choice {
+                            CellChoice::Cells(set) => set.contains(cell),
+                            _ => true,
+                        }
                 })
-                .collect(),
-            _ => candidates,
-        };
-        let wanted = ring(&core);
-        data.retain(|cell, _| wanted.contains(cell));
-        PlaceData {
-            cells: data,
-            scope: core,
+                .map(|(cell, _)| *cell)
+                .collect();
+            if candidates.is_empty() {
+                return PlaceData::default();
+            }
+
+            // 3. The objects and the land, one pass over the rectangle of the
+            //    candidates and the ring around them.
+            let read = ring(&candidates);
+            let (west, east) = bounds(read.iter().map(|c| c.0));
+            let (south, north) = bounds(read.iter().map(|c| c.1));
+            let width = f64::from(east - west + 1) * CELL;
+            let height = f64::from(north - south + 1) * CELL;
+            // A rectangle that is not square is read as the square around it;
+            // what lies outside the cells wanted is dropped just below. Cell
+            // numbers are small, so the conversions to `f32` lose nothing.
+            #[allow(clippy::cast_possible_truncation)]
+            let (centre, radius) = (
+                [
+                    (f64::from(west) * CELL + width / 2.0) as f32,
+                    (f64::from(south) * CELL + height / 2.0) as f32,
+                ],
+                (width.max(height) / 2.0 - 1.0).max(1.0) as f32,
+            );
+            let objects = self.reader.objects(world, centre, radius);
+            let lands = self.reader.land(world, centre, radius);
+            for land in &lands {
+                let cell = (land.x, land.y);
+                if read.contains(&cell) {
+                    data.entry(cell).or_default().land = land_hash(land);
+                }
+            }
+            drop(lands);
+            for object in objects {
+                let cell =
+                    cell_of_point(f64::from(object.position[0]), f64::from(object.position[1]));
+                if !read.contains(&cell) {
+                    continue;
+                }
+                let Some(base) = self.reader.base(&object.base).cloned() else {
+                    continue;
+                };
+                let Some(placed) = placed_object(&object, None) else {
+                    continue;
+                };
+                data.entry(cell).or_default().objects.push(WorldObject {
+                    object: placed,
+                    model: (!base.passable && !base.model.is_empty()).then(|| base.model.clone()),
+                    bounds: base.bounds,
+                    kind: base.kind,
+                    passable: base.passable,
+                });
+            }
+            for cell in data.values_mut() {
+                cell.objects.sort_by(|a, b| a.object.id.cmp(&b.object.id));
+            }
+
+            // 4. The cells to judge, and nothing beyond their ring.
+            let core: BTreeSet<Cell> = match choice {
+                CellChoice::TouchedByMods => candidates
+                    .iter()
+                    .copied()
+                    .filter(|cell| {
+                        data.get(cell).is_some_and(|d| {
+                            // A mod that only changes the land counts too: its
+                            // land can lie over the game's meshes.
+                            d.ground.as_ref() != game_ground.get(cell).copied()
+                                || d.navmeshes
+                                    .iter()
+                                    .any(|shape| !self.game.is_official(&shape.plugin))
+                                || d.objects.iter().any(|o| {
+                                    !o.passable
+                                        && o.model.is_some()
+                                        && !self.game.is_official(o.object.owner())
+                                })
+                        })
+                    })
+                    .collect(),
+                _ => candidates,
+            };
+            let wanted = ring(&core);
+            data.retain(|cell, _| wanted.contains(cell));
+            let (official_read, game_objects) = game_alone;
+            attach_official(&mut data, official_read, &game_objects, &wanted);
+            PlaceData {
+                cells: data,
+                scope: core,
+            }
         }
     }
 
@@ -266,6 +492,11 @@ impl SetupReader {
         let mut around = Around::default();
         around.interiors.insert(cell_id.clone());
         let (near, destinations) = self.reader.navmeshes_with_destinations(&around);
+        let mut official_read = read_official(&self.official, &around);
+        // An inside cell is its own world: its cell is (0, 0).
+        for found in &mut official_read.navmeshes {
+            found.0 = (0, 0);
+        }
         let mut cell = CellData {
             navmeshes: near.navmeshes,
             destinations,
@@ -287,11 +518,23 @@ impl SetupReader {
             });
         }
         cell.objects.sort_by(|a, b| a.object.id.cmp(&b.object.id));
+        let mut game_objects: BTreeMap<Cell, Vec<WorldObject>> = BTreeMap::new();
+        for object in self.official.interior(name) {
+            if let Some(found) = world_object(&mut self.official, &object, Some(&cell_id)) {
+                game_objects.entry((0, 0)).or_default().push(found);
+            }
+        }
         let mut data = PlaceData::default();
         if !cell.navmeshes.is_empty() {
             data.scope.insert((0, 0));
         }
         data.cells.insert((0, 0), cell);
+        attach_official(
+            &mut data.cells,
+            official_read,
+            &game_objects,
+            &BTreeSet::from([(0, 0)]),
+        );
         data
     }
 }

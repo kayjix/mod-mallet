@@ -129,3 +129,43 @@ app does not do yet:
   any threading (the scan 74 s to 47 s, the engine four times as fast) but
   it changes every shell; not decided here, left for a record of its own
   ([ADR 0125](0125-mimalloc-is-the-allocator-of-the-shells.md) decided it).
+  it changes every shell; not decided here, left for a record of its own.
+
+## Changed on 2026-12-18: the game alone as a second scene
+
+The contract of the detector and of a fingerprint grew; the rest stands.
+
+- **The detector gets two scenes.** `CellInput::official` is the same cell
+  as the game alone has it (the official plugins, no mod): the versions of
+  the meshes they use, their land, and the objects of the cell and its ring.
+  The reader looks at the game alone once per run, in one more batch read of
+  the official plugins on its own reader, and keeps it as a *difference* to
+  the setup's data (`OfficialCell`: the mesh versions by their place in the
+  cell's list, the land where it differs, the objects a mod added or changed
+  and the game's own versions of them), so that a cell no mod touches holds
+  almost nothing. The audit judges the second scene only for a cell where it
+  found something, and leaves out what the game's own version of the mesh has
+  too (`CellDetection::inherited` counts it). A detector still must not look
+  beyond the ring of the cell.
+- **The detector gets the land of the ring.** `CellInput::ring_ground` and
+  `OfficialInput::ring_ground` hold the land of the eight cells around (the
+  fingerprint already carried it): a path near the edge of a cell can lie over
+  a neighbour's land. The detector's version is `audit-3`. The reader keeps
+  only the land of the worldspace itself, not that of a worldspace standing on
+  its land.
+- **What a fingerprint holds** now includes that difference: the objects
+  the game alone has that the setup does not have as they are (and the other
+  way round) go into the hash of the cell's objects, the game's land where it
+  differs into the hash of its land, and which version of each mesh the game
+  alone uses into the winners. The ring of neighbours carries them with the
+  objects and the land.
+- **Read once, not twice.** The measurements (book of the paths, *The tile
+  engine*) put the extra read at about 7 s next to the setup's own 12 s on
+  the reference setup, almost all of it parsing `Skyrim.esm` again; on a
+  thread beside the other read the two were slower than one after the other
+  (the system's allocator), so it runs after it.
+- **The in-object test has a spatial grid.** `Solids` (the test the older
+  detector and the repairs use) sorts its surfaces into a grid as the audit
+  did already (`mallet-analysis`, `spatial.rs`), so the cost per cell no
+  longer grows with the tile (the measured numbers are in the book). The
+  alternative *Tiles of 6x6* above was decided on the numbers before it.
