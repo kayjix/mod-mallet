@@ -641,12 +641,15 @@ fn nothing_is_cut_within_reach_of_an_activator_a_character_or_a_marker() {
         // On the land above the second triangle, which lies 300 under it:
         // the distance is 300 straight down, so put it a little closer.
         add_anchor(root.path(), placed, [20_513.0, 12_354.0, -150.0]);
+        // The app forgets what it read when a plugin changes (the watcher, or
+        // a scan); without this the reads of the first check would be used.
+        mallet_engine::forget_setup_reads();
         let check = mallet_engine::world_check(&options, &location(), &[]).unwrap();
         let [count] = check.buried.as_slice() else {
             panic!("{:?}", check.buried);
         };
         assert_eq!(count.buried, 2);
-        assert_eq!(count.protected, 2);
+        assert_eq!(count.protected, 2, "{reason:?} {:?}", count.protected_by);
         assert_eq!(count.dissolved, 0, "{reason:?}");
         assert!(check.choice.is_none());
         let told: Vec<_> = count
@@ -680,6 +683,7 @@ fn a_dissolve_chosen_before_a_thing_was_placed_is_refused_as_changed() {
     let before = mallet_engine::world_check(&options, &location(), &[]).unwrap();
     let choice = before.choice.clone().unwrap();
     add_anchor(root.path(), Placed::Activator, [20_513.0, 12_354.0, -150.0]);
+    mallet_engine::forget_setup_reads();
     let made = write_patch(root.path(), &options, choice);
     assert!(
         made.is_err(),
