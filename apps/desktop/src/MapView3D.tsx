@@ -73,6 +73,7 @@ import { objectOverOnPin } from "./object-over";
 import { useObjectTools } from "./object-tools";
 import { matchKey, pinsOf, spotKey } from "./patch";
 import { edgeShareOnScreen, rayAt } from "./path-picking";
+import { movesDrawn } from "./paths-game-view";
 import { PathsLayer, type PathsOverlay } from "./paths-layer";
 import { drawPin, PIN_COLOUR } from "./pins";
 import { cellAt } from "./place-file";
@@ -158,7 +159,7 @@ interface MapView3DProps {
   paths?: PathsOverlay | null;
   /** Moves drawn over the decided ones without being recorded, by object key: a variant being looked at. */
   previewMoves?: ReadonlyMap<string, Move> | null;
-  /** The game's own picture: the paths a move being made carries are not drawn. */
+  /** The game's own picture: no move being made is drawn, nor the paths it carries. */
   carriedUndone?: boolean;
 }
 
@@ -1875,11 +1876,9 @@ export function MapView3D({
   // Moved objects stand where their moves put them (ADR 0060), and a move
   // being made where it puts them.
   useEffect(() => {
-    area.current?.setMoves(
-      previewMoves === null ? move.drawn : new Map([...move.drawn, ...previewMoves]),
-    );
+    area.current?.setMoves(movesDrawn(move.drawn, previewMoves, carriedUndone));
     redraw();
-  }, [move.drawn, previewMoves, redraw]);
+  }, [move.drawn, previewMoves, carriedUndone, redraw]);
   // The paths mode draws what the move does to the paths (ADR 0096).
   useEffect(() => {
     pathsLayer.current?.set(withCarried(shownPaths, carriedUndone ? null : move.carried));
