@@ -708,12 +708,17 @@ fn a_patch_under_the_least_area_is_left_out_of_paths_made_from_nothing() {
 /// A house on open ground: four walls and a roof over a hollow 640 square,
 /// 300 high. Nobody gets in (the doorway is not made).
 fn closed_house() -> Vec<Tri> {
+    house_of_height(300.0)
+}
+
+/// As [`closed_house`], with walls `high` units high and the roof on them.
+fn house_of_height(high: f64) -> Vec<Tri> {
     let mut solids = floor([0.0, 0.0], [2048.0, 2048.0], 0.0);
-    solids.extend(block([700.0, 700.0, 0.0], [716.0, 1340.0, 300.0]));
-    solids.extend(block([1324.0, 700.0, 0.0], [1340.0, 1340.0, 300.0]));
-    solids.extend(block([716.0, 700.0, 0.0], [1324.0, 716.0, 300.0]));
-    solids.extend(block([716.0, 1324.0, 0.0], [1324.0, 1340.0, 300.0]));
-    solids.extend(block([700.0, 700.0, 300.0], [1340.0, 1340.0, 308.0]));
+    solids.extend(block([700.0, 700.0, 0.0], [716.0, 1340.0, high]));
+    solids.extend(block([1324.0, 700.0, 0.0], [1340.0, 1340.0, high]));
+    solids.extend(block([716.0, 700.0, 0.0], [1324.0, 716.0, high]));
+    solids.extend(block([716.0, 1324.0, 0.0], [1324.0, 1340.0, high]));
+    solids.extend(block([700.0, 700.0, high], [1340.0, 1340.0, high + 8.0]));
     solids
 }
 
@@ -778,6 +783,10 @@ fn two_rooms(gap: f64) -> Vec<Tri> {
 }
 
 fn rooms_joined(gap: f64) -> bool {
+    rooms_joined_rooted(gap, true)
+}
+
+fn rooms_joined_rooted(gap: f64, rooted: bool) -> bool {
     let solids = two_rooms(gap);
     let settings = Settings::skyrim(8.0);
     let meshes = generate(
@@ -788,7 +797,7 @@ fn rooms_joined(gap: f64) -> bool {
             max: [1024.0, 1024.0],
             cell_side: None,
             seeds: &[],
-            rooted: true,
+            rooted,
             seams: None,
         },
     )
@@ -842,4 +851,47 @@ fn a_small_region_that_hangs_from_one_larger_one_is_left_out() {
     let meshes = strip_between_cells(false);
     assert_eq!(in_the_middle_cell(&meshes), 0);
     assert!(meshes.iter().any(|mesh| mesh.cell == (0, 0)));
+}
+
+#[test]
+fn a_join_leaves_the_floors_of_a_doorway_out() {
+    // The bridges are for paths made from nothing; where paths exist, the
+    // doors there hold the doorway.
+    assert!(rooms_joined_rooted(48.0, true));
+    assert!(!rooms_joined_rooted(48.0, false));
+}
+
+#[test]
+fn a_roof_far_above_the_ground_does_not_make_a_hollow() {
+    // Walls and roof 1,400 high leave 1,392 of room: above the 1,200 limit,
+    // so the floor under it is a large region like any other (the window is
+    // small so that the hollow is not under a tenth of the largest group).
+    let solids = house_of_height(1400.0);
+    let made = run_rooted(&solids, [500.0, 500.0], [1540.0, 1540.0], None, true);
+    assert_eq!(hollow(&made), 1);
+}
+
+#[test]
+fn a_roof_just_under_the_limit_makes_a_hollow() {
+    let solids = house_of_height(1100.0);
+    let made = run_rooted(&solids, [500.0, 500.0], [1540.0, 1540.0], None, true);
+    assert_eq!(hollow(&made), 0);
+}
+
+#[test]
+fn a_pavilion_open_on_all_sides_is_no_hollow() {
+    // A roof on four posts: the ground under it is one region with the
+    // open ground around it, and most of that has no roof.
+    let mut solids = floor([0.0, 0.0], [2048.0, 2048.0], 0.0);
+    for x in [700.0, 1324.0] {
+        for y in [700.0, 1324.0] {
+            solids.extend(block([x, y, 0.0], [x + 16.0, y + 16.0, 300.0]));
+        }
+    }
+    solids.extend(block([700.0, 700.0, 300.0], [1340.0, 1340.0, 308.0]));
+    let made = run_rooted(&solids, [0.0, 0.0], [2048.0, 2048.0], None, true);
+    assert!(
+        mesh_at(&made, [1020.0, 1020.0], 0.0).is_some(),
+        "paths run under the pavilion"
+    );
 }
