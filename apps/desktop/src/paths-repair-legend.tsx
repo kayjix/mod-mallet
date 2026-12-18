@@ -18,40 +18,46 @@ export interface RepairEntry {
 /** What the view shows: the game as it is now, or with the repair. */
 export type RepairView = "game" | "repair";
 
-/** The switch of the view and the entries, to put into the legend box. */
-export function RepairLegend({
+/** The switch of what the view shows; it stays in sight when the legend is closed. */
+export function RepairSwitch({
+  view,
+  onView,
+  t,
+}: {
+  view: RepairView;
+  onView: (view: RepairView) => void;
+  t: PathsBetweenTexts;
+}) {
+  return (
+    <Segmented<RepairView>
+      small
+      className="paths-repair-switch"
+      label={t.viewLabel}
+      value={view}
+      onChange={onView}
+      items={[
+        { id: "game", label: t.viewGame, hint: t.viewGameHint },
+        { id: "repair", label: t.viewRepair, hint: t.viewRepairHint },
+      ]}
+    />
+  );
+}
+
+/** The entries of what the card draws, to put into the legend box. */
+export function RepairEntries({
   entries,
   lit,
   onLight,
-  view,
-  onView,
-  repairShown,
   t,
 }: {
   entries: RepairEntry[];
   lit: RepairEntryKind | null;
   onLight: (kind: RepairEntryKind | null) => void;
-  view: RepairView;
-  onView: (view: RepairView) => void;
-  /** Whether there is a repair to switch off. */
-  repairShown: boolean;
   t: PathsBetweenTexts;
 }) {
   return (
     <div className="paths-repair-legend">
-      {repairShown && (
-        <Segmented<RepairView>
-          small
-          label={t.viewLabel}
-          value={view}
-          onChange={onView}
-          items={[
-            { id: "game", label: t.viewGame, hint: t.viewGameHint },
-            { id: "repair", label: t.viewRepair, hint: t.viewRepairHint },
-          ]}
-        />
-      )}
-      {(view === "repair" || !repairShown) && entries.length > 0 && (
+      {entries.length > 0 && (
         <ul className="paths-legend-list" onMouseLeave={() => onLight(null)}>
           {entries.map((entry) => (
             <li key={entry.kind}>

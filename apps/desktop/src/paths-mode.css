@@ -16,7 +16,9 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: min(330px, calc(100% - 20px));
+  /* Closed it is a small row in the corner; open, a box of a fixed width. */
+  width: max-content;
+  max-width: calc(100% - 20px);
   max-height: calc(100% - var(--view-foot, 36px) - 94px);
   /* It scrolls up and down only; what is too long wraps or is cut with a tooltip. */
   overflow-x: hidden;
@@ -28,6 +30,71 @@
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   box-shadow: var(--shadow);
   font-size: 0.8rem;
+}
+
+.paths-mode-legend[data-open="true"] {
+  width: min(330px, calc(100% - 20px));
+}
+
+/* The head: the button that opens the legend and the switch, always in sight. */
+.paths-legend-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.paths-legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.paths-legend-toggle:hover,
+.paths-legend-toggle:focus-visible {
+  border-color: var(--border);
+  background: var(--surface-2, var(--surface));
+}
+
+/* A glimpse of the legend's colours in the closed row. */
+.paths-legend-glimpse {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.paths-legend-glimpse .paths-swatch {
+  width: 12px;
+  height: 10px;
+}
+
+.paths-legend-glimpse .routes-swatch {
+  width: 12px;
+}
+
+.paths-legend-glimpse .paths-problem-mark {
+  width: 8px;
+  height: 8px;
+  border-width: 2px;
+}
+
+.paths-legend-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
 }
 
 /* Nothing inside is wider than the box: what is too long wraps. */

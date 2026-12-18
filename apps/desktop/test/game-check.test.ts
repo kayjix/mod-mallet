@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   checkedDecisions,
+  checkedPlaces,
   checkListOf,
   consoleCommand,
   latestCheck,
@@ -292,3 +293,13 @@ test("objects hidden on their own that no spot places get a row per mod, without
 function patchWith(decisions: Record<string, string | null>): BookPatch {
   return { id: "p", name: "Roads", decisions };
 }
+
+test("a place found fine is known by its place key, not only by its decisions", () => {
+  const rows = checkListOf(report(), written(), ticked);
+  const row = rows.find((each) => each.key === "Tamriel|8,-4");
+  assert.ok(row);
+  const found = checkedPlaces(rows, withCheck(patch(), row, true, "", 77));
+  assert.equal(found.get("Tamriel|8,-4"), 77);
+  assert.equal(found.size, 1);
+  assert.equal(checkedPlaces(rows, withCheck(patch(), row, false, "", 1)).size, 0);
+});

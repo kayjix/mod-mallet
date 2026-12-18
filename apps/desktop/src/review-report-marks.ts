@@ -45,3 +45,36 @@ export function reportMark(
   }
   return latest;
 }
+
+/**
+ * The latest day a place of a page was found fine in the game, if it was.
+ * `days` are the places found fine, by place key; `placeKeys` and `decided`
+ * as for [`reportMark`]: a place the patch leaves alone shows no tick.
+ */
+export function reportChecked(
+  days: ReadonlyMap<string, number>,
+  placeKeys: readonly string[],
+  decided: boolean,
+): number | null {
+  if (!decided) {
+    return null;
+  }
+  let latest: number | null = null;
+  for (const key of placeKeys) {
+    const day = days.get(key);
+    if (day !== undefined && (latest === null || day > latest)) {
+      latest = day;
+    }
+  }
+  return latest;
+}
+
+/** The later of two days, either of which may be missing. */
+export function laterDay(a: number | null, b: number | null): number | null {
+  return a === null ? b : b === null ? a : Math.max(a, b);
+}
+
+/** The later of two marks, either of which may be missing; a tie goes to `b`. */
+export function laterMark<T extends { at: number }>(a: T | null, b: T | null): T | null {
+  return a !== null && (b === null || a.at > b.at) ? a : b;
+}
