@@ -57,6 +57,7 @@ import {
 } from "./sample-lod";
 import { manyFindings, SAMPLE_MANY } from "./sample-many";
 import { onSampleScanProgress, simulateScan } from "./sample-scan";
+import { sealedBook } from "./sample-seal";
 
 type Two = Record<Lang, string>;
 const two = (en: string, de: string): Two => ({ en, de });
@@ -2129,7 +2130,11 @@ export const sampleApi: Api = {
   scan: async (lang) => {
     await simulateScan();
     scansSoFar += 1;
-    return report(lang);
+    const scanned = report(lang);
+    if (book !== null) {
+      book = sealedBook(book, scanned, ignoredIds);
+    }
+    return scanned;
   },
   onScanProgress: onSampleScanProgress,
   lastReport: () => later(null),
