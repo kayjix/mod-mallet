@@ -39,7 +39,7 @@ import type { PathFixCheck } from "./generated/path-fix-check";
 import type { PathConflict, PathStack } from "./generated/rendered-report";
 import type { SafePathRepairs } from "./generated/safe-path-repairs";
 import type { SeparationProposals } from "./generated/separation-proposals";
-import type { WrittenPatch } from "./generated/written-patch";
+import type { PatchClash, WrittenPatch } from "./generated/written-patch";
 
 /** Where a navigation mesh between mods lies (ADR 0093). */
 type PathLocation = PathConflict["location"];
@@ -176,6 +176,11 @@ export interface Api {
    * where it is and what reading its plugin of paths back showed.
    */
   createPatch(patch: Patch): Promise<WrittenPatch>;
+  /**
+   * Where `patch` decides something differently from another patch of the
+   * user's that was written before. Only reads.
+   */
+  patchClashes(patch: Patch): Promise<PatchClash[]>;
   /** Writes the report of what the patch hides next to it, and returns where it is. */
   savePatchReport(text: string): Promise<string>;
   /** Shows one of Mod Mallet's own folders in the file explorer. */
@@ -497,6 +502,7 @@ const tauriApi: Api = {
   setupChangedSince: (since) => invoke<boolean>("setup_changed_since", { since }),
   openPage: (url) => invoke<void>("open_page", { url }),
   createPatch: (patch) => invoke<WrittenPatch>("create_patch", { patch }),
+  patchClashes: (patch) => invoke<PatchClash[]>("patch_clashes", { patch }),
   savePatchReport: (text) => invoke<string>("save_patch_report", { text }),
   openFolder: (which) => invoke<void>("open_folder", { which }),
   showDataFile: (name) => invoke<void>("show_data_file", { name }),

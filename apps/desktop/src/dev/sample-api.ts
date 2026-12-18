@@ -41,7 +41,7 @@ import type {
 } from "../generated/rendered-report";
 import type { RenderedTool, RenderedToolbox, Tool } from "../generated/rendered-toolbox";
 import type { SafePathRepairs } from "../generated/safe-path-repairs";
-import type { PathProof, RepairProof } from "../generated/written-patch";
+import type { PatchClash, PathProof, RepairProof } from "../generated/written-patch";
 import type { Lang } from "../i18n";
 import { conflictPoints } from "./conflict-points";
 import { heavyMesh, heavyObjects, heavyTexture, SAMPLE_HEAVY } from "./sample-heavy";
@@ -2196,7 +2196,9 @@ export const sampleApi: Api = {
       path: "C:\\Users\\you\\AppData\\Local\\mod-mallet\\patches\\Mod Mallet Patch.zip",
       pathProofs: sampleProofs(patch),
       repairProofs: sampleRepairProofs(patch),
+      clashes: sampleClashes(patch),
     }),
+  patchClashes: (patch) => later(sampleClashes(patch)),
   savePatchReport: () =>
     later("C:\\Users\\you\\AppData\\Local\\mod-mallet\\patches\\Mod Mallet Patch - report.txt"),
   openFolder: async () => {},
@@ -4153,6 +4155,21 @@ function sampleRepairProofs(patch: Parameters<Api["createPatch"]>[0]): RepairPro
     asPlanned: index === 0,
     reachChecked: true,
     lost: index === 0 ? [] : ["A door"],
+  }));
+}
+
+/**
+ * Where another of the user's patches (made up) decides differently: the
+ * first decisions of the patch, so that the clash line shows in the sample.
+ */
+function sampleClashes(patch: Parameters<Api["createPatch"]>[0]): PatchClash[] {
+  const keys = Object.keys(patch.manifest?.decisions ?? {}).filter(
+    (key) => !key.startsWith("pin:"),
+  );
+  return keys.slice(0, 2).map((key, index) => ({
+    patch: "Solitude Harbour Tweaks",
+    kind: index === 0 ? "same-key" : "hidden-and-moved",
+    record: key,
   }));
 }
 

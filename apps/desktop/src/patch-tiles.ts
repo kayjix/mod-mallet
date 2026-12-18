@@ -50,8 +50,42 @@ export function chosenTile(wanted: TileId | null, tiles: readonly TileSpec[]): T
   return tiles.find((tile) => tile.count > 0)?.id ?? "report";
 }
 
-/** The tile chosen for each patch, kept while the window is open. */
-const remembered = new Map<string, TileId>();
+const STORE = "mod-mallet.patchTiles";
+
+/** Reads what was stored: the tile chosen for each patch; anything unknown is left out. */
+export function tilesFromStored(text: string | null): Map<string, TileId> {
+  const found = new Map<string, TileId>();
+  try {
+    const value: unknown = JSON.parse(text ?? "{}");
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      for (const [patch, tile] of Object.entries(value)) {
+        const known = TILE_ORDER.find((each) => each === tile);
+        if (known !== undefined) {
+          found.set(patch, known);
+        }
+      }
+    }
+  } catch {
+    // Unreadable: nothing is remembered.
+  }
+  return found;
+}
+
+/** The text kept in the storage for the tiles chosen. */
+export function tilesToStored(tiles: ReadonlyMap<string, TileId>): string {
+  return JSON.stringify(Object.fromEntries(tiles));
+}
+
+function readStored(): Map<string, TileId> {
+  try {
+    return tilesFromStored(localStorage.getItem(STORE));
+  } catch {
+    return new Map();
+  }
+}
+
+/** The tile chosen for each patch, kept for the next start as well. */
+const remembered = readStored();
 
 /** The tile last chosen for `patch`, if any. */
 export function rememberedTile(patch: string): TileId | null {
@@ -61,6 +95,11 @@ export function rememberedTile(patch: string): TileId | null {
 /** Keeps `tile` as the choice for `patch`. */
 export function rememberTile(patch: string, tile: TileId): void {
   remembered.set(patch, tile);
+  try {
+    localStorage.setItem(STORE, tilesToStored(remembered));
+  } catch {
+    // Not being able to remember the choice is not worth an error.
+  }
 }
 
 /**

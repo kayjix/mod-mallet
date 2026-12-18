@@ -20,6 +20,7 @@ import type {
 } from "./generated/rendered-report";
 import type { PlaceKind, PlaceOrigin } from "./i18n";
 import { MapView3D, roomBelow } from "./MapView3D";
+import { type MapMode, rememberMapMode, startingMapMode } from "./map-mode";
 import {
   CELL,
   type CellBounds,
@@ -118,7 +119,11 @@ export function MapView({ map, headlines, focus }: MapViewProps) {
   const [worldIndex, setWorldIndex] = useState(Math.max(focusWorld, 0));
   // The mod the map was opened for, else all of them.
   const [owner, setOwner] = useState(() => (mapMod === null ? -1 : map.owners.indexOf(mapMod)));
-  const [mode, setMode] = useState<"flat" | "relief">("flat");
+  const [mode, setModeNow] = useState<MapMode>(startingMapMode);
+  const setMode = (next: MapMode) => {
+    setModeNow(next);
+    rememberMapMode(next);
+  };
   // The cells are a grid to pick from, not coloured by how much is in
   // them; only the cells of a mod picked above are marked.
   const showCells = owner >= 0;
