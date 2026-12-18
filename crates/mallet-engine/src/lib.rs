@@ -27,6 +27,8 @@ mod diagnostics;
 mod door_merges;
 mod game_rewrite;
 mod installers;
+#[cfg(test)]
+mod joints_probe;
 mod knowledge;
 mod lod;
 mod logging;

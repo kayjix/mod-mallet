@@ -192,6 +192,11 @@ pub struct Graft {
     pub doors: Vec<(u32, u32, RecordId)>,
     /// What happened to the loser's triangles.
     pub counts: GraftCounts,
+    /// The corners where the grafted pieces met the winner's paths or each
+    /// other at a corner only, and what was done (see
+    /// [`crate::navmesh_repair::Joints`]); the triangles laid there are in
+    /// [`Self::filled`].
+    pub joints: crate::navmesh_repair::Joints,
 }
 
 /// Grafts what `loser` added into `winner`. `known` are the versions the
@@ -767,6 +772,20 @@ pub fn graft(
     // Stable: the winner's own entries keep their order on each triangle.
     after.doors.sort_by_key(|(triangle, _)| *triangle);
 
+    // 8. Pieces that meet the winner's paths, or each other, at a corner
+    //    only are joined by a triangle where the floor between is free.
+    let first_new = u32::try_from(winner.triangles.len()).unwrap_or(u32::MAX);
+    let fresh: BTreeSet<u32> =
+        (first_new..u32::try_from(after.triangles.len()).unwrap_or(first_new)).collect();
+    let (block_here, block_own) = (
+        crate::navmesh_repair::joints_blocked_by(&surfaces),
+        crate::navmesh_repair::joints_blocked_by(&own_surfaces),
+    );
+    let corner_joints =
+        crate::navmesh_repair::join_shape(&mut after, &BTreeSet::new(), Some(&fresh), &|corners| {
+            block_here(corners) || block_own(corners)
+        });
+
     let neighbours = changed
         .into_values()
         .map(|mut shape| {
@@ -778,7 +797,12 @@ pub fn graft(
         after,
         neighbours,
         cut,
-        filled: filled_parts.iter().map(|index| number_of(*index)).collect(),
+        filled: filled_parts
+            .iter()
+            .map(|index| number_of(*index))
+            .chain(corner_joints.triangles.iter().map(|(number, _, _)| *number))
+            .collect(),
+        joints: corner_joints.joints,
         grafted: parts
             .iter()
             .enumerate()

@@ -69,6 +69,9 @@ pub struct Built {
     /// How many milliseconds the overlap rule took (joining open edges and
     /// settling given-back triangles under new ones); a measure for probes.
     pub overlap_millis: u32,
+    /// Corners where new paths met the paths around them only at the corner,
+    /// and what was done about them (see `joints`).
+    pub joints: super::Joints,
 }
 
 /// The triangles of `shape` that one of `surfaces` stands in or runs

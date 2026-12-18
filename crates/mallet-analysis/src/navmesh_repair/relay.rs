@@ -219,6 +219,13 @@ pub fn relay_given_back(
     if super::trim::trim(near, &mut built, &spots) > 0 {
         overlap::stitch(near, &mut built, &keep);
     }
+    // New paths that meet the paths around them at a corner only: joined.
+    let solids: Vec<Surface> = world
+        .iter()
+        .filter(|object| &object.object.place == place && !object.is_opening())
+        .filter_map(Surface::of_collision)
+        .collect();
+    super::joints::join_built(&mut built, &super::joints::blocked_by(&solids));
     built.restored = keep.difference(&cut).copied().collect();
     built.given_back = u32::try_from(built.restored.len()).unwrap_or(u32::MAX);
     built.overlap_millis = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);

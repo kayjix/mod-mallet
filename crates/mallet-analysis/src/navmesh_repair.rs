@@ -46,6 +46,7 @@ mod carry;
 mod ease;
 mod generate;
 mod give_back;
+mod joints;
 mod overlap;
 mod pockets;
 mod relay;
@@ -60,6 +61,8 @@ pub use generate::{
     CreatedMesh, GeneratedQuality, Generation, cells_of_box, cells_with_meshes, generate, join,
     join_swimming,
 };
+pub use joints::{Joints, count_joints};
+pub(crate) use joints::{blocked_by as joints_blocked_by, join_shape};
 pub use overlap::{Overlap, new_over_kept, overlaps_left, without_given_back};
 pub use relay::over_swimming;
 pub use relay::{REGION_MARGIN, Region, relay, relay_given_back, relay_swimming};

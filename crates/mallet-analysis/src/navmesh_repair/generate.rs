@@ -201,7 +201,7 @@ pub fn generate(generation: &Generation<'_>) -> Built {
     let repair = link_borders(generation, &mut created);
     add_doors(generation, &mut created);
     mark_water(generation, &mut created);
-    Built {
+    let mut built = Built {
         repair,
         columns: 0,
         too_large: false,
@@ -211,7 +211,17 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         given_back: 0,
         overlap_millis: 0,
         restored: BTreeSet::new(),
-    }
+        joints: super::Joints::default(),
+    };
+    // Fans of new paths that meet at a corner only are joined by a triangle.
+    let surfaces: Vec<Surface> = generation
+        .solids
+        .iter()
+        .filter(|hidden| !hidden.is_opening())
+        .filter_map(Surface::of_collision)
+        .collect();
+    super::joints::join_built(&mut built, &super::joints::blocked_by(&surfaces));
+    built
 }
 
 /// How well the generated paths follow the ground they were made for.
@@ -946,6 +956,13 @@ pub fn join_swimming(
     let mut built = lay_over(work, near, place, (min, max), solids, &carved, &[]);
     built.inside_buildings = u32::try_from(inside).unwrap_or(u32::MAX);
     super::relay::mark_swimming(&mut built, &swum);
+    let (blocks_new, blocks_around) = (
+        super::joints::blocked_by(&new),
+        super::joints::blocked_by(&around),
+    );
+    super::joints::join_built(&mut built, &|corners| {
+        blocks_new(corners) || blocks_around(corners)
+    });
     built
 }
 
@@ -1113,6 +1130,7 @@ pub(super) fn lay_over(
         given_back: 0,
         overlap_millis: 0,
         restored: BTreeSet::new(),
+        joints: super::Joints::default(),
     }
 }
 
