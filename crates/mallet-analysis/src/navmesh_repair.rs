@@ -440,6 +440,21 @@ pub fn repair_with_moves(
     work.finish(laid, bare, carried, carry)
 }
 
+/// As [`repair`], knowing which triangles of each mesh of `near` the plugins
+/// flag as water (`swimming`, by the number of the mesh): the new triangles
+/// laid where a swimming triangle was taken out are water too.
+pub fn repair_swimming(
+    near: &NearHidden,
+    hidden: &[Hidden<'_>],
+    carried: &[Carried],
+    swimming: &[BTreeSet<u32>],
+) -> PathsRepair {
+    let mut repair = repair(near, hidden, carried);
+    let swum = relay::swimming_taken_out(near, &repair, swimming);
+    relay::mark_swimming_repair(&mut repair, &swum);
+    repair
+}
+
 /// As [`repair_with_moves`], knowing which triangles of each mesh of `near`
 /// the plugins flag as water (`swimming`, by the number of the mesh):
 /// characters swim there, and the new triangles laid where a swimming
@@ -1538,6 +1553,33 @@ mod tests {
         let other =
             repair_with_moves_swimming(&near, &hidden, &carried, &[], &[], &[], &[BTreeSet::new()]);
         assert!(other.navmeshes[0].water.is_empty());
+    }
+
+    /// The repair over a hidden object (no moves) gives water the same way.
+    #[test]
+    fn the_repair_over_hidden_objects_lays_water_where_swimming_paths_were() {
+        let mut deck = ring_and_deck();
+        for corner in &mut deck.vertices[8..12] {
+            corner[2] = 60;
+        }
+        let near = near(vec![deck], None);
+        let (object, mut bounds) = hull();
+        bounds.max[2] = 60;
+        let hidden = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+        }];
+        let carried = carried(&hidden, &near);
+        let dry = repair(&near, &hidden, &carried);
+        assert!(dry.navmeshes[0].water.is_empty());
+        let wet = repair_swimming(&near, &hidden, &carried, &[BTreeSet::from([8, 9])]);
+        let mesh = &wet.navmeshes[0];
+        assert_ne!(mesh.added, Vec::<u32>::new());
+        assert_eq!(
+            mesh.water,
+            mesh.added.iter().copied().collect::<BTreeSet<u32>>()
+        );
     }
 
     #[test]

@@ -150,6 +150,8 @@ struct Gathered {
     shapes: Vec<ObjectShape>,
     meshes: BTreeMap<String, ModelMesh>,
     near: NearHidden,
+    /// By mesh of `near`, the triangles the plugins flag as water.
+    swimming: mallet_game_bethesda::walkways::Swimming,
     around: Around,
 }
 
@@ -202,6 +204,7 @@ fn gather(
         shapes,
         meshes,
         near: NearHidden::default(),
+        swimming: Vec::new(),
         around: Around::default(),
     };
     let mut around = Around::default();
@@ -225,11 +228,13 @@ fn gather(
     }
     if !gathered.placed.is_empty() {
         // A repair starts from the meshes without its own earlier copy.
-        gathered.near = if wider {
-            reader.navmeshes_to_repair(&around)
+        if wider {
+            let (near, _, swimming) = reader.navmeshes_to_repair_swimming(&around);
+            gathered.near = near;
+            gathered.swimming = swimming;
         } else {
-            reader.navmeshes(&around)
-        };
+            gathered.near = reader.navmeshes(&around);
+        }
     }
     gathered.around = around;
     Some(gathered)
@@ -444,7 +449,8 @@ fn repaired(
     let gathered = gather(options, place, centre, &asked, true)?;
     let hidden = gathered.hidden();
     let carried = walkways::carried(&hidden, &gathered.near);
-    let repair = navmesh_repair::repair(&gathered.near, &hidden, &carried);
+    let repair =
+        navmesh_repair::repair_swimming(&gathered.near, &hidden, &carried, &gathered.swimming);
     let empty = BTreeSet::new();
     let wanted = |index: usize| {
         chosen.is_none_or(|chosen| {

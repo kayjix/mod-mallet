@@ -97,19 +97,43 @@ fn door(form_id: u32, base: u32, position: [f32; 3], other: Option<u32>) -> Reco
 }
 
 fn setup(root: &Path) -> mallet_engine::ScanOptions {
+    setup_with_water(root, None)
+}
+
+/// As [`setup`], the cell with a water surface at `water` units, if given.
+fn setup_with_water(root: &Path, water: Option<f32>) -> mallet_engine::ScanOptions {
     let game_dir = root.join("Game");
     let local_dir = root.join("Local");
     let data = game_dir.join("Data");
     fs::create_dir_all(&data).unwrap();
     fs::create_dir_all(&local_dir).unwrap();
     let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
-    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let cell = || {
+        let spec = RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+        match water {
+            Some(height) => spec
+                .with(*b"DATA", vec![0x02, 0])
+                .with(*b"XCLW", height.to_le_bytes().to_vec()),
+            None => spec,
+        }
+    };
     let mesh = |form_id: u32, data: &NavmeshData| {
         RecordSpec::new(*b"NAVM", form_id)
             .with(*b"NVNM", data.write().unwrap())
             .compressed()
     };
     let in_cell = |placed: Vec<RecordSpec>| fixture::worldspace(&world(), &[(cell(), placed)]);
+    let mut placed = vec![
+        mesh(0x210, &west()),
+        mesh(0x220, &east()),
+        door(0x300, 0x310, [21_180.0, 12_330.0, 0.0], None),
+    ];
+    if water.is_some() {
+        // Flat ground, which is where the cell's water is read.
+        let mut heights = 0f32.to_le_bytes().to_vec();
+        heights.extend(vec![0u8; 33 * 33 + 3]);
+        placed.push(RecordSpec::new(*b"LAND", 0x300 + 1).with(*b"VHGT", heights));
+    }
     let game_door = RecordSpec::new(*b"DOOR", 0x310).with(*b"EDID", fixture::zstring("GameDoor"));
     fs::write(
         data.join("Skyrim.esm"),
@@ -118,11 +142,7 @@ fn setup(root: &Path) -> mallet_engine::ScanOptions {
             1,
             &[
                 fixture::group(*b"DOOR", 0, &fixture::record(&game_door)),
-                in_cell(vec![
-                    mesh(0x210, &west()),
-                    mesh(0x220, &east()),
-                    door(0x300, 0x310, [21_180.0, 12_330.0, 0.0], None),
-                ]),
+                in_cell(placed),
             ],
         ),
     )
@@ -445,4 +465,66 @@ fn an_edit_whose_triangles_are_gone_is_refused_when_written() {
         mallet_engine::create_patch(&alone, &manager),
         Err(mallet_engine::EngineError::NothingToHide)
     ));
+}
+
+/// The new triangles of the strip a hand edit lays between the two meshes,
+/// as written into the plugin of paths: `(flags of the strip)` for the
+/// triangles after the first two of the western mesh.
+fn written_strip_flags(water: Option<f32>) -> Vec<u16> {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_water(root.path(), water);
+    let connect = mallet_engine::path_edit(&options, &connect(), &[])
+        .unwrap()
+        .edit;
+    let patch = mallet_core::Patch {
+        name: "Water Test".to_owned(),
+        repairs: Some(PathRepairs {
+            edits: vec![connect],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    let files = unzip(&fs::read(&created.path).unwrap());
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with("Water Test - Mod Mallet Paths.esp"))
+        .unwrap();
+    let read = plugin::read_request(
+        &mut std::io::Cursor::new(bytes),
+        &plugin::Request {
+            flat: &[],
+            nested: &[*b"WRLD"],
+            nested_records: &[*b"WRLD", *b"CELL", *b"NAVM"],
+            nested_overrides: &[],
+        },
+    )
+    .unwrap();
+    let record = read
+        .records
+        .iter()
+        .find(|record| &record.signature == b"NAVM" && record.form_id == 0x210)
+        .unwrap();
+    let written = NavmeshData::read(record.first(b"NVNM").unwrap()).unwrap();
+    written
+        .triangles
+        .iter()
+        .skip(west().triangles.len())
+        .map(|triangle| triangle.flags)
+        .collect()
+}
+
+#[test]
+fn triangles_laid_by_hand_under_the_water_surface_are_water() {
+    let wet = written_strip_flags(Some(100.0));
+    assert_eq!(wet.len(), 4);
+    assert!(wet.iter().all(|flags| flags & flags::WATER != 0), "{wet:?}");
+    let dry = written_strip_flags(None);
+    assert_eq!(dry.len(), 4);
+    assert!(dry.iter().all(|flags| flags & flags::WATER == 0), "{dry:?}");
 }

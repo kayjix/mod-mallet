@@ -386,7 +386,12 @@ mod tests {
     /// Paths over a square of 1,024 units from 0,0, in squares of 256, two
     /// triangles each, joined where they meet, at `height`.
     fn ground(local_id: u32, plugin: &str, height: i32) -> NavmeshShape {
-        let (step, count) = (256, 4u32);
+        ground_of(local_id, plugin, height, 4)
+    }
+
+    /// As [`ground`], `count` squares of 256 units on a side.
+    fn ground_of(local_id: u32, plugin: &str, height: i32, count: u32) -> NavmeshShape {
+        let step = 256;
         let mut vertices = Vec::new();
         for row in 0..=count {
             for column in 0..=count {
@@ -963,6 +968,71 @@ mod tests {
         assert!(
             !ground_mesh.removed.is_empty(),
             "what is laid anew replaces the ground"
+        );
+    }
+
+    /// The real cause at the foot of the Rift Retreat tower: there is land to
+    /// stand on (a shelf of 150 units in the middle of the region, with cliffs
+    /// around): no old edge that stays is near the floor on it in plan and in
+    /// height, so the join rule leaves it out as an island and the shelf is
+    /// a hole The old paths on the shelf are cut for lying in the
+    /// region and nothing is laid over them: they stay.
+    #[test]
+    fn a_floor_no_old_edge_reaches_does_not_cost_the_old_paths_there() {
+        // A shelf of 150 units in the middle of a region, cliffs around it:
+        // old paths at 0 and at 300 run over it, and the land makes a floor
+        // on it that no edge that stays is near (in plan and in height).
+        let mut near = near(vec![
+            ground_of(0x210, "Skyrim.esm", 0, 8),
+            ground_of(0x800, "Mod.esp", 300, 8),
+        ]);
+        for row in 7..=9usize {
+            for column in 7..=9usize {
+                near.ground[0].heights[row * 33 + column] = 150;
+            }
+        }
+        let region = Region::around([[512.0, 512.0], [1536.0, 1536.0]], 0.0).unwrap();
+        let on_shelf = |shape: &NavmeshShape, number: u32| {
+            let [x, y, _] = middle(shape, number);
+            (896.0..1152.0).contains(&x) && (896.0..1152.0).contains(&y)
+        };
+        // The cause: laid once, the ground around is laid and the shelf is
+        // not, so what was cut there is a hole.
+        let (first, uncovered) = relay_pass(
+            &near,
+            &outside(),
+            &region,
+            &[],
+            &[],
+            &[],
+            &[],
+            &BTreeSet::new(),
+        );
+        assert!(first.repair.added() > 0, "the ground around is laid");
+        assert!(
+            uncovered.iter().any(|(index, number)| near
+                .navmeshes
+                .get(*index)
+                .is_some_and(|shape| on_shelf(shape, *number))),
+            "the first pass leaves a hole on the shelf: {uncovered:?}"
+        );
+        // The fix: what nothing is laid over stays.
+        let built = relay_swimming(&near, &outside(), &region, &[], &[], &[], &[]);
+        assert!(built.repair.added() > 0);
+        let cut_on_shelf: Vec<(usize, u32)> = built
+            .repair
+            .navmeshes
+            .iter()
+            .flat_map(|mesh| mesh.removed.iter().map(|number| (mesh.navmesh, *number)))
+            .filter(|(index, number)| {
+                near.navmeshes
+                    .get(*index)
+                    .is_some_and(|shape| on_shelf(shape, *number))
+            })
+            .collect();
+        assert!(
+            cut_on_shelf.is_empty(),
+            "the old paths on the shelf stay: {cut_on_shelf:?}"
         );
     }
 
