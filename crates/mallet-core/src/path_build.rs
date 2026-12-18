@@ -201,6 +201,12 @@ pub struct PathBuildQuality {
     /// paths.
     #[serde(default)]
     pub lost: u32,
+    /// How many of the proofs that characters reach the doors and markers
+    /// (or keep the ways through the region) rest on old paths that were
+    /// given back: reached with them, not without. 0 where the new paths
+    /// stand on their own.
+    #[serde(default)]
+    pub leans_on_old: u32,
 }
 
 impl PathBuildQuality {
@@ -231,7 +237,15 @@ impl PathBuildQuality {
             reached,
             of,
             lost,
+            leans_on_old: 0,
         }
+    }
+
+    /// The same, saying how many proofs rest on old paths that were given back.
+    #[must_use]
+    pub fn leaning_on_old(mut self, proofs: u32) -> Self {
+        self.leans_on_old = proofs;
+        self
     }
 }
 

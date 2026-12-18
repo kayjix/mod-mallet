@@ -13,6 +13,7 @@ import type { RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { PairPicture } from "./pair-picture";
 import { PairMod } from "./pair-questions";
+import { leanTitle } from "./paths-relay";
 import { TIER_TONE } from "./paths-unlaid";
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { useStepModesTexts } from "./step-modes-texts";
@@ -195,7 +196,10 @@ function Question({
           <p>
             {text}{" "}
             {proposal.tier !== null && (
-              <Chip tone={TIER_TONE[proposal.tier]} title={u.tierHint[proposal.tier]}>
+              <Chip
+                tone={TIER_TONE[proposal.tier]}
+                title={leanTitle(u.tierHint[proposal.tier], u.leansOnOld, proposal.leansOnOld)}
+              >
                 {u.tier[proposal.tier]}
               </Chip>
             )}

@@ -13,7 +13,15 @@ import {
   readPathBuild,
   withPathBuild,
 } from "../src/path-builds.ts";
-import { boxAround, placeArea, RELAY_MARGIN, relayBuild, stackArea } from "../src/paths-relay.ts";
+import {
+  boxAround,
+  leanTitle,
+  placeArea,
+  RELAY_MARGIN,
+  relayBuild,
+  stackArea,
+  tierTitle,
+} from "../src/paths-relay.ts";
 import { pathsRelayTexts } from "../src/paths-relay-texts.ts";
 
 const harbour = { type: "exterior", world: "Tamriel", x: 5, y: 3 } as const;
@@ -118,5 +126,26 @@ test("every tier has its words in both languages", () => {
       assert.notEqual(pathsRelayTexts[lang].tier[tier], "");
       assert.notEqual(pathsRelayTexts[lang].tierHint[tier], "");
     }
+  }
+});
+
+test("a tier that leans on old paths put back says so in its tooltip", () => {
+  const quality = {
+    tier: "good",
+    coverage: 90,
+    clearance: 90,
+    reached: 2,
+    of: 2,
+    lost: 0,
+  } as const;
+  assert.equal(tierTitle("Good.", quality, "Leans."), "Good.");
+  assert.equal(tierTitle("Good.", { ...quality, leansOnOld: 0 }, "Leans."), "Good.");
+  assert.equal(tierTitle("Good.", { ...quality, leansOnOld: 2 }, "Leans."), "Good. Leans.");
+  assert.equal(tierTitle("Good.", null, "Leans."), "Good.");
+  assert.equal(leanTitle("Good.", "Leans.", 3), "Good. Leans.");
+  assert.equal(leanTitle("Good.", "Leans.", 0), "Good.");
+  assert.equal(leanTitle("Good.", "Leans.", undefined), "Good.");
+  for (const lang of ["en", "de"] as const) {
+    assert.notEqual(pathsRelayTexts[lang].leansOnOld, "");
   }
 });

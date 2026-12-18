@@ -216,6 +216,7 @@ mod tests {
             reached: 1,
             of: 1,
             lost: 0,
+            leans_on_old: 0,
         });
         assert!(RelayProposal::new(build, check).offer_first);
     }

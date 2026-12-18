@@ -13,11 +13,12 @@ use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden, PlacedDestination};
 use mallet_core::facts::objects::Place;
 
+use super::Built;
 use super::build::{CLIMB, plane_at};
 use super::generate::triangle_of;
-use super::{Built, pockets};
+use super::torn::TornBase;
 use crate::geometry::mesh_vertex;
-use crate::reachability::{SNAP, SpotState, reach_spots};
+use crate::reachability::{SNAP, SpotState, spots_reached};
 
 type Point = [f64; 3];
 
@@ -65,6 +66,15 @@ pub(super) fn lie_over_each_other(a: &[Point; 3], b: &[Point; 3]) -> bool {
         (Some(first), Some(second)) => (first - second).abs() <= CLIMB,
         _ => false,
     }
+}
+
+/// The part two triangles share seen from above, in square game units, where
+/// they lie over each other by [`lie_over_each_other`]; else 0.
+pub(super) fn shared_area(a: &[Point; 3], b: &[Point; 3]) -> f64 {
+    if !lie_over_each_other(a, b) {
+        return 0.0;
+    }
+    shoelace(&clip(&anticlockwise(a), &anticlockwise(b))).abs() / 2.0
 }
 
 fn bounds(corners: &[Point; 3]) -> ([f64; 2], [f64; 2]) {
@@ -156,29 +166,75 @@ pub fn new_over_kept(near: &NearHidden, built: &Built) -> usize {
     }
     count
 }
-/// Every given-back triangle of `restored` (mesh of `near`, number) that
-/// lies over a new triangle laid into a repaired mesh.
-pub(super) fn find(
-    near: &NearHidden,
-    built: &Built,
-    restored: &BTreeSet<(usize, u32)>,
-) -> Vec<Stacked> {
-    let mut old: Vec<((usize, u32), [Point; 3])> = Vec::new();
-    for (index, number) in restored {
-        let removed = built
-            .repair
-            .navmeshes
-            .iter()
-            .any(|mesh| mesh.navmesh == *index && mesh.removed.contains(number));
-        if removed {
+/// The paths `built` makes with the triangles it gave back cut again: what the
+/// new paths would be without the old ones they lean on.
+pub fn without_given_back(built: &Built) -> Built {
+    let mut without = built.clone();
+    cut_again(&mut without, &built.restored);
+    without
+}
+
+/// A new triangle lying over a triangle of the old paths that stays, as the
+/// probes show it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Overlap {
+    /// Whether the old triangle was given back (else it never was cut).
+    pub restored: bool,
+    /// The corners of the old triangle.
+    pub old: [[f64; 3]; 3],
+    /// The corners of the new triangle.
+    pub new: [[f64; 3]; 3],
+    /// The part they share seen from above, in square game units.
+    pub area: f64,
+    /// How many of the old triangle's three edges lead nowhere.
+    pub old_open: usize,
+    /// How many of the new triangle's three edges lead nowhere.
+    pub new_open: usize,
+    /// How many corners of the new triangle lie inside the old one.
+    pub new_corners_inside: usize,
+    /// Whether the old triangle lies in the same mesh as the new one.
+    pub same_mesh: bool,
+}
+
+/// Whether `at` lies inside the triangle seen from above.
+fn inside(corners: &[Point; 3], at: [f64; 2]) -> bool {
+    let polygon = anticlockwise(corners);
+    let side = |from: [f64; 2], to: [f64; 2]| {
+        (to[0] - from[0]) * (at[1] - from[1]) - (to[1] - from[1]) * (at[0] - from[0])
+    };
+    polygon
+        .iter()
+        .zip(polygon.iter().cycle().skip(1))
+        .all(|(from, to)| side(*from, *to) >= 0.0)
+}
+
+/// Every new triangle laid into the repaired meshes that lies over a triangle
+/// of the old paths that stays (in any repaired mesh), with what is known of
+/// both (for probes).
+pub fn overlaps_left(near: &NearHidden, built: &Built) -> Vec<Overlap> {
+    let open = |shape: &NavmeshShape, number: u32| {
+        usize::try_from(number)
+            .ok()
+            .and_then(|number| shape.edges.get(number))
+            .map_or(0, |edges| {
+                edges
+                    .iter()
+                    .filter(|edge| **edge == Beyond::Nothing)
+                    .count()
+            })
+    };
+    // The old triangles that stay, with their mesh and open edges.
+    let mut stays: Vec<((usize, u32), [Point; 3], usize)> = Vec::new();
+    for mesh in &built.repair.navmeshes {
+        let Some(shape) = near.navmeshes.get(mesh.navmesh) else {
             continue;
-        }
-        if let Some(corners) = near
-            .navmeshes
-            .get(*index)
-            .and_then(|shape| triangle_of(shape, *number))
-        {
-            old.push(((*index, *number), corners));
+        };
+        for number in 0..u32::try_from(shape.triangles.len()).unwrap_or(0) {
+            if !mesh.removed.contains(&number)
+                && let Some(corners) = triangle_of(shape, number)
+            {
+                stays.push(((mesh.navmesh, number), corners, open(&mesh.after, number)));
+            }
         }
     }
     let mut found = Vec::new();
@@ -187,18 +243,178 @@ pub(super) fn find(
             let Some(corners) = triangle_of(&mesh.after, *number) else {
                 continue;
             };
-            for (key, other) in &old {
-                if lie_over_each_other(&corners, other) {
-                    found.push(Stacked {
-                        restored: *key,
-                        new: (mesh.navmesh, *number),
-                    });
+            for (key, other, old_open) in &stays {
+                if !lie_over_each_other(&corners, other) {
+                    continue;
                 }
+                found.push(Overlap {
+                    restored: built.restored.contains(key),
+                    old: *other,
+                    new: corners,
+                    area: shared_area(&corners, other),
+                    old_open: *old_open,
+                    new_open: open(&mesh.after, *number),
+                    new_corners_inside: corners
+                        .iter()
+                        .filter(|corner| inside(other, [corner[0], corner[1]]))
+                        .count(),
+                    same_mesh: key.0 == mesh.navmesh,
+                });
             }
         }
     }
-    found.sort_unstable();
     found
+}
+
+/// The side of a square of the grid the old triangles are kept in, in game
+/// units.
+const GRID: f64 = 128.0;
+
+/// Given-back triangles in a grid by where they lie, so that a new triangle
+/// is only compared with those near it.
+pub(super) struct OldGrid {
+    items: Vec<((usize, u32), [Point; 3])>,
+    cells: BTreeMap<(i64, i64), Vec<usize>>,
+}
+
+#[allow(clippy::cast_possible_truncation)]
+fn cell_of(value: f64) -> i64 {
+    (value / GRID).floor().clamp(-1.0e12, 1.0e12) as i64
+}
+
+/// The squares of the grid a triangle's box touches.
+fn cells_of(corners: &[Point; 3]) -> impl Iterator<Item = (i64, i64)> {
+    let (low, high) = bounds(corners);
+    let (x, y) = (
+        cell_of(low[0])..=cell_of(high[0]),
+        cell_of(low[1])..=cell_of(high[1]),
+    );
+    x.flat_map(move |x| y.clone().map(move |y| (x, y)))
+}
+
+impl OldGrid {
+    /// The share, in square game units, of the triangle `corners` that lies
+    /// over the triangles of the grid (those it lies over by `lie_over_each_other`).
+    pub(super) fn area_over(&self, corners: &[Point; 3]) -> f64 {
+        let mut near_ones: Vec<usize> = cells_of(corners)
+            .flat_map(|cell| self.cells.get(&cell).into_iter().flatten().copied())
+            .collect();
+        near_ones.sort_unstable();
+        near_ones.dedup();
+        near_ones
+            .iter()
+            .filter_map(|at| self.items.get(*at))
+            .map(|(_, other)| shared_area(corners, other))
+            .sum()
+    }
+
+    /// The corners of the triangles of the grid that the triangle `corners` lies
+    /// over.
+    pub(super) fn under(&self, corners: &[Point; 3]) -> Vec<[Point; 3]> {
+        let mut near_ones: Vec<usize> = cells_of(corners)
+            .flat_map(|cell| self.cells.get(&cell).into_iter().flatten().copied())
+            .collect();
+        near_ones.sort_unstable();
+        near_ones.dedup();
+        near_ones
+            .iter()
+            .filter_map(|at| self.items.get(*at))
+            .filter(|(_, other)| lie_over_each_other(corners, other))
+            .map(|(_, other)| *other)
+            .collect()
+    }
+
+    /// The triangles `restored` (mesh of `near`, number).
+    pub(super) fn new(near: &NearHidden, restored: &BTreeSet<(usize, u32)>) -> Self {
+        let mut grid = Self {
+            items: Vec::new(),
+            cells: BTreeMap::new(),
+        };
+        for (index, number) in restored {
+            let Some(corners) = near
+                .navmeshes
+                .get(*index)
+                .and_then(|shape| triangle_of(shape, *number))
+            else {
+                continue;
+            };
+            let at = grid.items.len();
+            for cell in cells_of(&corners) {
+                grid.cells.entry(cell).or_default().push(at);
+            }
+            grid.items.push(((*index, *number), corners));
+        }
+        grid
+    }
+
+    /// Every given-back triangle that lies over a new triangle laid into a
+    /// repaired mesh, leaving out those the repair cut again.
+    pub(super) fn find(&self, built: &Built) -> Vec<Stacked> {
+        let mut found = Vec::new();
+        let mut near_ones: Vec<usize> = Vec::new();
+        for mesh in &built.repair.navmeshes {
+            for number in &mesh.added {
+                let Some(corners) = triangle_of(&mesh.after, *number) else {
+                    continue;
+                };
+                near_ones.clear();
+                for cell in cells_of(&corners) {
+                    near_ones.extend(self.cells.get(&cell).into_iter().flatten().copied());
+                }
+                near_ones.sort_unstable();
+                near_ones.dedup();
+                for at in &near_ones {
+                    let Some((key, other)) = self.items.get(*at) else {
+                        continue;
+                    };
+                    if !lie_over_each_other(&corners, other) {
+                        continue;
+                    }
+                    let removed = built
+                        .repair
+                        .navmeshes
+                        .iter()
+                        .any(|each| each.navmesh == key.0 && each.removed.contains(&key.1));
+                    if !removed {
+                        found.push(Stacked {
+                            restored: *key,
+                            new: (mesh.navmesh, *number),
+                        });
+                    }
+                }
+            }
+        }
+        found.sort_unstable();
+        found
+    }
+}
+
+/// The old triangles that stay in the repaired meshes of `built` (mesh of
+/// `near`, number): given back or never cut.
+pub(super) fn kept_old(near: &NearHidden, built: &Built) -> BTreeSet<(usize, u32)> {
+    let mut kept = BTreeSet::new();
+    for mesh in &built.repair.navmeshes {
+        let Some(shape) = near.navmeshes.get(mesh.navmesh) else {
+            continue;
+        };
+        for number in 0..u32::try_from(shape.triangles.len()).unwrap_or(0) {
+            if !mesh.removed.contains(&number) {
+                kept.insert((mesh.navmesh, number));
+            }
+        }
+    }
+    kept
+}
+
+/// Every given-back triangle of `restored` (mesh of `near`, number) that
+/// lies over a new triangle laid into a repaired mesh.
+#[cfg(test)]
+pub(super) fn find(
+    near: &NearHidden,
+    built: &Built,
+    restored: &BTreeSet<(usize, u32)>,
+) -> Vec<Stacked> {
+    OldGrid::new(near, restored).find(built)
 }
 
 /// Takes the new triangles `drop` (mesh of `near`, number) out of the
@@ -602,13 +818,11 @@ impl<'a> Spots<'a> {
             .iter()
             .map(|destination| destination.position.map(f64::from))
             .collect();
-        let before: Vec<NavmeshShape> = near
+        let before = near
             .navmeshes
             .iter()
-            .filter(|shape| shape.used && &shape.place == place)
-            .cloned()
-            .collect();
-        let reached_before = reached(&before, &destinations, &spots);
+            .filter(|shape| shape.used && &shape.place == place);
+        let reached_before = reached(before, &destinations, &spots);
         Self {
             destinations,
             positions: spots,
@@ -624,7 +838,7 @@ impl<'a> Spots<'a> {
         if self.destinations.is_empty() {
             return 0;
         }
-        let mut after: Vec<NavmeshShape> = Vec::new();
+        let mut after: Vec<&NavmeshShape> = Vec::new();
         for (index, shape) in self.near.navmeshes.iter().enumerate() {
             if !shape.used || &shape.place != self.place {
                 continue;
@@ -634,16 +848,16 @@ impl<'a> Spots<'a> {
                 .navmeshes
                 .iter()
                 .find(|mesh| mesh.navmesh == index);
-            after.push(repaired.map_or_else(|| shape.clone(), |mesh| mesh.after.clone()));
+            after.push(repaired.map_or(shape, |mesh| &mesh.after));
         }
         after.extend(
             built
                 .created
                 .iter()
                 .filter(|mesh| &mesh.shape.place == self.place)
-                .map(|mesh| mesh.shape.clone()),
+                .map(|mesh| &mesh.shape),
         );
-        let now = reached(&after, &self.destinations, &self.positions);
+        let now = reached(after, &self.destinations, &self.positions);
         self.reached_before
             .iter()
             .zip(&now)
@@ -652,24 +866,47 @@ impl<'a> Spots<'a> {
     }
 }
 
-fn reached(
-    shapes: &[NavmeshShape],
+fn reached<'a>(
+    shapes: impl IntoIterator<Item = &'a NavmeshShape>,
     destinations: &[PlacedDestination],
     spots: &[[f64; 3]],
 ) -> Vec<bool> {
-    reach_spots(shapes, destinations, spots)
+    spots_reached(shapes, destinations, spots)
         .iter()
-        .map(|spot| spot.state == SpotState::Reached)
+        .map(|state| *state == SpotState::Reached)
         .collect()
 }
 
 /// What a repair costs for the comparison of two ways to resolve an overlap:
 /// the triangles of the old paths torn away from the part they belong to,
 /// and, far heavier, the doors and the places lost.
-fn cost(near: &NearHidden, built: &Built, spots: &Spots<'_>) -> usize {
-    pockets::torn_away(near, built)
-        + 1000 * built.repair.lost_doors.len()
-        + 1000 * spots.lost(built)
+pub(super) struct Costs<'a> {
+    near: &'a NearHidden,
+    spots: &'a Spots<'a>,
+    torn: TornBase,
+}
+
+/// What one lost door or place weighs, in torn triangles.
+const LOST_WEIGHT: usize = 1000;
+
+impl<'a> Costs<'a> {
+    pub(super) fn new(near: &'a NearHidden, spots: &'a Spots<'a>) -> Self {
+        Self {
+            near,
+            spots,
+            torn: TornBase::new(near),
+        }
+    }
+
+    /// The torn triangles and the doors lost: what is quick to count.
+    pub(super) fn partial(&self, built: &Built) -> usize {
+        self.torn.torn_away(self.near, built) + LOST_WEIGHT * built.repair.lost_doors.len()
+    }
+
+    /// The places lost, which take a look at the whole net.
+    pub(super) fn places(&self, built: &Built) -> usize {
+        LOST_WEIGHT * self.spots.lost(built)
+    }
 }
 
 /// Gets rid of the given-back triangles `restored` that lie under new
@@ -677,21 +914,54 @@ fn cost(near: &NearHidden, built: &Built, spots: &Spots<'_>) -> usize {
 /// new triangles are dropped, or the given-back ones cut again, whichever
 /// keeps the paths together better (the new ones on a tie: the old paths
 /// are what the game has); where neither keeps them as well as they were
-/// the overlap stays, the join matters more. Returns how many given-back
-/// triangles were cut again.
+/// the overlap stays, the join matters more. Returns the given-back
+/// triangles that were cut again.
+///
+/// The places lost are counted only where they can decide: a version whose
+/// quick costs already exceed the cost before cannot be chosen, and where
+/// the dropped version beats the cut one by its quick costs alone, the cut
+/// one is not looked at any further.
 pub(super) fn settle(
     near: &NearHidden,
     built: &mut Built,
     restored: &BTreeSet<(usize, u32)>,
     spots: &Spots<'_>,
-) -> usize {
-    let mut cut = 0;
-    let mut base = cost(near, built, spots);
-    // The given-back triangles already looked at: their numbers do not move
-    // when new triangles are dropped, the new ones' do.
+) -> BTreeSet<(usize, u32)> {
+    settle_in(near, built, restored, spots, false)
+}
+
+/// As [`settle`], for the old triangles that were never cut as well as the
+/// given-back ones: new triangles over those are dropped where that costs
+/// no more than leaving them, never the old triangles cut.
+pub(super) fn settle_everything(
+    near: &NearHidden,
+    built: &mut Built,
+    restored: &BTreeSet<(usize, u32)>,
+    spots: &Spots<'_>,
+) -> BTreeSet<(usize, u32)> {
+    settle_in(near, built, restored, spots, true)
+}
+
+fn settle_in(
+    near: &NearHidden,
+    built: &mut Built,
+    restored: &BTreeSet<(usize, u32)>,
+    spots: &Spots<'_>,
+    everything: bool,
+) -> BTreeSet<(usize, u32)> {
+    let costs = Costs::new(near, spots);
+    let grid = if everything {
+        OldGrid::new(near, &kept_old(near, built))
+    } else {
+        OldGrid::new(near, restored)
+    };
+    let mut cut_all = BTreeSet::new();
+    let mut base = costs.partial(built) + costs.places(built);
+    // The old triangles already looked at: their numbers do not move when
+    // new triangles are dropped, the new ones' do.
     let mut seen: BTreeSet<(usize, u32)> = BTreeSet::new();
     loop {
-        let stacked = find(near, built, restored);
+        let stacked = grid.find(built);
         let heirs: BTreeMap<(usize, u32), (usize, u32)> = stacked
             .iter()
             .map(|pair| (pair.new, pair.restored))
@@ -708,19 +978,45 @@ pub(super) fn settle(
         let mut dropped = built.clone();
         drop_new(&mut dropped, &new, &heirs);
         stitch(near, &mut dropped, restored);
-        let mut recut = built.clone();
-        cut_again(&mut recut, &old);
-        let (by_drop, by_cut) = (cost(near, &dropped, spots), cost(near, &recut, spots));
-        if by_drop <= by_cut && by_drop <= base {
-            *built = dropped;
-            base = by_drop;
-        } else if by_cut <= base {
-            *built = recut;
-            base = by_cut;
-            cut += old.len();
+        // Only what was given back may be cut again: the rest is the game's.
+        let recut = old.is_subset(restored).then(|| {
+            let mut recut = built.clone();
+            cut_again(&mut recut, &old);
+            recut
+        });
+        let drop_quick = costs.partial(&dropped);
+        let cut_quick = recut
+            .as_ref()
+            .map_or(usize::MAX, |recut| costs.partial(recut));
+        let by_drop = (drop_quick <= base)
+            .then(|| drop_quick + costs.places(&dropped))
+            .filter(|cost| *cost <= base);
+        match (by_drop, recut) {
+            // The cut version cannot cost less than its quick costs.
+            (Some(cost), _) if cut_quick >= cost => {
+                *built = dropped;
+                base = cost;
+            }
+            (_, _) if cut_quick > base => {}
+            (by_drop, Some(recut)) => {
+                let by_cut = cut_quick + costs.places(&recut);
+                match by_drop {
+                    Some(cost) if cost <= by_cut => {
+                        *built = dropped;
+                        base = cost;
+                    }
+                    _ if by_cut <= base => {
+                        *built = recut;
+                        base = by_cut;
+                        cut_all.extend(old);
+                    }
+                    _ => {}
+                }
+            }
+            (_, None) => {}
         }
     }
-    cut
+    cut_all
 }
 
 /// The pairs of `stacked` grouped by what hangs together: pairs that share a
@@ -995,7 +1291,7 @@ mod tests {
         let restored = BTreeSet::from([(0, 1)]);
         assert_eq!(find(&near, &built, &restored).len(), 1);
         let cut = settle(&near, &mut built, &restored, &no_spots(&near));
-        assert_eq!(cut, 0);
+        assert_eq!(cut.len(), 0);
         let mesh = &built.repair.navmeshes[0];
         assert!(mesh.added.is_empty(), "the new triangle is dropped");
         assert_eq!(mesh.after.triangles.len(), 4);
@@ -1007,11 +1303,106 @@ mod tests {
         let (near, mut built) = chain_with_a_new_triangle_over_the_second(true);
         let restored = BTreeSet::from([(0, 1)]);
         let cut = settle(&near, &mut built, &restored, &no_spots(&near));
-        assert_eq!(cut, 1);
+        assert_eq!(cut.len(), 1);
         let mesh = &built.repair.navmeshes[0];
         assert_eq!(mesh.added, vec![4], "the new triangle stays");
         assert!(mesh.removed.contains(&1), "the given-back one is cut");
         assert_eq!(find(&near, &built, &restored).len(), 0);
+    }
+
+    #[test]
+    fn the_fast_torn_count_is_the_reference_count() {
+        let (near, built) = chain_with_a_new_triangle_over_the_second(true);
+        let base = TornBase::new(&near);
+        let mut variants = vec![built.clone()];
+        for old in [[(0, 1)], [(0, 0)], [(0, 2)]] {
+            let mut recut = built.clone();
+            cut_again(&mut recut, &BTreeSet::from(old));
+            variants.push(recut);
+        }
+        let mut dropped = built.clone();
+        drop_new(&mut dropped, &BTreeSet::from([(0, 4)]), &BTreeMap::new());
+        variants.push(dropped);
+        let mut torn = Vec::new();
+        for variant in &variants {
+            let (fast, slow) = (
+                base.torn_away(&near, variant),
+                crate::navmesh_repair::pockets::torn_away(&near, variant),
+            );
+            assert_eq!(fast, slow);
+            torn.push(fast);
+        }
+        assert!(torn.iter().any(|count| *count > 0), "{torn:?}");
+    }
+
+    /// Every pair by the plain way, one against the other.
+    fn find_all_pairs(
+        near: &NearHidden,
+        built: &Built,
+        restored: &BTreeSet<(usize, u32)>,
+    ) -> Vec<Stacked> {
+        let mut found = Vec::new();
+        for mesh in &built.repair.navmeshes {
+            for number in &mesh.added {
+                let Some(corners) = triangle_of(&mesh.after, *number) else {
+                    continue;
+                };
+                for (index, old) in restored {
+                    let cut = built
+                        .repair
+                        .navmeshes
+                        .iter()
+                        .any(|each| each.navmesh == *index && each.removed.contains(old));
+                    let Some(other) = near
+                        .navmeshes
+                        .get(*index)
+                        .and_then(|shape| triangle_of(shape, *old))
+                    else {
+                        continue;
+                    };
+                    if !cut && lie_over_each_other(&corners, &other) {
+                        found.push(Stacked {
+                            restored: (*index, *old),
+                            new: (mesh.navmesh, *number),
+                        });
+                    }
+                }
+            }
+        }
+        found.sort_unstable();
+        found
+    }
+
+    #[test]
+    fn the_grid_finds_the_pairs_the_plain_way_finds() {
+        let (near, mut built) = chain_with_a_new_triangle_over_the_second(true);
+        let restored: BTreeSet<(usize, u32)> = (0..4).map(|number| (0, number)).collect();
+        assert_eq!(
+            find(&near, &built, &restored),
+            find_all_pairs(&near, &built, &restored)
+        );
+        assert_ne!(find(&near, &built, &restored).len(), 0);
+        cut_again(&mut built, &BTreeSet::from([(0, 1)]));
+        assert_eq!(
+            find(&near, &built, &restored),
+            find_all_pairs(&near, &built, &restored)
+        );
+        assert_eq!(find(&near, &built, &restored).len(), 0);
+    }
+
+    #[test]
+    fn a_new_triangle_over_an_old_one_that_was_never_cut_is_dropped_but_the_old_one_is_never_cut() {
+        let (near, mut built) = chain_with_a_new_triangle_over_the_second(false);
+        let none = BTreeSet::new();
+        let cut = settle_everything(&near, &mut built, &none, &no_spots(&near));
+        assert!(cut.is_empty());
+        assert_eq!(built.repair.navmeshes[0].added.len(), 0);
+        // Where the new triangle carries the join, nothing is dropped or cut.
+        let (near, mut built) = chain_with_a_new_triangle_over_the_second(true);
+        let before = built.clone();
+        let cut = settle_everything(&near, &mut built, &none, &no_spots(&near));
+        assert!(cut.is_empty());
+        assert_eq!(built, before);
     }
 
     #[test]

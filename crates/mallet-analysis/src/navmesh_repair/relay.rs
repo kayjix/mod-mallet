@@ -204,10 +204,24 @@ pub fn relay_given_back(
         built = pass(&keep).0;
     }
     // What was given back must not lie under what was laid.
+    let started = std::time::Instant::now();
     overlap::stitch(near, &mut built, &keep);
     let spots = overlap::Spots::new(near, place, (region.min, region.max), destinations);
-    let cut = overlap::settle(near, &mut built, &keep, &spots);
-    built.given_back = u32::try_from(keep.len().saturating_sub(cut)).unwrap_or(u32::MAX);
+    let mut cut = overlap::settle(near, &mut built, &keep, &spots);
+    // What stays over an old triangle: the corner of the new one moves out
+    // from under it, then what still lies over is dropped where that costs
+    // nothing.
+    if super::ease::ease(near, &mut built) > 0 {
+        overlap::stitch(near, &mut built, &keep);
+    }
+    cut.extend(overlap::settle_everything(near, &mut built, &keep, &spots));
+    // What neither can spare: the new triangle is cut along the old one's edge.
+    if super::trim::trim(near, &mut built, &spots) > 0 {
+        overlap::stitch(near, &mut built, &keep);
+    }
+    built.restored = keep.difference(&cut).copied().collect();
+    built.given_back = u32::try_from(built.restored.len()).unwrap_or(u32::MAX);
+    built.overlap_millis = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
     built
 }
 

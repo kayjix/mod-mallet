@@ -8,7 +8,7 @@
 //! `relay`) lays paths where a cell has a mesh, and it knew nothing of the
 //! water flag.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 
 use super::{PathsRepair, centroid, on_a_path, upward};
 use mallet_core::facts::navmeshes::NavmeshShape;
@@ -63,6 +63,12 @@ pub struct Built {
     /// How many of the triangles cut for lying in the region were given back
     /// because nothing new lies over them and the patch does not block them.
     pub given_back: u32,
+    /// The cut triangles that were given back and stay (mesh of
+    /// `NearHidden::navmeshes`, number): the old paths the new ones lean on.
+    pub restored: BTreeSet<(usize, u32)>,
+    /// How many milliseconds the overlap rule took (joining open edges and
+    /// settling given-back triangles under new ones); a measure for probes.
+    pub overlap_millis: u32,
 }
 
 /// The triangles of `shape` that one of `surfaces` stands in or runs
