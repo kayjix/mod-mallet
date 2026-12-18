@@ -6,6 +6,33 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-18
+
+Plan 2, round 10: doors inside, stacked paths and a smaller legend.
+Nothing of what Mod Mallet writes has been tried in the game yet.
+
+### Added
+
+- The green "checked in the game" tick goes by place, as the not-fine sign
+  does: a place checked fine as a whole shows it on the Collisions list,
+  the report step and the Paths cards.
+
+### Changed
+
+- Closed doors inside buildings count as openings when Mod Mallet lays
+  paths, so a doorway in a wall gets a path through it.
+- Paths made from nothing reach doors on islands over longer, narrower
+  ways, through a wood if there is no other way (Dragonsreach 5 of 9
+  doors instead of 4). Some doors in big halls, ruins and cities are still
+  cut off.
+- Where paths are laid anew over a conflict, the old triangles given back
+  no longer lie under new ones, and open edges that meet are joined. Fewer
+  old triangles are given back (2,051 instead of 2,304 over the 12 stacked
+  places), and all 12 still rate good.
+- The paths legend in the 3D views is a small corner row with the
+  "As in the game now / With the repair" switch always in sight. It opens
+  with a click and remembers whether it is open.
+
 ## [0.12.0] - 2026-12-18
 
 Plan 2, round 9: stacked places, an honest generator benchmark and the
@@ -801,7 +828,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/kayjix/mod-mallet/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/kayjix/mod-mallet/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/kayjix/mod-mallet/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/kayjix/mod-mallet/compare/v0.9.0...v0.10.0
