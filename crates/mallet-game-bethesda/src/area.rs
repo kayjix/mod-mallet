@@ -8,7 +8,7 @@
 //! interior cell are read by [`AreaReader::interior`] (ADR 0042). Nothing
 //! is written.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
@@ -17,7 +17,7 @@ use mallet_core::facts::RecordId;
 use mallet_core::grid::cell_of;
 use mallet_formats_bethesda::plugin::{self, GroupLabel, Record, Signature, group_type};
 
-use crate::cells::{cell_position, holds_within, land_parent, world_of};
+use crate::cells::{cell_position, holds_any, holds_within, land_parent, world_of};
 use crate::game::Game;
 use crate::ingest;
 use crate::records::{
@@ -366,6 +366,59 @@ impl AreaReader {
         objects
     }
 
+    /// As [`Self::objects`], for the objects in the cells `cells` only,
+    /// however far apart they lie: only the blocks that hold one of them or
+    /// a neighbour of one are read, so a few scattered cells cost far less
+    /// than the rectangle round them.
+    pub fn objects_in(&mut self, world: &str, cells: &BTreeSet<(i32, i32)>) -> Vec<AreaObject> {
+        // The twins of a city's and its host's objects lie a few units apart,
+        // across a cell's edge too: the cells around are read as well.
+        let mut reach: BTreeSet<(i32, i32)> = BTreeSet::new();
+        for &(x, y) in cells {
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    reach.insert((x.saturating_add(dx), y.saturating_add(dy)));
+                }
+            }
+        }
+        let bounds = (
+            reach.iter().map(|c| c.0).min().unwrap_or(0),
+            reach.iter().map(|c| c.0).max().unwrap_or(0),
+            reach.iter().map(|c| c.1).min().unwrap_or(0),
+            reach.iter().map(|c| c.1).max().unwrap_or(0),
+        );
+        let mut pass = self.pass_where(world, bounds, &|group| holds_any(group, &reach), &|cell| {
+            reach.contains(&cell)
+        });
+        let host = pass.host.clone();
+        let ranks = std::mem::take(&mut pass.ranks);
+        let mut placed: Vec<AreaObject> = pass
+            .objects
+            .take()
+            .into_iter()
+            .flat_map(HashMap::into_values)
+            .flatten()
+            .collect();
+        if let Some(host) = host {
+            self.read_bases();
+            let models = self.models.get_or_insert_with(HashMap::new);
+            placed = leave_out_stand_ins(
+                placed,
+                &host,
+                |base| models.get(base).map(|base| base.model.as_str()),
+                |world| ranks.get(world).copied().unwrap_or_default(),
+            );
+        }
+        let mut objects: Vec<AreaObject> = placed
+            .into_iter()
+            .filter(|object| {
+                cells.contains(&(cell_of(object.position[0]), cell_of(object.position[1])))
+            })
+            .collect();
+        objects.sort_by(|a, b| a.id.cmp(&b.id));
+        objects
+    }
+
     /// The objects within `radius` game units of `centre` in both directions
     /// that the game starts with switched off, by their enable parent or
     /// their own flag: [`Self::objects`] leaves them out.
@@ -386,6 +439,15 @@ impl AreaReader {
         around: &crate::walkways::Around,
     ) -> mallet_core::facts::navmeshes::NearHidden {
         crate::walkways::read_plugins(&self.plugins, around)
+    }
+
+    /// The ground of the cells `around` alone, as the last plugin has it:
+    /// the same as [`Self::navmeshes`] returns, without reading the meshes.
+    pub fn ground(
+        &self,
+        around: &crate::walkways::Around,
+    ) -> Vec<mallet_core::facts::navmeshes::GroundCell> {
+        crate::walkways::read_plugins_ground(&self.plugins, around)
     }
 
     /// The navigation meshes and the ground of the cells `around`, every
@@ -589,11 +651,27 @@ impl AreaReader {
     /// Reads the objects and the land of `cells` of `world` from every
     /// plugin, later plugins replacing earlier ones. Objects the game
     /// starts with switched off are left out.
-    #[allow(clippy::too_many_lines)]
     fn pass(&self, world: &str, cells: Cells) -> Pass {
-        let descend = |group: GroupLabel| holds_within(group, cells);
         let (west, east, south, north) = cells;
-        let inside = |(x, y): (i32, i32)| x >= west && x <= east && y >= south && y <= north;
+        self.pass_where(
+            world,
+            cells,
+            &|group| holds_within(group, cells),
+            &|(x, y)| x >= west && x <= east && y >= south && y <= north,
+        )
+    }
+
+    /// As [`Self::pass`], for any set of cells: `descend` says which blocks
+    /// may hold one, `inside` which cells' land is kept; `cells` is the
+    /// rectangle round them, which a later ask is compared with.
+    #[allow(clippy::too_many_lines)]
+    fn pass_where(
+        &self,
+        world: &str,
+        cells: Cells,
+        descend: &dyn Fn(GroupLabel) -> bool,
+        inside: &dyn Fn((i32, i32)) -> bool,
+    ) -> Pass {
         let mut world_id: Option<RecordId> = None;
         // The worldspaces that use this one's land, such as its cities.
         let mut children: HashSet<RecordId> = HashSet::new();
@@ -608,7 +686,7 @@ impl AreaReader {
             let Ok(file) = File::open(path) else {
                 continue;
             };
-            let Ok(read) = plugin::read_request_where(&mut BufReader::new(file), &PASS, &descend)
+            let Ok(read) = plugin::read_request_where(&mut BufReader::new(file), &PASS, descend)
             else {
                 continue;
             };

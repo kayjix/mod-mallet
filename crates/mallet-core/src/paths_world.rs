@@ -292,7 +292,9 @@ pub struct BuriedCount {
 pub struct WorldGraft {
     /// The mesh, as in [`crate::paths_between::PathConflict::navmesh`].
     pub navmesh: String,
-    /// What the override is for: only a preventive one is grafted.
+    /// What the override is for: only a preventive one is checked for a
+    /// graft; any other is told as refused (the later mod really changes the
+    /// paths there).
     pub class: OverrideClass,
     /// What the check says: a graft with the plugin it grafts and what it
     /// restores, or why none is made.

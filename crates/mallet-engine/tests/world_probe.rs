@@ -3083,3 +3083,468 @@ fn anchors_at_named_places() {
         );
     }
 }
+
+// ------------------------------------------------------------ follow-ups
+
+/// A run over Tamriel (the cells mods touch, or every cell with `PROBE_ALL`)
+/// without any cache, printed as lines to compare between two builds: the
+/// time of the read and of the judging, and every cell flagged with its
+/// classes. Read only.
+///
+/// Environment: `PROBE_ALL=1`, `PROBE_THREADS` (first number, default 12).
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_run() {
+    use mallet_engine::world::audited::AuditDetector;
+    use mallet_engine::world::detect::TriangleClass;
+    use mallet_engine::world::run::{WorldRequest, WorldServices, run_world};
+    use mallet_engine::world::snapshot::PlaceKey;
+    use mallet_engine::world::source::{CellChoice, WorldScope};
+    let setup = setup();
+    let all = std::env::var("PROBE_ALL").is_ok();
+    let mut scope = WorldScope::default();
+    scope.places.insert(
+        PlaceKey::World("Tamriel".to_owned()),
+        if all {
+            CellChoice::WithNavmesh
+        } else {
+            CellChoice::TouchedByMods
+        },
+    );
+    let (reader, models) = mallet_engine::world::setup::SetupReader::for_options(&setup.options)
+        .expect("the setup is known");
+    let mut request = WorldRequest::new(scope);
+    request.cores = mallet_engine::world::pool::Cores::Exact(
+        std::env::var("PROBE_THREADS")
+            .ok()
+            .and_then(|v| v.split(',').next().and_then(|n| n.parse().ok()))
+            .unwrap_or(12),
+    );
+    let (outcome, total) = timed(|| {
+        run_world(
+            WorldServices {
+                reader: Box::new(reader),
+                models,
+                detector: Arc::new(AuditDetector::new()),
+                cache: None,
+            },
+            &request,
+            &Arc::new(mallet_engine::world::pool::Control::new()),
+            None,
+        )
+    });
+    println!(
+        "FOLLOWUP_TIMES total {total:.0} ms, read {} ms, detect {} ms, cells {} done {}, game alone {} ms for {} cells",
+        outcome.summary.read_ms,
+        outcome.summary.detect_ms,
+        outcome.summary.cells_total,
+        outcome.summary.cells_done,
+        outcome.summary.official_ms,
+        outcome.summary.official_cells
+    );
+    let mut flagged = 0usize;
+    for ((place, cell), found) in &outcome.results {
+        if !found.flagged() {
+            continue;
+        }
+        flagged += 1;
+        println!(
+            "FLAGGED {} {},{} buried={} inside={} notjudged={} inherited={} protected={:?}",
+            place.name(),
+            cell.0,
+            cell.1,
+            found.count(TriangleClass::Buried),
+            found.count(TriangleClass::InObject),
+            found.count(TriangleClass::NotJudged),
+            found.inherited,
+            found.protected
+        );
+    }
+    println!("FOLLOWUP_FLAGGED {flagged} of {}", outcome.results.len());
+}
+
+/// How many anchors Tamriel has, by kind, and what reading them costs.
+/// Read only.
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_anchors() {
+    let setup = setup();
+    let census = census(&setup);
+    let mut around = Around::default();
+    let cells = around.worlds.entry("Tamriel".to_owned()).or_default();
+    for c in census.navm_ext.keys().filter(|c| c.0 == "Tamriel") {
+        cells.insert((c.1, c.2));
+    }
+    let counted = cells.len();
+    let reader = open_reader(&setup);
+    let ((_, _, anchors), took) = timed(|| reader.navmeshes_anchored(&around));
+    let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
+    for anchor in &anchors {
+        *by_kind.entry(format!("{:?}", anchor.kind)).or_default() += 1;
+    }
+    println!(
+        "FOLLOWUP_ANCHORS {counted} cells, {} anchors in {took:.0} ms: {by_kind:?}",
+        anchors.len()
+    );
+}
+
+/// The time of the game's side: the setup reader's read of the cells mods
+/// touch, then the batch read for the ring of the cells given in
+/// `PROBE_CELLS` (`x,y;x,y;...`, default some stacked places), each timed.
+/// Read only; not in the build before the batch read existed.
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_official_batch() {
+    use mallet_engine::world::setup::SetupReader;
+    use mallet_engine::world::snapshot::PlaceKey;
+    use mallet_engine::world::source::{CellChoice, WorldReader, WorldScope};
+    let setup = setup();
+    let mut reader = SetupReader::new(&setup.options).unwrap();
+    let mut scope = WorldScope::default();
+    let place = PlaceKey::World("Tamriel".to_owned());
+    scope
+        .places
+        .insert(place.clone(), CellChoice::TouchedByMods);
+    let (mut snapshot, took) = timed(|| reader.read(&scope));
+    let data = &snapshot.places[&place];
+    println!(
+        "FOLLOWUP_READ {took:.0} ms, {} cells, {} judged",
+        data.cells.len(),
+        data.scope.len()
+    );
+    let given: Vec<(i32, i32)> = std::env::var("PROBE_CELLS")
+        .unwrap_or_else(|_| "42,-23;44,-14;-7,-15;10,-24;9,-25;19,-17;2,-27".to_owned())
+        .split(';')
+        .filter_map(|pair| {
+            let (x, y) = pair.split_once(',')?;
+            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+        })
+        .collect();
+    let mut wanted = BTreeSet::new();
+    for (x, y) in &given {
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                wanted.insert((x + dx, y + dy));
+            }
+        }
+    }
+    let wanted_all = BTreeMap::from([(place.clone(), wanted.clone())]);
+    let ((), batch) = timed(|| {
+        mallet_engine::world::source::WorldReader::read_official(
+            &mut reader,
+            &mut snapshot,
+            &wanted_all,
+        )
+    });
+    println!(
+        "FOLLOWUP_BATCH {} wanted cells of {} named: {batch:.0} ms",
+        wanted.len(),
+        given.len()
+    );
+}
+
+/// The two ways of giving the engine the game's side must give the same
+/// bytes on the real setup: the game alone read for every cell up front (as
+/// before the batch) against the engine's own batch for the cells with
+/// damage. Also times both reads. Read only.
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_equivalence() {
+    use mallet_engine::world::audited::AuditDetector;
+    use mallet_engine::world::pool::Cores;
+    use mallet_engine::world::run::{WorldRequest, WorldServices, run_world};
+    use mallet_engine::world::setup::SetupReader;
+    use mallet_engine::world::snapshot::PlaceKey;
+    use mallet_engine::world::source::{CellChoice, FixedReader, WorldReader, WorldScope};
+    let setup = setup();
+    let place = PlaceKey::World("Tamriel".to_owned());
+    let mut scope = WorldScope::default();
+    scope
+        .places
+        .insert(place.clone(), CellChoice::TouchedByMods);
+    let (mut reader, models) = SetupReader::for_options(&setup.options).unwrap();
+    let (mut everywhere, t_read) = timed(|| reader.read(&scope));
+    let all: BTreeSet<(i32, i32)> = everywhere.places[&place].cells.keys().copied().collect();
+    let ((), t_all) = timed(|| {
+        reader.read_official(
+            &mut everywhere,
+            &BTreeMap::from([(place.clone(), all.clone())]),
+        )
+    });
+    println!(
+        "EQUIV read {t_read:.0} ms, the game alone for all {} cells {t_all:.0} ms",
+        all.len()
+    );
+    let run = |reader: Box<dyn WorldReader>| {
+        let mut request = WorldRequest::new(scope.clone());
+        request.cores = Cores::Exact(12);
+        run_world(
+            WorldServices {
+                reader,
+                models: Arc::clone(&models),
+                detector: Arc::new(AuditDetector::new()),
+                cache: None,
+            },
+            &request,
+            &Arc::new(mallet_engine::world::pool::Control::new()),
+            None,
+        )
+    };
+    let (first, t_first) = timed(|| run(Box::new(FixedReader::new(everywhere))));
+    let (second, t_second) = timed(|| {
+        run(Box::new(
+            SetupReader::new(&setup.options).expect("the setup is known"),
+        ))
+    });
+    let bytes = |outcome: &mallet_engine::world::run::WorldOutcome| {
+        serde_json::to_string(&outcome.results.iter().collect::<Vec<_>>()).unwrap()
+    };
+    println!(
+        "EQUIV every cell up front {t_first:.0} ms ({} cells), the batch {t_second:.0} ms ({} cells, game alone {} ms for {} cells)",
+        first.results.len(),
+        second.results.len(),
+        second.summary.official_ms,
+        second.summary.official_cells
+    );
+    println!(
+        "EQUIV identical bytes: {} ({} bytes)",
+        bytes(&first) == bytes(&second),
+        bytes(&first).len()
+    );
+    assert_eq!(bytes(&first), bytes(&second));
+}
+
+/// What stands behind each cell of `PROBE_CELLS` (`x,y;x,y;...`) that the
+/// audit flags: the versions of its meshes and who wrote them, whether a mod
+/// changed the land, the solid objects of mods in the cell and its ring, the
+/// models among them that could not be read, and what the audit found.
+/// Read only; for sorting the flagged cells into real damage, edge cells,
+/// ruin shells and the rest.
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_cells() {
+    use mallet_engine::world::audited::AuditDetector;
+    use mallet_engine::world::detect::TriangleClass;
+    use mallet_engine::world::pool::Cores;
+    use mallet_engine::world::run::{WorldRequest, WorldServices, run_world};
+    use mallet_engine::world::setup::SetupReader;
+    use mallet_engine::world::snapshot::{OfficialLand, PlaceKey};
+    use mallet_engine::world::source::{FixedReader, WorldReader, WorldScope};
+    let setup = setup();
+    let cells: Vec<(i32, i32)> = std::env::var("PROBE_CELLS")
+        .unwrap_or_default()
+        .split(';')
+        .filter_map(|pair| {
+            let (x, y) = pair.split_once(',')?;
+            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+        })
+        .collect();
+    let place = PlaceKey::World("Tamriel".to_owned());
+    let (mut reader, models) = SetupReader::for_options(&setup.options).unwrap();
+    let scope = WorldScope::cells("Tamriel", cells.iter().copied());
+    let mut snapshot = reader.read(&scope);
+    let mut wanted = BTreeSet::new();
+    for (x, y) in &cells {
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                wanted.insert((x + dx, y + dy));
+            }
+        }
+    }
+    reader.read_official(&mut snapshot, &BTreeMap::from([(place.clone(), wanted)]));
+    let mut request = WorldRequest::new(scope);
+    request.cores = Cores::Exact(4);
+    let outcome = run_world(
+        WorldServices {
+            reader: Box::new(FixedReader::new(snapshot.clone())),
+            models: Arc::clone(&models),
+            detector: Arc::new(AuditDetector::new()),
+            cache: None,
+        },
+        &request,
+        &Arc::new(mallet_engine::world::pool::Control::new()),
+        None,
+    );
+    for cell in &cells {
+        let Some(data) = snapshot.cell(&place, *cell) else {
+            println!("CELL {},{}: not read", cell.0, cell.1);
+            continue;
+        };
+        let meshes: Vec<String> = data
+            .navmeshes
+            .iter()
+            .map(|m| {
+                format!(
+                    "{}{}:{}({} tri)",
+                    m.plugin,
+                    if m.used { "*" } else { "" },
+                    m.id.local_id,
+                    m.triangles.len()
+                )
+            })
+            .collect();
+        let land = match data.official.as_ref().map(|o| &o.land) {
+            Some(OfficialLand::Same) => "land as the game's".to_owned(),
+            Some(OfficialLand::Differs(Some(_))) => "a mod changed the land".to_owned(),
+            Some(OfficialLand::Differs(None)) => "a mod added the land".to_owned(),
+            None => "land not compared".to_owned(),
+        };
+        let mut unread: BTreeMap<String, usize> = BTreeMap::new();
+        let mut modded: BTreeMap<String, usize> = BTreeMap::new();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                let Some(near) = snapshot.cell(&place, (cell.0 + dx, cell.1 + dy)) else {
+                    continue;
+                };
+                for object in &near.objects {
+                    let Some(model) = &object.model else {
+                        continue;
+                    };
+                    if models.read(model).is_none() {
+                        *unread
+                            .entry(format!("{model} ({})", object.object.plugin))
+                            .or_default() += 1;
+                    }
+                    if !is_official_name(&object.object.plugin) {
+                        *modded.entry(object.object.plugin.clone()).or_default() += 1;
+                    }
+                }
+            }
+        }
+        // The solid things mods placed in the cell itself, by model.
+        let mut own: BTreeMap<String, usize> = BTreeMap::new();
+        for object in &data.objects {
+            if let Some(model) = &object.model
+                && !is_official_name(&object.object.plugin)
+            {
+                *own.entry(format!("{model} ({})", object.object.plugin))
+                    .or_default() += 1;
+            }
+        }
+        let own: Vec<(String, usize)> = {
+            let mut list: Vec<(String, usize)> = own.into_iter().collect();
+            list.sort_by_key(|entry| std::cmp::Reverse(entry.1));
+            list.truncate(10);
+            list
+        };
+        // Where the objects with a model named in PROBE_MODEL stand (any owner).
+        if let Ok(wanted) = std::env::var("PROBE_MODEL") {
+            for object in (-1..=1)
+                .flat_map(|dx| (-1..=1).map(move |dy| (cell.0 + dx, cell.1 + dy)))
+                .filter_map(|near| snapshot.cell(&place, near))
+                .flat_map(|near| near.objects.iter())
+            {
+                if object
+                    .model
+                    .as_deref()
+                    .is_some_and(|model| model.contains(&wanted))
+                {
+                    println!(
+                        "OBJECT {},{}: {} {} at {:?} turned {:?} scale {} bounds {:?} kind {:?}",
+                        cell.0,
+                        cell.1,
+                        object.model.as_deref().unwrap_or(""),
+                        object.object.plugin,
+                        object.object.position,
+                        object.object.rotation,
+                        object.object.scale,
+                        object.bounds,
+                        object.kind
+                    );
+                }
+            }
+            if let Some(ground) = &data.ground {
+                println!(
+                    "LAND {},{}: heights from {:?} to {:?}",
+                    cell.0,
+                    cell.1,
+                    ground.heights.iter().min(),
+                    ground.heights.iter().max()
+                );
+            }
+        }
+        let found = outcome.results.get(&(place.clone(), *cell));
+        let (buried, inside, not_judged) = found.map_or((0, 0, 0), |f| {
+            (
+                f.count(TriangleClass::Buried),
+                f.count(TriangleClass::InObject),
+                f.count(TriangleClass::NotJudged),
+            )
+        });
+        let hit_meshes: Vec<String> = found
+            .into_iter()
+            .flat_map(|f| &f.hits)
+            .flat_map(|hit| {
+                hit.meshes.iter().map(move |m| {
+                    format!(
+                        "{:?} {} {} x{}",
+                        hit.class,
+                        m.navmesh,
+                        m.plugin,
+                        m.triangles.len()
+                    )
+                })
+            })
+            .collect();
+        println!(
+            "CELL {},{}: buried {buried} inside {inside} not judged {not_judged}; meshes {meshes:?}; {land}; mods' solid things near {modded:?}; unread models near {unread:?}; hits {hit_meshes:?}; solid things of mods in the cell {own:?}",
+            cell.0, cell.1
+        );
+    }
+}
+
+/// The corners and the map frame of Tamriel as the game's own plugin gives
+/// them, to tell edge cells. Read only.
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_bounds() {
+    let setup = setup();
+    let (name, path) = setup.plugins.first().expect("a plugin").clone();
+    let request = Request {
+        flat: &[],
+        nested: &[*b"WRLD"],
+        nested_records: &[*b"WRLD"],
+        nested_overrides: &[],
+    };
+    let file = File::open(&path).unwrap();
+    let read = plugin::read_request_where(&mut BufReader::new(file), &request, &|_| false).unwrap();
+    for record in &read.records {
+        if &record.signature != b"WRLD" || edid(record).as_deref() != Some("Tamriel") {
+            continue;
+        }
+        let float = |data: &[u8], at: usize| {
+            data.get(at..at + 4)
+                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+        };
+        for signature in [b"NAM0", b"NAM9"] {
+            if let Some(data) = record.first(signature) {
+                println!(
+                    "BOUNDS {} {}: {:?} {:?} in cells {:?} {:?}",
+                    name,
+                    String::from_utf8_lossy(signature),
+                    float(data, 0),
+                    float(data, 4),
+                    float(data, 0).map(|v| (v / 4096.0).floor()),
+                    float(data, 4).map(|v| (v / 4096.0).floor()),
+                );
+            }
+        }
+        if let Some(data) = record.first(b"MNAM") {
+            let int = |at: usize| {
+                data.get(at..at + 2)
+                    .map(|b| i16::from_le_bytes(b.try_into().unwrap()))
+            };
+            println!(
+                "BOUNDS MNAM usable {:?} x {:?}, north-west cell {:?},{:?}, south-east cell {:?},{:?}",
+                data.get(0..4)
+                    .map(|b| i32::from_le_bytes(b.try_into().unwrap())),
+                data.get(4..8)
+                    .map(|b| i32::from_le_bytes(b.try_into().unwrap())),
+                int(8),
+                int(10),
+                int(12),
+                int(14)
+            );
+        }
+    }
+}

@@ -5,14 +5,20 @@
 //!
 //! 1. **Read** the setup once for the whole scope, one thread.
 //! 2. **Plan**: cut the cells to judge into tiles, fingerprint every cell,
-//!    take the results kept for cells whose inputs are unchanged.
+//!    take the results kept for cells whose inputs are unchanged. A kept
+//!    result that holds damage is trusted only if what the game alone has
+//!    around the cell is as it was ([`official_side`]): that is read for
+//!    those cells alone.
 //! 3. **Detect**: the tiles that still have cells to judge run in parallel,
 //!    each cell on its own, with the model surfaces read once and shared.
-//!    Every tile's results are kept as soon as it is done, so a stopped run
-//!    loses nothing it finished.
+//!    A cell where damage was found is judged a second time against what the
+//!    game alone has around it, read in one small batch for those cells and
+//!    their ring: the game's own damage is not a mod's. Every tile's results
+//!    are kept when the second look is done, a stopped run keeps what it
+//!    finished.
 //! 4. **Save** the fingerprints of the cells that were judged.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -20,8 +26,10 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use super::cache::{KeptCell, PlaceStore, StoredCell, WorldCache, parse_cell_key};
-use super::detect::{CellDetection, CellDetector, CellInput, OfficialInput, SolidObject};
-use super::fingerprint::Fingerprints;
+use super::detect::{
+    CellDetection, CellDetector, CellInput, OfficialInput, SolidObject, TriangleClass,
+};
+use super::fingerprint::{Fingerprints, official_side};
 use super::hash::Hash128;
 use super::models::{ModelCache, ModelSource};
 use super::pool::Cores;
@@ -125,6 +133,11 @@ pub struct RunSummary {
     pub detect_ms: u64,
     /// Megabytes the one shared read holds, roughly.
     pub read_megabytes: u64,
+    /// Milliseconds spent reading what the game alone has, in the batches
+    /// for the cells with damage (also counted in the judging).
+    pub official_ms: u64,
+    /// How many cells those batches asked for.
+    pub official_cells: u32,
 }
 
 /// What a run returns.
@@ -234,6 +247,15 @@ impl Tracker {
     }
 }
 
+/// A cell to judge, the hash its result is kept under and the result kept
+/// under it, if there is one.
+/// What a damaged result is kept under when the second pass did not get to
+/// judge it: no game's side ever hashes to this, so the cell is judged again
+/// by the next run, and a check sees that it differs.
+const NOT_JUDGED_ALONE: Hash128 = Hash128(1);
+
+type PlannedCell = (Cell, Hash128, Option<KeptCell>);
+
 /// One tile with cells still to judge.
 struct TileWork {
     tile: TileId,
@@ -245,6 +267,11 @@ struct TileWork {
 
 struct TileDone {
     detected: Vec<(Cell, Hash128, CellDetection)>,
+}
+
+/// The finished work of tile number `index`, if it did not fail.
+fn finished_of(done: &[Option<TileDone>], index: usize) -> Option<&TileDone> {
+    done.get(index)?.as_ref()
 }
 
 /// The solid at `world_object`, with the surface of its model.
@@ -343,12 +370,45 @@ fn ring_ground_of<'a>(
         .collect()
 }
 
-/// What the detector gets for `cell`.
+/// Whether a result holds damage, so that what the game alone has around the
+/// cell took part in it (or would have, if it was not read yet).
+fn damaged(detection: &CellDetection) -> bool {
+    detection.count(TriangleClass::Buried)
+        + detection.count(TriangleClass::InObject)
+        + detection.inherited
+        > 0
+}
+
+/// The cells of `cells` and their neighbours that do not have what the game
+/// alone has yet, by place.
+fn missing_official<'a>(
+    snapshot: &WorldSnapshot,
+    cells: impl IntoIterator<Item = (&'a PlaceKey, Cell)>,
+) -> BTreeMap<PlaceKey, BTreeSet<Cell>> {
+    let mut wanted: BTreeMap<PlaceKey, BTreeSet<Cell>> = BTreeMap::new();
+    for (place, cell) in cells {
+        for near in reach(place, cell) {
+            // A neighbour the setup has nothing in may still hold objects of the
+            // game's.
+            if snapshot
+                .cell(place, near)
+                .is_none_or(|data| data.official.is_none())
+            {
+                wanted.entry(place.clone()).or_default().insert(near);
+            }
+        }
+    }
+    wanted
+}
+
+/// What the detector gets for `cell`; with `official`, the second scene too
+/// where the snapshot has it.
 fn input_for<'a>(
     snapshot: &'a WorldSnapshot,
     place: &'a PlaceKey,
     cell: Cell,
     models: &ModelCache,
+    official: bool,
 ) -> Option<CellInput<'a>> {
     let data = snapshot.cell(place, cell)?;
     // What no cut may come close to, in the cell and the ring around it.
@@ -356,24 +416,28 @@ fn input_for<'a>(
         .filter_map(|near| snapshot.cell(place, near))
         .flat_map(|neighbour| neighbour.anchors.iter())
         .collect();
-    let official = data.official.as_ref().map(|official| OfficialInput {
-        navmeshes: official
-            .meshes
-            .iter()
-            .filter_map(|slot| data.navmeshes.get(*slot))
-            .collect(),
-        ground: match &official.land {
-            OfficialLand::Same => data.ground.as_ref(),
-            OfficialLand::Differs(ground) => ground.as_ref(),
-        },
-        ring_ground: ring_ground_of(snapshot, place, cell, |near| {
-            match near.official.as_ref().map(|official| &official.land) {
-                Some(OfficialLand::Differs(ground)) => ground.as_ref(),
-                _ => near.ground.as_ref(),
-            }
-        }),
-        objects: official_objects_of(snapshot, place, cell, models),
-    });
+    let official = data
+        .official
+        .as_ref()
+        .filter(|_| official)
+        .map(|official| OfficialInput {
+            navmeshes: official
+                .meshes
+                .iter()
+                .filter_map(|slot| data.navmeshes.get(*slot))
+                .collect(),
+            ground: match &official.land {
+                OfficialLand::Same => data.ground.as_ref(),
+                OfficialLand::Differs(ground) => ground.as_ref(),
+            },
+            ring_ground: ring_ground_of(snapshot, place, cell, |near| {
+                match near.official.as_ref().map(|official| &official.land) {
+                    Some(OfficialLand::Differs(ground)) => ground.as_ref(),
+                    _ => near.ground.as_ref(),
+                }
+            }),
+            objects: official_objects_of(snapshot, place, cell, models),
+        });
     Some(CellInput {
         place,
         cell,
@@ -441,7 +505,7 @@ fn run_inner(
         return stopped(WorldOutcome::default());
     }
     let started = Instant::now();
-    let snapshot = services.reader.read(&request.scope);
+    let mut snapshot = services.reader.read(&request.scope);
     summary.read_ms = elapsed_ms(started);
     summary.read_megabytes = snapshot.approx_bytes / 1_048_576;
     if !control.checkpoint() {
@@ -471,22 +535,66 @@ fn run_inner(
     let mut results: BTreeMap<(PlaceKey, Cell), CellDetection> = BTreeMap::new();
     let mut work: Vec<TileWork> = Vec::new();
     let mut effective_of: BTreeMap<(PlaceKey, Cell), Hash128> = BTreeMap::new();
+    // What the game alone had around each cell whose result holds damage.
+    let mut official_of: BTreeMap<(PlaceKey, Cell), Hash128> = BTreeMap::new();
     let mut cells_total = 0u32;
+    // Per tile: the cells, each with the result kept under its inputs, if any.
+    let mut planned: Vec<(TileId, Vec<PlannedCell>)> = Vec::new();
     for (tile, cells) in &tiles {
         let kept_all = match (&services.cache, request.force) {
             (Some(cache), false) => cache.load_tile(tile, size, &detector),
             _ => BTreeMap::new(),
         };
-        let mut misses = Vec::new();
-        let mut kept = BTreeMap::new();
+        let mut entries = Vec::new();
         for &cell in cells {
             cells_total += 1;
             let effective = fingerprints.effective(&tile.place, cell, &detector);
             effective_of.insert((tile.place.clone(), cell), effective);
-            match kept_all.get(&cell) {
-                Some(found) if found.effective == effective => {
+            let found = kept_all
+                .get(&cell)
+                .filter(|found| found.effective == effective)
+                .cloned();
+            entries.push((cell, effective, found));
+        }
+        planned.push((tile.clone(), entries));
+    }
+    // A kept result that holds damage was judged against the game's side as
+    // it was then. It is good while the setup's side and the game's side are
+    // both as they were: the game's side is read for these cells alone.
+    {
+        let rechecked: Vec<(&PlaceKey, Cell)> = planned
+            .iter()
+            .flat_map(|(tile, entries)| {
+                entries
+                    .iter()
+                    .filter(|(_, _, found)| found.as_ref().is_some_and(|k| damaged(&k.detection)))
+                    .map(move |(cell, _, _)| (&tile.place, *cell))
+            })
+            .collect();
+        if !rechecked.is_empty() && control.checkpoint() {
+            let wanted = missing_official(&snapshot, rechecked.iter().copied());
+            if !wanted.is_empty() {
+                let asked = Instant::now();
+                summary.official_cells = summary.official_cells.saturating_add(count_of(&wanted));
+                services.reader.read_official(&mut snapshot, &wanted);
+                summary.official_ms = summary.official_ms.saturating_add(elapsed_ms(asked));
+            }
+        }
+    }
+    for (tile, entries) in planned {
+        let mut misses = Vec::new();
+        let mut kept = BTreeMap::new();
+        for (cell, effective, found) in entries {
+            match found {
+                Some(found)
+                    if !damaged(&found.detection)
+                        || found.official == official_side(&snapshot, &tile.place, cell) =>
+                {
+                    if damaged(&found.detection) {
+                        official_of.insert((tile.place.clone(), cell), found.official);
+                    }
                     results.insert((tile.place.clone(), cell), found.detection.clone());
-                    kept.insert(cell, found.clone());
+                    kept.insert(cell, found);
                 }
                 _ => misses.push((cell, effective)),
             }
@@ -542,7 +650,7 @@ fn run_inner(
                     break;
                 }
                 let found = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                    input_for(&snapshot, &item.tile.place, *cell, &model_cache)
+                    input_for(&snapshot, &item.tile.place, *cell, &model_cache, false)
                         .map(|input| services.detector.detect(&input))
                 }));
                 match found {
@@ -555,26 +663,155 @@ fn run_inner(
                     }
                 }
             }
-            // Keep what this tile has, also when it was stopped half way.
-            if let Some(cache) = &services.cache {
-                let mut all = item.kept.clone();
-                for (cell, effective, detection) in &detected {
-                    all.insert(
-                        *cell,
-                        KeptCell {
-                            effective: *effective,
-                            detection: detection.clone(),
-                        },
-                    );
-                }
-                if let Err(error) = cache.save_tile(&item.tile, size, &detector, &all) {
-                    tracing::warn!(%error, "a tile's results could not be kept");
-                }
-            }
             tracker.change(false, |progress| progress.tiles_done += 1);
             TileDone { detected }
         },
     );
+    let mut done = done;
+    // The cells where damage was found are judged again against what the game
+    // alone has around them: read now, for those cells and their ring only.
+    let second: Vec<(usize, Vec<usize>)> = work
+        .iter()
+        .zip(&done)
+        .enumerate()
+        .filter_map(|(index, (_, finished))| {
+            let slots: Vec<usize> = finished
+                .as_ref()?
+                .detected
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, _, detection))| damaged(detection))
+                .map(|(slot, _)| slot)
+                .collect();
+            (!slots.is_empty()).then_some((index, slots))
+        })
+        .collect();
+    // Which of these cells were really judged against the game alone: a stop
+    // or a failure leaves the first judgement, which lacks that scene.
+    let pending: BTreeSet<(PlaceKey, Cell)> = second
+        .iter()
+        .filter_map(|(index, slots)| Some((work.get(*index)?, finished_of(&done, *index)?, slots)))
+        .flat_map(|(item, finished, slots)| {
+            slots.iter().filter_map(move |slot| {
+                Some((item.tile.place.clone(), finished.detected.get(*slot)?.0))
+            })
+        })
+        .collect();
+    let mut completed: BTreeSet<(PlaceKey, Cell)> = BTreeSet::new();
+    if !second.is_empty() && control.checkpoint() {
+        let cells: Vec<(&PlaceKey, Cell)> = second
+            .iter()
+            .filter_map(|(index, slots)| {
+                Some((work.get(*index)?, finished_of(&done, *index)?, slots))
+            })
+            .flat_map(|(item, finished, slots)| {
+                slots.iter().filter_map(move |slot| {
+                    Some((&item.tile.place, finished.detected.get(*slot)?.0))
+                })
+            })
+            .collect();
+        let wanted = missing_official(&snapshot, cells);
+        if !wanted.is_empty() {
+            let asked = Instant::now();
+            summary.official_cells = summary.official_cells.saturating_add(count_of(&wanted));
+            services.reader.read_official(&mut snapshot, &wanted);
+            summary.official_ms = summary.official_ms.saturating_add(elapsed_ms(asked));
+        }
+        let again: Vec<Vec<(usize, Option<CellDetection>)>> = run_indexed(
+            second.len(),
+            workers,
+            request.low_priority,
+            control,
+            &|number| {
+                let Some((index, slots)) = second.get(number) else {
+                    return Vec::new();
+                };
+                let (Some(item), Some(finished)) = (work.get(*index), finished_of(&done, *index))
+                else {
+                    return Vec::new();
+                };
+                let mut found = Vec::new();
+                for slot in slots {
+                    let Some((cell, _, _)) = finished.detected.get(*slot) else {
+                        continue;
+                    };
+                    if !control.checkpoint() {
+                        continue;
+                    }
+                    // Nothing to judge against where the reader had nothing.
+                    if snapshot
+                        .cell(&item.tile.place, *cell)
+                        .is_none_or(|data| data.official.is_none())
+                    {
+                        found.push((*slot, None));
+                        continue;
+                    }
+                    let detection = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                        input_for(&snapshot, &item.tile.place, *cell, &model_cache, true)
+                            .map(|input| services.detector.detect(&input))
+                    }));
+                    if let Ok(detection) = detection {
+                        found.push((*slot, detection));
+                    }
+                }
+                found
+            },
+        )
+        .into_iter()
+        .map(Option::unwrap_or_default)
+        .collect();
+        for ((index, _), found) in second.iter().zip(again) {
+            let (Some(item), Some(Some(finished))) = (work.get(*index), done.get_mut(*index))
+            else {
+                continue;
+            };
+            for (slot, detection) in found {
+                if let Some((cell, _, _)) = finished.detected.get(slot) {
+                    completed.insert((item.tile.place.clone(), *cell));
+                }
+                if let (Some(detection), Some(entry)) = (detection, finished.detected.get_mut(slot))
+                {
+                    entry.2 = detection;
+                }
+            }
+        }
+    }
+    // Keep what each tile has, also when the run was stopped half way.
+    for (item, finished) in work.iter().zip(&done) {
+        let Some(finished) = finished else {
+            continue;
+        };
+        for (cell, _, detection) in &finished.detected {
+            if damaged(detection) {
+                let key = (item.tile.place.clone(), *cell);
+                let alone = if pending.contains(&key) && !completed.contains(&key) {
+                    NOT_JUDGED_ALONE
+                } else {
+                    official_side(&snapshot, &item.tile.place, *cell)
+                };
+                official_of.insert(key, alone);
+            }
+        }
+        if let Some(cache) = &services.cache {
+            let mut all = item.kept.clone();
+            for (cell, effective, detection) in &finished.detected {
+                all.insert(
+                    *cell,
+                    KeptCell {
+                        effective: *effective,
+                        detection: detection.clone(),
+                        official: official_of
+                            .get(&(item.tile.place.clone(), *cell))
+                            .copied()
+                            .unwrap_or_default(),
+                    },
+                );
+            }
+            if let Err(error) = cache.save_tile(&item.tile, size, &detector, &all) {
+                tracing::warn!(%error, "a tile's results could not be kept");
+            }
+        }
+    }
     summary.detect_ms = elapsed_ms(detect_started);
     summary.models_read = u32::try_from(model_cache.counts().0).unwrap_or(u32::MAX);
     summary.cells_failed = failed.load(Ordering::Relaxed);
@@ -617,6 +854,10 @@ fn run_inner(
                         StoredCell {
                             fingerprint: *fingerprint,
                             effective: *effective,
+                            official: official_of
+                                .get(&(place.clone(), cell))
+                                .copied()
+                                .unwrap_or_default(),
                         },
                     );
                 }
@@ -645,6 +886,12 @@ fn run_inner(
     };
     tracker.change(true, |progress| progress.cells_done = summary.cells_done);
     WorldOutcome { results, summary }
+}
+
+/// How many cells `wanted` names in all.
+fn count_of(wanted: &BTreeMap<PlaceKey, BTreeSet<Cell>>) -> u32 {
+    let all: usize = wanted.values().map(BTreeSet::len).sum();
+    u32::try_from(all).unwrap_or(u32::MAX)
 }
 
 fn elapsed_ms(started: Instant) -> u64 {

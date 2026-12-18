@@ -1253,7 +1253,7 @@
           }
         },
         "class": {
-          "description": "What the override is for: only a preventive one is grafted.",
+          "description": "What the override is for: only a preventive one is checked for a\ngraft; any other is told as refused (the later mod really changes the\npaths there).",
           "$ref": "#/$defs/OverrideClass"
         },
         "fix": {

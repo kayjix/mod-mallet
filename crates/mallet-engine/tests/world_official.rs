@@ -20,7 +20,9 @@ use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{Beyond, GroundCell, NavmeshShape};
 use mallet_core::facts::objects::{Place, PlacedObject};
 use mallet_engine::world::audited::AuditDetector;
-use mallet_engine::world::detect::{CellDetection, CellDetector, CellInput, TriangleClass};
+use mallet_engine::world::detect::{
+    CellDetection, CellDetector, CellInput, ClassHit, TriangleClass,
+};
 use mallet_engine::world::fingerprint::Fingerprints;
 use mallet_engine::world::hash::Hasher128;
 use mallet_engine::world::models::ModelSource;
@@ -29,7 +31,7 @@ use mallet_engine::world::run::{WorldOutcome, WorldRequest, WorldServices, run_w
 use mallet_engine::world::snapshot::{
     Cell, CellData, OfficialCell, OfficialLand, PlaceData, PlaceKey, WorldObject, WorldSnapshot,
 };
-use mallet_engine::world::source::{FixedReader, WorldScope};
+use mallet_engine::world::source::{FixedReader, WorldReader, WorldScope};
 
 fn tamriel() -> PlaceKey {
     PlaceKey::World("Tamriel".to_owned())
@@ -385,7 +387,15 @@ impl CellDetector for Spy {
                 ),
             );
         }
-        CellDetection::default()
+        // Damage found: the engine then looks at the game's side too.
+        CellDetection {
+            hits: vec![ClassHit {
+                class: TriangleClass::Buried,
+                count: 1,
+                meshes: Vec::new(),
+            }],
+            ..CellDetection::default()
+        }
     }
 }
 
@@ -543,4 +553,257 @@ fn a_mod_that_raises_the_land_of_a_neighbour_is_blamed_for_the_paths_over_it() {
     assert!(result.flagged());
     assert!(result.count(TriangleClass::Buried) > 0);
     assert_eq!(result.inherited, 0);
+}
+
+// ------------------------------------------------- the second look, in batch
+
+/// A reader whose snapshot has nothing of the game alone: that comes when it
+/// is asked for, cell by cell, and every ask is written down.
+struct Lazy {
+    setup: WorldSnapshot,
+    official: BTreeMap<Cell, OfficialCell>,
+    asked: Arc<Mutex<Vec<BTreeSet<Cell>>>>,
+    /// Stops the run as soon as the game alone is asked for.
+    stop: Option<Arc<Control>>,
+}
+
+impl Lazy {
+    fn new(full: &WorldSnapshot) -> Self {
+        let mut setup = full.clone();
+        let mut official = BTreeMap::new();
+        if let Some(place) = setup.places.get_mut(&tamriel()) {
+            for (cell, data) in &mut place.cells {
+                if let Some(found) = data.official.take() {
+                    official.insert(*cell, found);
+                }
+            }
+        }
+        Self {
+            setup,
+            official,
+            asked: Arc::default(),
+            stop: None,
+        }
+    }
+}
+
+impl WorldReader for Lazy {
+    fn read(&mut self, _scope: &WorldScope) -> WorldSnapshot {
+        self.setup.clone()
+    }
+
+    fn read_official(
+        &mut self,
+        snapshot: &mut WorldSnapshot,
+        wanted: &BTreeMap<PlaceKey, BTreeSet<Cell>>,
+    ) {
+        for (place, cells) in wanted {
+            let Some(data) = snapshot.places.get_mut(place) else {
+                continue;
+            };
+            let todo: BTreeSet<Cell> = cells
+                .iter()
+                .copied()
+                .filter(|cell| data.cells.get(cell).is_none_or(|d| d.official.is_none()))
+                .collect();
+            self.asked.lock().unwrap().push(todo.clone());
+            if let Some(control) = &self.stop {
+                control.cancel();
+            }
+            for cell in todo {
+                data.cells.entry(cell).or_default().official =
+                    Some(self.official.get(&cell).cloned().unwrap_or_default());
+            }
+        }
+    }
+
+    fn stamp(&self) -> String {
+        self.setup.stamp.clone()
+    }
+}
+
+fn run_lazy(reader: Lazy, cache: Option<mallet_engine::world::cache::WorldCache>) -> WorldOutcome {
+    let control = reader.stop.clone().unwrap_or_default();
+    let mut request = WorldRequest::new(WorldScope::default());
+    request.cores = Cores::Exact(2);
+    request.logical_cores = Some(16);
+    request.low_priority = false;
+    run_world(
+        WorldServices {
+            reader: Box::new(reader),
+            models: Arc::new(NoModels),
+            detector: Arc::new(AuditDetector::new()),
+            cache,
+        },
+        &request,
+        &control,
+        None,
+    )
+}
+
+/// The world of the byte test: damage the game has, damage a mod added, none.
+fn mixed_world() -> WorldSnapshot {
+    let mut snapshot = world(6, 5, 5);
+    {
+        let cell = cell_mut(&mut snapshot, (1, 1));
+        cell.navmeshes = vec![
+            mesh((1, 1), "skyrim.esm", false, 4),
+            mesh((1, 1), "mod.esp", true, 8),
+        ];
+    }
+    {
+        let cell = cell_mut(&mut snapshot, (4, 4));
+        cell.navmeshes = vec![mesh((4, 4), "mod.esp", true, 7)];
+        cell.official.as_mut().unwrap().meshes = Vec::new();
+    }
+    {
+        // A cell without any damage.
+        let cell = cell_mut(&mut snapshot, (5, 0));
+        cell.navmeshes = vec![
+            mesh((5, 0), "skyrim.esm", false, 0),
+            mesh((5, 0), "mod.esp", true, 0),
+        ];
+    }
+    snapshot
+}
+
+fn bytes_of(outcome: &WorldOutcome) -> String {
+    serde_json::to_string(&outcome.results.iter().collect::<Vec<_>>()).unwrap()
+}
+
+#[test]
+fn reading_the_game_alone_only_where_damage_was_found_gives_the_same_bytes() {
+    let snapshot = mixed_world();
+    let everywhere = audit(&snapshot, 2);
+    let reader = Lazy::new(&snapshot);
+    let asked = Arc::clone(&reader.asked);
+    let lazy = run_lazy(reader, None);
+    assert_eq!(bytes_of(&everywhere), bytes_of(&lazy));
+    // The damage is in the cells where either mesh has some: every cell of
+    // the world but (5, 0), whose game's side was never read; the batch
+    // holds the ring of those cells and not one cell more.
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1);
+    let batch = asked.first().unwrap();
+    let damaged: BTreeSet<Cell> = lazy
+        .results
+        .iter()
+        .filter(|(_, found)| found.flagged() || found.inherited > 0)
+        .map(|((_, cell), _)| *cell)
+        .collect();
+    assert!(!damaged.contains(&(5, 0)));
+    assert!(damaged.contains(&(1, 1)) && damaged.contains(&(4, 4)));
+    let mut ring = BTreeSet::new();
+    for (x, y) in &damaged {
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                ring.insert((x + dx, y + dy));
+            }
+        }
+    }
+    assert_eq!(batch, &ring);
+}
+
+#[test]
+fn a_world_without_damage_never_reads_the_game_alone() {
+    let snapshot = world(3, 0, 0);
+    let reader = Lazy::new(&snapshot);
+    let asked = Arc::clone(&reader.asked);
+    let outcome = run_lazy(reader, None);
+    assert_eq!(outcome.results.len(), 9);
+    assert!(asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_kept_result_with_damage_is_judged_again_when_only_the_games_side_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = || mallet_engine::world::cache::WorldCache::new(dir.path(), "skyrimse");
+    let snapshot = mixed_world();
+    let first = run_lazy(Lazy::new(&snapshot), Some(cache()));
+    assert_eq!(first.summary.cells_detected, 36);
+
+    // Nothing changed: everything is kept, and the cells with damage had
+    // their game's side looked at again, which is as it was.
+    let reader = Lazy::new(&snapshot);
+    let asked = Arc::clone(&reader.asked);
+    let second = run_lazy(reader, Some(cache()));
+    assert_eq!(second.summary.cells_detected, 0);
+    assert_eq!(bytes_of(&first), bytes_of(&second));
+    assert!(!asked.lock().unwrap().is_empty());
+
+    // Only the game's side of one cell changed (the game has another land
+    // there than before; the setup's side is the same): the cells that look
+    // at it are judged again, those that do not are kept.
+    let mut changed = Lazy::new(&snapshot);
+    changed.official.get_mut(&(1, 1)).unwrap().land =
+        OfficialLand::Differs(Some(ground((1, 1), 40)));
+    let third = run_lazy(changed, Some(cache()));
+    let again = third.summary.cells_detected;
+    assert!(
+        (1..=9).contains(&again),
+        "the cell and the cells around it, not the world: {again}"
+    );
+    // A cell without damage never looked at the game's side: it is kept.
+    assert!(again < 36);
+}
+
+#[test]
+fn the_check_after_a_scan_notices_a_change_on_the_games_side_alone() {
+    use mallet_engine::world::changed::changed_since;
+    use mallet_engine::world::fingerprint::InputKind;
+    let dir = tempfile::tempdir().unwrap();
+    let cache = || mallet_engine::world::cache::WorldCache::new(dir.path(), "skyrimse");
+    let snapshot = mixed_world();
+    let _ = run_lazy(Lazy::new(&snapshot), Some(cache()));
+    let version = AuditDetector::new().version().to_owned();
+    // The plugins are another file, which says nothing yet: the stamp differs.
+    let mut same = Lazy::new(&snapshot);
+    same.setup.stamp = "stamp-2".to_owned();
+    assert_eq!(
+        changed_since(&mut same, &version, &cache()).changed.len(),
+        0
+    );
+    let mut other = Lazy::new(&snapshot);
+    other.setup.stamp = "stamp-3".to_owned();
+    other.official.get_mut(&(1, 1)).unwrap().land = OfficialLand::Differs(Some(ground((1, 1), 40)));
+    let found = changed_since(&mut other, &version, &cache());
+    assert_ne!(found.changed.len(), 0);
+    assert!(
+        found
+            .changed
+            .iter()
+            .all(|place| place.what == vec![InputKind::Official])
+    );
+    assert!(found.changed.iter().any(|place| place.cell == (1, 1)));
+}
+
+#[test]
+fn a_run_stopped_before_the_second_pass_is_not_kept_as_judged_against_the_game() {
+    use mallet_engine::world::changed::changed_since;
+    use mallet_engine::world::fingerprint::InputKind;
+    let dir = tempfile::tempdir().unwrap();
+    let cache = || mallet_engine::world::cache::WorldCache::new(dir.path(), "skyrimse");
+    let snapshot = mixed_world();
+    // The run is stopped when the game alone is asked for: the first
+    // judgement, made without it, is all that was kept.
+    let mut stopped = Lazy::new(&snapshot);
+    stopped.stop = Some(Arc::new(Control::new()));
+    let _ = run_lazy(stopped, Some(cache()));
+    // The check sees that the damaged cells were not judged against it.
+    let version = AuditDetector::new().version().to_owned();
+    let mut same = Lazy::new(&snapshot);
+    same.setup.stamp = "stamp-2".to_owned();
+    let found = changed_since(&mut same, &version, &cache());
+    assert_ne!(found.changed.len(), 0);
+    assert!(
+        found
+            .changed
+            .iter()
+            .all(|place| place.what == vec![InputKind::Official])
+    );
+    // The next run judges them again and gets what a whole run gets.
+    let whole = run_lazy(Lazy::new(&snapshot), None);
+    let next = run_lazy(Lazy::new(&snapshot), Some(cache()));
+    assert!(next.summary.cells_detected > 0);
+    assert_eq!(bytes_of(&whole), bytes_of(&next));
 }

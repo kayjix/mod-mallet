@@ -30,6 +30,11 @@ pub struct KeptCell {
     pub effective: Hash128,
     /// The result.
     pub detection: CellDetection,
+    /// What the game alone had around the cell when the result was judged
+    /// ([`super::fingerprint::official_side`]), for a result that holds
+    /// damage (only then is the game's side looked at); zero otherwise.
+    #[serde(default)]
+    pub official: Hash128,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -46,6 +51,10 @@ pub struct StoredCell {
     pub fingerprint: CellFingerprint,
     /// The hash its result was kept under.
     pub effective: Hash128,
+    /// The game's side of the cell as of that judging, for a result that
+    /// holds damage; zero otherwise (see [`KeptCell::official`]).
+    #[serde(default)]
+    pub official: Hash128,
 }
 
 /// The fingerprints of one place: what each cell looked like when it was
@@ -270,6 +279,7 @@ mod tests {
                     judged: 12,
                     ..CellDetection::default()
                 },
+                official: Hash128(5),
             },
         );
         cache.save_tile(&tile(), 4, "d1", &cells).unwrap();
@@ -306,6 +316,7 @@ mod tests {
             StoredCell {
                 fingerprint: CellFingerprint::default(),
                 effective: Hash128(9),
+                official: Hash128(0),
             },
         );
         cache.save_store(&place, &store).unwrap();

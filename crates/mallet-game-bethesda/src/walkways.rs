@@ -35,6 +35,9 @@ const FLAT_ANCHORED: [plugin::Signature; 6] =
 /// The records read inside a worldspace.
 const OUTSIDE: [plugin::Signature; 5] = [*b"WRLD", *b"CELL", NAVMESH, *b"LAND", *b"REFR"];
 
+/// The records read for the ground alone.
+const GROUND: [plugin::Signature; 3] = [*b"WRLD", *b"CELL", *b"LAND"];
+
 /// As [`OUTSIDE`], and the placed characters.
 const OUTSIDE_ANCHORED: [plugin::Signature; 6] =
     [*b"WRLD", *b"CELL", NAVMESH, *b"LAND", *b"REFR", *b"ACHR"];
@@ -213,6 +216,24 @@ fn read_batch(
             (near, destinations)
         })
         .collect()
+}
+
+/// The ground of the cells `around` in `plugins`, in the version the last of
+/// them has, and nothing else: a pass that takes in the worldspaces, the
+/// cells and their land only, which is far cheaper than reading the meshes
+/// and the placed objects as well. The same ground as
+/// [`read_plugins`] returns in [`NearHidden::ground`].
+pub fn read_plugins_ground(plugins: &[(String, PathBuf)], around: &Around) -> Vec<GroundCell> {
+    let mut jobs = [Job {
+        around,
+        paths_plugins: true,
+        found: Found::default(),
+    }];
+    if jobs.iter().any(Job::wants_outside) {
+        outside_with(plugins, &mut jobs, true);
+    }
+    let [job] = jobs;
+    job.found.finish_swimming().0.ground
 }
 
 /// The shared reading: with `anchored`, the anchors too.
@@ -493,6 +514,12 @@ impl Outside {
                 }
                 signature if destinations::BASES.contains(signature) => {
                     found.destinations.base(record, masters, name, localized);
+                    // The anchors want to know the doors too: what they link to.
+                    if signature == b"DOOR"
+                        && let Some(anchors) = &mut found.anchors
+                    {
+                        anchors.base(record, masters, name);
+                    }
                 }
                 _ => {}
             }
@@ -548,6 +575,12 @@ const MANY_RECORDS: usize = 1;
 /// Reads the chosen outside cells of every plugin, for every job that asks
 /// for some: a plugin is read once, for the cells of all of them.
 fn outside(plugins: &[(String, PathBuf)], jobs: &mut [Job<'_>]) {
+    outside_with(plugins, jobs, false);
+}
+
+/// As [`outside`]; with `ground_only`, only the worldspaces, the cells and
+/// the land are read.
+fn outside_with(plugins: &[(String, PathBuf)], jobs: &mut [Job<'_>], ground_only: bool) {
     let mut states: Vec<Option<Outside>> = jobs
         .iter()
         .map(|job| job.wants_outside().then(|| Outside::new(job.around)))
@@ -563,13 +596,17 @@ fn outside(plugins: &[(String, PathBuf)], jobs: &mut [Job<'_>]) {
     let descend = |group: GroupLabel| holds_any(group, &all_cells);
     let anchored = jobs.iter().any(|job| job.found.anchors.is_some());
     let request = plugin::Request {
-        flat: if anchored {
+        flat: if ground_only {
+            &[]
+        } else if anchored {
             &FLAT_ANCHORED
         } else {
             &destinations::BASES
         },
         nested: &[*b"WRLD"],
-        nested_records: if anchored {
+        nested_records: if ground_only {
+            &GROUND
+        } else if anchored {
             &OUTSIDE_ANCHORED
         } else {
             &OUTSIDE
@@ -703,6 +740,11 @@ impl Inside {
             }
             if destinations::BASES.contains(&record.signature) {
                 found.destinations.base(record, masters, name, localized);
+                if &record.signature == b"DOOR"
+                    && let Some(anchors) = &mut found.anchors
+                {
+                    anchors.base(record, masters, name);
+                }
                 continue;
             }
             if cut_anchors::BASES.contains(&record.signature) {
@@ -1169,6 +1211,20 @@ mod tests {
         assert_eq!((near.ground[0].x, near.ground[0].y), (5, 3));
         assert_eq!(near.ground[0].heights.len(), 33 * 33);
         assert_eq!(near.ground[0].heights[0], 8);
+    }
+
+    #[test]
+    fn the_ground_alone_is_the_ground_of_the_full_read() {
+        let (_directory, plugins) = setup();
+        let around = Around {
+            worlds: BTreeMap::from([("tamriel".to_owned(), BTreeSet::from([(5, 3), (40, 40)]))]),
+            interiors: BTreeSet::new(),
+        };
+        let full = read_plugins(&plugins, &around).ground;
+        assert_eq!(full.len(), 1);
+        assert_eq!(read_plugins_ground(&plugins, &around), full);
+        // No cell chosen, no ground.
+        assert_eq!(read_plugins_ground(&plugins, &Around::default()).len(), 0);
     }
 
     #[test]

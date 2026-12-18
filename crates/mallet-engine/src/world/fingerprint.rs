@@ -52,6 +52,9 @@ pub enum InputKind {
     Winner,
     /// An object or the land in a neighbouring cell changed.
     Neighbours,
+    /// The game alone has something else around the cell than when the
+    /// damage there was judged: the setup's own side is the same.
+    Official,
     /// The detector has a new version.
     Detector,
 }
@@ -231,6 +234,48 @@ fn official_winners(data: &CellData) -> Vec<Hash128> {
             hasher.finish()
         })
         .collect()
+}
+
+/// What the game alone has around `cell` that the judging of its damage
+/// looks at: its own meshes' versions and, for the cell and the ring of
+/// neighbours, the land and the objects the game has otherwise than the
+/// setup. Zero where nothing of the game's side was read. The setup's own
+/// side is in [`Fingerprints::effective`]; a result that holds damage is
+/// kept under both, so a game's side that changed alone still makes the
+/// cell be judged again.
+#[must_use]
+pub fn official_side(snapshot: &WorldSnapshot, place: &PlaceKey, cell: Cell) -> Hash128 {
+    let reach = i32::from(!place.is_interior());
+    let mut hasher = Hasher128::new();
+    let mut any = false;
+    for dy in -reach..=reach {
+        for dx in -reach..=reach {
+            let near = (cell.0.saturating_add(dx), cell.1.saturating_add(dy));
+            let Some(data) = snapshot.cell(place, near) else {
+                hasher.number(0);
+                continue;
+            };
+            if data.official.is_none() {
+                hasher.number(1);
+                continue;
+            }
+            any = true;
+            hasher.number(2).hash(land_with_official(data));
+            for part in hash_official_objects(data) {
+                hasher.hash(part);
+            }
+            if near == cell {
+                for winner in official_winners(data) {
+                    hasher.hash(winner);
+                }
+            }
+        }
+    }
+    if any {
+        hasher.finish()
+    } else {
+        Hash128::default()
+    }
 }
 
 impl CellFingerprint {

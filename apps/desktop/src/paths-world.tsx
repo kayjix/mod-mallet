@@ -494,7 +494,7 @@ function PlaceRow({
   const refused = place.graftRefusal ?? null;
   // An open card shows its place in the view beside the list; the card itself
   // only grows where there is something to answer or to read.
-  const hasBody = silent || refused !== null || place.group === "repairable";
+  const hasBody = silent || place.group === "repairable";
   const parts = [
     place.buried > 0 ? w.buried(place.buried) : null,
     protectedPaths > 0 ? w.protectedPaths(protectedPaths) : null,
@@ -509,8 +509,11 @@ function PlaceRow({
         <span className="paths-row-lost" title={protectedPaths > 0 ? w.protectedHint : undefined}>
           {parts.join(" · ")}
         </span>
-        {(kept || silent) && (
+        {(kept || silent || refused !== null) && (
           <span className="paths-row-chips">
+            {refused !== null && (
+              <Chip title={w.graftRefused(t.reasons[refused.type])}>{w.laterBuilt}</Chip>
+            )}
             {kept && (
               <Chip tone="ok" icon title={w.keptHint}>
                 {w.kept}
@@ -528,9 +531,6 @@ function PlaceRow({
             <button type="button" className="small" onClick={onBringBack}>
               {m.undo}
             </button>
-          )}
-          {refused !== null && (
-            <p className="world-line">{w.graftRefused(t.reasons[refused.type])}</p>
           )}
           {place.group === "repairable" &&
             (memory.enabled && !silent ? (

@@ -182,7 +182,9 @@ export interface WorldGraft {
    */
   added?: [[number, number, number], [number, number, number], [number, number, number]][];
   /**
-   * What the override is for: only a preventive one is grafted.
+   * What the override is for: only a preventive one is checked for a
+   * graft; any other is told as refused (the later mod really changes the
+   * paths there).
    */
   class: "preventive" | "own-paths" | "mixed";
   /**
