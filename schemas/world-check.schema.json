@@ -40,6 +40,19 @@
     "provenance": {
       "description": "Who placed what, and whose paths serve it.",
       "$ref": "#/$defs/PlaceProvenance"
+    },
+    "slits": {
+      "description": "The slits in the paths over roads, closed or left.",
+      "$ref": "#/$defs/SlitCount",
+      "default": {
+        "closed": 0,
+        "laid": [],
+        "leftAnchor": 0,
+        "leftBlocked": 0,
+        "leftDoor": 0,
+        "leftWater": 0,
+        "leftWide": 0
+      }
     }
   },
   "required": [
@@ -978,6 +991,75 @@
         "position"
       ]
     },
+    "SlitCount": {
+      "description": "What the holes in the paths over the roads of one place come to: the slits\nthat are closed, and the holes over roads that are left alone, by why.",
+      "type": "object",
+      "properties": {
+        "closed": {
+          "description": "How many slits (at most 160 units wide) are closed.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "laid": {
+          "description": "The triangles that close the slits, to draw (at most a few hundred).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        },
+        "leftAnchor": {
+          "description": "How many are left because a place characters walk to or start from\nlies near.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "leftBlocked": {
+          "description": "How many are left because something solid stands there, the floor is\nsteep or far from the land, or other paths lie over it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "leftDoor": {
+          "description": "How many are left because a door is there.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "leftWater": {
+          "description": "How many are left because they lie over water.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "leftWide": {
+          "description": "How many holes over roads are left because they are wider than a\nslit.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "closed",
+        "leftWide",
+        "leftWater",
+        "leftDoor",
+        "leftAnchor",
+        "leftBlocked"
+      ]
+    },
     "StackProvenance": {
       "description": "The provenance of two plugins' meshes laid over each other.",
       "type": "object",
@@ -1125,6 +1207,26 @@
           },
           "required": [
             "type"
+          ]
+        },
+        {
+          "description": "The narrow slits in the paths over roads are closed: two edges of one\nmesh that face each other across at most 160 units, over a road, where\nthe ground between is walkable.",
+          "type": "object",
+          "properties": {
+            "closed": {
+              "description": "How many slits the check found to close; the write refuses the\nplace as changed where it finds another number then.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "slits"
+            }
+          },
+          "required": [
+            "type",
+            "closed"
           ]
         },
         {

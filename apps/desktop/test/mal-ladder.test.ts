@@ -65,3 +65,18 @@ test("Another way is offered only where a next rung is left", () => {
   assert.equal(hasAnotherRung(two, ["dissolve"], two[1] ?? null), false);
   assert.equal(hasAnotherRung(two, [], null), false);
 });
+
+test("closing slits over roads is a rung between dissolving and grafting", () => {
+  const rungs = rungsOf(
+    check(stables, [graft("A.esp"), { type: "slits", closed: 2 }, { type: "dissolve" }]),
+  );
+  assert.deepEqual(
+    rungs.map((rung) => rung.finding),
+    ["buried", "slits", "displaced"],
+  );
+  assert.deepEqual(
+    rungs.map((rung) => rung.id),
+    ["dissolve", "slits", "graft:skyrim.esm:0a1b3:a.esp"],
+  );
+  assert.equal(rungId({ type: "slits", closed: 5 }), "slits");
+});

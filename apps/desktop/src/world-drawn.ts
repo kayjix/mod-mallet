@@ -18,6 +18,7 @@ export interface WorldLegend {
   legendCut: string;
   legendBack: (mod: string) => string;
   legendBackMany: string;
+  legendSlits: string;
 }
 
 type Triangles = NonNullable<WorldCheck["grafts"][number]["added"]>;
@@ -38,11 +39,14 @@ export function worldDrawn(
   const removed: Triangles = [];
   const added: Triangles = [];
   const mods: string[] = [];
+  const slits: Triangles = [];
   for (const step of steps) {
     if (step.type === "dissolve") {
       for (const count of check.buried) {
         removed.push(...(count.cut ?? []));
       }
+    } else if (step.type === "slits") {
+      slits.push(...(check.slits?.laid ?? []));
     } else {
       const graft = check.grafts.find(
         (known) =>
@@ -57,7 +61,7 @@ export function worldDrawn(
       }
     }
   }
-  if (removed.length === 0 && added.length === 0) {
+  if (removed.length === 0 && added.length === 0 && slits.length === 0) {
     return null;
   }
   const entries: RepairEntry[] = [];
@@ -72,6 +76,11 @@ export function worldDrawn(
           ? texts.legendBack(mods[0])
           : texts.legendBackMany,
     });
+  }
+  // The triangles that close slits are paths laid new: green, like paths brought back.
+  if (slits.length > 0) {
+    entries.push({ kind: "added", label: texts.legendSlits });
+    added.push(...slits);
   }
   return {
     overlay: { removed, added },

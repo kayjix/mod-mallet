@@ -9,6 +9,14 @@ export type WorldStep =
     }
   | {
       /**
+       * How many slits the check found to close; the write refuses the
+       * place as changed where it finds another number then.
+       */
+      closed: number;
+      type: "slits";
+    }
+  | {
+      /**
        * The plugin whose paths are grafted.
        */
       loser: string;
@@ -72,6 +80,7 @@ export interface WorldCheck {
         type: "interior";
       };
   provenance: PlaceProvenance;
+  slits?: SlitCount;
 }
 /**
  * What the triangles under the land of one mesh come to.
@@ -561,4 +570,40 @@ export interface StackProvenance {
    * What only the second's meshes serve.
    */
   secondServes: ServedPlace[];
+}
+/**
+ * The slits in the paths over roads, closed or left.
+ */
+export interface SlitCount {
+  /**
+   * How many slits (at most 160 units wide) are closed.
+   */
+  closed: number;
+  /**
+   * The triangles that close the slits, to draw (at most a few hundred).
+   */
+  laid?: [[number, number, number], [number, number, number], [number, number, number]][];
+  /**
+   * How many are left because a place characters walk to or start from
+   * lies near.
+   */
+  leftAnchor: number;
+  /**
+   * How many are left because something solid stands there, the floor is
+   * steep or far from the land, or other paths lie over it.
+   */
+  leftBlocked: number;
+  /**
+   * How many are left because a door is there.
+   */
+  leftDoor: number;
+  /**
+   * How many are left because they lie over water.
+   */
+  leftWater: number;
+  /**
+   * How many holes over roads are left because they are wider than a
+   * slit.
+   */
+  leftWide: number;
 }

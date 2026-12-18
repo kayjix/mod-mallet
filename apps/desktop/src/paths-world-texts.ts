@@ -3,6 +3,7 @@
 // German. The page carries no lines of explanation: what needs saying is a
 // tooltip.
 
+import type { SlitCount } from "./generated/world-check";
 import type { Lang } from "./i18n";
 
 export interface PathsWorldTexts {
@@ -88,6 +89,10 @@ export interface PathsWorldTexts {
   legendCut: string;
   legendBack: (mod: string) => string;
   legendBackMany: string;
+  legendSlits: string;
+  /** The line on an open card about the slits in roads, and its tooltip. */
+  slitsLine: (closed: number, left: number) => string;
+  slitsHint: (slits: SlitCount) => string;
   listLabel: string;
 }
 
@@ -187,6 +192,24 @@ const en: PathsWorldTexts = {
   legendCut: "Paths cut out",
   legendBack: (mod) => `Paths of ${mod} brought back`,
   legendBackMany: "Paths brought back",
+  legendSlits: "Gaps in roads closed",
+  slitsLine: (closed, left) =>
+    [
+      closed > 0
+        ? closed === 1
+          ? "1 gap in a road closed"
+          : `${closed} gaps in roads closed`
+        : "",
+      left > 0 ? (left === 1 ? "1 left open" : `${left} left open`) : "",
+    ]
+      .filter((part) => part !== "")
+      .join(", "),
+  slitsHint: (slits) =>
+    [
+      `Narrow gaps (up to about two metres) in the paths over a road are closed where the ground between is flat enough, free of objects, dry and away from doors and places characters walk to.`,
+      `Closed: ${slits.closed}.`,
+      `Left open: ${slits.leftWide} too wide, ${slits.leftWater} over water, ${slits.leftDoor} at a door, ${slits.leftAnchor} near a place characters walk to or start from, ${slits.leftBlocked} with something in the way.`,
+    ].join(" "),
   listLabel: "Mallet your world",
 };
 
@@ -289,6 +312,24 @@ const de: PathsWorldTexts = {
   legendCut: "Herausgeschnittene Wege",
   legendBack: (mod) => `Zurückgeholte Wege von ${mod}`,
   legendBackMany: "Zurückgeholte Wege",
+  legendSlits: "Geschlossene Lücken in Straßen",
+  slitsLine: (closed, left) =>
+    [
+      closed > 0
+        ? closed === 1
+          ? "1 Lücke in einer Straße geschlossen"
+          : `${closed} Lücken in Straßen geschlossen`
+        : "",
+      left > 0 ? (left === 1 ? "1 bleibt offen" : `${left} bleiben offen`) : "",
+    ]
+      .filter((part) => part !== "")
+      .join(", "),
+  slitsHint: (slits) =>
+    [
+      "Schmale Lücken (bis etwa zwei Meter) in den Wegen über einer Straße werden geschlossen, wo der Boden dazwischen flach genug, frei von Objekten und trocken ist und weit von Türen und Zielen von Figuren liegt.",
+      `Geschlossen: ${slits.closed}.`,
+      `Offen geblieben: ${slits.leftWide} zu breit, ${slits.leftWater} über Wasser, ${slits.leftDoor} an einer Tür, ${slits.leftAnchor} nahe einem Ziel oder Startpunkt von Figuren, ${slits.leftBlocked} mit etwas im Weg.`,
+    ].join(" "),
   listLabel: "Mallet your world",
 };
 

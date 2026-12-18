@@ -188,13 +188,16 @@ export function MalProposal({
   }
   const fingerprint = check.fingerprint;
   const hasAnother = hasAnotherRung(rungs, rejected, rung);
-  const sentence = (rung?.finding ?? rungs[0]?.finding) === "buried" ? t.buried : t.displaced;
+  const finding = rung?.finding ?? rungs[0]?.finding ?? "buried";
+  const sentence = finding === "buried" ? t.buried : finding === "slits" ? t.slits : t.displaced;
   const tip =
-    (rung?.finding ?? "buried") === "buried"
+    finding === "buried"
       ? t.buriedTip(check.buried.reduce((sum, count) => sum + count.dissolved, 0))
-      : t.displacedTip(
-          check.grafts.flatMap((graft) => (graft.fix.type === "graft" ? [graft.fix.loser] : [])),
-        );
+      : finding === "slits"
+        ? t.slitsTip(check.slits?.closed ?? 0)
+        : t.displacedTip(
+            check.grafts.flatMap((graft) => (graft.fix.type === "graft" ? [graft.fix.loser] : [])),
+          );
   const notHere = (
     <button
       type="button"

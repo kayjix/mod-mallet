@@ -9,6 +9,14 @@ export type WorldStep =
     }
   | {
       /**
+       * How many slits the check found to close; the write refuses the
+       * place as changed where it finds another number then.
+       */
+      closed: number;
+      type: "slits";
+    }
+  | {
+      /**
        * The plugin whose paths are grafted.
        */
       loser: string;

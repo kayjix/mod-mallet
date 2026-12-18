@@ -92,3 +92,22 @@ test("the middle of nothing is nothing", () => {
   assert.equal(middleOf([]), null);
   assert.deepEqual(middleOf([triangle(0)]), [100 / 3, 100 / 3, 0]);
 });
+
+test("closing slits is drawn as paths laid, green, with an entry of its own", () => {
+  const base = offered();
+  base.slits = {
+    closed: 2,
+    leftWide: 1,
+    leftWater: 0,
+    leftDoor: 0,
+    leftAnchor: 0,
+    leftBlocked: 0,
+    laid: [triangle(1000), triangle(1200)],
+  };
+  const drawn = worldDrawn(base, [{ type: "slits", closed: 2 }], texts);
+  assert.equal(drawn?.overlay.removed.length, 0);
+  assert.equal(drawn?.overlay.added.length, 2);
+  assert.deepEqual(drawn?.entries, [{ kind: "added", label: texts.legendSlits }]);
+  // Nothing laid, nothing drawn.
+  assert.equal(worldDrawn(offered(), [{ type: "slits", closed: 0 }], texts), null);
+});

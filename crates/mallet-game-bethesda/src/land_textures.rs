@@ -203,6 +203,71 @@ impl LandTextures {
     }
 }
 
+impl LandTextures {
+    /// Whether the landscape texture `id` paints a road: a dirt path, a
+    /// cobbled road, a trail (see [`is_road_texture`]).
+    pub fn is_road(&self, id: &RecordId) -> bool {
+        self.colour(id).is_some_and(is_road_texture)
+    }
+}
+
+/// Points per side of a cell's land: 33, 128 game units apart.
+pub const CELL_GRID: usize = 33;
+
+/// Whether the colour texture `path` (below the textures directory, lower
+/// case, as [`LandTextures::colour`] gives it) paints a road. The game paints
+/// its roads and trails into the land with a few textures (`dirtpath01`,
+/// `dirtsnowpath01`) whose file names say so; mods name theirs alike. The
+/// stone paving of towns is not painted but laid as objects, and is not
+/// found here.
+pub fn is_road_texture(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let stem = name.split('.').next().unwrap_or(name);
+    ["path", "road", "cobble", "trail"]
+        .iter()
+        .any(|word| stem.contains(word))
+}
+
+/// How much of the 33 by 33 points of one cell is road, from 0 (none) to 255
+/// (all): the layers of the four quarters laid over each other as the game
+/// does, each with its opacity, and the share of road kept. The southern row
+/// comes first, each row from west to east. `None` where no point is more
+/// than a quarter road. A point on the line between two quarters gets the
+/// larger of the two.
+pub fn road_coverage(quarters: &[Quarter], is_road: impl Fn(&RecordId) -> bool) -> Option<Vec<u8>> {
+    let mut grid = vec![0u8; CELL_GRID * CELL_GRID];
+    let mut any = false;
+    for (index, quarter) in quarters.iter().take(QUARTERS).enumerate() {
+        let (east, north) = (index % 2, index / 2);
+        let base = if quarter.base.as_ref().is_some_and(&is_road) {
+            1.0f32
+        } else {
+            0.0
+        };
+        let mut share = vec![base; QUARTER_GRID * QUARTER_GRID];
+        for layer in &quarter.layers {
+            let road = is_road(&layer.texture);
+            for (slot, opacity) in share.iter_mut().zip(&layer.opacity) {
+                let opacity = f32::from(*opacity) / 255.0;
+                *slot = *slot * (1.0 - opacity) + if road { opacity } else { 0.0 };
+            }
+        }
+        for (point, value) in share.iter().enumerate() {
+            let (column, row) = (point % QUARTER_GRID, point / QUARTER_GRID);
+            let at =
+                (north * (QUARTER_GRID - 1) + row) * CELL_GRID + east * (QUARTER_GRID - 1) + column;
+            let byte = to_byte(*value);
+            if let Some(slot) = grid.get_mut(at)
+                && byte > *slot
+            {
+                *slot = byte;
+            }
+            any |= byte > 63;
+        }
+    }
+    any.then_some(grid)
+}
+
 /// Where a landscape texture takes its colour from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Source {
@@ -361,7 +426,88 @@ mod tests {
         assert_eq!(source(&bare, &masters, "Mod.esp"), Source::Nothing);
     }
 
+    #[test]
+    fn the_roads_of_the_game_are_told_by_their_texture_names() {
+        for road in [
+            "landscape/dirtpath01.dds",
+            "landscape/dirtsnowpath01.dds",
+            "landscape/roads/cobbleroad.dds",
+        ] {
+            assert!(is_road_texture(road), "{road}");
+        }
+        for ground in [
+            "landscape/dirt01.dds",
+            "landscape/fieldgrass01.dds",
+            "landscape/pathfinder/rocks01.dds",
+            "landscape/snow01landscape.dds",
+        ] {
+            assert!(!is_road_texture(ground), "{ground}");
+        }
+    }
+
+    #[test]
+    fn road_coverage_lays_the_layers_over_the_base_and_keeps_the_road_share() {
+        let road = id(1);
+        let grass = id(2);
+        let mut opacity = vec![0u8; QUARTER_GRID * QUARTER_GRID];
+        opacity[0] = 255;
+        opacity[1] = 128;
+        let quarters = vec![
+            Quarter {
+                base: Some(grass),
+                layers: vec![Layer {
+                    texture: road.clone(),
+                    opacity,
+                }],
+            },
+            Quarter {
+                base: Some(road.clone()),
+                layers: Vec::new(),
+            },
+            Quarter::default(),
+            Quarter::default(),
+        ];
+        let grid = road_coverage(&quarters, |texture| *texture == road).unwrap();
+        assert_eq!(grid.len(), CELL_GRID * CELL_GRID);
+        assert_eq!(grid[0], 255);
+        assert!((i16::from(grid[1]) - 128).abs() <= 1);
+        assert_eq!(grid[2], 0);
+        // The south-east quarter is all road: its first point is column 16.
+        assert_eq!(grid[16], 255);
+        assert_eq!(grid[32], 255);
+        // A land without any road has no grid.
+        assert!(road_coverage(&quarters, |_| false).is_none());
+    }
+
     proptest! {
+        #[test]
+        fn road_coverage_never_panics(
+            layers in proptest::collection::vec(
+                (0u32..4, proptest::collection::vec(any::<u8>(), 0..400)),
+                0..6,
+            ),
+        ) {
+            let quarters: Vec<Quarter> = (0..6)
+                .map(|_| Quarter {
+                    base: Some(id(1)),
+                    layers: layers
+                        .iter()
+                        .map(|(texture, opacity)| Layer {
+                            texture: id(*texture),
+                            opacity: opacity.clone(),
+                        })
+                        .collect(),
+                })
+                .collect();
+            let _ = road_coverage(&quarters, |texture| texture.local_id % 2 == 1);
+            let _ = road_coverage(&[], |_| true);
+        }
+
+        #[test]
+        fn never_panics_on_arbitrary_texture_names(name in ".{0,40}") {
+            let _ = is_road_texture(&name);
+        }
+
         #[test]
         fn never_panics_on_arbitrary_fields(
             btxt in proptest::collection::vec(any::<u8>(), 0..12),

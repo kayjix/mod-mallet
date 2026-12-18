@@ -542,6 +542,7 @@ fn check_place(
             },
             buried: Vec::new(),
             grafts: Vec::new(),
+            slits: mallet_core::paths_world::SlitCount::default(),
             choice: None,
         };
         return Some((place, unread));
@@ -653,6 +654,7 @@ mod tests {
             },
             buried: vec![buried],
             grafts: Vec::new(),
+            slits: mallet_core::paths_world::SlitCount::default(),
             choice: choice.then(|| mallet_core::paths_world::WorldChoice {
                 location: here(),
                 fingerprint: "f".to_owned(),

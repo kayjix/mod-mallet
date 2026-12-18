@@ -424,7 +424,7 @@ fn painted(textures: &LandTextures, quarters: &[Quarter]) -> Vec<LandQuarter> {
 }
 
 /// The landscape textures of the setup `options` describe, read once.
-fn land_textures(options: &ScanOptions) -> Option<Arc<LandTextures>> {
+pub(crate) fn land_textures(options: &ScanOptions) -> Option<Arc<LandTextures>> {
     let key = setup_key(options)?;
     let mut kept = LAND_TEXTURES.lock().ok()?;
     if let Some((known, textures)) = kept.as_ref()

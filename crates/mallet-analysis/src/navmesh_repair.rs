@@ -50,6 +50,7 @@ mod joints;
 mod overlap;
 mod pockets;
 mod relay;
+mod slits;
 mod torn;
 mod trim;
 
@@ -67,6 +68,12 @@ pub(crate) use joints::{blocked_by as joints_blocked_by, join_shape};
 pub use overlap::{Overlap, new_over_kept, overlaps_left, without_given_back};
 pub use relay::over_swimming;
 pub use relay::{REGION_MARGIN, Region, relay, relay_given_back, relay_swimming};
+pub use slits::{
+    Context as SlitContext, Found as SlitsFound, Left as SlitsLeft, MOST_WIDTH as SLIT_MOST_WIDTH,
+    NEAR_ANCHOR as SLIT_NEAR_ANCHOR, Roads, Slit, Survey as SlitSurvey,
+    candidates as slit_candidates, decide as decide_slits, lay as lay_slits,
+    survey as survey_slits,
+};
 
 /// How far from a hidden object, seen from above, new paths are laid and
 /// the paths around it are joined, in game units. The Creation Kit keeps
