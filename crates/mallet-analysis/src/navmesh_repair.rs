@@ -44,6 +44,7 @@ use crate::walkways::{Carried, Ground, Hidden, RAISED, Surface};
 mod build;
 mod carry;
 mod generate;
+mod give_back;
 mod relay;
 
 pub use build::Built;
@@ -55,7 +56,7 @@ pub use generate::{
     join_swimming,
 };
 pub use relay::over_swimming;
-pub use relay::{REGION_MARGIN, Region, relay, relay_swimming};
+pub use relay::{REGION_MARGIN, Region, relay, relay_given_back, relay_swimming};
 
 /// How far from a hidden object, seen from above, new paths are laid and
 /// the paths around it are joined, in game units. The Creation Kit keeps

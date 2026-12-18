@@ -204,6 +204,7 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         created,
         quality: Some(quality),
         inside_buildings: 0,
+        given_back: 0,
     }
 }
 
@@ -1103,6 +1104,7 @@ pub(super) fn lay_over(
         created: Vec::new(),
         quality: Some(rated(generated.stats)),
         inside_buildings: 0,
+        given_back: 0,
     }
 }
 

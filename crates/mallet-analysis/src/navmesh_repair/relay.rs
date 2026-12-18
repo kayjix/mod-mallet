@@ -16,6 +16,7 @@ use mallet_core::facts::navmeshes::{NearHidden, PlacedDestination};
 use mallet_core::facts::objects::Place;
 
 use super::generate::{lay_over, triangle_of};
+use super::give_back::Changed;
 use super::{Built, Work};
 use crate::contact::Point;
 use crate::navmesh_gen::Tri;
@@ -136,6 +137,36 @@ pub fn relay_swimming(
     destinations: &[PlacedDestination],
     swimming: &[BTreeSet<u32>],
 ) -> Built {
+    relay_given_back(
+        near,
+        place,
+        region,
+        world,
+        gone,
+        destinations,
+        swimming,
+        None,
+    )
+}
+
+/// As [`relay_swimming`], knowing the solids of the place as the game has
+/// them before the patch (`before`): a cut triangle is given back unless a
+/// solid that the patch adds or moves stands in its way (see
+/// `give_back`). What stood there before, a cliff or a wall the old
+/// triangle crossed in the game, does not block it. Without `before` a
+/// triangle is kept out only where its middle lies inside a solid of the
+/// world after the patch.
+#[allow(clippy::too_many_arguments)]
+pub fn relay_given_back(
+    near: &NearHidden,
+    place: &Place,
+    region: &Region,
+    world: &[Hidden<'_>],
+    gone: &[Hidden<'_>],
+    destinations: &[PlacedDestination],
+    swimming: &[BTreeSet<u32>],
+    before: Option<&[Hidden<'_>]>,
+) -> Built {
     let (first, uncovered) = relay_pass(
         near,
         place,
@@ -145,13 +176,14 @@ pub fn relay_swimming(
         destinations,
         swimming,
         &BTreeSet::new(),
+        before,
     );
     // Nothing laid at all is no region laid anew: the caller refuses it as it
     // is (nothing joins), not by giving everything back.
     if uncovered.is_empty() || first.repair.added() == 0 {
         return first;
     }
-    relay_pass(
+    let (mut second, _) = relay_pass(
         near,
         place,
         region,
@@ -160,8 +192,10 @@ pub fn relay_swimming(
         destinations,
         swimming,
         &uncovered,
-    )
-    .0
+        before,
+    );
+    second.given_back = u32::try_from(uncovered.len()).unwrap_or(u32::MAX);
+    second
 }
 
 /// One pass of [`relay_swimming`] with the triangles of `keep` (mesh of
@@ -178,6 +212,7 @@ fn relay_pass(
     destinations: &[PlacedDestination],
     swimming: &[BTreeSet<u32>],
     keep: &BTreeSet<(usize, u32)>,
+    before: Option<&[Hidden<'_>]>,
 ) -> (Built, BTreeSet<(usize, u32)>) {
     let here = |object: &&Hidden<'_>| &object.object.place == place;
     let surfaces: Vec<Surface> = world
@@ -290,11 +325,18 @@ fn relay_pass(
         }
     }
     let laid = super::generate::PathIndex::new(laid);
+    let changed = before.map(|before| Changed::of(world, before, place));
     let uncovered = region_cut
         .into_iter()
         .filter(|(_, _, corners)| {
             let middle = super::centroid(corners);
-            !laid.covers(middle) && !surfaces.iter().any(|surface| surface.encloses(middle))
+            if laid.covers(middle) {
+                return false;
+            }
+            match &changed {
+                Some(changed) => !changed.blocks(*corners),
+                None => !surfaces.iter().any(|surface| surface.encloses(middle)),
+            }
         })
         .map(|(index, number, _)| (index, number))
         .collect();
@@ -1007,6 +1049,7 @@ mod tests {
             &[],
             &[],
             &BTreeSet::new(),
+            None,
         );
         assert!(first.repair.added() > 0, "the ground around is laid");
         assert!(
@@ -1065,5 +1108,243 @@ mod tests {
             water.is_none_or(|mesh| mesh.removed.is_empty()),
             "the swimming triangles stay: {water:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod give_back_tests {
+    //! The rule of what is given back, over synthetic worlds: a game ground at
+    //! 0 and a mod's platform of paths at 300 units in the air that the
+    //! generator lays nothing over, and a wall of 400 units standing across it.
+
+    use mallet_core::facts::RecordId;
+    use mallet_core::facts::models::ModelMesh;
+    use mallet_core::facts::navmeshes::{Beyond, GroundCell, NavmeshShape};
+    use mallet_core::facts::objects::{Bounds, PlacedObject};
+
+    use super::*;
+
+    fn id(plugin: &str, local_id: u32) -> RecordId {
+        RecordId::new(plugin, local_id)
+    }
+
+    fn outside() -> Place {
+        Place::Exterior {
+            worldspace: id("Skyrim.esm", 0x3C),
+        }
+    }
+
+    /// Paths over 1,024 units from 0,0 in squares of 256 at `height`.
+    fn net(local_id: u32, plugin: &str, height: i32) -> NavmeshShape {
+        let (count, step) = (4u32, 256i32);
+        let mut vertices = Vec::new();
+        for row in 0..=count {
+            for column in 0..=count {
+                vertices.push([
+                    i32::try_from(column).unwrap_or(0) * step,
+                    i32::try_from(row).unwrap_or(0) * step,
+                    height,
+                ]);
+            }
+        }
+        let at = |column: u32, row: u32| row * (count + 1) + column;
+        let mut triangles: Vec<[u32; 3]> = Vec::new();
+        for row in 0..count {
+            for column in 0..count {
+                triangles.push([
+                    at(column, row),
+                    at(column + 1, row),
+                    at(column + 1, row + 1),
+                ]);
+                triangles.push([
+                    at(column, row),
+                    at(column + 1, row + 1),
+                    at(column, row + 1),
+                ]);
+            }
+        }
+        let edges = vec![[Beyond::Nothing, Beyond::Nothing, Beyond::Nothing]; triangles.len()];
+        let mut shape = NavmeshShape {
+            id: id(plugin, local_id),
+            plugin: plugin.to_owned(),
+            used: true,
+            place: outside(),
+            place_name: None,
+            vertices,
+            triangles,
+            edges,
+            doors: Vec::new(),
+        };
+        for index in 0..shape.triangles.len() {
+            for edge in 0..3 {
+                let (a, b) = (
+                    shape.triangles[index][edge],
+                    shape.triangles[index][(edge + 1) % 3],
+                );
+                if let Some(other) = shape
+                    .triangles
+                    .iter()
+                    .position(|other| (0..3).any(|k| other[k] == b && other[(k + 1) % 3] == a))
+                {
+                    shape.edges[index][edge] = Beyond::Triangle(u32::try_from(other).unwrap_or(0));
+                }
+            }
+        }
+        shape
+    }
+
+    fn near() -> NearHidden {
+        NearHidden {
+            navmeshes: vec![net(0x210, "Skyrim.esm", 0), net(0x800, "Mod.esp", 300)],
+            ground: vec![GroundCell {
+                worldspace: id("Skyrim.esm", 0x3C),
+                x: 0,
+                y: 0,
+                heights: vec![0; 33 * 33],
+                water: None,
+            }],
+        }
+    }
+
+    /// A wall 400 long, 16 thick and 400 high, its middle at `y`.
+    fn wall(y: i32) -> PlacedObject {
+        PlacedObject {
+            id: id("Walls.esp", 0x800),
+            plugin: "Walls.esp".to_owned(),
+            base: id("Walls.esp", 0x801),
+            place: outside(),
+            position: [512, y, 0],
+            rotation: [0, 0, 0],
+            scale: 1000,
+            persistent: false,
+            large: false,
+            moved: None,
+        }
+    }
+
+    fn bounds() -> Bounds {
+        Bounds {
+            min: [-200, -8, 0],
+            max: [200, 8, 400],
+        }
+    }
+
+    fn hidden<'a>(object: &'a PlacedObject, bounds: &'a Bounds) -> Hidden<'a> {
+        let none: Option<&ModelMesh> = None;
+        Hidden {
+            object,
+            mesh: none,
+            bounds: Some(bounds),
+        }
+    }
+
+    /// The middles of the platform's triangles that are cut, given the wall
+    /// `after` the patch and `before` it (`None`: the wall was not there).
+    fn cut(after: Option<i32>, before: Option<i32>) -> Vec<[f64; 3]> {
+        cut_objects(
+            after.map(wall).as_ref(),
+            before.map(wall).as_ref(),
+            &bounds(),
+        )
+    }
+
+    /// As [`cut`], for any objects of the one model with `bounds`.
+    fn cut_objects(
+        after_object: Option<&PlacedObject>,
+        before_object: Option<&PlacedObject>,
+        bounds: &Bounds,
+    ) -> Vec<[f64; 3]> {
+        let region = Region::around([[256.0, 256.0], [768.0, 768.0]], 0.0).unwrap();
+        let near = near();
+        let after: Vec<Hidden<'_>> = after_object
+            .iter()
+            .map(|object| hidden(object, bounds))
+            .collect();
+        let before: Vec<Hidden<'_>> = before_object
+            .iter()
+            .map(|object| hidden(object, bounds))
+            .collect();
+        let built = relay_given_back(
+            &near,
+            &outside(),
+            &region,
+            &after,
+            &[],
+            &[],
+            &[],
+            Some(&before),
+        );
+        assert!(built.repair.added() > 0, "the ground is laid anew");
+        let Some(platform) = built.repair.navmeshes.iter().find(|mesh| mesh.navmesh == 1) else {
+            return Vec::new();
+        };
+        let Some(shape) = near.navmeshes.get(1) else {
+            return Vec::new();
+        };
+        platform
+            .removed
+            .iter()
+            .filter_map(|number| triangle_of(shape, *number))
+            .map(|corners| super::super::centroid(&corners))
+            .collect()
+    }
+
+    fn near_y(cuts: &[[f64; 3]], y: f64) -> usize {
+        cuts.iter().filter(|at| (at[1] - y).abs() < 100.0).count()
+    }
+
+    #[test]
+    fn a_wall_the_patch_adds_blocks_the_paths_it_stands_across() {
+        let cuts = cut(Some(640), None);
+        assert!(
+            near_y(&cuts, 640.0) > 0,
+            "cut where the wall stands: {cuts:?}"
+        );
+        assert_eq!(near_y(&cuts, 330.0), 0, "given back away from it: {cuts:?}");
+    }
+
+    #[test]
+    fn a_wall_that_was_always_there_does_not_block() {
+        let cuts = cut(Some(640), Some(640));
+        assert!(
+            cuts.is_empty(),
+            "the old paths stood there in the game: {cuts:?}"
+        );
+    }
+
+    #[test]
+    fn a_moved_wall_frees_its_old_place_and_blocks_its_new_one() {
+        let cuts = cut(Some(320), Some(640));
+        assert!(near_y(&cuts, 320.0) > 0, "its new place blocks: {cuts:?}");
+        assert_eq!(near_y(&cuts, 640.0), 0, "its old place is free: {cuts:?}");
+    }
+
+    #[test]
+    fn a_wall_the_patch_hides_blocks_nothing() {
+        let cuts = cut(None, Some(640));
+        assert!(cuts.is_empty(), "{cuts:?}");
+    }
+
+    #[test]
+    fn an_object_that_stands_only_above_the_paths_blocks_nothing() {
+        // A beam from 700 to 1,100 units high over a platform at 300.
+        let bounds = Bounds {
+            min: [-200, -8, 700],
+            max: [200, 8, 1100],
+        };
+        let cuts = cut_objects(Some(&wall(640)), None, &bounds);
+        assert!(cuts.is_empty(), "{cuts:?}");
+    }
+
+    #[test]
+    fn a_wall_the_patch_turns_or_scales_is_a_new_solid() {
+        let mut turned = wall(640);
+        turned.rotation = [0, 0, 1];
+        let cuts = cut_objects(Some(&turned), Some(&wall(640)), &bounds());
+        assert!(near_y(&cuts, 640.0) > 0, "turned: {cuts:?}");
+        let mut grown = wall(640);
+        grown.scale = 1500;
+        let cuts = cut_objects(Some(&grown), Some(&wall(640)), &bounds());
+        assert!(near_y(&cuts, 640.0) > 0, "scaled: {cuts:?}");
     }
 }

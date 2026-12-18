@@ -209,8 +209,9 @@ impl PathBuildQuality {
     /// walls, every door and marker is reached and no place that characters
     /// reach today is lost; *okay* from 65 %, 80 % and two thirds of the doors
     /// and markers (a place lost is for the user to judge); else *experimental*.
-    /// With no door or marker near the new paths (`of` is 0) nothing proves
-    /// that characters get onto them, so the result is *okay* at best.
+    /// With no door or marker near the new paths the engine counts the ways
+    /// through the region that stay whole instead; where it can prove neither
+    /// (`of` is 0) the result is *okay* at best.
     pub fn rate(coverage: u32, clearance: u32, reached: u32, of: u32, lost: u32) -> Self {
         let all_reached = reached >= of;
         let most_reached = reached.saturating_mul(3) >= of.saturating_mul(2);

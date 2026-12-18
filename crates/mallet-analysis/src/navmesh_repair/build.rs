@@ -60,6 +60,9 @@ pub struct Built {
     /// How many of the triangles taken out lay inside a building (a
     /// foundation, a wall) of the world the paths are laid over.
     pub inside_buildings: u32,
+    /// How many of the triangles cut for lying in the region were given back
+    /// because nothing new lies over them and the patch does not block them.
+    pub given_back: u32,
 }
 
 /// The triangles of `shape` that one of `surfaces` stands in or runs

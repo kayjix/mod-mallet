@@ -59,13 +59,15 @@ fn stacked_places_laid_anew() {
             },
         );
         println!(
-            "{} | {} / {} | {} m2 | box {}x{} | refusal {:?} | taken out {} laid {} ({} m2) joined {} meshes {} | {} | reached again {:?} lost {:?} | {} ms",
+            "{} | {} / {} | {} m2 | box {}x{} at {},{} | refusal {:?} | taken out {} laid {} ({} m2) joined {} meshes {} | {} | reached again {:?} lost {:?} | {} ms",
             stack.place,
             stack.first,
             stack.second,
             stack.square_metres,
             east - west,
             north - south,
+            west,
+            south,
             check.refusal,
             check.taken_out,
             check.laid,
@@ -129,4 +131,57 @@ fn rift_retreat_laid_anew() {
             at.elapsed().as_millis()
         );
     }
+}
+
+/// One cell of the real setup, read only: lays the paths of the box of
+/// `half` units round the middle of cell `PROBE_CELL` ("x,y", in Tamriel;
+/// `PROBE_HALF` units, 768 by default) anew in memory and prints the check,
+/// so that one stacked place can be looked at without the scan of all.
+#[test]
+#[ignore = "reads the real setup"]
+fn one_place_laid_anew() {
+    let Ok(cell) = std::env::var("PROBE_CELL") else {
+        return;
+    };
+    let half: i32 = std::env::var("PROBE_HALF")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(768);
+    let at: Option<(i32, i32)> = std::env::var("PROBE_AT").ok().and_then(|value| {
+        let (a, b) = value.split_once(',')?;
+        Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+    });
+    let (x, y) = cell.split_once(',').unwrap();
+    let (x, y): (i32, i32) = (x.trim().parse().unwrap(), y.trim().parse().unwrap());
+    let (game_dir, _) =
+        mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+    let options = mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        ..mallet_engine::ScanOptions::default()
+    };
+    let (middle_x, middle_y) = at.unwrap_or((x * 4096 + 2048, y * 4096 + 2048));
+    let build = PathBuild {
+        location: mallet_core::paths_between::PathLocation::Exterior {
+            world: "Tamriel".to_owned(),
+            x,
+            y,
+        },
+        plugin: String::new(),
+        objects: Vec::new(),
+        relay: Some(PathRelay {
+            hidden: Vec::new(),
+            moves: Vec::new(),
+            within: Some([
+                middle_x - half,
+                middle_y - half,
+                middle_x + half,
+                middle_y + half,
+            ]),
+        }),
+    };
+    let check = mallet_engine::path_build(&options, &build);
+    println!(
+        "{cell} half {half}: refusal {:?} taken out {} laid {} joined {} quality {:?} lost {:?}",
+        check.refusal, check.taken_out, check.laid, check.joined, check.quality, check.lost
+    );
 }
