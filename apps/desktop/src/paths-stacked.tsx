@@ -5,6 +5,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { useSession } from "./Actions";
+import type { PathBuildCheck } from "./generated/path-build-check";
 import type { PathStack, RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { readablePlace } from "./paths-between";
@@ -48,12 +49,15 @@ export function StackCard({
   stack,
   open,
   onToggle,
+  onRelay,
   t,
 }: {
   report: RenderedReport;
   stack: PathStack;
   open: boolean;
   onToggle: () => void;
+  /** The paths of the place laid anew, for the view to draw; null to draw it as it is. */
+  onRelay?: (check: PathBuildCheck | null) => void;
   t: PathsBetweenTexts;
 }) {
   const { lang } = useSession();
@@ -93,7 +97,7 @@ export function StackCard({
               text={s.what(stack.first, stack.second, stack.game, stack.squareMetres)}
               t={t}
             />
-            <RelayPaths area={stackArea(stack)} />
+            <RelayPaths area={stackArea(stack)} onCheck={onRelay} />
             <p className="paths-cannot">
               <InfoTip
                 text={[

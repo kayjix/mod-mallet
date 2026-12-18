@@ -100,6 +100,7 @@ import {
 } from "./paths-unlaid";
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { reachTexts } from "./reach-texts";
+import { relayDrawn } from "./relay-drawn";
 import { RelayPaths } from "./relay-paths";
 import {
   laterDay,
@@ -342,6 +343,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       known={checkOf(background, conflict.navmesh)}
       onToggle={() => setChosen(conflict.navmesh === chosen ? null : conflict.navmesh)}
       onCheck={onCheck}
+      onRelay={onBuilt}
       t={t}
     />
   );
@@ -385,6 +387,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
                     stack={stack}
                     open={key === chosen}
                     onToggle={() => setChosen(key === chosen ? null : key)}
+                    onRelay={(found) => onBuilt(key, found)}
                     t={t}
                   />
                 );
@@ -420,7 +423,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             check={check}
             decision={decisions.pathDecision(shown.navmesh)}
             stack={null}
-            drawn={null}
+            drawn={relayDrawn(built?.key === shown.navmesh ? built.check : null, u)}
             t={t}
           />
         ) : shownStack !== null ? (
@@ -433,7 +436,7 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             check={null}
             decision={undefined}
             stack={shownStack}
-            drawn={null}
+            drawn={relayDrawn(built?.key === stackKey(shownStack) ? built.check : null, u)}
             t={t}
           />
         ) : shownUnlaid !== null ? (
@@ -488,6 +491,7 @@ function ConflictCard({
   known,
   onToggle,
   onCheck,
+  onRelay,
   t,
 }: {
   report: RenderedReport;
@@ -505,6 +509,8 @@ function ConflictCard({
   known: PathFixCheck | undefined;
   onToggle: () => void;
   onCheck: (mesh: string, check: PathFixCheck | null) => void;
+  /** The paths of the place laid anew, for the view to draw; null to draw it as it is. */
+  onRelay: (mesh: string, check: PathBuildCheck | null) => void;
   t: PathsBetweenTexts;
 }) {
   const place = readablePlace(report, conflict);
@@ -600,7 +606,13 @@ function ConflictCard({
       </button>
       {open && (
         <div className="paths-card-body" id={bodyId}>
-          <ConflictDetail conflict={conflict} known={known} onCheck={onCheck} t={t} />
+          <ConflictDetail
+            conflict={conflict}
+            known={known}
+            onCheck={onCheck}
+            onRelay={onRelay}
+            t={t}
+          />
         </div>
       )}
     </li>
@@ -665,11 +677,13 @@ function ConflictDetail({
   conflict,
   known,
   onCheck,
+  onRelay,
   t,
 }: {
   conflict: PathConflict;
   known: PathFixCheck | undefined;
   onCheck: (mesh: string, check: PathFixCheck | null) => void;
+  onRelay: (mesh: string, check: PathBuildCheck | null) => void;
   t: PathsBetweenTexts;
 }) {
   const state = pathState(conflict);
@@ -680,6 +694,10 @@ function ConflictDetail({
   const checked = useCallback(
     (check: PathFixCheck | null) => onCheck(mesh, check),
     [onCheck, mesh],
+  );
+  const relayed = useCallback(
+    (check: PathBuildCheck | null) => onRelay(mesh, check),
+    [onRelay, mesh],
   );
 
   let body: ReactNode;
@@ -715,6 +733,7 @@ function ConflictDetail({
           loser={loser}
           lost={lost}
           onCheck={checked}
+          onRelay={relayed}
           t={t}
         />
         {lines.length > 0 ? (
@@ -745,6 +764,7 @@ function WhatToDo({
   loser,
   lost,
   onCheck,
+  onRelay,
   t,
 }: {
   conflict: PathConflict;
@@ -753,6 +773,8 @@ function WhatToDo({
   loser: string;
   lost: LostPlace[];
   onCheck: (check: PathFixCheck | null) => void;
+  /** The paths of the place laid anew, for the view to draw. */
+  onRelay: (check: PathBuildCheck | null) => void;
   t: PathsBetweenTexts;
 }) {
   const [, setEditTarget] = useEditTarget();
@@ -907,7 +929,7 @@ function WhatToDo({
         {t.cannotRepair}
         <InfoTip text={why} />
       </p>
-      <RelayPaths area={lostArea(conflict.location, lost)} />
+      <RelayPaths area={lostArea(conflict.location, lost)} onCheck={onRelay} />
       <div className="paths-decide">
         <button type="button" className="small" onClick={fixByHand}>
           {t.fixByHand}
