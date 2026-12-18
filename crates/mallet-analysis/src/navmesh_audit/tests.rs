@@ -760,6 +760,13 @@ proptest! {
                 anchors: &anchors,
             },
         );
+        let before = audit_cell(
+            &scene,
+            &CellInput { meshes: &official, official: None, anchors: &anchors },
+        );
+        let fresh = audit.without_inherited(&shapes, &official, &before);
+        prop_assert!(fresh.buried() <= audit.buried());
+        prop_assert!(fresh.inside() <= audit.inside());
         let _ = (audit.buried(), audit.inside(), audit.new_islands(), audit.is_damaged());
         let protection = Protection::of(&shapes, &anchors);
         let _ = (protection.count(), protection.reason(0, 0));
@@ -882,4 +889,46 @@ fn damage_the_official_version_has_too_is_not_a_mods() {
     let fresh = now.without_inherited(std::slice::from_ref(&both), &[other], &before);
     assert_eq!(fresh.buried(), 2);
     assert!(fresh.meshes[0].is_damaged());
+}
+
+#[test]
+fn an_island_is_only_hidden_by_the_same_mesh() {
+    // Two meshes with the island at the same place; only the first had it
+    // in the official version.
+    let first = two_apart();
+    let mut second = two_apart();
+    second.id = RecordId::new("Skyrim.esm", 0x778);
+    let mut official_first = two_apart();
+    official_first
+        .doors
+        .push((1, RecordId::new("Skyrim.esm", 0x900)));
+    let mut official_second = second.clone();
+    official_second
+        .doors
+        .push((0, RecordId::new("Skyrim.esm", 0x901)));
+    official_second
+        .doors
+        .push((1, RecordId::new("Skyrim.esm", 0x901)));
+    let meshes = [first, second];
+    let official = [official_first, official_second];
+    let rules = Rules::default();
+    let ground = [land(0)];
+    let scene = Scene::new(&outside(), &ground, &[], &|_| false, &rules);
+    let audit = audit_cell(
+        &scene,
+        &CellInput {
+            meshes: &meshes,
+            official: Some(&official),
+            anchors: &[],
+        },
+    );
+    // Mesh 0: the island at the origin is official, the far one is new.
+    // Mesh 1 had no island at all, so both of its are new, though the
+    // first mesh had one at the origin.
+    let new: Vec<(usize, bool)> = audit
+        .islands
+        .iter()
+        .map(|island| (island.mesh, island.in_official == Some(true)))
+        .collect();
+    assert_eq!(new, vec![(0, true), (0, false), (1, false), (1, false)]);
 }

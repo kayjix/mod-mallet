@@ -262,6 +262,8 @@ pub fn audit_cell(scene: &Scene<'_>, input: &CellInput<'_>) -> CellAudit {
         ));
     }
     if let Some(official) = input.official {
+        // A mesh only hides its own new islands, not those of its
+        // neighbour: the official islands are matched by the mesh's record.
         let mut known: Vec<Island> = Vec::new();
         for (slot, shape) in official.iter().enumerate() {
             known.extend(islands::islands_of(
@@ -274,9 +276,12 @@ pub fn audit_cell(scene: &Scene<'_>, input: &CellInput<'_>) -> CellAudit {
         }
         audit.official_islands = Some(known.iter().filter(|island| island.small).count());
         for island in &mut audit.islands {
+            let record = input.meshes.get(island.mesh).map(|shape| &shape.id);
             island.in_official = Some(known.iter().any(|other| {
-                (other.middle[0] - island.middle[0]).hypot(other.middle[1] - island.middle[1])
-                    <= rules.island_near
+                official.get(other.mesh).map(|shape| &shape.id) == record
+                    && (other.middle[0] - island.middle[0])
+                        .hypot(other.middle[1] - island.middle[1])
+                        <= rules.island_near
             }));
         }
     }
