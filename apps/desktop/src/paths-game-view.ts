@@ -32,3 +32,21 @@ export function sceneProps(
 ): { hidden: Set<string>; carriedUndone: boolean } {
   return { hidden: asInGame ? (NO_KEYS as Set<string>) : hidden, carriedUndone: asInGame };
 }
+
+/**
+ * The moves a view draws: the decided ones with the move being made, and
+ * `preview` laid over them. In the game view (`asInGame`) the game has no
+ * move being made, so only `preview` is drawn: the objects the patch moves
+ * stand back at their place, and an object it does not move, though a move
+ * is being made on it, stands where the game has it.
+ */
+export function movesDrawn(
+  drawn: ReadonlyMap<string, Move>,
+  preview: ReadonlyMap<string, Move> | null,
+  asInGame: boolean,
+): Map<string, Move> {
+  if (asInGame) {
+    return new Map(preview ?? []);
+  }
+  return preview === null ? new Map(drawn) : new Map([...drawn, ...preview]);
+}

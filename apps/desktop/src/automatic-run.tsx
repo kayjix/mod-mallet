@@ -791,7 +791,11 @@ export function AutomaticRun({
     );
   }
   return (
-    <section className="automatic-run" aria-label={s.automatic}>
+    <section
+      className="automatic-run"
+      aria-label={s.automatic}
+      data-result={!running && progress !== null}
+    >
       {goingElsewhere && <LoadingLine text={s.runGoing} />}
       {progress !== null && (
         <div className="automatic-progress">

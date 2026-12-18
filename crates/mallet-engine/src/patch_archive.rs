@@ -89,6 +89,15 @@ fn patch_of(archive: &str, files: &[(String, Vec<u8>)]) -> Result<LoadedPatch, E
 /// `archive`, in the order of their file names; archives that cannot be
 /// read, or hold no manifest, are left out. Only reads.
 pub(crate) fn written_manifests(archive: &std::path::Path) -> Vec<PatchManifest> {
+    written_archives(archive)
+        .iter()
+        .filter_map(|path| manifest_in_file(path))
+        .collect()
+}
+
+/// The other patch archives in the folder of `archive`, in the order of
+/// their file names. Only reads the folder.
+pub(crate) fn written_archives(archive: &std::path::Path) -> Vec<std::path::PathBuf> {
     let Some(folder) = archive.parent() else {
         return Vec::new();
     };
@@ -106,21 +115,22 @@ pub(crate) fn written_manifests(archive: &std::path::Path) -> Vec<PatchManifest>
         .collect();
     paths.sort();
     paths
+}
+
+/// The manifest of the patch archive at `path`; none when it is too big,
+/// cannot be read or holds no manifest. Reads the whole file.
+pub(crate) fn manifest_in_file(path: &std::path::Path) -> Option<PatchManifest> {
+    let small_enough = std::fs::metadata(path)
+        .is_ok_and(|meta| meta.len() <= u64::try_from(MAX_ARCHIVE_BYTES).unwrap_or(u64::MAX));
+    if !small_enough {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let files = zip_entries(&bytes)?;
+    let (_, manifest) = files
         .iter()
-        .filter(|path| {
-            std::fs::metadata(path).is_ok_and(|meta| {
-                meta.len() <= u64::try_from(MAX_ARCHIVE_BYTES).unwrap_or(u64::MAX)
-            })
-        })
-        .filter_map(|path| std::fs::read(path).ok())
-        .filter_map(|bytes| {
-            let files = zip_entries(&bytes)?;
-            let (_, manifest) = files
-                .iter()
-                .find(|(name, _)| file_name(name).eq_ignore_ascii_case(PATCH_MANIFEST_FILE))?;
-            manifest_of(manifest).ok()
-        })
-        .collect()
+        .find(|(name, _)| file_name(name).eq_ignore_ascii_case(PATCH_MANIFEST_FILE))?;
+    manifest_of(manifest).ok()
 }
 
 /// The manifest in `bytes`.

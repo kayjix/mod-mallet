@@ -117,7 +117,7 @@ const MAX_PITCH = 1.55;
 const MIN_DISTANCE = 0.005;
 const START_DISTANCE = 0.25;
 
-/** The height of the stage, in pixels. */
+/** The height of the stage, in pixels, where its page does not set one (`.stage3-canvas`). */
 const HEIGHT = 420;
 /** The angle the camera looks down at the structures from, above the horizon. */
 const FRAMING_PITCH = 0.8;
@@ -758,7 +758,9 @@ export function CompareStage3D({
         pitch: Math.min(MAX_PITCH, Math.max(MIN_PITCH, from.pitch + dy * 0.006)),
       };
     } else {
-      const perPixel = (2 * Math.tan(FIELD_OF_VIEW / 2) * from.distance) / HEIGHT;
+      const perPixel =
+        (2 * Math.tan(FIELD_OF_VIEW / 2) * from.distance) /
+        (canvas.current?.clientHeight ?? HEIGHT);
       const forward = [Math.sin(from.yaw), Math.cos(from.yaw)];
       const right = [Math.cos(from.yaw), -Math.sin(from.yaw)];
       camera.current = {
@@ -943,7 +945,6 @@ export function CompareStage3D({
         <canvas
           ref={canvas}
           className="stage3-canvas"
-          style={{ height: HEIGHT }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
