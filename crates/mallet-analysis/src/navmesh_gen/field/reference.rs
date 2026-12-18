@@ -513,4 +513,46 @@ mod tests {
             "{with_floors} of {regions}"
         );
     }
+
+    /// The time of the quick floors against the old ones on the same fields,
+    /// alternating, the median of the runs of each. Run with `cargo test -p
+    /// mallet-analysis --release --lib quick_floors_take_less_time --
+    /// --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn quick_floors_take_less_time() {
+        use std::time::Instant;
+        let settings = Settings::skyrim(16.0);
+        let mut dice = Dice(0x0BAD_CAFE);
+        let fields: Vec<Heightfield> = (0..6)
+            .filter_map(|case| {
+                let west = if case % 2 == 0 { 0.0 } else { 3584.0 };
+                let solids = scene(&mut dice, west);
+                field_of(&solids, [west, 0.0], [west + 1280.0, 1280.0], true)
+            })
+            .collect();
+        let median = |mut times: Vec<u128>| {
+            times.sort_unstable();
+            times.get(times.len() / 2).copied().unwrap_or(0)
+        };
+        let (mut quick, mut old) = (Vec::new(), Vec::new());
+        for _ in 0..9 {
+            let started = Instant::now();
+            for field in &fields {
+                let _ = Floors::of(field, &settings, Some(4096.0), None, true, &[]);
+            }
+            quick.push(started.elapsed().as_micros());
+            let started = Instant::now();
+            for field in &fields {
+                let _ = Floors::reference_of(field, &settings, Some(4096.0), None, true, &[]);
+            }
+            old.push(started.elapsed().as_micros());
+        }
+        println!(
+            "{} fields, median of 9 alternating runs: quick {} us, old {} us",
+            fields.len(),
+            median(quick),
+            median(old)
+        );
+    }
 }
