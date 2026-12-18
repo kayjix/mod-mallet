@@ -84,22 +84,23 @@ pub(crate) fn dry(shapes: &[NavmeshShape], swum: &[[[f64; 3]; 3]]) -> Vec<Navmes
         .collect()
 }
 
-/// Whether characters reach and use `door` over `shapes` but not over the
-/// same paths without their swimming triangles: only by swimming.
+/// Whether characters reach and use `door` over `after` but not over the
+/// same paths without their swimming triangles (`dried`, from [`dry`]), and
+/// the game's own paths (`before`) did not reach it either: the way there is
+/// swimming, and it is what the repair makes of it. A door the game already
+/// reaches only by swimming is not the repair's doing and is not marked.
 pub(crate) fn only_by_swimming(
-    shapes: &[NavmeshShape],
-    swum: &[[[f64; 3]; 3]],
+    after: &[NavmeshShape],
+    dried: &[NavmeshShape],
+    before: &[NavmeshShape],
     destinations: &[PlacedDestination],
     door: &RecordId,
 ) -> bool {
-    if swum.is_empty() {
-        return false;
-    }
     let used = |shapes: &[NavmeshShape]| {
         let check = mallet_analysis::reachability::door_check(shapes, destinations, door);
         check.reached && check.through
     };
-    used(shapes) && !used(&dry(shapes, swum))
+    used(after) && !used(dried) && !used(before)
 }
 
 #[cfg(test)]
@@ -171,14 +172,40 @@ mod tests {
         triangle_corners(&strip(0), 1).into_iter().collect()
     }
 
+    /// The paths as the game has them: the middle triangle is not joined to the first.
+    fn cut_off() -> NavmeshShape {
+        let mut shape = strip(0);
+        if let Some(edges) = shape.edges.get_mut(1) {
+            *edges = [Beyond::Nothing, Beyond::Nothing, Beyond::Nothing];
+        }
+        if let Some(edges) = shape.edges.first_mut() {
+            edges[1] = Beyond::Nothing;
+        }
+        shape
+    }
+
     #[test]
     fn a_door_behind_swimming_is_reached_only_by_swimming() {
         let shapes = [strip(0)];
-        let destinations = [door()];
+        let dried = dry(&shapes, &water_under_the_middle());
         assert!(only_by_swimming(
             &shapes,
-            &water_under_the_middle(),
-            &destinations,
+            &dried,
+            &[cut_off()],
+            &[door()],
+            &id(0x10)
+        ));
+    }
+
+    #[test]
+    fn a_door_the_game_already_reaches_only_by_swimming_is_not_marked() {
+        let shapes = [strip(0)];
+        let dried = dry(&shapes, &water_under_the_middle());
+        assert!(!only_by_swimming(
+            &shapes,
+            &dried,
+            &shapes,
+            &[door()],
             &id(0x10)
         ));
     }
@@ -186,11 +213,24 @@ mod tests {
     #[test]
     fn a_door_on_dry_ground_is_not_marked() {
         let shapes = [strip(0)];
-        let destinations = [door()];
-        assert!(!only_by_swimming(&shapes, &[], &destinations, &id(0x10)));
+        let dried = dry(&shapes, &[]);
+        assert!(!only_by_swimming(
+            &shapes,
+            &dried,
+            &[cut_off()],
+            &[door()],
+            &id(0x10)
+        ));
         // Water lies far below: the triangles are not in it.
         let far: Vec<[[f64; 3]; 3]> = triangle_corners(&strip(-5000), 1).into_iter().collect();
-        assert!(!only_by_swimming(&shapes, &far, &destinations, &id(0x10)));
+        let dried = dry(&shapes, &far);
+        assert!(!only_by_swimming(
+            &shapes,
+            &dried,
+            &[cut_off()],
+            &[door()],
+            &id(0x10)
+        ));
     }
 
     #[test]
@@ -202,11 +242,13 @@ mod tests {
                 *edges = [Beyond::Nothing, Beyond::Nothing, Beyond::Nothing];
             }
         }
-        let destinations = [door()];
+        let shapes = [shape];
+        let dried = dry(&shapes, &water_under_the_middle());
         assert!(!only_by_swimming(
-            &[shape],
-            &water_under_the_middle(),
-            &destinations,
+            &shapes,
+            &dried,
+            &[cut_off()],
+            &[door()],
             &id(0x10)
         ));
     }

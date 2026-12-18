@@ -801,6 +801,12 @@ fn consequences(checked: &Checked, repaired: bool) -> (Vec<DoorAfter>, Vec<Reach
         before.clone()
     };
     let swum = swim_reach::swimming_corners(&checked.near, &checked.swimming);
+    // The paths without their swimming triangles, once for every door.
+    let dried = if swum.is_empty() {
+        None
+    } else {
+        Some(swim_reach::dry(&after, &swum))
+    };
     let doors = checked
         .plan
         .lost_doors
@@ -817,7 +823,15 @@ fn consequences(checked: &Checked, repaired: bool) -> (Vec<DoorAfter>, Vec<Reach
                     .and_then(|destination| destination.name.clone()),
                 through,
                 swimming: through
-                    && swim_reach::only_by_swimming(&after, &swum, &checked.destinations, door),
+                    && dried.as_ref().is_some_and(|dried| {
+                        swim_reach::only_by_swimming(
+                            &after,
+                            dried,
+                            &before,
+                            &checked.destinations,
+                            door,
+                        )
+                    }),
             }
         })
         .collect();
