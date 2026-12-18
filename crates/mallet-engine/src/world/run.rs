@@ -133,6 +133,11 @@ pub struct RunSummary {
     pub detect_ms: u64,
     /// Megabytes the one shared read holds, roughly.
     pub read_megabytes: u64,
+    /// Milliseconds spent reading what the game alone has, in the batches
+    /// for the cells with damage (also counted in the judging).
+    pub official_ms: u64,
+    /// How many cells those batches asked for.
+    pub official_cells: u32,
 }
 
 /// What a run returns.
@@ -241,6 +246,10 @@ impl Tracker {
         }
     }
 }
+
+/// A cell to judge, the hash its result is kept under and the result kept
+/// under it, if there is one.
+type PlannedCell = (Cell, Hash128, Option<KeptCell>);
 
 /// One tile with cells still to judge.
 struct TileWork {
@@ -525,7 +534,7 @@ fn run_inner(
     let mut official_of: BTreeMap<(PlaceKey, Cell), Hash128> = BTreeMap::new();
     let mut cells_total = 0u32;
     // Per tile: the cells, each with the result kept under its inputs, if any.
-    let mut planned: Vec<(TileId, Vec<(Cell, Hash128, Option<KeptCell>)>)> = Vec::new();
+    let mut planned: Vec<(TileId, Vec<PlannedCell>)> = Vec::new();
     for (tile, cells) in &tiles {
         let kept_all = match (&services.cache, request.force) {
             (Some(cache), false) => cache.load_tile(tile, size, &detector),
@@ -560,7 +569,10 @@ fn run_inner(
         if !rechecked.is_empty() && control.checkpoint() {
             let wanted = missing_official(&snapshot, rechecked.iter().copied());
             if !wanted.is_empty() {
+                let asked = Instant::now();
+                summary.official_cells = summary.official_cells.saturating_add(count_of(&wanted));
                 services.reader.read_official(&mut snapshot, &wanted);
+                summary.official_ms = summary.official_ms.saturating_add(elapsed_ms(asked));
             }
         }
     }
@@ -683,7 +695,10 @@ fn run_inner(
             .collect();
         let wanted = missing_official(&snapshot, cells);
         if !wanted.is_empty() {
+            let asked = Instant::now();
+            summary.official_cells = summary.official_cells.saturating_add(count_of(&wanted));
             services.reader.read_official(&mut snapshot, &wanted);
+            summary.official_ms = summary.official_ms.saturating_add(elapsed_ms(asked));
         }
         let again: Vec<Vec<(usize, Option<CellDetection>)>> = run_indexed(
             second.len(),
@@ -844,6 +859,12 @@ fn run_inner(
     };
     tracker.change(true, |progress| progress.cells_done = summary.cells_done);
     WorldOutcome { results, summary }
+}
+
+/// How many cells `wanted` names in all.
+fn count_of(wanted: &BTreeMap<PlaceKey, BTreeSet<Cell>>) -> u32 {
+    let all: usize = wanted.values().map(BTreeSet::len).sum();
+    u32::try_from(all).unwrap_or(u32::MAX)
 }
 
 fn elapsed_ms(started: Instant) -> u64 {

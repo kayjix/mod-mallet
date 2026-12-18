@@ -65,8 +65,10 @@ export interface PathsWorldTexts {
   protectedPaths: (count: number) => string;
   /** What hangs on them, for the tooltip. */
   protectedHint: string;
-  /** The line on a card whose earlier paths are not brought back, with the reason. */
+  /** The tooltip of a place whose earlier paths are not brought back, with the reason. */
   graftRefused: (reason: string) => string;
+  /** The mark on such a place. */
+  laterBuilt: string;
   /** Marks on a place. */
   kept: string;
   keptHint: string;
@@ -169,6 +171,7 @@ const en: PathsWorldTexts = {
   protectedHint:
     "Doors, places characters walk to, switches, where people start and markers hang on these paths, within about four metres. Nothing there is cut.",
   graftRefused: (reason) => `The earlier paths stay out: ${reason}`,
+  laterBuilt: "Later paths stay",
   kept: "Kept",
   keptHint: "This repair is in your patch.",
   malAway: "Mal stays away here",
@@ -270,6 +273,7 @@ const de: PathsWorldTexts = {
   protectedHint:
     "An diesen Wegen hängen Türen, Orte, zu denen Figuren gehen, Schalter, Startpunkte von Figuren und Markierungen, im Umkreis von etwa vier Metern. Dort wird nichts herausgeschnitten.",
   graftRefused: (reason) => `Die früheren Wege bleiben draußen: ${reason}`,
+  laterBuilt: "Spätere Wege bleiben",
   kept: "Übernommen",
   keptHint: "Diese Reparatur ist in deinem Patch.",
   malAway: "Mal bleibt hier weg",

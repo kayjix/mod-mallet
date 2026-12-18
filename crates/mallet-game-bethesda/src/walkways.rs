@@ -853,6 +853,20 @@ mod tests {
     }
 
     #[test]
+    fn the_ground_alone_is_the_ground_of_the_full_read() {
+        let (_directory, plugins) = setup();
+        let around = Around {
+            worlds: BTreeMap::from([("tamriel".to_owned(), BTreeSet::from([(5, 3), (40, 40)]))]),
+            interiors: BTreeSet::new(),
+        };
+        let full = read_plugins(&plugins, &around).ground;
+        assert_eq!(full.len(), 1);
+        assert_eq!(read_plugins_ground(&plugins, &around), full);
+        // No cell chosen, no ground.
+        assert!(read_plugins_ground(&plugins, &Around::default()).is_empty());
+    }
+
+    #[test]
     fn triangles_the_plugins_flag_as_water_are_listed_per_mesh() {
         let field = RecordSpec::new(*b"CELL", 0x0000_0200).with(*b"XCLC", fixture::cell_grid(5, 3));
         let swimmers = fixture::plugin_with_raw_groups(

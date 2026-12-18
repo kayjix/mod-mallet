@@ -106,11 +106,9 @@ fn meshes_of(reader: &mut SetupReader, world: &str) -> Vec<u32> {
     let Some(place) = snapshot.places.get(&PlaceKey::World(world.to_owned())) else {
         return Vec::new();
     };
-    let mut found: Vec<u32> = place
-        .cells
-        .get(&(5, 3))
-        .map(|cell| cell.navmeshes.iter().map(|mesh| mesh.id.local_id).collect())
-        .unwrap_or_default();
+    let mut found: Vec<u32> = place.cells.get(&(5, 3)).map_or_else(Vec::new, |cell| {
+        cell.navmeshes.iter().map(|mesh| mesh.id.local_id).collect()
+    });
     found.sort_unstable();
     found
 }

@@ -26,8 +26,8 @@ use mallet_core::facts::navmeshes::{
 use mallet_core::facts::objects::PlacedObject;
 use mallet_core::paths_between::{PathFix, PathFixChoice, PathFixRefusal, PathLocation, PathStack};
 use mallet_core::paths_world::{
-    BuriedCount, OverrideClass, PlaceCase, PlaceProvenance, ProtectedCount, ProtectedReason,
-    WORLD_VERSION, WorldCheck, WorldChoice, WorldGraft, WorldStep, place_key,
+    BuriedCount, OverrideClass, PathProvenance, PlaceCase, PlaceProvenance, ProtectedCount,
+    ProtectedReason, WORLD_VERSION, WorldCheck, WorldChoice, WorldGraft, WorldStep, place_key,
 };
 use mallet_core::repair_proof::RepairKind;
 use mallet_core::walkway_repair::{PathRefusal, PathRepairs, RefusedPath};
@@ -652,6 +652,26 @@ fn provenance_of(read: &Read, stacks: &[PathStack]) -> PlaceProvenance {
     }
 }
 
+/// The refusal told for an override that is not preventive: the later mod's
+/// version lays paths of its own (or both versions serve something), so
+/// bringing the earlier paths back would undo what it built. Nothing is
+/// checked or grafted; the place is told so that it is not left out of the
+/// list.
+fn refused_override(mesh: &PathProvenance) -> Option<WorldGraft> {
+    let class = mesh
+        .class
+        .filter(|class| *class != OverrideClass::Preventive)?;
+    Some(WorldGraft {
+        navmesh: mesh.navmesh.clone(),
+        class,
+        removed: Vec::new(),
+        added: Vec::new(),
+        fix: PathFix::Refused {
+            reason: PathFixRefusal::OverrideChangesPaths,
+        },
+    })
+}
+
 /// What the place `location` offers: the provenance, the buried triangles,
 /// the graft of every preventive override that passes the obstacle check and
 /// the proof on the paths around, and the choice that makes them. Only reads;
@@ -668,6 +688,10 @@ pub fn world_check(
     let buried = buried_of(options, &read);
     let mut grafts = Vec::new();
     for mesh in &provenance.meshes {
+        if let Some(refused) = refused_override(mesh) {
+            grafts.push(refused);
+            continue;
+        }
         if mesh.class != Some(OverrideClass::Preventive) {
             continue;
         }
@@ -966,6 +990,40 @@ mod tests {
             }
         ));
     }
+    fn mesh_with(class: Option<OverrideClass>) -> PathProvenance {
+        PathProvenance {
+            navmesh: "skyrim.esm:1000".to_owned(),
+            winner: "mod.esp".to_owned(),
+            base: None,
+            class,
+            change: mallet_core::paths_world::OverrideChange::default(),
+            winner_serves: Vec::new(),
+            losers: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_override_that_is_not_preventive_is_told_as_refused() {
+        for class in [OverrideClass::OwnPaths, OverrideClass::Mixed] {
+            let graft = refused_override(&mesh_with(Some(class))).unwrap();
+            assert_eq!(graft.class, class);
+            assert_eq!(
+                graft.fix,
+                PathFix::Refused {
+                    reason: PathFixRefusal::OverrideChangesPaths
+                }
+            );
+            assert!(graft.removed.is_empty() && graft.added.is_empty());
+        }
+        // A preventive override is checked for a graft instead, and a mesh
+        // with no override has nothing to tell.
+        assert_eq!(
+            refused_override(&mesh_with(Some(OverrideClass::Preventive))),
+            None
+        );
+        assert_eq!(refused_override(&mesh_with(None)), None);
+    }
+
     #[test]
     fn a_graft_refused_because_the_override_changed_the_paths_says_so() {
         assert_eq!(

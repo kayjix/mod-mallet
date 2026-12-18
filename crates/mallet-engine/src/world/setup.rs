@@ -295,100 +295,24 @@ fn read_official(reader: &AreaReader, around: &Around) -> OfficialRead {
     read
 }
 
-/// Everything the game alone has in the cells of a worldspace `around`
-/// and the rectangle `centre`, `radius`: meshes, land and objects by cell.
-/// It runs beside the read of the setup, on its own reader.
+/// Everything the game alone has in the cells `cells` of a worldspace
+/// (`around` holds the same cells): meshes, land and objects by cell. Only
+/// the blocks that hold them are read, however far apart they lie.
 fn read_game_alone(
     reader: &mut AreaReader,
     world: &str,
     around: &Around,
-    centre: [f32; 2],
-    radius: f32,
+    cells: &BTreeSet<Cell>,
 ) -> (OfficialRead, BTreeMap<Cell, Vec<WorldObject>>) {
     let read = read_official(reader, around);
     let mut objects: BTreeMap<Cell, Vec<WorldObject>> = BTreeMap::new();
-    for object in reader.objects(world, centre, radius) {
+    for object in reader.objects_in(world, cells) {
         let cell = cell_of_point(f64::from(object.position[0]), f64::from(object.position[1]));
         if let Some(found) = world_object(reader, &object, None) {
             objects.entry(cell).or_default().push(found);
         }
     }
     (read, objects)
-}
-
-/// The rectangle that holds `cells`, as the centre and the half side the
-/// readers of objects and land take.
-fn square_of(read: &BTreeSet<Cell>) -> ([f32; 2], f32) {
-    let (west, east) = bounds(read.iter().map(|c| c.0));
-    let (south, north) = bounds(read.iter().map(|c| c.1));
-    let width = f64::from(east - west + 1) * CELL;
-    let height = f64::from(north - south + 1) * CELL;
-    // A rectangle that is not square is read as the square around it. Cell
-    // numbers are small, so the conversions to `f32` lose nothing.
-    #[allow(clippy::cast_possible_truncation)]
-    (
-        [
-            (f64::from(west) * CELL + width / 2.0) as f32,
-            (f64::from(south) * CELL + height / 2.0) as f32,
-        ],
-        (width.max(height) / 2.0 - 1.0).max(1.0) as f32,
-    )
-}
-
-/// How far apart, in cells, two groups of cells may lie and still be read
-/// in one rectangle: a rectangle is read through every plugin, which costs
-/// the same however few cells are wanted of it.
-const CLUSTER_GAP: i32 = 6;
-
-/// The bounding box of cells: west, east, south, north.
-fn box_of(cells: &BTreeSet<Cell>) -> (i32, i32, i32, i32) {
-    let (west, east) = bounds(cells.iter().map(|c| c.0));
-    let (south, north) = bounds(cells.iter().map(|c| c.1));
-    (west, east, south, north)
-}
-
-/// `cells` cut into groups that lie together, each to be read in one
-/// rectangle: neighbours (also by a corner) are one group, and groups whose
-/// boxes are within [`CLUSTER_GAP`] cells of each other are one.
-fn clusters_of(cells: &BTreeSet<Cell>) -> Vec<BTreeSet<Cell>> {
-    let mut left: BTreeSet<Cell> = cells.clone();
-    let mut groups: Vec<BTreeSet<Cell>> = Vec::new();
-    while let Some(first) = left.pop_first() {
-        let mut group = BTreeSet::from([first]);
-        let mut open = vec![first];
-        while let Some((x, y)) = open.pop() {
-            for dx in -1..=1 {
-                for dy in -1..=1 {
-                    let near = (x.saturating_add(dx), y.saturating_add(dy));
-                    if left.remove(&near) {
-                        group.insert(near);
-                        open.push(near);
-                    }
-                }
-            }
-        }
-        groups.push(group);
-    }
-    loop {
-        let boxes: Vec<(i32, i32, i32, i32)> = groups.iter().map(box_of).collect();
-        let pair = (0..groups.len()).find_map(|a| {
-            ((a + 1)..groups.len()).find_map(|b| {
-                let (one, two) = (boxes.get(a)?, boxes.get(b)?);
-                let apart_x = (one.0 - two.1).max(two.0 - one.1);
-                let apart_y = (one.2 - two.3).max(two.2 - one.3);
-                (apart_x <= CLUSTER_GAP && apart_y <= CLUSTER_GAP).then_some((a, b))
-            })
-        });
-        let Some((a, b)) = pair else {
-            break;
-        };
-        let other = groups.swap_remove(b);
-        if let Some(group) = groups.get_mut(a) {
-            group.extend(other);
-        }
-    }
-    groups.sort();
-    groups
 }
 
 impl SetupReader {
@@ -408,28 +332,13 @@ impl SetupReader {
             data.cells.values().flat_map(|cell| cell.navmeshes.iter()),
             world,
         );
-        let mut read = OfficialRead::default();
-        let mut objects: BTreeMap<Cell, Vec<WorldObject>> = BTreeMap::new();
-        for part in clusters_of(&todo) {
-            let mut around = Around::default();
-            around
-                .worlds
-                .entry(world.to_owned())
-                .or_default()
-                .extend(part.iter().copied());
-            let (centre, radius) = square_of(&part);
-            let (found, found_objects) =
-                read_game_alone(&mut self.official, world, &around, centre, radius);
-            read.navmeshes.extend(found.navmeshes);
-            read.ground.extend(found.ground);
-            // A rectangle also holds cells of its neighbours' groups: each cell's
-            // objects come from the group the cell belongs to.
-            for (cell, list) in found_objects {
-                if part.contains(&cell) {
-                    objects.entry(cell).or_default().extend(list);
-                }
-            }
-        }
+        let mut around = Around::default();
+        around
+            .worlds
+            .entry(world.to_owned())
+            .or_default()
+            .extend(todo.iter().copied());
+        let (mut read, objects) = read_game_alone(&mut self.official, world, &around, &todo);
         read.ground
             .retain(|cell| world_id.as_ref().is_none_or(|id| &cell.worldspace == id));
         attach_official(&mut data.cells, read, &objects, &todo);

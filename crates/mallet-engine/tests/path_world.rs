@@ -391,8 +391,18 @@ fn an_override_with_paths_of_its_own_is_not_grafted() {
     assert_eq!(mesh.winner_serves[0].placed_by, "copy.esp");
     assert_eq!(mesh.losers[0].serves.len(), 1);
     assert_eq!(check.provenance.placed.len(), 2);
-    // Nothing is grafted, and nothing else is to be done.
-    assert!(check.grafts.is_empty());
+    // Nothing is grafted, and nothing else is to be done; the refusal is
+    // told, so that the module lists the place with its reason.
+    let [graft] = check.grafts.as_slice() else {
+        panic!("{:?}", check.grafts);
+    };
+    assert_eq!(graft.class, OverrideClass::Mixed);
+    assert_eq!(
+        graft.fix,
+        mallet_core::paths_between::PathFix::Refused {
+            reason: mallet_core::paths_between::PathFixRefusal::OverrideChangesPaths
+        }
+    );
     assert!(check.choice.is_none());
 }
 

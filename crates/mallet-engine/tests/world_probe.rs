@@ -3097,7 +3097,6 @@ fn anchors_at_named_places() {
 fn followup_run() {
     use mallet_engine::world::audited::AuditDetector;
     use mallet_engine::world::detect::TriangleClass;
-    use mallet_engine::world::pool::Cores;
     use mallet_engine::world::run::{WorldRequest, WorldServices, run_world};
     use mallet_engine::world::snapshot::PlaceKey;
     use mallet_engine::world::source::{CellChoice, WorldScope};
@@ -3135,11 +3134,13 @@ fn followup_run() {
         )
     });
     println!(
-        "FOLLOWUP_TIMES total {total:.0} ms, read {} ms, detect {} ms, cells {} done {}",
+        "FOLLOWUP_TIMES total {total:.0} ms, read {} ms, detect {} ms, cells {} done {}, game alone {} ms for {} cells",
         outcome.summary.read_ms,
         outcome.summary.detect_ms,
         outcome.summary.cells_total,
-        outcome.summary.cells_done
+        outcome.summary.cells_done,
+        outcome.summary.official_ms,
+        outcome.summary.official_cells
     );
     let mut flagged = 0usize;
     for ((place, cell), found) in &outcome.results {
@@ -3174,6 +3175,7 @@ fn followup_anchors() {
     for c in census.navm_ext.keys().filter(|c| c.0 == "Tamriel") {
         cells.insert((c.1, c.2));
     }
+    let counted = cells.len();
     let reader = open_reader(&setup);
     let ((_, _, anchors), took) = timed(|| reader.navmeshes_anchored(&around));
     let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
@@ -3181,8 +3183,7 @@ fn followup_anchors() {
         *by_kind.entry(format!("{:?}", anchor.kind)).or_default() += 1;
     }
     println!(
-        "FOLLOWUP_ANCHORS {} cells, {} anchors in {took:.0} ms: {by_kind:?}",
-        cells.len(),
+        "FOLLOWUP_ANCHORS {counted} cells, {} anchors in {took:.0} ms: {by_kind:?}",
         anchors.len()
     );
 }
@@ -3240,4 +3241,75 @@ fn followup_official_batch() {
         wanted.len(),
         given.len()
     );
+}
+
+/// The two ways of giving the engine the game's side must give the same
+/// bytes on the real setup: the game alone read for every cell up front (as
+/// before the batch) against the engine's own batch for the cells with
+/// damage. Also times both reads. Read only.
+#[test]
+#[ignore = "reads the real setup"]
+fn followup_equivalence() {
+    use mallet_engine::world::audited::AuditDetector;
+    use mallet_engine::world::pool::Cores;
+    use mallet_engine::world::run::{WorldRequest, WorldServices, run_world};
+    use mallet_engine::world::setup::SetupReader;
+    use mallet_engine::world::snapshot::PlaceKey;
+    use mallet_engine::world::source::{CellChoice, FixedReader, WorldReader, WorldScope};
+    let setup = setup();
+    let place = PlaceKey::World("Tamriel".to_owned());
+    let mut scope = WorldScope::default();
+    scope
+        .places
+        .insert(place.clone(), CellChoice::TouchedByMods);
+    let (mut reader, models) = SetupReader::for_options(&setup.options).unwrap();
+    let (mut everywhere, t_read) = timed(|| reader.read(&scope));
+    let all: BTreeSet<(i32, i32)> = everywhere.places[&place].cells.keys().copied().collect();
+    let ((), t_all) = timed(|| {
+        reader.read_official(
+            &mut everywhere,
+            &BTreeMap::from([(place.clone(), all.clone())]),
+        )
+    });
+    println!(
+        "EQUIV read {t_read:.0} ms, the game alone for all {} cells {t_all:.0} ms",
+        all.len()
+    );
+    let run = |reader: Box<dyn WorldReader>| {
+        let mut request = WorldRequest::new(scope.clone());
+        request.cores = Cores::Exact(12);
+        run_world(
+            WorldServices {
+                reader,
+                models: Arc::clone(&models),
+                detector: Arc::new(AuditDetector::new()),
+                cache: None,
+            },
+            &request,
+            &Arc::new(mallet_engine::world::pool::Control::new()),
+            None,
+        )
+    };
+    let (first, t_first) = timed(|| run(Box::new(FixedReader::new(everywhere))));
+    let (second, t_second) = timed(|| {
+        run(Box::new(
+            SetupReader::new(&setup.options).expect("the setup is known"),
+        ))
+    });
+    let bytes = |outcome: &mallet_engine::world::run::WorldOutcome| {
+        serde_json::to_string(&outcome.results.iter().collect::<Vec<_>>()).unwrap()
+    };
+    println!(
+        "EQUIV every cell up front {t_first:.0} ms ({} cells), the batch {t_second:.0} ms ({} cells, game alone {} ms for {} cells)",
+        first.results.len(),
+        second.results.len(),
+        second.summary.official_ms,
+        second.summary.official_cells
+    );
+    println!(
+        "EQUIV identical bytes: {} ({} bytes)",
+        bytes(&first) == bytes(&second),
+        bytes(&first).len()
+    );
+    assert_eq!(bytes(&first), bytes(&second));
 }

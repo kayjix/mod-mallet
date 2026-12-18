@@ -752,16 +752,15 @@ fn the_check_after_a_scan_notices_a_change_on_the_games_side_alone() {
     // The plugins are another file, which says nothing yet: the stamp differs.
     let mut same = Lazy::new(&snapshot);
     same.setup.stamp = "stamp-2".to_owned();
-    assert!(
-        changed_since(&mut same, &version, &cache())
-            .changed
-            .is_empty()
+    assert_eq!(
+        changed_since(&mut same, &version, &cache()).changed.len(),
+        0
     );
     let mut other = Lazy::new(&snapshot);
     other.setup.stamp = "stamp-3".to_owned();
     other.official.get_mut(&(1, 1)).unwrap().land = OfficialLand::Differs(Some(ground((1, 1), 40)));
     let found = changed_since(&mut other, &version, &cache());
-    assert!(!found.changed.is_empty());
+    assert_ne!(found.changed.len(), 0);
     assert!(
         found
             .changed

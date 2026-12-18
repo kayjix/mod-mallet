@@ -749,6 +749,31 @@ mod tests {
     }
 
     #[test]
+    fn an_override_that_really_changes_the_paths_is_listed_as_not_repairable_with_its_reason() {
+        let buried = BuriedCount {
+            navmesh: "a".to_owned(),
+            triangles: 100,
+            ..BuriedCount::default()
+        };
+        let mut check = check_with(buried, false);
+        check.grafts.push(mallet_core::paths_world::WorldGraft {
+            navmesh: "skyrim.esm:1000".to_owned(),
+            class: OverrideClass::OwnPaths,
+            fix: PathFix::Refused {
+                reason: mallet_core::paths_between::PathFixRefusal::OverrideChangesPaths,
+            },
+            removed: Vec::new(),
+            added: Vec::new(),
+        });
+        let place = place_of(&here(), "x".to_owned(), 0, 0, &check).unwrap();
+        assert_eq!(place.group, WorldGroup::Unrepairable);
+        assert_eq!(
+            place.graft_refusal,
+            Some(mallet_core::paths_between::PathFixRefusal::OverrideChangesPaths)
+        );
+    }
+
+    #[test]
     fn a_place_with_nothing_to_tell_is_not_listed() {
         let buried = BuriedCount {
             navmesh: "a".to_owned(),

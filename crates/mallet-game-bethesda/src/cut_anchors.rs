@@ -596,7 +596,7 @@ mod tests {
 
     #[test]
     fn a_link_of_a_deleted_or_switched_off_door_names_nothing() {
-        let masters: Vec<String> = Vec::new();
+        let masters = vec!["Main.esm".to_owned()];
         let mut collector = Collector::default();
         collector.base(&record(*b"DOOR", 0x20, Vec::new()), &masters, "Main.esm");
         collector.base(
