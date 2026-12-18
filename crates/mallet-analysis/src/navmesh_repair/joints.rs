@@ -64,6 +64,13 @@ pub struct Joints {
     /// not walkable, a solid stands there, or the gap is wider than a
     /// triangle closes.
     pub left: u32,
+    /// Of those left, how many because the floor between is too steep.
+    pub steep: u32,
+    /// Of those left, how many because something solid stands in the gap.
+    pub solid: u32,
+    /// Of those left, how many because the gap is wider than a triangle
+    /// closes.
+    pub wide: u32,
 }
 
 impl Joints {
@@ -74,6 +81,9 @@ impl Joints {
             found: self.found.saturating_add(other.found),
             triangles: self.triangles.saturating_add(other.triangles),
             left: self.left.saturating_add(other.left),
+            steep: self.steep.saturating_add(other.steep),
+            solid: self.solid.saturating_add(other.solid),
+            wide: self.wide.saturating_add(other.wide),
         }
     }
 }
@@ -202,6 +212,12 @@ pub(crate) fn join_shape(
                 |number: u32| made.contains(&number) || fresh.is_none_or(|f| f.contains(&number));
             if fans.len() >= 2 && fans.iter().flatten().any(|(number, _)| is_new(*number)) {
                 laid.joints.left = laid.joints.left.saturating_add(1);
+                match why_left(shape, &pins, &fans, &is_new, blocked) {
+                    Some("steep") => laid.joints.steep = laid.joints.steep.saturating_add(1),
+                    Some("solid") => laid.joints.solid = laid.joints.solid.saturating_add(1),
+                    Some("wide") => laid.joints.wide = laid.joints.wide.saturating_add(1),
+                    _ => {}
+                }
             }
         }
     }
@@ -371,15 +387,10 @@ struct Gap {
     span: f64,
 }
 
-/// The narrowest gap between two of `fans` that one triangle closes.
-fn best(
-    shape: &NavmeshShape,
-    pins: &BTreeMap<Corner, Vec<Pin>>,
-    fans: &[Vec<Pin>],
-    is_new: &dyn Fn(u32) -> bool,
-    blocked: Blocked<'_>,
-) -> Option<Gap> {
-    let mut best: Option<Gap> = None;
+/// Every gap between two of `fans` that a triangle could close, as far as
+/// the edges go, where one of the two fans is new.
+fn gaps(shape: &NavmeshShape, fans: &[Vec<Pin>], is_new: &dyn Fn(u32) -> bool) -> Vec<Gap> {
+    let mut found = Vec::new();
     for (i, from) in fans.iter().enumerate() {
         for (j, to) in fans.iter().enumerate() {
             if i == j
@@ -403,25 +414,55 @@ fn best(
                     let Some(b) = at(shape, u, back) else {
                         continue;
                     };
-                    let gap = Gap {
+                    found.push(Gap {
                         first: (t, k),
                         second: (u, back),
                         corner: here,
                         a,
                         b,
                         span: (f64::from(a.1[0] - b.1[0])).hypot(f64::from(a.1[1] - b.1[1])),
-                    };
-                    if best.is_some_and(|known| known.span <= gap.span) {
-                        continue;
-                    }
-                    if closes(shape, pins, &gap, blocked) {
-                        best = Some(gap);
-                    }
+                    });
                 }
             }
         }
     }
+    found
+}
+
+/// The narrowest gap between two of `fans` that one triangle closes.
+fn best(
+    shape: &NavmeshShape,
+    pins: &BTreeMap<Corner, Vec<Pin>>,
+    fans: &[Vec<Pin>],
+    is_new: &dyn Fn(u32) -> bool,
+    blocked: Blocked<'_>,
+) -> Option<Gap> {
+    let mut best: Option<Gap> = None;
+    for gap in gaps(shape, fans, is_new) {
+        if best.is_some_and(|known| known.span <= gap.span) {
+            continue;
+        }
+        if closes(shape, pins, &gap, blocked) {
+            best = Some(gap);
+        }
+    }
     best
+}
+
+/// Why a corner stays open: the refusal of the narrowest gap between two of
+/// `fans`, which is `steep`, `solid`, `wide` or another one the check does not
+/// tell.
+fn why_left(
+    shape: &NavmeshShape,
+    pins: &BTreeMap<Corner, Vec<Pin>>,
+    fans: &[Vec<Pin>],
+    is_new: &dyn Fn(u32) -> bool,
+    blocked: Blocked<'_>,
+) -> Option<&'static str> {
+    gaps(shape, fans, is_new)
+        .into_iter()
+        .min_by(|a, b| a.span.total_cmp(&b.span))
+        .and_then(|gap| refusal(shape, pins, &gap, blocked))
 }
 
 /// Why the triangle of `gap` may not be laid, if it may not: it must turn
@@ -660,6 +701,8 @@ mod tests {
         assert_eq!(laid.joints.found, 1);
         assert_eq!(laid.joints.triangles, 0);
         assert_eq!(laid.joints.left, 1);
+        assert_eq!(laid.joints.solid, 1);
+        assert_eq!((laid.joints.steep, laid.joints.wide), (0, 0));
         assert_eq!(shape.triangles.len(), 2);
     }
 
@@ -672,6 +715,8 @@ mod tests {
         let laid = join_shape(&mut shape, &BTreeSet::new(), None, &nothing);
         assert_eq!(laid.joints.triangles, 0);
         assert_eq!(laid.joints.left, 1);
+        assert_eq!(laid.joints.steep, 1);
+        assert_eq!((laid.joints.solid, laid.joints.wide), (0, 0));
     }
 
     #[test]
@@ -689,6 +734,8 @@ mod tests {
         let laid = join_shape(&mut shape, &BTreeSet::new(), None, &nothing);
         assert_eq!(laid.joints.triangles, 0);
         assert_eq!(laid.joints.left, 1);
+        assert_eq!(laid.joints.wide, 1);
+        assert_eq!((laid.joints.steep, laid.joints.solid), (0, 0));
     }
 
     #[test]
@@ -873,6 +920,9 @@ mod never_panics {
             let laid = join_shape(&mut shape, &cut, (!all).then_some(&fresh), &blocked);
             prop_assert_eq!(shape.triangles.len(), before + laid.triangles.len());
             prop_assert!(laid.joints.left <= laid.joints.found);
+            prop_assert!(
+                laid.joints.steep + laid.joints.solid + laid.joints.wide <= laid.joints.left
+            );
         }
     }
 }

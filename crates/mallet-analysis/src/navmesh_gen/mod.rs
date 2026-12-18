@@ -239,9 +239,7 @@ impl Timings {
             ("total", self.total),
         ]
     }
-}
 
-impl Timings {
     /// The stages as one line with their shares of the whole, for probes:
     /// `total 812 ms: voxels 310 ms (38 %), ...`.
     #[must_use]

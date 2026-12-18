@@ -14,6 +14,7 @@ import type {
 import type { LostPlace, PathStack } from "./generated/rendered-report";
 import { objectMovesOf } from "./moves.ts";
 import { objectsOf, type Pair, type PatchChoices } from "./patch.ts";
+import type { JointsWhy } from "./paths-relay-texts.ts";
 
 /** How far the generator can be trusted with a result. */
 export type Tier = NonNullable<PathBuildCheck["quality"]>["tier"];
@@ -118,18 +119,24 @@ export function tierTitle(
 /** What was done about corners where new paths met others at a point only; empty where there were none. */
 export function jointsNote(
   joints: PathBuildCheck["joints"],
-  say: (joined: number, left: number) => string,
+  say: (joined: number, left: number, why: JointsWhy) => string,
 ): string {
   if (joints === undefined || joints === null || joints.found === 0) {
     return "";
   }
   const left = Math.min(joints.left, joints.found);
-  return say(joints.found - left, left);
+  return say(joints.found - left, left, joints);
 }
 
-/** A tier's tooltip with the line about old paths put back, where `count` is above 0. */
-export function leanTitle(hint: string, leansOnOld: string, count: number | undefined): string {
-  return (count ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
+/** A tier's tooltip with the line about old paths put back, where `count` is above 0, and the one about corner gaps. */
+export function leanTitle(
+  hint: string,
+  leansOnOld: string,
+  count: number | undefined,
+  jointsLine = "",
+): string {
+  const lean = (count ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
+  return jointsLine === "" ? lean : `${lean} ${jointsLine}`;
 }
 
 /** The tier of a check, when the generator rated it. */

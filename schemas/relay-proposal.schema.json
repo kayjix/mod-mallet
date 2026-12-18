@@ -367,6 +367,27 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "solid": {
+          "description": "Of those left, how many because something solid stands in the gap.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "steep": {
+          "description": "Of those left, how many because the floor between is too steep.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "wide": {
+          "description": "Of those left, how many because the gap is too wide for a triangle.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
         }
       },
       "required": [

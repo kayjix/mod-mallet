@@ -151,15 +151,53 @@ test("a tier that leans on old paths put back says so in its tooltip", () => {
   }
 });
 
+test("a tooltip with the old paths put back and corner gaps joins both lines", () => {
+  const note = jointsNote(
+    { found: 1, laid: 1, left: 0, steep: 0, solid: 0, wide: 0 },
+    pathsRelayTexts.en.joints,
+  );
+  assert.equal(leanTitle("Good.", "Leans.", 2, note), "Good. Leans. 1 corner gap joined");
+  assert.equal(leanTitle("Good.", "Leans.", 0, note), "Good. 1 corner gap joined");
+  assert.equal(leanTitle("Good.", "Leans.", 0), "Good.");
+});
+
 test("the tooltip of the tier tells what was done about corner gaps", () => {
   const en = pathsRelayTexts.en;
   const de = pathsRelayTexts.de;
-  const say = (joints: { found: number; laid: number; left: number } | undefined, lang = en) =>
-    jointsNote(joints, lang.joints);
+  type Gaps = {
+    found: number;
+    laid: number;
+    left: number;
+    steep?: number;
+    solid?: number;
+    wide?: number;
+  };
+  const say = (joints: Gaps | undefined, lang = en) =>
+    jointsNote(joints && { steep: 0, solid: 0, wide: 0, ...joints }, lang.joints);
   assert.equal(say({ found: 4, laid: 3, left: 1 }), "3 corner gaps joined, 1 left open");
   assert.equal(say({ found: 1, laid: 1, left: 0 }), "1 corner gap joined");
   assert.equal(say({ found: 2, laid: 0, left: 2 }), "2 corner gaps left open");
   assert.equal(say({ found: 1, laid: 0, left: 1 }), "1 corner gap left open");
+  assert.equal(
+    say({ found: 4, laid: 3, left: 1, steep: 1 }),
+    "3 corner gaps joined, 1 left open (too steep)",
+  );
+  assert.equal(
+    say({ found: 5, laid: 0, left: 5, steep: 2, wide: 1 }),
+    "5 corner gaps left open (2 too steep, 1 too wide)",
+  );
+  assert.equal(
+    say({ found: 2, laid: 0, left: 2, solid: 2 }),
+    "2 corner gaps left open (something solid in the way)",
+  );
+  assert.equal(
+    say({ found: 2, laid: 1, left: 1, steep: 1 }, de),
+    "1 Eckenlücke geschlossen, 1 blieb offen (zu steil)",
+  );
+  assert.equal(
+    say({ found: 3, laid: 0, left: 3, wide: 3 }, de),
+    "3 Eckenlücken blieben offen (zu weit)",
+  );
   assert.equal(say({ found: 0, laid: 0, left: 0 }), "");
   assert.equal(say(undefined), "");
   assert.equal(say({ found: 4, laid: 3, left: 1 }, de), "3 Eckenlücken geschlossen, 1 blieb offen");

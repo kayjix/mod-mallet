@@ -658,6 +658,9 @@ fn corner_joints(joints: mallet_analysis::navmesh_repair::Joints) -> Option<Path
         found: joints.found,
         laid: joints.triangles,
         left: joints.left,
+        steep: joints.steep,
+        solid: joints.solid,
+        wide: joints.wide,
     })
 }
 
@@ -878,12 +881,17 @@ mod tests {
             corner_joints(Joints {
                 found: 4,
                 triangles: 3,
-                left: 1
+                left: 1,
+                steep: 1,
+                ..Joints::default()
             }),
             Some(PathBuildJoints {
                 found: 4,
                 laid: 3,
-                left: 1
+                left: 1,
+                steep: 1,
+                solid: 0,
+                wide: 0
             })
         );
     }

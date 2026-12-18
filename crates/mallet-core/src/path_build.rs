@@ -182,6 +182,15 @@ pub struct PathBuildJoints {
     /// How many corners stay joined at the corner only: the floor between is
     /// not walkable, something solid stands there, or the gap is too wide.
     pub left: u32,
+    /// Of those left, how many because the floor between is too steep.
+    #[serde(default)]
+    pub steep: u32,
+    /// Of those left, how many because something solid stands in the gap.
+    #[serde(default)]
+    pub solid: u32,
+    /// Of those left, how many because the gap is too wide for a triangle.
+    #[serde(default)]
+    pub wide: u32,
 }
 
 /// How far paths the generator made can be trusted (ADR 0119): from the

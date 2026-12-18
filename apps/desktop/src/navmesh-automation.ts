@@ -44,6 +44,8 @@ export interface NavmeshProposal {
   newMeshes: number;
   /** How many proofs of its reach rest on old paths the repair put back; 0 where none. */
   leansOnOld?: number;
+  /** What was done about corners where the new paths met others at a point only; absent where there were none. */
+  joints?: PathBuildCheck["joints"];
   /** What Automatic does with it. */
   takes: Takes;
   /** The places characters no longer reach with it, by name. */
@@ -125,6 +127,7 @@ export function buildProposal(
     tier,
     newMeshes: check?.newMeshes ?? 0,
     leansOnOld: check?.quality?.leansOnOld ?? 0,
+    joints: check?.joints,
     takes,
     lost,
     offer: generatedOffer(
@@ -152,6 +155,7 @@ export function regionProposal(
     tier,
     newMeshes: found.newMeshes,
     leansOnOld: found.quality?.leansOnOld ?? 0,
+    joints: found.joints,
     takes,
     lost: found.lost,
     offer: generatedOffer(

@@ -3,6 +3,27 @@
 import type { Lang } from "./i18n";
 import type { Tier } from "./paths-relay";
 
+/** Why corner gaps stay open, as counts of those left. */
+export interface JointsWhy {
+  steep?: number;
+  solid?: number;
+  wide?: number;
+}
+
+/** The reasons of the gaps left open, as "too steep" or "1 too steep, 2 too wide"; empty where none is known. */
+function because(
+  why: JointsWhy,
+  left: number,
+  labels: Record<keyof JointsWhy, string>,
+  brackets: [string, string],
+) {
+  const parts = (["steep", "solid", "wide"] as const)
+    .map((key) => [key, why[key] ?? 0] as const)
+    .filter(([, count]) => count > 0)
+    .map(([key, count]) => (count === left ? labels[key] : `${count} ${labels[key]}`));
+  return parts.length === 0 ? "" : `${brackets[0]}${parts.join(", ")}${brackets[1]}`;
+}
+
 export interface PathsRelayTexts {
   /** The button. */
   lay: string;
@@ -15,7 +36,7 @@ export interface PathsRelayTexts {
   /** Added to the tooltip of the tier where some of the proof rests on old paths put back. */
   leansOnOld: string;
   /** What was done about corners where new paths met others at a point only: joined, left. */
-  joints: (joined: number, left: number) => string;
+  joints: (joined: number, left: number, why: JointsWhy) => string;
   /** What the new paths do. */
   result: (takenOut: number, laid: number, squareMetres: number) => string;
   reached: (count: number) => string;
@@ -40,12 +61,20 @@ const en: PathsRelayTexts = {
       "The new paths miss ground, doors or markers, or lose a place. Look at them closely; Automatic never keeps these.",
   },
   leansOnOld: "Part of this rests on old paths that were put back where they were.",
-  joints: (joined, left) => {
+  joints: (joined, left, why) => {
     const gaps = (count: number) => (count === 1 ? "1 corner gap" : `${count} corner gaps`);
     if (left === 0) {
       return `${gaps(joined)} joined`;
     }
-    return joined === 0 ? `${gaps(left)} left open` : `${gaps(joined)} joined, ${left} left open`;
+    const reason = because(
+      why,
+      left,
+      { steep: "too steep", solid: "something solid in the way", wide: "too wide" },
+      [" (", ")"],
+    );
+    return joined === 0
+      ? `${gaps(left)} left open${reason}`
+      : `${gaps(joined)} joined, ${left} left open${reason}`;
   },
   result: (takenOut, laid, squareMetres) =>
     `${takenOut} taken out, ${laid} laid anew (about ${squareMetres} m²)`,
@@ -72,15 +101,21 @@ const de: PathsRelayTexts = {
       "Den neuen Wegen fehlen Boden, Türen oder Markierungen, oder ein Ort geht verloren. Sieh sie dir genau an; die Automatik behält so etwas nie.",
   },
   leansOnOld: "Ein Teil davon beruht auf alten Wegen, die wieder an ihren Platz gesetzt wurden.",
-  joints: (joined, left) => {
+  joints: (joined, left, why) => {
     const gaps = (count: number) => (count === 1 ? "1 Eckenlücke" : `${count} Eckenlücken`);
     if (left === 0) {
       return `${gaps(joined)} geschlossen`;
     }
-    if (joined === 0) {
-      return left === 1 ? `${gaps(left)} blieb offen` : `${gaps(left)} blieben offen`;
-    }
-    return `${gaps(joined)} geschlossen, ${left} ${left === 1 ? "blieb" : "blieben"} offen`;
+    const reason = because(
+      why,
+      left,
+      { steep: "zu steil", solid: "etwas Festes im Weg", wide: "zu weit" },
+      [" (", ")"],
+    );
+    const stayed = left === 1 ? "blieb" : "blieben";
+    return joined === 0
+      ? `${gaps(left)} ${stayed} offen${reason}`
+      : `${gaps(joined)} geschlossen, ${left} ${stayed} offen${reason}`;
   },
   result: (takenOut, laid, squareMetres) =>
     `${takenOut} herausgenommen, ${laid} neu gelegt (etwa ${squareMetres} m²)`,

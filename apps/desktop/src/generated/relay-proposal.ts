@@ -368,6 +368,18 @@ export interface PathBuildJoints {
    * not walkable, something solid stands there, or the gap is too wide.
    */
   left: number;
+  /**
+   * Of those left, how many because something solid stands in the gap.
+   */
+  solid?: number;
+  /**
+   * Of those left, how many because the floor between is too steep.
+   */
+  steep?: number;
+  /**
+   * Of those left, how many because the gap is too wide for a triangle.
+   */
+  wide?: number;
 }
 /**
  * The checks behind a [`PathQualityTier`].

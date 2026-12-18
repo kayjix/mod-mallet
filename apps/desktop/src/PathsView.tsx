@@ -75,7 +75,8 @@ import { LegendBox } from "./paths-legend-box";
 import { MalProposal } from "./paths-mal";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { pathsModeTexts } from "./paths-mode-texts";
-import { leanTitle, lostArea } from "./paths-relay";
+import { jointsNote, leanTitle, lostArea } from "./paths-relay";
+import { pathsRelayTexts } from "./paths-relay-texts";
 import {
   type ChosenSeen,
   fadedGroups,
@@ -1695,7 +1696,12 @@ function RepairAllSafe({
                           {" "}
                           <Chip
                             tone={TIER_TONE[tier]}
-                            title={leanTitle(u.tierHint[tier], u.leansOnOld, found.leansOnOld)}
+                            title={leanTitle(
+                              u.tierHint[tier],
+                              u.leansOnOld,
+                              found.leansOnOld,
+                              jointsNote(found.joints, pathsRelayTexts[lang].joints),
+                            )}
                           >
                             {u.tier[tier]}
                           </Chip>
