@@ -188,7 +188,7 @@ Among the recommendations (a row whose details open to the advice); on the Mods 
 Nothing of the overview as it is now (versions 0.5.0 to 0.7.0) was tried in the game or on a real removal; it was seen with sample data and with the tests.
 
 - The trouble report and its grade thresholds were tested with made-up data only; on a real setup the five biggest troublemakers still have to be read against what the user knows. The grade does not weigh a mod's share of the pairs; a mod that collides with nothing but the game's own plugin counts its spots all the same.
-- Trimming takes back paths only through repairs the Paths page calls safe; a broken mesh no safe repair covers is left to the Paths page. A mod that wins broken paths but no collision spot can still be trimmed (the preview then counts only meshes).
+- Trimming takes back paths only through repairs the Paths page calls safe; a broken mesh no safe repair covers is left to the Paths page, on purpose (2026-12-18): writing the game's own mesh there instead would undo the work of other mods on it and could break links to neighbouring meshes that work today, which the safe repairs are checked against; the panel says how many meshes stay with the Paths page. A mod that wins broken paths but no collision spot can still be trimmed (the preview then counts only meshes).
 - *Remove* is the mod manager's switch-off, not a removal of files; the mod stays in its list.
 - A mod graded for lost files only has nothing to trim.
 
@@ -226,6 +226,7 @@ Nothing of the overview as it is now (versions 0.5.0 to 0.7.0) was tried in the 
 - **2026-12-17**: the overview head can show the player's Steam achievements as one line, behind a switch in the settings that is off at first (package 19, [0123](../adr/0123-steam-achievements-are-read-from-local-files.md)).
 - **2026-12-17**: *What waits for you* has a tile for places that were not fine in the game (the patch's own and the fixed test places), leading to the check list; the line *places to check* no longer counts them.
 - **2026-12-18**: *What waits for you* holds at 1280x720 with five kinds of tiles: compact tiles with two lines of text at most, the tiles scroll inside the panel, and *Everything that is open* moved beside the title.
+- **2026-12-18**: trimming a mod says after the run how many of its broken meshes of paths no safe repair covered (they stay with the Paths page, a deliberate limit); `takeWay` returns `pathsLeft`, counted once per mesh and without those already decided.
 - **2026-12-18**: before any game is chosen, the greeting says *your game* instead of leaving the name out.
 
 Where a decision record and the code disagree, this book follows the code: ADR 0022's five numbers and sections, ADR 0043 points 5 and 7 (replaced by 0061 for *collides widely*), ADR 0045's weights for doors and undone navigation meshes and its nine visible steps, ADR 0061's "shown first among the recommendations" (nothing orders it so on the Tasks page), and ADR 0076's summary line and its example of 26 doors that can crash the game.

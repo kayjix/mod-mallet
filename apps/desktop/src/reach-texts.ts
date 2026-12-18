@@ -11,6 +11,8 @@ export interface ReachTexts {
   gone: (what: string) => string;
   /** No way leads there any more. */
   cutOff: (what: string) => string;
+  /** No dry way leads there any more; characters swim (the mark says so). */
+  notOnFoot: (what: string) => string;
   /** A much longer way, or only through the places around. */
   longer: (what: string, from: string, before: number, after: number | null) => string;
   /** More changes than are listed. */
@@ -48,6 +50,7 @@ const en: ReachTexts = {
   gone: (what) =>
     `${capital(what)} stands on what would be hidden: characters could no longer use it.`,
   cutOff: (what) => `Characters could no longer reach ${what}.`,
+  notOnFoot: (what) => `Characters could no longer walk to ${what}.`,
   longer: (what, from, before, after) =>
     after === null
       ? `From ${from}, characters would reach ${what} only by a way through the places around (${before} m before).`
@@ -82,6 +85,7 @@ const de: ReachTexts = {
   gone: (what) =>
     `${capital(what)} steht auf dem, was versteckt würde: Figuren könnten es nicht mehr benutzen.`,
   cutOff: (what) => `Figuren kämen nicht mehr zu ${dative(what)}.`,
+  notOnFoot: (what) => `Figuren kämen zu ${dative(what)} nicht mehr zu Fuß.`,
   longer: (what, from, before, after) =>
     after === null
       ? `Figuren kämen von ${dative(from)} zu ${dative(what)} nur noch auf einem Weg durch die Umgebung (vorher ${before} m).`

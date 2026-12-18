@@ -6,7 +6,7 @@ import { Check, Pencil } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionResult, type ActionState, useAction, useSession } from "./Actions";
 import { AssetPlaces } from "./asset-places";
-import { WindowedList } from "./CatalogueWindow";
+import { useRowScale, WindowedList } from "./CatalogueWindow";
 import { setInGroup } from "./catalogue-groups";
 import { refreshAfterChoice } from "./catalogue-refresh";
 import {
@@ -16,6 +16,7 @@ import {
   outfitWords,
   useCatalogueTexts,
 } from "./catalogue-texts";
+import { scaledHeight } from "./catalogue-window";
 import type { AssetVersion, AssetVersions } from "./generated/asset-versions";
 import type {
   Catalogue,
@@ -379,6 +380,7 @@ function ItemList({
   const c = useCatalogueTexts();
   // The sections the user opened, by tab, arrangement and name.
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const scale = useRowScale();
   const selectedId = selected?.kind === "item" ? selected.id : null;
   const sections = useMemo(() => {
     const found = new Map<string, CatalogueItem[]>();
@@ -417,7 +419,7 @@ function ItemList({
         sections.selectedSection === title;
       flat.push({
         key: `head|${name}`,
-        height: HEAD_HEIGHT,
+        height: scaledHeight(HEAD_HEIGHT, scale),
         kind: "head",
         title,
         count: items.length,
@@ -425,12 +427,12 @@ function ItemList({
       });
       if (open) {
         for (const item of items) {
-          flat.push({ key: item.id, height: ITEM_HEIGHT, kind: "item", item });
+          flat.push({ key: item.id, height: scaledHeight(ITEM_HEIGHT, scale), kind: "item", item });
         }
       }
     }
     return flat;
-  }, [sections, opened, group, arrange, search]);
+  }, [sections, opened, group, arrange, search, scale]);
 
   if (sections.list.length === 0) {
     return <p className="aside">{c.nothingFound}</p>;
@@ -539,6 +541,7 @@ function ItemRow({
 }
 
 function OutfitList({ index, choices, group, origin, search, selected, onSelect }: ListProps) {
+  const scale = useRowScale();
   const c = useCatalogueTexts();
   const outfits = useMemo(() => {
     // A set is listed with the things the page lists: under weapons, sets
@@ -566,8 +569,8 @@ function OutfitList({ index, choices, group, origin, search, selected, onSelect 
   }, [index, choices, group, origin, search]);
 
   const rows = useMemo(
-    () => outfits.map((outfit) => ({ key: outfit.id, height: SET_HEIGHT })),
-    [outfits],
+    () => outfits.map((outfit) => ({ key: outfit.id, height: scaledHeight(SET_HEIGHT, scale) })),
+    [outfits, scale],
   );
   if (outfits.length === 0) {
     return <p className="aside">{c.nothingFound}</p>;

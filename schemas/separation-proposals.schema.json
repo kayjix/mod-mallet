@@ -448,6 +448,11 @@
         "outcome": {
           "description": "What happens to it.",
           "$ref": "#/$defs/ReachOutcome"
+        },
+        "swimming": {
+          "description": "Whether the way after leads through water, or no way leads there\non dry ground: a longer way or a cut-off place that characters\nreach only by swimming. Only set where the repair makes it so.",
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [

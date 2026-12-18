@@ -68,6 +68,7 @@ export interface TroubleTexts {
   taking: string;
   done: (way: "trim" | "win", places: number, objects: number, paths: number) => string;
   left: (count: number) => string;
+  pathsLeft: (count: number) => string;
   cancel: string;
   nothingToDo: string;
   removeAsk: (mod: string) => string;
@@ -162,6 +163,8 @@ const en: TroubleTexts = {
     `${way === "trim" ? "Trimmed" : "Won"}: ${places} ${places === 1 ? "place" : "places"} decided, ${objects} objects hidden${paths > 0 ? `, ${paths} meshes of paths taken back` : ""}.`,
   left: (count) =>
     `${count} ${count === 1 ? "place was" : "places were"} left open for you: characters walk on what would go there, or it is tied in.`,
+  pathsLeft: (count) =>
+    `${count} broken ${count === 1 ? "mesh of paths has" : "meshes of paths have"} no safe repair and stay${count === 1 ? "s" : ""} with the Paths page.`,
   cancel: "Cancel",
   nothingToDo: "Nothing could be decided here.",
   removeAsk: (mod) => `Switch off ${mod} in your mod manager?`,
@@ -254,6 +257,8 @@ const de: TroubleTexts = {
     `${way === "trim" ? "Abgespeckt" : "Gewonnen"}: ${places} ${places === 1 ? "Ort" : "Orte"} entschieden, ${objects} Objekte versteckt${paths > 0 ? `, ${paths} Weg-Meshes zurückgenommen` : ""}.`,
   left: (count) =>
     `${count} ${count === 1 ? "Ort blieb" : "Orte blieben"} dir überlassen: Dort laufen Figuren auf dem, was wegginge, oder es hängt am Spiel.`,
+  pathsLeft: (count) =>
+    `${count} kaputte${count === 1 ? "s Weg-Mesh hat" : " Weg-Meshes haben"} keine sichere Reparatur und bleib${count === 1 ? "t" : "en"} bei den Wegen.`,
   cancel: "Abbrechen",
   nothingToDo: "Hier ließ sich nichts entscheiden.",
   removeAsk: (mod) => `${mod} in deinem Mod-Manager ausschalten?`,

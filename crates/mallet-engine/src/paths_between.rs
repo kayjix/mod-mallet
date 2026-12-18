@@ -839,9 +839,8 @@ fn consequences(checked: &Checked, repaired: bool) -> (Vec<DoorAfter>, Vec<Reach
         let found = reachability::reachability(&before, &after, &checked.destinations);
         let place = checked.place.clone();
         let inside = checked.inside;
-        crate::reach::changes_of(&found, &checked.destinations, &BTreeMap::new(), |at| {
-            crate::reach::cell_name(&place, inside, at)
-        })
+        let cell = |at: &PlacedDestination| crate::reach::cell_name(&place, inside, at);
+        swim_reach::marked_changes(&before, &after, &swum, &checked.destinations, &found, cell)
     } else {
         Vec::new()
     };

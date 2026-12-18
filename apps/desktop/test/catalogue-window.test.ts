@@ -42,3 +42,15 @@ test("a row in view needs no scrolling, one out of view is brought near the top"
   assert.equal(scrollToShow(layout, 0, 30, 20), 0);
   assert.equal(scrollToShow(layout, 9, 0, 40), null);
 });
+
+test("rows grow with the root font size and never shrink", async () => {
+  const { rowScale, scaledHeight } = await import("../src/catalogue-window.ts");
+  assert.equal(rowScale(16), 1);
+  assert.equal(rowScale(12), 1);
+  assert.equal(rowScale(20), 1.25);
+  assert.equal(rowScale(100), 3);
+  assert.equal(rowScale(Number.NaN), 1);
+  assert.equal(rowScale(0), 1);
+  assert.equal(scaledHeight(58, 1), 58);
+  assert.equal(scaledHeight(58, 1.25), 73);
+});

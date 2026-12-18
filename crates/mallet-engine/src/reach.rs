@@ -383,6 +383,7 @@ pub(crate) fn changes_of(
                 from,
                 before: reach.before.as_ref().map(route),
                 after: reach.after.as_ref().map(route),
+                swimming: false,
             })
         })
         .collect()

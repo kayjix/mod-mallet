@@ -106,6 +106,11 @@ pub struct ReachChange {
     pub before: Option<Route>,
     /// The way after, if there is one.
     pub after: Option<Route>,
+    /// Whether the way after leads through water, or no way leads there
+    /// on dry ground: a longer way or a cut-off place that characters
+    /// reach only by swimming. Only set where the repair makes it so.
+    #[serde(default)]
+    pub swimming: bool,
 }
 
 /// What happens to the way to a destination.
