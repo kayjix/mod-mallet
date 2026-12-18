@@ -104,7 +104,10 @@ pub use lod::{lod_mesh, lod_texture, lod_tiles};
 pub use logging::{LOG_FILE, PREVIOUS_LOG_FILE, default_log_dir, start_logging};
 pub use managers::ModManager;
 pub use mesh::mesh_view;
-pub use navmesh_benchmark::{BenchmarkPlace, navmesh_benchmark};
+pub use navmesh_benchmark::{
+    BenchmarkPlace, BenchmarkTimings, benchmark_timing_report, navmesh_benchmark,
+    navmesh_benchmark_timed,
+};
 pub use patch_archive::load_patch;
 pub use patch_clashes::patch_clashes;
 pub use path_build::path_build;

@@ -14,7 +14,9 @@ use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden, PlacedDestination};
 use mallet_core::facts::objects::{Place, PlacedObject};
 use mallet_core::moves::ObjectMove;
-use mallet_core::path_build::{PathBuild, PathBuildCheck, PathBuildQuality, PathBuildRefusal};
+use mallet_core::path_build::{
+    PathBuild, PathBuildCheck, PathBuildJoints, PathBuildQuality, PathBuildRefusal,
+};
 use mallet_core::paths_between::PathLocation;
 use mallet_game_bethesda::navmesh_created::Created;
 use mallet_game_bethesda::navmesh_records::{AddedDoor, NavmeshRecord, Repaired};
@@ -549,6 +551,7 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
         overlap_millis: fresh.overlap_millis.saturating_add(joined.overlap_millis),
         restored: fresh.restored.union(&joined.restored).copied().collect(),
         joints: fresh.joints.plus(joined.joints),
+        timings: fresh.timings.plus(joined.timings),
     }
 }
 
@@ -614,6 +617,21 @@ pub(crate) fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
     } else {
         None
     };
+    let timings = made.built.timings;
+    tracing::debug!(
+        location = ?build.location,
+        collision_us = timings.collision,
+        voxels_us = timings.voxels,
+        filter_us = timings.filter,
+        regions_us = timings.regions,
+        contours_us = timings.contours,
+        mesh_us = timings.mesh,
+        checks_us = timings.checks,
+        links_us = timings.links,
+        joints_us = timings.joints,
+        total_us = timings.total,
+        "where the time of laying paths went"
+    );
     PathBuildCheck {
         build: build.clone(),
         refusal,
@@ -629,7 +647,18 @@ pub(crate) fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
         new_meshes: count(made_new),
         inside_buildings: made.built.inside_buildings,
         quality: rate(made, &before, &after, lost_count),
+        joints: corner_joints(made.built.joints),
     }
+}
+
+/// What the repair of corner gaps did, as the check tells it; `None` where
+/// there was no corner where new paths met others at a point only.
+fn corner_joints(joints: mallet_analysis::navmesh_repair::Joints) -> Option<PathBuildJoints> {
+    (joints.found > 0).then_some(PathBuildJoints {
+        found: joints.found,
+        laid: joints.triangles,
+        left: joints.left,
+    })
 }
 
 /// How far (game units) a door or marker may lie from a corner of a new
@@ -816,6 +845,7 @@ pub(crate) fn refused(build: &PathBuild, reason: PathBuildRefusal) -> PathBuildC
         new_meshes: 0,
         inside_buildings: 0,
         quality: None,
+        joints: None,
     }
 }
 
@@ -840,6 +870,24 @@ fn square_metres(area: f64) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_corner_joints_are_told_only_where_there_were_some() {
+        use mallet_analysis::navmesh_repair::Joints;
+        assert_eq!(corner_joints(Joints::default()), None);
+        assert_eq!(
+            corner_joints(Joints {
+                found: 4,
+                triangles: 3,
+                left: 1
+            }),
+            Some(PathBuildJoints {
+                found: 4,
+                laid: 3,
+                left: 1
+            })
+        );
+    }
+
     use mallet_analysis::navmesh_repair::{CreatedMesh, RepairedNavmesh};
     use mallet_game_bethesda::navmesh_records::NavmeshRecord;
 

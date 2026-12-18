@@ -24,7 +24,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use mallet_analysis::navmesh_quality::{self, Window};
-use mallet_analysis::navmesh_repair::{self, Built};
+use mallet_analysis::navmesh_repair::{self, Built, Timings};
 use mallet_analysis::walkways::Hidden;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
@@ -65,49 +65,96 @@ pub struct BenchmarkPlace {
 /// `options` describe, one entry per place in the same order. A place that
 /// cannot be read has no scores.
 pub fn navmesh_benchmark(options: &ScanOptions, places: &[BenchmarkPlace]) -> Vec<PlaceQuality> {
+    navmesh_benchmark_timed(options, places).0
+}
+
+/// Where the generator's time went at one place of the benchmark, per run.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BenchmarkTimings {
+    /// The name of the place, as in [`BenchmarkPlace`].
+    pub name: String,
+    /// The run from scratch.
+    pub from_scratch: Timings,
+    /// The run that grows the middle again.
+    pub regrown: Timings,
+}
+
+/// As [`navmesh_benchmark`], also saying where the generator's time went at
+/// each place (one entry per place that was read).
+pub fn navmesh_benchmark_timed(
+    options: &ScanOptions,
+    places: &[BenchmarkPlace],
+) -> (Vec<PlaceQuality>, Vec<BenchmarkTimings>) {
     let Some((game, game_dir)) = options.known_game() else {
-        return unread(places);
+        return (unread(places), Vec::new());
     };
     let mut reader =
         AreaReader::open(game, &game_dir, options.local_dir.as_deref()).official_only();
     let only = std::env::var("MALLET_BENCHMARK_ONLY").ok();
-    places
-        .iter()
-        .filter(|place| {
-            only.as_ref()
-                .is_none_or(|text| place.name.to_lowercase().contains(&text.to_lowercase()))
-        })
-        .map(|place| {
-            let started = std::time::Instant::now();
-            let quality = match read_place(options, &mut reader, &place.location) {
-                Some(read) => PlaceQuality {
+    let mut qualities = Vec::new();
+    let mut timings = Vec::new();
+    for place in places.iter().filter(|place| {
+        only.as_ref()
+            .is_none_or(|text| place.name.to_lowercase().contains(&text.to_lowercase()))
+    }) {
+        let started = std::time::Instant::now();
+        let quality = match read_place(options, &mut reader, &place.location) {
+            Some(read) => {
+                let (from_scratch, scratch_time) = run(
+                    &read,
+                    None,
+                    picture_of(&place.name, "from-scratch").as_deref(),
+                );
+                let (regrown, regrown_time) = run(
+                    &read,
+                    Some(hole_of(&read)),
+                    picture_of(&place.name, "regrown").as_deref(),
+                );
+                timings.push(BenchmarkTimings {
                     name: place.name.clone(),
-                    from_scratch: Some(run(
-                        &read,
-                        None,
-                        picture_of(&place.name, "from-scratch").as_deref(),
-                    )),
-                    regrown: Some(run(
-                        &read,
-                        Some(hole_of(&read)),
-                        picture_of(&place.name, "regrown").as_deref(),
-                    )),
-                },
-                None => PlaceQuality {
+                    from_scratch: scratch_time,
+                    regrown: regrown_time,
+                });
+                PlaceQuality {
                     name: place.name.clone(),
-                    ..PlaceQuality::default()
-                },
-            };
-            tracing::info!(
-                place = place.name,
-                from_scratch = quality.from_scratch.as_ref().map(|each| each.score),
-                regrown = quality.regrown.as_ref().map(|each| each.score),
-                elapsed_ms = started.elapsed().as_millis(),
-                "navigation mesh benchmark of a place"
-            );
-            quality
-        })
-        .collect()
+                    from_scratch: Some(from_scratch),
+                    regrown: Some(regrown),
+                }
+            }
+            None => PlaceQuality {
+                name: place.name.clone(),
+                ..PlaceQuality::default()
+            },
+        };
+        tracing::info!(
+            place = place.name,
+            from_scratch = quality.from_scratch.as_ref().map(|each| each.score),
+            regrown = quality.regrown.as_ref().map(|each| each.score),
+            elapsed_ms = started.elapsed().as_millis(),
+            "navigation mesh benchmark of a place"
+        );
+        qualities.push(quality);
+    }
+    (qualities, timings)
+}
+
+/// Where the generator's time went at each place and summed over all, per stage
+/// with the shares of the whole, as text for a developer; a measure that is
+/// never compared with a baseline.
+pub fn benchmark_timing_report(timings: &[BenchmarkTimings]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let (mut scratch, mut regrown) = (Timings::default(), Timings::default());
+    for place in timings {
+        out.push(format!("## {}", place.name));
+        out.push(format!("from scratch: {}", place.from_scratch.report()));
+        out.push(format!("regrown: {}", place.regrown.report()));
+        scratch = scratch.plus(place.from_scratch);
+        regrown = regrown.plus(place.regrown);
+    }
+    out.push("## all places".to_owned());
+    out.push(format!("from scratch: {}", scratch.report()));
+    out.push(format!("regrown: {}", regrown.report()));
+    out.join("\n")
 }
 
 fn unread(places: &[BenchmarkPlace]) -> Vec<PlaceQuality> {
@@ -252,7 +299,11 @@ fn hole_of(read: &Read) -> Window {
 /// One run: the generator on `read`, with the game's paths inside `hole`
 /// left out of what it is given (all of them without one), compared with
 /// the game's paths there.
-fn run(read: &Read, hole: Option<Window>, picture: Option<&std::path::Path>) -> NavmeshQuality {
+fn run(
+    read: &Read,
+    hole: Option<Window>,
+    picture: Option<&std::path::Path>,
+) -> (NavmeshQuality, Timings) {
     let compared = hole.or(read.window);
     // What the generator is given: none of the game's paths, or those
     // outside the hole.
@@ -310,6 +361,15 @@ fn run(read: &Read, hole: Option<Window>, picture: Option<&std::path::Path>) -> 
     } else {
         navmesh_repair::join(&near, &new, &around)
     };
+    let timings = built.timings;
+    tracing::debug!(
+        regrown = hole.is_some(),
+        voxels_us = timings.voxels,
+        filter_us = timings.filter,
+        regions_us = timings.regions,
+        total_us = timings.total,
+        "where the time of a benchmark run went"
+    );
     let generated = generated_meshes(&near, &built);
     if let Some(path) = picture {
         let (min, max) = compared.map_or_else(
@@ -333,12 +393,13 @@ fn run(read: &Read, hole: Option<Window>, picture: Option<&std::path::Path>) -> 
         );
         crate::benchmark_picture::offsets(&read.near.navmeshes, &generated);
     }
-    navmesh_quality::compare(
+    let quality = navmesh_quality::compare(
         &read.near.navmeshes,
         &generated,
         &read.destinations,
         compared.as_ref(),
-    )
+    );
+    (quality, timings)
 }
 
 /// The destinations of the game, those standing in the window as places of

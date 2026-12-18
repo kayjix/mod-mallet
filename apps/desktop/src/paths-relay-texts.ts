@@ -14,6 +14,8 @@ export interface PathsRelayTexts {
   tierHint: Record<Tier, string>;
   /** Added to the tooltip of the tier where some of the proof rests on old paths put back. */
   leansOnOld: string;
+  /** What was done about corners where new paths met others at a point only: joined, left. */
+  joints: (joined: number, left: number) => string;
   /** What the new paths do. */
   result: (takenOut: number, laid: number, squareMetres: number) => string;
   reached: (count: number) => string;
@@ -38,6 +40,13 @@ const en: PathsRelayTexts = {
       "The new paths miss ground, doors or markers, or lose a place. Look at them closely; Automatic never keeps these.",
   },
   leansOnOld: "Part of this rests on old paths that were put back where they were.",
+  joints: (joined, left) => {
+    const gaps = (count: number) => (count === 1 ? "1 corner gap" : `${count} corner gaps`);
+    if (left === 0) {
+      return `${gaps(joined)} joined`;
+    }
+    return joined === 0 ? `${gaps(left)} left open` : `${gaps(joined)} joined, ${left} left open`;
+  },
   result: (takenOut, laid, squareMetres) =>
     `${takenOut} taken out, ${laid} laid anew (about ${squareMetres} m²)`,
   reached: (count) => (count === 1 ? "1 place reached again" : `${count} places reached again`),
@@ -63,6 +72,16 @@ const de: PathsRelayTexts = {
       "Den neuen Wegen fehlen Boden, Türen oder Markierungen, oder ein Ort geht verloren. Sieh sie dir genau an; die Automatik behält so etwas nie.",
   },
   leansOnOld: "Ein Teil davon beruht auf alten Wegen, die wieder an ihren Platz gesetzt wurden.",
+  joints: (joined, left) => {
+    const gaps = (count: number) => (count === 1 ? "1 Eckenlücke" : `${count} Eckenlücken`);
+    if (left === 0) {
+      return `${gaps(joined)} geschlossen`;
+    }
+    if (joined === 0) {
+      return left === 1 ? `${gaps(left)} blieb offen` : `${gaps(left)} blieben offen`;
+    }
+    return `${gaps(joined)} geschlossen, ${left} ${left === 1 ? "blieb" : "blieben"} offen`;
+  },
   result: (takenOut, laid, squareMetres) =>
     `${takenOut} herausgenommen, ${laid} neu gelegt (etwa ${squareMetres} m²)`,
   reached: (count) => (count === 1 ? "1 Ort wieder erreicht" : `${count} Orte wieder erreicht`),

@@ -102,14 +102,29 @@ export function lostArea(location: PathBuild["location"], lost: readonly LostPla
 
 /**
  * The tooltip of a tier chip: what the tier means and, where some of what
- * proves the reach rests on old paths the repair put back, that too.
+ * proves the reach rests on old paths the repair put back, that too. Then, where there were corners
+ * where paths met at a point only, what was done about them.
  */
 export function tierTitle(
   hint: string,
   quality: PathBuildCheck["quality"],
   leansOnOld: string,
+  jointsNote = "",
 ): string {
-  return (quality?.leansOnOld ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
+  const lean = (quality?.leansOnOld ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
+  return jointsNote === "" ? lean : `${lean} ${jointsNote}`;
+}
+
+/** What was done about corners where new paths met others at a point only; empty where there were none. */
+export function jointsNote(
+  joints: PathBuildCheck["joints"],
+  say: (joined: number, left: number) => string,
+): string {
+  if (joints === undefined || joints === null || joints.found === 0) {
+    return "";
+  }
+  const left = Math.min(joints.left, joints.found);
+  return say(joints.found - left, left);
 }
 
 /** A tier's tooltip with the line about old paths put back, where `count` is above 0. */

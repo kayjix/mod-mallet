@@ -39,6 +39,17 @@
       "format": "uint32",
       "minimum": 0
     },
+    "joints": {
+      "description": "What was done about corners where new paths met others at a point\nonly, where there were any (laid anew by the generator).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathBuildJoints"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "laid": {
       "description": "How many new triangles are laid.",
       "type": "integer",
@@ -299,6 +310,35 @@
         "location",
         "plugin",
         "objects"
+      ]
+    },
+    "PathBuildJoints": {
+      "description": "The corners where new paths and the paths around them, or two stretches\nof new paths, met at a point only, and what was done about them.",
+      "type": "object",
+      "properties": {
+        "found": {
+          "description": "How many corners there were.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "laid": {
+          "description": "How many triangles were laid in the gaps to join them.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "left": {
+          "description": "How many corners stay joined at the corner only: the floor between is\nnot walkable, something solid stands there, or the gap is too wide.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "found",
+        "laid",
+        "left"
       ]
     },
     "PathBuildQuality": {

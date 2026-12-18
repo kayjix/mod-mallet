@@ -113,6 +113,7 @@ pub(crate) fn blocked_by(surfaces: &[Surface]) -> impl Fn([Point; 3]) -> bool + 
 /// Joins the corner-only joints in the meshes of `built`, new ones and the
 /// game's meshes it changes, and counts them in `built.joints`.
 pub(super) fn join_built(built: &mut Built, blocked: Blocked<'_>) {
+    let started = std::time::Instant::now();
     let mut total = Joints::default();
     for mesh in &mut built.repair.navmeshes {
         // Inside a house the game's own paths are kept as they are: a
@@ -146,6 +147,9 @@ pub(super) fn join_built(built: &mut Built, blocked: Blocked<'_>) {
         total = total.plus(laid.joints);
     }
     built.joints = built.joints.plus(total);
+    let spent = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+    built.timings.joints = built.timings.joints.saturating_add(spent);
+    built.timings.total = built.timings.total.saturating_add(spent);
 }
 
 /// Joins the corner-only joints of `shape` that involve a triangle of
