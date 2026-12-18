@@ -440,6 +440,7 @@ function ItemList({
       className="catalogue-scroll"
       rows={rows}
       focusKey={selectedId}
+      resetKey={`${group}|${arrange}|${origin}|${search}`}
       render={(at) => {
         const row = rows[at];
         if (row === undefined) {
@@ -484,6 +485,7 @@ function ItemList({
   );
 }
 
+/** The heading a thing is listed under. */
 function sectionOf(item: CatalogueItem, arrange: "category" | "material", c: CatalogueTexts) {
   if (item.category === "character") {
     return item.race ?? c.noRace;
@@ -576,6 +578,7 @@ function OutfitList({ index, choices, group, origin, search, selected, onSelect 
       className="catalogue-scroll"
       rows={rows}
       focusKey={selectedId}
+      resetKey={`${group}|${origin}|${search}`}
       render={(at) => {
         const outfit = outfits[at];
         if (outfit === undefined) {

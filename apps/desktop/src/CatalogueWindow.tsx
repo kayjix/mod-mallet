@@ -18,6 +18,7 @@ export function WindowedList({
   rows,
   render,
   focusKey = null,
+  resetKey,
   className,
 }: {
   rows: readonly WindowRow[];
@@ -25,6 +26,8 @@ export function WindowedList({
   render: (index: number) => ReactNode;
   /** The row to bring into view when this changes. */
   focusKey?: string | null;
+  /** When this changes (another tab, arrangement, filter or search), the list starts at the top again. */
+  resetKey?: string;
   className?: string;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -67,6 +70,21 @@ export function WindowedList({
       element.scrollTop = target;
     }
   }, [focusKey]);
+
+  // Another list of things starts at the top, not part-way down.
+  const firstReset = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the key changes only
+  useLayoutEffect(() => {
+    if (firstReset.current) {
+      firstReset.current = false;
+      return;
+    }
+    const element = scroller.current;
+    if (element !== null) {
+      element.scrollTop = 0;
+      setView((now) => (now.top === 0 ? now : { ...now, top: 0 }));
+    }
+  }, [resetKey]);
 
   // A list that got shorter cannot stay scrolled past its end.
   useEffect(() => {

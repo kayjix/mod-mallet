@@ -27,7 +27,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: fuzz
-      - run: cargo install --locked cargo-fuzz
+      # The tool is built with the nightly compiler, outside the repository's
+      # pinned toolchain.
+      - run: cargo +nightly install --locked cargo-fuzz
+        working-directory: ${{ runner.temp }}
       # The starting files of every target, written by the stable build.
       - run: cargo xtask fuzz-smoke --write-seeds fuzz/corpus
       - name: Build every target
