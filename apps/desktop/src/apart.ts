@@ -184,3 +184,57 @@ export function reachSummary(reach: readonly { state: string }[]): { total: numb
     lost: reach.filter((spot) => spot.state === "cut-off" || spot.state === "off-paths").length,
   };
 }
+
+/**
+ * The points (east, north) whose surroundings the region laid anew after a
+ * move takes the paths conflicts from: the collision's middle and the corners
+ * of the box around what the move touches, where it stood and where it
+ * stands after (at most five points), so that a conflict anywhere along a
+ * long pier or ship counts, not only one near the collision's middle.
+ */
+export function movedGroupPoints(
+  variant: SeparationVariant,
+  centre: readonly [number, number],
+): [number, number][] {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const { from, offset } of variant.moves) {
+    xs.push(from[0], from[0] + offset[0]);
+    ys.push(from[1], from[1] + offset[1]);
+  }
+  const points: [number, number][] = [[Math.round(centre[0]), Math.round(centre[1])]];
+  if (xs.length === 0) {
+    return points;
+  }
+  const west = Math.round(Math.min(...xs));
+  const east = Math.round(Math.max(...xs));
+  const south = Math.round(Math.min(...ys));
+  const north = Math.round(Math.max(...ys));
+  for (const corner of [
+    [west, south],
+    [west, north],
+    [east, south],
+    [east, north],
+  ] as [number, number][]) {
+    if (!points.some(([x, y]) => x === corner[0] && y === corner[1])) {
+      points.push(corner);
+    }
+  }
+  return points;
+}
+
+/** The points of several lists, each once. */
+export function distinctPoints(
+  lists: readonly (readonly [number, number][])[],
+): [number, number][] {
+  const seen = new Set<string>();
+  const out: [number, number][] = [];
+  for (const point of lists.flat()) {
+    const key = `${point[0]},${point[1]}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(point);
+    }
+  }
+  return out;
+}

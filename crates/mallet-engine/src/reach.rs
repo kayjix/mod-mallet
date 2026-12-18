@@ -559,7 +559,7 @@ fn route(found: &FoundRoute) -> Route {
 
 /// A length in game units, in whole metres.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn metres(length: f64) -> u32 {
+pub(crate) fn metres(length: f64) -> u32 {
     // Clamped before converting.
     (length / UNITS_PER_METRE)
         .round()

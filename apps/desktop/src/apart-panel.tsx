@@ -13,8 +13,10 @@ import { actionPlaceOf, useSpotsReach } from "./action-places";
 import {
   type ApartSide,
   canMoveApart,
+  distinctPoints,
   generationGuard,
   metres,
+  movedGroupPoints,
   movedKeys,
   movedSpots,
   previewMoves,
@@ -74,6 +76,12 @@ export interface MoveApart {
   layArea: RelayArea | null;
   /** Whether the paths were laid anew by themselves, rated good. */
   pathsLaid: boolean;
+  /**
+   * Whether characters reach the places that went along on the paths laid
+   * anew: how many there are, how many are out of reach, and whether those
+   * paths were taken (else they are offered); null before it is known.
+   */
+  reachAfter: { total: number; lost: number; laid: boolean } | null;
   /** The moves the view draws while a variant is shown; null where none. */
   preview: Map<string, Move> | null;
   /** The objects of the variant shown, to light up in the view; null where none. */
@@ -104,6 +112,7 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
   const [decided, setDecided] = useState<Record<string, string | null>>({});
   const [layArea, setLayArea] = useState<RelayArea | null>(null);
   const [laid, setLaid] = useState<string | null>(null);
+  const [reachAfter, setReachAfter] = useState<MoveApart["reachAfter"]>(null);
   // Stale once the moves were put back or another collision is shown.
   const laying = useRef(generationGuard());
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new collision starts closed.
@@ -117,6 +126,7 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
     setDecided({});
     setLayArea(null);
     setLaid(null);
+    setReachAfter(null);
     laying.current.next();
   }, [resetKey]);
   const engineSides = useMemo(() => sidesForEngine(sides), [sides]);
@@ -203,33 +213,51 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
         };
         setLayArea(base);
         setLaid(null);
+        setReachAfter(null);
+        const asked = movedSpots(variant, (object) => actionPlaceOf(object) !== null);
         const ticket = laying.current.next();
         const world = report == null ? undefined : worldOf(pairsOf(report, ignored), after);
-        // The paths conflicts of the cell near the move are taken into the
-        // region by the engine, so that the two mods' paths are joined (package 16).
-        api
-          .relayConflictPoints(location, report?.pathConflicts ?? [], report?.pathStacks ?? [], [
-            Math.round(here[0]),
-            Math.round(here[1]),
-          ])
-          .catch((): [number, number][] => [])
-          .then((near) => {
+        // The paths conflicts of the cell along the moved group, where it
+        // stood and where it stands, are taken into the region by the engine,
+        // so that the two mods' paths are joined (package 16).
+        Promise.all(
+          movedGroupPoints(variant, here).map((around) =>
+            api
+              .relayConflictPoints(
+                location,
+                report?.pathConflicts ?? [],
+                report?.pathStacks ?? [],
+                around,
+              )
+              .catch((): [number, number][] => []),
+          ),
+        )
+          .then((lists) => {
+            const near = distinctPoints(lists);
             if (!laying.current.current(ticket)) {
               return undefined;
             }
             const area: RelayArea = { ...base, points: [here, ...near] };
             setLayArea(area);
-            return api.pathBuild(relayBuild(area, world)).then((found) => {
-              if (
-                laying.current.current(ticket) &&
-                found !== null &&
-                found.refusal == null &&
-                found.quality?.tier === "good" &&
-                found.lost.length === 0
-              ) {
+            return api.pathBuild(relayBuild(area, world)).then(async (found) => {
+              if (!laying.current.current(ticket) || found === null || found.refusal != null) {
+                return;
+              }
+              // Rated good with nothing lost: taken by itself, else offered.
+              const takenNow = found.quality?.tier === "good" && found.lost.length === 0;
+              if (takenNow) {
                 const kept = mergedRelay(choicesNow.current, relayBuild(area));
                 setChoices(withPathBuild(choicesNow.current, kept, true));
                 setLaid(pathBuildKey(kept));
+              }
+              // Whether characters reach the places that went along, on those paths.
+              if (asked.length > 0 && place !== null) {
+                const reach = await api
+                  .spotsReachRelaid(place, relayBuild(area, world), asked)
+                  .catch(() => null);
+                if (laying.current.current(ticket) && reach !== null) {
+                  setReachAfter({ ...reachSummary(reach.spots), laid: takenNow });
+                }
               }
             });
           })
@@ -253,9 +281,11 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
       setAccepted(null);
       setLayArea(null);
       setLaid(null);
+      setReachAfter(null);
     },
     layArea,
     pathsLaid: laid !== null,
+    reachAfter,
     preview,
     focus,
     sides,
@@ -402,11 +432,23 @@ function Variants({
           <p>{a.notes[note]}</p>
         </Notice>
       ))}
-      {reached !== null && reached.total > 0 && (
-        <Notice row tone={reached.lost > 0 ? "warning" : "ok"}>
-          <p>{a.reach(reached.total, reached.lost)}</p>
-        </Notice>
-      )}
+      {apart.accepted !== null && apart.reachAfter !== null
+        ? apart.reachAfter.total > 0 && (
+            <Notice row tone={apart.reachAfter.lost > 0 ? "warning" : "ok"}>
+              <p>
+                {(apart.reachAfter.laid ? a.reachLaid : a.reachOffered)(
+                  apart.reachAfter.total,
+                  apart.reachAfter.lost,
+                )}
+              </p>
+            </Notice>
+          )
+        : reached !== null &&
+          reached.total > 0 && (
+            <Notice row tone={reached.lost > 0 ? "warning" : "ok"}>
+              <p>{a.reach(reached.total, reached.lost)}</p>
+            </Notice>
+          )}
       {paths !== null && (
         <p className="aside" role="status">
           {m.carried({ ...paths, ...reachLost(paths) })} {a.pathsFollow}
