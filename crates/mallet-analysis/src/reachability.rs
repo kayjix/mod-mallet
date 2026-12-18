@@ -321,6 +321,31 @@ pub fn reach_spots(
         .collect()
 }
 
+/// As [`reach_spots`], saying only whether each spot is reached, over meshes
+/// that need not lie in one slice (for checks that ask many times).
+pub fn spots_reached<'a>(
+    shapes: impl IntoIterator<Item = &'a NavmeshShape>,
+    destinations: &[PlacedDestination],
+    spots: &[[f64; 3]],
+) -> Vec<SpotState> {
+    let graph = Graph::of(shapes, destinations);
+    let mut out = graph.exits.clone();
+    if !out.iter().any(|exit| *exit)
+        && let Some(key) = graph.largest_kept(&graph)
+    {
+        set(&mut out, graph.node(&key));
+    }
+    let paths = graph.paths(&sources(&out), &[]);
+    spots
+        .iter()
+        .map(|&at| match graph.snap_anywhere(at) {
+            Some((node, _)) if paths.reached(node) => SpotState::Reached,
+            Some(_) => SpotState::CutOff,
+            None => SpotState::OffPaths,
+        })
+        .collect()
+}
+
 /// Whether characters reach each of `spots` when only the largest connected
 /// part of the paths, by triangles, counts as the way into the world: a spot
 /// is reached where it stands within [`SNAP`] of a triangle of that part. A
@@ -601,13 +626,24 @@ pub(crate) struct Graph<'a> {
     /// For each node, whether the paths lead on from it into the rest of
     /// the world.
     pub(crate) exits: Vec<bool>,
+    /// For each node, the middle of its triangle, where it has a real one.
+    middles: Vec<Option<[f64; 3]>>,
 }
 
 impl<'a> Graph<'a> {
     pub(crate) fn new(shapes: &'a [NavmeshShape], destinations: &[PlacedDestination]) -> Self {
+        Self::of(shapes.iter(), destinations)
+    }
+
+    /// The graph of the meshes `shapes` (a later one replaces an earlier of
+    /// the same identity), without needing them in one slice.
+    pub(crate) fn of(
+        shapes: impl IntoIterator<Item = &'a NavmeshShape>,
+        destinations: &[PlacedDestination],
+    ) -> Self {
         let mut first: HashMap<&RecordId, (usize, &NavmeshShape)> = HashMap::new();
         let mut order: Vec<&NavmeshShape> = Vec::new();
-        for shape in shapes.iter().filter(|shape| shape.used) {
+        for shape in shapes.into_iter().filter(|shape| shape.used) {
             // A later version of the same mesh replaces an earlier one.
             order.retain(|known| known.id != shape.id);
             order.push(shape);
@@ -622,11 +658,22 @@ impl<'a> Graph<'a> {
                 nodes.push((shape, number, corners));
             }
         }
+        let middles = nodes
+            .iter()
+            .map(|(_, _, corners)| {
+                let middle = triangle_middle(corners);
+                middle
+                    .iter()
+                    .all(|value| value.is_finite())
+                    .then_some(middle)
+            })
+            .collect();
         let mut graph = Self {
             ways: vec![Vec::new(); nodes.len()],
             exits: vec![false; nodes.len()],
             nodes,
             first,
+            middles,
         };
         let mut doors: HashMap<&RecordId, Vec<usize>> = HashMap::new();
         let shapes: Vec<(usize, &NavmeshShape)> = graph.first.values().copied().collect();
@@ -643,7 +690,10 @@ impl<'a> Graph<'a> {
                     match edge {
                         Beyond::Nothing => {}
                         Beyond::Triangle(other) => {
-                            if let Some(to) = graph.node(&(&shape.id, *other)) {
+                            if *other < count(shape)
+                                && let Some(to) =
+                                    start.checked_add(usize::try_from(*other).unwrap_or(usize::MAX))
+                            {
                                 graph.join(from, to, None);
                             }
                         }
@@ -730,12 +780,7 @@ impl<'a> Graph<'a> {
     }
 
     pub(crate) fn middle(&self, node: usize) -> Option<[f64; 3]> {
-        let (_, _, corners) = self.nodes.get(node)?;
-        let middle = triangle_middle(corners);
-        middle
-            .iter()
-            .all(|value| value.is_finite())
-            .then_some(middle)
+        self.middles.get(node).copied().flatten()
     }
 
     /// The triangle nearest to `at` in `place` on which characters can
@@ -767,6 +812,9 @@ impl<'a> Graph<'a> {
                     || self.exits.get(*node).copied().unwrap_or(false)
             })
             .filter_map(|(node, (_, _, corners))| {
+                if far_beside(corners, at) {
+                    return None;
+                }
                 let distance = triangle_distance(corners, at);
                 (distance <= SNAP).then_some((node, distance))
             })
@@ -1003,6 +1051,17 @@ pub(crate) fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 fn flat_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
+}
+
+/// Whether a triangle lies more than [`SNAP`] away from `at` seen from above:
+/// its distance is then more than [`SNAP`] too.
+fn far_beside(corners: &[[f64; 3]; 3], at: [f64; 3]) -> bool {
+    let [a, b, c] = *corners;
+    let beyond = |(first, second, third, here): (f64, f64, f64, f64)| {
+        let (low, high) = (first.min(second).min(third), first.max(second).max(third));
+        low - here > SNAP || here - high > SNAP
+    };
+    beyond((a[0], b[0], c[0], at[0])) || beyond((a[1], b[1], c[1], at[1]))
 }
 
 /// How far `at` lies from a triangle: straight above or below it where it

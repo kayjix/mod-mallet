@@ -11,8 +11,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
+use mallet_analysis::navmesh_repair::{Built, without_given_back};
+use mallet_analysis::reachability::{SpotState, spots_reached};
 use mallet_core::facts::RecordId;
-use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
+use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden, PlacedDestination};
+use mallet_core::facts::objects::Place;
 
 use crate::path_build::Made;
 
@@ -108,11 +111,22 @@ impl<'a> Meshes<'a> {
 
 /// The ways through the region of `made`, before and after.
 pub(crate) fn through_ways(made: &Made) -> Through {
-    let repair = &made.built.repair;
-    let created = &made.built.created;
-    let total = made.near.navmeshes.len() + created.len();
-    let mut before: Vec<Option<&NavmeshShape>> = made
-        .near
+    let ways = ways_between(&made.near, &made.built);
+    let kept = ways.values().filter(|whole| **whole).count();
+    Through {
+        kept: u32::try_from(kept).unwrap_or(u32::MAX),
+        of: u32::try_from(ways.len()).unwrap_or(u32::MAX),
+    }
+}
+
+/// Every way through the region that two or more triangles stay next to the
+/// triangles taken out, by the part of the old paths it lay in, and whether
+/// it hangs together still in the paths `built` makes.
+fn ways_between(near: &NearHidden, built: &Built) -> BTreeMap<usize, bool> {
+    let repair = &built.repair;
+    let created = &built.created;
+    let total = near.navmeshes.len() + created.len();
+    let mut before: Vec<Option<&NavmeshShape>> = near
         .navmeshes
         .iter()
         .map(|shape| shape.used.then_some(shape))
@@ -125,7 +139,7 @@ pub(crate) fn through_ways(made: &Made) -> Through {
         }
     }
     for (offset, mesh) in created.iter().enumerate() {
-        if let Some(slot) = after.get_mut(made.near.navmeshes.len() + offset) {
+        if let Some(slot) = after.get_mut(near.navmeshes.len() + offset) {
             *slot = Some(&mesh.shape);
         }
     }
@@ -158,9 +172,8 @@ pub(crate) fn through_ways(made: &Made) -> Through {
             groups.entry(*was).or_default().push(new.get(port).copied());
         }
     }
-    let (mut kept, mut of) = (0u32, 0u32);
-    for nows in groups.values().filter(|nows| nows.len() >= 2) {
-        of = of.saturating_add(1);
+    let mut ways = BTreeMap::new();
+    for (group, nows) in groups.iter().filter(|(_, nows)| nows.len() >= 2) {
         // Hang together: all in the largest part of the new paths they lie
         // in, but for pockets of fewer than `ISLAND` triangles.
         let pieces: BTreeSet<usize> = nows.iter().flatten().copied().collect();
@@ -173,11 +186,114 @@ pub(crate) fn through_ways(made: &Made) -> Through {
                 .iter()
                 .filter(|part| Some(**part) != main)
                 .all(|part| size.get(part).copied().unwrap_or(0) < ISLAND);
-        if whole {
-            kept = kept.saturating_add(1);
+        ways.insert(*group, whole);
+    }
+    ways
+}
+
+/// What the proofs of a place laid anew rest on: the old paths that were
+/// given back (the cut triangles the relay put back because nothing new
+/// covered them or because they carried a part of the paths to the rest).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Leaning {
+    /// The doors and markers characters reach with the given-back triangles
+    /// and not without them.
+    pub(crate) doors: Vec<String>,
+    /// The ways through the region that hang together with them and not
+    /// without them.
+    pub(crate) ways: u32,
+}
+
+impl Leaning {
+    /// How many of the proofs rest on given-back triangles: the doors and
+    /// markers, or, where none stands near (`doors_near` is false), the ways
+    /// through.
+    pub(crate) fn proofs(&self, doors_near: bool) -> u32 {
+        if doors_near {
+            u32::try_from(self.doors.len()).unwrap_or(u32::MAX)
+        } else {
+            self.ways
         }
     }
-    Through { kept, of }
+}
+
+/// The meshes of `place` as the paths `built` leaves them.
+fn shapes_after<'a>(
+    near: &'a NearHidden,
+    built: &'a Built,
+    place: &Place,
+) -> Vec<&'a NavmeshShape> {
+    let mut shapes: Vec<&NavmeshShape> = Vec::new();
+    for (index, shape) in near.navmeshes.iter().enumerate() {
+        if !shape.used || &shape.place != place {
+            continue;
+        }
+        let repaired = built
+            .repair
+            .navmeshes
+            .iter()
+            .find(|mesh| mesh.navmesh == index);
+        shapes.push(repaired.map_or(shape, |mesh| &mesh.after));
+    }
+    shapes.extend(
+        built
+            .created
+            .iter()
+            .filter(|mesh| &mesh.shape.place == place)
+            .map(|mesh| &mesh.shape),
+    );
+    shapes
+}
+
+/// Which of the proofs of `made` rest on given-back triangles: of the
+/// destinations `chosen` (in `place`), those reached with them and not
+/// without; and of the ways through the region, those kept with them and not
+/// without. Each is found by asking again with the given-back triangles cut
+/// out of the paths.
+pub(crate) fn leaning(made: &Made, place: &Place, chosen: &[PlacedDestination]) -> Leaning {
+    if made.built.restored.is_empty() {
+        return Leaning::default();
+    }
+    let without = without_given_back(&made.built);
+    let spots: Vec<[f64; 3]> = chosen
+        .iter()
+        .map(|destination| destination.position.map(f64::from))
+        .collect();
+    let mut doors = Vec::new();
+    if !chosen.is_empty() {
+        let with = spots_reached(
+            shapes_after(&made.near, &made.built, place),
+            &made.destinations,
+            &spots,
+        );
+        let alone = spots_reached(
+            shapes_after(&made.near, &without, place),
+            &made.destinations,
+            &spots,
+        );
+        for ((destination, with), alone) in chosen.iter().zip(&with).zip(&alone) {
+            if *with == SpotState::Reached && *alone != SpotState::Reached {
+                doors.push(
+                    destination
+                        .name
+                        .clone()
+                        .unwrap_or_else(|| format!("{:?}", destination.kind).to_lowercase()),
+                );
+            }
+        }
+    }
+    let (with, alone) = (
+        ways_between(&made.near, &made.built),
+        ways_between(&made.near, &without),
+    );
+    let ways = with
+        .iter()
+        .filter(|(group, whole)| **whole && alone.get(group) != Some(&true))
+        .count();
+    Leaning {
+        doors,
+        ways: u32::try_from(ways).unwrap_or(u32::MAX),
+    }
 }
 
 /// What proves that characters get onto the new paths: the doors and markers
@@ -280,6 +396,74 @@ mod tests {
                 ..Built::default()
             },
         }
+    }
+
+    /// A strip of 60 with triangles 29 and 30 cut and 31 given back, and a
+    /// new triangle (60) that joins 28 to 31 (`through_the_old_one`) or 28 to
+    /// 32 past it.
+    fn leaning_made(through_the_old_one: bool) -> Made {
+        let mut after = strip(61);
+        after.edges[29] = none();
+        after.edges[30] = none();
+        after.edges[28][1] = Beyond::Nothing;
+        after.edges[31][0] = Beyond::Nothing;
+        after.edges[60] = none();
+        let far = if through_the_old_one { 31 } else { 32 };
+        after.edges[60] = [Beyond::Triangle(28), Beyond::Triangle(far), Beyond::Nothing];
+        after.edges[28][1] = Beyond::Triangle(60);
+        after.edges[usize::try_from(far).unwrap_or(0)][0] = Beyond::Triangle(60);
+        let repair = PathsRepair {
+            navmeshes: vec![RepairedNavmesh {
+                navmesh: 0,
+                after,
+                removed: BTreeSet::from([29, 30]),
+                added: vec![60],
+                water: BTreeSet::new(),
+                moved: BTreeSet::new(),
+                blocked: BTreeSet::new(),
+            }],
+            ..PathsRepair::default()
+        };
+        Made {
+            near: NearHidden {
+                navmeshes: vec![strip(60)],
+                ground: Vec::new(),
+            },
+            destinations: Vec::new(),
+            around: Around::default(),
+            built: Built {
+                repair,
+                restored: BTreeSet::from([(0, 31)]),
+                ..Built::default()
+            },
+        }
+    }
+
+    #[test]
+    fn a_way_that_hangs_together_only_over_a_given_back_triangle_leans_on_it() {
+        let made = leaning_made(true);
+        let place = made.near.navmeshes[0].place.clone();
+        assert_eq!(through_ways(&made), Through { kept: 1, of: 1 });
+        let lean = leaning(&made, &place, &[]);
+        assert_eq!(lean.ways, 1, "{lean:?}");
+        assert_eq!(lean.proofs(false), 1);
+        assert_eq!(lean.proofs(true), 0);
+    }
+
+    #[test]
+    fn a_way_the_new_paths_carry_alone_leans_on_nothing() {
+        let made = leaning_made(false);
+        let place = made.near.navmeshes[0].place.clone();
+        assert_eq!(through_ways(&made), Through { kept: 1, of: 1 });
+        assert_eq!(leaning(&made, &place, &[]), Leaning::default());
+    }
+
+    #[test]
+    fn paths_that_gave_nothing_back_lean_on_nothing() {
+        let mut made = leaning_made(true);
+        made.built.restored.clear();
+        let place = made.near.navmeshes[0].place.clone();
+        assert_eq!(leaning(&made, &place, &[]), Leaning::default());
     }
 
     #[test]

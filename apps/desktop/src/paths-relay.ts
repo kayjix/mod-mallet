@@ -100,6 +100,18 @@ export function lostArea(location: PathBuild["location"], lost: readonly LostPla
   };
 }
 
+/**
+ * The tooltip of a tier chip: what the tier means and, where some of what
+ * proves the reach rests on old paths the repair put back, that too.
+ */
+export function tierTitle(
+  hint: string,
+  quality: PathBuildCheck["quality"],
+  leansOnOld: string,
+): string {
+  return (quality?.leansOnOld ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
+}
+
 /** The tier of a check, when the generator rated it. */
 export function tierOf(check: PathBuildCheck): Tier | null {
   return check.quality?.tier ?? null;

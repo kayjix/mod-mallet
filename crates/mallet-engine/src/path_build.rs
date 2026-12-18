@@ -546,6 +546,8 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
             .inside_buildings
             .saturating_add(joined.inside_buildings),
         given_back: fresh.given_back.saturating_add(joined.given_back),
+        overlap_millis: fresh.overlap_millis.saturating_add(joined.overlap_millis),
+        restored: fresh.restored.union(&joined.restored).copied().collect(),
     }
 }
 
@@ -643,6 +645,49 @@ fn rate(
     lost: usize,
 ) -> Option<PathBuildQuality> {
     let generated = made.built.quality?;
+    let (place, chosen) = chosen_doors(made, before, after)?;
+    let spots: Vec<[f64; 3]> = chosen
+        .iter()
+        .map(|destination| destination.position.map(f64::from))
+        .collect();
+    let reached = reach_spots(after, &chosen, &spots)
+        .iter()
+        .filter(|spot| spot.state == SpotState::Reached)
+        .count();
+    let leaning = crate::relay_through::leaning(made, &place, &chosen).proofs(!chosen.is_empty());
+    // No door or marker near: where every way through the region is kept,
+    // those stand in for them (`relay_through`); where one is not, nothing is
+    // proved, as before.
+    let (reached, of) = if chosen.is_empty() {
+        crate::relay_through::proof(0, 0, crate::relay_through::through_ways(made))
+    } else {
+        crate::relay_through::proof(
+            count(reached),
+            count(chosen.len()),
+            crate::relay_through::Through::default(),
+        )
+    };
+    Some(
+        PathBuildQuality::rate(
+            generated.coverage,
+            generated.clearance,
+            reached,
+            of,
+            count(lost),
+        )
+        .leaning_on_old(leaning),
+    )
+}
+
+/// The doors and map markers the new paths of `made` are to reach, and the
+/// place they lie in: those within [`NEAR_NEW_PATHS`] of a new triangle that
+/// the old paths `before` or the new ones `after` reach. `None` where nothing
+/// new is laid.
+pub(crate) fn chosen_doors(
+    made: &Made,
+    before: &[NavmeshShape],
+    after: &[NavmeshShape],
+) -> Option<(Place, Vec<PlacedDestination>)> {
     // Where the new triangles lie: the new meshes, and what is laid into the
     // meshes of the game.
     let mut points: Vec<[f64; 2]> = Vec::new();
@@ -696,33 +741,7 @@ fn rate(
     // A door or marker the old paths did not reach either (a map marker on a
     // mountain top, far from any path) proves nothing about the new ones.
     let chosen = reached_before(before, after, near_new);
-    let spots: Vec<[f64; 3]> = chosen
-        .iter()
-        .map(|destination| destination.position.map(f64::from))
-        .collect();
-    let reached = reach_spots(after, &chosen, &spots)
-        .iter()
-        .filter(|spot| spot.state == SpotState::Reached)
-        .count();
-    // No door or marker near: where every way through the region is kept,
-    // those stand in for them (`relay_through`); where one is not, nothing is
-    // proved, as before.
-    let (reached, of) = if chosen.is_empty() {
-        crate::relay_through::proof(0, 0, crate::relay_through::through_ways(made))
-    } else {
-        crate::relay_through::proof(
-            count(reached),
-            count(chosen.len()),
-            crate::relay_through::Through::default(),
-        )
-    };
-    Some(PathBuildQuality::rate(
-        generated.coverage,
-        generated.clearance,
-        reached,
-        of,
-        count(lost),
-    ))
+    Some((place, chosen))
 }
 
 /// Of the doors and markers near the new paths, those the old paths reached

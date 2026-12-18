@@ -12,6 +12,8 @@ export interface PathsRelayTexts {
   /** The tier of the result, as a chip, and what it means as its tooltip. */
   tier: Record<Tier, string>;
   tierHint: Record<Tier, string>;
+  /** Added to the tooltip of the tier where some of the proof rests on old paths put back. */
+  leansOnOld: string;
   /** What the new paths do. */
   result: (takenOut: number, laid: number, squareMetres: number) => string;
   reached: (count: number) => string;
@@ -35,6 +37,7 @@ const en: PathsRelayTexts = {
     experimental:
       "The new paths miss ground, doors or markers, or lose a place. Look at them closely; Automatic never keeps these.",
   },
+  leansOnOld: "Part of this rests on old paths that were put back where they were.",
   result: (takenOut, laid, squareMetres) =>
     `${takenOut} taken out, ${laid} laid anew (about ${squareMetres} m²)`,
   reached: (count) => (count === 1 ? "1 place reached again" : `${count} places reached again`),
@@ -59,6 +62,7 @@ const de: PathsRelayTexts = {
     experimental:
       "Den neuen Wegen fehlen Boden, Türen oder Markierungen, oder ein Ort geht verloren. Sieh sie dir genau an; die Automatik behält so etwas nie.",
   },
+  leansOnOld: "Ein Teil davon beruht auf alten Wegen, die wieder an ihren Platz gesetzt wurden.",
   result: (takenOut, laid, squareMetres) =>
     `${takenOut} herausgenommen, ${laid} neu gelegt (etwa ${squareMetres} m²)`,
   reached: (count) => (count === 1 ? "1 Ort wieder erreicht" : `${count} Orte wieder erreicht`),

@@ -989,65 +989,83 @@ mod probe {
         );
     }
 
-    /// One line about a place laid anew: the rating, how the reach is proved
-    /// (a door or marker near the new paths, or the ways through the
-    /// region), how many triangles were given back, how many new triangles
-    /// lie over a triangle of the old paths that stays, and the places lost.
+    /// A line for each new triangle that lies over an old one that stays.
+    fn overlap_lines(made: &Made) -> Vec<String> {
+        mallet_analysis::navmesh_repair::overlaps_left(&made.near, &made.built)
+            .iter()
+            .map(|each| {
+                format!(
+                    "    overlap: old {} {} area {:.0} corners of the new one inside {} open edges old/new {}/{} old {:?} new {:?}",
+                    if each.restored { "given back" } else { "never cut" },
+                    if each.same_mesh { "same mesh" } else { "other mesh" },
+                    each.area,
+                    each.new_corners_inside,
+                    each.old_open,
+                    each.new_open,
+                    each.old.map(|corner| corner.map(f64::round)),
+                    each.new.map(|corner| corner.map(f64::round)),
+                )
+            })
+            .collect()
+    }
+
+    /// One line about a place laid anew: the rating, what proves the reach
+    /// (the doors and markers near the new paths, or, where none stands near,
+    /// the ways through the region) and which of those proofs lean on
+    /// given-back triangles (they fail where those are cut out again), how
+    /// many triangles were given back, how many new triangles lie over a
+    /// triangle of the old paths that stays, and the places lost.
     fn proof_line(name: &str, build: &PathBuild, made: &Made) -> String {
         let check = crate::path_build::describe(build, made);
         let through = crate::relay_through::through_ways(made);
-        let mut laid: Vec<[f64; 2]> = Vec::new();
-        for mesh in &made.built.repair.navmeshes {
-            for number in &mesh.added {
-                if let Some(corners) =
-                    mallet_analysis::navmesh_repair::triangle_corners(&mesh.after, *number)
-                {
-                    laid.extend(corners.iter().map(|corner| [corner[0], corner[1]]));
-                }
+        let before: Vec<mallet_core::facts::navmeshes::NavmeshShape> = made
+            .near
+            .navmeshes
+            .iter()
+            .filter(|shape| shape.used)
+            .cloned()
+            .collect();
+        let mut after: Vec<mallet_core::facts::navmeshes::NavmeshShape> = Vec::new();
+        for (index, shape) in made.near.navmeshes.iter().enumerate() {
+            if shape.used {
+                after.push(
+                    made.built
+                        .repair
+                        .navmeshes
+                        .iter()
+                        .find(|mesh| mesh.navmesh == index)
+                        .map_or_else(|| shape.clone(), |mesh| mesh.after.clone()),
+                );
             }
         }
-        let doors = made
-            .destinations
-            .iter()
-            .filter(|destination| {
-                matches!(
-                    destination.kind,
-                    mallet_core::reach::DestinationKind::Door
-                        | mallet_core::reach::DestinationKind::MapMarker
+        after.extend(made.built.created.iter().map(|mesh| mesh.shape.clone()));
+        let (kind, doors, lean) = match crate::path_build::chosen_doors(made, &before, &after) {
+            Some((place, doors)) => {
+                let lean = crate::relay_through::leaning(made, &place, &doors);
+                (
+                    if doors.is_empty() {
+                        "ways through"
+                    } else {
+                        "doors"
+                    },
+                    doors.len(),
+                    lean,
                 )
-            })
-            .filter(|destination| {
-                let [x, y, _] = destination.position.map(f64::from);
-                laid.iter().any(|[px, py]| (px - x).hypot(py - y) <= 512.0)
-            })
-            .count();
-        let kind = match &check.quality {
-            Some(quality)
-                if doors == 0
-                    || (quality.of == through.of
-                        && quality.reached == through.kept
-                        && quality.of > 0) =>
-            {
-                "ways through"
             }
-            Some(_) => "door",
-            None => "none",
+            None => ("none", 0, crate::relay_through::Leaning::default()),
         };
         format!(
-            "{name} | proof {kind} (doors near {doors}, ways {}/{}) | quality {:?} | given back {} | new over kept old {} | lost {:?}",
+            "{name} | proof {kind} ({doors} doors or markers, ways {}/{}) | leans on given-back triangles: doors {:?}, ways {} | quality {:?} | given back {} | new over kept old {} | lost {:?}",
             through.kept,
             through.of,
+            lean.doors,
+            lean.ways,
             check.quality,
             made.built.given_back,
             mallet_analysis::navmesh_repair::new_over_kept(&made.near, &made.built),
             check.lost
         )
     }
-
-    /// The most new triangles the probe lets lie over a triangle of the old
-    /// paths that stays (the overlap rule leaves a join it cannot spare; the
-    /// reference setup has 0 to 6).
-    const MOST_LEFT_OVER: usize = 8;
 
     /// Every stacked place of the real setup, read only: each laid anew in a
     /// box of its triangles plus 512 units, with the rating, how the reach is
@@ -1096,18 +1114,32 @@ mod probe {
                     within: Some([low[0] - 512, low[1] - 512, high[0] + 512, high[1] + 512]),
                 }),
             };
+            let started = std::time::Instant::now();
             let Ok(made) = made(&options, &build, &[], &[]) else {
                 println!("{}: refused", stack.place);
                 continue;
             };
+            let total = started.elapsed().as_millis();
             println!(
-                "{}",
-                proof_line(&format!("{} | {}", stack.place, stack.first), &build, &made)
+                "{} | {total} ms, overlap rule {} ms | cell+box {:?} {},{},{},{}",
+                proof_line(&format!("{} | {}", stack.place, stack.first), &build, &made),
+                made.built.overlap_millis,
+                stack.location,
+                low[0] - 512,
+                low[1] - 512,
+                high[0] + 512,
+                high[1] + 512
             );
+            for line in overlap_lines(&made) {
+                println!("{line}");
+            }
             let over = mallet_analysis::navmesh_repair::new_over_kept(&made.near, &made.built);
-            assert!(
-                over <= MOST_LEFT_OVER,
-                "{}: {over} new triangles over kept old ones (at most {MOST_LEFT_OVER})",
+            // None may lie over an old triangle that stays: the overlap rule
+            // moves, drops or cuts every one (the reference setup had 0 to 6
+            // before the corners were moved).
+            assert_eq!(
+                over, 0,
+                "{}: {over} new triangles over kept old ones",
                 stack.place
             );
         }
@@ -1425,6 +1457,9 @@ mod probe {
             check.taken_out, check.laid, made.built.given_back, check.lost, check.quality
         );
         println!("{}", proof_line("place", &build, &made));
+        for line in overlap_lines(&made) {
+            println!("{line}");
+        }
         println!(
             "lost doors of the repair: {:?}",
             made.built.repair.lost_doors

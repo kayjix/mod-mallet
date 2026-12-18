@@ -351,6 +351,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "leansOnOld": {
+          "description": "How many of the proofs that characters reach the doors and markers\n(or keep the ways through the region) rest on old paths that were\ngiven back: reached with them, not without. 0 where the new paths\nstand on their own.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
         "lost": {
           "description": "How many places characters reach today and no longer with the new\npaths.",
           "type": "integer",

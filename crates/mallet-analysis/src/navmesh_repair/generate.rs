@@ -209,6 +209,8 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         quality: Some(quality),
         inside_buildings: 0,
         given_back: 0,
+        overlap_millis: 0,
+        restored: BTreeSet::new(),
     }
 }
 
@@ -1109,6 +1111,8 @@ pub(super) fn lay_over(
         quality: Some(rated(generated.stats)),
         inside_buildings: 0,
         given_back: 0,
+        overlap_millis: 0,
+        restored: BTreeSet::new(),
     }
 }
 

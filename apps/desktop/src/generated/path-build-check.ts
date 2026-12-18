@@ -290,6 +290,13 @@ export interface PathBuildQuality {
    */
   coverage: number;
   /**
+   * How many of the proofs that characters reach the doors and markers
+   * (or keep the ways through the region) rest on old paths that were
+   * given back: reached with them, not without. 0 where the new paths
+   * stand on their own.
+   */
+  leansOnOld?: number;
+  /**
    * How many places characters reach today and no longer with the new
    * paths.
    */

@@ -212,6 +212,8 @@ fn split<'a>(near: &'a NearHidden, built: &'a Built) -> Split<'a> {
 /// How many triangles of the old paths that stay lie outside the main part
 /// of the new paths that their old part has most of: what the cut tore
 /// away. A way to compare two repairs of one region.
+/// The reference of [`super::torn::TornBase`].
+#[cfg(test)]
 pub(super) fn torn_away(near: &NearHidden, built: &Built) -> usize {
     let Split {
         mut new_parts,
