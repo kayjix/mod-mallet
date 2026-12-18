@@ -548,6 +548,7 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
         given_back: fresh.given_back.saturating_add(joined.given_back),
         overlap_millis: fresh.overlap_millis.saturating_add(joined.overlap_millis),
         restored: fresh.restored.union(&joined.restored).copied().collect(),
+        joints: fresh.joints.plus(joined.joints),
     }
 }
 

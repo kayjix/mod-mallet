@@ -1382,6 +1382,7 @@ mod tests {
             filled: vec![2, 3, 6],
             doors: Vec::new(),
             counts: mallet_analysis::paths_graft::GraftCounts::default(),
+            joints: mallet_analysis::navmesh_repair::Joints::default(),
         };
         // The loser's square swims; the winner's does not.
         let wet = filled_water(

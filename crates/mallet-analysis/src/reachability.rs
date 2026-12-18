@@ -1264,6 +1264,31 @@ mod tests {
     }
 
     #[test]
+    fn two_squares_that_meet_at_a_corner_are_no_way() {
+        // Squares (0,0) and (1,1) share the corner at 300,300 and no edge:
+        // characters do not cross there. The bank leads out.
+        let before = vec![leads_out(grid(0x300, &[(0, 0), (1, 0), (1, 1)]), 0)];
+        let after = vec![leads_out(grid(0x300, &[(0, 0), (1, 1)]), 0)];
+        let destinations = [at(0x30, DestinationKind::Furniture, 1, 1)];
+        let found = reachability(&before, &after, &destinations);
+        assert_eq!(found.checked, 1);
+        assert_eq!(outcomes(&found), vec![(0, Outcome::CutOff)]);
+        // The mesh really does have the shared corner.
+        let shape = after.first().unwrap();
+        let corner = [SIDE, SIDE, 0];
+        let touching = shape
+            .triangles
+            .iter()
+            .filter(|triangle| {
+                triangle
+                    .iter()
+                    .any(|vertex| shape.vertices.get(*vertex as usize) == Some(&corner))
+            })
+            .count();
+        assert_eq!(touching, 4);
+    }
+
+    #[test]
     fn a_bed_beyond_a_hidden_bridge_is_cut_off_and_one_on_it_is_gone() {
         let before = vec![jetty()];
         let after = cut(&before, &[hidden(0, &[1])]);
