@@ -6,6 +6,45 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-18
+
+Plan 2, round 12: the first step of "Mallet your world". Mod Mallet can now
+check the paths of every place your mods touched at once, on several cores,
+and offer to tidy them. Nothing of what Mod Mallet writes has been tried in
+the game yet.
+
+### Added
+
+- "Mallet your world" on the Paths page (no item of its own in the
+  sidebar): choose which places (touched by mods, around here, the whole
+  world), how far and how many cores, see how long it will take, then watch
+  it, pause or stop it. Places come back in four groups: repairable, on
+  purpose or protected, not judged, not repairable. Each place shows in the
+  3D view what would be cut and what laid; "Take all good ones" puts them
+  into the patch.
+- The check behind it finds paths buried under the ground, paths inside
+  objects and cut-off islands, keeps holes that are meant to be there, and
+  never touches the triangles doors and markers rely on. It only reads, keeps
+  its results per place and next time only looks again where something
+  changed. It does not change the health score.
+- Who placed what: for a place several mods change, Mod Mallet tells the mod
+  whose paths really serve the place from a mod that only overrides them just
+  in case, and only grafts paths back in the second case.
+- Mal proposes a tidy-up on the place cards. Answer *Perfect*, *Nonsense,
+  again* or *Not here any more*; a setting switches the proposals off.
+
+### Changed
+
+- Paths laid anew no longer leave pieces that touch the rest at a single
+  corner: where the ground between is walkable a small triangle joins them.
+  Rooms and houses are left as the game made them. Four benchmark places
+  score a little better, none worse.
+
+### Fixed
+
+- Mal no longer redraws endlessly when showing a proposal on a stacked
+  place, and a crashed run no longer blocks later ones.
+
 ## [0.14.0] - 2026-12-18
 
 Plan 2, round 11: paths made from nothing reach more doors, and laying a
@@ -882,7 +921,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/kayjix/mod-mallet/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/kayjix/mod-mallet/compare/v0.13.3...v0.14.0
 [0.13.3]: https://github.com/kayjix/mod-mallet/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/kayjix/mod-mallet/compare/v0.13.1...v0.13.2
