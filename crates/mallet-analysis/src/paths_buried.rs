@@ -29,6 +29,7 @@ use mallet_core::facts::objects::Place;
 
 use crate::contact::Point;
 use crate::geometry::{mesh_corners, triangle_middle};
+use crate::navmesh_audit::{Anchor, Reason, distance_to};
 use crate::reachability::{Outcome, reachability};
 use crate::walkways::{Carried, Ground, Hidden, Surface};
 
@@ -58,6 +59,10 @@ pub struct Buried {
     pub carried: usize,
     /// Of those, how many are protected.
     pub protected: usize,
+    /// The protected triangles with why each is left alone, by number: the
+    /// strongest reason of those that apply. A refused cut is told, never
+    /// dropped.
+    pub refused: Vec<(u32, Reason)>,
     /// How many triangles could not be judged: the land under them was
     /// not read.
     pub not_judged: usize,
@@ -71,11 +76,18 @@ pub struct Protection<'a> {
     /// markers), activators, spawn points and the like: [`PROTECT_RADIUS`]
     /// around each.
     pub points: &'a [Point],
+    /// What stands in the place and is not a destination of the game's
+    /// paths: placed activators and trigger boxes, where placed characters
+    /// start, markers. Each protects what lies within its radius and reach,
+    /// seen in all three directions ([`distance_to`]): a triangle buried
+    /// far under an anchor is not hung on it.
+    pub anchors: &'a [Anchor],
 }
 
 /// The triangles of the mesh at `mesh` among `near.navmeshes` (the version
 /// the game uses) that lie buried under the land and may be dissolved.
 /// `objects` are those that stand around, `protection` what must stay.
+#[allow(clippy::too_many_lines)]
 pub fn buried(
     near: &NearHidden,
     mesh: usize,
@@ -154,21 +166,50 @@ pub fn buried(
                 .iter()
                 .any(|beyond| matches!(beyond, Beyond::Link { .. }))
         });
-        let near_door = door_numbers.contains(&number)
-            || door_middles
-                .iter()
-                .any(|door| flat(*door, middle) <= DOOR_RADIUS);
-        let near_point = protection
+        // Every reason that applies; the strongest is told.
+        let mut why: Vec<Reason> = Vec::new();
+        if door_numbers.contains(&number) {
+            why.push(Reason::Door);
+        }
+        if leads_on {
+            why.push(Reason::Linked);
+        }
+        if linked_to.contains(&number) {
+            why.push(Reason::LinkedTo);
+        }
+        if door_middles
+            .iter()
+            .any(|door| flat(*door, middle) <= DOOR_RADIUS)
+        {
+            why.push(Reason::NextToDoor);
+        }
+        if protection
             .points
             .iter()
-            .any(|point| flat(*point, middle) <= PROTECT_RADIUS);
-        if leads_on || linked_to.contains(&number) || near_door || near_point {
+            .any(|point| flat(*point, middle) <= PROTECT_RADIUS)
+        {
+            why.push(Reason::Place);
+        }
+        why.extend(
+            protection
+                .anchors
+                .iter()
+                .filter(|anchor| distance_to(&corners, anchor_point(anchor)) <= anchor.radius())
+                .map(|anchor| Reason::Near(anchor.kind)),
+        );
+        if let Some(reason) = why.into_iter().min() {
             out.protected += 1;
+            out.refused.push((number, reason));
             continue;
         }
         out.candidates.push(number);
     }
     out
+}
+
+/// Where an anchor stands.
+fn anchor_point(anchor: &Anchor) -> Point {
+    anchor.position.map(f64::from)
 }
 
 /// The distance between two points seen from above.

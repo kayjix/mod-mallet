@@ -107,6 +107,14 @@
           "format": "uint32",
           "minimum": 0
         },
+        "protectedBy": {
+          "description": "The same triangles by why each is left alone, strongest reason first:\na refused cut is told with its reason, never dropped silently.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ProtectedCount"
+          }
+        },
         "triangles": {
           "description": "How many triangles it has.",
           "type": "integer",
@@ -496,6 +504,19 @@
           ]
         },
         {
+          "description": "In \"Mallet your world\": the later mod's version really changes the\npaths, so putting the earlier mod's back would undo what it built.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "override-changes-paths"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
           "description": "Taking the loser's version back would break links to neighbouring\nmeshes that work today.",
           "type": "object",
           "properties": {
@@ -849,6 +870,66 @@
       "required": [
         "plugin",
         "count"
+      ]
+    },
+    "ProtectedCount": {
+      "description": "How many triangles are left alone for one reason.",
+      "type": "object",
+      "properties": {
+        "reason": {
+          "description": "Why.",
+          "$ref": "#/$defs/ProtectedReason"
+        },
+        "triangles": {
+          "description": "How many triangles.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "reason",
+        "triangles"
+      ]
+    },
+    "ProtectedReason": {
+      "description": "Why a triangle is left alone (concept v2, rules 2 and 4): something hangs\non it that a cut would break.",
+      "oneOf": [
+        {
+          "description": "Characters step through a door on it.",
+          "type": "string",
+          "const": "door"
+        },
+        {
+          "description": "An edge leads to a neighbouring mesh, or one leads here.",
+          "type": "string",
+          "const": "link"
+        },
+        {
+          "description": "It lies right next to a door.",
+          "type": "string",
+          "const": "near-door"
+        },
+        {
+          "description": "It lies within reach of a place characters walk to: a door, a bed,\nan idle or map marker.",
+          "type": "string",
+          "const": "place"
+        },
+        {
+          "description": "It lies within reach of a placed activator or trigger box.",
+          "type": "string",
+          "const": "activator"
+        },
+        {
+          "description": "It lies within reach of where a placed character starts.",
+          "type": "string",
+          "const": "npc-start"
+        },
+        {
+          "description": "It lies within reach of a spawn, X or heading marker.",
+          "type": "string",
+          "const": "marker"
+        }
       ]
     },
     "ServedPlace": {

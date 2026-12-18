@@ -7,6 +7,7 @@ use mallet_core::reach::DestinationKind;
 use proptest::prelude::*;
 
 use super::*;
+use crate::navmesh_audit::AnchorKind;
 
 fn id(plugin: &str, local_id: u32) -> RecordId {
     RecordId::new(plugin, local_id)
@@ -156,7 +157,10 @@ fn doors_places_and_links_protect_their_triangles() {
         &near(vec![shape], 0),
         0,
         &[],
-        &Protection { points: &points },
+        &Protection {
+            points: &points,
+            anchors: &[],
+        },
     );
     assert_eq!(found.buried, 12);
     // The door's own triangle and what lies within 128 units of it, the
@@ -317,7 +321,7 @@ proptest! {
         shape.edges.push([Beyond::Nothing, Beyond::Nothing, Beyond::Nothing]);
         let points = [[px, 0.0, 0.0]];
         let near = near(vec![shape], 0);
-        let found = buried(&near, 0, &[], &Protection { points: &points });
+        let found = buried(&near, 0, &[], &Protection { points: &points, anchors: &[] });
         prop_assert!(found.candidates.len() <= found.triangles);
         let found = buried(&near, 7, &[], &nothing());
         prop_assert_eq!(found.triangles, 0);
@@ -325,4 +329,140 @@ proptest! {
         let _ = dissolvable(&used, &used[0].id, &[0, 1, 99], &[]);
         let _ = groups(&used[0], &[0, 1, 99]);
     }
+}
+
+/// An anchor of `kind` standing on the land (height 0) at `x`, 150.
+fn anchor_at(kind: AnchorKind, x: i32) -> Anchor {
+    Anchor::point(kind, [x, 150, 0])
+}
+
+#[test]
+fn every_kind_of_anchor_protects_what_lies_close_with_its_reason() {
+    // Eight squares from x 0 to 800, 200 units under the land: every
+    // triangle is buried, so the anchor at x 100 decides which are cut.
+    for kind in [
+        AnchorKind::Activator,
+        AnchorKind::NpcStart,
+        AnchorKind::SpawnMarker,
+        AnchorKind::TravelMarker,
+        AnchorKind::IdleMarker,
+    ] {
+        let anchors = [anchor_at(kind, 100)];
+        let found = buried(
+            &near(vec![strip(0x10, 0, 8, -200)], 0),
+            0,
+            &[],
+            &Protection {
+                points: &[],
+                anchors: &anchors,
+            },
+        );
+        assert_eq!(found.buried, 16, "{kind:?}");
+        // The triangles of the first squares are refused, each with the
+        // anchor as its reason; the far ones are cut.
+        assert!(found.protected >= 2, "{kind:?}: {found:?}");
+        assert_eq!(found.refused.len(), found.protected);
+        assert!(
+            found
+                .refused
+                .iter()
+                .all(|(_, reason)| *reason == Reason::Near(kind)),
+            "{kind:?}: {found:?}"
+        );
+        assert!(!found.candidates.contains(&0), "{kind:?}");
+        assert!(found.candidates.contains(&15), "{kind:?}");
+        assert_eq!(found.candidates.len() + found.protected, 16);
+    }
+}
+
+#[test]
+fn an_anchor_high_above_or_far_away_protects_nothing() {
+    let shapes = near(vec![strip(0x10, 0, 8, -200)], 0);
+    let high = [Anchor::point(AnchorKind::Activator, [100, 150, 2000])];
+    let far = [Anchor::point(AnchorKind::Activator, [5000, 150, 0])];
+    for anchors in [&high[..], &far[..]] {
+        let found = buried(
+            &shapes,
+            0,
+            &[],
+            &Protection {
+                points: &[],
+                anchors,
+            },
+        );
+        assert_eq!(found.protected, 0);
+        assert_eq!(found.candidates.len(), 16);
+    }
+}
+
+#[test]
+fn a_trigger_box_protects_around_its_whole_size() {
+    let shapes = near(vec![strip(0x10, 0, 8, -200)], 0);
+    // A point at x 0 reaches within 256 and not to the end of the strip;
+    // a box 600 half-wide there reaches much further.
+    let point = [anchor_at(AnchorKind::Activator, 0)];
+    let mut boxed = anchor_at(AnchorKind::Activator, 0);
+    boxed.reach = 600;
+    let boxed = [boxed];
+    let protected = |anchors: &[Anchor]| {
+        buried(
+            &shapes,
+            0,
+            &[],
+            &Protection {
+                points: &[],
+                anchors,
+            },
+        )
+        .protected
+    };
+    assert!(protected(&point) < protected(&boxed));
+    assert!(protected(&boxed) >= 12);
+}
+
+#[test]
+fn the_strongest_reason_is_told() {
+    let mut shape = strip(0x10, 0, 6, -200);
+    shape.doors.push((0, id("house.esp", 0x900)));
+    // An activator right on the door triangle too.
+    let anchors = [anchor_at(AnchorKind::Activator, 100)];
+    let found = buried(
+        &near(vec![shape], 0),
+        0,
+        &[],
+        &Protection {
+            points: &[],
+            anchors: &anchors,
+        },
+    );
+    let reason_of = |number: u32| {
+        found
+            .refused
+            .iter()
+            .find(|(known, _)| *known == number)
+            .map(|(_, reason)| *reason)
+    };
+    assert_eq!(reason_of(0), Some(Reason::Door));
+    assert_eq!(reason_of(1), Some(Reason::NextToDoor));
+}
+
+#[test]
+fn places_characters_walk_to_are_told_as_places() {
+    let points = [[350.0, 150.0, 0.0]];
+    let found = buried(
+        &near(vec![strip(0x10, 0, 6, -200)], 0),
+        0,
+        &[],
+        &Protection {
+            points: &points,
+            anchors: &[],
+        },
+    );
+    assert!(found.protected > 0);
+    assert!(
+        found
+            .refused
+            .iter()
+            .all(|(_, reason)| *reason == Reason::Place)
+    );
 }

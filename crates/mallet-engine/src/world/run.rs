@@ -351,6 +351,11 @@ fn input_for<'a>(
     models: &ModelCache,
 ) -> Option<CellInput<'a>> {
     let data = snapshot.cell(place, cell)?;
+    // What no cut may come close to, in the cell and the ring around it.
+    let anchors: Vec<_> = reach(place, cell)
+        .filter_map(|near| snapshot.cell(place, near))
+        .flat_map(|neighbour| neighbour.anchors.iter())
+        .collect();
     let official = data.official.as_ref().map(|official| OfficialInput {
         navmeshes: official
             .meshes
@@ -376,6 +381,7 @@ fn input_for<'a>(
         ground: data.ground.as_ref(),
         ring_ground: ring_ground_of(snapshot, place, cell, |near| near.ground.as_ref()),
         destinations: &data.destinations,
+        anchors,
         objects: objects_of(snapshot, place, cell, models),
         official,
     })

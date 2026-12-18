@@ -373,6 +373,7 @@ fn doors_links_and_markers_explain_a_piece() {
     let anchors = [Anchor {
         kind: AnchorKind::IdleMarker,
         position: [3000, 3060, 0],
+        reach: 0,
     }];
     let audit = audit_with(&outside(), &[two_apart()], &[land(0)], &[], &anchors);
     assert_eq!(audit.islands.len(), 1);
@@ -496,6 +497,7 @@ fn things_characters_walk_to_protect_a_radius_of_their_own() {
     let anchor = |kind| Anchor {
         kind,
         position: [800, 1000, 0],
+        reach: 0,
     };
     assert_eq!(
         Protection::of(&shapes, &[anchor(AnchorKind::Activator)]).reason(0, 0),
@@ -516,6 +518,7 @@ fn things_characters_walk_to_protect_a_radius_of_their_own() {
     let far = Anchor {
         kind: AnchorKind::Activator,
         position: [600, 1000, 0],
+        reach: 0,
     };
     assert!(
         Protection::of(&shapes, &[far])
@@ -527,6 +530,7 @@ fn things_characters_walk_to_protect_a_radius_of_their_own() {
     let high = Anchor {
         kind: AnchorKind::Activator,
         position: [1010, 1010, 2000],
+        reach: 0,
     };
     assert!(!Protection::of(&shapes, &[high]).is_protected(0, 0));
 }
@@ -538,6 +542,7 @@ fn the_strongest_reason_is_kept() {
     let anchor = Anchor {
         kind: AnchorKind::Activator,
         position: [10, 10, 0],
+        reach: 0,
     };
     assert_eq!(
         Protection::of(&[shape], &[anchor]).reason(0, 0),
@@ -778,7 +783,7 @@ proptest! {
             .collect();
         let anchors: Vec<Anchor> = anchors
             .into_iter()
-            .map(|position| Anchor { kind: AnchorKind::Activator, position })
+            .map(|position| Anchor::point(AnchorKind::Activator, position))
             .collect();
         let rules = Rules::default();
         let scene = Scene::new(&place, &ground, &hidden, &|_| false, &rules);
@@ -1089,4 +1094,139 @@ fn the_grid_of_solids_changes_no_answer() {
     assert!(inside > 0);
     assert!(solids.holds_point([1000.0, 1000.0, 300.0]));
     assert!(!solids.holds_point([80_000.0, 80_000.0, 3000.0]));
+}
+
+#[test]
+fn a_damaged_triangle_near_an_anchor_is_told_apart_with_its_reason() {
+    let shape = one(outside(), [1000, 1000, -300]);
+    // Buried: every kind of anchor within 256 units of it protects it.
+    for kind in [
+        AnchorKind::Activator,
+        AnchorKind::NpcStart,
+        AnchorKind::SpawnMarker,
+        AnchorKind::TravelMarker,
+    ] {
+        let anchors = [Anchor::point(kind, [1040, 1040, -250])];
+        let audit = audit_with(
+            &outside(),
+            std::slice::from_ref(&shape),
+            &[land(0)],
+            &[],
+            &anchors,
+        );
+        assert_eq!(audit.meshes[0].buried, vec![0], "{kind:?}");
+        assert_eq!(audit.meshes[0].protected, vec![(0, Reason::Near(kind))]);
+        assert_eq!((audit.protected(), audit.cuttable()), (1, 0));
+    }
+    // An anchor 600 units away, or a trigger box that reaches that far.
+    let far = [Anchor::point(AnchorKind::Activator, [1640, 1040, -250])];
+    let audit = audit_with(
+        &outside(),
+        std::slice::from_ref(&shape),
+        &[land(0)],
+        &[],
+        &far,
+    );
+    assert_eq!((audit.protected(), audit.cuttable()), (0, 1));
+    let boxed = [Anchor {
+        reach: 500,
+        ..far[0]
+    }];
+    let audit = audit_with(&outside(), &[shape], &[land(0)], &[], &boxed);
+    assert_eq!((audit.protected(), audit.cuttable()), (1, 0));
+}
+
+#[test]
+fn a_damaged_door_or_linked_triangle_is_protected_whatever_stands_near() {
+    let mut door = one(outside(), [1000, 1000, -300]);
+    door.doors.push((0, RecordId::new("Skyrim.esm", 0x900)));
+    let audit = audit_land(&[door], &[land(0)]);
+    assert_eq!(audit.meshes[0].protected, vec![(0, Reason::Door)]);
+    let mut linked = one(outside(), [1000, 1000, -300]);
+    linked.edges[0][0] = Beyond::Link {
+        navmesh: RecordId::new("Skyrim.esm", 0x501),
+        triangle: 4,
+    };
+    let audit = audit_land(&[linked], &[land(0)]);
+    assert_eq!(audit.meshes[0].protected, vec![(0, Reason::Linked)]);
+    // Nothing protects a lone buried triangle.
+    let audit = audit_land(&[one(outside(), [1000, 1000, -300])], &[land(0)]);
+    assert_eq!(audit.protected(), 0);
+    assert_eq!(audit.cuttable(), 1);
+}
+
+#[test]
+fn placed_anchors_become_anchors_of_their_place_with_the_reach_of_their_box() {
+    use mallet_core::facts::navmeshes::{PlacedAnchor, PlacedAnchorKind};
+    let placed = |kind, place: Place, extent| PlacedAnchor {
+        id: RecordId::new("Skyrim.esm", 0x100),
+        plugin: "Skyrim.esm".to_owned(),
+        kind,
+        place,
+        position: [1, 2, 3],
+        extent,
+    };
+    let list = [
+        placed(PlacedAnchorKind::Activator, outside(), [300, 400, 100]),
+        placed(PlacedAnchorKind::NpcStart, outside(), [0; 3]),
+        placed(PlacedAnchorKind::SpawnMarker, outside(), [0; 3]),
+        placed(PlacedAnchorKind::Marker, outside(), [0; 3]),
+        placed(PlacedAnchorKind::Marker, inside(), [0; 3]),
+    ];
+    let found = anchors_of_placed(&list, &outside());
+    let kinds: Vec<AnchorKind> = found.iter().map(|anchor| anchor.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            AnchorKind::Activator,
+            AnchorKind::NpcStart,
+            AnchorKind::SpawnMarker,
+            AnchorKind::TravelMarker,
+        ]
+    );
+    // The horizontal diagonal of a box 300 by 400 is 500.
+    assert_eq!(found[0].reach, 500);
+    assert!((found[0].radius() - 756.0).abs() < 1e-9);
+    assert!((found[1].radius() - TRIGGER_RADIUS).abs() < 1e-9);
+    assert_eq!(anchors_of_placed(&list, &inside()).len(), 1);
+    // A box half a world wide reaches no further than a quarter of a cell.
+    let huge = placed(PlacedAnchorKind::Activator, outside(), [9000, 9000, 9000]);
+    assert_eq!(anchors_of_placed(&[huge], &outside())[0].reach, 1024);
+}
+
+proptest! {
+    #[test]
+    fn protection_never_panics_whatever_the_anchors(
+        positions in prop::collection::vec(prop::array::uniform3(-1.0e6f64..1.0e6), 0..6),
+        reaches in prop::collection::vec(any::<i32>(), 0..6),
+        extents in prop::collection::vec(prop::array::uniform3(any::<i32>()), 0..6),
+    ) {
+        use mallet_core::facts::navmeshes::{PlacedAnchor, PlacedAnchorKind};
+        let mut anchors: Vec<Anchor> = positions
+            .iter()
+            .zip(reaches.iter().cycle())
+            .map(|(position, reach)| Anchor {
+                kind: AnchorKind::Activator,
+                #[allow(clippy::cast_possible_truncation)]
+                position: position.map(|value| value as i32),
+                reach: *reach,
+            })
+            .collect();
+        let placed: Vec<PlacedAnchor> = extents
+            .iter()
+            .map(|extent| PlacedAnchor {
+                id: RecordId::new("Skyrim.esm", 1),
+                plugin: "Skyrim.esm".to_owned(),
+                kind: PlacedAnchorKind::Activator,
+                place: outside(),
+                position: [0; 3],
+                extent: *extent,
+            })
+            .collect();
+        anchors.extend(anchors_of_placed(&placed, &outside()));
+        let shapes = [one(outside(), [1000, 1000, -300])];
+        let audit = audit_with(&outside(), &shapes, &[land(0)], &[], &anchors);
+        prop_assert!(audit.protected() <= audit.buried() + audit.inside());
+        let _ = audit.cuttable();
+    }
 }

@@ -166,8 +166,17 @@ pub struct WorldPlace {
     pub inside: u32,
     /// How many could not be judged.
     pub not_judged: u32,
+    /// How many of the buried triangles are left alone because something
+    /// hangs on them (doors, links, places, activators, where characters
+    /// start, markers).
+    #[serde(default)]
+    pub protected: u32,
     /// How many paths an earlier mod's version brings back.
     pub grafted: u32,
+    /// Why a graft of an earlier mod's paths is refused here, where one was
+    /// checked and refused.
+    #[serde(default)]
+    pub graft_refusal: Option<crate::paths_between::PathFixRefusal>,
     /// Whether an override of a later mod pushed other paths out for no
     /// reason here.
     pub displaced: bool,

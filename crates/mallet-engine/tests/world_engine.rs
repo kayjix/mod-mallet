@@ -75,6 +75,24 @@ fn mesh(cell: Cell, plugin: &str, used: bool, z: i32) -> NavmeshShape {
     }
 }
 
+/// `mesh` with a second square beside it: four triangles in one stretch,
+/// more than the audit takes for a fleck in the ground.
+fn long_mesh(cell: Cell, plugin: &str, used: bool, z: i32) -> NavmeshShape {
+    let mut shape = mesh(cell, plugin, used, z);
+    let (x0, y0) = (cell.0 * 4096 + 1000, cell.1 * 4096 + 1000);
+    shape.vertices.push([x0 + 1000, y0, z]);
+    shape.vertices.push([x0 + 1000, y0 + 500, z]);
+    shape.triangles.push([1, 4, 5]);
+    shape.triangles.push([1, 5, 2]);
+    shape.edges = vec![
+        [Beyond::Nothing, Beyond::Triangle(3), Beyond::Triangle(1)],
+        [Beyond::Triangle(0), Beyond::Nothing, Beyond::Nothing],
+        [Beyond::Nothing, Beyond::Nothing, Beyond::Triangle(3)],
+        [Beyond::Triangle(2), Beyond::Nothing, Beyond::Triangle(0)],
+    ];
+    shape
+}
+
 fn ground(cell: Cell, height: i32) -> GroundCell {
     GroundCell {
         worldspace: world_id(),
@@ -439,6 +457,59 @@ fn a_changed_destination_judges_that_cell_again() {
         "d1",
     );
     assert_eq!(cells, vec![(2, 2)]);
+}
+
+fn anchor_in(cell: Cell, number: u32) -> mallet_core::facts::navmeshes::PlacedAnchor {
+    mallet_core::facts::navmeshes::PlacedAnchor {
+        id: RecordId::new("mod.esp", 0xA00 + number),
+        plugin: "mod.esp".to_owned(),
+        kind: mallet_core::facts::navmeshes::PlacedAnchorKind::Activator,
+        place: Place::Exterior {
+            worldspace: world_id(),
+        },
+        position: [cell.0 * 4096 + 1100, cell.1 * 4096 + 1100, 0],
+        extent: [0; 3],
+    }
+}
+
+#[test]
+fn a_changed_anchor_judges_the_cell_and_its_neighbours_again() {
+    let cells = judged_after(
+        |snapshot| {
+            cell_mut(snapshot, (2, 2))
+                .anchors
+                .push(anchor_in((2, 2), 1));
+        },
+        "d1",
+    );
+    // An activator protects what lies within 256 units, across the border
+    // of its cell too: the cells whose ring holds it are judged again.
+    let expected: Vec<Cell> = (1..=3).flat_map(|x| (1..=3).map(move |y| (x, y))).collect();
+    assert_eq!(cells, expected);
+}
+
+#[test]
+fn an_anchor_in_the_ring_protects_what_lies_buried_next_to_it() {
+    let mut snapshot = world(3);
+    // Far under flat land in cell (1, 1), with an activator kept with the
+    // cell next to it (as one standing at the border is), 100 units from
+    // the mesh's corner.
+    cell_mut(&mut snapshot, (1, 1)).navmeshes[1] = long_mesh((1, 1), "mod.esp", true, -300);
+    let border = mallet_core::facts::navmeshes::PlacedAnchor {
+        position: [4096 + 900, 4096 + 1100, -250],
+        ..anchor_in((0, 1), 1)
+    };
+    cell_mut(&mut snapshot, (0, 1)).anchors.push(border);
+    let detector: Arc<dyn CellDetector> =
+        Arc::new(mallet_engine::world::audited::AuditDetector::new());
+    let near = run(&snapshot, &detector, None, 2);
+    let found = &near.results[&(tamriel(), (1, 1))];
+    assert_eq!(found.count(TriangleClass::Buried), 4);
+    assert_eq!(found.protected.len(), 1);
+    // Without the activator, nothing is told.
+    cell_mut(&mut snapshot, (0, 1)).anchors.clear();
+    let bare = run(&snapshot, &detector, None, 2);
+    assert!(bare.results[&(tamriel(), (1, 1))].protected.is_empty());
 }
 
 #[test]
@@ -928,6 +999,7 @@ mod never_panics {
                 ground: Some(&ground_cell),
                 ring_ground: Vec::new(),
                 destinations: &[],
+                anchors: Vec::new(),
                 objects: objects
                     .iter()
                     .map(|o| mallet_engine::world::detect::SolidObject {

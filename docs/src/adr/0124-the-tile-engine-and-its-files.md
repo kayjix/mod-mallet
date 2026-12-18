@@ -150,9 +150,13 @@ The contract of the detector and of a fingerprint grew; the rest stands.
 - **The detector gets the land of the ring.** `CellInput::ring_ground` and
   `OfficialInput::ring_ground` hold the land of the eight cells around (the
   fingerprint already carried it): a path near the edge of a cell can lie over
-  a neighbour's land. The detector's version is `audit-3`. The reader keeps
-  only the land of the worldspace itself, not that of a worldspace standing on
-  its land.
+  a neighbour's land. The reader keeps only the land of the worldspace
+  itself, not that of a worldspace standing on its land.
+- **The detector gets what no cut may come close to.** `CellInput::anchors`
+  holds the activators, start points of placed characters and markers of the
+  cell and its ring; they are part of the cell's fingerprint
+  (`InputKind::Anchors`) and of the ring's. With the land of the ring this
+  makes the detector's version `audit-4`.
 - **What a fingerprint holds** now includes that difference: the objects
   the game alone has that the setup does not have as they are (and the other
   way round) go into the hash of the cell's objects, the game's land where it

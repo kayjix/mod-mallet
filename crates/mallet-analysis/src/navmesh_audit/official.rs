@@ -79,6 +79,11 @@ impl CellAudit {
                 .map(|(number, _)| *number)
                 .collect();
             mesh.inside.retain(fresh);
+            // What the game has too is no longer damaged here, so no cut is
+            // refused for it either.
+            let left: std::collections::HashSet<u32> =
+                mesh.buried.iter().chain(&mesh.inside).copied().collect();
+            mesh.protected.retain(|(number, _)| left.contains(number));
         }
         audit
     }

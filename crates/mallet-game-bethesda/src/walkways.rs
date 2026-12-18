@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{
-    Beyond, GroundCell, NavmeshShape, NearHidden, PlacedDestination,
+    Beyond, GroundCell, NavmeshShape, NearHidden, PlacedAnchor, PlacedDestination,
 };
 use mallet_core::facts::objects::Place;
 use mallet_core::grid::{self, whole};
@@ -19,12 +19,25 @@ use mallet_formats_bethesda::navmesh;
 use mallet_formats_bethesda::plugin::{self, GroupLabel, Record, group_type};
 
 use crate::cells::{CHILDREN, cell_position, holds_any, land_parent, read_where, world_of};
+use crate::cut_anchors;
 use crate::destinations::{self, Collector};
 use crate::game::Game;
 use crate::ingest;
 use crate::navmeshes::NAVMESH;
 use crate::records::{FLAG_DELETED, editor_id, record_id};
 use crate::terrain;
+
+/// The flat groups read for the places characters walk to, and for what no
+/// cut may come close to (activators, markers).
+const FLAT_ANCHORED: [plugin::Signature; 6] =
+    [*b"DOOR", *b"FURN", *b"IDLM", *b"ACTI", *b"TACT", *b"STAT"];
+
+/// The records read inside a worldspace.
+const OUTSIDE: [plugin::Signature; 5] = [*b"WRLD", *b"CELL", NAVMESH, *b"LAND", *b"REFR"];
+
+/// As [`OUTSIDE`], and the placed characters.
+const OUTSIDE_ANCHORED: [plugin::Signature; 6] =
+    [*b"WRLD", *b"CELL", NAVMESH, *b"LAND", *b"REFR", *b"ACHR"];
 
 /// The cells to read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -36,6 +49,7 @@ pub struct Around {
     pub interiors: BTreeSet<RecordId>,
 }
 
+/// Reads the chosen interior
 impl Around {
     /// Whether no cell is chosen.
     pub fn is_empty(&self) -> bool {
@@ -110,7 +124,37 @@ pub fn read_plugins_swimming(
     plugins: &[(String, PathBuf)],
     around: &Around,
 ) -> (NearHidden, Vec<PlacedDestination>, Swimming) {
-    let mut found = Found::default();
+    let (near, destinations, _, swimming) = read_found(plugins, around, false);
+    (near, destinations, swimming)
+}
+
+/// As [`read_plugins_with_destinations`], and the things no cut of the paths
+/// may come close to: placed activators, where placed characters start and
+/// markers ([`PlacedAnchor`]). Reading them takes the base objects and the
+/// placed characters of the chosen cells too, so the plain readers do not.
+pub fn read_plugins_anchored(
+    plugins: &[(String, PathBuf)],
+    around: &Around,
+) -> (NearHidden, Vec<PlacedDestination>, Vec<PlacedAnchor>) {
+    let (near, destinations, anchors, _) = read_found(plugins, around, true);
+    (near, destinations, anchors)
+}
+
+/// The shared reading: with `anchored`, the anchors too.
+fn read_found(
+    plugins: &[(String, PathBuf)],
+    around: &Around,
+    anchored: bool,
+) -> (
+    NearHidden,
+    Vec<PlacedDestination>,
+    Vec<PlacedAnchor>,
+    Swimming,
+) {
+    let mut found = Found {
+        anchors: anchored.then(cut_anchors::Collector::default),
+        ..Found::default()
+    };
     if around.worlds.values().any(|cells| !cells.is_empty()) {
         outside(plugins, around, &mut found);
     }
@@ -118,8 +162,12 @@ pub fn read_plugins_swimming(
         inside(plugins, around, &mut found);
     }
     let destinations = std::mem::take(&mut found.destinations).finish();
+    let anchors = found
+        .anchors
+        .take()
+        .map_or_default(cut_anchors::Collector::finish);
     let (near, swimming) = found.finish_swimming();
-    (near, destinations, swimming)
+    (near, destinations, anchors, swimming)
 }
 
 /// What the passes found, before the version the game uses is known.
@@ -139,6 +187,8 @@ struct Found {
     cells: HashMap<RecordId, BTreeSet<(i32, i32)>>,
     /// The places characters walk to (ADR 0059).
     destinations: Collector,
+    /// The things no cut may come close to, where they are asked for.
+    anchors: Option<cut_anchors::Collector>,
     /// By worldspace and cell, whether the cell has water and the height
     /// it sets, the last version.
     cell_water: HashMap<(RecordId, i32, i32), (bool, Option<f32>)>,
@@ -221,13 +271,23 @@ impl Found {
 }
 
 /// Reads the chosen outside cells of every plugin.
+#[allow(clippy::too_many_lines)]
 fn outside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
     let all_cells: BTreeSet<(i32, i32)> = around.worlds.values().flatten().copied().collect();
     let descend = |group: GroupLabel| holds_any(group, &all_cells);
+    let anchored = found.anchors.is_some();
     let request = plugin::Request {
-        flat: &destinations::BASES,
+        flat: if anchored {
+            &FLAT_ANCHORED
+        } else {
+            &destinations::BASES
+        },
         nested: &[*b"WRLD"],
-        nested_records: &[*b"WRLD", *b"CELL", NAVMESH, *b"LAND", *b"REFR"],
+        nested_records: if anchored {
+            &OUTSIDE_ANCHORED
+        } else {
+            &OUTSIDE
+        },
         nested_overrides: &[],
     };
     let wanted_names: HashMap<String, &BTreeSet<(i32, i32)>> = around
@@ -313,6 +373,12 @@ fn outside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
                     found.push_version(version(record, masters, name, place, place_name));
                 }
                 b"REFR" => placed_outside(found, record, masters, name, localized),
+                b"ACHR" => placed_anchor_outside(found, record, masters, name),
+                signature if cut_anchors::BASES.contains(signature) => {
+                    if let Some(anchors) = &mut found.anchors {
+                        anchors.base(record, masters, name);
+                    }
+                }
                 signature if destinations::BASES.contains(signature) => {
                     found.destinations.base(record, masters, name, localized);
                 }
@@ -339,6 +405,11 @@ fn placed_outside(
         return;
     };
     let place = Place::Exterior { worldspace: world };
+    if let Some(anchors) = &mut found.anchors {
+        anchors.placed(record, masters, plugin_name, place.clone(), |[x, y, _]| {
+            chosen.contains(&(grid::cell_of(x), grid::cell_of(y)))
+        });
+    }
     found.destinations.placed(
         record,
         masters,
@@ -347,6 +418,28 @@ fn placed_outside(
         place,
         |[x, y, _]| chosen.contains(&(grid::cell_of(x), grid::cell_of(y))),
     );
+}
+
+/// Takes in a placed character outside as an anchor, if it stands in a
+/// chosen cell: the position it starts at.
+fn placed_anchor_outside(
+    found: &mut Found,
+    record: &Record,
+    masters: &[String],
+    plugin_name: &str,
+) {
+    let Some(world) = world_of(record, masters, plugin_name) else {
+        return;
+    };
+    let Some(chosen) = found.cells.get(&world) else {
+        return;
+    };
+    let place = Place::Exterior { worldspace: world };
+    if let Some(anchors) = &mut found.anchors {
+        anchors.placed(record, masters, plugin_name, place, |[x, y, _]| {
+            chosen.contains(&(grid::cell_of(x), grid::cell_of(y)))
+        });
+    }
 }
 
 /// Reads the chosen interior cells of every plugin.
@@ -358,10 +451,19 @@ fn inside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
     let descend = |group: GroupLabel| {
         !CHILDREN.contains(&group.group_type) || numbers.contains(&(group.label & 0x00FF_FFFF))
     };
+    let anchored = found.anchors.is_some();
     let request = plugin::Request {
-        flat: &destinations::BASES,
+        flat: if anchored {
+            &FLAT_ANCHORED
+        } else {
+            &destinations::BASES
+        },
         nested: &[*b"CELL"],
-        nested_records: &[*b"CELL", NAVMESH, *b"REFR"],
+        nested_records: if anchored {
+            &[*b"CELL", NAVMESH, *b"REFR", *b"ACHR"]
+        } else {
+            &[*b"CELL", NAVMESH, *b"REFR"]
+        },
         nested_overrides: &[],
     };
     let mut names: HashMap<RecordId, String> = HashMap::new();
@@ -374,6 +476,12 @@ fn inside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
         for record in &read.records {
             if destinations::BASES.contains(&record.signature) {
                 found.destinations.base(record, masters, name, localized);
+                continue;
+            }
+            if cut_anchors::BASES.contains(&record.signature) {
+                if let Some(anchors) = &mut found.anchors {
+                    anchors.base(record, masters, name);
+                }
                 continue;
             }
             if &record.signature == b"CELL" {
@@ -395,6 +503,14 @@ fn inside(plugins: &[(String, PathBuf)], around: &Around, found: &mut Found) {
                 continue;
             };
             let place = Place::Interior { cell };
+            if cut_anchors::PLACED.contains(&record.signature)
+                && let Some(anchors) = &mut found.anchors
+            {
+                anchors.placed(record, masters, name, place.clone(), |_| true);
+            }
+            if &record.signature == b"ACHR" {
+                continue;
+            }
             if &record.signature == b"REFR" {
                 found
                     .destinations
@@ -527,6 +643,7 @@ mod tests {
     use std::fs::File;
     use std::io::Write;
 
+    use mallet_core::facts::navmeshes::PlacedAnchorKind;
     use mallet_formats_bethesda::fixture::{self, RecordSpec};
     use proptest::prelude::*;
 
@@ -846,6 +963,70 @@ mod tests {
                 cell: RecordId::new("skyrim.esm", 0x100)
             })
         );
+    }
+
+    #[test]
+    fn activators_characters_and_markers_of_the_chosen_cells_are_anchors() {
+        let directory = tempfile::tempdir().unwrap();
+        let lever =
+            RecordSpec::new(*b"ACTI", 0x0000_0060).with(*b"EDID", fixture::zstring("Lever"));
+        let marker = RecordSpec::new(*b"STAT", 0x0000_0061)
+            .with(*b"MODL", fixture::zstring("Markers\\XMarker.nif"));
+        let bases = [
+            fixture::group(*b"ACTI", 0, &fixture::record(&lever)),
+            fixture::group(*b"STAT", 0, &fixture::record(&marker)),
+        ];
+        let inn = RecordSpec::new(*b"CELL", 0x0000_0100).with(*b"EDID", fixture::zstring("Inn"));
+        let field = RecordSpec::new(*b"CELL", 0x0000_0200).with(*b"XCLC", fixture::cell_grid(5, 3));
+        let there = [5.0 * 4096.0 + 10.0, 3.0 * 4096.0 + 10.0, 0.0];
+        let inside_lever = fixture::reference(0x0000_0111, 0x60, [1.0, 2.0, 3.0], [0.0; 3], None);
+        let outside_lever = fixture::reference(0x0000_0211, 0x60, there, [0.0; 3], None);
+        let outside_marker = fixture::reference(0x0000_0212, 0x61, there, [0.0; 3], None);
+        let mut character = fixture::reference(0x0000_0213, 0x99, there, [0.0; 3], None);
+        character.signature = *b"ACHR";
+        // A character in a cell that was not chosen.
+        let mut far = fixture::reference(0x0000_0214, 0x99, [0.0; 3], [0.0; 3], None);
+        far.signature = *b"ACHR";
+        let game = fixture::plugin_with_raw_groups(
+            &[],
+            0,
+            &[
+                bases[0].clone(),
+                bases[1].clone(),
+                fixture::interior_cells(&[(inn, vec![inside_lever])]),
+                fixture::worldspace(
+                    &world(),
+                    &[(field, vec![outside_lever, outside_marker, character, far])],
+                ),
+            ],
+        );
+        let path = directory.path().join("Skyrim.esm");
+        File::create(&path).unwrap().write_all(&game).unwrap();
+        let around = Around {
+            worlds: BTreeMap::from([("Tamriel".to_owned(), BTreeSet::from([(5, 3)]))]),
+            interiors: BTreeSet::from([RecordId::new("skyrim.esm", 0x100)]),
+        };
+        let plugins = [("Skyrim.esm".to_owned(), path)];
+        let (_, destinations, anchors) = read_plugins_anchored(&plugins, &around);
+        assert_eq!(destinations, Vec::new());
+        let summary: Vec<_> = anchors
+            .iter()
+            .map(|anchor| (anchor.id.local_id, anchor.kind))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                (0x111, PlacedAnchorKind::Activator),
+                (0x211, PlacedAnchorKind::Activator),
+                (0x212, PlacedAnchorKind::Marker),
+                (0x213, PlacedAnchorKind::NpcStart),
+            ]
+        );
+        // The plain reader reads what it read before, and no anchors.
+        let plain = read_plugins_with_destinations(&plugins, &around);
+        let anchored = read_plugins_anchored(&plugins, &around);
+        assert_eq!(plain.0, anchored.0);
+        assert_eq!(plain.1, anchored.1);
     }
 
     #[test]

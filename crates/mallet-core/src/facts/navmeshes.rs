@@ -187,3 +187,43 @@ pub struct PlacedDestination {
     /// For a door that leads elsewhere, the door on the other side.
     pub leads_to: Option<RecordId>,
 }
+
+/// What a [`PlacedAnchor`] is: a thing something hangs on that is not a
+/// destination of the game's paths ([`PlacedDestination`] has those).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PlacedAnchorKind {
+    /// A placed activator (`ACTI`, `TACT`): a lever, a button, a trigger
+    /// box. Scripts and triggers fire on it.
+    Activator,
+    /// Where a placed character (`ACHR`) starts: the position the game puts
+    /// it at and sends it back to.
+    NpcStart,
+    /// A marker where creatures or characters appear.
+    SpawnMarker,
+    /// A marker characters travel to or use, such as an X marker or a
+    /// heading marker, which AI packages and scripts name.
+    Marker,
+}
+
+/// A placed object that something hangs on without being a destination of
+/// the game's paths (an activator, where a character starts, a marker),
+/// read in the cells of navigation meshes that were read. Nothing cuts
+/// the paths close to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedAnchor {
+    /// The placed object, by the plugin that placed it first.
+    pub id: RecordId,
+    /// The plugin whose version the game uses, in the spelling of the load
+    /// order.
+    pub plugin: String,
+    /// What it is.
+    pub kind: PlacedAnchorKind,
+    /// The cell it lies in inside, or its worldspace outside.
+    pub place: Place,
+    /// Where it stands, in whole game units.
+    pub position: [i32; 3],
+    /// Half the size of the box it triggers on, in whole game units, where
+    /// the placed object carries one (`XPRM`), scaled by its size; `[0; 3]`
+    /// otherwise. The box is taken as if it stood square to the axes.
+    pub extent: [i32; 3],
+}

@@ -538,3 +538,141 @@ fn a_graft_into_an_override_that_is_not_preventive_is_refused_when_written() {
         Err(mallet_engine::EngineError::NothingToHide)
     ));
 }
+
+/// What stands near the cut: a placed activator, a character's start or
+/// a marker, as `Anchors.esp` places it at `at`.
+#[derive(Clone, Copy)]
+enum Placed {
+    Activator,
+    Character,
+    Marker,
+    SpawnMarker,
+}
+
+/// Adds `Anchors.esp` to a setup written by [`setup`]: one placed thing of
+/// the kind `placed`, standing in the cell at `at`.
+fn add_anchor(root: &Path, placed: Placed, at: [f32; 3]) {
+    let data = root.join("Game").join("Data");
+    let base = |signature: [u8; 4], model: Option<&str>| {
+        let mut spec =
+            RecordSpec::new(signature, 0x0100_0B00).with(*b"EDID", fixture::zstring("Thing"));
+        if let Some(model) = model {
+            spec = spec.with(*b"MODL", fixture::zstring(model));
+        }
+        fixture::group(signature, 0, &fixture::record(&spec))
+    };
+    let (group, mut reference) = match placed {
+        Placed::Activator => (
+            base(*b"ACTI", Some("Activators\\Lever.nif")),
+            fixture::reference(0x0100_0C00, 0x0100_0B00, at, [0.0; 3], None),
+        ),
+        Placed::Character => (
+            base(*b"STAT", None),
+            fixture::reference(0x0100_0C00, 0x0100_0B00, at, [0.0; 3], None),
+        ),
+        Placed::Marker => (
+            base(*b"STAT", Some("Markers\\XMarker.nif")),
+            fixture::reference(0x0100_0C00, 0x0100_0B00, at, [0.0; 3], None),
+        ),
+        Placed::SpawnMarker => (
+            base(*b"STAT", Some("Markers\\CreatureSpawnMarker.nif")),
+            fixture::reference(0x0100_0C00, 0x0100_0B00, at, [0.0; 3], None),
+        ),
+    };
+    if matches!(placed, Placed::Character) {
+        reference.signature = *b"ACHR";
+    }
+    let world = RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    fs::write(
+        data.join("Anchors.esp"),
+        fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[
+                group,
+                fixture::worldspace(&world, &[(cell, vec![reference])]),
+            ],
+        ),
+    )
+    .unwrap();
+    let local = root.join("Local").join("plugins.txt");
+    let mut known = fs::read_to_string(&local).unwrap();
+    known.push_str("*Anchors.esp\n");
+    fs::write(local, known).unwrap();
+}
+
+fn buried_setup(root: &Path) -> mallet_engine::ScanOptions {
+    setup(
+        root,
+        &Setup {
+            game_z: -300.0,
+            land: true,
+            house: false,
+            copy: None,
+        },
+    )
+}
+
+#[test]
+fn nothing_is_cut_within_reach_of_an_activator_a_character_or_a_marker() {
+    use mallet_core::paths_world::ProtectedReason;
+    for (placed, reason) in [
+        (Placed::Activator, ProtectedReason::Activator),
+        (Placed::Character, ProtectedReason::NpcStart),
+        (Placed::Marker, ProtectedReason::Marker),
+        (Placed::SpawnMarker, ProtectedReason::Marker),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let options = buried_setup(root.path());
+        // Without it the second triangle is cut (the test above).
+        let bare = mallet_engine::world_check(&options, &location(), &[]).unwrap();
+        assert_eq!(bare.buried[0].dissolved, 1);
+        // On the land above the second triangle, which lies 300 under it:
+        // the distance is 300 straight down, so put it a little closer.
+        add_anchor(root.path(), placed, [20_513.0, 12_354.0, -150.0]);
+        let check = mallet_engine::world_check(&options, &location(), &[]).unwrap();
+        let [count] = check.buried.as_slice() else {
+            panic!("{:?}", check.buried);
+        };
+        assert_eq!(count.buried, 2);
+        assert_eq!(count.protected, 2);
+        assert_eq!(count.dissolved, 0, "{reason:?}");
+        assert!(check.choice.is_none());
+        let told: Vec<_> = count
+            .protected_by
+            .iter()
+            .map(|told| (told.reason, told.triangles))
+            .collect();
+        assert!(told.contains(&(reason, 1)), "{told:?}");
+        assert!(told.contains(&(ProtectedReason::Link, 1)), "{told:?}");
+        // Its place changes what the check says of the place.
+        assert_ne!(check.fingerprint, bare.fingerprint);
+    }
+}
+
+#[test]
+fn a_thing_far_off_or_high_above_protects_nothing() {
+    for at in [[20_513.0, 14_000.0, -150.0], [20_513.0, 12_354.0, 600.0]] {
+        let root = tempfile::tempdir().unwrap();
+        let options = buried_setup(root.path());
+        add_anchor(root.path(), Placed::Activator, at);
+        let check = mallet_engine::world_check(&options, &location(), &[]).unwrap();
+        assert_eq!(check.buried[0].protected, 1, "{at:?}");
+        assert_eq!(check.buried[0].dissolved, 1, "{at:?}");
+    }
+}
+
+#[test]
+fn a_dissolve_chosen_before_a_thing_was_placed_is_refused_as_changed() {
+    let root = tempfile::tempdir().unwrap();
+    let options = buried_setup(root.path());
+    let before = mallet_engine::world_check(&options, &location(), &[]).unwrap();
+    let choice = before.choice.clone().unwrap();
+    add_anchor(root.path(), Placed::Activator, [20_513.0, 12_354.0, -150.0]);
+    let made = write_patch(root.path(), &options, choice);
+    assert!(
+        made.is_err(),
+        "an old choice must not cut what now has an activator near it"
+    );
+}

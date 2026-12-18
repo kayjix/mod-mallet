@@ -5,7 +5,8 @@
 //! It judges one cell from what the engine hands it: the cell's land, the
 //! objects in the cell and the ring around it, the land of the cell and of
 //! the ring (a path near the edge of a cell can lie over a neighbour's
-//! land), and the places characters walk to. Islands are only counted,
+//! land), the places characters walk to, and what no cut may come close to
+//! (activators, where characters start, markers). Islands are only counted,
 //! never flagged.
 //!
 //! Where the engine also hands it the cell as the game alone has it (the
@@ -16,18 +17,22 @@
 
 use std::collections::HashSet;
 
-use mallet_analysis::navmesh_audit::{self, Anchor, CellAudit, Rules, Scene, anchors_of};
+use mallet_analysis::navmesh_audit::{
+    self, Anchor, CellAudit, Rules, Scene, anchors_of, anchors_of_placed,
+};
 use mallet_analysis::walkways::Hidden;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape};
 use mallet_core::facts::objects::Place;
+use mallet_core::paths_world::ProtectedReason;
 
 use super::detect::{
-    CellDetection, CellDetector, CellInput, ClassHit, MeshTriangles, SolidObject, TriangleClass,
+    CellDetection, CellDetector, CellInput, ClassHit, MeshTriangles, ProtectedHit, SolidObject,
+    TriangleClass,
 };
 
 /// The detector's version; change it with what it returns.
-const VERSION: &str = "audit-3";
+const VERSION: &str = "audit-4";
 
 /// See the module.
 #[derive(Debug, Default, Clone)]
@@ -99,6 +104,35 @@ impl AuditDetector {
     }
 }
 
+/// What no cut may come close to in the cell and its ring: the places
+/// characters walk to and what is placed there (activators and trigger boxes,
+/// where characters start, markers).
+fn anchors_for(input: &CellInput<'_>, place: &Place) -> Vec<Anchor> {
+    let mut anchors = anchors_of(input.destinations, place);
+    let placed: Vec<_> = input
+        .anchors
+        .iter()
+        .map(|anchor| (*anchor).clone())
+        .collect();
+    anchors.extend(anchors_of_placed(&placed, place));
+    anchors
+}
+
+/// The damaged triangles a cut must leave alone, counted by reason.
+fn protected_of(audit: &CellAudit) -> Vec<ProtectedHit> {
+    let mut told: std::collections::BTreeMap<ProtectedReason, u32> =
+        std::collections::BTreeMap::new();
+    for mesh in &audit.meshes {
+        for (_, reason) in &mesh.protected {
+            let count = told.entry(reason.told()).or_insert(0);
+            *count = count.saturating_add(1);
+        }
+    }
+    told.into_iter()
+        .map(|(reason, count)| ProtectedHit { reason, count })
+        .collect()
+}
+
 impl CellDetector for AuditDetector {
     fn version(&self) -> &str {
         VERSION
@@ -115,7 +149,7 @@ impl CellDetector for AuditDetector {
             return CellDetection::default();
         };
         let place = first.place.clone();
-        let anchors = anchors_of(input.destinations, &place);
+        let anchors = anchors_for(input, &place);
         let land: Vec<&GroundCell> = input
             .ground
             .into_iter()
@@ -200,6 +234,7 @@ impl CellDetector for AuditDetector {
             components: u32::try_from(audit.islands.len()).unwrap_or(u32::MAX),
             closed_components: u32::try_from(islands).unwrap_or(u32::MAX),
             inherited: u32::try_from(inherited).unwrap_or(u32::MAX),
+            protected: protected_of(&audit),
         }
     }
 }
@@ -219,11 +254,123 @@ mod tests {
             ground: None,
             ring_ground: Vec::new(),
             destinations: &[],
+            anchors: Vec::new(),
             objects: Vec::new(),
             official: None,
         };
         let found = AuditDetector::new().detect(&input);
         assert_eq!(found, CellDetection::default());
         assert!(!found.flagged());
+    }
+
+    fn world_id() -> RecordId {
+        RecordId::new("skyrim.esm", 0x3C)
+    }
+
+    /// A cell of flat land at height 0 with one used mesh whose four
+    /// triangles (more than a fleck) lie 300 units under it.
+    fn buried_cell() -> (NavmeshShape, mallet_core::facts::navmeshes::GroundCell) {
+        let shape = NavmeshShape {
+            id: RecordId::new("skyrim.esm", 0x10),
+            plugin: "Skyrim.esm".to_owned(),
+            used: true,
+            place: mallet_core::facts::objects::Place::Exterior {
+                worldspace: world_id(),
+            },
+            place_name: Some("Tamriel 0,0".to_owned()),
+            vertices: vec![
+                [1000, 1000, -300],
+                [1100, 1000, -300],
+                [1000, 1100, -300],
+                [1100, 1100, -300],
+                [1200, 1000, -300],
+                [1200, 1100, -300],
+            ],
+            triangles: vec![[0, 1, 2], [1, 3, 2], [1, 4, 3], [4, 5, 3]],
+            // The four join by shared edges, one stretch.
+            edges: {
+                use mallet_core::facts::navmeshes::Beyond::{Nothing, Triangle};
+                vec![
+                    [Nothing, Triangle(1), Nothing],
+                    [Triangle(0), Triangle(2), Nothing],
+                    [Triangle(1), Triangle(3), Nothing],
+                    [Triangle(2), Nothing, Nothing],
+                ]
+            },
+            doors: Vec::new(),
+        };
+        let ground = mallet_core::facts::navmeshes::GroundCell {
+            worldspace: world_id(),
+            x: 0,
+            y: 0,
+            heights: vec![0; 33 * 33],
+            water: None,
+        };
+        (shape, ground)
+    }
+
+    fn anchor(
+        kind: mallet_core::facts::navmeshes::PlacedAnchorKind,
+        position: [i32; 3],
+    ) -> mallet_core::facts::navmeshes::PlacedAnchor {
+        mallet_core::facts::navmeshes::PlacedAnchor {
+            id: RecordId::new("skyrim.esm", 0x500),
+            plugin: "Skyrim.esm".to_owned(),
+            kind,
+            place: mallet_core::facts::objects::Place::Exterior {
+                worldspace: world_id(),
+            },
+            position,
+            extent: [0; 3],
+        }
+    }
+
+    #[test]
+    fn a_buried_triangle_near_an_anchor_stays_found_and_is_told_protected() {
+        use mallet_core::facts::navmeshes::PlacedAnchorKind;
+        let place = PlaceKey::World("Tamriel".to_owned());
+        let (shape, ground) = buried_cell();
+        let shapes = [shape];
+        let detect = |anchors: Vec<&mallet_core::facts::navmeshes::PlacedAnchor>| {
+            AuditDetector::new().detect(&CellInput {
+                place: &place,
+                cell: (0, 0),
+                navmeshes: &shapes,
+                ground: Some(&ground),
+                ring_ground: Vec::new(),
+                destinations: &[],
+                anchors,
+                objects: Vec::new(),
+                official: None,
+            })
+        };
+        // Nothing near: the triangle is cut material and nothing is told.
+        let bare = detect(Vec::new());
+        assert_eq!(bare.count(TriangleClass::Buried), 4);
+        assert_eq!(bare.protected, Vec::new());
+        // Each kind of anchor within 256 units tells why it is left alone.
+        for (kind, reason) in [
+            (PlacedAnchorKind::Activator, ProtectedReason::Activator),
+            (PlacedAnchorKind::NpcStart, ProtectedReason::NpcStart),
+            (PlacedAnchorKind::SpawnMarker, ProtectedReason::Marker),
+            (PlacedAnchorKind::Marker, ProtectedReason::Marker),
+        ] {
+            let near = anchor(kind, [1040, 1040, -250]);
+            let found = detect(vec![&near]);
+            assert_eq!(found.count(TriangleClass::Buried), 4, "{kind:?}");
+            assert_eq!(
+                found.protected,
+                vec![ProtectedHit { reason, count: 4 }],
+                "{kind:?}"
+            );
+        }
+        // One 100 units to the side and 200 above it is within 256 still.
+        let ring = anchor(PlacedAnchorKind::Activator, [1200, 1000, -100]);
+        assert_eq!(detect(vec![&ring]).protected.len(), 1);
+        // One far away does not, and neither does one 316 units off.
+        let high = anchor(PlacedAnchorKind::Activator, [1300, 1000, 0]);
+        assert_eq!(detect(vec![&high]).protected, Vec::new());
+        let far = anchor(PlacedAnchorKind::Activator, [3000, 3000, 0]);
+        assert_eq!(detect(vec![&far]).protected, Vec::new());
     }
 }

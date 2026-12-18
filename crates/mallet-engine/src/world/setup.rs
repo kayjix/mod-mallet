@@ -348,7 +348,7 @@ impl SetupReader {
         let mut game_alone =
             read_game_alone(&mut self.official, world, &around, game_centre, game_radius);
         {
-            let (near, destinations) = self.reader.navmeshes_with_destinations(&around);
+            let (near, destinations, anchors) = self.reader.navmeshes_anchored(&around);
             let mut data: BTreeMap<Cell, CellData> = BTreeMap::new();
             let NearHidden { navmeshes, ground } = near;
             // A worldspace that stands on the land of another has land cells
@@ -427,6 +427,13 @@ impl SetupReader {
                 }
             }
             drop(lands);
+            for anchor in anchors {
+                let cell =
+                    cell_of_point(f64::from(anchor.position[0]), f64::from(anchor.position[1]));
+                if read.contains(&cell) {
+                    data.entry(cell).or_default().anchors.push(anchor);
+                }
+            }
             for object in objects {
                 let cell =
                     cell_of_point(f64::from(object.position[0]), f64::from(object.position[1]));
@@ -491,7 +498,7 @@ impl SetupReader {
         };
         let mut around = Around::default();
         around.interiors.insert(cell_id.clone());
-        let (near, destinations) = self.reader.navmeshes_with_destinations(&around);
+        let (near, destinations, anchors) = self.reader.navmeshes_anchored(&around);
         let mut official_read = read_official(&self.official, &around);
         // An inside cell is its own world: its cell is (0, 0).
         for found in &mut official_read.navmeshes {
@@ -500,6 +507,7 @@ impl SetupReader {
         let mut cell = CellData {
             navmeshes: near.navmeshes,
             destinations,
+            anchors,
             ..CellData::default()
         };
         for object in self.reader.interior(name) {
@@ -597,6 +605,7 @@ fn approx_bytes(snapshot: &WorldSnapshot) -> u64 {
             }
             bytes += cell.objects.len() as u64 * 320;
             bytes += cell.destinations.len() as u64 * 160;
+            bytes += cell.anchors.len() as u64 * 160;
             bytes += cell
                 .ground
                 .as_ref()
