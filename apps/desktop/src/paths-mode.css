@@ -19,7 +19,7 @@
   /* Closed it is a small row in the corner; open, a box of a fixed width. */
   width: max-content;
   max-width: calc(100% - 20px);
-  max-height: calc(100% - var(--view-foot, 36px) - 94px);
+  max-height: min(22rem, calc(100% - var(--view-foot, 36px) - 94px));
   /* It scrolls up and down only; what is too long wraps or is cut with a tooltip. */
   overflow-x: hidden;
   overflow-y: auto;
@@ -63,29 +63,6 @@
 .paths-legend-toggle:focus-visible {
   border-color: var(--border);
   background: var(--surface-2, var(--surface));
-}
-
-/* A glimpse of the legend's colours in the closed row. */
-.paths-legend-glimpse {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 4px;
-}
-
-.paths-legend-glimpse .paths-swatch {
-  width: 12px;
-  height: 10px;
-}
-
-.paths-legend-glimpse .routes-swatch {
-  width: 12px;
-}
-
-.paths-legend-glimpse .paths-problem-mark {
-  width: 8px;
-  height: 8px;
-  border-width: 2px;
 }
 
 .paths-legend-body {
@@ -158,16 +135,16 @@
   cursor: pointer;
 }
 
-.paths-legend-mod:hover:not(:disabled),
-.paths-legend-mod:focus-visible,
-.paths-legend-mod[aria-pressed="true"] {
-  border-color: rgb(240 228 66);
-  background: rgb(240 228 66 / 18%);
-}
-
 .paths-legend-mod:disabled {
   cursor: default;
   opacity: 0.7;
+}
+
+.paths-legend-mod:focus-visible,
+.paths-legend-mod[aria-pressed="true"],
+.paths-legend-mod:hover:not(:disabled) {
+  border-color: rgb(240 228 66);
+  background: rgb(240 228 66 / 18%);
 }
 
 .paths-legend-mod-name {
@@ -354,4 +331,27 @@
 .paths-mark[data-mark="marker"] {
   --mark: rgb(204 121 167);
   transform: rotate(45deg) scale(0.8);
+}
+
+/* The glimpse of the legend's colours in the closed row, smaller than in the legend: after the rules it overrides. */
+.paths-legend-glimpse {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.paths-legend-glimpse .paths-swatch {
+  width: 12px;
+  height: 10px;
+}
+
+.paths-legend-glimpse .routes-swatch {
+  width: 12px;
+}
+
+.paths-legend-glimpse .paths-problem-mark {
+  width: 8px;
+  height: 8px;
+  border-width: 2px;
 }

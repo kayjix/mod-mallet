@@ -44,7 +44,7 @@ export function useActiveChecks(
     patch !== undefined &&
     (only === "checked"
       ? Object.keys(patch.checks ?? {}).length > 0
-      : patch.off !== true && stateOf(report, patch) === "in-game");
+      : patch.off !== true && isScanned(report) && stateOf(report, patch) === "in-game");
   return useMemo(() => {
     if (patch === undefined || !wanted) {
       return null;
@@ -102,4 +102,9 @@ export function useNotFinePlaces(report: RenderedReport): NotFinePlace[] {
 export function useNotFineInGame(report: RenderedReport): ReadonlyMap<string, NotFineMark> {
   const places = useNotFinePlaces(report);
   return useMemo(() => notFineDecisions(places), [places]);
+}
+
+/** Whether the report is one of a scan; the stand-in before the first scan has no mods. */
+function isScanned(report: RenderedReport): boolean {
+  return Array.isArray(report.mods);
 }
