@@ -46,6 +46,7 @@ desktop app's own dependencies go into `apps/desktop/package.json`.
 | Errors | `thiserror`, `anyhow` | `anyhow` only in binaries |
 | Logging | `tracing`, `tracing-subscriber` | |
 | System locations | `dirs`, `winreg` (Windows only) | |
+| Thread priority of the tile engine | `thread-priority` | Asks the system for the lowest priority for the workers of a run of "Mallet your world", which the standard library cannot ([ADR 0124](../adr/0124-the-tile-engine-and-its-files.md)). MIT. Its own system calls are inside the crate; ours stay safe code |
 | Desktop shell | `tauri` | |
 | Icons of the window | `lucide-react` | The app's one icon set, pinned to an exact version in `apps/desktop/package.json` and used only through `ui/icon.tsx` ([ADR 0121](../adr/0121-ui-building-blocks.md)). ISC license |
 | Picking a place in the system's dialog | `tauri-plugin-dialog`, `@tauri-apps/plugin-dialog` | Only its open dialog is granted to the window (ADR 0018). Brings `rfd` |
