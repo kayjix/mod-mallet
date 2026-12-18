@@ -1065,6 +1065,8 @@ pub struct Found {
     pub closed: Vec<Slit>,
     /// Why the others stay open.
     pub left: Left,
+    /// The middle of each hole that stays open, to show where.
+    pub left_at: Vec<[f64; 3]>,
 }
 
 /// Tells which of `candidates` are closed and why the others are not.
@@ -1091,6 +1093,7 @@ pub fn decide(shape: &NavmeshShape, mut candidates: Vec<Slit>, context: &Context
     for slit in candidates {
         if slit.laid.is_empty() {
             found.left.wide += 1;
+            found.left_at.push(slit.middle);
             continue;
         }
         let points: Vec<[f64; 2]> = slit
@@ -1100,16 +1103,19 @@ pub fn decide(shape: &NavmeshShape, mut candidates: Vec<Slit>, context: &Context
             .collect();
         if wet(&ground, worldspace, &slit, &points) {
             found.left.water += 1;
+            found.left_at.push(slit.middle);
             continue;
         }
         if slit.sides().iter().any(|side| doors.contains(side))
             || near_anchor(&slit, context.anchors, |kind| kind == AnchorKind::Door)
         {
             found.left.door += 1;
+            found.left_at.push(slit.middle);
             continue;
         }
         if near_anchor(&slit, context.anchors, |_| true) {
             found.left.anchor += 1;
+            found.left_at.push(slit.middle);
             continue;
         }
         if !walkable(&slit, &ground, worldspace, &solid)
@@ -1119,6 +1125,7 @@ pub fn decide(shape: &NavmeshShape, mut candidates: Vec<Slit>, context: &Context
                 .any(|laying| taken.iter().any(|other| lies_over(&laying.corners, other)))
         {
             found.left.blocked += 1;
+            found.left_at.push(slit.middle);
             continue;
         }
         taken.extend(slit.laid.iter().map(|laying| laying.corners));

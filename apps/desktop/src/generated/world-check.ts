@@ -589,6 +589,11 @@ export interface SlitCount {
    */
   leftAnchor: number;
   /**
+   * The middle of each hole over a road that is left alone, to mark where
+   * (at most a few hundred).
+   */
+  leftAt?: [number, number, number][];
+  /**
    * How many are left because something solid stands there, the floor is
    * steep or far from the land, or other paths lie over it.
    */

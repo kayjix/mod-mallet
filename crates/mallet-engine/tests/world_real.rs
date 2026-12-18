@@ -202,6 +202,9 @@ fn the_audit_with_and_without_the_game_alone() {
             })
             .collect();
         let inherited: u32 = outcome.results.values().map(|d| d.inherited).sum();
+        let slits: u32 = outcome.results.values().map(|d| d.slits).sum();
+        let slit_cells = outcome.results.values().filter(|d| d.slits > 0).count();
+        println!("  slits over roads a repair closes: {slits} in {slit_cells} cells");
         println!(
             "{}: {:?} in {:?}; {} of {} cells flagged ({} buried, {} inside triangles), {inherited} triangles inherited from the game",
             if with_official {

@@ -19,7 +19,11 @@ export interface WorldLegend {
   legendBack: (mod: string) => string;
   legendBackMany: string;
   legendSlits: string;
+  legendSlitsOpen: string;
 }
+
+/** Yellow rings, as the places lost are marked: holes in roads that stay. */
+const OPEN_RING: [number, number, number, number] = [0.94, 0.89, 0.26, 1];
 
 type Triangles = NonNullable<WorldCheck["grafts"][number]["added"]>;
 
@@ -33,9 +37,10 @@ export function worldDrawn(
   steps: WorldChoice["steps"] | null,
   texts: WorldLegend,
 ): WorldDrawn | null {
-  if (check === null || steps === null) {
+  if (check === null) {
     return null;
   }
+  steps ??= [];
   const removed: Triangles = [];
   const added: Triangles = [];
   const mods: string[] = [];
@@ -61,7 +66,8 @@ export function worldDrawn(
       }
     }
   }
-  if (removed.length === 0 && added.length === 0 && slits.length === 0) {
+  const open = check.slits?.leftAt ?? [];
+  if (removed.length === 0 && added.length === 0 && slits.length === 0 && open.length === 0) {
     return null;
   }
   const entries: RepairEntry[] = [];
@@ -82,9 +88,25 @@ export function worldDrawn(
     entries.push({ kind: "added", label: texts.legendSlits });
     added.push(...slits);
   }
+  // The holes over roads that stay open are only shown, with a ring each.
+  const marks =
+    open.length > 0
+      ? [
+          {
+            points: new Float32Array(open.flat()),
+            colour: OPEN_RING,
+            shape: "ring" as const,
+            size: 22,
+          },
+        ]
+      : undefined;
+  if (open.length > 0) {
+    entries.push({ kind: "open", label: texts.legendSlitsOpen });
+  }
+  const shown = added.length > 0 ? [...removed, ...added] : removed;
   return {
-    overlay: { removed, added },
-    centre: middleOf(added.length > 0 ? [...removed, ...added] : removed),
+    overlay: marks === undefined ? { removed, added } : { removed, added, marks },
+    centre: middleOf(shown.length > 0 ? shown : open.map((at) => [at])),
     entries,
   };
 }

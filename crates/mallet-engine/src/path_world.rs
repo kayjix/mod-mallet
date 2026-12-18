@@ -431,6 +431,22 @@ fn cut_corners(shape: Option<&NavmeshShape>, numbers: &[u32]) -> Vec<[[i32; 3]; 
         .collect()
 }
 
+/// The triangles the dissolving takes out, by mesh (its name in lower case).
+fn dissolved_by_mesh(
+    buried: &[(BuriedCount, RecordId, Vec<u32>)],
+) -> BTreeMap<String, BTreeSet<u32>> {
+    buried
+        .iter()
+        .filter(|(_, _, taken)| !taken.is_empty())
+        .map(|(_, id, taken)| {
+            (
+                id.to_string().to_lowercase(),
+                taken.iter().copied().collect(),
+            )
+        })
+        .collect()
+}
+
 /// Which of the cell's meshes have triangles to dissolve, and what becomes
 /// of the buried ones: by mesh, the counts and the triangles to dissolve.
 fn buried_of(options: &ScanOptions, read: &Read) -> Vec<(BuriedCount, RecordId, Vec<u32>)> {
@@ -687,7 +703,15 @@ pub fn world_check(
         });
     }
     let fingerprint = fingerprint(&read);
-    let slit_meshes = slits::find(options, &read);
+    let grafted: BTreeSet<String> = grafts
+        .iter()
+        .map(|graft| graft.navmesh.to_lowercase())
+        .collect();
+    let slit_meshes = slits::settle(
+        slits::find(options, &read),
+        &grafted,
+        &dissolved_by_mesh(&buried),
+    );
     let slit_count = slits::count_of(&slit_meshes);
     let mut steps = Vec::new();
     if buried.iter().any(|(count, _, _)| count.dissolved > 0) {
@@ -764,7 +788,12 @@ pub(crate) fn world_records(
         _ => None,
     }) {
         Some(closed) => {
-            let found = slits::find(options, &read);
+            let dissolved = if choice.steps.contains(&WorldStep::Dissolve) {
+                dissolved_by_mesh(&buried_of(options, &read))
+            } else {
+                BTreeMap::new()
+            };
+            let found = slits::settle(slits::find(options, &read), &grafted, &dissolved);
             if slits::count_of(&found).closed != closed {
                 return Err(PathFixRefusal::SetupChanged);
             }

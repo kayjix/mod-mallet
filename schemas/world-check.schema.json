@@ -48,6 +48,7 @@
         "closed": 0,
         "laid": [],
         "leftAnchor": 0,
+        "leftAt": [],
         "leftBlocked": 0,
         "leftDoor": 0,
         "leftWater": 0,
@@ -1025,6 +1026,20 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "leftAt": {
+          "description": "The middle of each hole over a road that is left alone, to mark where\n(at most a few hundred).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
         },
         "leftBlocked": {
           "description": "How many are left because something solid stands there, the floor is\nsteep or far from the land, or other paths lie over it.",

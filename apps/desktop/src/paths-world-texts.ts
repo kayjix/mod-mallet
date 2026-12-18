@@ -59,6 +59,7 @@ export interface PathsWorldTexts {
   groupHint: Record<"repairable" | "intentional" | "not-judged" | "unrepairable", string>;
   /** What a place holds, in one line. */
   buried: (count: number) => string;
+  slitsClosed: (count: number) => string;
   displaced: string;
   inside: (count: number) => string;
   notJudged: (count: number) => string;
@@ -90,6 +91,7 @@ export interface PathsWorldTexts {
   legendBack: (mod: string) => string;
   legendBackMany: string;
   legendSlits: string;
+  legendSlitsOpen: string;
   /** The line on an open card about the slits in roads, and its tooltip. */
   slitsLine: (closed: number, left: number) => string;
   slitsHint: (slits: SlitCount) => string;
@@ -167,6 +169,7 @@ const en: PathsWorldTexts = {
     unrepairable: "Nothing Mod Mallet can do safely here today.",
   },
   buried: (count) => (count === 1 ? "1 path buried" : `${count} paths buried`),
+  slitsClosed: (count) => (count === 1 ? "1 road gap" : `${count} road gaps`),
   displaced: "paths pushed out",
   inside: (count) => (count === 1 ? "1 path inside a thing" : `${count} paths inside things`),
   notJudged: (count) => (count === 1 ? "1 not judged" : `${count} not judged`),
@@ -193,6 +196,7 @@ const en: PathsWorldTexts = {
   legendBack: (mod) => `Paths of ${mod} brought back`,
   legendBackMany: "Paths brought back",
   legendSlits: "Gaps in roads closed",
+  legendSlitsOpen: "Gaps in roads left open",
   slitsLine: (closed, left) =>
     [
       closed > 0
@@ -286,6 +290,7 @@ const de: PathsWorldTexts = {
     unrepairable: "Hier kann Mod Mallet heute nichts sicher tun.",
   },
   buried: (count) => (count === 1 ? "1 Weg vergraben" : `${count} Wege vergraben`),
+  slitsClosed: (count) => (count === 1 ? "1 Lücke in einer Straße" : `${count} Lücken in Straßen`),
   displaced: "Wege verdrängt",
   inside: (count) => (count === 1 ? "1 Weg in einem Ding" : `${count} Wege in Dingen`),
   notJudged: (count) => `${count} nicht beurteilt`,
@@ -313,6 +318,7 @@ const de: PathsWorldTexts = {
   legendBack: (mod) => `Zurückgeholte Wege von ${mod}`,
   legendBackMany: "Zurückgeholte Wege",
   legendSlits: "Geschlossene Lücken in Straßen",
+  legendSlitsOpen: "Offen gebliebene Lücken in Straßen",
   slitsLine: (closed, left) =>
     [
       closed > 0

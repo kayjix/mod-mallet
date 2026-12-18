@@ -119,6 +119,7 @@ impl CellDetector for ProvisionalDetector {
             closed_components,
             inherited: 0,
             protected: Vec::new(),
+            slits: 0,
         }
     }
 }

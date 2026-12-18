@@ -223,9 +223,39 @@ pub const CELL_GRID: usize = 33;
 pub fn is_road_texture(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     let stem = name.split('.').next().unwrap_or(name);
-    ["path", "road", "cobble", "trail"]
-        .iter()
-        .any(|word| stem.contains(word))
+    stem.split(|character: char| !character.is_ascii_alphabetic())
+        .any(|word| is_road_word(&word.to_ascii_lowercase()))
+}
+
+/// What a word of a texture name may be to say "road": the word itself
+/// (`path`, `road`, `trail`, `cobble`, with the plural, `cobblestone` and the
+/// like), alone or behind what the ground is made of (`dirtpath`,
+/// `dirtsnowpath`), so that `broadleaf`, `abroad` or `pathogen` are not
+/// taken for roads.
+fn is_road_word(word: &str) -> bool {
+    const MADE_OF: [&str; 13] = [
+        "dirt", "snow", "mud", "gravel", "stone", "forest", "grass", "sand", "ash", "dust",
+        "tundra", "rubble", "cobble",
+    ];
+    const ROAD: [&str; 10] = [
+        "path", "paths", "pathway", "road", "roads", "roadway", "trail", "trails", "cobble",
+        "cobbles",
+    ];
+    let mut rest = word;
+    'strip: loop {
+        if ROAD.contains(&rest) || rest.starts_with("cobblestone") {
+            return true;
+        }
+        for prefix in MADE_OF {
+            if let Some(after) = rest.strip_prefix(prefix)
+                && !after.is_empty()
+            {
+                rest = after;
+                continue 'strip;
+            }
+        }
+        return false;
+    }
 }
 
 /// How much of the 33 by 33 points of one cell is road, from 0 (none) to 255
@@ -432,6 +462,9 @@ mod tests {
             "landscape/dirtpath01.dds",
             "landscape/dirtsnowpath01.dds",
             "landscape/roads/cobbleroad.dds",
+            "landscape/cobblestone01.dds",
+            "landscape/mod_road_02.dds",
+            "landscape/gravelpath.dds",
         ] {
             assert!(is_road_texture(road), "{road}");
         }
@@ -440,6 +473,10 @@ mod tests {
             "landscape/fieldgrass01.dds",
             "landscape/pathfinder/rocks01.dds",
             "landscape/snow01landscape.dds",
+            "landscape/broadleaf01.dds",
+            "landscape/abroad.dds",
+            "landscape/pathogen02.dds",
+            "landscape/trailing_moss.dds",
         ] {
             assert!(!is_road_texture(ground), "{ground}");
         }

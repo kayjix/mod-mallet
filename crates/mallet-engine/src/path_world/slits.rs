@@ -7,6 +7,8 @@
 //! roads, the objects near the slits with the surfaces of their models, and
 //! the things characters walk to or start from. Only reads.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use mallet_analysis::navmesh_audit::{self, anchors_of, anchors_of_placed};
 use mallet_analysis::navmesh_repair::{
     Roads, Slit, SlitContext, SlitsFound, decide_slits, slit_candidates,
@@ -107,6 +109,7 @@ pub(super) fn find(options: &ScanOptions, read: &Read) -> Vec<MeshSlits> {
             }
             // Without the objects nothing can be told to be free of solids.
             None => SlitsFound {
+                left_at: middles.clone(),
                 left: mallet_analysis::navmesh_repair::SlitsLeft {
                     blocked: u32::try_from(candidates.len()).unwrap_or(u32::MAX),
                     ..Default::default()
@@ -122,8 +125,50 @@ pub(super) fn find(options: &ScanOptions, read: &Read) -> Vec<MeshSlits> {
     out
 }
 
+/// Leaves out the slits the choice will not write: those of a mesh that is
+/// grafted into (a mesh is written once, by the graft), and those with a side
+/// that the dissolving of buried triangles removes (`dissolved`, by mesh as
+/// lower case text, the numbers of the triangles). They are counted as left
+/// alone, so that what a place says it closes is what the patch holds.
+pub(super) fn settle(
+    meshes: Vec<MeshSlits>,
+    grafted: &BTreeSet<String>,
+    dissolved: &BTreeMap<String, BTreeSet<u32>>,
+) -> Vec<MeshSlits> {
+    meshes
+        .into_iter()
+        .map(|mut mesh| {
+            let name = mesh.id.to_string().to_lowercase();
+            let none = BTreeSet::new();
+            let removed = dissolved.get(&name).unwrap_or(&none);
+            let all = grafted.contains(&name);
+            let (kept, dropped_slits): (Vec<_>, Vec<_>) =
+                mesh.found.closed.drain(..).partition(|slit| {
+                    !all && !slit.sides().iter().any(|side| removed.contains(side))
+                });
+            mesh.found.closed = kept;
+            let dropped = dropped_slits.len();
+            let dropped_at: Vec<[f64; 3]> = dropped_slits.iter().map(Slit::middle).collect();
+            mesh.found.left_at.extend(dropped_at.iter().copied());
+            mesh.found.left.blocked = mesh
+                .found
+                .left
+                .blocked
+                .saturating_add(u32::try_from(dropped).unwrap_or(u32::MAX));
+            mesh
+        })
+        .collect()
+}
+
+/// A coordinate in whole game units.
+#[allow(clippy::cast_possible_truncation)]
+fn whole(value: f64) -> i32 {
+    // Coordinates of a mesh came from whole numbers; the clamp keeps it exact.
+    value.round().clamp(-2.0e9, 2.0e9) as i32
+}
+
 /// What the slits of a place come to, with the triangles that close them to
-/// draw.
+/// draw. A slit is drawn whole or not at all.
 pub(super) fn count_of(meshes: &[MeshSlits]) -> SlitCount {
     let mut count = SlitCount::default();
     for mesh in meshes {
@@ -136,11 +181,15 @@ pub(super) fn count_of(meshes: &[MeshSlits]) -> SlitCount {
         count.left_door = count.left_door.saturating_add(left.door);
         count.left_anchor = count.left_anchor.saturating_add(left.anchor);
         count.left_blocked = count.left_blocked.saturating_add(left.blocked);
+        for at in &mesh.found.left_at {
+            if count.left_at.len() < MOST_DRAWN {
+                count.left_at.push(at.map(whole));
+            }
+        }
         for slit in &mesh.found.closed {
-            for triangle in slit.triangles() {
-                if count.laid.len() < MOST_DRAWN {
-                    count.laid.push(triangle);
-                }
+            let triangles = slit.triangles();
+            if count.laid.len().saturating_add(triangles.len()) <= MOST_DRAWN {
+                count.laid.extend(triangles);
             }
         }
     }
@@ -310,6 +359,110 @@ mod probe {
             left.left_door,
             left.left_anchor,
             left.left_blocked
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+    use mallet_analysis::navmesh_repair::SlitContext;
+    use mallet_core::facts::navmeshes::{Beyond, GroundCell, NavmeshShape};
+    use mallet_core::facts::objects::Place;
+
+    use super::*;
+
+    fn world() -> RecordId {
+        RecordId::new("skyrim.esm", 0x3C)
+    }
+
+    fn mesh_id() -> RecordId {
+        RecordId::new("skyrim.esm", 0x20)
+    }
+
+    /// Two blocks of two triangles with a slit of 100 units between them.
+    fn found() -> MeshSlits {
+        use Beyond::{Nothing, Triangle};
+        let shape = NavmeshShape {
+            id: mesh_id(),
+            plugin: "Skyrim.esm".to_owned(),
+            used: true,
+            place: Place::Exterior {
+                worldspace: world(),
+            },
+            place_name: None,
+            vertices: vec![
+                [0, 0, 0],
+                [1000, 0, 0],
+                [1000, 500, 0],
+                [0, 500, 0],
+                [1100, 0, 0],
+                [2100, 0, 0],
+                [2100, 500, 0],
+                [1100, 500, 0],
+            ],
+            triangles: vec![[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]],
+            edges: vec![
+                [Nothing, Nothing, Triangle(1)],
+                [Triangle(0), Nothing, Nothing],
+                [Nothing, Nothing, Triangle(3)],
+                [Triangle(2), Nothing, Nothing],
+            ],
+            doors: Vec::new(),
+        };
+        let mut roads = Roads::new();
+        roads.insert((0, 0), vec![255; 33 * 33]);
+        let ground = vec![GroundCell {
+            worldspace: world(),
+            x: 0,
+            y: 0,
+            heights: vec![0; 33 * 33],
+            water: None,
+        }];
+        let candidates = slit_candidates(&shape, &roads);
+        let found = decide_slits(
+            &shape,
+            candidates,
+            &SlitContext {
+                ground: &ground,
+                solids: &[],
+                anchors: &[],
+            },
+        );
+        MeshSlits {
+            id: mesh_id(),
+            found,
+        }
+    }
+
+    #[test]
+    fn a_slit_of_a_grafted_or_dissolved_mesh_is_not_counted_as_closed() {
+        let name = mesh_id().to_string().to_lowercase();
+        let none = BTreeMap::new();
+        let kept = settle(vec![found()], &BTreeSet::new(), &none);
+        let count = count_of(&kept);
+        assert_eq!((count.closed, count.laid.len(), count.left()), (1, 2, 0));
+
+        // The mesh is written by a graft: its slit is left and told so.
+        let grafted = BTreeSet::from([name.clone()]);
+        let count = count_of(&settle(vec![found()], &grafted, &none));
+        assert_eq!(
+            (count.closed, count.laid.len(), count.left_blocked),
+            (0, 0, 1)
+        );
+
+        // The dissolving takes a triangle the slit hangs on.
+        let side = *found().found.closed[0].sides().first().unwrap();
+        let dissolved = BTreeMap::from([(name.clone(), BTreeSet::from([side]))]);
+        let count = count_of(&settle(vec![found()], &BTreeSet::new(), &dissolved));
+        assert_eq!((count.closed, count.left_blocked), (0, 1));
+
+        // Another triangle of the mesh going leaves the slit alone.
+        let other = BTreeMap::from([(name, BTreeSet::from([99]))]);
+        assert_eq!(
+            count_of(&settle(vec![found()], &BTreeSet::new(), &other)).closed,
+            1
         );
     }
 }

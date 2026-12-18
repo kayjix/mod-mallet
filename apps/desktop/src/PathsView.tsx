@@ -1339,13 +1339,17 @@ function PathsStage({
   });
   const paths = useMemo<PathsOverlay | null>(() => {
     const base = withPaths(pathsMode.overlay, null);
-    const look: RepairLook = { glow, proposed: !chosen, lit };
+    const look: RepairLook = { glow, proposed: !chosen, lit: lit === "open" ? null : lit };
     const around = base?.groups ?? [];
     const groups = [
       ...(lit !== null && view === "repair" ? fadedGroups(around) : around),
       ...(repair !== null && view === "repair" ? repairGroups(repair, look) : []),
     ];
-    const marks = [...(base?.marks ?? []), ...(rings === null ? [] : [rings])];
+    const marks = [
+      ...(base?.marks ?? []),
+      ...(rings === null ? [] : [rings]),
+      ...(repair !== null && view === "repair" ? (repair.marks ?? []) : []),
+    ];
     if (base === null && groups.length === 0 && marks.length === 0) {
       return null;
     }

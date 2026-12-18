@@ -500,6 +500,7 @@ function PlaceRow({
     silent || refused !== null || place.group === "repairable" || slitsClosed + slitsLeft > 0;
   const parts = [
     place.buried > 0 ? w.buried(place.buried) : null,
+    (place.slits ?? 0) > 0 ? w.slitsClosed(place.slits ?? 0) : null,
     protectedPaths > 0 ? w.protectedPaths(protectedPaths) : null,
     place.displaced ? w.displaced : null,
     place.inside > 0 ? w.inside(place.inside) : null,

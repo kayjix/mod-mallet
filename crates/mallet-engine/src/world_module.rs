@@ -525,6 +525,7 @@ fn check_place(
             inside,
             not_judged: not_judged.max(1),
             protected: 0,
+            slits: 0,
             graft_refusal: None,
             grafted: 0,
             displaced: false,
@@ -589,7 +590,9 @@ fn place_of(
         .meshes
         .iter()
         .any(|mesh| mesh.class == Some(OverrideClass::Preventive));
-    let nothing = buried == 0 && inside == 0 && not_judged == 0 && !displaced && !refused;
+    let slits = check.slits.closed;
+    let nothing =
+        buried == 0 && inside == 0 && not_judged == 0 && !displaced && !refused && slits == 0;
     if nothing {
         return None;
     }
@@ -611,6 +614,7 @@ fn place_of(
         inside,
         not_judged,
         protected,
+        slits,
         grafted,
         graft_refusal,
         displaced,

@@ -29,6 +29,7 @@ use super::pool::{Control, logical_cores, run_indexed, worker_count};
 use super::snapshot::{Cell, CellData, OfficialLand, PlaceKey, WorldObject, WorldSnapshot};
 use super::source::{WorldReader, WorldScope};
 use super::tiles::{DEFAULT_TILE_SIZE, TileId, clamp_size, tile_of};
+use mallet_analysis::navmesh_repair::Roads;
 use mallet_core::facts::navmeshes::GroundCell;
 
 /// Where a run is.
@@ -343,6 +344,20 @@ fn ring_ground_of<'a>(
         .collect()
 }
 
+/// The roads of the cell and the ring of cells around it.
+fn roads_of(snapshot: &WorldSnapshot, place: &PlaceKey, cell: Cell) -> Roads {
+    let mut roads = Roads::new();
+    for near in reach(place, cell) {
+        if let Some(grid) = snapshot
+            .cell(place, near)
+            .and_then(|data| data.roads.as_ref())
+        {
+            roads.insert(near, grid.clone());
+        }
+    }
+    roads
+}
+
 /// What the detector gets for `cell`.
 fn input_for<'a>(
     snapshot: &'a WorldSnapshot,
@@ -380,6 +395,7 @@ fn input_for<'a>(
         navmeshes: &data.navmeshes,
         ground: data.ground.as_ref(),
         ring_ground: ring_ground_of(snapshot, place, cell, |near| near.ground.as_ref()),
+        roads: roads_of(snapshot, place, cell),
         destinations: &data.destinations,
         anchors,
         objects: objects_of(snapshot, place, cell, models),

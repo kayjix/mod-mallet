@@ -337,6 +337,10 @@ pub struct SlitCount {
     /// The triangles that close the slits, to draw (at most a few hundred).
     #[serde(default)]
     pub laid: Vec<[[i32; 3]; 3]>,
+    /// The middle of each hole over a road that is left alone, to mark where
+    /// (at most a few hundred).
+    #[serde(default)]
+    pub left_at: Vec<[i32; 3]>,
 }
 
 impl SlitCount {
