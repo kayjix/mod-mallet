@@ -10,6 +10,12 @@
 
 use std::process::ExitCode;
 
+/// The allocator of the program: threads allocate from their own heaps
+/// instead of queueing at the system's (ADR 0125). A declaration, no
+/// logic; tests and fuzz targets keep the system allocator.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() -> ExitCode {
     match mallet_desktop_lib::run() {
         Ok(()) => ExitCode::SUCCESS,

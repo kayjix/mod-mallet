@@ -151,6 +151,7 @@
   - [0122 The catalogue is kept between runs](adr/0122-the-catalogue-is-kept-between-runs.md)
   - [0123 The player's Steam achievements are read from local files](adr/0123-steam-achievements-are-read-from-local-files.md)
   - [0124 The tile engine, its caches and its threads](adr/0124-the-tile-engine-and-its-files.md)
+  - [0125 mimalloc is the allocator of the two shells](adr/0125-mimalloc-is-the-allocator-of-the-shells.md)
   - [Template](adr/template.md)
 
 # Reference
