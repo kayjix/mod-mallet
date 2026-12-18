@@ -345,7 +345,13 @@ pub fn spots_reach_relaid(
     spots: &[SpotAsked],
 ) -> Option<SpotsReach> {
     let relay = build.relay.as_ref()?;
-    let made = crate::path_relay::made(options, build, &relay.hidden, &relay.moves).ok()?;
+    // The check of the same build just before has laid it already.
+    let made = match crate::path_build::last_relay(options, build) {
+        Some(made) => made,
+        None => std::sync::Arc::new(
+            crate::path_relay::made(options, build, &relay.hidden, &relay.moves).ok()?,
+        ),
+    };
     let after = shapes_after(&made);
     let points: Vec<[f64; 3]> = spots.iter().map(|spot| spot.at.map(f64::from)).collect();
     let known = !after.is_empty();

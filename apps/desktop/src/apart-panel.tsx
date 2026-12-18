@@ -13,10 +13,8 @@ import { actionPlaceOf, useSpotsReach } from "./action-places";
 import {
   type ApartSide,
   canMoveApart,
-  distinctPoints,
   generationGuard,
   metres,
-  movedGroupPoints,
   movedKeys,
   movedSpots,
   previewMoves,
@@ -32,15 +30,13 @@ import { useMovesTexts } from "./moves-texts";
 import { matchKey, pairsOf } from "./patch";
 import { mergedRelay, pathBuildKey, withPathBuild } from "./path-builds";
 import { type RelayArea, relayBuild, worldOf } from "./paths-relay";
+import { layAfterMove, relayLocation } from "./relay-after.ts";
 import { RelayPaths } from "./relay-paths";
 import { Icon } from "./ui/icon";
 import { ToggleChip } from "./ui/kit";
 import { Notice } from "./ui/notice";
 
 import "./apart.css";
-
-/** The width of a cell in game units. */
-const CELL = 4096;
 
 /** What the spot knows that the third choice needs. */
 export interface MoveApartArgs {
@@ -199,67 +195,43 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
       // The paths of the place are laid anew around the move: by themselves
       // where the result is rated good, else offered under the buttons.
       if (place !== null && centre !== null) {
-        const location = {
-          type: "exterior" as const,
-          world: place,
-          x: Math.floor(centre[0] / CELL),
-          y: Math.floor(centre[1] / CELL),
-        };
         const here: [number, number] = [centre[0], centre[1]];
-        const base: RelayArea = {
-          location,
+        setLayArea({
+          location: relayLocation(place, here),
           objects: changes.map(({ object }) => object),
           points: [here],
-        };
-        setLayArea(base);
+        });
         setLaid(null);
         setReachAfter(null);
-        const asked = movedSpots(variant, (object) => actionPlaceOf(object) !== null);
         const ticket = laying.current.next();
-        const world = report == null ? undefined : worldOf(pairsOf(report, ignored), after);
-        // The paths conflicts of the cell along the moved group, where it
-        // stood and where it stands, are taken into the region by the engine,
-        // so that the two mods' paths are joined (package 16).
-        Promise.all(
-          movedGroupPoints(variant, here).map((around) =>
-            api
-              .relayConflictPoints(
-                location,
-                report?.pathConflicts ?? [],
-                report?.pathStacks ?? [],
-                around,
-              )
-              .catch((): [number, number][] => []),
-          ),
-        )
-          .then((lists) => {
-            const near = distinctPoints(lists);
-            if (!laying.current.current(ticket)) {
-              return undefined;
+        // The paths conflicts along the moved group, where it stood and where
+        // it stands, are taken into the region by the engine, so that the two
+        // mods' paths are joined (package 16).
+        layAfterMove({
+          api,
+          place,
+          centre: here,
+          parts: variant.moves,
+          conflicts: report?.pathConflicts ?? [],
+          stacks: report?.pathStacks ?? [],
+          world: report == null ? undefined : worldOf(pairsOf(report, ignored), after),
+          asked: movedSpots(variant, (object) => actionPlaceOf(object) !== null),
+          stale: () => !laying.current.current(ticket),
+          onArea: setLayArea,
+        })
+          .then((result) => {
+            if (result === null) {
+              return;
             }
-            const area: RelayArea = { ...base, points: [here, ...near] };
-            setLayArea(area);
-            return api.pathBuild(relayBuild(area, world)).then(async (found) => {
-              if (!laying.current.current(ticket) || found === null || found.refusal != null) {
-                return;
-              }
-              // Rated good with nothing lost: taken by itself, else offered.
-              const takenNow = found.quality?.tier === "good" && found.lost.length === 0;
-              if (takenNow) {
-                const kept = mergedRelay(choicesNow.current, relayBuild(area));
-                setChoices(withPathBuild(choicesNow.current, kept, true));
-                setLaid(pathBuildKey(kept));
-              }
-              // Whether characters reach the places that went along, on those paths.
-              if (asked.length > 0 && place !== null) {
-                const reach = await api
-                  .spotsReachRelaid(place, relayBuild(area, world), asked)
-                  .catch(() => null);
-                if (laying.current.current(ticket) && reach !== null) {
-                  setReachAfter({ ...reachSummary(reach.spots), laid: takenNow });
-                }
-              }
-            });
+            // Rated good with nothing lost: taken by itself, else offered.
+            if (result.good) {
+              const kept = mergedRelay(choicesNow.current, relayBuild(result.area));
+              setChoices(withPathBuild(choicesNow.current, kept, true));
+              setLaid(pathBuildKey(kept));
+            }
+            if (result.reach !== null) {
+              setReachAfter({ ...result.reach, laid: result.good });
+            }
           })
           .catch(() => undefined);
       }
@@ -432,8 +404,9 @@ function Variants({
           <p>{a.notes[note]}</p>
         </Notice>
       ))}
-      {apart.accepted !== null && apart.reachAfter !== null
-        ? apart.reachAfter.total > 0 && (
+      {apart.accepted !== null
+        ? apart.reachAfter !== null &&
+          apart.reachAfter.total > 0 && (
             <Notice row tone={apart.reachAfter.lost > 0 ? "warning" : "ok"}>
               <p>
                 {(apart.reachAfter.laid ? a.reachLaid : a.reachOffered)(

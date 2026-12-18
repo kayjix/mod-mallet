@@ -9,9 +9,9 @@ import {
   canMoveApart,
   distinctPoints,
   generationGuard,
+  groupPoints,
   listApartQuestions,
   metres,
-  movedGroupPoints,
   movedKeys,
   moveOfProposal,
   previewMoves,
@@ -205,7 +205,7 @@ test("the region of a move takes in conflicts along the whole group", () => {
       },
     ],
   };
-  const points = movedGroupPoints(group, [2000, 450]);
+  const points = groupPoints(group.moves, [2000, 450]);
   assert.deepEqual(points[0], [2000, 450]);
   assert.equal(points.length, 5);
   // The corners of the box around where the group stood and stands.
@@ -216,22 +216,28 @@ test("the region of a move takes in conflicts along the whole group", () => {
     [4100, 900],
   ]);
   // A move that touches nothing keeps to the collision's middle.
-  assert.deepEqual(movedGroupPoints({ ...variant(0), moves: [] }, [10.4, 20.6]), [[10, 21]]);
+  assert.deepEqual(groupPoints([], [10.4, 20.6]), [[10, 21]]);
   assert.deepEqual(
     distinctPoints([
       [
-        [1, 2],
-        [3, 4],
+        [100, 200],
+        [300, 400],
       ],
       [
-        [3, 4],
-        [5, 6],
+        [300, 400],
+        [500, 600],
       ],
     ]),
     [
-      [1, 2],
-      [3, 4],
-      [5, 6],
+      [100, 200],
+      [300, 400],
+      [500, 600],
     ],
   );
+  // The same conflict told by several corners, a few units apart, counts once.
+  const told = (shift: number): [number, number][] =>
+    [0, 1, 2, 3].map((index): [number, number] => [1000 * index + shift, 500]);
+  const all = distinctPoints([told(0), told(5), told(-9), told(12)]);
+  assert.equal(all.length, 4);
+  assert.deepEqual(all[0], [0, 500]);
 });

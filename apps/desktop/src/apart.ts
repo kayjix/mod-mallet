@@ -192,15 +192,16 @@ export function reachSummary(reach: readonly { state: string }[]): { total: numb
  * stands after (at most five points), so that a conflict anywhere along a
  * long pier or ship counts, not only one near the collision's middle.
  */
-export function movedGroupPoints(
-  variant: SeparationVariant,
+export function groupPoints(
+  moves: readonly { from: readonly number[]; offset: readonly number[] }[],
   centre: readonly [number, number],
 ): [number, number][] {
   const xs: number[] = [];
   const ys: number[] = [];
-  for (const { from, offset } of variant.moves) {
-    xs.push(from[0], from[0] + offset[0]);
-    ys.push(from[1], from[1] + offset[1]);
+  for (const { from, offset } of moves) {
+    const [x, y] = [from[0] ?? 0, from[1] ?? 0];
+    xs.push(x, x + (offset[0] ?? 0));
+    ys.push(y, y + (offset[1] ?? 0));
   }
   const points: [number, number][] = [[Math.round(centre[0]), Math.round(centre[1])]];
   if (xs.length === 0) {
@@ -223,16 +224,23 @@ export function movedGroupPoints(
   return points;
 }
 
-/** The points of several lists, each once. */
+/** Points closer than this, in game units, count as one: the region is a box around them. */
+const SAME_POINT = 32;
+
+/**
+ * The points of several lists, each once: the surroundings of the corners
+ * overlap, so the same conflict is told several times, a little differently.
+ */
 export function distinctPoints(
   lists: readonly (readonly [number, number][])[],
 ): [number, number][] {
-  const seen = new Set<string>();
   const out: [number, number][] = [];
   for (const point of lists.flat()) {
-    const key = `${point[0]},${point[1]}`;
-    if (!seen.has(key)) {
-      seen.add(key);
+    const near = out.some(
+      (kept) =>
+        Math.abs(kept[0] - point[0]) <= SAME_POINT && Math.abs(kept[1] - point[1]) <= SAME_POINT,
+    );
+    if (!near) {
       out.push(point);
     }
   }

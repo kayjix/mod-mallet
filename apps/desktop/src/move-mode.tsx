@@ -28,6 +28,8 @@ import {
 } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { actionPlaceOf } from "./action-places";
+import { generationGuard } from "./apart.ts";
+import { type ApartTexts, useApartTexts } from "./apart-texts";
 import { type AreaLayer, isGamePlugin, objectKey } from "./area-layer";
 import { reachLost } from "./carried-paths";
 import { thingOf } from "./carry-things.ts";
@@ -73,7 +75,10 @@ import {
 import { groupMoves, type Move, moveKeysOf, withMoves } from "./moves";
 import { length, useMovesTexts } from "./moves-texts";
 import { countKinds, kindOf, type ObjectKind } from "./object-kinds";
-import { matchKey, type PatchChoices } from "./patch";
+import { matchKey, type PatchChoices, pairsOf } from "./patch";
+import { mergedRelay, withPathBuild } from "./path-builds";
+import { type RelayArea, relayBuild, worldOf } from "./paths-relay";
+import { layAfterMove } from "./relay-after.ts";
 import {
   cardObjectOf,
   companionsOf,
@@ -218,6 +223,24 @@ export interface MoveModeView {
   waterAt?: (x: number, y: number) => number | null;
 }
 
+/** What laying the paths anew after a hand move came to. */
+interface RelaidAfter {
+  area: RelayArea;
+  /** Whether it was rated good and taken by itself. */
+  taken: boolean;
+  reach: { total: number; lost: number } | null;
+}
+
+/** A move that was recorded, to tell and to undo once. */
+export interface RecordedMove {
+  count: number;
+  /** How many places that went along there are and how many characters do not reach there; null where not told. */
+  reach: { total: number; lost: number } | null;
+  /** Whether the paths laid anew were taken by themselves. */
+  taken: boolean;
+  undo: () => void;
+}
+
 /** The move mode of a view, made by {@link useMoveMode}. */
 export interface MoveMode {
   on: boolean;
@@ -311,9 +334,16 @@ export function useMoveMode({
   view: MoveModeView;
 }): MoveMode & {
   /** The last move recorded, to undo it once. */
-  recorded: { count: number; undo: () => void } | null;
+  recorded: RecordedMove | null;
 } {
+  const { api, report, ignored } = useSession();
   const { decisions, setChoices } = useDecisions();
+  // The choices as they are now, for what finishes after the user went on.
+  const choicesNow = useRef(decisions.choices);
+  choicesNow.current = decisions.choices;
+  // Stale once the move was undone or another was recorded.
+  const laying = useRef(generationGuard());
+  const [relaid, setRelaid] = useState<RelaidAfter | null>(null);
   const [on, setOn] = useState(false);
   // While it is open, its keys are the only ones that work (ADR 0104).
   useEffect(() => (on ? markMoveModeOpen() : undefined), [on]);
@@ -504,6 +534,44 @@ export function useMoveMode({
       );
       setChoices(next);
       setLast({ before, spots });
+      setRelaid(null);
+      const ticket = laying.current.next();
+      // On the land, the paths are laid anew around the move, as after
+      // moving apart: by themselves where rated good, else offered.
+      if (place !== null && !interior) {
+        layAfterMove({
+          api,
+          place,
+          centre: [pivot[0], pivot[1]],
+          parts: changes.map(({ object, move }) => ({
+            object,
+            from: move.at,
+            offset: [move.dx, move.dy, move.dz],
+          })),
+          conflicts: report?.pathConflicts ?? [],
+          stacks: report?.pathStacks ?? [],
+          world: report == null ? undefined : worldOf(pairsOf(report, ignored), next),
+          asked: changes
+            .filter(({ object }) => actionPlaceOf(object) !== null)
+            .map(({ object, move }) => ({
+              object,
+              at: [move.at[0] + move.dx, move.at[1] + move.dy, move.at[2] + move.dz],
+            })),
+          stale: () => !laying.current.current(ticket),
+          onArea: () => undefined,
+        })
+          .then((result) => {
+            if (result === null) {
+              return;
+            }
+            if (result.good) {
+              const kept = mergedRelay(choicesNow.current, relayBuild(result.area));
+              setChoices(withPathBuild(choicesNow.current, kept, true));
+            }
+            setRelaid({ area: result.area, taken: result.good, reach: result.reach });
+          })
+          .catch(() => undefined);
+      }
     }
     leave();
   };
@@ -528,13 +596,20 @@ export function useMoveMode({
         ? null
         : {
             count: last.before.length,
+            reach: relaid?.reach ?? null,
+            taken: relaid?.taken ?? false,
             undo: () => {
-              const next = { ...decisions.move(last.before) };
+              laying.current.next();
+              let next = { ...decisions.move(last.before) };
               for (const key of last.spots) {
                 delete next[key];
               }
+              if (relaid?.taken) {
+                next = withPathBuild(next, relayBuild(relaid.area), false);
+              }
               setChoices(next);
               setLast(null);
+              setRelaid(null);
             },
           },
     onPointerDown: (event) => {
@@ -1171,11 +1246,20 @@ function bearingOf(draft: GroupDraft): number {
 }
 
 /** After a move was recorded: how many objects moved, and undoing it once. */
-export function RecordedNote({ recorded }: { recorded: { count: number; undo: () => void } }) {
+export function RecordedNote({ recorded }: { recorded: RecordedMove }) {
   const m = useMovesTexts();
+  const a: ApartTexts = useApartTexts();
+  const { reach } = recorded;
   return (
-    <p className="aside move-recorded" role="status">
-      {m.recorded(recorded.count)} <UndoButton label={m.undoRecorded} onClick={recorded.undo} />
-    </p>
+    <>
+      <p className="aside move-recorded" role="status">
+        {m.recorded(recorded.count)} <UndoButton label={m.undoRecorded} onClick={recorded.undo} />
+      </p>
+      {reach !== null && reach.total > 0 && (
+        <p className="aside move-recorded" role="status">
+          {(recorded.taken ? a.reachLaid : a.reachOffered)(reach.total, reach.lost)}
+        </p>
+      )}
+    </>
   );
 }
