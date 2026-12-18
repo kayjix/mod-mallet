@@ -55,7 +55,7 @@ export interface PromiseTexts {
 }
 
 const en: PromiseTexts = {
-  greetScan: (game) => `Hi! Let's take a look at your ${game}.`,
+  greetScan: (game) => `Hi! Let's take a look at your ${game || "game"}.`,
   greet: (game) => `Hi! Let's repair your ${game}.`,
   greetCrash: (game) => `Hi! Your ${game} is likely to crash. Let's repair it.`,
   greetAlmost: (left) =>
@@ -102,7 +102,7 @@ const en: PromiseTexts = {
 };
 
 const de: PromiseTexts = {
-  greetScan: (game) => `Hi! Schauen wir uns dein ${game} an.`,
+  greetScan: (game) => `Hi! Schauen wir uns dein ${game || "Spiel"} an.`,
   greet: (game) => `Hi! Lass uns dein ${game} reparieren.`,
   greetCrash: (game) => `Hi! Dein ${game} stürzt vermutlich ab. Lass es uns reparieren.`,
   greetAlmost: (left) =>

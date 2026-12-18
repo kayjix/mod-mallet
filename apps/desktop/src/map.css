@@ -217,6 +217,7 @@
 
 .places-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   margin: 0;
   padding: 0;
@@ -225,6 +226,13 @@
 
 .places-kinds {
   margin-top: 4px;
+}
+
+/* The column is narrow: a long name wraps inside its chip instead of being cut. */
+.places-panel .toggle-chip {
+  border-radius: 12px;
+  text-align: start;
+  white-space: normal;
 }
 
 .places-all {

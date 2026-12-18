@@ -131,6 +131,7 @@ Lists on the assets page and in the catalogue show each mesh as a picture, drawn
 - **2026-12-17**: books checked against the code after 0.7.1: the limits of land drawn without level of detail named as in the code; the relief's *Objects up close* switch.
 - **2026-12-17**: the Names switch has three states (off, places only, everything) and `off` really draws no text; it is in the interior view and the comparison stage too; the cards of a place, a cell and a spot open the place file.
 - **2026-12-18**: the Map page opens in the 3D relief for a user who never chose; the choice of *Map* or *3D relief* is kept for the next time (`map-mode.ts`, local storage `mod-mallet.mapMode`).
+- **2026-12-18**: in the narrow list of places at 1280x720 a long chip name (such as *Clashes of mods*) wraps inside its chip instead of pushing the column sideways; a switch chip whose words are cut elsewhere shows them in full as a tooltip.
 
 Where the records and the code differ, the code is described above:
 

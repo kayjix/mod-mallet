@@ -650,6 +650,14 @@
   font-size: 0.85rem;
   line-height: 1.5;
   white-space: nowrap;
+  /* In a narrow column the words give way, never the column. */
+  max-width: 100%;
+}
+
+.toggle-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .toggle-chip:hover:not(:disabled) {

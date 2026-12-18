@@ -281,7 +281,7 @@ export function ToggleChip({
       type="button"
       className="toggle-chip"
       aria-pressed={on}
-      title={hint}
+      title={hint ?? (typeof label === "string" ? label : undefined)}
       style={style}
       disabled={disabled}
       onClick={() => onChange(!on)}
