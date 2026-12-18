@@ -7,10 +7,9 @@ import { useCallback, useEffect, useId, useRef } from "react";
 import { useSession } from "./Actions";
 import type { PathBuildCheck } from "./generated/path-build-check";
 import type { PathStack, RenderedReport } from "./generated/rendered-report";
-import { InfoTip } from "./info-tip";
 import { readablePlace } from "./paths-between";
 import type { PathsBetweenTexts } from "./paths-between-texts";
-import { CardHead, ClampedText, consoleOf } from "./paths-card";
+import { CardHead, CardLine, consoleOf, ShowAll } from "./paths-card";
 import type { PathsOverlay } from "./paths-layer";
 import { MalProposal } from "./paths-mal";
 import { stackArea } from "./paths-relay";
@@ -101,9 +100,19 @@ export function StackCard({
         <div className="paths-card-body" id={bodyId}>
           <div className="paths-info">
             <CardHead command={consoleOf(stack.location)} t={t} />
-            <ClampedText
-              text={s.what(stack.first, stack.second, stack.game, stack.squareMetres)}
-              t={t}
+            <CardLine
+              kind="problem"
+              text={s.whatShort(stack.first, stack.second, stack.game)}
+              more={`${s.what(stack.first, stack.second, stack.game, stack.squareMetres)} ${s.why}`}
+            />
+            <CardLine
+              kind="suggestion"
+              text={s.nextShort}
+              more={[
+                s.nextPatch(stack.first, stack.second, stack.game),
+                s.nextKeep(stack.game),
+                s.nextNothing,
+              ].join(" ")}
             />
             <RelayPaths area={stackArea(stack)} onCheck={onRelay} />
             {onMal !== undefined && (
@@ -114,16 +123,20 @@ export function StackCard({
                 onPreview={malHere}
               />
             )}
-            <p className="paths-cannot">
-              <InfoTip
-                text={[
-                  s.why,
-                  s.nextPatch(stack.first, stack.second, stack.game),
-                  s.nextKeep(stack.game),
-                  s.nextNothing,
-                ].join(" ")}
-              />
-            </p>
+            <ShowAll
+              title={t.allProblems(3)}
+              lines={[
+                { key: "area", text: s.itemArea(stack.squareMetres) },
+                {
+                  key: "first",
+                  text: s.itemSide(stack.first, stack.firstTriangles.length, false),
+                },
+                {
+                  key: "second",
+                  text: s.itemSide(stack.second, stack.secondTriangles.length, stack.game),
+                },
+              ]}
+            />
           </div>
         </div>
       )}

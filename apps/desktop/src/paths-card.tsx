@@ -1,12 +1,13 @@
 // Small parts the cards of the page of paths share: the head with the
-// console command (said once), a sentence clamped with "more", and the filter
-// chips above the list.
+// console command (said once), the one-line short form of an open card with the
+// full list folded below it, and the filter chips above the list.
 
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { CopyButton } from "./Actions";
 import type { PathConflict } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import type { PathsBetweenTexts } from "./paths-between-texts";
-import { clamp } from "./paths-clamp";
+import { Disclosure } from "./ui/disclosure";
 import "./paths-repair.css";
 
 /** The console command that takes the player to a place, from where it lies. */
@@ -26,19 +27,48 @@ export function CardHead({ command, t }: { command: string; t: PathsBetweenTexts
   );
 }
 
-/** A sentence of about {@link CLAMP} characters; "more" shows the rest. */
-export function ClampedText({ text, t }: { text: string; t: PathsBetweenTexts }) {
-  const [open, setOpen] = useState(false);
-  const short = clamp(text);
+/**
+ * One line of the short form of an open card (the same for every kind of
+ * card): the problem, or what can be done, cut to the width of the card.
+ * What does not fit, and everything more there is to say, is the tooltip
+ * and, where `more` is given, the ⓘ.
+ */
+export function CardLine({
+  kind,
+  text,
+  more,
+}: {
+  kind: "problem" | "suggestion";
+  text: string;
+  /** The whole explanation, for the ⓘ; the line itself for the tooltip where left out. */
+  more?: string;
+}) {
   return (
-    <p className="paths-clamped">
-      {open ? text : short}
-      {short !== text && (
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? t.less : t.more}
-        </button>
-      )}
+    <p className="paths-line" data-kind={kind}>
+      <span className="paths-line-text" title={more ?? text}>
+        {text}
+      </span>
+      {more !== undefined && <InfoTip text={more} />}
     </p>
+  );
+}
+
+/** Everything that is lost, wrong or buried at a place, folded: the full list stays one click away. */
+export function ShowAll({
+  title,
+  lines,
+}: {
+  title: string;
+  lines: { key: string; text: string }[];
+}) {
+  return (
+    <Disclosure className="paths-problems-fold" title={title}>
+      <ul className="paths-lost">
+        {lines.map((line) => (
+          <li key={line.key}>{line.text}</li>
+        ))}
+      </ul>
+    </Disclosure>
   );
 }
 

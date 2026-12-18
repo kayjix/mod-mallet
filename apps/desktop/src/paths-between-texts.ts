@@ -56,6 +56,13 @@ export interface PathsBetweenTexts {
   chipRepaired: string;
   /** What the game does now. */
   cause: (winner: string, loser: string) => string;
+  /** The problem of a place in one short line; the cause is its tooltip. */
+  replaced: (winner: string, loser: string) => string;
+  /** What can be done, in one short line; the long sentence is its tooltip. */
+  takeBackShort: (loser: string) => string;
+  graftShort: (loser: string) => string;
+  doorsShort: (count: number) => string;
+  repairedShort: (loser: string) => string;
   /** One lost place: how, and what. */
   lostItem: (how: "door-unused" | "cut-off" | "gone", what: string, count: number) => string;
   /** A place without a name a player reads, by its sort. */
@@ -140,8 +147,6 @@ export interface PathsBetweenTexts {
   /** The quiet link from a repaired card to its patch. */
   seePatch: string;
   /** Opens and closes the rest of a long sentence. */
-  more: string;
-  less: string;
   /** The line that lists every lost thing of a place. */
   allProblems: (count: number) => string;
   /** The filter chips above the list. */
@@ -153,6 +158,9 @@ export interface PathsBetweenTexts {
   viewRepair: string;
   viewGameHint: string;
   viewRepairHint: string;
+  /** The eye of the bar: what it does while the repair is drawn, and while it is not. */
+  eyeHide: string;
+  eyeShow: string;
   /** The tooltip of the repair's legend entry. */
   legendRepairHint: string;
   /** Details of the repair the check found, folded. */
@@ -237,6 +245,12 @@ const en: PathsBetweenTexts = {
     return parts.length === 0 ? "" : `Lost: ${parts.join(", ")}`;
   },
   over: (winner, loser) => `${winner} over ${loser}`,
+  replaced: (winner, loser) => `${winner} replaces ${loser}’s paths`,
+  takeBackShort: (loser) => `Repair: bring back ${loser}’s paths`,
+  graftShort: (loser) => `Repair: graft ${loser}’s paths in`,
+  doorsShort: (count) =>
+    count === 1 ? "Repair: connect 1 door again" : `Repair: connect ${count} doors again`,
+  repairedShort: (loser) => `Repaired: ${loser}’s paths are back`,
   chipRepairable: "Can be repaired",
   chosenRepair: "Repair chosen",
   chosenLeave: "Accepted",
@@ -381,8 +395,6 @@ const en: PathsBetweenTexts = {
       ? "Repaired: comes into the game with the patch"
       : `Repaired: comes into the game with the patch “${foreignPatch}”`,
   seePatch: "In the patch",
-  more: "more",
-  less: "less",
   allProblems: (count) => `All problems (${count})`,
   filterLabel: "Show",
   filters: {
@@ -400,6 +412,8 @@ const en: PathsBetweenTexts = {
     "Shows the place as the game has it today: its own paths and objects, without the repair and without the patch.",
   viewRepairHint:
     "Shows the place as the patch makes it: with the repair, hidden objects gone, moved ones at their new spot.",
+  eyeHide: "Hide the repair: shows the place as the game has it today",
+  eyeShow: "Show the repair again",
   legendRepairHint: "Click to keep it lit.",
   repairDetails: "Details of the repair",
   cannotRepair: "Mod Mallet cannot repair this safely.",
@@ -519,6 +533,14 @@ const de: PathsBetweenTexts = {
     return parts.length === 0 ? "" : `Verloren: ${parts.join(", ")}`;
   },
   over: (winner, loser) => `${winner} über ${loser}`,
+  replaced: (winner, loser) => `${winner} ersetzt die Wege von ${loser}`,
+  takeBackShort: (loser) => `Reparatur: Wege von ${loser} zurückholen`,
+  graftShort: (loser) => `Reparatur: Wege von ${loser} einfügen`,
+  doorsShort: (count) =>
+    count === 1
+      ? "Reparatur: 1 Tür wieder anschließen"
+      : `Reparatur: ${count} Türen wieder anschließen`,
+  repairedShort: (loser) => `Repariert: Wege von ${loser} sind zurück`,
   chipRepairable: "Reparierbar",
   chosenRepair: "Reparatur gewählt",
   chosenLeave: "Hingenommen",
@@ -665,8 +687,6 @@ const de: PathsBetweenTexts = {
       ? "Repariert: kommt mit dem Patch ins Spiel"
       : `Repariert: kommt mit dem Patch „${foreignPatch}“ ins Spiel`,
   seePatch: "Im Patch",
-  more: "mehr",
-  less: "weniger",
   allProblems: (count) => `Alle Probleme (${count})`,
   filterLabel: "Anzeigen",
   filters: {
@@ -684,6 +704,8 @@ const de: PathsBetweenTexts = {
     "Zeigt den Ort so, wie das Spiel ihn heute hat: mit seinen eigenen Wegen und Objekten, ohne Reparatur und ohne den Patch.",
   viewRepairHint:
     "Zeigt den Ort so, wie der Patch ihn macht: mit der Reparatur, versteckte Objekte weg, verschobene an ihrem neuen Platz.",
+  eyeHide: "Reparatur ausblenden: zeigt den Ort so, wie das Spiel ihn heute hat",
+  eyeShow: "Reparatur wieder einblenden",
   legendRepairHint: "Klick, damit sie hervorgehoben bleibt.",
   repairDetails: "Einzelheiten der Reparatur",
   cannotRepair: "Mod Mallet kann das nicht sicher reparieren.",

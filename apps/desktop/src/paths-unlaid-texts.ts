@@ -18,6 +18,13 @@ export interface PathsUnlaidTexts {
   /** What lies here, why it matters, what can be done. */
   what: (plugin: string, objects: number, blocked: number, ground: number) => string;
   why: string;
+  /** The short line of the open card; `what` and `why` are its tooltip. */
+  whatShort: (plugin: string, objects: number) => string;
+  nextShort: (plugin: string) => string;
+  /** The items of the full list. */
+  itemObjects: (objects: number) => string;
+  itemBlocked: (squareMetres: number) => string;
+  itemGround: (squareMetres: number) => string;
   nextPatch: (plugin: string) => string;
   nextNothing: string;
   /** The experimental repair. */
@@ -65,6 +72,15 @@ const en: PathsUnlaidTexts = {
     (ground > 0
       ? ` About ${ground} square metres on ${objects === 1 ? "it" : "them"} could be walked on and have no paths.`
       : ""),
+  whatShort: (plugin, objects) =>
+    `${plugin} placed ${objects === 1 ? "one thing" : `${objects} things`} without paths`,
+  nextShort: (plugin) => `Look for a patch of ${plugin}`,
+  itemObjects: (objects) =>
+    `${objects === 1 ? "1 thing was" : `${objects} things were`} placed without paths.`,
+  itemBlocked: (squareMetres) =>
+    `The game’s paths run through them on about ${squareMetres} square metres.`,
+  itemGround: (squareMetres) =>
+    `About ${squareMetres} square metres of floor on them have no paths.`,
   why: "Characters find their way over these paths. Where they run through a wall, characters walk into it or stop in front of it; where a floor has none, nobody steps onto it.",
   nextPatch: (plugin) =>
     `Look on the page of ${plugin} for an update or a patch that adds its paths, and install it. The next scan shows whether it helped.`,
@@ -140,6 +156,15 @@ const de: PathsUnlaidTexts = {
     (ground > 0
       ? ` Auf ${objects === 1 ? "ihm" : "ihnen"} könnte man auf etwa ${ground} Quadratmetern gehen, doch dort gibt es keine Wege.`
       : ""),
+  whatShort: (plugin, objects) =>
+    `${plugin} hat ${objects === 1 ? "ein Ding" : `${objects} Dinge`} ohne Wege aufgestellt`,
+  nextShort: (plugin) => `Such nach einem Patch von ${plugin}`,
+  itemObjects: (objects) =>
+    `${objects === 1 ? "Ein Ding wurde" : `${objects} Dinge wurden`} ohne Wege aufgestellt.`,
+  itemBlocked: (squareMetres) =>
+    `Die Wege des Spiels laufen auf etwa ${squareMetres} Quadratmetern hindurch.`,
+  itemGround: (squareMetres) =>
+    `Auf etwa ${squareMetres} Quadratmetern Boden darauf gibt es keine Wege.`,
   why: "Figuren finden ihren Weg über diese Wege. Wo sie durch eine Mauer laufen, laufen Figuren dagegen oder bleiben davor stehen; wo ein Boden keine hat, betritt ihn niemand.",
   nextPatch: (plugin) =>
     `Sieh auf der Seite von ${plugin} nach einem Update oder Patch, der ihre Wege hinzufügt, und installiere ihn. Der nächste Scan zeigt, ob es geholfen hat.`,

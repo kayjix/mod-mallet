@@ -33,6 +33,7 @@ import { pathsBetweenTexts } from "./paths-between-texts";
 import { type FilterChip, FilterChips } from "./paths-card";
 import { MalProposal } from "./paths-mal";
 import { usePathsMalTexts } from "./paths-mal-texts";
+import { type Cores, useWorldCores } from "./paths-world-cores";
 import { pathsWorldTexts } from "./paths-world-texts";
 import { Icon } from "./ui/icon";
 import { Chip, Segmented } from "./ui/kit";
@@ -52,7 +53,6 @@ import {
 import "./paths-world.css";
 
 type Scope = "touched" | "area" | "whole";
-type Cores = NonNullable<WorldRunRequest["cores"]>;
 
 const IDLE: WorldResults = {
   progress: { phase: "idle", paused: false, done: 0, total: 0, found: 0 },
@@ -146,7 +146,7 @@ export function WorldModule({
   const { progress } = results;
   const running = isRunning(progress);
   const [scope, setScope] = useState<Scope>("touched");
-  const [cores, setCores] = useState<Cores>("half");
+  const [cores, setCores] = useWorldCores();
   const [confirming, setConfirming] = useState(false);
   const [group, setGroup] = useState<WorldGroup | null>(null);
   const [estimate, setEstimate] = useState<WorldEstimate | null>(null);

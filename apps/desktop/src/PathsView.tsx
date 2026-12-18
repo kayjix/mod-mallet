@@ -68,7 +68,7 @@ import {
   readablePlace,
 } from "./paths-between";
 import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
-import { CardHead, ClampedText, consoleOf, type FilterChip, FilterChips } from "./paths-card";
+import { CardHead, CardLine, consoleOf, type FilterChip, FilterChips, ShowAll } from "./paths-card";
 import { sceneProps, stillMoves } from "./paths-game-view";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { LegendBox } from "./paths-legend-box";
@@ -77,21 +77,14 @@ import { usePathsMode, withPaths } from "./paths-mode";
 import { pathsModeTexts } from "./paths-mode-texts";
 import { jointsNote, leanTitle, lostArea } from "./paths-relay";
 import { pathsRelayTexts } from "./paths-relay-texts";
-import {
-  type ChosenSeen,
-  fadedGroups,
-  newlyChosen,
-  type RepairLook,
-  repairGroups,
-  useRepairGlow,
-} from "./paths-repair-draw";
+import { type ChosenSeen, newlyChosen, type RepairLook, useRepairGlow } from "./paths-repair-draw";
 import {
   RepairEntries,
   type RepairEntry,
   type RepairEntryKind,
   RepairSwitch,
-  type RepairView,
 } from "./paths-repair-legend";
+import { drawnGroups, repairView, repairVisible, showsGame } from "./paths-repair-view";
 import { StackCard, stackKey, stackMiddle, stackOverlay } from "./paths-stacked";
 import { pathsStackedTexts } from "./paths-stacked-texts";
 import {
@@ -118,7 +111,9 @@ import {
 import { Disclosure } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { Chip, EmptyState, LoadingLine, Notice } from "./ui/kit";
+import { useShared } from "./use-shared";
 import { ExtraViewTools } from "./view-tool-control";
+import { ReplaceMarkings } from "./view-tools";
 import { keptWorldChoice } from "./world-choice";
 import { type WorldDrawn, worldDrawn } from "./world-drawn";
 import "./paths-between.css";
@@ -772,27 +767,6 @@ function lostLines(lost: LostPlace[], t: PathsBetweenTexts): LostLine[] {
   }));
 }
 
-/** Every lost thing of a place, folded: the full list stays one click away. */
-function AllProblems({
-  count,
-  lines,
-  t,
-}: {
-  count: number;
-  lines: LostLine[];
-  t: PathsBetweenTexts;
-}) {
-  return (
-    <Disclosure className="paths-problems-fold" title={t.allProblems(count)}>
-      <ul className="paths-lost">
-        {lines.map((line) => (
-          <li key={line.key}>{line.text}</li>
-        ))}
-      </ul>
-    </Disclosure>
-  );
-}
-
 /** What is lost at one mesh, why, and what can be done: the body of its card. */
 function ConflictDetail({
   conflict,
@@ -822,32 +796,49 @@ function ConflictDetail({
   );
 
   let body: ReactNode;
+  // The same short form for every state: the problem in one line, what can be
+  // done in one, the rest in the tooltips and the full list folded below.
+  const problem = (more: string) => (
+    <CardLine kind="problem" text={t.replaced(conflict.winner, loser)} more={more} />
+  );
   if (state.type === "works") {
-    body = <ClampedText text={`${t.worksPanel(conflict.winner, loser)} ${t.nothingToDo}`} t={t} />;
-  } else if (state.type === "repaired") {
-    const still = lostLines(state.lost ?? [], t);
     body = (
       <>
-        <ClampedText text={t.repairedPanel(state.plugin, loser)} t={t} />
-        {!state.checked ? (
-          <p className="aside">{t.repairedUnchecked}</p>
-        ) : still.length === 0 ? (
-          <p>{t.repairedProven}</p>
-        ) : (
-          <>
-            <p>{t.repairedStill}</p>
-            <AllProblems count={(state.lost ?? []).length} lines={still} t={t} />
-          </>
+        {problem(t.worksPanel(conflict.winner, loser))}
+        <CardLine kind="suggestion" text={t.nothingToDo} />
+      </>
+    );
+  } else if (state.type === "repaired") {
+    const still = lostLines(state.lost ?? [], t);
+    const result = !state.checked
+      ? t.repairedUnchecked
+      : still.length === 0
+        ? t.repairedProven
+        : t.repairedStill;
+    body = (
+      <>
+        {problem(t.cause(conflict.winner, loser))}
+        <CardLine
+          kind="suggestion"
+          text={t.repairedShort(loser)}
+          more={`${t.repairedPanel(state.plugin, loser)} ${result}`}
+        />
+        {still.length > 0 && (
+          <ShowAll title={t.allProblems((state.lost ?? []).length)} lines={still} />
         )}
       </>
     );
   } else if (!broken) {
-    body = <p>{t.uncheckedPanel}</p>;
+    body = <CardLine kind="problem" text={t.uncheckedPanel} />;
   } else {
     const lines = lostLines(lost, t);
+    const doorLines =
+      lines.length === 0 && conflict.doorsCutOff > 0
+        ? [{ key: "doors", text: t.nowDoors(conflict.doorsCutOff, loser) }]
+        : lines;
     body = (
       <>
-        <ClampedText text={t.cause(conflict.winner, loser)} t={t} />
+        {problem(t.cause(conflict.winner, loser))}
         <WhatToDo
           conflict={conflict}
           known={known}
@@ -857,10 +848,11 @@ function ConflictDetail({
           onRelay={relayed}
           t={t}
         />
-        {lines.length > 0 ? (
-          <AllProblems count={lost.length} lines={lines} t={t} />
-        ) : (
-          <p className="paths-doors-now">{t.nowDoors(conflict.doorsCutOff, loser)}</p>
+        {doorLines.length > 0 && (
+          <ShowAll
+            title={t.allProblems(lines.length > 0 ? lost.length : conflict.doorsCutOff)}
+            lines={doorLines}
+          />
         )}
       </>
     );
@@ -869,7 +861,6 @@ function ConflictDetail({
   return (
     <div className="paths-info">
       <CardHead command={consoleOf(conflict.location)} t={t} />
-      <p className="paths-row-who">{t.over(conflict.winner, loser)}</p>
       {body}
     </div>
   );
@@ -957,15 +948,22 @@ function WhatToDo({
   if (found !== null && fix !== null && fix.type !== "refused") {
     return (
       <>
-        <ClampedText
+        <CardLine
+          kind="suggestion"
           text={
+            fix.type === "take-back"
+              ? t.takeBackShort(fix.loser)
+              : fix.type === "graft"
+                ? t.graftShort(fix.loser)
+                : t.doorsShort(fix.doors.length)
+          }
+          more={
             fix.type === "take-back"
               ? t.takeBack(fix.loser, found.winner)
               : fix.type === "graft"
                 ? t.graft(fix.loser, found.winner)
                 : t.doors(fix.doors.length, fix.loser, found.winner)
           }
-          t={t}
         />
         <Disclosure className="paths-details-fold" title={t.repairDetails} hint={t.suggested}>
           <div className="paths-info">
@@ -1046,10 +1044,7 @@ function WhatToDo({
     .join(" ");
   return (
     <>
-      <p className="paths-cannot">
-        {t.cannotRepair}
-        <InfoTip text={why} />
-      </p>
+      <CardLine kind="suggestion" text={t.cannotRepair} more={why} />
       <RelayPaths area={lostArea(conflict.location, lost)} onCheck={onRelay} />
       <div className="paths-decide">
         <button type="button" className="small" onClick={fixByHand}>
@@ -1243,7 +1238,11 @@ function PathsStage({
   const interior = location.type === "interior";
   // What the view shows: the game as it is now, or with the repair; and
   // which part of the legend is lit.
-  const [view, setView] = useState<RepairView>("repair");
+  // One value for every card: the eye of the bar and the legend switch it.
+  const [view, setView] = useShared(repairView);
+  // A card opens with the repair drawn; the eye is for looking at the place without it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per place opened
+  useEffect(() => setView("repair"), [finding]);
   const [pointedEntry, setPointedEntry] = useState<RepairEntryKind | null>(null);
   const [pinnedEntry, setPinnedEntry] = useState<RepairEntryKind | null>(null);
   const lit = pointedEntry ?? pinnedEntry;
@@ -1270,7 +1269,7 @@ function PathsStage({
     setFresh((still) => newlyChosen(before, now) || (still && before?.place === finding && chosen));
     seen.current = now;
   }, [finding, chosen]);
-  const glow = useRepairGlow(`${finding}|${view}`, fresh && repair !== null && view === "repair");
+  const glow = useRepairGlow(`${finding}|${view}`, fresh && repair !== null && repairVisible(view));
   const rings = useMemo<PathMarks | null>(
     () =>
       lost.length === 0
@@ -1309,7 +1308,8 @@ function PathsStage({
     return list;
   }, [rings, drawn, stack, repair, fix, check, t, s]);
   const switchable = repair !== null;
-  const asInGame = view === "game" && switchable;
+  // As the game has it today whatever card is open: the eye works at every place.
+  const asInGame = showsGame(view);
   const previewMoves = useMemo(
     () => (asInGame ? stillMoves(patchChoices) : null),
     [asInGame, patchChoices],
@@ -1317,7 +1317,7 @@ function PathsStage({
   // The switch stays in sight; the entries are the legend's, shown with the repair.
   const switcher = switchable ? <RepairSwitch view={view} onView={setView} t={t} /> : null;
   const extra =
-    entries.length > 0 && (view === "repair" || !switchable) ? (
+    entries.length > 0 && (repairVisible(view) || !switchable) ? (
       <RepairEntries
         entries={entries}
         pinned={pinnedEntry}
@@ -1329,8 +1329,8 @@ function PathsStage({
   const pathsMode = usePathsMode({
     area,
     interior,
-    hidden: view === "game" && switchable ? [] : decisions.hiddenObjects,
-    asInGame: view === "game" && switchable,
+    hidden: asInGame ? [] : decisions.hiddenObjects,
+    asInGame,
     spots: [],
     remember: PATHS_MODE,
     mesh: true,
@@ -1340,11 +1340,7 @@ function PathsStage({
   const paths = useMemo<PathsOverlay | null>(() => {
     const base = withPaths(pathsMode.overlay, null);
     const look: RepairLook = { glow, proposed: !chosen, lit };
-    const around = base?.groups ?? [];
-    const groups = [
-      ...(lit !== null && view === "repair" ? fadedGroups(around) : around),
-      ...(repair !== null && view === "repair" ? repairGroups(repair, look) : []),
-    ];
+    const groups = drawnGroups(base?.groups ?? [], repair, view, look);
     const marks = [...(base?.marks ?? []), ...(rings === null ? [] : [rings])];
     if (base === null && groups.length === 0 && marks.length === 0) {
       return null;
@@ -1417,29 +1413,40 @@ function PathsStage({
       </LegendBox>
     ));
   const tools = <>{pathsMode.tool}</>;
+  // The eye at the right of the bar: the repair drawn, or the place as the game has it today.
+  const eye = useMemo(
+    () => ({
+      on: repairVisible(view),
+      onChange: (on: boolean) => setView(on ? "repair" : "game"),
+      label: repairVisible(view) ? t.eyeHide : t.eyeShow,
+    }),
+    [view, setView, t],
+  );
 
   if (location.type === "interior") {
     return (
       <div className="paths-stage">
-        <ExtraViewTools
-          tools={[pathsMode.spec]}
-          paths={{ paths: pathsMode.paths, show: pathsMode.show }}
-        >
-          <InteriorView
-            key={location.cell}
-            cell={location.cell}
-            centre={centre}
-            focus={focus}
-            {...sceneProps(asInGame, decisions.hiddenKeys)}
-            plain={false}
-            onArea={onArea}
-            tools={pathsMode.tool}
-            paths={paths}
-            previewMoves={previewMoves}
+        <ReplaceMarkings value={eye}>
+          <ExtraViewTools
+            tools={[pathsMode.spec]}
+            paths={{ paths: pathsMode.paths, show: pathsMode.show }}
           >
-            {legendShown}
-          </InteriorView>
-        </ExtraViewTools>
+            <InteriorView
+              key={location.cell}
+              cell={location.cell}
+              centre={centre}
+              focus={focus}
+              {...sceneProps(asInGame, decisions.hiddenKeys)}
+              plain={false}
+              onArea={onArea}
+              tools={pathsMode.tool}
+              paths={paths}
+              previewMoves={previewMoves}
+            >
+              {legendShown}
+            </InteriorView>
+          </ExtraViewTools>
+        </ReplaceMarkings>
       </div>
     );
   }
@@ -1448,35 +1455,37 @@ function PathsStage({
   }
   return (
     <div className="paths-stage">
-      <ExtraViewTools
-        tools={[pathsMode.spec]}
-        paths={{ paths: pathsMode.paths, show: pathsMode.show }}
-      >
-        <MapView3D
-          key={world.name}
-          world={world}
-          terrain={world.terrain}
-          picture={picture}
-          owner={-1}
-          showCells={false}
-          markers={[]}
-          spots={pins}
-          picked={picked}
-          hover={hover}
-          onPick={() => undefined}
-          onHover={setHover}
-          spotDistance={CLOSE}
-          plain={false}
-          focus={focus}
-          {...sceneProps(asInGame, decisions.hiddenKeys)}
-          onArea={onArea}
-          tools={tools}
-          paths={paths}
-          previewMoves={previewMoves}
+      <ReplaceMarkings value={eye}>
+        <ExtraViewTools
+          tools={[pathsMode.spec]}
+          paths={{ paths: pathsMode.paths, show: pathsMode.show }}
         >
-          {legendShown}
-        </MapView3D>
-      </ExtraViewTools>
+          <MapView3D
+            key={world.name}
+            world={world}
+            terrain={world.terrain}
+            picture={picture}
+            owner={-1}
+            showCells={false}
+            markers={[]}
+            spots={pins}
+            picked={picked}
+            hover={hover}
+            onPick={() => undefined}
+            onHover={setHover}
+            spotDistance={CLOSE}
+            plain={false}
+            focus={focus}
+            {...sceneProps(asInGame, decisions.hiddenKeys)}
+            onArea={onArea}
+            tools={tools}
+            paths={paths}
+            previewMoves={previewMoves}
+          >
+            {legendShown}
+          </MapView3D>
+        </ExtraViewTools>
+      </ReplaceMarkings>
     </div>
   );
 }

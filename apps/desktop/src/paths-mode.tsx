@@ -21,6 +21,7 @@ import type { MarkShape, PathGroup, PathMarks, PathPattern, PathsOverlay } from 
 import { LegendBox } from "./paths-legend-box";
 import { pathsModeTexts } from "./paths-mode-texts";
 import { PATH_OPACITIES, pathsOpacity } from "./paths-opacity";
+import { pieceStyle } from "./paths-repair-view";
 import { REPAIR, repairKey } from "./repair-paths";
 import { type RoutesTexts, routesTexts } from "./routes-texts";
 import {
@@ -389,6 +390,8 @@ function pathsOverlay(
     highlight: number | null;
     actions: ActionPlace[] | null;
     problems: PathsProblem[];
+    /** The place as the game has it today: no repair of Mod Mallet is drawn. */
+    asInGame?: boolean;
   },
 ): { groups: PathGroup[]; marks: PathMarks[]; counts: Counts } {
   const corners: Record<StyleName, number[]> = {
@@ -429,12 +432,15 @@ function pathsOverlay(
   for (const mesh of paths.navmeshes) {
     const out = new Set(mesh.takenOut);
     mesh.madeBy.forEach((maker, triangle) => {
-      let style: StyleName;
-      if (out.has(triangle)) {
-        style = "takenOut";
-      } else {
-        const kind = paths.makers[maker]?.kind ?? "mod";
-        style = kind === "game" ? "game" : kind === "repair" ? "repaired" : "mod";
+      const style: StyleName | null = pieceStyle(
+        paths.makers[maker]?.kind ?? "mod",
+        out.has(triangle),
+        options.asInGame === true,
+      );
+      if (style === null) {
+        return;
+      }
+      if (style !== "takenOut") {
         counts.makers.set(maker, (counts.makers.get(maker) ?? 0) + 1);
       }
       counts.styles[style] += 1;
@@ -621,8 +627,9 @@ export function usePathsMode(input: {
             highlight,
             actions: actions ? (input.area?.actions ?? []) : null,
             problems: found.problems,
+            asInGame: input.asInGame === true,
           }),
-    [shown, highlight, actions, found, input.area],
+    [shown, highlight, actions, found, input.area, input.asInGame],
   );
   // One value for every view (ADR 0104).
   const [opacity, setOpacity] = useShared(pathsOpacity);
