@@ -23,7 +23,7 @@ import { ActionPlaceInfo } from "./action-places";
 import { MoveApartChoice, MoveApartPanel, useMoveApart } from "./apart-panel";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
 import { isCollision } from "./arrange";
-import { useCheckedInGame, useNotFineInGame } from "./checked-marks";
+import { useCheckedInGame, useNotFineInGame, useNotFinePlaces } from "./checked-marks";
 import { useCollisionStepTexts } from "./collision-step-texts";
 import { collisionsBarTexts } from "./collisions-bar-texts";
 import { collisionsTexts } from "./collisions-texts";
@@ -131,6 +131,7 @@ import {
   withRestores,
 } from "./restores";
 import { type Cluster, collisionClusters, passageKey, spotsInPassages } from "./review-clusters";
+import { reportMark, spotPlaceKey } from "./review-report-marks";
 import { spotNotesTexts } from "./spot-notes-texts";
 import { DisablePluginsButton, ShowFilesButton, STILL_LOADED, stillFiles } from "./still-loaded";
 import { switchedOffTexts } from "./switched-off-texts";
@@ -558,6 +559,7 @@ export function Collisions({
   // Where a visit in the game found a spot fine, by its decision key.
   const checked = useCheckedInGame(report);
   const notFine = useNotFineInGame(report);
+  const notFinePlaces = useNotFinePlaces(report);
   // Spots pinned to solve later by hand (ADR 0050): a filter of their own.
   const pins = useMemo(() => pinsOf(choices), [choices]);
   const [pinnedOnly, setPinnedOnly] = useState(
@@ -694,6 +696,18 @@ export function Collisions({
   const shown = (item: Item) => isListed(item, groupOf(item, by).passage !== undefined, listing);
 
   const byKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);
+  // Where the spots were not fine in the game: by their decision keys, and by
+  // the place, as a decision of the whole collision is kept under another key.
+  const markOfSpots = (keys: readonly string[]): NotFineMark | null => {
+    const spots = keys.flatMap((key) => byKey.get(key) ?? []);
+    const byPlace = reportMark(
+      notFinePlaces,
+      spots.map((item) => spotPlaceKey(item.spot.location)),
+      spots.some((item) => decision(item) !== undefined),
+    );
+    const byKeys = latestMark(notFine, keys);
+    return byPlace !== null && (byKeys === null || byPlace.at > byKeys.at) ? byPlace : byKeys;
+  };
   const passages = useMemo(() => {
     const found = new Map<string, Item[]>();
     for (const item of items) {
@@ -1779,10 +1793,7 @@ export function Collisions({
                             checked,
                             openedPassage.spots.map((member) => member.key),
                           )}
-                          notFine={latestMark(
-                            notFine,
-                            openedPassage.spots.map((member) => member.key),
-                          )}
+                          notFine={markOfSpots(openedPassage.spots.map((member) => member.key))}
                           onUndo={() => {
                             if (outcome !== null) {
                               setPatchChoices(outcome.before);
@@ -1837,8 +1848,7 @@ export function Collisions({
                   ? [shownItem.key]
                   : openedPassage.spots.map((member) => member.key),
               )}
-              notFine={latestMark(
-                notFine,
+              notFine={markOfSpots(
                 openedPassage === null
                   ? [shownItem.key]
                   : openedPassage.spots.map((member) => member.key),

@@ -1319,52 +1319,54 @@ export function CollisionsStep({
   return (
     <div className="review-collision">
       {bar !== null ? createPortal(barTools, bar) : barTools}
-      <nav className="review-structures" aria-label={r.clusterOf(at + 1, clusters.length)}>
-        <button
-          type="button"
-          className="small"
-          onClick={() =>
-            onCursor(clusters[(at - 1 + clusters.length) % clusters.length]?.key ?? "")
-          }
-        >
-          {r.previousStructure}
-        </button>
-        <span className="review-structures-where">
+      <div className="review-collision-top">
+        <nav className="review-structures" aria-label={r.clusterOf(at + 1, clusters.length)}>
+          <button
+            type="button"
+            className="small"
+            onClick={() =>
+              onCursor(clusters[(at - 1 + clusters.length) % clusters.length]?.key ?? "")
+            }
+          >
+            {r.previousStructure}
+          </button>
+          <span className="review-structures-where">
+            <strong>
+              {cluster.passage === undefined
+                ? r.clusterOf(at + 1, clusters.length)
+                : p.passageOf(at + 1, clusters.length)}
+            </strong>
+            <span className="aside">· {r.reportCollisions(decidedPlaces, clusters.length)}</span>
+          </span>
+          <button
+            type="button"
+            className="small"
+            onClick={() => onCursor(clusters[(at + 1) % clusters.length]?.key ?? "")}
+          >
+            {r.nextStructure}
+          </button>
+        </nav>
+        {decidedPlaces === clusters.length && <p className="aside">{r.allDecided}</p>}
+        <div className="review-collision-head">
           <strong>
-            {cluster.passage === undefined
-              ? r.clusterOf(at + 1, clusters.length)
-              : p.passageOf(at + 1, clusters.length)}
+            {names[0]} <Icon of={ArrowLeftRight} /> {names[1]}
           </strong>
-          <span className="aside">· {r.reportCollisions(decidedPlaces, clusters.length)}</span>
-        </span>
-        <button
-          type="button"
-          className="small"
-          onClick={() => onCursor(clusters[(at + 1) % clusters.length]?.key ?? "")}
-        >
-          {r.nextStructure}
-        </button>
-      </nav>
-      {decidedPlaces === clusters.length && <p className="aside">{r.allDecided}</p>}
-      <div className="review-collision-head">
-        <strong>
-          {names[0]} <Icon of={ArrowLeftRight} /> {names[1]}
-        </strong>
-        <span className="aside">
-          {r.clusterSpots(cluster.spots.length, shownSegments.length)} ·{" "}
-          <code>{first.item.spot.console}</code>
-        </span>
-        <span className="review-state" data-decided={placeDecided.type !== "open"}>
-          {describe(placeDecided)}
-        </span>
-        <span className="spacer" />
-        <button type="button" className="small quiet" title={c.openInMapTip} onClick={openInMap}>
-          {c.openInMap} <Icon of={ArrowUpRight} />
-        </button>
+          <span className="aside">
+            {r.clusterSpots(cluster.spots.length, shownSegments.length)} ·{" "}
+            <code>{first.item.spot.console}</code>
+          </span>
+          <span className="review-state" data-decided={placeDecided.type !== "open"}>
+            {describe(placeDecided)}
+          </span>
+          <span className="spacer" />
+          <button type="button" className="small quiet" title={c.openInMapTip} onClick={openInMap}>
+            {c.openInMap} <Icon of={ArrowUpRight} />
+          </button>
+        </div>
+        {cluster.passage !== undefined && (
+          <PassageSummary passage={cluster.passage.passage} worlds={report.map.worlds} />
+        )}
       </div>
-      {cluster.passage !== undefined && (
-        <PassageSummary passage={cluster.passage.passage} worlds={report.map.worlds} />
-      )}
       <CompareStage3D
         place={place}
         centre={cluster.centre}
@@ -1401,369 +1403,375 @@ export function CollisionsStep({
           </>
         }
       />
-      {cluster.spots.map(({ key, item }) => {
-        const group = item.spot.doors;
-        if (group === null || group === undefined) {
-          return null;
-        }
-        const at = placeOf(item.spot, report.map.worlds);
-        const merge = (plan: DoorMerge | null) =>
-          apply(mergeDoors(patchChoices, key, group, plan, spots), false);
-        return (
-          <DoorPanel
-            key={key}
-            group={group}
-            hidden={(object) => hidden.has(matchKey(object))}
-            keptAll={patchChoices[key] === null}
-            onMerge={merge}
-            onKeepAll={() => merge(null)}
-            looking={doorLook?.object ?? null}
-            onLookAt={(object) =>
-              setDoorLook(
-                object === null
-                  ? null
-                  : {
-                      object,
-                      others: group.doors
-                        .map((door) => door.object)
-                        .filter((other) => matchKey(other) !== matchKey(object)),
-                    },
-              )
-            }
-            place={at.place.type === "exterior" ? at.place.world : at.place.cell}
-            centre={at.place.type === "exterior" ? [at.centre[0], at.centre[1]] : null}
-          />
-        );
-      })}
-      {note !== null && (
-        <Notice role="status" row>
-          <p>{note}</p>
-        </Notice>
-      )}
-      {taken !== null && (
-        <TakenNote
-          result={taken.result}
-          current={cluster.key}
-          labelOf={(key) => {
-            const index = clusters.findIndex((candidate) => candidate.key === key);
-            const other = clusters[index];
-            // A place decided since is no longer left to the user.
-            const since =
-              other === undefined
-                ? null
-                : decidedOf(other.spots, patchChoices, other.passage?.passage).type;
-            return other === undefined || (since !== "open" && since !== "mixed")
-              ? null
-              : `${r.clusterOf(index + 1, clusters.length)}: ${short(other.plugins[0])} ⟷ ${short(other.plugins[1])}`;
-          }}
-          onGo={onCursor}
-          onUndo={
-            history[history.length - 1] === taken.before
-              ? () => {
-                  setHistory(history.slice(0, -1));
-                  setPatchChoices(taken.before);
-                  setTaken(null);
-                }
-              : null
+      <div className="review-collision-rest">
+        {cluster.spots.map(({ key, item }) => {
+          const group = item.spot.doors;
+          if (group === null || group === undefined) {
+            return null;
           }
-        />
-      )}
-      <DecisionBar
-        className="review-bar"
-        label={barTexts.bar}
-        choices={[keepChoice(0), bothChoice, keepChoice(1), gameChoice]}
-      />
-      <div className="review-sides">
-        {([0, 1] as const).map((side) => (
-          <SideColumn
-            key={`${cluster.key}:${side}`}
-            side={side}
-            name={names[side]}
-            other={names[side === 0 ? 1 : 0]}
-            kept={placeKept === side}
-            suggested={
-              suggested?.side === side
-                ? suggestReason(suggested)
-                : copies?.side === side
-                  ? r.suggestCopies(names[side], names[side === 0 ? 1 : 0])
-                  : null
-            }
-            asked={asked}
-            effect={effects[side]}
-            anchors={anchors?.byPart ?? new Map()}
-            walked={walked}
-            walkPlace={stagePlaceName}
-            walkCentre={stageCentre}
-            decor={decor}
-            onAnyway={() => keep(side, shownSegments, true, true)}
-            onRepairShown={setRepairShown}
-            shownApart={shownApart?.id ?? null}
-            onShowApart={showApart}
-            singles={singles[side]}
-            onSingles={() =>
-              setSingles(side === 0 ? [!singles[0], singles[1]] : [singles[0], !singles[1]])
-            }
-            list={partList(partsOf(shownSegments, side))}
-            preference={
-              <PreferenceMark
-                spots={cluster.spots.map(({ item }) => item.spot)}
-                plugin={cluster.plugins[side]}
-              />
-            }
-          />
-        ))}
-      </div>
-      <div className="review-choices">
-        {leftovers !== null && (
-          <Notice
-            tone="warning"
-            row
-            className="review-left"
-            details={c.leftDetails(short(leftovers.loser), !leftCanHide)}
-            actions={
-              <>
-                <button
-                  type="button"
-                  className="small"
-                  title={c.leftKeepBothTip}
-                  onClick={() => onAccept(leftovers.parts.map(keyOfPart))}
-                >
-                  {c.leftKeepBoth}
-                </button>
-                <OverflowMenu items={leftItems} />
-              </>
-            }
-          >
-            {c.leftNote(leftovers.parts.length)}
+          const at = placeOf(item.spot, report.map.worlds);
+          const merge = (plan: DoorMerge | null) =>
+            apply(mergeDoors(patchChoices, key, group, plan, spots), false);
+          return (
+            <DoorPanel
+              key={key}
+              group={group}
+              hidden={(object) => hidden.has(matchKey(object))}
+              keptAll={patchChoices[key] === null}
+              onMerge={merge}
+              onKeepAll={() => merge(null)}
+              looking={doorLook?.object ?? null}
+              onLookAt={(object) =>
+                setDoorLook(
+                  object === null
+                    ? null
+                    : {
+                        object,
+                        others: group.doors
+                          .map((door) => door.object)
+                          .filter((other) => matchKey(other) !== matchKey(object)),
+                      },
+                )
+              }
+              place={at.place.type === "exterior" ? at.place.world : at.place.cell}
+              centre={at.place.type === "exterior" ? [at.centre[0], at.centre[1]] : null}
+            />
+          );
+        })}
+        {note !== null && (
+          <Notice role="status" row>
+            <p>{note}</p>
           </Notice>
         )}
-      </div>
-      <section className="review-segments">
-        <h4>{c.sectionsTitle}</h4>
-        <ol>
-          {shownSegments.map((segment, index) => {
-            const here = spotsOf(segment);
-            const decided = sectionDecided(segment, patchChoices);
-            const kept = keptSideOf(decided);
-            const counts = [segment.parts[0].length, segment.parts[1].length] as const;
-            const kinds = new Set(here.map(({ item }) => item.kind));
-            const worst = SPOT_ORDER.find((kind) => kinds.has(kind));
-            const suggestion = suggestionOf([segment]);
-            // In m³; one side counts as bigger with half again the room.
-            const room = [
-              segment.volumes[0] / ROOM_UNITS,
-              segment.volumes[1] / ROOM_UNITS,
-            ] as const;
-            const larger: 0 | 1 = room[0] >= room[1] ? 0 : 1;
-            const bigger: 0 | 1 | null =
-              suggestion?.side ??
-              (counts[0] === 0 ||
-              counts[1] === 0 ||
-              room[larger] < BIGGER * room[larger === 0 ? 1 : 0]
+        {taken !== null && (
+          <TakenNote
+            result={taken.result}
+            current={cluster.key}
+            labelOf={(key) => {
+              const index = clusters.findIndex((candidate) => candidate.key === key);
+              const other = clusters[index];
+              // A place decided since is no longer left to the user.
+              const since =
+                other === undefined
+                  ? null
+                  : decidedOf(other.spots, patchChoices, other.passage?.passage).type;
+              return other === undefined || (since !== "open" && since !== "mixed")
                 ? null
-                : larger);
-            const what =
-              counts[0] === 0 || counts[1] === 0
-                ? c.sectionOnly(names[counts[0] === 0 ? 1 : 0], counts[0] + counts[1])
-                : bigger !== null
-                  ? c.sectionBigger(
-                      names[bigger],
-                      counts[bigger],
-                      roomText(room[bigger]),
-                      names[bigger === 0 ? 1 : 0],
-                      counts[bigger === 0 ? 1 : 0],
-                      roomText(room[bigger === 0 ? 1 : 0]),
-                    )
-                  : c.sectionAlike(names[0], counts[0], names[1], counts[1]);
-            // One thing to do: keep the bigger version, or what the whole
-            // place keeps; where neither can hide anything, keep both.
-            // Without a reason, the two versions are offered alike.
-            const wanted = bigger ?? placeKept;
-            const canKeep = (side: 0 | 1) => asked && canGo(effectOf(side, [segment]));
-            const recommended: 0 | 1 | "both" | null =
-              wanted !== null && canKeep(wanted)
-                ? wanted
-                : asked && !canKeep(0) && !canKeep(1)
-                  ? "both"
-                  : null;
-            const offered: (0 | 1 | "both")[] = recommended === null ? [0, 1] : [recommended];
-            // Every choice is recorded and said in one line under the
-            // section, with what of the side given up stays and why.
-            const choose = (choice: 0 | 1 | "both") => {
-              setSectionChoices(null);
-              if (choice === "both") {
-                keepBoth([segment], false);
-                setSectionNote({ index, text: c.sectionBoth(index + 1), stays: [], loser: "" });
-                return;
-              }
-              const effect = effectOf(choice, [segment]);
-              const loser = names[choice === 0 ? 1 : 0];
-              const next = keep(choice, [segment], false);
-              // What stays once decided: a spot's decision hides tied parts at it too.
-              const then = shared.whatIf(next).hiddenKeys;
-              const stays = [...effect.careful, ...effect.walked].filter(
-                (part) => !then.has(keyOfPart(part)),
-              );
-              setSectionNote({
-                index,
-                text:
-                  sectionDecided(segment, next).type === "open"
-                    ? c.sectionOpen(index + 1, loser)
-                    : c.sectionKept(index + 1, names[choice]),
-                stays,
-                loser,
-              });
-            };
-            const label = (choice: 0 | 1 | "both") =>
-              choice === "both" ? r.keepBothHere : r.keepHere(names[choice]);
-            const others = ([0, 1, "both"] as const).filter(
-              (choice) => decided.type !== "open" || !offered.includes(choice),
-            );
-            const parts = [...partsOf([segment], 0), ...partsOf([segment], 1)];
-            const showId = `section:${index}`;
-            const choicesOpen = sectionChoices === index;
-            return (
-              <li
-                key={segment.groups.join(",")}
-                className="review-section"
-                data-decided={decided.type !== "open" ? "" : undefined}
-              >
-                <button
-                  type="button"
-                  className="review-section-show small"
-                  aria-pressed={shownApart?.id === showId}
-                  title={c.sectionShowTip}
-                  disabled={parts.length === 0}
-                  onClick={() =>
-                    showApart(
-                      showId,
-                      parts,
-                      segment.groups.length === 0 && cluster.passage !== undefined
-                        ? p.looseParts(index + 1)
-                        : r.segmentName(index + 1, segment.groups.length),
-                    )
+                : `${r.clusterOf(index + 1, clusters.length)}: ${short(other.plugins[0])} ⟷ ${short(other.plugins[1])}`;
+            }}
+            onGo={onCursor}
+            onUndo={
+              history[history.length - 1] === taken.before
+                ? () => {
+                    setHistory(history.slice(0, -1));
+                    setPatchChoices(taken.before);
+                    setTaken(null);
                   }
+                : null
+            }
+          />
+        )}
+        <DecisionBar
+          className="review-bar"
+          label={barTexts.bar}
+          choices={[keepChoice(0), bothChoice, keepChoice(1), gameChoice]}
+        />
+        <div className="review-sides">
+          {([0, 1] as const).map((side) => (
+            <SideColumn
+              key={`${cluster.key}:${side}`}
+              side={side}
+              name={names[side]}
+              other={names[side === 0 ? 1 : 0]}
+              kept={placeKept === side}
+              suggested={
+                suggested?.side === side
+                  ? suggestReason(suggested)
+                  : copies?.side === side
+                    ? r.suggestCopies(names[side], names[side === 0 ? 1 : 0])
+                    : null
+              }
+              asked={asked}
+              effect={effects[side]}
+              anchors={anchors?.byPart ?? new Map()}
+              walked={walked}
+              walkPlace={stagePlaceName}
+              walkCentre={stageCentre}
+              decor={decor}
+              onAnyway={() => keep(side, shownSegments, true, true)}
+              onRepairShown={setRepairShown}
+              shownApart={shownApart?.id ?? null}
+              onShowApart={showApart}
+              singles={singles[side]}
+              onSingles={() =>
+                setSingles(side === 0 ? [!singles[0], singles[1]] : [singles[0], !singles[1]])
+              }
+              list={partList(partsOf(shownSegments, side))}
+              preference={
+                <PreferenceMark
+                  spots={cluster.spots.map(({ item }) => item.spot)}
+                  plugin={cluster.plugins[side]}
+                />
+              }
+            />
+          ))}
+        </div>
+        <div className="review-choices">
+          {leftovers !== null && (
+            <Notice
+              tone="warning"
+              row
+              className="review-left"
+              details={c.leftDetails(short(leftovers.loser), !leftCanHide)}
+              actions={
+                <>
+                  <button
+                    type="button"
+                    className="small"
+                    title={c.leftKeepBothTip}
+                    onClick={() => onAccept(leftovers.parts.map(keyOfPart))}
+                  >
+                    {c.leftKeepBoth}
+                  </button>
+                  <OverflowMenu items={leftItems} />
+                </>
+              }
+            >
+              {c.leftNote(leftovers.parts.length)}
+            </Notice>
+          )}
+        </div>
+        <section className="review-segments">
+          <h4>{c.sectionsTitle}</h4>
+          <ol>
+            {shownSegments.map((segment, index) => {
+              const here = spotsOf(segment);
+              const decided = sectionDecided(segment, patchChoices);
+              const kept = keptSideOf(decided);
+              const counts = [segment.parts[0].length, segment.parts[1].length] as const;
+              const kinds = new Set(here.map(({ item }) => item.kind));
+              const worst = SPOT_ORDER.find((kind) => kinds.has(kind));
+              const suggestion = suggestionOf([segment]);
+              // In m³; one side counts as bigger with half again the room.
+              const room = [
+                segment.volumes[0] / ROOM_UNITS,
+                segment.volumes[1] / ROOM_UNITS,
+              ] as const;
+              const larger: 0 | 1 = room[0] >= room[1] ? 0 : 1;
+              const bigger: 0 | 1 | null =
+                suggestion?.side ??
+                (counts[0] === 0 ||
+                counts[1] === 0 ||
+                room[larger] < BIGGER * room[larger === 0 ? 1 : 0]
+                  ? null
+                  : larger);
+              const what =
+                counts[0] === 0 || counts[1] === 0
+                  ? c.sectionOnly(names[counts[0] === 0 ? 1 : 0], counts[0] + counts[1])
+                  : bigger !== null
+                    ? c.sectionBigger(
+                        names[bigger],
+                        counts[bigger],
+                        roomText(room[bigger]),
+                        names[bigger === 0 ? 1 : 0],
+                        counts[bigger === 0 ? 1 : 0],
+                        roomText(room[bigger === 0 ? 1 : 0]),
+                      )
+                    : c.sectionAlike(names[0], counts[0], names[1], counts[1]);
+              // One thing to do: keep the bigger version, or what the whole
+              // place keeps; where neither can hide anything, keep both.
+              // Without a reason, the two versions are offered alike.
+              const wanted = bigger ?? placeKept;
+              const canKeep = (side: 0 | 1) => asked && canGo(effectOf(side, [segment]));
+              const recommended: 0 | 1 | "both" | null =
+                wanted !== null && canKeep(wanted)
+                  ? wanted
+                  : asked && !canKeep(0) && !canKeep(1)
+                    ? "both"
+                    : null;
+              const offered: (0 | 1 | "both")[] = recommended === null ? [0, 1] : [recommended];
+              // Every choice is recorded and said in one line under the
+              // section, with what of the side given up stays and why.
+              const choose = (choice: 0 | 1 | "both") => {
+                setSectionChoices(null);
+                if (choice === "both") {
+                  keepBoth([segment], false);
+                  setSectionNote({ index, text: c.sectionBoth(index + 1), stays: [], loser: "" });
+                  return;
+                }
+                const effect = effectOf(choice, [segment]);
+                const loser = names[choice === 0 ? 1 : 0];
+                const next = keep(choice, [segment], false);
+                // What stays once decided: a spot's decision hides tied parts at it too.
+                const then = shared.whatIf(next).hiddenKeys;
+                const stays = [...effect.careful, ...effect.walked].filter(
+                  (part) => !then.has(keyOfPart(part)),
+                );
+                setSectionNote({
+                  index,
+                  text:
+                    sectionDecided(segment, next).type === "open"
+                      ? c.sectionOpen(index + 1, loser)
+                      : c.sectionKept(index + 1, names[choice]),
+                  stays,
+                  loser,
+                });
+              };
+              const label = (choice: 0 | 1 | "both") =>
+                choice === "both" ? r.keepBothHere : r.keepHere(names[choice]);
+              const others = ([0, 1, "both"] as const).filter(
+                (choice) => decided.type !== "open" || !offered.includes(choice),
+              );
+              const parts = [...partsOf([segment], 0), ...partsOf([segment], 1)];
+              const showId = `section:${index}`;
+              const choicesOpen = sectionChoices === index;
+              return (
+                <li
+                  key={segment.groups.join(",")}
+                  className="review-section"
+                  data-decided={decided.type !== "open" ? "" : undefined}
                 >
-                  <Eye open /> {c.sectionShow}
-                </button>
-                <div className="review-section-body">
-                  <div className="review-section-head">
-                    <strong>
-                      {segment.groups.length === 0 && cluster.passage !== undefined
-                        ? p.looseParts(index + 1)
-                        : r.segmentName(index + 1, segment.groups.length)}
-                    </strong>
-                    {worst !== undefined && <Chip>{c.spotKind[worst]}</Chip>}
-                    <span className="review-state" data-decided={decided.type !== "open"}>
-                      {decided.type === "open"
-                        ? r.stateOpen
-                        : `✓ ${describeSegment(segment, decided)}`}
-                    </span>
-                  </div>
-                  <p className="review-section-what">{what}</p>
-                  <div className="review-section-actions">
-                    {decided.type === "open" ? (
-                      <>
-                        {recommended !== null && <span className="aside">{c.recommended}</span>}
-                        {offered.map((choice) => (
-                          <button
-                            type="button"
-                            key={choice}
-                            className={recommended === null ? "small" : "small primary"}
-                            disabled={choice !== "both" && !canKeep(choice)}
-                            title={recommended === null ? undefined : c.recommendedTip}
-                            onClick={() => choose(choice)}
-                          >
-                            {label(choice)}
-                          </button>
-                        ))}
-                      </>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="small quiet"
-                      aria-expanded={choicesOpen}
-                      onClick={() => setSectionChoices(choicesOpen ? null : index)}
-                    >
-                      {decided.type === "open" ? c.otherChoices : c.change}{" "}
-                      <DisclosureMark open={choicesOpen} />
-                    </button>
-                    {choicesOpen && (
-                      <>
-                        {others.map((choice) => (
-                          <button
-                            type="button"
-                            key={choice}
-                            className="small"
-                            aria-pressed={
-                              choice === "both" ? decided.type === "kept" : kept === choice
-                            }
-                            disabled={
-                              choice !== "both" && (!asked || !canGo(effectOf(choice, [segment])))
-                            }
-                            onClick={() => choose(choice)}
-                          >
-                            {label(choice)}
-                          </button>
-                        ))}
-                        <PinButton
-                          keys={here
-                            .filter(({ item }) => item.state === "open")
-                            .map(({ key }) => key)}
-                        />
-                      </>
+                  <button
+                    type="button"
+                    className="review-section-show small"
+                    aria-pressed={shownApart?.id === showId}
+                    title={c.sectionShowTip}
+                    disabled={parts.length === 0}
+                    onClick={() =>
+                      showApart(
+                        showId,
+                        parts,
+                        segment.groups.length === 0 && cluster.passage !== undefined
+                          ? p.looseParts(index + 1)
+                          : r.segmentName(index + 1, segment.groups.length),
+                      )
+                    }
+                  >
+                    <Eye open /> {c.sectionShow}
+                  </button>
+                  <div className="review-section-body">
+                    <div className="review-section-head">
+                      <strong>
+                        {segment.groups.length === 0 && cluster.passage !== undefined
+                          ? p.looseParts(index + 1)
+                          : r.segmentName(index + 1, segment.groups.length)}
+                      </strong>
+                      {worst !== undefined && <Chip>{c.spotKind[worst]}</Chip>}
+                      <span className="review-state" data-decided={decided.type !== "open"}>
+                        {decided.type === "open"
+                          ? r.stateOpen
+                          : `✓ ${describeSegment(segment, decided)}`}
+                      </span>
+                    </div>
+                    <p className="review-section-what">{what}</p>
+                    <div className="review-section-actions">
+                      {decided.type === "open" ? (
+                        <>
+                          {recommended !== null && <span className="aside">{c.recommended}</span>}
+                          {offered.map((choice) => (
+                            <button
+                              type="button"
+                              key={choice}
+                              className={recommended === null ? "small" : "small primary"}
+                              disabled={choice !== "both" && !canKeep(choice)}
+                              title={recommended === null ? undefined : c.recommendedTip}
+                              onClick={() => choose(choice)}
+                            >
+                              {label(choice)}
+                            </button>
+                          ))}
+                        </>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="small quiet"
+                        aria-expanded={choicesOpen}
+                        onClick={() => setSectionChoices(choicesOpen ? null : index)}
+                      >
+                        {decided.type === "open" ? c.otherChoices : c.change}{" "}
+                        <DisclosureMark open={choicesOpen} />
+                      </button>
+                      {choicesOpen && (
+                        <>
+                          {others.map((choice) => (
+                            <button
+                              type="button"
+                              key={choice}
+                              className="small"
+                              aria-pressed={
+                                choice === "both" ? decided.type === "kept" : kept === choice
+                              }
+                              disabled={
+                                choice !== "both" && (!asked || !canGo(effectOf(choice, [segment])))
+                              }
+                              onClick={() => choose(choice)}
+                            >
+                              {label(choice)}
+                            </button>
+                          ))}
+                          <PinButton
+                            keys={here
+                              .filter(({ item }) => item.state === "open")
+                              .map(({ key }) => key)}
+                          />
+                        </>
+                      )}
+                    </div>
+                    {sectionNote?.index === index && (
+                      <Notice
+                        role="status"
+                        row
+                        className="review-section-note"
+                        details={
+                          sectionNote.stays.length > 0
+                            ? c.staysDetails(sectionNote.loser, sectionNote.stays.length)
+                            : undefined
+                        }
+                        actions={
+                          <>
+                            {undo}
+                            {sectionNote.stays.length > 0 && (
+                              <OverflowMenu
+                                items={[
+                                  {
+                                    label: r.hideAnyway(
+                                      sectionNote.loser,
+                                      sectionNote.stays.length,
+                                    ),
+                                    onClick: () => {
+                                      apply(
+                                        shared.hide(sectionNote.stays.map((part) => part.id)),
+                                        false,
+                                      );
+                                      setSectionNote({ ...sectionNote, stays: [] });
+                                    },
+                                  },
+                                ]}
+                              />
+                            )}
+                          </>
+                        }
+                      >
+                        {sectionNote.text}
+                        {sectionNote.stays.length > 0 &&
+                          ` ${c.staysShort(sectionNote.stays.length)}`}
+                      </Notice>
+                    )}
+                    {parts.length > 0 && (
+                      <Disclosure
+                        className="review-section-parts"
+                        title={c.sectionParts(parts.length)}
+                      >
+                        {partList(parts)}
+                      </Disclosure>
                     )}
                   </div>
-                  {sectionNote?.index === index && (
-                    <Notice
-                      role="status"
-                      row
-                      className="review-section-note"
-                      details={
-                        sectionNote.stays.length > 0
-                          ? c.staysDetails(sectionNote.loser, sectionNote.stays.length)
-                          : undefined
-                      }
-                      actions={
-                        <>
-                          {undo}
-                          {sectionNote.stays.length > 0 && (
-                            <OverflowMenu
-                              items={[
-                                {
-                                  label: r.hideAnyway(sectionNote.loser, sectionNote.stays.length),
-                                  onClick: () => {
-                                    apply(
-                                      shared.hide(sectionNote.stays.map((part) => part.id)),
-                                      false,
-                                    );
-                                    setSectionNote({ ...sectionNote, stays: [] });
-                                  },
-                                },
-                              ]}
-                            />
-                          )}
-                        </>
-                      }
-                    >
-                      {sectionNote.text}
-                      {sectionNote.stays.length > 0 && ` ${c.staysShort(sectionNote.stays.length)}`}
-                    </Notice>
-                  )}
-                  {parts.length > 0 && (
-                    <Disclosure
-                      className="review-section-parts"
-                      title={c.sectionParts(parts.length)}
-                    >
-                      {partList(parts)}
-                    </Disclosure>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      </div>
     </div>
   );
 }

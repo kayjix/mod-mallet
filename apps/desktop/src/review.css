@@ -166,6 +166,7 @@
 .stage3-canvas {
   display: block;
   width: 100%;
+  height: 420px;
   cursor: grab;
   touch-action: none;
 }
