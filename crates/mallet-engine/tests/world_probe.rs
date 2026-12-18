@@ -2676,7 +2676,7 @@ fn anchors_at_named_places() {
         ("Tamriel", 44, -14, "stacked, 408 buried"),
         ("Tamriel", 19, -17, "JK's Rift Retreat"),
         ("Tamriel", 2, -27, "BSHeartland"),
-        ("Solstheim", 5, 8, "Raven Rock"),
+        ("DLC2SolstheimWorld", 5, 8, "Raven Rock"),
     ];
     let reader = open_reader(&setup);
     for (world, x, y, name) in places {
