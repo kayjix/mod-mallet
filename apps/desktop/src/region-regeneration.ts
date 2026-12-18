@@ -5,7 +5,7 @@
 // simply gets no proposal of this kind.
 
 import type { Api } from "./api";
-import type { PathBuildQuality } from "./generated/path-build-check";
+import type { PathBuildCheck, PathBuildQuality } from "./generated/path-build-check";
 import type { PathConflict } from "./generated/rendered-report";
 import { pathBuildKey } from "./path-builds.ts";
 import { lostArea, relayBuild } from "./paths-relay.ts";
@@ -20,6 +20,8 @@ export interface RegionProposal {
   newMeshes: number;
   /** How far the result can be trusted; null where the generator rated nothing. */
   quality: PathBuildQuality | null;
+  /** What was done about corners where the new paths met others at a point only. */
+  joints?: PathBuildCheck["joints"];
   /** The places characters reach today and no longer with it, by name. */
   lost: string[];
   /** Why there is no proposal, where the generator refused. */
@@ -61,6 +63,7 @@ export const relayRegenerator: RegionRegenerator = {
       writes: check.navmeshes,
       newMeshes: check.newMeshes ?? 0,
       quality: check.quality ?? null,
+      joints: check.joints,
       lost: check.lost,
       refused: check.refusal != null,
     };

@@ -1092,6 +1092,9 @@ mod probe {
             return;
         };
         let only = std::env::var("STACKED_ONLY").unwrap_or_default();
+        let mut summed = mallet_analysis::navmesh_repair::Timings::default();
+        let mut overlap_total = 0u64;
+        let mut kept_over: Vec<String> = Vec::new();
         for stack in &report.path_stacks {
             if !only.is_empty() && !stack.place.contains(&only) {
                 continue;
@@ -1120,6 +1123,9 @@ mod probe {
                 continue;
             };
             let total = started.elapsed().as_millis();
+            summed = summed.plus(made.built.timings);
+            overlap_total += u64::from(made.built.overlap_millis);
+            println!("  stages: {}", made.built.timings.report());
             println!(
                 "{} | {total} ms, overlap rule {} ms | cell+box {:?} {},{},{},{}",
                 proof_line(&format!("{} | {}", stack.place, stack.first), &build, &made),
@@ -1137,12 +1143,17 @@ mod probe {
             // None may lie over an old triangle that stays: the overlap rule
             // moves, drops or cuts every one (the reference setup had 0 to 6
             // before the corners were moved).
-            assert_eq!(
-                over, 0,
-                "{}: {over} new triangles over kept old ones",
-                stack.place
-            );
+            if over != 0 {
+                kept_over.push(format!(
+                    "{}: {over} new triangles over kept old ones",
+                    stack.place
+                ));
+            }
         }
+        println!("all stacked places, generator: {}", summed.report());
+        println!("all stacked places, overlap rule: {overlap_total} ms");
+        // Said at the end, so that one place does not hide the others.
+        assert!(kept_over.is_empty(), "{kept_over:?}");
     }
 
     /// What `place_diagnosis` is asked, from the environment:

@@ -53,6 +53,7 @@ mod relay;
 mod torn;
 mod trim;
 
+pub use crate::navmesh_gen::Timings;
 pub use build::Built;
 pub(crate) use build::{stood_in, unpathed_ground};
 pub use carry::{SLIDE, TOUCH};

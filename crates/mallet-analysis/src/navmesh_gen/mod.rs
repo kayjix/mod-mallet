@@ -166,6 +166,119 @@ pub(crate) struct Seams<'a> {
     pub(crate) segments: &'a [(usize, usize)],
 }
 
+/// Where the time of one build of paths went, in microseconds per stage. A
+/// measure for probes and the debug log; it never changes what is made.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Timings {
+    /// Reading the collision of the models and the land into triangles.
+    pub collision: u64,
+    /// Cutting the triangles into voxel columns (rasterising).
+    pub voxels: u64,
+    /// Filtering the columns: low obstacles, gaps between floors.
+    pub filter: u64,
+    /// Floors, erosion, regions and the drop of small ones.
+    pub regions: u64,
+    /// Tracing and simplifying the outlines.
+    pub contours: u64,
+    /// The polygon mesh: triangulating every region.
+    pub mesh: u64,
+    /// The checks of how well the mesh follows the floors.
+    pub checks: u64,
+    /// Joining the new meshes to each other, to the paths around and to
+    /// doors; marking water.
+    pub links: u64,
+    /// The corner joints.
+    pub joints: u64,
+    /// The whole build, so that what no stage counts shows as the rest.
+    pub total: u64,
+}
+
+impl Timings {
+    /// What both together.
+    #[must_use]
+    pub fn plus(self, other: Self) -> Self {
+        Self {
+            collision: self.collision.saturating_add(other.collision),
+            voxels: self.voxels.saturating_add(other.voxels),
+            filter: self.filter.saturating_add(other.filter),
+            regions: self.regions.saturating_add(other.regions),
+            contours: self.contours.saturating_add(other.contours),
+            mesh: self.mesh.saturating_add(other.mesh),
+            checks: self.checks.saturating_add(other.checks),
+            links: self.links.saturating_add(other.links),
+            joints: self.joints.saturating_add(other.joints),
+            total: self.total.saturating_add(other.total),
+        }
+    }
+
+    /// The stages by name, in the order of the build, then the rest no stage
+    /// counts and the whole.
+    #[must_use]
+    pub fn stages(&self) -> [(&'static str, u64); 11] {
+        let counted = self
+            .collision
+            .saturating_add(self.voxels)
+            .saturating_add(self.filter)
+            .saturating_add(self.regions)
+            .saturating_add(self.contours)
+            .saturating_add(self.mesh)
+            .saturating_add(self.checks)
+            .saturating_add(self.links)
+            .saturating_add(self.joints);
+        [
+            ("collision", self.collision),
+            ("voxels", self.voxels),
+            ("filter", self.filter),
+            ("regions", self.regions),
+            ("contours", self.contours),
+            ("mesh", self.mesh),
+            ("checks", self.checks),
+            ("links", self.links),
+            ("joints", self.joints),
+            ("rest", self.total.saturating_sub(counted)),
+            ("total", self.total),
+        ]
+    }
+
+    /// The stages as one line with their shares of the whole, for probes:
+    /// `total 812 ms: voxels 310 ms (38 %), ...`.
+    #[must_use]
+    pub fn report(&self) -> String {
+        use std::fmt::Write as _;
+        let whole = self.total.max(1);
+        let mut line = format!("total {} ms:", self.total / 1000);
+        for (name, micros) in self.stages().iter().take(10) {
+            let share = micros.saturating_mul(1000) / whole;
+            let _ = write!(
+                line,
+                " {name} {} ms ({}.{} %)",
+                micros / 1000,
+                share / 10,
+                share % 10
+            );
+        }
+        line
+    }
+}
+
+/// A stopwatch that hands out the microseconds since its last lap.
+pub(crate) struct Lap(std::time::Instant);
+
+impl Lap {
+    /// Starts now.
+    pub(crate) fn start() -> Self {
+        Self(std::time::Instant::now())
+    }
+
+    /// The microseconds since the start or the last lap.
+    pub(crate) fn lap(&mut self) -> u64 {
+        let now = std::time::Instant::now();
+        let spent = u64::try_from(now.duration_since(self.0).as_micros()).unwrap_or(u64::MAX);
+        self.0 = now;
+        spent
+    }
+}
+
 /// The most columns of the heightfield: a square of about 4 cells at 8
 /// units.
 const MOST_COLUMNS: usize = 4_000_000;
@@ -177,6 +290,7 @@ const MARGIN: f64 = 64.0;
 /// Makes paths for the world of `input`: the triangles over every
 /// region whose cell the box reaches. `None` where the box is too large or
 /// empty.
+#[allow(clippy::too_many_lines)]
 pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generated> {
     // No wood inside: pillars, furniture and rubble are no trees, and the
     // ground between them is where characters walk.
@@ -208,6 +322,8 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
             cell(input.max[1] - 1.0),
         )
     });
+    let mut lap = Lap::start();
+    let mut timings = Timings::default();
     let mut field = raster::Heightfield::new(
         settings,
         [input.min[0] - MARGIN, input.min[1] - MARGIN],
@@ -216,9 +332,8 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
         high + settings.agent_height,
         MOST_COLUMNS,
     )?;
-    for tri in input.solids {
-        field.add(settings, tri);
-    }
+    field.add_all(settings, input.solids);
+    timings.voxels = lap.lap();
     field.step_over_low_obstacles(units(settings.climb / settings.height));
     // Paths made from nothing: floors over the gaps between floors that are a
     // step apart, which the columns lost (a stair's riser, a crack, a
@@ -229,6 +344,7 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
             units(settings.climb / settings.height),
         );
     }
+    timings.filter = lap.lap();
     let covered = input.seams.map(|seams| seams.covered);
     let mut floors = field::Floors::of(
         &field,
@@ -269,17 +385,22 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
             )
         }),
     );
+    timings.regions = lap.lap();
     let outlines = contour::outlines(&field, &floors, settings);
+    timings.contours = lap.lap();
     let (mut meshes, too_big) =
         triangulate::triangulate(&field, &floors, &outlines, settings, input.seams, &target);
     if cells.is_some() {
         meshes.retain(|mesh| target(mesh.cell));
     }
+    timings.mesh = lap.lap();
     let stats = triangulate::fidelity(&field, &floors, &meshes, settings);
+    timings.checks = lap.lap();
     Some(Generated {
         meshes,
         stats,
         too_big,
+        timings,
     })
 }
 
@@ -292,6 +413,8 @@ pub(crate) struct Generated {
     /// Whether a region was left out for having too many points: the ground
     /// there is missing from `meshes`.
     pub(crate) too_big: bool,
+    /// Where the time went.
+    pub(crate) timings: Timings,
 }
 
 /// How well the triangles follow the floors they were made for.

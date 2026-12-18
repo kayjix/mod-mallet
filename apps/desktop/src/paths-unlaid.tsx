@@ -13,6 +13,8 @@ import { readablePlace } from "./paths-between";
 import type { PathsBetweenTexts } from "./paths-between-texts";
 import { CardHead, ClampedText, consoleOf } from "./paths-card";
 import type { PathsOverlay } from "./paths-layer";
+import { jointsNote, leanTitle } from "./paths-relay";
+import { pathsRelayTexts } from "./paths-relay-texts";
 import { pathsUnlaidTexts, type Tier } from "./paths-unlaid-texts";
 import { Chip, LoadingLine, Notice, type Tone } from "./ui/kit";
 
@@ -239,7 +241,15 @@ function BuildResult({ check }: { check: PathBuildCheck }) {
     <>
       <p>
         {check.quality != null && (
-          <Chip tone={TIER_TONE[check.quality.tier]} title={s.tierHint[check.quality.tier]}>
+          <Chip
+            tone={TIER_TONE[check.quality.tier]}
+            title={leanTitle(
+              s.tierHint[check.quality.tier],
+              s.leansOnOld,
+              check.quality.leansOnOld,
+              jointsNote(check.joints, pathsRelayTexts[lang].joints),
+            )}
+          >
             {s.tier[check.quality.tier]}
           </Chip>
         )}{" "}

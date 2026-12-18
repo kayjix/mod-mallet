@@ -14,6 +14,7 @@ import type {
 import type { LostPlace, PathStack } from "./generated/rendered-report";
 import { objectMovesOf } from "./moves.ts";
 import { objectsOf, type Pair, type PatchChoices } from "./patch.ts";
+import type { JointsWhy } from "./paths-relay-texts.ts";
 
 /** How far the generator can be trusted with a result. */
 export type Tier = NonNullable<PathBuildCheck["quality"]>["tier"];
@@ -102,19 +103,40 @@ export function lostArea(location: PathBuild["location"], lost: readonly LostPla
 
 /**
  * The tooltip of a tier chip: what the tier means and, where some of what
- * proves the reach rests on old paths the repair put back, that too.
+ * proves the reach rests on old paths the repair put back, that too. Then, where there were corners
+ * where paths met at a point only, what was done about them.
  */
 export function tierTitle(
   hint: string,
   quality: PathBuildCheck["quality"],
   leansOnOld: string,
+  jointsNote = "",
 ): string {
-  return (quality?.leansOnOld ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
+  const lean = (quality?.leansOnOld ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
+  return jointsNote === "" ? lean : `${lean} ${jointsNote}`;
 }
 
-/** A tier's tooltip with the line about old paths put back, where `count` is above 0. */
-export function leanTitle(hint: string, leansOnOld: string, count: number | undefined): string {
-  return (count ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
+/** What was done about corners where new paths met others at a point only; empty where there were none. */
+export function jointsNote(
+  joints: PathBuildCheck["joints"],
+  say: (joined: number, left: number, why: JointsWhy) => string,
+): string {
+  if (joints === undefined || joints === null || joints.found === 0) {
+    return "";
+  }
+  const left = Math.min(joints.left, joints.found);
+  return say(joints.found - left, left, joints);
+}
+
+/** A tier's tooltip with the line about old paths put back, where `count` is above 0, and the one about corner gaps. */
+export function leanTitle(
+  hint: string,
+  leansOnOld: string,
+  count: number | undefined,
+  jointsLine = "",
+): string {
+  const lean = (count ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
+  return jointsLine === "" ? lean : `${lean} ${jointsLine}`;
 }
 
 /** The tier of a check, when the generator rated it. */

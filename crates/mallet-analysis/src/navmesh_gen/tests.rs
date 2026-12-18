@@ -1537,3 +1537,56 @@ fn a_narrow_stair_whose_steps_make_steep_slivers_is_not_left_with_a_hole() {
         meshes.len()
     );
 }
+
+#[test]
+fn the_timings_name_every_stage_and_the_rest() {
+    let timings = Timings {
+        collision: 1_000,
+        voxels: 4_000,
+        filter: 500,
+        regions: 3_000,
+        contours: 100,
+        mesh: 900,
+        checks: 200,
+        links: 50,
+        joints: 50,
+        total: 10_000,
+    };
+    let stages = timings.stages();
+    assert_eq!(stages[0], ("collision", 1_000));
+    assert_eq!(stages[9], ("rest", 200));
+    assert_eq!(stages[10], ("total", 10_000));
+    // The shares are of the whole.
+    assert!(timings.report().contains("voxels 4 ms (40.0 %)"));
+    // Nothing is counted twice, and nothing divides by zero.
+    assert_eq!(timings.plus(timings).total, 20_000);
+    assert!(Timings::default().report().starts_with("total 0 ms:"));
+    let more = Timings {
+        total: 1,
+        ..Timings::default()
+    };
+    assert_eq!(more.stages()[9], ("rest", 1));
+}
+
+#[test]
+fn a_generated_place_carries_its_timings() {
+    let solids = floor([0.0, 0.0], [512.0, 512.0], 0.0);
+    let generated = generate(
+        &Settings::skyrim(8.0),
+        &Input {
+            solids: &solids,
+            min: [0.0, 0.0],
+            max: [512.0, 512.0],
+            cell_side: None,
+            seeds: &[],
+            rooted: false,
+            seams: None,
+        },
+    )
+    .expect("a floor can be generated");
+    // The stages the generator times are all set between its start and end.
+    assert_eq!(generated.meshes.len().min(1), 1);
+    assert_eq!(generated.timings.collision, 0);
+    assert_eq!(generated.timings.links, 0);
+    assert_eq!(generated.timings.total, 0);
+}

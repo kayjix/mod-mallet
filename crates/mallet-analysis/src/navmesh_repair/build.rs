@@ -72,6 +72,9 @@ pub struct Built {
     /// Corners where new paths met the paths around them only at the corner,
     /// and what was done about them (see `joints`).
     pub joints: super::Joints,
+    /// Where the time of the build went, per stage; a measure for probes and
+    /// the debug log.
+    pub timings: super::Timings,
 }
 
 /// The triangles of `shape` that one of `surfaces` stands in or runs

@@ -49,6 +49,11 @@ export interface PathBuildCheck {
    */
   joined: number;
   /**
+   * What was done about corners where new paths met others at a point
+   * only, where there were any (laid anew by the generator).
+   */
+  joints?: PathBuildJoints | null;
+  /**
    * How many new triangles are laid.
    */
   laid: number;
@@ -275,6 +280,37 @@ export interface ObjectRef2 {
    * The plugin's file name.
    */
   plugin: string;
+}
+/**
+ * The corners where new paths and the paths around them, or two stretches
+ * of new paths, met at a point only, and what was done about them.
+ */
+export interface PathBuildJoints {
+  /**
+   * How many corners there were.
+   */
+  found: number;
+  /**
+   * How many triangles were laid in the gaps to join them.
+   */
+  laid: number;
+  /**
+   * How many corners stay joined at the corner only: the floor between is
+   * not walkable, something solid stands there, or the gap is too wide.
+   */
+  left: number;
+  /**
+   * Of those left, how many because something solid stands in the gap.
+   */
+  solid?: number;
+  /**
+   * Of those left, how many because the floor between is too steep.
+   */
+  steep?: number;
+  /**
+   * Of those left, how many because the gap is too wide for a triangle.
+   */
+  wide?: number;
 }
 /**
  * The checks behind a [`PathQualityTier`].

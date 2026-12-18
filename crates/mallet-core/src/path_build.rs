@@ -164,6 +164,33 @@ pub struct PathBuildCheck {
     /// (ADR 0119); `None` where nothing is made by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quality: Option<PathBuildQuality>,
+    /// What was done about corners where new paths met others at a point
+    /// only, where there were any (laid anew by the generator).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joints: Option<PathBuildJoints>,
+}
+
+/// The corners where new paths and the paths around them, or two stretches
+/// of new paths, met at a point only, and what was done about them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PathBuildJoints {
+    /// How many corners there were.
+    pub found: u32,
+    /// How many triangles were laid in the gaps to join them.
+    pub laid: u32,
+    /// How many corners stay joined at the corner only: the floor between is
+    /// not walkable, something solid stands there, or the gap is too wide.
+    pub left: u32,
+    /// Of those left, how many because the floor between is too steep.
+    #[serde(default)]
+    pub steep: u32,
+    /// Of those left, how many because something solid stands in the gap.
+    #[serde(default)]
+    pub solid: u32,
+    /// Of those left, how many because the gap is too wide for a triangle.
+    #[serde(default)]
+    pub wide: u32,
 }
 
 /// How far paths the generator made can be trusted (ADR 0119): from the

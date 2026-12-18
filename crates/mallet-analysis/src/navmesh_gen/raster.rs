@@ -124,7 +124,20 @@ impl Heightfield {
     }
 
     /// Adds `tri` to the heightfield: its span in every column it covers.
+    #[cfg(test)]
     pub(crate) fn add(&mut self, settings: &Settings, tri: &Tri) {
+        self.add_with(settings, tri, &mut Scratch::default());
+    }
+
+    /// Adds every triangle of `tris`, reusing the buffers the clipping needs.
+    pub(crate) fn add_all(&mut self, settings: &Settings, tris: &[Tri]) {
+        let mut scratch = Scratch::default();
+        for tri in tris {
+            self.add_with(settings, tri, &mut scratch);
+        }
+    }
+
+    fn add_with(&mut self, settings: &Settings, tri: &Tri, scratch: &mut Scratch) {
         let corners = tri.corners;
         let land = is_land(&corners, settings.land_grid);
         let walk = walkable(
@@ -152,20 +165,38 @@ impl Heightfield {
         if from[0] > to[0] || from[1] > to[1] {
             return;
         }
+        let Scratch {
+            rows,
+            strip,
+            side,
+            piece,
+        } = scratch;
         for row in from[1]..=to[1] {
             let south = self.origin[1] + to_f64(row) * self.cell;
-            let strip = clip(&clip(&corners, 1, south, true), 1, south + self.cell, false);
+            clip_into(&corners, 1, south, true, rows);
+            clip_into(rows, 1, south + self.cell, false, strip);
             if strip.len() < 3 {
                 continue;
             }
+            // The strip's reach west to east: a column it does not touch
+            // would only clip it away.
+            let (mut near, mut far) = (f64::MAX, f64::MIN);
+            for point in strip.iter() {
+                near = near.min(point[0]);
+                far = far.max(point[0]);
+            }
             for column in from[0]..=to[0] {
                 let west = self.origin[0] + to_f64(column) * self.cell;
-                let piece = clip(&clip(&strip, 0, west, true), 0, west + self.cell, false);
+                if west > far || west + self.cell < near {
+                    continue;
+                }
+                clip_into(strip, 0, west, true, side);
+                clip_into(side, 0, west + self.cell, false, piece);
                 if piece.len() < 3 {
                     continue;
                 }
                 let (mut lowest, mut highest) = (f64::MAX, f64::MIN);
-                for point in &piece {
+                for point in piece.iter() {
                     lowest = lowest.min(point[2]);
                     highest = highest.max(point[2]);
                 }
@@ -264,18 +295,35 @@ fn walkable(corners: &[[f64; 3]; 3], slope: f64, both_ways: bool) -> bool {
     up >= slope.to_radians().cos()
 }
 
+/// The buffers clipping a triangle to columns needs, kept between
+/// triangles so that nothing is allocated per column.
+#[derive(Default)]
+struct Scratch {
+    /// The triangle cut at the south edge of a row.
+    rows: Vec<[f64; 3]>,
+    /// The triangle cut to the row.
+    strip: Vec<[f64; 3]>,
+    /// The strip cut at the west edge of a column.
+    side: Vec<[f64; 3]>,
+    /// The strip cut to the column.
+    piece: Vec<[f64; 3]>,
+}
+
 /// Adds `new` to the spans of a column, which stay sorted and apart.
 pub(crate) fn insert(spans: &mut Vec<Span>, mut new: Span) {
     let mut at = 0;
-    while let Some(span) = spans.get(at).copied() {
-        if span.max < new.min {
-            at += 1;
-            continue;
-        }
+    while let Some(span) = spans.get(at)
+        && span.max < new.min
+    {
+        at += 1;
+    }
+    // The spans from `at` on that `new` overlaps or touches become one,
+    // taken in order, each of the higher top's kind.
+    let mut end = at;
+    while let Some(span) = spans.get(end).copied() {
         if span.min > new.max {
             break;
         }
-        // They overlap or touch: one span, of the higher top's kind.
         let (walk, land) = if (span.max - new.max).abs() <= MERGE {
             (span.walk || new.walk, span.land && new.land)
         } else if span.max > new.max {
@@ -289,24 +337,31 @@ pub(crate) fn insert(spans: &mut Vec<Span>, mut new: Span) {
             walk,
             land,
         };
-        spans.remove(at);
+        end += 1;
     }
-    spans.insert(at, new);
+    match spans.get_mut(at) {
+        Some(first) if end > at => {
+            *first = new;
+            spans.drain(at + 1..end);
+        }
+        _ => spans.insert(at, new),
+    }
 }
 
-/// The polygon `points` cut at `value` along `axis`: what lies at or above
-/// it with `keep_above`, else what lies at or below.
-pub(crate) fn clip(
+/// The polygon `points` cut at `value` along `axis` into `out`: what lies at
+/// or above it with `keep_above`, else what lies at or below.
+fn clip_into(
     points: &[[f64; 3]],
     axis: usize,
     value: f64,
     keep_above: bool,
-) -> Vec<[f64; 3]> {
+    out: &mut Vec<[f64; 3]>,
+) {
+    out.clear();
     let inside = |point: &[f64; 3]| {
         let at = point.get(axis).copied().unwrap_or(0.0);
         if keep_above { at >= value } else { at <= value }
     };
-    let mut out = Vec::with_capacity(points.len() + 2);
     for (index, current) in points.iter().enumerate() {
         let Some(next) = points.get((index + 1) % points.len()) else {
             continue;
@@ -330,7 +385,6 @@ pub(crate) fn clip(
             ]);
         }
     }
-    out
 }
 
 /// A float as a whole number, saturating.
@@ -352,4 +406,314 @@ fn narrow(value: i64) -> i32 {
 fn to_f64(value: i64) -> f64 {
     // Column numbers are far below 2^52.
     value as f64
+}
+
+#[cfg(test)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// The voxel step as it was before it reused buffers: one new `Vec` per
+    /// clip, spans taken out and put back one by one. Kept as the reference
+    /// the new step must agree with exactly.
+    mod before {
+        use super::super::{
+            Heightfield, MERGE, Settings, Span, Tri, is_land, to_f64, walkable, whole,
+        };
+
+        pub(super) fn add(field: &mut Heightfield, settings: &Settings, tri: &Tri) {
+            let corners = tri.corners;
+            let land = is_land(&corners, settings.land_grid);
+            let walk = walkable(
+                &corners,
+                if land {
+                    settings.land_slope
+                } else {
+                    settings.slope
+                },
+                settings.both_ways,
+            );
+            let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
+            for corner in &corners {
+                low = [low[0].min(corner[0]), low[1].min(corner[1])];
+                high = [high[0].max(corner[0]), high[1].max(corner[1])];
+            }
+            let from = [
+                whole(((low[0] - field.origin[0]) / field.cell).floor()).max(0),
+                whole(((low[1] - field.origin[1]) / field.cell).floor()).max(0),
+            ];
+            let to = [
+                whole(((high[0] - field.origin[0]) / field.cell).floor()).min(field.width - 1),
+                whole(((high[1] - field.origin[1]) / field.cell).floor()).min(field.depth - 1),
+            ];
+            if from[0] > to[0] || from[1] > to[1] {
+                return;
+            }
+            for row in from[1]..=to[1] {
+                let south = field.origin[1] + to_f64(row) * field.cell;
+                let strip = clip(
+                    &clip(&corners, 1, south, true),
+                    1,
+                    south + field.cell,
+                    false,
+                );
+                if strip.len() < 3 {
+                    continue;
+                }
+                for column in from[0]..=to[0] {
+                    let west = field.origin[0] + to_f64(column) * field.cell;
+                    let piece = clip(&clip(&strip, 0, west, true), 0, west + field.cell, false);
+                    if piece.len() < 3 {
+                        continue;
+                    }
+                    let (mut lowest, mut highest) = (f64::MAX, f64::MIN);
+                    for point in &piece {
+                        lowest = lowest.min(point[2]);
+                        highest = highest.max(point[2]);
+                    }
+                    let min = field.unit(lowest);
+                    let max = field
+                        .unit(highest)
+                        .max(min.saturating_add(1))
+                        .min(field.top);
+                    if max <= min {
+                        continue;
+                    }
+                    if let Some(spans) = usize::try_from(column + row * field.width)
+                        .ok()
+                        .and_then(|index| field.columns.get_mut(index))
+                    {
+                        insert(
+                            spans,
+                            Span {
+                                min,
+                                max,
+                                walk,
+                                land,
+                            },
+                        );
+                    }
+                }
+            }
+        }
+
+        pub(super) fn insert(spans: &mut Vec<Span>, mut new: Span) {
+            let mut at = 0;
+            while let Some(span) = spans.get(at).copied() {
+                if span.max < new.min {
+                    at += 1;
+                    continue;
+                }
+                if span.min > new.max {
+                    break;
+                }
+                let (walk, land) = if (span.max - new.max).abs() <= MERGE {
+                    (span.walk || new.walk, span.land && new.land)
+                } else if span.max > new.max {
+                    (span.walk, span.land)
+                } else {
+                    (new.walk, new.land)
+                };
+                new = Span {
+                    min: new.min.min(span.min),
+                    max: new.max.max(span.max),
+                    walk,
+                    land,
+                };
+                spans.remove(at);
+            }
+            spans.insert(at, new);
+        }
+
+        pub(super) fn clip(
+            points: &[[f64; 3]],
+            axis: usize,
+            value: f64,
+            keep_above: bool,
+        ) -> Vec<[f64; 3]> {
+            let inside = |point: &[f64; 3]| {
+                let at = point.get(axis).copied().unwrap_or(0.0);
+                if keep_above { at >= value } else { at <= value }
+            };
+            let mut out = Vec::with_capacity(points.len() + 2);
+            for (index, current) in points.iter().enumerate() {
+                let Some(next) = points.get((index + 1) % points.len()) else {
+                    continue;
+                };
+                let (here, there) = (inside(current), inside(next));
+                if here {
+                    out.push(*current);
+                }
+                if here != there {
+                    let from = current.get(axis).copied().unwrap_or(0.0);
+                    let to = next.get(axis).copied().unwrap_or(0.0);
+                    let share = if (to - from).abs() < 1e-12 {
+                        0.0
+                    } else {
+                        (value - from) / (to - from)
+                    };
+                    out.push([
+                        current[0] + (next[0] - current[0]) * share,
+                        current[1] + (next[1] - current[1]) * share,
+                        current[2] + (next[2] - current[2]) * share,
+                    ]);
+                }
+            }
+            out
+        }
+    }
+
+    /// A small deterministic source of numbers.
+    struct Dice(u64);
+
+    impl Dice {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+
+        /// A number in `0..count`.
+        fn below(&mut self, count: u64) -> u64 {
+            self.next() % count
+        }
+
+        #[allow(clippy::cast_precision_loss)]
+        fn between(&mut self, low: f64, high: f64) -> f64 {
+            low + (self.next() >> 11) as f64 / (1u64 << 53) as f64 * (high - low)
+        }
+
+        /// A coordinate that is often exactly on a column edge or the land
+        /// grid, where clipping is delicate.
+        #[allow(clippy::cast_precision_loss)]
+        fn coordinate(&mut self, low: f64, high: f64) -> f64 {
+            match self.below(4) {
+                0 => (self.between(low, high) / 8.0).round() * 8.0,
+                1 => (self.between(low, high) / 128.0).round() * 128.0,
+                _ => self.between(low, high),
+            }
+        }
+    }
+
+    fn solids(dice: &mut Dice, count: usize, side: f64) -> Vec<Tri> {
+        let mut found = Vec::new();
+        for _ in 0..count {
+            let flat = dice.below(3) == 0;
+            let base = dice.between(-100.0, 400.0);
+            let corner = |dice: &mut Dice| {
+                [
+                    dice.coordinate(-40.0, side + 40.0),
+                    dice.coordinate(-40.0, side + 40.0),
+                    if flat {
+                        base
+                    } else {
+                        dice.coordinate(-100.0, 400.0)
+                    },
+                ]
+            };
+            let corners = [corner(dice), corner(dice), corner(dice)];
+            found.push(Tri { corners });
+            if dice.below(4) == 0 {
+                // A half of a square of the land grid, as the game's land is.
+                let (x, y) = (
+                    (dice.between(0.0, side) / 128.0).floor() * 128.0,
+                    (dice.between(0.0, side) / 128.0).floor() * 128.0,
+                );
+                let z = dice.between(0.0, 300.0);
+                found.push(Tri {
+                    corners: [
+                        [x, y, z],
+                        [x + 128.0, y, z + 10.0],
+                        [x + 128.0, y + 128.0, z],
+                    ],
+                });
+            }
+        }
+        found
+    }
+
+    fn heightfield(settings: &Settings, side: f64) -> Heightfield {
+        Heightfield::new(
+            settings,
+            [-64.0, -64.0],
+            [side + 64.0, side + 64.0],
+            -120.0,
+            600.0,
+            4_000_000,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_voxel_step_makes_what_it_made_before() {
+        for (seed, cell) in [
+            (1u64, 8.0),
+            (2, 8.0),
+            (3, 16.0),
+            (4, 16.0),
+            (5, 8.0),
+            (6, 4.0),
+        ] {
+            let settings = Settings::skyrim(cell);
+            let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let tris = solids(&mut dice, 400, 1024.0);
+            let mut old = heightfield(&settings, 1024.0);
+            for tri in &tris {
+                before::add(&mut old, &settings, tri);
+            }
+            let mut new = heightfield(&settings, 1024.0);
+            new.add_all(&settings, &tris);
+            let mut single = heightfield(&settings, 1024.0);
+            for tri in &tris {
+                single.add(&settings, tri);
+            }
+            assert!(old.columns.iter().any(|spans| spans.len() > 1));
+            assert_eq!(old.columns, new.columns, "seed {seed}");
+            assert_eq!(old.columns, single.columns, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn inserting_a_span_agrees_with_the_old_way() {
+        let mut dice = Dice(0x1234_5678_9ABC_DEF1);
+        for _ in 0..3000 {
+            let mut old: Vec<Span> = Vec::new();
+            let mut new: Vec<Span> = Vec::new();
+            for _ in 0..dice.below(12) {
+                let min = i32::try_from(dice.below(60)).unwrap();
+                let span = Span {
+                    min,
+                    max: min + i32::try_from(dice.below(8)).unwrap() + 1,
+                    walk: dice.below(2) == 0,
+                    land: dice.below(2) == 0,
+                };
+                before::insert(&mut old, span);
+                insert(&mut new, span);
+                assert_eq!(old, new);
+            }
+        }
+    }
+
+    #[test]
+    fn clipping_into_a_buffer_agrees_with_the_old_way() {
+        let mut dice = Dice(77);
+        let mut out = Vec::new();
+        for _ in 0..2000 {
+            let polygon: Vec<[f64; 3]> = (0..dice.below(6))
+                .map(|_| {
+                    [
+                        dice.coordinate(0.0, 64.0),
+                        dice.coordinate(0.0, 64.0),
+                        dice.between(0.0, 9.0),
+                    ]
+                })
+                .collect();
+            let value = dice.coordinate(0.0, 64.0);
+            let axis = usize::try_from(dice.below(2)).unwrap();
+            let above = dice.below(2) == 0;
+            clip_into(&polygon, axis, value, above, &mut out);
+            assert_eq!(out, before::clip(&polygon, axis, value, above));
+        }
+    }
 }

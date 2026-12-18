@@ -87,6 +87,8 @@ pub struct Generation<'a> {
 /// already has a mesh of the game's among `near`.
 #[allow(clippy::too_many_lines)]
 pub fn generate(generation: &Generation<'_>) -> Built {
+    let mut lap = navmesh_gen::Lap::start();
+    let started = std::time::Instant::now();
     let place = generation.place;
     let (world, outside) = match place {
         Place::Exterior { worldspace } => (Some(worldspace), true),
@@ -161,6 +163,7 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         .map(|destination| destination.position.map(f64::from))
         .filter(|at| at[0] >= min[0] && at[0] <= max[0] && at[1] >= min[1] && at[1] <= max[1])
         .collect();
+    let collision = lap.lap();
     let columns = ((max[0] - min[0]) / 8.0) * ((max[1] - min[1]) / 8.0);
     let settings = Settings::skyrim(if columns <= FINE_COLUMNS { 8.0 } else { 16.0 });
     let Some(generated) = navmesh_gen::generate(
@@ -189,6 +192,7 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         };
     }
     let quality = rated(generated.stats);
+    lap.lap();
     let mut created = assemble(generation, &generated.meshes);
     if created.iter().any(|mesh| {
         mesh.shape.triangles.len() > MOST_IN_A_MESH || mesh.shape.vertices.len() > MOST_IN_A_MESH
@@ -201,6 +205,7 @@ pub fn generate(generation: &Generation<'_>) -> Built {
     let repair = link_borders(generation, &mut created);
     add_doors(generation, &mut created);
     mark_water(generation, &mut created);
+    let links = lap.lap();
     let mut built = Built {
         repair,
         columns: 0,
@@ -212,6 +217,12 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         overlap_millis: 0,
         restored: BTreeSet::new(),
         joints: super::Joints::default(),
+        timings: navmesh_gen::Timings {
+            collision,
+            links,
+            total: micros(started),
+            ..generated.timings
+        },
     };
     // Fans of new paths that meet at a corner only are joined by a triangle.
     let surfaces: Vec<Surface> = generation
@@ -222,6 +233,11 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         .collect();
     super::joints::join_built(&mut built, &super::joints::blocked_by(&surfaces));
     built
+}
+
+/// The microseconds since `started`.
+fn micros(started: std::time::Instant) -> u64 {
+    u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX)
 }
 
 /// How well the generated paths follow the ground they were made for.
@@ -984,6 +1000,8 @@ pub(super) fn lay_over(
     ground_taken_out: &[[Point; 3]],
     doors: &[PlacedDestination],
 ) -> Built {
+    let mut lap = navmesh_gen::Lap::start();
+    let started = std::time::Instant::now();
     let (min, max) = window;
     let (world, outside) = match place {
         Place::Exterior { worldspace } => (Some(worldspace), true),
@@ -1007,6 +1025,7 @@ pub(super) fn lay_over(
     let paths = PathIndex::new(still);
     let (points, segments, sides) = open_edges_of(&work, place, min, max);
     let covered = |point: [f64; 3]| paths.covers(point);
+    let collision = lap.lap();
     let columns = ((max[0] - min[0]) / 8.0) * ((max[1] - min[1]) / 8.0);
     let settings = Settings::skyrim(if columns <= FINE_COLUMNS { 8.0 } else { 16.0 });
     let Some(generated) = navmesh_gen::generate(
@@ -1038,6 +1057,7 @@ pub(super) fn lay_over(
             ..Built::default()
         };
     }
+    lap.lap();
     // One list of corners for all regions: where two regions meet, the
     // corners are the same, so that their triangles join.
     let mut corners: Vec<Point> = Vec::new();
@@ -1133,6 +1153,12 @@ pub(super) fn lay_over(
         overlap_millis: 0,
         restored: BTreeSet::new(),
         joints: super::Joints::default(),
+        timings: navmesh_gen::Timings {
+            collision,
+            links: lap.lap(),
+            total: micros(started),
+            ..generated.timings
+        },
     }
 }
 

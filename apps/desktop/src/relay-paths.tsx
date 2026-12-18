@@ -9,7 +9,7 @@ import { useDecisions, useSession } from "./Actions";
 import type { PathBuild, PathBuildCheck } from "./generated/path-build-check";
 import { pairsOf } from "./patch";
 import { isRelayKept, mergedRelay, withPathBuild } from "./path-builds";
-import { type RelayArea, relayBuild, tierTitle, worldOf } from "./paths-relay";
+import { jointsNote, type RelayArea, relayBuild, tierTitle, worldOf } from "./paths-relay";
 import { pathsRelayTexts } from "./paths-relay-texts";
 import { pathsUnlaidTexts } from "./paths-unlaid-texts";
 import { Chip, LoadingLine } from "./ui/kit";
@@ -118,7 +118,15 @@ function Result({ check }: { check: PathBuildCheck }) {
   const tier = check.quality?.tier ?? "experimental";
   return (
     <>
-      <Chip tone={TONES[tier]} title={tierTitle(s.tierHint[tier], check.quality, s.leansOnOld)}>
+      <Chip
+        tone={TONES[tier]}
+        title={tierTitle(
+          s.tierHint[tier],
+          check.quality,
+          s.leansOnOld,
+          jointsNote(check.joints, s.joints),
+        )}
+      >
         {s.tier[tier]}
       </Chip>
       <span>{s.result(check.takenOut, check.laid, check.laidSquareMetres)}</span>

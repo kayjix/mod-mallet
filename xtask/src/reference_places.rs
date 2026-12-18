@@ -289,8 +289,12 @@ fn benchmark_places() -> Vec<BenchmarkPlace> {
 fn navmesh_run(options: &mallet_engine::ScanOptions, folder: &Path, accept: bool) -> Result<()> {
     println!("\nNavigation mesh benchmark (the game's own plugins only):");
     let started = std::time::Instant::now();
-    let scores = mallet_engine::navmesh_benchmark(options, &benchmark_places());
+    let (scores, timings) = mallet_engine::navmesh_benchmark_timed(options, &benchmark_places());
     println!("({} s)", started.elapsed().as_secs());
+    let times = mallet_engine::benchmark_timing_report(&timings);
+    println!("\nWhere the generator's time went (not part of the comparison):\n{times}");
+    std::fs::write(folder.join("reference-places-navmesh-times.txt"), &times)
+        .with_context(|| "the times could not be written".to_owned())?;
     let report = navmesh_text(&scores);
     println!("{report}");
     let last = folder.join("reference-places-navmesh-last.json");
