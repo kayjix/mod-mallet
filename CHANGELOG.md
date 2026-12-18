@@ -6,6 +6,15 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-18
+
+### Fixed
+
+- On the Paths page, "Lay the paths of this place anew" on a place marked
+  *Needs a patch*, or where paths lie over each other, now draws the new
+  paths and what they replace in the view beside the list. Before, only the
+  numbers showed.
+
 ## [0.13.2] - 2026-12-18
 
 ### Fixed
@@ -847,7 +856,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.13.2...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.13.3...HEAD
+[0.13.3]: https://github.com/kayjix/mod-mallet/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/kayjix/mod-mallet/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/kayjix/mod-mallet/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/kayjix/mod-mallet/compare/v0.12.0...v0.13.0
