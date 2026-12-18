@@ -10,7 +10,9 @@
 //! carried triangles now touch, or by new triangles laid on the ground
 //! between (see `Work::lay_place`).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::stable::{HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden};
@@ -230,7 +232,7 @@ impl Work<'_> {
             .filter(|(_, users)| users.iter().any(|(_, mover)| mover.is_some()))
             .collect();
         let seams = self.seam_directions(carry, index);
-        let mut renumber: HashMap<(u32, u32), u32> = HashMap::new();
+        let mut renumber: HashMap<(u32, u32), u32> = HashMap::default();
         let mut placed: Vec<(u32, [i32; 3])> = Vec::new();
         let mut added: Vec<[i32; 3]> = Vec::new();
         let first_new = u32::try_from(shape.vertices.len()).unwrap_or(u32::MAX);
@@ -305,7 +307,7 @@ impl Work<'_> {
     /// meet the paths around (or another move's triangles), the directions
     /// of the edges there.
     fn seam_directions(&self, carry: &Carry, index: usize) -> HashMap<u32, Vec<Point>> {
-        let mut found: HashMap<u32, Vec<Point>> = HashMap::new();
+        let mut found: HashMap<u32, Vec<Point>> = HashMap::default();
         let (Some(shape), Some(on)) = (self.shape(index), carry.on.get(&index)) else {
             return found;
         };
@@ -519,7 +521,7 @@ impl Work<'_> {
                 }
             }
         }
-        let mut taken: HashSet<(Key, usize)> = HashSet::new();
+        let mut taken: HashSet<(Key, usize)> = HashSet::default();
         for (key, edge, from, to) in carried_edges {
             let partner = around.iter().find(|(other, other_edge, a, b)| {
                 !taken.contains(&(*other, *other_edge))

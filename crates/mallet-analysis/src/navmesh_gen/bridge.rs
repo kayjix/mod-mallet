@@ -258,7 +258,7 @@ struct Parts {
     /// The part of every span.
     part: Vec<usize>,
     /// How many floors each part has, by the number of its root.
-    size: std::collections::HashMap<usize, usize>,
+    size: crate::stable::HashMap<usize, usize>,
 }
 
 impl Parts {
@@ -334,7 +334,7 @@ impl Heightfield {
             }
         }
         let part: Vec<usize> = (0..total).map(|number| find(&mut parent, number)).collect();
-        let mut size: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+        let mut size: crate::stable::HashMap<usize, usize> = crate::stable::HashMap::default();
         for root in &part {
             *size.entry(*root).or_insert(0) += 1;
         }

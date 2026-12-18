@@ -9,7 +9,9 @@
 //! that were cut, and nothing the patch adds stands in their way, those are
 //! given back: the way the game had is better than none.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
+
+use crate::stable::{HashMap, HashSet};
 
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden};
@@ -69,7 +71,7 @@ struct Net<'a> {
 
 impl<'a> Net<'a> {
     fn new(shapes: Vec<Option<&'a NavmeshShape>>, removed: Vec<BTreeSet<u32>>) -> Self {
-        let mut ids = HashMap::new();
+        let mut ids = HashMap::default();
         for (index, shape) in shapes.iter().enumerate() {
             if let Some(shape) = shape {
                 ids.entry(&shape.id).or_insert(index);
@@ -79,9 +81,9 @@ impl<'a> Net<'a> {
             shapes,
             removed,
             ids,
-            reverse: HashMap::new(),
+            reverse: HashMap::default(),
         };
-        let mut reverse: HashMap<Node, Vec<Node>> = HashMap::new();
+        let mut reverse: HashMap<Node, Vec<Node>> = HashMap::default();
         for (index, shape) in net.shapes.iter().enumerate() {
             let Some(shape) = shape else { continue };
             for number in 0..u32::try_from(shape.triangles.len()).unwrap_or(0) {
@@ -191,8 +193,12 @@ fn split<'a>(near: &'a NearHidden, built: &'a Built) -> Split<'a> {
         Net::new(after, removed_after),
     );
     let (mut old_parts, new_parts) = (old.parts(), new.parts());
-    let mut by_old: HashMap<Node, Vec<Node>> = HashMap::new();
-    let nodes: Vec<Node> = old_parts.parent.keys().copied().collect();
+    let mut by_old: HashMap<Node, Vec<Node>> = HashMap::default();
+    // In the order of the triangles, not of the map: the way back is the
+    // first shortest one, and which one that is depends on this order.
+    let mut nodes: Vec<Node> = old_parts.parent.keys().copied().collect();
+    nodes.sort_unstable();
+
     for node in nodes {
         let stays = old_count.get(node.0).is_some_and(|count| node.1 < *count)
             && !new.is_cut(node)
@@ -222,7 +228,7 @@ pub(super) fn torn_away(near: &NearHidden, built: &Built) -> usize {
     } = split(near, built);
     let mut torn = 0;
     for stayed in by_old.values() {
-        let mut share: HashMap<Node, usize> = HashMap::new();
+        let mut share: HashMap<Node, usize> = HashMap::default();
         for node in stayed {
             *share.entry(new_parts.find(*node)).or_default() += 1;
         }
@@ -251,7 +257,7 @@ pub(super) fn reconnect(
     let mut give: BTreeSet<(usize, u32)> = BTreeSet::new();
     for stayed in by_old.values() {
         // How many of them lie in each part of the new paths.
-        let mut share: HashMap<Node, usize> = HashMap::new();
+        let mut share: HashMap<Node, usize> = HashMap::default();
         for node in stayed {
             let part = new_parts.find(*node);
             *share.entry(part).or_default() += 1;
@@ -289,7 +295,7 @@ fn way_back(
     towards: &HashSet<Node>,
     allowed: &BTreeSet<(usize, u32)>,
 ) -> Vec<(usize, u32)> {
-    let mut came: HashMap<Node, Node> = HashMap::new();
+    let mut came: HashMap<Node, Node> = HashMap::default();
     let mut seen: HashSet<Node> = from.iter().copied().collect();
     let mut queue: VecDeque<Node> = from.iter().copied().collect();
     while let Some(node) = queue.pop_front() {
@@ -534,5 +540,47 @@ mod tests {
                 .all(|mesh| mesh.removed.is_empty()),
             "nothing of the way is cut: {built:?}"
         );
+    }
+
+    /// Two ways of the same length lead from one part to the other, over the
+    /// cut triangle 2 or the cut triangle 3. The one given back is the same
+    /// whatever order a hash map happens to visit the triangles in (each
+    /// build of the nets starts its maps with other keys).
+    #[test]
+    fn of_two_equal_ways_back_the_same_one_is_given_every_time() {
+        let link = Beyond::Triangle;
+        let mut shape = strip(6, 0x100);
+        shape.edges = vec![
+            [link(1), link(2), Beyond::Nothing],
+            [link(0), link(3), Beyond::Nothing],
+            [link(0), link(4), Beyond::Nothing],
+            [link(1), link(5), Beyond::Nothing],
+            [link(5), link(2), Beyond::Nothing],
+            [link(4), link(3), Beyond::Nothing],
+        ];
+        let near = NearHidden {
+            navmeshes: vec![shape.clone()],
+            ground: Vec::new(),
+        };
+        let built = Built {
+            repair: PathsRepair {
+                navmeshes: vec![RepairedNavmesh {
+                    navmesh: 0,
+                    after: shape,
+                    removed: [2, 3].into_iter().collect(),
+                    added: Vec::new(),
+                    water: BTreeSet::new(),
+                    moved: BTreeSet::new(),
+                    blocked: BTreeSet::new(),
+                }],
+                ..PathsRepair::default()
+            },
+            ..Built::default()
+        };
+        let first = reconnect(&near, &built, &all(&[2, 3]));
+        assert_eq!(first.len(), 1, "one way is enough: {first:?}");
+        for _ in 0..40 {
+            assert_eq!(reconnect(&near, &built, &all(&[2, 3])), first);
+        }
     }
 }

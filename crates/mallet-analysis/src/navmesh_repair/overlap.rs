@@ -1091,6 +1091,34 @@ impl Moves {
     }
 }
 
+/// Takes out again the triangles the corner joints laid (those of a repaired
+/// mesh numbered from `since`, by the mesh's place in
+/// [`NearHidden::navmeshes`]) that lie over an old triangle that stays.
+///
+/// A joint is laid in the gap between two corners, which can be the ground an
+/// old triangle covers (the one the relay gave back, or one never cut): two
+/// walkable triangles on top of each other. The joint is the smaller thing to
+/// lose, the corners then meet at the corner as before. Returns how many
+/// were taken out.
+pub(super) fn drop_joined_over_kept(
+    near: &NearHidden,
+    built: &mut Built,
+    since: &BTreeMap<usize, u32>,
+) -> u32 {
+    let stacked = OldGrid::new(near, &kept_old(near, built)).find(built);
+    let heirs: BTreeMap<(usize, u32), (usize, u32)> = stacked
+        .iter()
+        .map(|pair| (pair.new, pair.restored))
+        .collect();
+    let drop: BTreeSet<(usize, u32)> = stacked
+        .iter()
+        .map(|pair| pair.new)
+        .filter(|(mesh, number)| since.get(mesh).is_some_and(|first| number >= first))
+        .collect();
+    drop_new(built, &drop, &heirs);
+    u32::try_from(drop.len()).unwrap_or(u32::MAX)
+}
+
 #[cfg(test)]
 mod tests {
     use mallet_core::facts::navmeshes::NavmeshShape;
@@ -1187,6 +1215,38 @@ mod tests {
             },
             ..Built::default()
         }
+    }
+
+    #[test]
+    fn a_joint_laid_over_an_old_triangle_is_taken_out_again() {
+        // Eight triangles: 0 to 3 are the game's. 4 lies over 0 and 7 over 1
+        // (both on the same ground); only 7 is a joint, numbered from 5.
+        let mut built = strip_mesh(4, 4);
+        let old_shape = {
+            let mesh = built.repair.navmeshes.first().cloned();
+            let Some(mut shape) = mesh.map(|mesh| mesh.after) else {
+                panic!("no mesh");
+            };
+            shape.triangles.truncate(4);
+            shape.edges.truncate(4);
+            shape
+        };
+        let near = NearHidden {
+            navmeshes: vec![old_shape],
+            ground: Vec::new(),
+        };
+        if let Some(mesh) = built.repair.navmeshes.first_mut() {
+            let (first, second) = (mesh.after.triangles[0], mesh.after.triangles[1]);
+            mesh.after.triangles[4] = first;
+            mesh.after.triangles[7] = second;
+        }
+        let dropped = drop_joined_over_kept(&near, &mut built, &BTreeMap::from([(0, 5)]));
+        assert_eq!(dropped, 1);
+        let Some(mesh) = built.repair.navmeshes.first() else {
+            panic!("no mesh");
+        };
+        assert_eq!(mesh.after.triangles.len(), 7, "the joint is gone");
+        assert_eq!(mesh.added, vec![4, 5, 6], "the other new one stays");
     }
 
     #[test]

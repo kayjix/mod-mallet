@@ -8,7 +8,9 @@
 //! `relay`) lays paths where a cell has a mesh, and it knew nothing of the
 //! water flag.
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
+
+use crate::stable::HashMap;
 
 use super::{PathsRepair, centroid, on_a_path, upward};
 use mallet_core::facts::navmeshes::NavmeshShape;
@@ -240,7 +242,7 @@ pub(crate) fn unpathed_ground(
     }
     // Every height one could stand at on the object, by sample.
     let mut found: Vec<((i64, i64), f64, Option<f64>)> = Vec::new();
-    let mut by_sample: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    let mut by_sample: HashMap<(i64, i64), Vec<usize>> = HashMap::default();
     for column in first.0..=last.0 {
         for row in first.1..=last.1 {
             #[allow(clippy::cast_precision_loss)]
