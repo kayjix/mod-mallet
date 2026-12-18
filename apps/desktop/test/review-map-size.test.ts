@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 import { MAP_HEIGHTS, mapMost } from "../src/review-map-size.ts";
 
 describe("the height of the step's map", () => {
-  test("is the least in a small window", () => {
-    assert.equal(mapMost(720), MAP_HEIGHTS.least);
+  test("is 330 at 1280x720 and the least in a small window", () => {
+    assert.equal(mapMost(720), 330);
     assert.equal(mapMost(300), MAP_HEIGHTS.least);
   });
   test("grows with the window up to the most", () => {
