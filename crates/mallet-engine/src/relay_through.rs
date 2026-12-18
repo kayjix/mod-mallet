@@ -180,6 +180,19 @@ pub(crate) fn through_ways(made: &Made) -> Through {
     Through { kept, of }
 }
 
+/// What proves that characters get onto the new paths: the doors and markers
+/// reached (`reached` of `of`), or, where none stands near (`of` is 0), the
+/// ways through the region when every one is kept, else nothing.
+pub(crate) fn proof(reached: u32, of: u32, through: Through) -> (u32, u32) {
+    if of > 0 {
+        (reached, of)
+    } else if through.kept == through.of {
+        (through.kept, through.of)
+    } else {
+        (0, 0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -277,5 +290,32 @@ mod tests {
     #[test]
     fn a_way_the_new_paths_do_not_carry_is_not() {
         assert_eq!(through_ways(&made(false)), Through { kept: 0, of: 1 });
+    }
+}
+
+#[cfg(test)]
+mod proof_tests {
+    use super::*;
+
+    const KEPT: Through = Through { kept: 3, of: 3 };
+    const BROKEN: Through = Through { kept: 2, of: 3 };
+
+    #[test]
+    fn doors_stand_in_front_of_the_ways() {
+        assert_eq!(proof(2, 3, KEPT), (2, 3));
+        assert_eq!(proof(0, 3, KEPT), (0, 3));
+    }
+
+    #[test]
+    fn without_doors_kept_ways_prove_the_reach() {
+        assert_eq!(proof(0, 0, KEPT), (3, 3));
+        let rated = mallet_core::path_build::PathBuildQuality::rate(90, 95, 3, 3, 0);
+        assert_eq!(rated.tier, mallet_core::path_build::PathQualityTier::Good);
+    }
+
+    #[test]
+    fn without_doors_a_broken_way_proves_nothing() {
+        assert_eq!(proof(0, 0, BROKEN), (0, 0));
+        assert_eq!(proof(0, 0, Through::default()), (0, 0));
     }
 }

@@ -700,14 +700,13 @@ fn rate(made: &Made, after: &[NavmeshShape], lost: usize) -> Option<PathBuildQua
     // those stand in for them (`relay_through`); where one is not, nothing is
     // proved, as before.
     let (reached, of) = if chosen.is_empty() {
-        let through = crate::relay_through::through_ways(made);
-        if through.kept == through.of {
-            (through.kept, through.of)
-        } else {
-            (0, 0)
-        }
+        crate::relay_through::proof(0, 0, crate::relay_through::through_ways(made))
     } else {
-        (count(reached), count(chosen.len()))
+        crate::relay_through::proof(
+            count(reached),
+            count(chosen.len()),
+            crate::relay_through::Through::default(),
+        )
     };
     Some(PathBuildQuality::rate(
         generated.coverage,

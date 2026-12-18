@@ -1241,17 +1241,28 @@ mod give_back_tests {
     /// The middles of the platform's triangles that are cut, given the wall
     /// `after` the patch and `before` it (`None`: the wall was not there).
     fn cut(after: Option<i32>, before: Option<i32>) -> Vec<[f64; 3]> {
+        cut_objects(
+            after.map(wall).as_ref(),
+            before.map(wall).as_ref(),
+            &bounds(),
+        )
+    }
+
+    /// As [`cut`], for any objects of the one model with `bounds`.
+    fn cut_objects(
+        after_object: Option<&PlacedObject>,
+        before_object: Option<&PlacedObject>,
+        bounds: &Bounds,
+    ) -> Vec<[f64; 3]> {
         let region = Region::around([[256.0, 256.0], [768.0, 768.0]], 0.0).unwrap();
         let near = near();
-        let bounds = bounds();
-        let (after_object, before_object) = (after.map(wall), before.map(wall));
         let after: Vec<Hidden<'_>> = after_object
             .iter()
-            .map(|object| hidden(object, &bounds))
+            .map(|object| hidden(object, bounds))
             .collect();
         let before: Vec<Hidden<'_>> = before_object
             .iter()
-            .map(|object| hidden(object, &bounds))
+            .map(|object| hidden(object, bounds))
             .collect();
         let built = relay_given_back(
             &near,
@@ -1312,5 +1323,28 @@ mod give_back_tests {
     fn a_wall_the_patch_hides_blocks_nothing() {
         let cuts = cut(None, Some(640));
         assert!(cuts.is_empty(), "{cuts:?}");
+    }
+
+    #[test]
+    fn an_object_that_stands_only_above_the_paths_blocks_nothing() {
+        // A beam from 700 to 1,100 units high over a platform at 300.
+        let bounds = Bounds {
+            min: [-200, -8, 700],
+            max: [200, 8, 1100],
+        };
+        let cuts = cut_objects(Some(&wall(640)), None, &bounds);
+        assert!(cuts.is_empty(), "{cuts:?}");
+    }
+
+    #[test]
+    fn a_wall_the_patch_turns_or_scales_is_a_new_solid() {
+        let mut turned = wall(640);
+        turned.rotation = [0, 0, 1];
+        let cuts = cut_objects(Some(&turned), Some(&wall(640)), &bounds());
+        assert!(near_y(&cuts, 640.0) > 0, "turned: {cuts:?}");
+        let mut grown = wall(640);
+        grown.scale = 1500;
+        let cuts = cut_objects(Some(&grown), Some(&wall(640)), &bounds());
+        assert!(near_y(&cuts, 640.0) > 0, "scaled: {cuts:?}");
     }
 }
