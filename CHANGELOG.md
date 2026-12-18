@@ -6,6 +6,52 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-18
+
+Plan 2, round 7: the points the last round left open. Nothing of what Mod
+Mallet writes has been tried in the game yet.
+
+### Added
+
+- The Patch page shows, as a quiet line with an (i), where your other
+  patches decide something differently from this one, before anything is
+  written.
+- The report step of Step by step marks places you found not fine in the
+  game, like the other pages.
+- `cargo xtask fuzz-smoke` feeds every reader of untrusted files 20,000
+  damaged inputs and runs in `cargo xtask ci`; fuzz targets for cargo-fuzz
+  live in `fuzz/`. No reader crashed.
+- `cargo xtask catalogue-timing`: on a real setup the first read of the
+  Assets catalogue takes about 5.3 s, a read from the kept cache about
+  30 ms.
+
+### Changed
+
+- The Paths page switch "As in the game now / With the repair" now changes
+  the 3D scene too: in the game view the objects the patch hides are drawn
+  again and paths carried by a move are not shown.
+- The Map page opens in the 3D relief until you choose the flat map, and
+  remembers your choice. The tile you chose on the Patch page is remembered
+  for the next start.
+- Paths made from nothing score a mean of 75.6 against the game's own
+  meshes (was 72.3): no ground inside closed buildings nobody can enter,
+  stairs and doorways kept about two body widths wide.
+- The hidden game's distances are tuned: a poor swing flies 10 to 30 m, a
+  good one 40 to 80 m, and 100 m needs a good swing and some luck.
+- The README describes 0.9.0.
+
+### Fixed
+
+- A relay of paths over a conflict no longer leaves holes: old paths
+  nothing new is laid over stay, which brings back the foot of JK's Rift
+  Retreat tower.
+- Swimming paths keep their water flag when a move carries them, when you
+  edit paths by hand and when a graft fills a gap over them.
+- Night owl counts the first decision in an empty patch.
+- Long names in the Map page's list of places wrap instead of pushing the
+  column sideways; the greeting before any game is chosen no longer leaves
+  a gap.
+
 ## [0.9.0] - 2026-12-18
 
 Plan 2, phase 6 and what was left of phases 4 and 5: a few things just for
@@ -678,7 +724,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/kayjix/mod-mallet/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/kayjix/mod-mallet/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/kayjix/mod-mallet/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/kayjix/mod-mallet/compare/v0.7.1...v0.8.0
