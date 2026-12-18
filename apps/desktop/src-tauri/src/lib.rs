@@ -1288,6 +1288,14 @@ fn save_shared_report(lang: String, format: String) -> Result<String, String> {
     Ok(path.display().to_string())
 }
 
+/// Writes an error the window ran into into the app's log: a release build
+/// has no console, so this is the only place it can be read afterwards.
+#[tauri::command]
+fn log_window_error(text: &str) {
+    let text: String = text.chars().take(4000).collect();
+    tracing::error!(%text, "the window ran into an error");
+}
+
 /// Where the app writes its log, for showing it to the user.
 #[tauri::command]
 fn log_file() -> Option<String> {
@@ -1431,6 +1439,7 @@ pub fn run() -> tauri::Result<()> {
             open_folder,
             show_data_file,
             log_file,
+            log_window_error,
             steam_achievements,
             debug::diagnostics,
             debug::clear_cache,

@@ -6,6 +6,7 @@ import {
   checkedDecisions,
   checkedPlaces,
   checkListOf,
+  checksWanted,
   consoleCommand,
   latestCheck,
   stateOfRow,
@@ -302,4 +303,21 @@ test("a place found fine is known by its place key, not only by its decisions", 
   assert.equal(found.get("Tamriel|8,-4"), 77);
   assert.equal(found.size, 1);
   assert.equal(checkedPlaces(rows, withCheck(patch(), row, false, "", 1)).size, 0);
+});
+
+test("no check list before a scan has a report, whatever the patch holds", () => {
+  // The overview asked a made-up report without mods whether the patch was
+  // in the game, and the whole window went blank (0.13.0).
+  const checked = patch({ "Tamriel 5,-2": { fine: true, day: 20261218 } } as BookPatch["checks"]);
+  assert.equal(checksWanted(null, checked, "checked"), false);
+  assert.equal(checksWanted(null, checked, "installed"), false);
+  assert.equal(checksWanted(null, undefined, "installed"), false);
+});
+
+test("a patch with checks wants its list once there is a report", () => {
+  const report = { mods: [], findings: [], map: { spots: [] } } as unknown as RenderedReport;
+  const checked = patch({ "Tamriel 5,-2": { fine: true, day: 20261218 } } as BookPatch["checks"]);
+  assert.equal(checksWanted(report, checked, "checked"), true);
+  assert.equal(checksWanted(report, patch(), "checked"), false);
+  assert.equal(checksWanted(report, checked, "installed"), false);
 });

@@ -13,6 +13,7 @@ import type { BookPatch, PlaceCheck } from "./generated/patch-book";
 import type { MapSpot, ObjectRef, Patch, RenderedReport } from "./generated/rendered-report";
 import { movesOf } from "./moves.ts";
 import { matchKey, type PatchChoices, spotKey } from "./patch.ts";
+import { stateOf } from "./patch-names.ts";
 import { PATHBUILD, readPathBuild } from "./path-builds.ts";
 import { PATHEDIT, readPathEdit } from "./path-edits.ts";
 import { PATHFIX, readPathDecision } from "./paths-between.ts";
@@ -538,4 +539,21 @@ export function latestCheck(
     }
   }
   return latest;
+}
+
+/**
+ * Whether the check list of `patch` is worth working out: never before a
+ * scan has a report, as there is nothing to list it against.
+ */
+export function checksWanted(
+  report: RenderedReport | null,
+  patch: BookPatch | undefined,
+  only: "checked" | "installed",
+): boolean {
+  if (report === null || patch === undefined) {
+    return false;
+  }
+  return only === "checked"
+    ? Object.keys(patch.checks ?? {}).length > 0
+    : patch.off !== true && stateOf(report, patch) === "in-game";
 }

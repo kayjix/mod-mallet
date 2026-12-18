@@ -90,13 +90,8 @@ export function Overview({
   const [everything, setEverything] = useState(false);
   const openList = useRef<HTMLDivElement>(null);
   const pathChecks = usePathChecks(report);
-  const checks = useActiveChecks(
-    report ?? ({ findings: [], map: { spots: [] } } as unknown as RenderedReport),
-    "installed",
-  );
-  const notFinePlaces = useNotFinePlaces(
-    report ?? ({ findings: [], map: { spots: [] } } as unknown as RenderedReport),
-  );
+  const checks = useActiveChecks(report, "installed");
+  const notFinePlaces = useNotFinePlaces(report);
   const pathOffers = pathChecks.result?.offers;
 
   const forecast = useMemo(

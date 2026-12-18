@@ -36,6 +36,10 @@ Other lines worth knowing:
   says what was read again, how many findings there are and how long it took.
   "the files of the game changed: the setup is scanned in full" says why a
   re-check turned into a full scan.
+- "the window ran into an error" is an error of the app's window itself,
+  with where in the window it happened. A release build has no console, so
+  this line is the only trace of it; the window then shows a short notice
+  and a button that loads it again instead of going blank.
 - "asking Vortex to ..." is every request to the mod manager; "Vortex
   answered" with a code is its reply.
 - The extension also logs a deployment that failed ("deployment failed",

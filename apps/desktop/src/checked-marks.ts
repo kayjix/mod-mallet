@@ -7,7 +7,13 @@
 import { useMemo } from "react";
 import { useSession } from "./Actions";
 import { activePatch, tickedOf } from "./book";
-import { type CheckRow, checkedDecisions, checkedPlaces, checkListOf } from "./game-check";
+import {
+  type CheckRow,
+  checkedDecisions,
+  checkedPlaces,
+  checkListOf,
+  checksWanted,
+} from "./game-check";
 import {
   type NotFineMark,
   type NotFinePlace,
@@ -20,7 +26,6 @@ import type { RenderedReport } from "./generated/rendered-report";
 import { pairsOf } from "./patch";
 import { writtenPatch } from "./patch-book";
 import { modNamer } from "./patch-entries";
-import { stateOf } from "./patch-names";
 
 /** The check list of the patch being edited, with the patch. */
 export interface ActiveChecks {
@@ -35,18 +40,14 @@ export interface ActiveChecks {
  * as nothing can be looked at before. Otherwise null.
  */
 export function useActiveChecks(
-  report: RenderedReport,
+  report: RenderedReport | null,
   only: "checked" | "installed",
 ): ActiveChecks | null {
   const { book, ignored } = useSession();
   const patch = book === null ? undefined : activePatch(book);
-  const wanted =
-    patch !== undefined &&
-    (only === "checked"
-      ? Object.keys(patch.checks ?? {}).length > 0
-      : patch.off !== true && stateOf(report, patch) === "in-game");
+  const wanted = checksWanted(report, patch, only);
   return useMemo(() => {
-    if (patch === undefined || !wanted) {
+    if (report === null || patch === undefined || !wanted) {
       return null;
     }
     const modOf = modNamer(report);
@@ -86,7 +87,7 @@ export function useCheckedPlaces(report: RenderedReport): ReadonlyMap<string, nu
  * The places of the patch being edited that were not fine in the game: its
  * own and the test places. Empty until the patch has a result at all.
  */
-export function useNotFinePlaces(report: RenderedReport): NotFinePlace[] {
+export function useNotFinePlaces(report: RenderedReport | null): NotFinePlace[] {
   const checks = useActiveChecks(report, "checked");
   return useMemo(
     () => (checks === null ? [] : notFinePlaces([...checks.rows, ...testRows()], checks.patch)),
