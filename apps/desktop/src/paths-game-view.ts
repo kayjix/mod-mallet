@@ -17,3 +17,18 @@ export function stillMoves(choices: PatchChoices): Map<string, Move> {
   }
   return still;
 }
+
+const NO_KEYS: ReadonlySet<string> = new Set<string>();
+
+/**
+ * What the scene of the page is told besides the moves: the objects it leaves
+ * out (those the patch hides, as the other pages draw them; none in the game
+ * view, where the game still has them) and whether the paths a move being
+ * made carries are undone (in the game view, where the game has no such move).
+ */
+export function sceneProps(
+  asInGame: boolean,
+  hidden: Set<string>,
+): { hidden: Set<string>; carriedUndone: boolean } {
+  return { hidden: asInGame ? (NO_KEYS as Set<string>) : hidden, carriedUndone: asInGame };
+}

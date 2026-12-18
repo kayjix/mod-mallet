@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { moveKey, moveKeysOf } from "../src/moves.ts";
-import { stillMoves } from "../src/paths-game-view.ts";
+import { sceneProps, stillMoves } from "../src/paths-game-view.ts";
 
 describe("the game as it is now", () => {
   test("puts every moved object back and keeps no other", () => {
@@ -38,5 +38,20 @@ describe("the game as it is now", () => {
     };
     assert.deepEqual([...stillMoves(choices).keys()], [...moveKeysOf(choices).keys()]);
     assert.deepEqual([...stillMoves(choices).keys()], ["mod.esp:7"]);
+  });
+});
+
+describe("what the scene of the page draws", () => {
+  const hidden = new Set(["mod.esp:7"]);
+  test("hides what the patch hides, with the repair, and keeps carried paths", () => {
+    const props = sceneProps(false, hidden);
+    assert.equal(props.hidden, hidden);
+    assert.equal(props.carriedUndone, false);
+  });
+  test("hides nothing and undoes carried paths in the game view", () => {
+    const props = sceneProps(true, hidden);
+    assert.equal(props.hidden.size, 0);
+    assert.equal(props.carriedUndone, true);
+    assert.equal(hidden.size, 1);
   });
 });
