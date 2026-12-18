@@ -31,9 +31,10 @@ started and timed from outside):
 | string tables read once, twins shared | 45.1 s (45.9, 45.1, 45.1) | 1,920 MB |
 | and mimalloc | 35.5 s (34.2, 36.5, 35.5) | 1,974 MB (1,938 to 2,116) |
 
-The report of the scan is the same in all three builds, apart from terrain
-heights and water of a few worlds, which differ between two runs of the same
-build ([Scan and findings](../features/scan-and-findings.md)).
+The report of the scan is the same in all three builds. (Terrain heights and
+water of a few worlds had differed between two runs of one build; that was a
+hash-map order in `terrain::Collector::finish`, fixed the same day, see
+[Scan and findings](../features/scan-and-findings.md).)
 
 ## Decision
 
@@ -56,8 +57,12 @@ build ([Scan and findings](../features/scan-and-findings.md)).
 ## Consequences
 
 - The scan of the reference setup takes 35.5 s instead of 45.1 s (and 74.6 s
-  before the string tables and the twin pairs were fixed); the tile engine's workers scale about 5.7
-  times on 24 threads instead of about 3 ([ADR 0124](0124-the-tile-engine-and-its-files.md)).
+  before the string tables and the twin pairs were fixed). The scaling of the
+  tile engine (about 5.7 times on 24 threads instead of about 3) was measured
+  in the experiment of [ADR 0124](0124-the-tile-engine-and-its-files.md) and
+  not measured again for this record. The desktop app was compared by the
+  size of its program only; no scan was run inside it (its scan code is the
+  command's).
 - A C build: `libmimalloc-sys` compiles mimalloc with `cc`; the bundled
   SQLite of `rusqlite` needs a C compiler already (a C compiler is on every machine that builds
   the app). `cargo deny check` passes (licence MIT). The lock file gained
