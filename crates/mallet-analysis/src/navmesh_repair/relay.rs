@@ -17,7 +17,7 @@ use mallet_core::facts::objects::Place;
 
 use super::generate::{lay_over, triangle_of};
 use super::give_back::Changed;
-use super::{Built, Work};
+use super::{Built, Work, pockets};
 use crate::contact::Point;
 use crate::navmesh_gen::Tri;
 use crate::walkways::{Hidden, Surface};
@@ -167,37 +167,58 @@ pub fn relay_given_back(
     swimming: &[BTreeSet<u32>],
     before: Option<&[Hidden<'_>]>,
 ) -> Built {
-    let (first, uncovered) = relay_pass(
-        near,
-        place,
-        region,
-        world,
-        gone,
-        destinations,
-        swimming,
-        &BTreeSet::new(),
-        before,
-    );
+    let pass = |keep: &BTreeSet<(usize, u32)>| {
+        relay_pass(
+            near,
+            place,
+            region,
+            world,
+            gone,
+            destinations,
+            swimming,
+            keep,
+            before,
+        )
+    };
+    let (first, found) = pass(&BTreeSet::new());
     // Nothing laid at all is no region laid anew: the caller refuses it as it
     // is (nothing joins), not by giving everything back.
-    if uncovered.is_empty() || first.repair.added() == 0 {
+    if first.repair.added() == 0 {
         return first;
     }
-    let (mut second, _) = relay_pass(
-        near,
-        place,
-        region,
-        world,
-        gone,
-        destinations,
-        swimming,
-        &uncovered,
-        before,
-    );
-    second.given_back = u32::try_from(uncovered.len()).unwrap_or(u32::MAX);
-    second
+    let mut keep = found.uncovered.clone();
+    let mut built = first;
+    if !keep.is_empty() {
+        built = pass(&keep).0;
+    }
+    // Parts of the paths that the cut left behind with no way to the rest
+    // get the way the old paths had (`pockets`); what that gives back can
+    // cut off another part, so this looks again, a few times.
+    for _ in 0..POCKET_ROUNDS {
+        let more = pockets::reconnect(near, &built, &found.allowed);
+        let before_keep = keep.len();
+        keep.extend(more);
+        if keep.len() == before_keep {
+            break;
+        }
+        built = pass(&keep).0;
+    }
+    built.given_back = u32::try_from(keep.len()).unwrap_or(u32::MAX);
+    built
 }
 
+/// How many times the relay looks again for parts of the paths it cut off.
+const POCKET_ROUNDS: usize = 3;
+
+/// What one pass of the relay cut for lying in the region only.
+#[derive(Debug, Default)]
+struct Uncovered {
+    /// Of those, the triangles that nothing new lies over and that no
+    /// changed solid blocks.
+    uncovered: BTreeSet<(usize, u32)>,
+    /// Of those, the triangles that no changed solid blocks.
+    allowed: BTreeSet<(usize, u32)>,
+}
 /// One pass of [`relay_swimming`] with the triangles of `keep` (mesh of
 /// `near`, number) left in. Returns what was made and the triangles cut
 /// because they lie in the region that no new triangle lies over and no
@@ -213,7 +234,7 @@ fn relay_pass(
     swimming: &[BTreeSet<u32>],
     keep: &BTreeSet<(usize, u32)>,
     before: Option<&[Hidden<'_>]>,
-) -> (Built, BTreeSet<(usize, u32)>) {
+) -> (Built, Uncovered) {
     let here = |object: &&Hidden<'_>| &object.object.place == place;
     let surfaces: Vec<Surface> = world
         .iter()
@@ -279,7 +300,7 @@ fn relay_pass(
         }
     }
     if work.removed.is_empty() {
-        return (Built::default(), BTreeSet::new());
+        return (Built::default(), Uncovered::default());
     }
     work.cut();
     let inside = u32::try_from(inside).unwrap_or(u32::MAX);
@@ -326,21 +347,23 @@ fn relay_pass(
     }
     let laid = super::generate::PathIndex::new(laid);
     let changed = before.map(|before| Changed::of(world, before, place));
+    let free = |corners: &[Point; 3]| match &changed {
+        Some(changed) => !changed.blocks(*corners),
+        None => !surfaces
+            .iter()
+            .any(|surface| surface.encloses(super::centroid(corners))),
+    };
     let uncovered = region_cut
-        .into_iter()
-        .filter(|(_, _, corners)| {
-            let middle = super::centroid(corners);
-            if laid.covers(middle) {
-                return false;
-            }
-            match &changed {
-                Some(changed) => !changed.blocks(*corners),
-                None => !surfaces.iter().any(|surface| surface.encloses(middle)),
-            }
-        })
-        .map(|(index, number, _)| (index, number))
+        .iter()
+        .filter(|(_, _, corners)| !laid.covers(super::centroid(corners)) && free(corners))
+        .map(|(index, number, _)| (*index, *number))
         .collect();
-    (built, uncovered)
+    let allowed = region_cut
+        .iter()
+        .filter(|(_, _, corners)| free(corners))
+        .map(|(index, number, _)| (*index, *number))
+        .collect();
+    (built, Uncovered { uncovered, allowed })
 }
 
 /// Flags as water the new triangles that lie where a swimming triangle was
@@ -1053,7 +1076,7 @@ mod tests {
         );
         assert!(first.repair.added() > 0, "the ground around is laid");
         assert!(
-            uncovered.iter().any(|(index, number)| near
+            uncovered.uncovered.iter().any(|(index, number)| near
                 .navmeshes
                 .get(*index)
                 .is_some_and(|shape| on_shelf(shape, *number))),

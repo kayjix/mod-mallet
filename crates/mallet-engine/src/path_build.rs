@@ -625,7 +625,7 @@ pub(crate) fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
         added_triangles,
         new_meshes: count(made_new),
         inside_buildings: made.built.inside_buildings,
-        quality: rate(made, &after, lost_count),
+        quality: rate(made, &before, &after, lost_count),
     }
 }
 
@@ -636,7 +636,12 @@ const NEAR_NEW_PATHS: f64 = 512.0;
 /// How far the new meshes of `made` can be trusted: what the generator says
 /// of how well they follow the ground, and how many of the doors and map
 /// markers they are to reach characters reach over `after`.
-fn rate(made: &Made, after: &[NavmeshShape], lost: usize) -> Option<PathBuildQuality> {
+fn rate(
+    made: &Made,
+    before: &[NavmeshShape],
+    after: &[NavmeshShape],
+    lost: usize,
+) -> Option<PathBuildQuality> {
     let generated = made.built.quality?;
     // Where the new triangles lie: the new meshes, and what is laid into the
     // meshes of the game.
@@ -669,7 +674,7 @@ fn rate(made: &Made, after: &[NavmeshShape], lost: usize) -> Option<PathBuildQua
         note(&mesh.after, &mut mesh.added.iter().copied());
     }
     let place = place?;
-    let chosen: Vec<PlacedDestination> = made
+    let near_new: Vec<PlacedDestination> = made
         .destinations
         .iter()
         .filter(|destination| {
@@ -688,6 +693,9 @@ fn rate(made: &Made, after: &[NavmeshShape], lost: usize) -> Option<PathBuildQua
         })
         .cloned()
         .collect();
+    // A door or marker the old paths did not reach either (a map marker on a
+    // mountain top, far from any path) proves nothing about the new ones.
+    let chosen = reached_before(before, near_new);
     let spots: Vec<[f64; 3]> = chosen
         .iter()
         .map(|destination| destination.position.map(f64::from))
@@ -715,6 +723,26 @@ fn rate(made: &Made, after: &[NavmeshShape], lost: usize) -> Option<PathBuildQua
         of,
         count(lost),
     ))
+}
+
+/// Of the doors and markers near the new paths, those the old paths reached:
+/// one they did not reach either (a map marker on a mountain top, far from any
+/// path) proves nothing about the new ones.
+fn reached_before(
+    before: &[NavmeshShape],
+    near_new: Vec<PlacedDestination>,
+) -> Vec<PlacedDestination> {
+    let spots: Vec<[f64; 3]> = near_new
+        .iter()
+        .map(|destination| destination.position.map(f64::from))
+        .collect();
+    let was = reach_spots(before, &near_new, &spots);
+    near_new
+        .into_iter()
+        .zip(&was)
+        .filter(|(_, spot)| spot.state == SpotState::Reached)
+        .map(|(destination, _)| destination)
+        .collect()
 }
 
 /// The names of the destinations characters reach with the paths `before`
@@ -939,5 +967,35 @@ mod tests {
         assert_eq!(found[0].doors_in.len(), 1);
         assert_eq!(found[0].doors_in[0].triangle, 2);
         assert_eq!(found[0].doors_in[0].door, door);
+    }
+
+    fn marker(name: &str, position: [i32; 3]) -> PlacedDestination {
+        PlacedDestination {
+            id: id(0x900),
+            plugin: "Skyrim.esm".to_owned(),
+            kind: mallet_core::reach::DestinationKind::MapMarker,
+            name: Some(name.to_owned()),
+            spoken: true,
+            place: Place::Interior { cell: id(0x20) },
+            position,
+            leads_to: None,
+        }
+    }
+
+    /// The map marker of Kagrenar stands on a mountain top, 300 units above
+    /// the nearest path: the old paths do not reach it either, so it proves
+    /// nothing about the new ones and may not keep a place from *good*.
+    #[test]
+    fn a_marker_the_old_paths_did_not_reach_proves_nothing() {
+        let near = vec![
+            marker("Near", [50, 50, 0]),
+            marker("Mountain top", [50, 50, 2_000]),
+        ];
+        let chosen = reached_before(&[square(0x100)], near);
+        let names: Vec<_> = chosen
+            .iter()
+            .filter_map(|each| each.name.as_deref())
+            .collect();
+        assert_eq!(names, ["Near"]);
     }
 }

@@ -988,4 +988,226 @@ mod probe {
             proposal.tier, proposal.offer_first
         );
     }
+
+    /// One place of the real setup, read only: lays the box
+    /// `DIAG_BOX` ("west,south,east,north") of cell `DIAG_CELL` ("x,y") anew
+    /// and says, for every place characters lose (and those named in
+    /// `DIAG_NAMES`, separated by `;`), how far the nearest triangle of the
+    /// paths before and after lies and how large the part of the new paths
+    /// is that one is in; then the sizes of the parts of the new paths. Run
+    /// with `cargo test -p mallet-engine --release --lib place_diagnosis --
+    /// --ignored --nocapture`.
+    #[test]
+    #[ignore = "reads the real setup"]
+    fn place_diagnosis() {
+        let (Ok(cell), Ok(boxed)) = (std::env::var("DIAG_CELL"), std::env::var("DIAG_BOX")) else {
+            return;
+        };
+        let numbers = |text: &str| -> Vec<i32> {
+            text.split(',')
+                .map(|part| part.trim().parse().unwrap())
+                .collect()
+        };
+        let cell = numbers(&cell);
+        let bounds = numbers(&boxed);
+        let (game_dir, _) =
+            mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+        let options = ScanOptions {
+            game_dir: Some(game_dir),
+            ..ScanOptions::default()
+        };
+        let build = PathBuild {
+            location: PathLocation::Exterior {
+                world: "Tamriel".to_owned(),
+                x: cell[0],
+                y: cell[1],
+            },
+            plugin: String::new(),
+            objects: Vec::new(),
+            relay: Some(mallet_core::path_build::PathRelay {
+                hidden: Vec::new(),
+                moves: Vec::new(),
+                within: Some([bounds[0], bounds[1], bounds[2], bounds[3]]),
+            }),
+        };
+        let made = made(&options, &build, &[], &[]).unwrap();
+        let check = crate::path_build::describe(&build, &made);
+        println!(
+            "taken out {} laid {} given back {} lost {:?} quality {:?}",
+            check.taken_out, check.laid, made.built.given_back, check.lost, check.quality
+        );
+        println!(
+            "lost doors of the repair: {:?}",
+            made.built.repair.lost_doors
+        );
+        let before = Net::of(&made, false);
+        let after = Net::of(&made, true);
+        let parts = |net: &Net<'_>| -> Vec<HashSet<(usize, u32)>> {
+            let mut seen: HashSet<(usize, u32)> = HashSet::new();
+            let mut parts = Vec::new();
+            for (mesh, shape) in net.shapes.iter().enumerate() {
+                for number in 0..shape.triangles.len() as u32 {
+                    if net.removed[mesh].contains(&number) || seen.contains(&(mesh, number)) {
+                        continue;
+                    }
+                    let part = net.reach((mesh, number));
+                    seen.extend(part.iter().copied());
+                    parts.push(part);
+                }
+            }
+            parts
+        };
+        let after_parts = parts(&after);
+        let mut sizes: Vec<usize> = after_parts.iter().map(HashSet::len).collect();
+        sizes.sort_unstable_by(|a, b| b.cmp(a));
+        println!(
+            "parts of the new paths (largest first): {:?}",
+            &sizes[..sizes.len().min(12)]
+        );
+        let nearest = |net: &Net<'_>, at: [f64; 3]| -> Option<(f64, (usize, u32), f64)> {
+            let mut best: Option<(f64, (usize, u32), f64)> = None;
+            for (mesh, shape) in net.shapes.iter().enumerate() {
+                for number in 0..shape.triangles.len() as u32 {
+                    if net.removed[mesh].contains(&number) {
+                        continue;
+                    }
+                    let Some(corners) =
+                        mallet_analysis::navmesh_repair::triangle_corners(shape, number)
+                    else {
+                        continue;
+                    };
+                    let middle = [0, 1, 2].map(|a| corners.iter().map(|c| c[a]).sum::<f64>() / 3.0);
+                    let flat = (middle[0] - at[0]).hypot(middle[1] - at[1]);
+                    let off = flat.hypot(middle[2] - at[2]);
+                    if best.is_none_or(|(known, _, _)| off < known) {
+                        best = Some((off, (mesh, number), middle[2] - at[2]));
+                    }
+                }
+            }
+            best
+        };
+        let wanted = std::env::var("DIAG_NAMES").unwrap_or_default();
+        for destination in &made.destinations {
+            let name = destination.name.clone().unwrap_or_default();
+            let listed = wanted
+                .split(';')
+                .any(|each| !each.is_empty() && name.contains(each))
+                || (std::env::var("DIAG_DOORS").is_ok()
+                    && matches!(
+                        destination.kind,
+                        mallet_core::reach::DestinationKind::Door
+                            | mallet_core::reach::DestinationKind::MapMarker
+                    )
+                    && destination.position[0] >= bounds[0] - 512
+                    && destination.position[0] <= bounds[2] + 512
+                    && destination.position[1] >= bounds[1] - 512
+                    && destination.position[1] <= bounds[3] + 512);
+            if !check.lost.contains(&name) && !listed {
+                continue;
+            }
+            let at = destination.position.map(f64::from);
+            let old = nearest(&before, at);
+            let new = nearest(&after, at);
+            let part = new.and_then(|(_, key, _)| {
+                after_parts
+                    .iter()
+                    .find(|part| part.contains(&key))
+                    .map(HashSet::len)
+            });
+            println!(
+                "{name} ({:?}) at {at:?}: old nearest (distance, height) {:?}, new nearest {:?}, in a part of {:?} triangles",
+                destination.kind,
+                old.map(|o| (o.0.round(), o.2.round())),
+                new.map(|n| (n.0.round(), n.2.round())),
+                part
+            );
+            if let Some(((_, key, _), size)) = new.zip(part)
+                && size < 60
+                && std::env::var("DIAG_POCKETS").is_ok()
+            {
+                let middle = |net: &Net<'_>, key: (usize, u32)| {
+                    mallet_analysis::navmesh_repair::triangle_corners(net.shapes[key.0], key.1)
+                        .map(|c| [0, 1, 2].map(|a| (c[0][a] + c[1][a] + c[2][a]) / 3.0))
+                };
+                let members: Vec<(usize, u32)> = after_parts
+                    .iter()
+                    .find(|part| part.contains(&key))
+                    .map_or_else(Vec::new, |part| part.iter().copied().collect());
+                for member in &members {
+                    println!(
+                        "    pocket {member:?} middle {:?}",
+                        middle(&after, *member).map(|m| m.map(f64::round))
+                    );
+                    // The open edges of the pocket and the nearest corner of a laid triangle.
+                    let shape = after.shapes[member.0];
+                    let tri = shape.triangles[member.1 as usize];
+                    for side in 0..3 {
+                        if !matches!(
+                            shape.edges[member.1 as usize][side],
+                            mallet_core::facts::navmeshes::Beyond::Nothing
+                        ) {
+                            continue;
+                        }
+                        let ends = [tri[side], tri[(side + 1) % 3]]
+                            .map(|v| shape.vertices[v as usize].map(f64::from));
+                        let mut line = format!(
+                            "      open edge {:?}-{:?}:",
+                            ends[0].map(f64::round),
+                            ends[1].map(f64::round)
+                        );
+                        for end in ends {
+                            let mut best: Option<(f64, f64)> = None;
+                            let mut note = |s: &mallet_core::facts::navmeshes::NavmeshShape, numbers: &mut dyn Iterator<Item = u32>| {
+                                for n in numbers {
+                                    for v in s.triangles[n as usize] {
+                                        let p = s.vertices[v as usize].map(f64::from);
+                                        let flat = (p[0] - end[0]).hypot(p[1] - end[1]);
+                                        if best.is_none_or(|(k, _)| flat < k) {
+                                            best = Some((flat, p[2] - end[2]));
+                                        }
+                                    }
+                                }
+                            };
+                            for mesh in &made.built.repair.navmeshes {
+                                note(&mesh.after, &mut mesh.added.iter().copied());
+                            }
+                            for mesh in &made.built.created {
+                                note(&mesh.shape, &mut (0..mesh.shape.triangles.len() as u32));
+                            }
+                            line.push_str(&format!(
+                                " nearest laid corner (flat, dz) {:?};",
+                                best.map(|b| (b.0.round(), b.1.round()))
+                            ));
+                        }
+                        println!("{line}");
+                    }
+                }
+                let centre = middle(&after, key).unwrap();
+                println!("    cut triangles within 500 of it:");
+                for mesh in &made.built.repair.navmeshes {
+                    for number in &mesh.removed {
+                        if let Some(c) = mallet_analysis::navmesh_repair::triangle_corners(
+                            &made.near.navmeshes[mesh.navmesh],
+                            *number,
+                        ) {
+                            let m = [0, 1, 2].map(|a| (c[0][a] + c[1][a] + c[2][a]) / 3.0);
+                            if (m[0] - centre[0]).hypot(m[1] - centre[1]) < 500.0 {
+                                println!("      cut {:?}", m.map(f64::round));
+                            }
+                        }
+                    }
+                    for number in &mesh.added {
+                        if let Some(c) =
+                            mallet_analysis::navmesh_repair::triangle_corners(&mesh.after, *number)
+                        {
+                            let m = [0, 1, 2].map(|a| (c[0][a] + c[1][a] + c[2][a]) / 3.0);
+                            if (m[0] - centre[0]).hypot(m[1] - centre[1]) < 500.0 {
+                                println!("      laid {:?}", m.map(f64::round));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
