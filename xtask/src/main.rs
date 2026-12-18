@@ -95,6 +95,10 @@ enum Task {
         /// a copy of the app's own cache (`--fresh` deletes it).
         #[arg(long)]
         cache: Option<PathBuf>,
+        /// Write the catalogue that was read as JSON into this file, to
+        /// compare two builds. Writes outside the repository only.
+        #[arg(long)]
+        write_json: Option<PathBuf>,
     },
     /// Feed every reader of untrusted files (plugins, archives, meshes,
     /// navigation meshes, Steam's key-values, installers, textures) damaged
@@ -131,7 +135,11 @@ fn main() -> ExitCode {
             accept,
             no_navmesh,
         } => reference_places::run(game_dir, accept, !no_navmesh),
-        Task::CatalogueTiming { fresh, cache } => catalogue_timing::run(fresh, cache),
+        Task::CatalogueTiming {
+            fresh,
+            cache,
+            write_json,
+        } => catalogue_timing::run(fresh, cache, write_json),
         Task::FuzzSmoke {
             inputs,
             seed,

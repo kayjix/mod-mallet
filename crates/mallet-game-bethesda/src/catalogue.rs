@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
+use std::rc::Rc;
 
 use mallet_core::WorldOrigin;
 use mallet_core::catalogue::{
@@ -53,6 +54,9 @@ const NPC_UNIQUE: u32 = 0x0000_0020;
 
 /// How deep leveled lists are followed.
 const MAX_LIST_DEPTH: usize = 8;
+
+/// What a leveled list gives when entered at a depth, see `Collector::expand`.
+type Memo = HashMap<(RecordId, usize), Rc<Vec<RecordId>>>;
 
 /// How many weapons an outfit lists at most.
 const MAX_OUTFIT_WEAPONS: usize = 12;
@@ -189,7 +193,19 @@ impl Collector {
             name(a).cmp(&name(b)).then_with(|| a.id.cmp(&b.id))
         });
         let listed: HashSet<&str> = items.iter().map(|item| item.id.as_str()).collect();
-        let mut outfits = self.outfits(&listed, &|id| key(&self.root(id, &candidates)));
+        // Many characters carry the same things: what a thing is listed under
+        // is worked out once.
+        let listed_under: std::cell::RefCell<HashMap<RecordId, String>> =
+            std::cell::RefCell::default();
+        let shown = |id: &RecordId| {
+            if let Some(known) = listed_under.borrow().get(id) {
+                return known.clone();
+            }
+            let shown = key(&self.root(id, &candidates));
+            listed_under.borrow_mut().insert(id.clone(), shown.clone());
+            shown
+        };
+        let mut outfits = self.outfits(&listed, &shown);
         outfits.sort_by(|a, b| a.editor_id.cmp(&b.editor_id).then_with(|| a.id.cmp(&b.id)));
         Catalogue {
             items,
@@ -383,19 +399,36 @@ impl Collector {
     }
 
     /// Every thing a leveled list or outfit can give, following nested
-    /// lists.
-    fn expand(&self, references: &[RecordId], depth: usize, found: &mut Vec<RecordId>) {
+    /// lists, each once, in the order a depth-first walk meets them. What a
+    /// nested list gives is worked out once per list and depth and kept in
+    /// `memo`: characters share their lists by the thousand.
+    fn expand(&self, references: &[RecordId], depth: usize, memo: &mut Memo) -> Vec<RecordId> {
+        let mut found = Vec::new();
+        let mut seen = HashSet::new();
         for reference in references {
             match self.get(reference) {
                 Some(entry) if entry.signature == *b"LVLI" => {
-                    if depth < MAX_LIST_DEPTH {
-                        self.expand(&entry.references, depth + 1, found);
+                    if depth >= MAX_LIST_DEPTH {
+                        continue;
+                    }
+                    let nested = if let Some(nested) = memo.get(&(reference.clone(), depth)) {
+                        Rc::clone(nested)
+                    } else {
+                        let nested = Rc::new(self.expand(&entry.references, depth + 1, memo));
+                        memo.insert((reference.clone(), depth), Rc::clone(&nested));
+                        nested
+                    };
+                    for item in nested.iter() {
+                        if seen.insert(item.clone()) {
+                            found.push(item.clone());
+                        }
                     }
                 }
-                Some(_) if !found.contains(reference) => found.push(reference.clone()),
-                _ => {}
+                Some(_) if seen.insert(reference.clone()) => found.push(reference.clone()),
+                Some(_) | None => {}
             }
         }
+        found
     }
 
     /// The outfits, with what they consist of and what their wearers carry.
@@ -406,6 +439,7 @@ impl Collector {
         listed: &HashSet<&str>,
         shown: &dyn Fn(&RecordId) -> String,
     ) -> Vec<CatalogueOutfit> {
+        let mut memo = Memo::default();
         // What the wearers of each outfit carry, and how many there are.
         let mut wearers: HashMap<&RecordId, (u32, BTreeMap<String, u32>)> = HashMap::new();
         for known in self.records.values() {
@@ -415,8 +449,7 @@ impl Collector {
             };
             let (count, weapons) = wearers.entry(outfit).or_default();
             *count += 1;
-            let mut carried = Vec::new();
-            self.expand(&entry.references, 0, &mut carried);
+            let carried = self.expand(&entry.references, 0, &mut memo);
             let carried: HashSet<String> = carried
                 .iter()
                 .filter(|item| {
@@ -433,8 +466,7 @@ impl Collector {
             .iter()
             .filter(|(_, known)| known.entry.signature == *b"OTFT")
             .filter_map(|(id, known)| {
-                let mut found = Vec::new();
-                self.expand(&known.entry.references, 0, &mut found);
+                let found = self.expand(&known.entry.references, 0, &mut memo);
                 let mut worn: Vec<String> = Vec::new();
                 for item in found.iter().map(shown) {
                     if listed.contains(item.as_str()) && !worn.contains(&item) {
@@ -993,6 +1025,95 @@ mod tests {
             guard.models,
             ["meshes/actors/character/facegendata/facegeom/skyrim.esm/00000600.nif"]
         );
+    }
+
+    fn list_of(form_id: u32, entries: &[u32]) -> RecordSpec {
+        entries
+            .iter()
+            .fold(RecordSpec::new(*b"LVLI", form_id), |list, id| {
+                let mut entry = vec![1, 0, 0, 0];
+                entry.extend(id.to_le_bytes());
+                entry.extend([1, 0, 0, 0]);
+                list.with(*b"LVLO", entry)
+            })
+    }
+
+    #[test]
+    fn nested_lists_that_share_and_circle_give_each_thing_once_in_the_order_met() {
+        let plugin = fixture::plugin(
+            &[],
+            0,
+            &[
+                (
+                    *b"WEAP",
+                    vec![
+                        weapon(0x100, "A Sword", "Weapons\\A.nif", &[]),
+                        weapon(0x101, "B Sword", "Weapons\\B.nif", &[]),
+                        weapon(0x102, "C Sword", "Weapons\\C.nif", &[]),
+                    ],
+                ),
+                // 0x410 holds 0x100, then 0x411, then 0x101; 0x411 leads back
+                // to 0x410 and holds 0x100 and 0x102.
+                (
+                    *b"LVLI",
+                    vec![
+                        list_of(0x410, &[0x100, 0x411, 0x101]),
+                        list_of(0x411, &[0x410, 0x100, 0x102]),
+                    ],
+                ),
+                (
+                    *b"OTFT",
+                    vec![
+                        RecordSpec::new(*b"OTFT", 0x500)
+                            .with(*b"EDID", fixture::zstring("Mixed"))
+                            .with(*b"INAM", form_ids(&[0x411, 0x410])),
+                    ],
+                ),
+                (
+                    *b"NPC_",
+                    vec![
+                        // Two characters share the same list.
+                        RecordSpec::new(*b"NPC_", 0x600)
+                            .with(*b"FULL", fixture::zstring("One"))
+                            .with(*b"ACBS", [vec![0x20], vec![0; 23]].concat())
+                            .with(*b"DOFT", 0x500u32.to_le_bytes().to_vec())
+                            .with(
+                                *b"CNTO",
+                                [0x410u32.to_le_bytes(), 1u32.to_le_bytes()].concat(),
+                            ),
+                        RecordSpec::new(*b"NPC_", 0x601)
+                            .with(*b"FULL", fixture::zstring("Two"))
+                            .with(*b"ACBS", [vec![0x20], vec![0; 23]].concat())
+                            .with(*b"DOFT", 0x500u32.to_le_bytes().to_vec())
+                            .with(
+                                *b"CNTO",
+                                [0x411u32.to_le_bytes(), 1u32.to_le_bytes()].concat(),
+                            ),
+                    ],
+                ),
+            ],
+        );
+        let catalogue = collect(&[("Skyrim.esm", plugin)]);
+        let outfit = &catalogue.outfits[0];
+        assert_eq!(
+            outfit.worn,
+            [
+                "skyrim.esm/00000100",
+                "skyrim.esm/00000101",
+                "skyrim.esm/00000102"
+            ]
+        );
+        // The walk goes down the circle first, so 0x101 is met before 0x102.
+        // Both characters carry all three; equal counts sort by identity.
+        assert_eq!(
+            outfit.weapons,
+            [
+                "skyrim.esm/00000100",
+                "skyrim.esm/00000101",
+                "skyrim.esm/00000102"
+            ]
+        );
+        assert_eq!(outfit.characters, 2);
     }
 
     #[test]
