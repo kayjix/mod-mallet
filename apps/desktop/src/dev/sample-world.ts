@@ -29,6 +29,8 @@ const FOUND: {
   carried?: number;
   inside?: number;
   notJudged?: number;
+  protected?: number;
+  graftRefusal?: WorldPlace["graftRefusal"];
   grafts?: string[];
   displaced?: boolean;
 }[] = [
@@ -67,6 +69,7 @@ const FOUND: {
     buried: 6,
     dissolved: 0,
     carried: 6,
+    protected: 6,
   },
   {
     location: { type: "exterior", world: "Tamriel", x: 7, y: 2 },
@@ -81,6 +84,8 @@ const FOUND: {
     buried: 3,
     dissolved: 0,
     inside: 2,
+    protected: 1,
+    graftRefusal: { type: "override-changes-paths" },
   },
 ];
 
@@ -179,6 +184,8 @@ function placeOf(found: (typeof FOUND)[number]): WorldPlace {
     dissolved: found.dissolved,
     inside: found.inside ?? 0,
     notJudged: found.notJudged ?? 0,
+    protected: found.protected ?? 0,
+    graftRefusal: found.graftRefusal ?? null,
     grafted: found.grafts?.length ?? 0,
     displaced: found.displaced === true,
     fingerprint: fingerprintOf(found.location),

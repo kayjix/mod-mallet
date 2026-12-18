@@ -44,14 +44,18 @@ mod protect;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
+
 use mallet_core::facts::navmeshes::NavmeshShape;
 
 pub use classify::Scene;
 pub use finding::{damaged_paths, exterior_key, interior_key};
 pub use holes::{Hole, INTENTIONAL_SHARE, OBSTACLE_REACH, WOOD_RADIUS, WOOD_SHARE};
 pub use islands::Island;
+pub(crate) use protect::distance_to;
 pub use protect::{
-    Anchor, AnchorKind, NEXT_TO_DOOR, Protection, Reason, TARGET_RADIUS, TRIGGER_RADIUS, anchors_of,
+    Anchor, AnchorKind, MOST_REACH, NEXT_TO_DOOR, Protection, Reason, TARGET_RADIUS,
+    TRIGGER_RADIUS, anchors_of, anchors_of_placed,
 };
 
 use classify::{Class, all_corners};
@@ -133,6 +137,11 @@ pub struct MeshAudit {
     /// The triangles that lie where a solid object of an unread model
     /// stands, by number.
     pub not_judged: Vec<u32>,
+    /// The buried triangles and those inside an object that a cut must leave
+    /// alone, by number, with why (they are in [`Self::buried`] or
+    /// [`Self::inside`] too): a door, a link, a place characters walk to, a
+    /// placed activator, where a character starts, a marker.
+    pub protected: Vec<(u32, Reason)>,
     /// How many triangles a surface carries that would otherwise be buried
     /// or inside.
     pub carried: u32,
@@ -165,6 +174,20 @@ impl CellAudit {
     #[must_use]
     pub fn buried(&self) -> usize {
         self.meshes.iter().map(|mesh| mesh.buried.len()).sum()
+    }
+
+    /// How many triangles a cut must leave alone, buried or inside an
+    /// object.
+    #[must_use]
+    pub fn protected(&self) -> usize {
+        self.meshes.iter().map(|mesh| mesh.protected.len()).sum()
+    }
+
+    /// How many damaged triangles a repair may cut: the buried and the
+    /// inside ones without those it must leave alone.
+    #[must_use]
+    pub fn cuttable(&self) -> usize {
+        (self.buried() + self.inside()).saturating_sub(self.protected())
     }
 
     /// How many triangles lie inside a solid object.
@@ -261,6 +284,7 @@ pub fn audit_cell(scene: &Scene<'_>, input: &CellInput<'_>) -> CellAudit {
             rules.island_most_triangles,
         ));
     }
+    refuse_protected(&mut audit, input);
     if let Some(official) = input.official {
         // A mesh only hides its own new islands, not those of its
         // neighbour: the official islands are matched by the mesh's record.
@@ -286,6 +310,34 @@ pub fn audit_cell(scene: &Scene<'_>, input: &CellInput<'_>) -> CellAudit {
         }
     }
     audit
+}
+
+/// Notes, for every buried triangle and every triangle inside an object,
+/// whether a cut must leave it alone and why ([`Protection`]): doors, links,
+/// and everything within reach of an anchor. A refused cut stays in the
+/// lists of what is damaged; it is only told apart, never dropped.
+fn refuse_protected(audit: &mut CellAudit, input: &CellInput<'_>) {
+    if audit
+        .meshes
+        .iter()
+        .all(|mesh| mesh.buried.is_empty() && mesh.inside.is_empty())
+    {
+        return;
+    }
+    let damaged: Vec<BTreeSet<u32>> = audit
+        .meshes
+        .iter()
+        .map(|mesh| mesh.buried.iter().chain(&mesh.inside).copied().collect())
+        .collect();
+    let protection = Protection::of_triangles(input.meshes, input.anchors, |slot, number| {
+        damaged.get(slot).is_some_and(|set| set.contains(&number))
+    });
+    for (slot, mesh) in audit.meshes.iter_mut().enumerate() {
+        mesh.protected = protection
+            .triangles(slot)
+            .filter(|(number, _)| damaged.get(slot).is_some_and(|set| set.contains(number)))
+            .collect();
+    }
 }
 
 /// A depth in whole game units, saturating.

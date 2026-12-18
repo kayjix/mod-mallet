@@ -7,15 +7,18 @@
 //! why, so that a repair can refuse before it cuts.
 //!
 //! The things characters walk to are the doors, furniture, idle markers and
-//! map markers the game's destinations give, plus what the collector of the
-//! next package adds: placed activators, the start points of placed
+//! map markers the game's destinations give, plus what the
+//! collector of placed things adds ([`anchors_of_placed`]): placed activators, the start points of placed
 //! characters, spawn markers and the objects an AI package names. Each
 //! protects the triangles within a radius around it ([`AnchorKind::radius`]).
 
 use std::collections::BTreeMap;
 
-use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, PlacedDestination};
+use mallet_core::facts::navmeshes::{
+    Beyond, NavmeshShape, PlacedAnchor, PlacedAnchorKind, PlacedDestination,
+};
 use mallet_core::facts::objects::Place;
+use mallet_core::paths_world::ProtectedReason;
 use mallet_core::reach::DestinationKind;
 
 use crate::contact::Point;
@@ -76,6 +79,29 @@ pub struct Anchor {
     /// Where it stands, in whole game units, in the coordinates of its
     /// worldspace or cell.
     pub position: [i32; 3],
+    /// How far its own size reaches around [`Self::position`], in game
+    /// units: half the box a trigger fires on; 0 for a point. Added to the
+    /// radius of its kind.
+    pub reach: i32,
+}
+
+impl Anchor {
+    /// An anchor that is a point.
+    #[must_use]
+    pub fn point(kind: AnchorKind, position: [i32; 3]) -> Self {
+        Self {
+            kind,
+            position,
+            reach: 0,
+        }
+    }
+
+    /// The distance around it inside which triangles are protected: the
+    /// radius of its kind and the reach of its size.
+    #[must_use]
+    pub fn radius(&self) -> f64 {
+        self.kind.radius() + f64::from(self.reach.max(0))
+    }
 }
 
 /// The anchors the destinations of the game's paths give for `place`:
@@ -86,6 +112,7 @@ pub fn anchors_of(destinations: &[PlacedDestination], place: &Place) -> Vec<Anch
         .iter()
         .filter(|destination| &destination.place == place)
         .map(|destination| Anchor {
+            reach: 0,
             kind: match destination.kind {
                 DestinationKind::Door => AnchorKind::Door,
                 DestinationKind::Furniture => AnchorKind::Furniture,
@@ -96,6 +123,48 @@ pub fn anchors_of(destinations: &[PlacedDestination], place: &Place) -> Vec<Anch
             position: destination.position,
         })
         .collect()
+}
+
+/// The anchors of the placed activators, characters' start points and
+/// markers ([`PlacedAnchor`]) that stand in `place`. A trigger box reaches
+/// as far as its size does around its middle, seen square to the axes:
+/// the horizontal diagonal or the height, whichever is more.
+#[must_use]
+pub fn anchors_of_placed(placed: &[PlacedAnchor], place: &Place) -> Vec<Anchor> {
+    placed
+        .iter()
+        .filter(|anchor| &anchor.place == place)
+        .map(|anchor| {
+            let [x, y, z] = anchor.extent.map(|half| f64::from(half.max(0)));
+            Anchor {
+                kind: match anchor.kind {
+                    PlacedAnchorKind::Activator => AnchorKind::Activator,
+                    PlacedAnchorKind::NpcStart => AnchorKind::NpcStart,
+                    PlacedAnchorKind::SpawnMarker => AnchorKind::SpawnMarker,
+                    PlacedAnchorKind::Marker => AnchorKind::TravelMarker,
+                },
+                position: anchor.position,
+                reach: reach_of(x.hypot(y).max(z)),
+            }
+        })
+        .collect()
+}
+
+/// The most a trigger box adds to the radius of its anchor, in game units
+/// (a quarter of a cell): the real setup has boxes half a world wide that
+/// would keep every cut of several cells, and what a cut must not break is
+/// what stands near the paths, not the whole area something may trigger in.
+pub const MOST_REACH: f64 = 1024.0;
+
+/// A reach in whole game units, rounded up and held to [`MOST_REACH`].
+#[allow(clippy::cast_possible_truncation)]
+fn reach_of(reach: f64) -> i32 {
+    // Clamped, so the conversion cannot overflow; not a number becomes 0.
+    if reach.is_nan() {
+        0
+    } else {
+        reach.ceil().clamp(0.0, MOST_REACH) as i32
+    }
 }
 
 /// Why a triangle is protected, the strongest reason first.
@@ -109,8 +178,35 @@ pub enum Reason {
     LinkedTo,
     /// Within [`NEXT_TO_DOOR`] of a door triangle.
     NextToDoor,
+    /// Within reach of a place characters walk to: a door, a bed, an idle or
+    /// map marker of the game's destinations.
+    Place,
     /// Within the radius of a thing characters walk to or start from.
     Near(AnchorKind),
+}
+
+impl Reason {
+    /// The reason as the results tell it, to people: what hangs on the
+    /// triangle, in a handful of words.
+    #[must_use]
+    pub fn told(self) -> ProtectedReason {
+        match self {
+            Self::Door => ProtectedReason::Door,
+            Self::Linked | Self::LinkedTo => ProtectedReason::Link,
+            Self::NextToDoor => ProtectedReason::NearDoor,
+            Self::Place => ProtectedReason::Place,
+            Self::Near(kind) => match kind {
+                AnchorKind::Door | AnchorKind::Furniture | AnchorKind::PackageTarget => {
+                    ProtectedReason::Place
+                }
+                AnchorKind::Activator => ProtectedReason::Activator,
+                AnchorKind::NpcStart => ProtectedReason::NpcStart,
+                AnchorKind::SpawnMarker | AnchorKind::TravelMarker | AnchorKind::IdleMarker => {
+                    ProtectedReason::Marker
+                }
+            },
+        }
+    }
 }
 
 /// The protected triangles of the meshes of one cell, by mesh and number.
@@ -124,6 +220,18 @@ impl Protection {
     /// characters walk to or start from in `anchors`.
     #[must_use]
     pub fn of(meshes: &[NavmeshShape], anchors: &[Anchor]) -> Self {
+        Self::of_triangles(meshes, anchors, |_, _| true)
+    }
+
+    /// As [`Self::of`], looking at the distance to the anchors and the doors
+    /// only for the triangles `asked` says yes to (by mesh and number):
+    /// doors and links are always told, the distances are the costly part.
+    #[must_use]
+    pub fn of_triangles(
+        meshes: &[NavmeshShape],
+        anchors: &[Anchor],
+        asked: impl Fn(usize, u32) -> bool,
+    ) -> Self {
         let mut protection = Self {
             meshes: meshes.iter().map(|_| BTreeMap::new()).collect(),
         };
@@ -153,6 +261,9 @@ impl Protection {
         // What lies near.
         for (slot, shape) in meshes.iter().enumerate() {
             for (number, triangle) in (0u32..).zip(&shape.triangles) {
+                if !asked(slot, number) {
+                    continue;
+                }
                 let Some(corners) = mesh_corners(shape, *triangle) else {
                     continue;
                 };
@@ -163,7 +274,7 @@ impl Protection {
                     protection.add(slot, number, Reason::NextToDoor);
                 }
                 for anchor in anchors {
-                    if distance_to(&corners, anchor_point(anchor)) <= anchor.kind.radius() {
+                    if distance_to(&corners, anchor_point(anchor)) <= anchor.radius() {
                         protection.add(slot, number, Reason::Near(anchor.kind));
                     }
                 }

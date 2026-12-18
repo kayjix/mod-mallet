@@ -122,6 +122,9 @@ export interface PathFixCheck {
               type: "winner-changed";
             }
           | {
+              type: "override-changes-paths";
+            }
+          | {
               /**
                * How many.
                */

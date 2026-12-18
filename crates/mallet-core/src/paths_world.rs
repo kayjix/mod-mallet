@@ -21,7 +21,7 @@ pub const PATHWORLD_PREFIX: &str = "pathworld:";
 /// The version of the detection of buried triangles and of the provenance
 /// rules. A choice stores the fingerprint of the place made with it, so a
 /// change of the rules makes every stored choice old.
-pub const WORLD_VERSION: u32 = 1;
+pub const WORLD_VERSION: u32 = 2;
 
 /// The key of a place for choices and caches: the worldspace and the cell
 /// outside (`tamriel|42,-23`), `cell:` and the internal name inside. Lower
@@ -222,6 +222,40 @@ pub struct PlaceProvenance {
     pub case: PlaceCase,
 }
 
+/// Why a triangle is left alone (concept v2, rules 2 and 4): something hangs
+/// on it that a cut would break.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProtectedReason {
+    /// Characters step through a door on it.
+    Door,
+    /// An edge leads to a neighbouring mesh, or one leads here.
+    Link,
+    /// It lies right next to a door.
+    NearDoor,
+    /// It lies within reach of a place characters walk to: a door, a bed,
+    /// an idle or map marker.
+    Place,
+    /// It lies within reach of a placed activator or trigger box.
+    Activator,
+    /// It lies within reach of where a placed character starts.
+    NpcStart,
+    /// It lies within reach of a spawn, X or heading marker.
+    Marker,
+}
+
+/// How many triangles are left alone for one reason.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProtectedCount {
+    /// Why.
+    pub reason: ProtectedReason,
+    /// How many triangles.
+    pub triangles: u32,
+}
+
 /// What the triangles under the land of one mesh come to.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -237,6 +271,10 @@ pub struct BuriedCount {
     /// Of those, how many are left alone because doors, places characters
     /// walk to or other meshes hang on them.
     pub protected: u32,
+    /// The same triangles by why each is left alone, strongest reason first:
+    /// a refused cut is told with its reason, never dropped silently.
+    #[serde(default)]
+    pub protected_by: Vec<ProtectedCount>,
     /// How many are left alone because the paths would then lose a place.
     pub needed: u32,
     /// How many are dissolved.

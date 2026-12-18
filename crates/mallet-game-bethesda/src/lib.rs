@@ -34,6 +34,7 @@ pub mod area;
 pub mod catalogue;
 mod cells;
 pub mod crash_logs;
+mod cut_anchors;
 mod destinations;
 pub mod doors;
 pub mod files;

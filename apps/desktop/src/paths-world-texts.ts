@@ -61,6 +61,12 @@ export interface PathsWorldTexts {
   displaced: string;
   inside: (count: number) => string;
   notJudged: (count: number) => string;
+  /** How many buried paths are left alone, because something hangs on them. */
+  protectedPaths: (count: number) => string;
+  /** What hangs on them, for the tooltip. */
+  protectedHint: string;
+  /** The line on a card whose earlier paths are not brought back, with the reason. */
+  graftRefused: (reason: string) => string;
   /** Marks on a place. */
   kept: string;
   keptHint: string;
@@ -159,6 +165,10 @@ const en: PathsWorldTexts = {
   displaced: "paths pushed out",
   inside: (count) => (count === 1 ? "1 path inside a thing" : `${count} paths inside things`),
   notJudged: (count) => (count === 1 ? "1 not judged" : `${count} not judged`),
+  protectedPaths: (count) => (count === 1 ? "1 left alone" : `${count} left alone`),
+  protectedHint:
+    "Doors, places characters walk to, switches, where people start and markers hang on these paths, within about four metres. Nothing there is cut.",
+  graftRefused: (reason) => `The earlier paths stay out: ${reason}`,
   kept: "Kept",
   keptHint: "This repair is in your patch.",
   malAway: "Mal stays away here",
@@ -256,6 +266,10 @@ const de: PathsWorldTexts = {
   displaced: "Wege verdrängt",
   inside: (count) => (count === 1 ? "1 Weg in einem Ding" : `${count} Wege in Dingen`),
   notJudged: (count) => `${count} nicht beurteilt`,
+  protectedPaths: (count) => `${count} unangetastet`,
+  protectedHint:
+    "An diesen Wegen hÃ¤ngen TÃ¼ren, Orte, zu denen Figuren gehen, Schalter, Startpunkte von Figuren und Markierungen, im Umkreis von etwa vier Metern. Dort wird nichts herausgeschnitten.",
+  graftRefused: (reason) => `Die frÃ¼heren Wege bleiben drauÃen: ${reason}`,
   kept: "Übernommen",
   keptHint: "Diese Reparatur ist in deinem Patch.",
   malAway: "Mal bleibt hier weg",

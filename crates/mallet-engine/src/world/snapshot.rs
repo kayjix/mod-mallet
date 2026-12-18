@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, PlacedDestination};
+use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, PlacedAnchor, PlacedDestination};
 use mallet_core::facts::objects::{BaseKind, Bounds, PlacedObject};
 
 use super::hash::Hash128;
@@ -92,6 +92,9 @@ pub struct CellData {
     pub land: Hash128,
     /// The places characters walk to in the cell.
     pub destinations: Vec<PlacedDestination>,
+    /// The things no cut may come close to that stand in the cell:
+    /// activators, where characters start, markers.
+    pub anchors: Vec<PlacedAnchor>,
     /// The objects standing in the cell.
     pub objects: Vec<WorldObject>,
 }

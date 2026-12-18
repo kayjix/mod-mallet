@@ -401,6 +401,33 @@ impl AreaReader {
         crate::walkways::read_plugins_with_destinations(&self.plugins, around)
     }
 
+    /// As [`Self::navmeshes_with_destinations`], and the things no cut of
+    /// the paths may come close to: placed activators, where placed
+    /// characters start and markers.
+    pub fn navmeshes_anchored(
+        &self,
+        around: &crate::walkways::Around,
+    ) -> (
+        mallet_core::facts::navmeshes::NearHidden,
+        Vec<mallet_core::facts::navmeshes::PlacedDestination>,
+        Vec<mallet_core::facts::navmeshes::PlacedAnchor>,
+    ) {
+        crate::walkways::read_plugins_anchored(&self.plugins, around)
+    }
+
+    /// As [`Self::navmeshes_to_repair_with_destinations`], and the things no
+    /// cut of the paths may come close to.
+    pub fn navmeshes_to_repair_anchored(
+        &self,
+        around: &crate::walkways::Around,
+    ) -> (
+        mallet_core::facts::navmeshes::NearHidden,
+        Vec<mallet_core::facts::navmeshes::PlacedDestination>,
+        Vec<mallet_core::facts::navmeshes::PlacedAnchor>,
+    ) {
+        crate::walkways::read_plugins_anchored(&self.without_own(), around)
+    }
+
     /// The records of the navigation meshes in `repaired`, repaired, from
     /// the cells `around` (ADR 0058), as the plugins other than Mod Mallet's own
     /// have them.

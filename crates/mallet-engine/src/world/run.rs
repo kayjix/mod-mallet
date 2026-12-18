@@ -256,12 +256,14 @@ fn input_for<'a>(
     let data = snapshot.cell(place, cell)?;
     let mut objects = Vec::new();
     let reach = i32::from(!place.is_interior());
+    let mut anchors = Vec::new();
     for dy in -reach..=reach {
         for dx in -reach..=reach {
             let near = (cell.0.saturating_add(dx), cell.1.saturating_add(dy));
             let Some(neighbour) = snapshot.cell(place, near) else {
                 continue;
             };
+            anchors.extend(neighbour.anchors.iter());
             for solid in &neighbour.objects {
                 objects.push(SolidObject {
                     object: &solid.object,
@@ -280,6 +282,7 @@ fn input_for<'a>(
         navmeshes: &data.navmeshes,
         ground: data.ground.as_ref(),
         destinations: &data.destinations,
+        anchors,
         objects,
     })
 }

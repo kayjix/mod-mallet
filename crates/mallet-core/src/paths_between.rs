@@ -309,6 +309,9 @@ pub enum PathFixRefusal {
     /// The winner changed the paths there itself: both changes would
     /// have to be joined.
     WinnerChanged,
+    /// In "Mallet your world": the later mod's version really changes the
+    /// paths, so putting the earlier mod's back would undo what it built.
+    OverrideChangesPaths,
     /// Taking the loser's version back would break links to neighbouring
     /// meshes that work today.
     LinksWouldBreak {

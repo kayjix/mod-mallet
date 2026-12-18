@@ -13,18 +13,21 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use mallet_analysis::navmesh_audit::{Reason, anchors_of_placed};
 use mallet_analysis::paths_between::Plugins;
 use mallet_analysis::paths_buried::{self, Buried, Protection};
 use mallet_analysis::paths_provenance::{self, MeshInput};
 use mallet_analysis::walkways::Hidden;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
-use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden, PlacedDestination};
+use mallet_core::facts::navmeshes::{
+    Beyond, NavmeshShape, NearHidden, PlacedAnchor, PlacedDestination,
+};
 use mallet_core::facts::objects::PlacedObject;
 use mallet_core::paths_between::{PathFix, PathFixChoice, PathFixRefusal, PathLocation, PathStack};
 use mallet_core::paths_world::{
-    BuriedCount, OverrideClass, PlaceCase, PlaceProvenance, WORLD_VERSION, WorldCheck, WorldChoice,
-    WorldGraft, WorldStep, place_key,
+    BuriedCount, OverrideClass, PlaceCase, PlaceProvenance, ProtectedCount, ProtectedReason,
+    WORLD_VERSION, WorldCheck, WorldChoice, WorldGraft, WorldStep, place_key,
 };
 use mallet_core::repair_proof::RepairKind;
 use mallet_core::walkway_repair::{PathRefusal, PathRepairs, RefusedPath};
@@ -54,6 +57,9 @@ struct Read {
     location: PathLocation,
     near: NearHidden,
     destinations: Vec<PlacedDestination>,
+    /// What no cut may come close to: activators, where characters start,
+    /// markers.
+    anchors: Vec<PlacedAnchor>,
     around: Around,
     ancestry: mallet_game_bethesda::area::Ancestry,
     objects: Vec<AreaObject>,
@@ -90,13 +96,14 @@ fn read_place(options: &ScanOptions, location: &PathLocation) -> Option<Read> {
             (Some(id), reader.interior(cell))
         }
     };
-    let (near, destinations) = reader.navmeshes_to_repair_with_destinations(&around);
+    let (near, destinations, anchors) = reader.navmeshes_to_repair_anchored(&around);
     let ancestry = reader.ancestry().clone();
     drop(reader);
     Some(Read {
         location: location.clone(),
         near,
         destinations,
+        anchors,
         around,
         ancestry,
         objects,
@@ -176,6 +183,7 @@ fn same_place(a: &PathLocation, b: &PathLocation) -> bool {
 /// not change it, the winner of each mesh, the land, the objects, the places
 /// characters walk to, and the version of the rules. 64 bits of FNV-1a, in
 /// hexadecimal: stable from one version of Mod Mallet to the next.
+#[allow(clippy::too_many_lines)]
 fn fingerprint(read: &Read) -> String {
     let mut all = Fnv::new();
     all.number(u64::from(WORLD_VERSION));
@@ -241,6 +249,24 @@ fn fingerprint(read: &Read) -> String {
         })
         .collect();
     for line in &destinations {
+        all.text(line);
+    }
+    let anchors: BTreeSet<String> = read
+        .anchors
+        .iter()
+        .map(|anchor| {
+            format!(
+                "{}:{:08x}:{}:{:?}:{:?}:{:?}",
+                anchor.id.plugin.to_lowercase(),
+                anchor.id.local_id,
+                anchor.plugin.to_lowercase(),
+                anchor.kind,
+                anchor.position,
+                anchor.extent
+            )
+        })
+        .collect();
+    for line in &anchors {
         all.text(line);
     }
     let objects: BTreeSet<String> = read
@@ -342,6 +368,39 @@ fn fnv_str(text: &str) -> u32 {
     hash
 }
 
+/// A refusal as "Mallet your world" tells it: where the later mod's version
+/// of a mesh really changes the paths, that is the reason, not that both mods
+/// changed them each their own way (which says nothing about what to do).
+fn world_reason(reason: PathFixRefusal) -> PathFixRefusal {
+    match reason {
+        PathFixRefusal::WinnerChanged => PathFixRefusal::OverrideChangesPaths,
+        other => other,
+    }
+}
+
+/// A graft's fix as the world module tells it ([`world_reason`]).
+fn in_the_world(fix: PathFix) -> PathFix {
+    match fix {
+        PathFix::Refused { reason } => PathFix::Refused {
+            reason: world_reason(reason),
+        },
+        other => other,
+    }
+}
+
+/// How many triangles are left alone for each reason, strongest reason
+/// first.
+fn protected_by(refused: &[(u32, Reason)]) -> Vec<ProtectedCount> {
+    let mut told: BTreeMap<ProtectedReason, u32> = BTreeMap::new();
+    for (_, reason) in refused {
+        let count = told.entry(reason.told()).or_insert(0);
+        *count = count.saturating_add(1);
+    }
+    told.into_iter()
+        .map(|(reason, triangles)| ProtectedCount { reason, triangles })
+        .collect()
+}
+
 /// The positions of the places characters walk to, to keep paths near.
 fn protection_points(destinations: &[PlacedDestination]) -> Vec<[f64; 3]> {
     destinations
@@ -374,7 +433,6 @@ fn cut_corners(shape: Option<&NavmeshShape>, numbers: &[u32]) -> Vec<[[i32; 3]; 
 /// of the buried ones: by mesh, the counts and the triangles to dissolve.
 fn buried_of(options: &ScanOptions, read: &Read) -> Vec<(BuriedCount, RecordId, Vec<u32>)> {
     let points = protection_points(&read.destinations);
-    let protection = Protection { points: &points };
     let used = read.used();
     let mut out = Vec::new();
     for id in read.cell_meshes() {
@@ -385,6 +443,17 @@ fn buried_of(options: &ScanOptions, read: &Read) -> Vec<(BuriedCount, RecordId, 
             .position(|shape| shape.used && shape.id == id)
         else {
             continue;
+        };
+        // What the game's paths hang on in the mesh's place: its own
+        // places, and what is placed there that is no destination.
+        let anchors = read
+            .near
+            .navmeshes
+            .get(index)
+            .map_or_default(|shape| anchors_of_placed(&read.anchors, &shape.place));
+        let protection = Protection {
+            points: &points,
+            anchors: &anchors,
         };
         let mut found = paths_buried::buried(&read.near, index, &[], &protection);
         if found.buried > 0 {
@@ -402,6 +471,7 @@ fn buried_of(options: &ScanOptions, read: &Read) -> Vec<(BuriedCount, RecordId, 
                 buried: count(found.buried),
                 carried: count(found.carried),
                 protected: count(found.protected),
+                protected_by: protected_by(&found.refused),
                 needed: count(needed),
                 dissolved: count(taken.len()),
                 cut: cut_corners(read.near.navmeshes.get(index), &taken),
@@ -611,7 +681,7 @@ pub fn world_check(
             class: OverrideClass::Preventive,
             removed: check.removed.iter().take(MOST_DRAWN).copied().collect(),
             added: check.added.iter().take(MOST_DRAWN).copied().collect(),
-            fix: check.fix,
+            fix: in_the_world(check.fix),
         });
     }
     let fingerprint = fingerprint(&read);
@@ -686,7 +756,7 @@ pub(crate) fn world_records(
                     .find(|mesh| mesh.navmesh.eq_ignore_ascii_case(navmesh))
                     .and_then(|mesh| mesh.class);
                 if class != Some(OverrideClass::Preventive) {
-                    return Err(PathFixRefusal::WinnerChanged);
+                    return Err(PathFixRefusal::OverrideChangesPaths);
                 }
                 let found = crate::paths_between::record_for_with(
                     options,
@@ -696,7 +766,8 @@ pub(crate) fn world_records(
                         loser: loser.clone(),
                     },
                     true,
-                )?;
+                )
+                .map_err(world_reason)?;
                 for (record, shape) in found {
                     add_record(&mut records, record, shape)?;
                 }
@@ -894,5 +965,58 @@ mod tests {
                 y: 2
             }
         ));
+    }
+    #[test]
+    fn a_graft_refused_because_the_override_changed_the_paths_says_so() {
+        assert_eq!(
+            world_reason(PathFixRefusal::WinnerChanged),
+            PathFixRefusal::OverrideChangesPaths
+        );
+        // The other reasons are told as they are.
+        assert_eq!(
+            world_reason(PathFixRefusal::SamePlace),
+            PathFixRefusal::SamePlace
+        );
+        assert_eq!(
+            in_the_world(PathFix::Refused {
+                reason: PathFixRefusal::WinnerChanged
+            }),
+            PathFix::Refused {
+                reason: PathFixRefusal::OverrideChangesPaths
+            }
+        );
+        assert_eq!(
+            in_the_world(PathFix::Refused {
+                reason: PathFixRefusal::NoBase
+            }),
+            PathFix::Refused {
+                reason: PathFixRefusal::NoBase
+            }
+        );
+    }
+
+    #[test]
+    fn the_triangles_left_alone_are_counted_by_reason() {
+        use mallet_analysis::navmesh_audit::AnchorKind;
+        let told = protected_by(&[
+            (4, Reason::Linked),
+            (1, Reason::Door),
+            (2, Reason::Near(AnchorKind::Activator)),
+            (3, Reason::Near(AnchorKind::Activator)),
+            (5, Reason::Near(AnchorKind::NpcStart)),
+        ]);
+        let told: Vec<_> = told
+            .into_iter()
+            .map(|count| (count.reason, count.triangles))
+            .collect();
+        assert_eq!(
+            told,
+            vec![
+                (ProtectedReason::Door, 1),
+                (ProtectedReason::Link, 1),
+                (ProtectedReason::Activator, 2),
+                (ProtectedReason::NpcStart, 1),
+            ]
+        );
     }
 }

@@ -524,6 +524,8 @@ fn check_place(
             dissolved: 0,
             inside,
             not_judged: not_judged.max(1),
+            protected: 0,
+            graft_refusal: None,
             grafted: 0,
             displaced: false,
             fingerprint: String::new(),
@@ -567,6 +569,7 @@ fn place_of(
     let dissolved = sum(|count| count.dissolved);
     let left = sum(|count| count.carried.saturating_add(count.protected));
     let needed = sum(|count| count.needed);
+    let protected = sum(|count| count.protected);
     let grafted = u32::try_from(
         check
             .grafts
@@ -575,10 +578,11 @@ fn place_of(
             .count(),
     )
     .unwrap_or(u32::MAX);
-    let refused = check
-        .grafts
-        .iter()
-        .any(|graft| matches!(graft.fix, PathFix::Refused { .. }));
+    let graft_refusal = check.grafts.iter().find_map(|graft| match &graft.fix {
+        PathFix::Refused { reason } => Some(reason.clone()),
+        _ => None,
+    });
+    let refused = graft_refusal.is_some();
     let displaced = check
         .provenance
         .meshes
@@ -605,7 +609,9 @@ fn place_of(
         dissolved,
         inside,
         not_judged,
+        protected,
         grafted,
+        graft_refusal,
         displaced,
         fingerprint: check.fingerprint.clone(),
     })

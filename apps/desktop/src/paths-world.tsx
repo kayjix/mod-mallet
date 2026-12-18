@@ -486,11 +486,14 @@ function PlaceRow({
 }) {
   const { lang } = useSession();
   const w = pathsWorldTexts[lang];
+  const t = pathsBetweenTexts[lang];
   const m = usePathsMalTexts();
   const silent = isSilent(memory, place.key);
+  const protectedPaths = place.protected ?? 0;
   const changedHere = changedSince(memory, place.key, place.fingerprint);
   const parts = [
     place.buried > 0 ? w.buried(place.buried) : null,
+    protectedPaths > 0 ? w.protectedPaths(protectedPaths) : null,
     place.displaced ? w.displaced : null,
     place.inside > 0 ? w.inside(place.inside) : null,
     place.notJudged > 0 ? w.notJudged(place.notJudged) : null,
@@ -499,7 +502,9 @@ function PlaceRow({
     <li className="paths-card" data-open={open || undefined}>
       <button type="button" className="paths-row" aria-expanded={open} onClick={onToggle}>
         <span className="paths-row-place">{place.name}</span>
-        <span className="paths-row-lost">{parts.join(" · ")}</span>
+        <span className="paths-row-lost" title={protectedPaths > 0 ? w.protectedHint : undefined}>
+          {parts.join(" · ")}
+        </span>
         {(kept || silent) && (
           <span className="paths-row-chips">
             {kept && (
@@ -519,6 +524,9 @@ function PlaceRow({
             <button type="button" className="small" onClick={onBringBack}>
               {m.undo}
             </button>
+          )}
+          {place.graftRefusal !== null && place.graftRefusal !== undefined && (
+            <p className="world-line">{w.graftRefused(t.reasons[place.graftRefusal.type])}</p>
           )}
           {place.group === "repairable" &&
             (memory.enabled && !silent ? (

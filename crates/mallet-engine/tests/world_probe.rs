@@ -27,6 +27,11 @@
 //! recommend), `cells_parallel`, `scan_parts` (steps of a scan, plugin
 //! reading in parallel).
 //!
+//! Added with the protection anchors: `anchors` (how many activators, start
+//! points and markers Tamriel has, what reading them costs, which places a
+//! run flags and what a cut now leaves alone, `PROBE_MAX`) and
+//! `anchors_at_named_places` (Riften Stables and the stacked places).
+//!
 //! Environment: `PROBE_CACHE` (copy of `cache.sqlite`), `PROBE_THREADS`
 //! (comma separated, default `1,2,6,12,24`), `PROBE_GEN=0` leaves the
 //! generator out of `cells`, `PROBE_K` (tile edge of `engine`, default 4),
@@ -2471,4 +2476,243 @@ fn engine() {
         t_objects + t_nav + t_prep,
         t_objects + t_nav + t_prep
     );
+}
+
+// ------------------------------------------------------------------ anchors
+
+/// What the protection anchors (activators, where characters start,
+/// markers) do on the real setup, read only: how many there are in Tamriel
+/// and by kind, what reading them costs on top of the destinations, and, for
+/// the places a run of "Mallet your world" over the cells mods touch finds
+/// something at, how many triangles a cut now leaves alone for each reason
+/// and how many places lose every cut to an anchor.
+///
+/// Environment: `PROBE_MAX` (most places checked, 400), `PROBE_ALL=1` (every
+/// Tamriel cell with a navigation mesh, not only those a mod touches).
+#[test]
+#[ignore = "reads the real setup"]
+fn anchors() {
+    use mallet_core::paths_between::PathLocation;
+    use mallet_core::paths_world::ProtectedReason;
+    use mallet_engine::world::audited::AuditDetector;
+    use mallet_engine::world::pool::Cores;
+    use mallet_engine::world::run::{WorldRequest, WorldServices, run_world};
+    use mallet_engine::world::snapshot::PlaceKey;
+    use mallet_engine::world::source::{CellChoice, WorldScope};
+
+    let setup = setup();
+    let census = census(&setup);
+    let tamriel: Vec<&(String, i32, i32)> = census
+        .navm_ext
+        .keys()
+        .filter(|c| c.0 == "Tamriel")
+        .collect();
+    let mut around = Around::default();
+    let cells = around.worlds.entry("Tamriel".to_owned()).or_default();
+    for c in &tamriel {
+        cells.insert((c.1, c.2));
+    }
+    println!("ANCHORS: {} Tamriel cells with a navmesh", tamriel.len());
+
+    // 1. What reading them costs, and how many there are.
+    let reader = open_reader(&setup);
+    let ((_, destinations), t_plain) = timed(|| reader.navmeshes_with_destinations(&around));
+    let ((_, _, anchors), t_anchored) = timed(|| reader.navmeshes_anchored(&around));
+    let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
+    let mut boxes = 0usize;
+    let mut widest = 0i32;
+    for anchor in &anchors {
+        *by_kind.entry(format!("{:?}", anchor.kind)).or_default() += 1;
+        if anchor.extent != [0; 3] {
+            boxes += 1;
+            widest = widest.max(anchor.extent[0].max(anchor.extent[1]));
+        }
+    }
+    println!(
+        "  read: destinations only {t_plain:.0} ms ({} destinations); with anchors {t_anchored:.0} ms",
+        destinations.len()
+    );
+    println!(
+        "  anchors in Tamriel: {} ({by_kind:?}); {boxes} carry a trigger box, widest half-size {widest}",
+        anchors.len()
+    );
+
+    // 2. The run: which cells the audit flags, and what it protects.
+    let all = std::env::var("PROBE_ALL").is_ok();
+    let mut scope = WorldScope::default();
+    scope.places.insert(
+        PlaceKey::World("Tamriel".to_owned()),
+        if all {
+            CellChoice::WithNavmesh
+        } else {
+            CellChoice::TouchedByMods
+        },
+    );
+    let (reader, models) = mallet_engine::world::setup::SetupReader::for_options(&setup.options)
+        .expect("the setup is known");
+    let mut request = WorldRequest::new(scope);
+    request.cores = Cores::Half;
+    let (outcome, t_run) = timed(|| {
+        run_world(
+            WorldServices {
+                reader: Box::new(reader),
+                models,
+                detector: Arc::new(AuditDetector::new()),
+                cache: None,
+            },
+            &request,
+            &Arc::new(mallet_engine::world::pool::Control::new()),
+            None,
+        )
+    });
+    let flagged: Vec<(&(PlaceKey, (i32, i32)), &_)> = outcome
+        .results
+        .iter()
+        .filter(|(_, found)| found.flagged())
+        .collect();
+    let mut told: BTreeMap<ProtectedReason, u32> = BTreeMap::new();
+    for (_, found) in &flagged {
+        for hit in &found.protected {
+            *told.entry(hit.reason).or_default() += hit.count;
+        }
+    }
+    println!(
+        "  run over {} cells: {t_run:.0} ms; flagged {}; detections told protected by reason: {told:?}",
+        outcome.results.len(),
+        flagged.len()
+    );
+
+    // 3. The checks: what the cuts lose to the anchors.
+    let max: usize = std::env::var("PROBE_MAX")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(400);
+    let (mut checked, mut repairable_now, mut lost_all, mut lost_some, mut lost_triangles) =
+        (0usize, 0usize, 0usize, 0usize, 0u32);
+    let mut dissolved_total = 0u32;
+    let mut by_reason: BTreeMap<ProtectedReason, u32> = BTreeMap::new();
+    let mut lost_places: Vec<String> = Vec::new();
+    for ((place, cell), _) in flagged.iter().take(max) {
+        let PlaceKey::World(world) = place else {
+            continue;
+        };
+        let location = PathLocation::Exterior {
+            world: world.clone(),
+            x: cell.0,
+            y: cell.1,
+        };
+        let Some(check) = mallet_engine::world_check(&setup.options, &location, &[]) else {
+            continue;
+        };
+        checked += 1;
+        let dissolved: u32 = check.buried.iter().map(|count| count.dissolved).sum();
+        // Triangles whose strongest reason is one of the new anchors would
+        // have been cut candidates before.
+        let lost: u32 = check
+            .buried
+            .iter()
+            .flat_map(|count| &count.protected_by)
+            .filter(|told| {
+                matches!(
+                    told.reason,
+                    ProtectedReason::Activator
+                        | ProtectedReason::NpcStart
+                        | ProtectedReason::Marker
+                )
+            })
+            .map(|told| told.triangles)
+            .sum();
+        for count in &check.buried {
+            for told in &count.protected_by {
+                *by_reason.entry(told.reason).or_default() += told.triangles;
+            }
+        }
+        dissolved_total += dissolved;
+        lost_triangles += lost;
+        if check.choice.is_some() {
+            repairable_now += 1;
+        }
+        let has_graft = check.choice.as_ref().is_some_and(|choice| {
+            choice
+                .steps
+                .iter()
+                .any(|step| !matches!(step, mallet_core::paths_world::WorldStep::Dissolve))
+        });
+        if lost > 0 {
+            if dissolved == 0 && !has_graft {
+                lost_all += 1;
+                lost_places.push(format!("{world} {},{}", cell.0, cell.1));
+            } else {
+                lost_some += 1;
+            }
+        }
+    }
+    println!(
+        "  checked {checked} places: {repairable_now} repairable now, {dissolved_total} triangles dissolved; \
+         {lost_triangles} triangles left alone only because of an anchor; \
+         {lost_all} places lose every cut to anchors (and have no graft), {lost_some} lose some"
+    );
+    println!("  all triangles left alone by reason: {by_reason:?}");
+    println!("  places that lose every cut: {lost_places:?}");
+}
+
+/// What the anchors change at the places the round-12 notes name: Riften
+/// Stables and the 12 stacked places. Read only.
+#[test]
+#[ignore = "reads the real setup"]
+fn anchors_at_named_places() {
+    use mallet_core::paths_between::PathLocation;
+    let setup = setup();
+    let places = [
+        ("Tamriel", 42, -23, "Riften Stables"),
+        ("Tamriel", -7, -15, "Moon and Star"),
+        ("Tamriel", -45, 9, "rkung-zel"),
+        ("Tamriel", -12, -18, "Legacy of the Dragonborn"),
+        ("Tamriel", -19, 6, "Legacy of the Dragonborn"),
+        ("Tamriel", -19, -15, "HammetDungeon02"),
+        ("Tamriel", -7, 23, "stacked"),
+        ("Tamriel", 10, -24, "stacked"),
+        ("Tamriel", 9, -25, "stacked"),
+        ("Tamriel", 44, -14, "stacked, 408 buried"),
+        ("Tamriel", 19, -17, "JK's Rift Retreat"),
+        ("Tamriel", 2, -27, "BSHeartland"),
+        ("Solstheim", 5, 8, "Raven Rock"),
+    ];
+    let reader = open_reader(&setup);
+    for (world, x, y, name) in places {
+        let mut around = Around::default();
+        around
+            .worlds
+            .entry(world.to_owned())
+            .or_default()
+            .insert((x, y));
+        let (_, _, anchors) = reader.navmeshes_anchored(&around);
+        let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
+        for anchor in &anchors {
+            *by_kind.entry(format!("{:?}", anchor.kind)).or_default() += 1;
+        }
+        let location = PathLocation::Exterior {
+            world: world.to_owned(),
+            x,
+            y,
+        };
+        let Some(check) = mallet_engine::world_check(&setup.options, &location, &[]) else {
+            println!("{name} ({world} {x},{y}): not read");
+            continue;
+        };
+        let buried: u32 = check.buried.iter().map(|c| c.buried).sum();
+        let protected: u32 = check.buried.iter().map(|c| c.protected).sum();
+        let dissolved: u32 = check.buried.iter().map(|c| c.dissolved).sum();
+        let told: Vec<_> = check
+            .buried
+            .iter()
+            .flat_map(|c| c.protected_by.iter().map(|t| (t.reason, t.triangles)))
+            .collect();
+        println!(
+            "{name} ({world} {x},{y}): {} anchors {by_kind:?}; buried {buried}, left alone {protected} {told:?}, dissolved {dissolved}; grafts {}; choice {}",
+            anchors.len(),
+            check.grafts.len(),
+            check.choice.is_some()
+        );
+    }
 }

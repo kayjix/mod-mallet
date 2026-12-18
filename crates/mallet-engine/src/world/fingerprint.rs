@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, PlacedDestination};
+use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, PlacedAnchor, PlacedDestination};
 
 use super::hash::{Hash128, Hasher128, unordered};
 use super::snapshot::{Cell, CellData, PlaceKey, WorldObject, WorldSnapshot};
@@ -24,6 +24,9 @@ pub struct CellFingerprint {
     pub land: Hash128,
     /// The places characters walk to in the cell.
     pub destinations: Hash128,
+    /// The things no cut may come close to in the cell.
+    #[serde(default)]
+    pub anchors: Hash128,
     /// Which plugin's version each navigation mesh of the cell has in the
     /// game.
     pub winners: Hash128,
@@ -43,6 +46,8 @@ pub enum InputKind {
     Land,
     /// A door, furniture or marker characters walk to changed.
     Destinations,
+    /// An activator, a character's start point or a marker changed.
+    Anchors,
     /// A different plugin's version of a navigation mesh now wins.
     Winner,
     /// An object or the land in a neighbouring cell changed.
@@ -147,6 +152,18 @@ fn hash_destination(destination: &PlacedDestination) -> Hash128 {
     hasher.finish()
 }
 
+fn hash_anchor(anchor: &PlacedAnchor) -> Hash128 {
+    let mut hasher = Hasher128::new();
+    hasher
+        .text(&anchor.id.to_string())
+        .text(&anchor.plugin.to_lowercase())
+        .text(&format!("{:?}", anchor.kind));
+    for value in anchor.position.iter().chain(&anchor.extent) {
+        hasher.int(i64::from(*value));
+    }
+    hasher.finish()
+}
+
 impl CellFingerprint {
     /// The fingerprint of what was read for one cell.
     #[must_use]
@@ -169,6 +186,7 @@ impl CellFingerprint {
             objects: unordered(data.objects.iter().map(hash_object)),
             land: data.land,
             destinations: unordered(data.destinations.iter().map(hash_destination)),
+            anchors: unordered(data.anchors.iter().map(hash_anchor)),
             winners,
         }
     }
@@ -188,6 +206,9 @@ impl CellFingerprint {
         }
         if self.destinations != other.destinations {
             kinds.push(InputKind::Destinations);
+        }
+        if self.anchors != other.anchors {
+            kinds.push(InputKind::Anchors);
         }
         if self.winners != other.winners {
             kinds.push(InputKind::Winner);
@@ -235,6 +256,7 @@ impl Fingerprints {
             own.objects,
             own.land,
             own.destinations,
+            own.anchors,
             own.winners,
         ] {
             hasher.hash(part);
@@ -255,7 +277,8 @@ impl Fingerprints {
                         hasher
                             .number(1)
                             .hash(fingerprint.objects)
-                            .hash(fingerprint.land);
+                            .hash(fingerprint.land)
+                            .hash(fingerprint.anchors);
                     }
                     None => {
                         hasher.number(0);

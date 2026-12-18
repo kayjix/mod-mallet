@@ -48,6 +48,76 @@ export type PathLocation =
       cell: string;
       type: "interior";
     };
+/**
+ * Why a mesh between mods is not repaired.
+ */
+export type PathFixRefusal =
+  | {
+      type: "unsupported-game";
+    }
+  | {
+      type: "not-read";
+    }
+  | {
+      type: "nothing-lost";
+    }
+  | {
+      /**
+       * Those plugins.
+       */
+      losers: string[];
+      type: "independent";
+    }
+  | {
+      type: "no-base";
+    }
+  | {
+      type: "winner-changed";
+    }
+  | {
+      type: "override-changes-paths";
+    }
+  | {
+      /**
+       * How many.
+       */
+      count: number;
+      type: "links-would-break";
+    }
+  | {
+      type: "repaired-over-hidden";
+    }
+  | {
+      type: "not-copied";
+    }
+  | {
+      type: "same-place";
+    }
+  | {
+      type: "blocked";
+    }
+  | {
+      type: "not-joined";
+    }
+  | {
+      type: "too-large";
+    }
+  | {
+      type: "restores-nothing";
+    }
+  | {
+      /**
+       * How many.
+       */
+      count: number;
+      type: "would-lose";
+    }
+  | {
+      type: "neighbour-taken";
+    }
+  | {
+      type: "setup-changed";
+    };
 
 /**
  * Everything of the module the window reads, as one type for the
@@ -147,7 +217,25 @@ export interface BuriedCount {
    */
   protected: number;
   /**
+   * The same triangles by why each is left alone, strongest reason first:
+   * a refused cut is told with its reason, never dropped silently.
+   */
+  protectedBy?: ProtectedCount[];
+  /**
    * How many triangles it has.
+   */
+  triangles: number;
+}
+/**
+ * How many triangles are left alone for one reason.
+ */
+export interface ProtectedCount {
+  /**
+   * Why.
+   */
+  reason: "door" | "link" | "near-door" | "place" | "activator" | "npc-start" | "marker";
+  /**
+   * How many triangles.
    */
   triangles: number;
 }
@@ -296,6 +384,9 @@ export interface WorldGraft {
             }
           | {
               type: "winner-changed";
+            }
+          | {
+              type: "override-changes-paths";
             }
           | {
               /**
@@ -792,6 +883,11 @@ export interface WorldPlace {
    */
   fingerprint: string;
   /**
+   * Why a graft of an earlier mod's paths is refused here, where one was
+   * checked and refused.
+   */
+  graftRefusal?: PathFixRefusal | null;
+  /**
    * How many paths an earlier mod's version brings back.
    */
   grafted: number;
@@ -842,6 +938,12 @@ export interface WorldPlace {
    * How many could not be judged.
    */
   notJudged: number;
+  /**
+   * How many of the buried triangles are left alone because something
+   * hangs on them (doors, links, places, activators, where characters
+   * start, markers).
+   */
+  protected?: number;
 }
 /**
  * How far it got.

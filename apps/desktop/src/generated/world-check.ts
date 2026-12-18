@@ -108,7 +108,25 @@ export interface BuriedCount {
    */
   protected: number;
   /**
+   * The same triangles by why each is left alone, strongest reason first:
+   * a refused cut is told with its reason, never dropped silently.
+   */
+  protectedBy?: ProtectedCount[];
+  /**
    * How many triangles it has.
+   */
+  triangles: number;
+}
+/**
+ * How many triangles are left alone for one reason.
+ */
+export interface ProtectedCount {
+  /**
+   * Why.
+   */
+  reason: "door" | "link" | "near-door" | "place" | "activator" | "npc-start" | "marker";
+  /**
+   * How many triangles.
    */
   triangles: number;
 }
@@ -257,6 +275,9 @@ export interface WorldGraft {
             }
           | {
               type: "winner-changed";
+            }
+          | {
+              type: "override-changes-paths";
             }
           | {
               /**

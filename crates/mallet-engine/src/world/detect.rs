@@ -11,8 +11,9 @@
 use std::sync::Arc;
 
 use mallet_core::facts::models::ModelMesh;
-use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, PlacedDestination};
+use mallet_core::facts::navmeshes::{GroundCell, NavmeshShape, PlacedAnchor, PlacedDestination};
 use mallet_core::facts::objects::{BaseKind, Bounds, PlacedObject};
+use mallet_core::paths_world::ProtectedReason;
 
 use super::snapshot::{Cell, PlaceKey};
 
@@ -48,6 +49,10 @@ pub struct CellInput<'a> {
     pub ground: Option<&'a GroundCell>,
     /// The places characters walk to in the cell.
     pub destinations: &'a [PlacedDestination],
+    /// The things no cut may come close to in the cell and the ring of
+    /// cells around it (activators, where characters start, markers), in a
+    /// fixed order.
+    pub anchors: Vec<&'a PlacedAnchor>,
     /// The objects in the cell and its neighbours, in a fixed order.
     pub objects: Vec<SolidObject<'a>>,
 }
@@ -90,6 +95,16 @@ pub struct ClassHit {
     pub meshes: Vec<MeshTriangles>,
 }
 
+/// How many of the damaged triangles of a cell a cut must leave alone for
+/// one reason: they stay among what was found, and are told here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ProtectedHit {
+    /// Why.
+    pub reason: ProtectedReason,
+    /// How many triangles.
+    pub count: u32,
+}
+
 /// What a detector found in one cell.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CellDetection {
@@ -102,6 +117,11 @@ pub struct CellDetection {
     pub components: u32,
     /// How many of them nothing leads out of.
     pub closed_components: u32,
+    /// Of the damaged triangles (buried, inside an object), those a cut must
+    /// leave alone, by reason, in the order of [`ProtectedReason`]. A refused
+    /// cut is told here and never dropped.
+    #[serde(default)]
+    pub protected: Vec<ProtectedHit>,
 }
 
 impl CellDetection {
