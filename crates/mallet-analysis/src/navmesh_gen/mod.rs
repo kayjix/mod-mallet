@@ -171,6 +171,16 @@ const MARGIN: f64 = 64.0;
 /// region whose cell the box reaches. `None` where the box is too large or
 /// empty.
 pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generated> {
+    // No wood inside: pillars, furniture and rubble are no trees, and the
+    // ground between them is where characters walk.
+    let mut inside_settings;
+    let settings = if input.cell_side.is_none() && settings.wood_share > 0.0 {
+        inside_settings = settings.clone();
+        inside_settings.wood_share = 0.0;
+        &inside_settings
+    } else {
+        settings
+    };
     let (mut low, mut high) = (f64::MAX, f64::MIN);
     for tri in input.solids {
         for corner in &tri.corners {
@@ -235,7 +245,8 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
     floors.drop_small(
         least,
         input.rooted.then_some(reached.as_slice()),
-        input.rooted.then(|| {
+        // Under open sky only: inside, everything lies under a roof.
+        (input.rooted && input.cell_side.is_some()).then(|| {
             (
                 units(settings.roof_height / settings.height),
                 settings.roof_share,
