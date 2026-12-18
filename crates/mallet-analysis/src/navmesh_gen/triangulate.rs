@@ -328,7 +328,15 @@ fn one(
         if round > REFINE_ROUNDS {
             break;
         }
-        let wrong = off_the_ground(field, floors, region, &tin.points, &kept, settings);
+        let mut wrong = off_the_ground(field, floors, region, &tin.points, &kept, settings);
+        // Paths made from nothing keep the stairs; those laid beside paths that
+        // exist leave a steep sliver out.
+        if seams.is_none() {
+            let added = split_steep(
+                field, floors, region, &tin, &kept, &polygons, &wrong, settings,
+            );
+            wrong.extend(added);
+        }
         if wrong.is_empty() {
             break;
         }
@@ -504,6 +512,135 @@ fn off_the_ground(
         }
     }
     found
+}
+
+/// Points inside the steep triangles of `tin` that keep two parts of the net
+/// apart: a sliver across a stair or a ramp that joins two levels is far too
+/// steep to keep (see [`far_too_steep`]), and where it is all that joins what
+/// lies on either side it is cut by a point at the ground there, so that the
+/// pieces follow the ground and the stair is not left with a hole. `kept` are
+/// the triangles that stay. A sliver beside a wall or a drop, which joins
+/// nothing, is left out as before.
+#[allow(clippy::too_many_arguments)]
+fn split_steep(
+    field: &Heightfield,
+    floors: &Floors,
+    region: usize,
+    tin: &Tin,
+    kept: &[[usize; 3]],
+    polygons: &[Vec<Xy>],
+    added: &[[f64; 3]],
+    settings: &Settings,
+) -> Vec<[f64; 3]> {
+    // Every triangle of the outline: those that stay and those too steep.
+    let mut all: Vec<([usize; 3], bool)> = kept.iter().map(|triangle| (*triangle, false)).collect();
+    let stays: HashSet<[usize; 3]> = kept.iter().copied().collect();
+    for triangle in tin.triangles() {
+        if stays.contains(&triangle) {
+            continue;
+        }
+        let corners: Vec<[f64; 3]> = triangle
+            .iter()
+            .filter_map(|corner| tin.points.get(*corner).copied())
+            .collect();
+        let [a, b, c] = corners.as_slice() else {
+            continue;
+        };
+        let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
+        if crate::tin::orient(*a, *b, *c) / 2.0 >= 1.0
+            && far_too_steep(*a, *b, *c, settings)
+            && inside(polygons, middle)
+        {
+            all.push((triangle, true));
+        }
+    }
+    if all.iter().all(|(_, steep)| !steep) {
+        return Vec::new();
+    }
+    // The triangles that share an edge are one part: first with the steep
+    // ones in, then those that stay alone.
+    let mut with: Vec<usize> = (0..all.len()).collect();
+    let mut without: Vec<usize> = (0..all.len()).collect();
+    let mut edge_of: HashMap<(usize, usize), usize> = HashMap::new();
+    for (number, (triangle, steep)) in all.iter().enumerate() {
+        for (from, to) in directed(triangle) {
+            let key = (from.min(to), from.max(to));
+            if let Some(other) = edge_of.insert(key, number) {
+                join(&mut with, number, other);
+                if !*steep && all.get(other).is_some_and(|(_, other_steep)| !other_steep) {
+                    join(&mut without, number, other);
+                }
+            }
+        }
+    }
+    // A part with the steep ones in that holds two parts that stay.
+    let mut inside_part: HashMap<usize, HashSet<usize>> = HashMap::new();
+    for (number, (_, steep)) in all.iter().enumerate() {
+        if !*steep {
+            let (whole_part, small_part) = (root(&mut with, number), root(&mut without, number));
+            inside_part
+                .entry(whole_part)
+                .or_default()
+                .insert(small_part);
+        }
+    }
+    let mut taken: HashSet<(i64, i64)> = tin
+        .points
+        .iter()
+        .chain(added)
+        .map(|point| (whole(point[0] / 3.0), whole(point[1] / 3.0)))
+        .collect();
+    let mut found = Vec::new();
+    for (number, (triangle, steep)) in all.iter().enumerate() {
+        if !*steep {
+            continue;
+        }
+        let part = root(&mut with, number);
+        if inside_part.get(&part).is_none_or(|parts| parts.len() < 2) {
+            continue;
+        }
+        let corners: Vec<[f64; 3]> = triangle
+            .iter()
+            .filter_map(|corner| tin.points.get(*corner).copied())
+            .collect();
+        let [a, b, c] = corners.as_slice() else {
+            continue;
+        };
+        let middle = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
+        let here = (a[2] + b[2] + c[2]) / 3.0;
+        let Some(ground) = ground_at(field, floors, region, middle[0], middle[1], here) else {
+            continue;
+        };
+        let key = (whole(middle[0] / 3.0), whole(middle[1] / 3.0));
+        if (-1..=1).all(|dx| (-1..=1).all(|dy| !taken.contains(&(key.0 + dx, key.1 + dy)))) {
+            taken.insert(key);
+            found.push([middle[0], middle[1], ground]);
+        }
+    }
+    found
+}
+
+/// The part `at` belongs to, in a forest kept as parents.
+fn root(parent: &mut [usize], mut at: usize) -> usize {
+    while let Some(&up) = parent.get(at) {
+        if up == at {
+            break;
+        }
+        let grand = parent.get(up).copied().unwrap_or(up);
+        if let Some(slot) = parent.get_mut(at) {
+            *slot = grand;
+        }
+        at = grand;
+    }
+    at
+}
+
+/// Joins the parts of `a` and `b`.
+fn join(parent: &mut [usize], a: usize, b: usize) {
+    let (x, y) = (root(parent, a), root(parent, b));
+    if let Some(slot) = parent.get_mut(x) {
+        *slot = y;
+    }
 }
 
 /// The height of the ground of `region` at `x`, `y` that lies nearest to

@@ -23,6 +23,8 @@ pub(crate) struct Span {
     pub(crate) max: i32,
     /// Whether one can stand on the top.
     pub(crate) walk: bool,
+    /// Whether the top is a piece of the game's land, not of a model.
+    pub(crate) land: bool,
 }
 
 /// The solid world in columns.
@@ -176,7 +178,15 @@ impl Heightfield {
                     .ok()
                     .and_then(|index| self.columns.get_mut(index))
                 {
-                    insert(spans, Span { min, max, walk });
+                    insert(
+                        spans,
+                        Span {
+                            min,
+                            max,
+                            walk,
+                            land,
+                        },
+                    );
                 }
             }
         }
@@ -255,7 +265,7 @@ fn walkable(corners: &[[f64; 3]; 3], slope: f64, both_ways: bool) -> bool {
 }
 
 /// Adds `new` to the spans of a column, which stay sorted and apart.
-fn insert(spans: &mut Vec<Span>, mut new: Span) {
+pub(crate) fn insert(spans: &mut Vec<Span>, mut new: Span) {
     let mut at = 0;
     while let Some(span) = spans.get(at).copied() {
         if span.max < new.min {
@@ -266,17 +276,18 @@ fn insert(spans: &mut Vec<Span>, mut new: Span) {
             break;
         }
         // They overlap or touch: one span, of the higher top's kind.
-        let walk = if (span.max - new.max).abs() <= MERGE {
-            span.walk || new.walk
+        let (walk, land) = if (span.max - new.max).abs() <= MERGE {
+            (span.walk || new.walk, span.land && new.land)
         } else if span.max > new.max {
-            span.walk
+            (span.walk, span.land)
         } else {
-            new.walk
+            (new.walk, new.land)
         };
         new = Span {
             min: new.min.min(span.min),
             max: new.max.max(span.max),
             walk,
+            land,
         };
         spans.remove(at);
     }

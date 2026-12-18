@@ -1354,3 +1354,186 @@ fn a_landing_short_of_the_old_floor_in_length_and_height_is_joined() {
     });
     assert!(joined, "{meshes:#?}");
 }
+
+/// The triangles of `mesh` reached from the triangle `start` over shared edges.
+fn triangles_of_one_part(mesh: &RegionMesh, start: usize) -> std::collections::BTreeSet<usize> {
+    let mut seen = std::collections::BTreeSet::from([start]);
+    let mut queue = vec![start];
+    while let Some(number) = queue.pop() {
+        for side in mesh.sides.get(number).into_iter().flatten() {
+            if let Side::Triangle(other) = side
+                && seen.insert(*other)
+            {
+                queue.push(*other);
+            }
+        }
+    }
+    seen
+}
+
+/// Whether the ground at `a` and at `b` (each at about its height) lies on
+/// triangles that are one part: one can walk from one over the shared edges
+/// of the triangles to the other.
+fn one_part(meshes: &[RegionMesh], a: ([f64; 2], f64), b: ([f64; 2], f64)) -> bool {
+    let (Some(first), Some(second)) = (mesh_at(meshes, a.0, a.1), mesh_at(meshes, b.0, b.1)) else {
+        return false;
+    };
+    if first != second {
+        return false;
+    }
+    let mesh = &meshes[first];
+    let on = |at: [f64; 2], z: f64| {
+        mesh.triangles.iter().position(|triangle| {
+            let corners = triangle.map(|corner| mesh.vertices[corner]);
+            contains(corners, at) && (height_at(corners, at) - z).abs() < 30.0
+        })
+    };
+    match (on(a.0, a.1), on(b.0, b.1)) {
+        (Some(start), Some(end)) => triangles_of_one_part(mesh, start).contains(&end),
+        _ => false,
+    }
+}
+
+/// Two decks of ground, the west one at height 0 and the east one at `rise`,
+/// with `gap` units between them where `between` stands (nothing for a crack).
+fn two_decks(gap: f64, rise: f64, between: Vec<Tri>) -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [512.0, 1024.0], 0.0);
+    solids.extend(floor([512.0 + gap, 0.0], [1024.0 + gap, 1024.0], rise));
+    solids.extend(between);
+    solids
+}
+
+fn decks_joined(gap: f64, rise: f64, between: Vec<Tri>) -> bool {
+    let solids = two_decks(gap, rise, between);
+    let meshes = run(&solids, [0.0, 0.0], [1024.0 + gap, 1024.0], None);
+    one_part(&meshes, ([250.0, 512.0], 0.0), ([780.0 + gap, 512.0], rise))
+}
+
+/// A face rising from `0` to `top` over the gap that starts at x 512: too
+/// steep to walk, as the riser of a stair is.
+fn riser(gap: f64, top: f64) -> Vec<Tri> {
+    let (a, b, c, d) = (
+        [512.0, 0.0, 0.0],
+        [512.0 + gap, 0.0, top],
+        [512.0 + gap, 1024.0, top],
+        [512.0, 1024.0, 0.0],
+    );
+    vec![Tri { corners: [a, b, c] }, Tri { corners: [a, c, d] }]
+}
+
+#[test]
+fn a_steep_face_a_column_wide_between_two_decks_a_step_apart_is_bridged() {
+    // 20 up over 16: a face steeper than any character walks.
+    assert!(decks_joined(16.0, 20.0, riser(16.0, 20.0)));
+}
+
+#[test]
+fn a_crack_of_two_columns_between_decks_at_one_height_is_bridged() {
+    assert!(decks_joined(32.0, 0.0, Vec::new()));
+}
+
+#[test]
+fn a_gap_of_four_columns_is_not_bridged() {
+    assert!(!decks_joined(64.0, 0.0, Vec::new()));
+}
+
+#[test]
+fn decks_more_than_a_step_apart_are_not_bridged() {
+    assert!(!decks_joined(16.0, 60.0, riser(16.0, 60.0)));
+}
+
+#[test]
+fn a_wall_between_two_decks_is_not_bridged() {
+    // Two columns thick and 200 high: nobody steps over.
+    let wall = block([512.0, 0.0, 0.0], [544.0, 1024.0, 200.0]);
+    assert!(!decks_joined(32.0, 0.0, wall));
+}
+
+#[test]
+fn a_low_thing_in_open_ground_is_walked_round_not_bridged() {
+    // One ground, a post of 16 on it: the heightfield keeps the post's top
+    // as a floor of its own or not, and the ground round it is one part either
+    // way; nothing is made over the post's sides.
+    let mut solids = floor([0.0, 0.0], [1024.0, 1024.0], 0.0);
+    solids.extend(block([480.0, 480.0, 0.0], [544.0, 544.0, 16.0]));
+    let settings = Settings::skyrim(16.0);
+    let mut field = raster::Heightfield::new(
+        &settings,
+        [0.0, 0.0],
+        [1024.0, 1024.0],
+        -4.0,
+        400.0,
+        1_000_000,
+    )
+    .unwrap();
+    for tri in &solids {
+        field.add(&settings, tri);
+    }
+    field.step_over_low_obstacles(11);
+    let made = field.bridge_gaps(32, 11);
+    assert_eq!(made, bridge::Bridged::default());
+}
+
+#[test]
+fn what_is_bridged_stays_off_the_paths_laid_beside_paths_that_exist() {
+    // Beside open edges of paths that exist the ground is left as it is: the
+    // two decks stay apart there.
+    let solids = two_decks(32.0, 0.0, Vec::new());
+    let covered = |point: [f64; 3]| point[0] > 5000.0;
+    let meshes = generate(
+        &Settings::skyrim(16.0),
+        &Input {
+            solids: &solids,
+            min: [0.0, 0.0],
+            max: [1056.0, 1024.0],
+            cell_side: None,
+            seeds: &[],
+            rooted: false,
+            seams: Some(&Seams {
+                covered: &covered,
+                points: &[],
+                segments: &[],
+            }),
+        },
+    )
+    .map_or_else(Vec::new, |made| made.meshes);
+    assert!(!one_part(
+        &meshes,
+        ([250.0, 512.0], 0.0),
+        ([812.0, 512.0], 0.0)
+    ));
+}
+
+/// Two rooms joined by a stair corridor between walls: the west room at
+/// height 0, the east one on a block `rise` high, the steps `width` wide.
+fn rooms_up_a_narrow_stair(rise: f64, step: f64, width: f64) -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [512.0, 1024.0], 0.0);
+    solids.extend(block([1536.0, 0.0, 0.0], [2048.0, 1024.0, rise]));
+    solids.extend(stairs(
+        512.0,
+        464.0,
+        width,
+        0.0,
+        rise,
+        step,
+        1024.0 / (rise / step),
+    ));
+    // Walls along both sides of the stair.
+    solids.extend(block([512.0, 400.0, 0.0], [1536.0, 464.0, rise + 200.0]));
+    solids.extend(block(
+        [512.0, 464.0 + width, 0.0],
+        [1536.0, 464.0 + width + 64.0, rise + 200.0],
+    ));
+    solids
+}
+
+#[test]
+fn a_narrow_stair_whose_steps_make_steep_slivers_is_not_left_with_a_hole() {
+    let solids = rooms_up_a_narrow_stair(240.0, 40.0, 96.0);
+    let meshes = run(&solids, [0.0, 0.0], [2048.0, 1024.0], None);
+    assert!(
+        one_part(&meshes, ([250.0, 512.0], 0.0), ([1800.0, 512.0], 240.0)),
+        "{} regions",
+        meshes.len()
+    );
+}
