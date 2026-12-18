@@ -7,8 +7,8 @@ import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
-import { useNotFineInGame } from "./checked-marks";
-import { latestMark, type NotFineMark } from "./game-check-tests";
+import { useNotFinePlaces } from "./checked-marks";
+import type { NotFineMark } from "./game-check-tests";
 import type { RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
 import { NotFineSign } from "./not-fine-mark";
@@ -17,6 +17,7 @@ import { passagePlace } from "./passages";
 import { pinsOf } from "./patch";
 import { PinIcon } from "./pins";
 import { type Cluster, decidedOf, openIn } from "./review-clusters";
+import { reportMark, spotPlaceKey } from "./review-report-marks";
 import { useReviewStepTexts } from "./review-step-texts";
 import { managerOf } from "./review-steps";
 import type { ReviewStep } from "./review-texts";
@@ -77,7 +78,7 @@ export function ReportStep({
   const manager = managerOf(report);
   const hidden = decisions.hiddenKeys;
   const worlds = report.map.worlds;
-  const notFine = useNotFineInGame(report);
+  const notFine = useNotFinePlaces(report);
 
   // Place by place, pair by pair, in the order of the collisions step.
   const pairs = new Map<string, PairLine>();
@@ -127,9 +128,10 @@ export function ReportStep({
       kept: flip && (kept === 0 || kept === 1) ? (kept === 0 ? 1 : 0) : kept,
       open: openIn(cluster) > 0,
       hidden: flip ? [count[1], count[0]] : count,
-      notFine: latestMark(
+      notFine: reportMark(
         notFine,
-        cluster.spots.map((spot) => spot.key),
+        cluster.spots.map(({ item }) => spotPlaceKey(item.spot.location)),
+        kept !== null,
       ),
     });
     pairs.set(pairKey, pair);
@@ -149,6 +151,15 @@ export function ReportStep({
     .slice(0, SHOWN);
   const pinned = pinsOf(patchChoices).size;
   const install = open.install ?? 0;
+  // The latest not-fine mark of the pair, to show where the pair is closed.
+  const pairMark = (pair: PairLine): NotFineMark | null =>
+    pair.places.reduce<NotFineMark | null>(
+      (latest, place) =>
+        place.notFine !== null && (latest === null || place.notFine.at > latest.at)
+          ? place.notFine
+          : latest,
+      null,
+    );
   const pairName = (pair: PairLine) => `${short(pair.plugins[0])} ⟷ ${short(pair.plugins[1])}`;
 
   return (
@@ -198,6 +209,9 @@ export function ReportStep({
                       title={
                         <span className="review-report-pair-title">
                           <strong>{pairName(pair)}</strong>
+                          {pairMark(pair) !== null && (
+                            <NotFineSign mark={pairMark(pair) as NotFineMark} />
+                          )}
                           <span className="aside">
                             {s.pairLine(
                               pair.places.length,
