@@ -37,6 +37,8 @@ export interface PathsUnlaidTexts {
   /** The tier of a result, as a chip, and what it means. */
   tier: Record<Tier, string>;
   tierHint: Record<Tier, string>;
+  /** Added to a tier's tooltip where the repair rests on old paths put back. */
+  leansOnOld: string;
   reached: (names: string) => string;
   lost: (names: string) => string;
   lostWarning: string;
@@ -92,6 +94,7 @@ const en: PathsUnlaidTexts = {
     experimental:
       "Experimental: the new paths do not pass the checks, or nothing shows that characters get onto them. They have not been tried in the game.",
   },
+  leansOnOld: "Part of this rests on old paths that were put back where they were.",
   reached: (names) => `Characters then reach: ${names}.`,
   lost: (names) => `Characters then no longer reach: ${names}.`,
   lostWarning:
@@ -166,6 +169,7 @@ const de: PathsUnlaidTexts = {
     experimental:
       "Versuch: Die neuen Wege bestehen die Prüfungen nicht, oder nichts zeigt, dass Figuren daraufkommen. Im Spiel sind sie nicht ausprobiert.",
   },
+  leansOnOld: "Ein Teil davon beruht auf alten Wegen, die wieder an ihren Platz gesetzt wurden.",
   reached: (names) => `Figuren erreichen dann: ${names}.`,
   lost: (names) => `Figuren erreichen dann nicht mehr: ${names}.`,
   lostWarning:

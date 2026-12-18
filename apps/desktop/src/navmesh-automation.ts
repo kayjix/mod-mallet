@@ -42,6 +42,8 @@ export interface NavmeshProposal {
   tier: Tier | null;
   /** How many navigation meshes it makes new. */
   newMeshes: number;
+  /** How many proofs of its reach rest on old paths the repair put back; 0 where none. */
+  leansOnOld?: number;
   /** What Automatic does with it. */
   takes: Takes;
   /** The places characters no longer reach with it, by name. */
@@ -122,6 +124,7 @@ export function buildProposal(
     place: place.place,
     tier,
     newMeshes: check?.newMeshes ?? 0,
+    leansOnOld: check?.quality?.leansOnOld ?? 0,
     takes,
     lost,
     offer: generatedOffer(
@@ -148,6 +151,7 @@ export function regionProposal(
     place: nameOf(conflict),
     tier,
     newMeshes: found.newMeshes,
+    leansOnOld: found.quality?.leansOnOld ?? 0,
     takes,
     lost: found.lost,
     offer: generatedOffer(

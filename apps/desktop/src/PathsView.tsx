@@ -72,7 +72,7 @@ import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { LegendBox } from "./paths-legend-box";
 import { usePathsMode, withPaths } from "./paths-mode";
 import { pathsModeTexts } from "./paths-mode-texts";
-import { lostArea } from "./paths-relay";
+import { leanTitle, lostArea } from "./paths-relay";
 import {
   type ChosenSeen,
   newlyChosen,
@@ -1541,7 +1541,10 @@ function RepairAllSafe({
                       return found === undefined || tier === null ? null : (
                         <>
                           {" "}
-                          <Chip tone={TIER_TONE[tier]} title={u.tierHint[tier]}>
+                          <Chip
+                            tone={TIER_TONE[tier]}
+                            title={leanTitle(u.tierHint[tier], u.leansOnOld, found.leansOnOld)}
+                          >
                             {u.tier[tier]}
                           </Chip>
                           {found.newMeshes > 0 && <> · {u.newMeshes(found.newMeshes)}</>}

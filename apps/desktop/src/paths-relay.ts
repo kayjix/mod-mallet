@@ -112,6 +112,11 @@ export function tierTitle(
   return (quality?.leansOnOld ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
 }
 
+/** A tier's tooltip with the line about old paths put back, where `count` is above 0. */
+export function leanTitle(hint: string, leansOnOld: string, count: number | undefined): string {
+  return (count ?? 0) > 0 ? `${hint} ${leansOnOld}` : hint;
+}
+
 /** The tier of a check, when the generator rated it. */
 export function tierOf(check: PathBuildCheck): Tier | null {
   return check.quality?.tier ?? null;

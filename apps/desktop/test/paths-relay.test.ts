@@ -15,6 +15,7 @@ import {
 } from "../src/path-builds.ts";
 import {
   boxAround,
+  leanTitle,
   placeArea,
   RELAY_MARGIN,
   relayBuild,
@@ -141,6 +142,9 @@ test("a tier that leans on old paths put back says so in its tooltip", () => {
   assert.equal(tierTitle("Good.", { ...quality, leansOnOld: 0 }, "Leans."), "Good.");
   assert.equal(tierTitle("Good.", { ...quality, leansOnOld: 2 }, "Leans."), "Good. Leans.");
   assert.equal(tierTitle("Good.", null, "Leans."), "Good.");
+  assert.equal(leanTitle("Good.", "Leans.", 3), "Good. Leans.");
+  assert.equal(leanTitle("Good.", "Leans.", 0), "Good.");
+  assert.equal(leanTitle("Good.", "Leans.", undefined), "Good.");
   for (const lang of ["en", "de"] as const) {
     assert.notEqual(pathsRelayTexts[lang].leansOnOld, "");
   }
