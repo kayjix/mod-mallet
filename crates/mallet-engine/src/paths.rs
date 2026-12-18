@@ -100,6 +100,7 @@ pub(crate) fn paths_plugin(
         }
     }
     let planned = between_records(scan, repairs, &mut records, &mut refused);
+    crate::path_world::add_world_records(scan, repairs, &mut records, &mut refused, &mut origins);
     built_records(
         scan,
         repairs,

@@ -49,6 +49,11 @@ pub struct PathRepairs {
     /// built again when the plugin is written.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub builds: Vec<crate::path_build::PathBuild>,
+    /// What the user chose for whole places in "Mallet your world": buried
+    /// triangles dissolved, an earlier mod's paths grafted back. Each is
+    /// checked again, against its fingerprint, when the plugin is written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub world: Vec<crate::paths_world::WorldChoice>,
 }
 
 /// The meshes to repair in one place.
@@ -81,6 +86,7 @@ impl PathRepairs {
         !self.between.is_empty()
             || !self.edits.is_empty()
             || !self.builds.is_empty()
+            || !self.world.is_empty()
             || self.places.iter().any(RepairPlace::wanted)
     }
 }

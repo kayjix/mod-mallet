@@ -109,6 +109,24 @@ export type Action =
       plugin: string;
       type: "remove-load-after";
     };
+/**
+ * One thing done in a place.
+ */
+export type WorldStep =
+  | {
+      type: "dissolve";
+    }
+  | {
+      /**
+       * The plugin whose paths are grafted.
+       */
+      loser: string;
+      /**
+       * The mesh, as in [`crate::paths_between::PathConflict::navmesh`].
+       */
+      navmesh: string;
+      type: "graft";
+    };
 
 /**
  * Every version of a thing the setup has: what the game and each mod
@@ -427,6 +445,12 @@ export interface PathRepairs {
    * Each place with meshes to repair.
    */
   places: RepairPlace[];
+  /**
+   * What the user chose for whole places in "Mallet your world": buried
+   * triangles dissolved, an earlier mod's paths grafted back. Each is
+   * checked again, against its fingerprint, when the plugin is written.
+   */
+  world?: WorldChoice[];
 }
 /**
  * The repair the user chose for one mesh, as the patch carries it.
@@ -821,6 +845,47 @@ export interface ObjectRef7 {
    * The plugin's file name.
    */
   plugin: string;
+}
+/**
+ * What the user chose to have done in one place, as the patch carries it.
+ */
+export interface WorldChoice {
+  /**
+   * The fingerprint of the place when the choice was made (see the
+   * engine's `world_fingerprint`): the repair is refused when the plugin
+   * is written if the place reads otherwise by then.
+   */
+  fingerprint: string;
+  /**
+   * The cell.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * The steps, in the order they are made.
+   */
+  steps: WorldStep[];
 }
 /**
  * The mod to switch off.

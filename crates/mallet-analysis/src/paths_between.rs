@@ -143,6 +143,10 @@ pub struct Checks<'a> {
     /// game uses: a graft leaves out the loser's triangles on those placed
     /// or changed by a plugin other than the loser and those it builds on.
     pub objects: &'a [(Hidden<'a>, &'a str)],
+    /// The loser's triangles, by their numbers there, a graft leaves out
+    /// as if an object stood on them: those the provenance check found to
+    /// run through what the winner respected.
+    pub exclude: &'a [u32],
 }
 
 impl Checks<'_> {
@@ -150,6 +154,7 @@ impl Checks<'_> {
     pub const PLAIN: Checks<'static> = Checks {
         graft: true,
         objects: &[],
+        exclude: &[],
     };
 }
 
@@ -239,7 +244,9 @@ pub fn plan_with(
                     objects.push(shape);
                 }
             }
-            match paths_graft::graft(
+            let excluded: std::collections::BTreeSet<u32> =
+                checks.exclude.iter().copied().collect();
+            match paths_graft::graft_excluding(
                 winner,
                 loser,
                 &known,
@@ -247,6 +254,7 @@ pub fn plan_with(
                 &objects,
                 &lost_doors,
                 &own,
+                &excluded,
             ) {
                 Ok(graft) => {
                     if best
@@ -986,6 +994,7 @@ mod tests {
             Checks {
                 graft: false,
                 objects: &[],
+                exclude: &[],
             },
         )
     }

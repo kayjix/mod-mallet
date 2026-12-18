@@ -207,8 +207,6 @@ pub struct Graft {
 /// # Errors
 ///
 /// Why nothing can be grafted, with what was found.
-// The stages of the graft, one after the other, as the module describes.
-#[allow(clippy::too_many_lines)]
 pub fn graft(
     winner: &NavmeshShape,
     loser: &NavmeshShape,
@@ -217,6 +215,38 @@ pub fn graft(
     objects: &[Hidden<'_>],
     lost_doors: &[RecordId],
     made_with: &[Hidden<'_>],
+) -> Result<Graft, (GraftRefusal, GraftCounts)> {
+    graft_excluding(
+        winner,
+        loser,
+        known,
+        neighbours,
+        objects,
+        lost_doors,
+        made_with,
+        &BTreeSet::new(),
+    )
+}
+
+/// As [`graft`], leaving out the triangles of the loser's `excluded` (by
+/// their numbers there) as if an object stood on them: the provenance
+/// check ([`crate::paths_provenance`]) names the ones that would run
+/// through something the winner respected.
+///
+/// # Errors
+///
+/// Why nothing can be grafted, with what was found.
+// The stages of the graft, one after the other, as the module describes.
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+pub fn graft_excluding(
+    winner: &NavmeshShape,
+    loser: &NavmeshShape,
+    known: &[&NavmeshShape],
+    neighbours: &[&NavmeshShape],
+    objects: &[Hidden<'_>],
+    lost_doors: &[RecordId],
+    made_with: &[Hidden<'_>],
+    excluded: &BTreeSet<u32>,
 ) -> Result<Graft, (GraftRefusal, GraftCounts)> {
     let mut counts = GraftCounts::default();
     let winner_keys = keys(winner);
@@ -302,10 +332,11 @@ pub fn graft(
         })
         .collect();
     own.retain(|number| {
-        let blocked = usize::try_from(*number)
-            .ok()
-            .and_then(|index| corners_of(loser, index))
-            .is_some_and(|corners| surfaces.iter().any(|surface| in_the_way(surface, corners)));
+        let blocked = excluded.contains(number)
+            || usize::try_from(*number)
+                .ok()
+                .and_then(|index| corners_of(loser, index))
+                .is_some_and(|corners| surfaces.iter().any(|surface| in_the_way(surface, corners)));
         if blocked {
             counts.blocked += 1;
         }
@@ -1405,7 +1436,7 @@ impl Gaps<'_> {
 
 /// Whether the object of `surface` stands on a triangle of the paths with
 /// `corners` or runs through it at a character's height, as a wall does.
-fn in_the_way(surface: &Surface, corners: [Point; 3]) -> bool {
+pub(crate) fn in_the_way(surface: &Surface, corners: [Point; 3]) -> bool {
     surface.blocks_any(corners) || surface.crosses(corners)
 }
 
@@ -1657,7 +1688,7 @@ fn count_u32(value: usize) -> u32 {
 }
 
 /// The corners of triangle `index`, in game units.
-fn corners_of(shape: &NavmeshShape, index: usize) -> Option<[Point; 3]> {
+pub(crate) fn corners_of(shape: &NavmeshShape, index: usize) -> Option<[Point; 3]> {
     mesh_corners(shape, *shape.triangles.get(index)?)
 }
 
@@ -1906,13 +1937,13 @@ fn bucket(x: f64, y: f64) -> (i64, i64) {
 
 /// Triangles sorted into squares by the box around them.
 #[derive(Default)]
-struct Buckets {
+pub(crate) struct Buckets {
     triangles: Vec<[Point; 3]>,
     squares: HashMap<(i64, i64), Vec<usize>>,
 }
 
 impl Buckets {
-    fn add(&mut self, corners: [Point; 3]) {
+    pub(crate) fn add(&mut self, corners: [Point; 3]) {
         if corners.iter().flatten().any(|value| !value.is_finite()) {
             return;
         }
@@ -1951,7 +1982,7 @@ impl Buckets {
 
     /// Whether `corners` lie over one of the triangles, less than
     /// [`CLEARANCE`] apart in height where they overlap.
-    fn overlaps(&self, corners: &[Point; 3]) -> bool {
+    pub(crate) fn overlaps(&self, corners: &[Point; 3]) -> bool {
         if corners.iter().flatten().any(|value| !value.is_finite()) {
             return false;
         }

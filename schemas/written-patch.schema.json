@@ -358,6 +358,11 @@
           "description": "The paths that went along with objects the patch moves.",
           "type": "string",
           "const": "carried"
+        },
+        {
+          "description": "What the user chose for one place in \"Mallet your world\": buried\ntriangles dissolved, an earlier mod's paths grafted back.",
+          "type": "string",
+          "const": "world"
         }
       ]
     },

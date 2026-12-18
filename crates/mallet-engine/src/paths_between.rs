@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mallet_analysis::paths_between::{self, Checks, Fix, Plan, Plugins};
 use mallet_analysis::paths_lost::{self, Proof};
+use mallet_analysis::paths_provenance;
 use mallet_analysis::reachability;
 use mallet_analysis::walkways::Hidden;
 use mallet_core::ObjectRef;
@@ -245,11 +246,17 @@ impl Checked {
 /// and proved on the paths around: refused where it brings nothing lost
 /// back or costs characters a place, and then the other repairs are
 /// checked. `None` if the setup or the mesh's cell cannot be read.
+/// With `strict` (the repairs of "Mallet your world"), the triangles a graft
+/// restores are looked at once more against the objects and holes the
+/// winner respected ([`paths_provenance::obstacle_violations`]): a triangle
+/// of the loser's that runs through one is left out, and a triangle laid in a
+/// gap between the two borders that does fails the graft.
 #[allow(clippy::too_many_lines)]
-pub(crate) fn check(
+pub(crate) fn check_with(
     options: &ScanOptions,
     navmesh: &str,
     location: &PathLocation,
+    strict: bool,
 ) -> Option<Checked> {
     let id = navmesh_id(navmesh)?;
     let game = options.game().ok()?;
@@ -323,8 +330,12 @@ pub(crate) fn check(
             Checks {
                 graft: true,
                 objects: &obstacles,
+                exclude: &[],
             },
         );
+        if strict {
+            plan = tighten(plan, &shapes, &neighbours, &connected, &plugins, &obstacles);
+        }
         // Proved on the paths around: something lost is reached again and
         // nothing reached today is lost.
         if let (Fix::Graft { loser, .. }, Some(after)) = (&plan.fix, &plan.after)
@@ -367,6 +378,7 @@ pub(crate) fn check(
                         Checks {
                             graft: false,
                             objects: &[],
+                            exclude: &[],
                         },
                     );
                     plan = match without.fix {
@@ -451,6 +463,94 @@ pub(crate) fn check(
     })
 }
 
+/// How many times a graft is made again without the triangles that run
+/// through something.
+const TIGHTEN_ROUNDS: usize = 4;
+
+/// The graft of `plan` looked at once more against `obstacles`, the objects
+/// around with the plugin whose version the game uses of each, and the holes
+/// the winner made (what the versions it was made with had and it took out):
+/// the triangles of the loser's that run through one are left out and the
+/// graft is made again, until none does. A triangle laid in a gap between
+/// the two borders that does, or a graft that is still not clean after
+/// [`TIGHTEN_ROUNDS`] rounds, fails: the plan is refused as blocked.
+fn tighten(
+    mut plan: Plan,
+    shapes: &[&NavmeshShape],
+    neighbours: &[&NavmeshShape],
+    connected: &dyn Fn(&RecordId) -> bool,
+    plugins: &Plugins<'_>,
+    obstacles: &[(Hidden<'_>, &str)],
+) -> Plan {
+    let Some((winner, earlier)) = shapes.split_last() else {
+        return plan;
+    };
+    let known: Vec<&NavmeshShape> = earlier
+        .iter()
+        .copied()
+        .filter(|version| {
+            (plugins.official)(&version.plugin)
+                || (plugins.builds_on)(&winner.plugin, &version.plugin)
+        })
+        .collect();
+    let holes = paths_provenance::holes_of(winner, &known);
+    let mut exclude: Vec<u32> = Vec::new();
+    for _ in 0..TIGHTEN_ROUNDS {
+        let Fix::Graft { loser, graft } = &plan.fix else {
+            return plan;
+        };
+        let Some(loser_shape) = shapes.get(*loser) else {
+            return plan;
+        };
+        let made_with = |plugin: &str| {
+            plugin.eq_ignore_ascii_case(&loser_shape.plugin)
+                || (plugins.builds_on)(&loser_shape.plugin, plugin)
+        };
+        let (mut own, mut others): (Vec<Hidden<'_>>, Vec<Hidden<'_>>) = (Vec::new(), Vec::new());
+        for (object, plugin) in obstacles {
+            let copy = Hidden {
+                object: object.object,
+                mesh: object.mesh,
+                bounds: object.bounds,
+                kind: None,
+            };
+            if made_with(plugin) {
+                own.push(copy);
+            } else {
+                others.push(copy);
+            }
+        }
+        let violations = paths_provenance::obstacle_violations(
+            graft,
+            winner.triangles.len(),
+            &others,
+            &own,
+            &holes,
+        );
+        if violations.is_empty() {
+            return plan;
+        }
+        if violations.iter().any(|each| each.from_loser.is_none()) {
+            break;
+        }
+        exclude.extend(violations.iter().filter_map(|each| each.from_loser));
+        exclude.sort_unstable();
+        exclude.dedup();
+        plan = paths_between::plan_with(
+            shapes,
+            neighbours,
+            connected,
+            plugins,
+            Checks {
+                graft: true,
+                objects: obstacles,
+                exclude: &exclude,
+            },
+        );
+    }
+    Plan::refused(plan.winner, PathFixRefusal::Blocked, plan.lost_doors)
+}
+
 /// Objects with their shapes, and the models read.
 type Shaped = (
     Vec<(PlacedObject, ObjectShape)>,
@@ -530,17 +630,28 @@ fn graft_objects(
 /// (ADR 0093), would do, or why it is not repaired, with the doors the
 /// losers connected, the places whose way changes, what it restores and
 /// which meshes it writes. `None` if the setup cannot be read.
-#[allow(clippy::too_many_lines)]
 pub fn path_fix(
     options: &ScanOptions,
     navmesh: &str,
     location: &PathLocation,
 ) -> Option<PathFixCheck> {
+    path_fix_with(options, navmesh, location, false)
+}
+
+/// As [`path_fix`]; with `strict`, a graft is checked once more against the
+/// objects and holes the winner respected ([`check_with`]).
+#[allow(clippy::too_many_lines)]
+pub(crate) fn path_fix_with(
+    options: &ScanOptions,
+    navmesh: &str,
+    location: &PathLocation,
+    strict: bool,
+) -> Option<PathFixCheck> {
     let started = std::time::Instant::now();
     let writes = options
         .game()
         .is_ok_and(|game| mallet_game_bethesda::moves::plugin_format(game).is_some());
-    let checked = check(options, navmesh, location)?;
+    let checked = check_with(options, navmesh, location, strict)?;
     let winner = checked.plan.winner.and_then(|index| checked.version(index));
     let name_of = |index: usize| {
         checked
@@ -852,13 +963,28 @@ fn consequences(checked: &Checked, repaired: bool) -> (Vec<DoorAfter>, Vec<Reach
 /// neighbouring meshes after it, checked again on the setup as it is now,
 /// each with the mesh as planned, to compare with what is written; or why
 /// it is not written.
-#[allow(clippy::too_many_lines)]
 pub(crate) fn record_for(
     options: &ScanOptions,
     choice: &PathFixChoice,
 ) -> Result<Vec<(NavmeshRecord, NavmeshShape)>, PathFixRefusal> {
-    let checked =
-        check(options, &choice.navmesh, &choice.location).ok_or(PathFixRefusal::NotRead)?;
+    record_for_with(options, choice, false)
+}
+
+/// As [`record_for`]; with `strict`, a graft is made as [`check_with`] plans
+/// it with `strict`.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn record_for_with(
+    options: &ScanOptions,
+    choice: &PathFixChoice,
+    strict: bool,
+) -> Result<Vec<(NavmeshRecord, NavmeshShape)>, PathFixRefusal> {
+    let checked = check_with(options, &choice.navmesh, &choice.location, strict)
+        .ok_or(PathFixRefusal::NotRead)?;
+    // The repairs of "Mallet your world" are grafts, never another repair
+    // taking its place.
+    if strict && !matches!(checked.plan.fix, Fix::Graft { .. } | Fix::Refused(_)) {
+        return Err(PathFixRefusal::NothingLost);
+    }
     let reader = reader(options).ok_or(PathFixRefusal::NotRead)?;
     let reader = reader.lock().map_err(|_| PathFixRefusal::NotRead)?;
     let copy_water = |before: &NavmeshShape,

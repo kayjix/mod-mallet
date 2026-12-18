@@ -703,7 +703,19 @@ fn proved_paths(
             .filter(|proof| proof.kind == RepairKind::Edit)
             .map(|proof| proof.key.as_str())
             .collect();
-        if differ.is_empty() && drop_builds.is_empty() && drop_edits.is_empty() {
+        // A place of "Mallet your world" stands only if it reads back as
+        // planned and the paths still reach everything they reached.
+        let drop_world: Vec<&str> = others
+            .iter()
+            .filter(|proof| proof.kind == RepairKind::World && proof.written > 0)
+            .filter(|proof| !proof.reach_kept())
+            .map(|proof| proof.key.as_str())
+            .collect();
+        if differ.is_empty()
+            && drop_builds.is_empty()
+            && drop_edits.is_empty()
+            && drop_world.is_empty()
+        {
             return Ok((built, proofs, others));
         }
         for proof in &differ {
@@ -723,6 +735,9 @@ fn proved_paths(
         repairs
             .edits
             .retain(|edit| !drop_edits.contains(&edit.id.as_str()));
+        repairs.world.retain(|choice| {
+            !drop_world.contains(&mallet_core::paths_world::place_key(&choice.location).as_str())
+        });
     }
 }
 
