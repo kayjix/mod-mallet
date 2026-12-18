@@ -1188,3 +1188,33 @@ fn a_hall_inside_is_no_roofed_hollow() {
     let outside = run_rooted(&solids, [0.0, 0.0], [1024.0, 1024.0], Some(4096.0), true);
     assert!(mesh_at(&outside, [150.0, 150.0], 0.0).is_none());
 }
+
+/// Open ground with pillars close together: a wood outside, a colonnade
+/// inside.
+fn pillar_field() -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [1024.0, 1024.0], 0.0);
+    let mut x = 64.0;
+    while x < 960.0 {
+        let mut y = 64.0;
+        while y < 960.0 {
+            solids.extend(spike(x, y, 56.0, 400.0));
+            y += 120.0;
+        }
+        x += 120.0;
+    }
+    solids
+}
+
+#[test]
+fn pillars_close_together_are_a_wood_outside_and_no_wood_inside() {
+    let solids = pillar_field();
+    let area_of = |meshes: &[RegionMesh]| meshes.iter().map(area).sum::<f64>();
+    let outside = run_rooted(&solids, [0.0, 0.0], [1024.0, 1024.0], Some(4096.0), true);
+    let inside = run_rooted(&solids, [0.0, 0.0], [1024.0, 1024.0], None, true);
+    assert!(
+        area_of(&inside) > area_of(&outside),
+        "inside keeps the ground between the pillars: {} against {}",
+        area_of(&inside),
+        area_of(&outside)
+    );
+}

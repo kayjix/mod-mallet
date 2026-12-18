@@ -182,11 +182,10 @@ fn read_place(
         }
         // Inside, a closed door is no wall: characters open it. (Outside, a
         // door stands in the wall of a house, which stays a wall.)
-        if cell.is_some()
-            && reader
-                .base(&object.base)
-                .is_some_and(|base| base.kind == Some(BaseKind::Door))
-        {
+        if opens_by_itself(
+            cell.is_some(),
+            reader.base(&object.base).and_then(|base| base.kind),
+        ) {
             continue;
         }
         if let Some(found) = placed_object(object, cell.as_ref()) {
@@ -210,6 +209,13 @@ fn read_place(
         place,
         cell,
     })
+}
+
+/// Whether an object of `kind` is left out of the solids: a closed door
+/// inside is no wall, characters open it. Outside a door stands in the wall
+/// of a house, which stays a wall.
+fn opens_by_itself(inside: bool, kind: Option<BaseKind>) -> bool {
+    inside && kind == Some(BaseKind::Door)
 }
 
 /// The west or south edge of the cell numbered `index`.
@@ -410,4 +416,17 @@ fn extent(shapes: &[NavmeshShape]) -> ([f64; 2], [f64; 2]) {
         }
     }
     (low, high)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_door_is_left_out_inside_and_stays_a_wall_outside() {
+        assert!(opens_by_itself(true, Some(BaseKind::Door)));
+        assert!(!opens_by_itself(false, Some(BaseKind::Door)));
+        assert!(!opens_by_itself(true, None));
+        assert!(!opens_by_itself(true, Some(BaseKind::Static)));
+    }
 }
