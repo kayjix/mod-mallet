@@ -73,6 +73,12 @@ pub(crate) struct Settings {
     /// How far, in game units, a triangle may lie above or below the ground
     /// before a point is added there.
     pub(crate) height_error: f64,
+    /// How high above a floor something solid still counts as a roof, in
+    /// game units.
+    pub(crate) roof_height: f64,
+    /// The share of a region's floors under a roof at which paths made from
+    /// nothing leave the whole region out (unless a seed stands on it).
+    pub(crate) roof_share: f64,
     /// Whether the faces of models count as floors from both sides.
     pub(crate) both_ways: bool,
 }
@@ -95,6 +101,8 @@ impl Settings {
             min_region: 24,
             min_area: 25_600.0,
             height_error: 32.0,
+            roof_height: 1200.0,
+            roof_share: 0.5,
             both_ways: false,
         }
     }
@@ -178,7 +186,7 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
     }
     field.step_over_low_obstacles(units(settings.climb / settings.height));
     let covered = input.seams.map(|seams| seams.covered);
-    let mut floors = field::Floors::of(&field, settings, input.cell_side, covered);
+    let mut floors = field::Floors::of(&field, settings, input.cell_side, covered, input.rooted);
     floors.seed(
         &field,
         input.seeds,
@@ -199,7 +207,16 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
     } else {
         settings.min_region
     };
-    floors.drop_small(least, input.rooted.then_some(reached.as_slice()));
+    floors.drop_small(
+        least,
+        input.rooted.then_some(reached.as_slice()),
+        input.rooted.then(|| {
+            (
+                units(settings.roof_height / settings.height),
+                settings.roof_share,
+            )
+        }),
+    );
     let outlines = contour::outlines(&field, &floors, settings);
     let (mut meshes, too_big) =
         triangulate::triangulate(&field, &floors, &outlines, settings, input.seams, &target);

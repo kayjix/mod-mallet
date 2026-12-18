@@ -69,12 +69,14 @@ pub(crate) struct Floors {
 impl Floors {
     /// The floors of `field`, linked, with those within the radius of an
     /// edge taken away, cut into regions. `cell_side` is the width of an
-    /// outside cell, `None` inside; `world_origin` gives where column 0 lies.
+    /// outside cell, `None` inside; `bridges` puts back the floors erosion took
+    /// away where they alone keep two nets apart (paths made from nothing).
     pub(crate) fn of(
         field: &Heightfield,
         settings: &Settings,
         cell_side: Option<f64>,
         covered: Option<&dyn Fn([f64; 3]) -> bool>,
+        bridges: bool,
     ) -> Self {
         let agent = whole_up(settings.agent_height / settings.height);
         let climb = whole_up(settings.climb / settings.height);
@@ -116,7 +118,16 @@ impl Floors {
             }
         }
         floors.link(agent, climb);
-        floors.erode(whole_up(settings.agent_radius / settings.cell));
+        let before: Vec<[Option<u32>; 4]> = floors.all.iter().map(|floor| floor.links).collect();
+        let radius = whole_up(settings.agent_radius / settings.cell);
+        floors.erode(radius);
+        floors.put_back_bridges(
+            field,
+            settings,
+            cell_side,
+            &before,
+            if bridges { radius.saturating_mul(2) } else { 0 },
+        );
         // Floors where paths run already are left to them, after the erosion
         // that was made with them there.
         if let Some(covered) = covered {
@@ -271,6 +282,87 @@ impl Floors {
         }
     }
 
+    /// Puts back the floors erosion took away where they were all that kept
+    /// two groups of regions apart: a stair's foot in a doorway as narrow as
+    /// two wall margins is eroded away entirely, and with it the way from the
+    /// stair to the ground in front of it. A taken-away floor comes back when
+    /// both groups lie within `reach` steps over `before`, the links the
+    /// floors had before erosion. A character can stand there; it is only
+    /// nearer a wall than paths usually keep.
+    fn put_back_bridges(
+        &mut self,
+        field: &Heightfield,
+        settings: &Settings,
+        cell_side: Option<f64>,
+        before: &[[Option<u32>; 4]],
+        reach: i32,
+    ) {
+        if reach < 1 {
+            return;
+        }
+        self.link(self.agent, self.climb);
+        self.cut_regions(field, settings, cell_side);
+        let mut group: Vec<usize> = (0..self.regions.len()).collect();
+        for floor in &self.all {
+            let Some(own) = self.region_of_floor(floor) else {
+                continue;
+            };
+            for beyond in floor.links.iter().flatten() {
+                if let Some(other) = self.region_of(*beyond) {
+                    let (a, b) = (find(&mut group, own), find(&mut group, other));
+                    if let Some(slot) = group.get_mut(a) {
+                        *slot = b;
+                    }
+                }
+            }
+        }
+        // For every floor, up to two groups within the steps taken so far.
+        let mut label: Vec<[Option<usize>; 2]> = Vec::with_capacity(self.all.len());
+        for floor in &self.all {
+            let own = self
+                .region_of_floor(floor)
+                .filter(|_| floor.alive)
+                .map(|region| find(&mut group, region));
+            label.push([own, None]);
+        }
+        for _ in 0..reach {
+            let seen = label.clone();
+            for (number, floor) in self.all.iter().enumerate() {
+                if floor.alive {
+                    continue;
+                }
+                let Some(mine) = label.get_mut(number) else {
+                    continue;
+                };
+                for beyond in before.get(number).into_iter().flatten().flatten() {
+                    let Some(theirs) = usize::try_from(*beyond)
+                        .ok()
+                        .and_then(|beyond| seen.get(beyond))
+                    else {
+                        continue;
+                    };
+                    for found in theirs.iter().flatten() {
+                        if mine.contains(&Some(*found)) {
+                            continue;
+                        }
+                        if let Some(slot) = mine.iter_mut().find(|slot| slot.is_none()) {
+                            *slot = Some(*found);
+                        }
+                    }
+                }
+            }
+        }
+        for (floor, label) in self.all.iter_mut().zip(&label) {
+            if !floor.alive && label.iter().all(Option::is_some) {
+                floor.alive = true;
+            }
+        }
+        for floor in &mut self.all {
+            floor.region = 0;
+        }
+        self.regions.clear();
+    }
+
     /// Numbers the regions: floors that are linked, in one cell. Regions
     /// of too few floors are dropped unless a seed stands on them.
     fn cut_regions(&mut self, field: &Heightfield, settings: &Settings, cell_side: Option<f64>) {
@@ -396,15 +488,24 @@ impl Floors {
         }
     }
 
-    /// Drops the regions of fewer than `least` floors that no seed stands
+    /// Drops the regions of fewer than `least` floors, and those that lie
+    /// under a roof (`roof`: its height and the share of the floors it must
+    /// cover), that no seed stands
     /// on.
-    pub(crate) fn drop_small(&mut self, least: usize, reached: Option<&[bool]>) {
+    pub(crate) fn drop_small(
+        &mut self,
+        least: usize,
+        reached: Option<&[bool]>,
+        roof: Option<(i32, f64)>,
+    ) {
+        let roofed = self.roofed(roof);
         let large: Vec<bool> = self
             .regions
             .iter()
             .enumerate()
             .map(|(index, region)| {
                 region.size >= least
+                    && (region.seeded || roofed.get(index) != Some(&true))
                     && reached.is_none_or(|reached| reached.get(index) == Some(&true))
             })
             .collect();
@@ -437,7 +538,8 @@ impl Floors {
             .map(|(index, region)| {
                 large.get(index) == Some(&true)
                     || region.seeded
-                    || (reached.is_none_or(|reached| reached.get(index) == Some(&true))
+                    || (roofed.get(index) != Some(&true)
+                        && reached.is_none_or(|reached| reached.get(index) == Some(&true))
                         && touching.get(index).is_some_and(|list| list.len() >= 2))
             })
             .collect();
@@ -456,11 +558,55 @@ impl Floors {
         self.link(self.agent, self.climb);
     }
 
+    /// Which regions lie under a roof: at least `share` of their floors have
+    /// something solid within `height` units above. The hollow inside a
+    /// closed building is such a region, a floor of its own that nobody
+    /// reaches and the game's paths leave out. None where `roof` is `None`.
+    fn roofed(&self, roof: Option<(i32, f64)>) -> Vec<bool> {
+        let Some((height, share)) = roof else {
+            return vec![false; self.regions.len()];
+        };
+        let mut counts: Vec<(usize, usize)> = vec![(0, 0); self.regions.len()];
+        for floor in &self.all {
+            if let Some(own) = self.region_of_floor(floor)
+                && let Some(slot) = counts.get_mut(own)
+            {
+                slot.0 += 1;
+                if floor.ceiling.saturating_sub(floor.floor) < height {
+                    slot.1 += 1;
+                }
+            }
+        }
+        counts
+            .into_iter()
+            .map(|(all, under)| {
+                all > 0
+                    && to_f64(i64::try_from(under).unwrap_or(0))
+                        >= share * to_f64(i64::try_from(all).unwrap_or(0))
+            })
+            .collect()
+    }
+
     /// The region of a floor, counting from 0, if it has one.
     pub(crate) fn region_of(&self, floor: u32) -> Option<usize> {
         let region = self.get(floor)?.region;
         usize::try_from(region).ok()?.checked_sub(1)
     }
+}
+
+/// The group `at` belongs to, in a forest of groups kept as parents.
+fn find(group: &mut [usize], mut at: usize) -> usize {
+    while let Some(&parent) = group.get(at) {
+        if parent == at {
+            break;
+        }
+        let grand = group.get(parent).copied().unwrap_or(parent);
+        if let Some(slot) = group.get_mut(at) {
+            *slot = grand;
+        }
+        at = grand;
+    }
+    at
 }
 
 /// A float rounded up to a whole number.
