@@ -45,6 +45,7 @@ import type { PatchClash, PathProof, RepairProof } from "../generated/written-pa
 import type { Lang } from "../i18n";
 import { conflictPoints } from "./conflict-points";
 import { bigCatalogue, SAMPLE_BIG_CATALOGUE } from "./sample-big-catalogue";
+import { sampleBookOf } from "./sample-book";
 import { heavyMesh, heavyObjects, heavyTexture, SAMPLE_HEAVY } from "./sample-heavy";
 import {
   houseBox,
@@ -56,6 +57,7 @@ import {
 } from "./sample-lod";
 import { manyFindings, SAMPLE_MANY } from "./sample-many";
 import { onSampleScanProgress, simulateScan } from "./sample-scan";
+import { sealedBook } from "./sample-seal";
 
 type Two = Record<Lang, string>;
 const two = (en: string, de: string): Two => ({ en, de });
@@ -2046,9 +2048,9 @@ let decided: Record<string, number> = {};
 let ranked: string[] = [];
 /** The pairs of doors merged by hand (ADR 0067). */
 let doorPairs: [ObjectRef, ObjectRef][] = [];
-// The user's patches, as the settings keep them (ADR 0070); none yet, so
-// the first is made from the choices below.
-let book: PatchBook | null = null;
+// The user's patches, as the settings keep them (ADR 0070): a first one with
+// a few results of the check list for the game (`sample-book.ts`).
+let book: PatchBook | null = sampleBookOf();
 let preferences: PatchPreferences | null = null;
 // A decision made while Gone Mod was on; it waits while the mod is off.
 let chosen: Record<string, string | null> | null = {
@@ -2128,7 +2130,11 @@ export const sampleApi: Api = {
   scan: async (lang) => {
     await simulateScan();
     scansSoFar += 1;
-    return report(lang);
+    const scanned = report(lang);
+    if (book !== null) {
+      book = sealedBook(book, scanned, ignoredIds);
+    }
+    return scanned;
   },
   onScanProgress: onSampleScanProgress,
   lastReport: () => later(null),

@@ -312,6 +312,8 @@ test("no check list before a scan has a report, whatever the patch holds", () =>
   assert.equal(checksWanted(null, checked, "checked"), false);
   assert.equal(checksWanted(null, checked, "installed"), false);
   assert.equal(checksWanted(null, undefined, "installed"), false);
+  const standIn = { findings: [], map: { spots: [] } } as unknown as RenderedReport;
+  assert.equal(checksWanted(standIn, { ...checked, checks: undefined }, "installed"), false);
 });
 
 test("a patch with checks wants its list once there is a report", () => {

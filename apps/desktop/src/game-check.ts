@@ -543,7 +543,8 @@ export function latestCheck(
 
 /**
  * Whether the check list of `patch` is worth working out: never before a
- * scan has a report, as there is nothing to list it against.
+ * scan has a report (or with a stand-in without mods), as there is nothing
+ * to list it against.
  */
 export function checksWanted(
   report: RenderedReport | null,
@@ -555,5 +556,5 @@ export function checksWanted(
   }
   return only === "checked"
     ? Object.keys(patch.checks ?? {}).length > 0
-    : patch.off !== true && stateOf(report, patch) === "in-game";
+    : patch.off !== true && Array.isArray(report.mods) && stateOf(report, patch) === "in-game";
 }
