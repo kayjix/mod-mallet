@@ -1982,6 +1982,33 @@ mod tests {
     }
 
     #[test]
+    fn side_by_side_analyses_find_what_one_after_the_other_find() {
+        // Several analyses ask the context for the same collisions at once;
+        // the findings must be the ones a lone run of each reports.
+        let placed = vec![
+            placed("Village.esp", 1, HOUSE, [5000, 9000, 0], 0),
+            placed("Hamlet.esp", 1, HOUSE, [5010, 9005, 2], 0),
+            placed("Village.esp", 2, HOUSE, [-5000, -100, 0], 0),
+            placed("Hamlet.esp", 2, HOUSE, [-5000, -100, 0], 0),
+            placed("Village.esp", 3, HOUSE, [0, 0, 0], 0),
+            placed("Hamlet.esp", 3, TOWER, [-500, 0, 0], 0),
+        ];
+        let facts = facts_with_models(placed);
+        let side_by_side = crate::run_each(&Context::new(&facts, &NoModSource), None);
+        let one_by_one: Vec<_> = crate::all()
+            .iter()
+            .map(|analysis| {
+                (
+                    analysis.id(),
+                    analysis.run(&Context::new(&facts, &NoModSource)),
+                )
+            })
+            .collect();
+        assert!(side_by_side.iter().any(|(_, found)| !found.is_empty()));
+        assert_eq!(side_by_side, one_by_one);
+    }
+
+    #[test]
     fn boxes_that_overlap_but_whose_models_do_not_meet_are_not_a_clash() {
         // The tower stands in the empty middle of the house's box.
         let placed = vec![
