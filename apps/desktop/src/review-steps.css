@@ -478,3 +478,104 @@ button.review-tile:hover {
 .review-report-full {
   margin-top: var(--space-2);
 }
+
+/* ---- steps that fit the window (ADR 0121) ---------------------------------------
+   The fixed parts of a step stay in view and only its list scrolls inside. Where
+   the window is narrow they stack and the step body scrolls, as before. */
+
+@media (min-width: 1000px) {
+  .review-step-body:has(> .review-install, > .review-assets, > .review-map, > .review-report) {
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  .review-install,
+  .review-assets,
+  .review-map,
+  .review-report {
+    min-height: 0;
+  }
+
+  .review-install {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .review-scroll {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .review-assets {
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+
+  .review-assets > .review-duels {
+    align-content: start;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .review-map {
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .review-map > .review-progress {
+    grid-column: 1 / -1;
+  }
+
+  .review-map > * {
+    min-height: 0;
+  }
+
+  .review-map[data-both="true"] {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .review-map-world:has(.review-inside) {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    align-content: start;
+  }
+
+  .review-map-world .review-inside {
+    align-content: start;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  /* The report: three columns, each scrolling inside, the full report at the foot. */
+  .review-report {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto minmax(120px, 1fr) auto;
+    align-content: start;
+    gap: var(--space-3);
+  }
+
+  .review-report > .review-tiles,
+  .review-report > .review-report-full {
+    grid-column: 1 / -1;
+  }
+
+  .review-report > .review-report-part {
+    align-content: start;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .review-report-part > h4 {
+    margin-top: 0;
+  }
+
+  .review-report-full {
+    margin-top: 0;
+  }
+
+  .review-report-full > :not(.disclosure-head) {
+    max-height: 22vh;
+    overflow-y: auto;
+  }
+}

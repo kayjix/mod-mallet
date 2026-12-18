@@ -29,6 +29,7 @@ import {
 } from "./map-places";
 import { compareInside, KINDS_WORST_FIRST, pluginName, readableCell } from "./map-step";
 import { type Cluster, openIn } from "./review-clusters";
+import { MAP_HEIGHTS, mapMost } from "./review-map-size";
 import { useReviewStepTexts } from "./review-step-texts";
 import { useReviewTexts } from "./review-texts";
 import { FindingRow } from "./Tasks";
@@ -100,7 +101,7 @@ export function InstallStep({
           <p>{s.nothingToFix}</p>
         </Notice>
       ) : (
-        <>
+        <div className="review-scroll">
           <FindingGroup title={s.groupMods} findings={mods} onMore={onTasks} />
           <FindingGroup
             title={s.groupPlugins}
@@ -108,7 +109,7 @@ export function InstallStep({
             findings={plugins}
             onMore={onTasks}
           />
-        </>
+        </div>
       )}
     </div>
   );
@@ -179,6 +180,17 @@ function FindingGroup({
       </ul>
     </section>
   );
+}
+
+/** The height of the window, kept up to date. */
+function useWindowHeight(): number {
+  const [height, setHeight] = useState(window.innerHeight);
+  useEffect(() => {
+    const update = () => setHeight(window.innerHeight);
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return height;
 }
 
 /** How many of the biggest open duels the assets step shows in pictures. */
@@ -336,8 +348,6 @@ const INSIDE_ROWS = 6;
 const MAP_PADDING = 24;
 
 /** How high the map may be, in pixels. */
-const MAP_HEIGHTS = { least: 320, most: 560 };
-
 /**
  * The world map (ADR 0083): the Map page's own map of a world, with a
  * point for each place of the review, coloured by its kind, open ones
@@ -434,15 +444,13 @@ export function MapStep({
     }
     return world?.terrain == null ? 1.4 : world.terrain.columns / world.terrain.rows;
   }, [markers, world]);
+  const most = mapMost(useWindowHeight());
   const heightFor = useCallback(
     (width: number) =>
       Math.round(
-        Math.min(
-          MAP_HEIGHTS.most,
-          Math.max(MAP_HEIGHTS.least, (width - MAP_PADDING) / shape + MAP_PADDING),
-        ),
+        Math.min(most, Math.max(MAP_HEIGHTS.least, (width - MAP_PADDING) / shape + MAP_PADDING)),
       ),
-    [shape],
+    [shape, most],
   );
   const seen = hover?.type === "spot" ? bySpot.get(hover.spot) : undefined;
 
@@ -451,7 +459,7 @@ export function MapStep({
   const openInside = inside.filter((place) => !place.decided).length;
 
   return (
-    <div className="review-map">
+    <div className="review-map" data-both={current !== undefined && inside.length > 0}>
       <div className="review-progress">
         <InfoTip text={s.mapPurpose} />
         {KINDS_WORST_FIRST.filter((kind) => clusters.some((cluster) => cluster.kind === kind)).map(
@@ -486,7 +494,7 @@ export function MapStep({
           )}
           <div
             className="review-map-stage"
-            style={{ maxWidth: Math.round((MAP_HEIGHTS.most - MAP_PADDING) * shape + MAP_PADDING) }}
+            style={{ maxWidth: Math.round((most - MAP_PADDING) * shape + MAP_PADDING) }}
           >
             <Grid
               key={world.name}
