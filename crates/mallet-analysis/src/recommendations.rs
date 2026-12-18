@@ -67,11 +67,14 @@ impl Analysis for WideCollisions {
         let room = rooms_of(context);
 
         // Two mods one of which duplicates the other are suggested as such.
-        let duplicates: HashSet<(Owner, Owner)> = twin_pairs(context, &mods)
-            .into_iter()
+        let duplicates: HashSet<(Owner, Owner)> = shared_twin_pairs(context, &mods)
+            .iter()
             .flat_map(|pair| {
-                let owner = Owner::Mod(pair.owner);
-                [(owner.clone(), pair.other.clone()), (pair.other, owner)]
+                let owner = Owner::Mod(pair.owner.clone());
+                [
+                    (owner.clone(), pair.other.clone()),
+                    (pair.other.clone(), owner),
+                ]
             })
             .collect();
         let mut tallies: BTreeMap<ModRef, Tally> = BTreeMap::new();
@@ -257,8 +260,8 @@ impl Analysis for DuplicateMods {
 
     fn run(&self, context: &Context<'_>) -> Vec<Finding> {
         let mods = PluginMods::new(context);
-        twin_pairs(context, &mods)
-            .into_iter()
+        shared_twin_pairs(context, &mods)
+            .iter()
             .map(|pair| {
                 let patches = mods.patches_of(&pair.owner, &pair.other);
                 let other_patches = match &pair.other {
@@ -293,14 +296,14 @@ impl Analysis for DuplicateMods {
 ",
                         ),
                     )
-                    .with_provider(Some(pair.owner))
+                    .with_provider(Some(pair.owner.clone()))
             })
             .collect()
     }
 }
 
 /// A mod most of whose objects another mod places as well.
-struct TwinPair {
+pub(crate) struct TwinPair {
     /// The mod, the one with fewer objects of the two.
     owner: ModRef,
     /// The mod or plugin that places them as well.
@@ -314,6 +317,11 @@ struct TwinPair {
 /// Where an object stands, for finding its twins: place, model and square
 /// of a grid of [`TWIN_DISTANCE`].
 type GridKey<'a> = (&'a Place, String, [i32; 3]);
+
+/// [`twin_pairs`], worked out once for the analyses that need it.
+fn shared_twin_pairs<'c>(context: &'c Context<'_>, mods: &PluginMods) -> &'c [TwinPair] {
+    context.twins.get_or_init(|| twin_pairs(context, mods))
+}
 
 /// The pairs of mods one of which places largely the same objects as the
 /// other, at the same places: the same model, or the same base object
@@ -1267,6 +1275,18 @@ Patch Fix.esp"
         assert_eq!(finding.args["otherPatchCount"], ArgValue::Number(0));
         // The same places are not suggested a second time as collisions.
         assert_eq!(WideCollisions.run(&context), []);
+    }
+
+    #[test]
+    fn the_twins_of_a_setup_are_worked_out_once() {
+        let facts = colliding(25, 0, Vec::new());
+        let mods = mods();
+        let context = Context::new(&facts, &mods);
+        let plugin_mods = PluginMods::new(&context);
+        let first = shared_twin_pairs(&context, &plugin_mods);
+        let second = shared_twin_pairs(&context, &plugin_mods);
+        assert_eq!(first.len(), 1);
+        assert!(std::ptr::eq(first, second));
     }
 
     #[test]

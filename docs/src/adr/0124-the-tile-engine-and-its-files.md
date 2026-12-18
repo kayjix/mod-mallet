@@ -127,4 +127,5 @@ app does not do yet:
   160 units, building boxes of one or two cells).
 - **A scalable global allocator (`mimalloc`).** Measured to give more than
   any threading (the scan 74 s to 47 s, the engine four times as fast) but
-  it changes every shell; not decided here, left for a record of its own.
+  it changes every shell; not decided here, left for a record of its own
+  ([ADR 0125](0125-mimalloc-is-the-allocator-of-the-shells.md) decided it).

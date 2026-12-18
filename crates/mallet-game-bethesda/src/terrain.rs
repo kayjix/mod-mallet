@@ -349,9 +349,14 @@ impl Collector {
             .collect();
         worldspaces.sort_by(|a, b| a.id.cmp(&b.id));
         let mut worlds: BTreeMap<RecordId, Vec<TerrainCell>> = BTreeMap::new();
-        let cells_by_place: HashMap<(&RecordId, i32, i32), &CellInfo> = self
-            .cells
-            .values()
+        // Two cell records of different plugins can stand at one place; the
+        // one with the greater record ID wins every time, not the one the
+        // hash map happens to list last.
+        let mut cell_ids: Vec<&RecordId> = self.cells.keys().collect();
+        cell_ids.sort();
+        let cells_by_place: HashMap<(&RecordId, i32, i32), &CellInfo> = cell_ids
+            .into_iter()
+            .filter_map(|id| self.cells.get(id))
             .map(|info| ((&info.world, info.x, info.y), info))
             .collect();
         for ((world, x, y), heights) in &self.land {
@@ -566,6 +571,40 @@ mod tests {
                 .collect(),
             groups: Vec::new(),
         }
+    }
+
+    #[test]
+    fn two_cells_at_one_place_decide_the_water_the_same_way_every_time() {
+        let cell = |plugin: &str, water: f32| {
+            let id = RecordId {
+                plugin: plugin.to_owned(),
+                local_id: 0x10,
+            };
+            let info = CellInfo {
+                world: world(),
+                x: 1,
+                y: 2,
+                has_water: true,
+                water: Some(water),
+            };
+            (id, info)
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..20 {
+            let mut collector = Collector::default();
+            collector
+                .cells
+                .extend([cell("a.esp", 100.0), cell("b.esp", 200.0)]);
+            collector.land.insert((world(), 1, 2), vec![0; 4]);
+            let facts = collector.finish(Game::SkyrimSe, &|_| WorldOrigin::Mod);
+            let water = facts
+                .worlds
+                .first()
+                .and_then(|world| world.cells.first())
+                .and_then(|cell| cell.water);
+            seen.insert(water);
+        }
+        assert_eq!(seen.len(), 1);
     }
 
     fn world() -> RecordId {

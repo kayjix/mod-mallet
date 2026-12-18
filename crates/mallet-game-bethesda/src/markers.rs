@@ -294,72 +294,147 @@ fn name(record: &Record, localized: bool, names: &HashMap<u32, String>) -> Optio
         .filter(|name| !name.is_empty())
 }
 
-/// The names of the string table of `plugin_name`, from a loose file or an
-/// archive, in English if the setup has several languages. Empty if there
-/// is none.
+/// Where a string table lies.
+#[derive(Clone, Copy)]
+enum TableSource {
+    /// The loose file at this position in the list of loose files.
+    Loose(usize),
+    /// The file at `index` in the archive at `archive` in the list of
+    /// archives.
+    Packed { archive: usize, index: usize },
+}
+
+/// The string tables of a setup, found once: every loose file and every
+/// file in an archive that is a `.strings` file below `data/strings/`.
+/// Looking a plugin's table up is then a search in a sorted list instead
+/// of a walk over every path of every archive.
+pub(crate) struct StringIndex<'a> {
+    loose: &'a [(GamePath, PathBuf)],
+    archives: &'a [LoadedArchive],
+    /// Sorted by path, then by the order in which the files are listed.
+    entries: Vec<(String, usize, TableSource)>,
+}
+
+impl<'a> StringIndex<'a> {
+    /// The index of the string tables in `loose` and `archives`.
+    pub(crate) fn new(loose: &'a [(GamePath, PathBuf)], archives: &'a [LoadedArchive]) -> Self {
+        let wanted = |path: &str| path.starts_with(TABLE_DIR) && path.ends_with(TABLE_SUFFIX);
+        let mut entries = Vec::new();
+        let mut seq = 0usize;
+        for (position, (path, _)) in loose.iter().enumerate() {
+            if wanted(path.as_str()) {
+                entries.push((path.as_str().to_owned(), seq, TableSource::Loose(position)));
+            }
+            seq += 1;
+        }
+        // Later archives win, so they are listed first.
+        for (archive, loaded) in archives.iter().enumerate().rev() {
+            for (index, path) in loaded.directory.paths().into_iter().enumerate() {
+                // Paths in an archive lie below the data directory.
+                let path = GamePath::new(crate::DATA_DIR).join(path);
+                if wanted(path.as_str()) {
+                    entries.push((
+                        path.as_str().to_owned(),
+                        seq,
+                        TableSource::Packed { archive, index },
+                    ));
+                }
+                seq += 1;
+            }
+        }
+        entries.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+        Self {
+            loose,
+            archives,
+            entries,
+        }
+    }
+
+    /// The names of the string table of `plugin_name`, from a loose file
+    /// or an archive, in English if the setup has several languages. Empty
+    /// if there is none.
+    pub(crate) fn table(&self, plugin_name: &str) -> HashMap<u32, String> {
+        let stem = plugin_name
+            .rsplit_once('.')
+            .map_or(plugin_name, |(stem, _)| stem)
+            .to_lowercase();
+        let prefix = format!("{TABLE_DIR}{stem}_");
+        // English first; otherwise the same language every time, whatever
+        // the order of the files on disk.
+        let rank = |language: &str| {
+            (
+                !PREFERRED_LANGUAGES.contains(&language),
+                language.to_owned(),
+            )
+        };
+        let start = self.entries.partition_point(|entry| entry.0 < prefix);
+        let mut best_loose: Option<(String, usize, usize)> = None;
+        let mut best_packed: Option<(String, usize, usize, usize)> = None;
+        for (path, seq, source) in self.entries.iter().skip(start) {
+            let Some(rest) = path.strip_prefix(&prefix) else {
+                break;
+            };
+            let Some(language) = rest.strip_suffix(TABLE_SUFFIX) else {
+                continue;
+            };
+            match *source {
+                TableSource::Loose(position) => {
+                    let better = best_loose.as_ref().is_none_or(|(best, best_seq, _)| {
+                        (rank(language), *seq) < (rank(best), *best_seq)
+                    });
+                    if better {
+                        best_loose = Some((language.to_owned(), *seq, position));
+                    }
+                }
+                TableSource::Packed { archive, index } => {
+                    let better = best_packed.as_ref().is_none_or(|(best, best_seq, ..)| {
+                        (rank(language), *seq) < (rank(best), *best_seq)
+                    });
+                    if better {
+                        best_packed = Some((language.to_owned(), *seq, archive, index));
+                    }
+                }
+            }
+        }
+
+        // A loose table takes precedence over a table of the same or a less
+        // preferred language in an archive, never over a better language.
+        let loose_wins = match (&best_loose, &best_packed) {
+            (Some((loose, ..)), Some((packed, ..))) => rank(loose) <= rank(packed),
+            (Some(_), None) => true,
+            (None, _) => false,
+        };
+        if loose_wins
+            && let Some((_, _, position)) = best_loose
+            && let Some((_, file)) = self.loose.get(position)
+            && let Ok(data) = std::fs::read(file)
+        {
+            return strings::parse_strings(&data);
+        }
+        let Some((_, _, archive, index)) = best_packed else {
+            return HashMap::new();
+        };
+        self.archives
+            .get(archive)
+            .and_then(|archive| read_packed(archive, index))
+            .map_or_else(HashMap::new, |data| strings::parse_strings(&data))
+    }
+}
+
+/// The folder every string table lies in, as a game path.
+const TABLE_DIR: &str = "data/strings/";
+
+/// How the name of a string table ends.
+const TABLE_SUFFIX: &str = ".strings";
+
+/// [`StringIndex::table`] for a setup that is looked at once.
+#[cfg(test)]
 pub(crate) fn string_table(
     plugin_name: &str,
     loose: &[(GamePath, PathBuf)],
     archives: &[LoadedArchive],
 ) -> HashMap<u32, String> {
-    let stem = plugin_name
-        .rsplit_once('.')
-        .map_or(plugin_name, |(stem, _)| stem)
-        .to_lowercase();
-    let prefix = format!("data/strings/{stem}_");
-    // The language of a table path, if it is one of this plugin.
-    let language = |path: &str| -> Option<String> {
-        path.strip_prefix(&prefix)?
-            .strip_suffix(".strings")
-            .map(str::to_owned)
-    };
-    // English first; otherwise the same language every time, whatever the
-    // order of the files on disk.
-    let rank = |language: &str| {
-        (
-            !PREFERRED_LANGUAGES.contains(&language),
-            language.to_owned(),
-        )
-    };
-
-    let best_loose = loose
-        .iter()
-        .filter_map(|(path, file)| Some((language(path.as_str())?, file)))
-        .min_by_key(|(language, _)| rank(language));
-    let best_packed = archives
-        .iter()
-        .rev()
-        .flat_map(|archive| {
-            archive
-                .directory
-                .paths()
-                .into_iter()
-                .enumerate()
-                .filter_map(move |(index, path)| {
-                    // Paths in an archive lie below the data directory.
-                    let path = GamePath::new(crate::DATA_DIR).join(path);
-                    Some((language(path.as_str())?, archive, index))
-                })
-        })
-        .min_by_key(|(language, _, _)| rank(language));
-
-    // A loose table takes precedence over a table of the same or a less
-    // preferred language in an archive, never over a better language.
-    let loose_wins = match (&best_loose, &best_packed) {
-        (Some((loose, _)), Some((packed, _, _))) => rank(loose) <= rank(packed),
-        (Some(_), None) => true,
-        (None, _) => false,
-    };
-    if loose_wins
-        && let Some((_, file)) = best_loose
-        && let Ok(data) = std::fs::read(file)
-    {
-        return strings::parse_strings(&data);
-    }
-    let Some((_, archive, index)) = best_packed else {
-        return HashMap::new();
-    };
-    read_packed(archive, index).map_or_else(HashMap::new, |data| strings::parse_strings(&data))
+    StringIndex::new(loose, archives).table(plugin_name)
 }
 
 /// The content of one file in an archive.
@@ -624,6 +699,167 @@ mod tests {
         )];
         let names = string_table("Fallout4.esm", &loose_german, &archives);
         assert_eq!(names.get(&7).map(String::as_str), Some("Diamond City"));
+    }
+
+    /// A string table with one string, number 7.
+    fn one_string(text: &str) -> Vec<u8> {
+        let mut data = 1u32.to_le_bytes().to_vec();
+        data.extend(u32::try_from(text.len() + 1).unwrap().to_le_bytes());
+        data.extend(7u32.to_le_bytes());
+        data.extend(0u32.to_le_bytes());
+        data.extend(text.as_bytes());
+        data.push(0);
+        data
+    }
+
+    fn archive_of(dir: &std::path::Path, name: &str, files: &[(&str, &[u8])]) -> LoadedArchive {
+        let file = dir.join(name);
+        std::fs::write(
+            &file,
+            fixture::ba2_with(
+                files,
+                fixture::Ba2Options {
+                    version: 1,
+                    compressed: false,
+                },
+            ),
+        )
+        .unwrap();
+        LoadedArchive {
+            directory: crate::archive::read_directory(&file).unwrap(),
+            path: GamePath::new(&format!("data/{}", name.to_lowercase())),
+            file,
+        }
+    }
+
+    /// The lookup as it was before the index: a walk over every path.
+    fn walked(
+        plugin_name: &str,
+        loose: &[(GamePath, PathBuf)],
+        archives: &[LoadedArchive],
+    ) -> HashMap<u32, String> {
+        let stem = plugin_name
+            .rsplit_once('.')
+            .map_or(plugin_name, |(stem, _)| stem)
+            .to_lowercase();
+        let prefix = format!("data/strings/{stem}_");
+        let language = |path: &str| -> Option<String> {
+            path.strip_prefix(&prefix)?
+                .strip_suffix(".strings")
+                .map(str::to_owned)
+        };
+        let rank = |language: &str| {
+            (
+                !PREFERRED_LANGUAGES.contains(&language),
+                language.to_owned(),
+            )
+        };
+        let best_loose = loose
+            .iter()
+            .filter_map(|(path, file)| Some((language(path.as_str())?, file)))
+            .min_by_key(|(language, _)| rank(language));
+        let best_packed = archives
+            .iter()
+            .rev()
+            .flat_map(|archive| {
+                archive
+                    .directory
+                    .paths()
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(move |(index, path)| {
+                        let path = GamePath::new(crate::DATA_DIR).join(path);
+                        Some((language(path.as_str())?, archive, index))
+                    })
+            })
+            .min_by_key(|(language, _, _)| rank(language));
+        let loose_wins = match (&best_loose, &best_packed) {
+            (Some((loose, _)), Some((packed, _, _))) => rank(loose) <= rank(packed),
+            (Some(_), None) => true,
+            (None, _) => false,
+        };
+        if loose_wins
+            && let Some((_, file)) = best_loose
+            && let Ok(data) = std::fs::read(file)
+        {
+            return strings::parse_strings(&data);
+        }
+        let Some((_, archive, index)) = best_packed else {
+            return HashMap::new();
+        };
+        read_packed(archive, index).map_or_else(HashMap::new, |data| strings::parse_strings(&data))
+    }
+
+    #[test]
+    fn the_index_finds_what_walking_every_path_finds() {
+        let directory = tempfile::tempdir().unwrap();
+        let (german, english, french) = (
+            one_string("Mühlbach"),
+            one_string("Millbrook"),
+            one_string("Moulin"),
+        );
+        let first = archive_of(
+            directory.path(),
+            "First.ba2",
+            &[
+                (r"Strings\Plug_German.STRINGS", german.as_slice()),
+                (r"Strings\Plug_french.strings", french.as_slice()),
+                (r"Strings\Plug_dlc_english.strings", english.as_slice()),
+                (r"Strings\Plug_Plug.ilstrings", english.as_slice()),
+                (r"Meshes\Plug_english.strings", english.as_slice()),
+                (r"Strings\Solo_german.strings", german.as_slice()),
+            ],
+        );
+        // The same path in a later archive wins over the first one.
+        let second = archive_of(
+            directory.path(),
+            "Second.ba2",
+            &[
+                (r"Strings\Plug_german.strings", french.as_slice()),
+                (r"Strings\Other_english.strings", english.as_slice()),
+            ],
+        );
+        let loose_file = directory.path().join("loose.strings");
+        std::fs::write(&loose_file, one_string("Lose")).unwrap();
+        let loose = vec![
+            (
+                GamePath::new("data/strings/solo_french.strings"),
+                loose_file.clone(),
+            ),
+            (GamePath::new("data/strings/plug_a.strings"), loose_file),
+        ];
+        let archives = [first, second];
+        let index = StringIndex::new(&loose, &archives);
+        for plugin in [
+            "Plug.esp",
+            "plug.ESM",
+            "Solo.esl",
+            "Other.esp",
+            "Nothing.esp",
+            "Pl.esp",
+            "Plug",
+        ] {
+            assert_eq!(
+                index.table(plugin),
+                walked(plugin, &loose, &archives),
+                "{plugin}"
+            );
+        }
+        // A loose table of an equal language beats the archives' (here
+        // "a" ranks before "dlc_english"); English wins where it is there.
+        assert_eq!(
+            index.table("Plug.esp").get(&7).map(String::as_str),
+            Some("Lose")
+        );
+        assert_eq!(
+            index.table("Other.esp").get(&7).map(String::as_str),
+            Some("Millbrook")
+        );
+        assert_eq!(
+            index.table("Solo.esp").get(&7).map(String::as_str),
+            Some("Lose")
+        );
+        assert!(index.table("Nothing.esp").is_empty());
     }
 
     proptest! {

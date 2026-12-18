@@ -33,9 +33,10 @@
 //! `PROBE_ALL=1` (`engine` over every Tamriel cell with a navmesh, not only
 //! those a mod touches), `PROBE_SCAN_ROUNDS` (scans of `scan_parts`, 1).
 //!
-//! To repeat the comparison with a scalable allocator, add `mimalloc` as a
-//! dev-dependency of this crate and these two lines to this file; it was
-//! measured that way once and not kept:
+//! `mimalloc` is the global allocator of the two shells (ADR 0125), but not
+//! of this test binary: the numbers of this probe are those of the system
+//! allocator. To compare the two, add `mimalloc` as a dev-dependency of this
+//! crate and these two lines to this file, and remove them again after:
 //!
 //! ```text
 //! #[global_allocator]

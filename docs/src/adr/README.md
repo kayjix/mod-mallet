@@ -169,3 +169,4 @@ used; no record with these numbers was ever committed. The same holds for
 | [0122](0122-the-catalogue-is-kept-between-runs.md) | The catalogue is kept between runs as a row of the text cache, valid while the setup fingerprint stays | accepted |
 | [0123](0123-steam-achievements-are-read-from-local-files.md) | The player's Steam achievements are read from Steam's local stats files only, behind a switch that is off at first, by a total parser; nothing is sent or unlocked | accepted |
 | [0124](0124-the-tile-engine-and-its-files.md) | A parallel, read-only tile engine for the world-wide cleanup: capped workers that live for one run, shared immutable caches, and two kinds of cache file (results per tile, fingerprints per place) in the app's data folder | accepted |
+| [0125](0125-mimalloc-is-the-allocator-of-the-shells.md) | `mimalloc` is the global allocator of the two shells (the command and the app) and of nothing else; measured scan 45.1 s to 35.5 s | accepted |

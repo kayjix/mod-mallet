@@ -220,10 +220,11 @@ pub fn read_setup_in(
                 placed.add(&name, &plugin);
                 add_doors(&mut door_collector, &name, &file, official, &plugin, cache);
                 add_navmeshes(&mut facts.navmeshes, reading, &name, &plugin);
-                map_markers.add(&name, &file, official, &plugin);
+                let names = std::cell::OnceCell::new();
+                map_markers.add(&name, &file, official, &plugin, &names);
                 land.merge(cached_land.unwrap_or_else(|| {
-                    let names = map_markers.names(&name, &plugin);
-                    read_land(&name, &file, official, &plugin, &names, cache)
+                    let names = map_markers.shared_names(&names, &name, &plugin);
+                    read_land(&name, &file, official, &plugin, names, cache)
                 }));
                 facts.plugins.push(PluginFacts {
                     npcs: if game.has_face_meshes() {
@@ -260,6 +261,9 @@ pub fn read_setup_in(
 /// is shown again (the second version prefers Fallout 4's English names).
 const MARKER_CACHE: &str = "markers-2";
 
+/// The names of one plugin's string table, shared by those who need them.
+type Names = HashMap<u32, String>;
+
 /// Gathers the map markers of the plugins, with the files their names
 /// come from.
 struct MarkerReader<'a> {
@@ -270,6 +274,9 @@ struct MarkerReader<'a> {
     /// Keeps the markers of the game's own plugins.
     cache: &'a dyn TextCache,
     collector: markers::Collector,
+    /// The string tables of the setup, found when the first localized
+    /// plugin needs one.
+    index: std::cell::OnceCell<markers::StringIndex<'a>>,
 }
 
 impl<'a> MarkerReader<'a> {
@@ -284,17 +291,27 @@ impl<'a> MarkerReader<'a> {
             archives,
             cache,
             collector: markers::Collector::new(game),
+            index: std::cell::OnceCell::new(),
         }
     }
 
     /// Takes in the map markers of the plugin `name` at `file`, already
     /// read as `plugin`. The game's own plugins were not read for their
     /// places; their markers come from the cache or a reading of their own.
-    fn add(&mut self, name: &str, file: &Path, official: bool, plugin: &plugin::Plugin) {
+    /// `names` is where the plugin's string table is kept for whoever needs
+    /// it next.
+    fn add(
+        &mut self,
+        name: &str,
+        file: &Path,
+        official: bool,
+        plugin: &plugin::Plugin,
+        names: &std::cell::OnceCell<Names>,
+    ) {
         let contribution = if official {
             self.official(name, file).unwrap_or_default()
         } else {
-            markers::Contribution::of(name, plugin, &self.names(name, plugin))
+            markers::Contribution::of(name, plugin, self.shared_names(names, name, plugin))
         };
         self.collector.merge(name, contribution);
     }
@@ -305,12 +322,25 @@ impl<'a> MarkerReader<'a> {
     }
 
     /// The names of a localized plugin's strings; empty for any other.
-    fn names(&self, name: &str, plugin: &plugin::Plugin) -> HashMap<u32, String> {
-        if plugin.header.is_localized {
-            markers::string_table(name, self.loose, self.archives)
-        } else {
-            HashMap::new()
+    fn names(&self, name: &str, plugin: &plugin::Plugin) -> Names {
+        if !plugin.header.is_localized {
+            return Names::new();
         }
+        self.index
+            .get_or_init(|| markers::StringIndex::new(self.loose, self.archives))
+            .table(name)
+    }
+
+    /// The names of the plugin `name`, read into `slot` the first time they
+    /// are asked for: the markers and the land of one plugin share one read
+    /// of its string table, whoever asks first.
+    fn shared_names<'n>(
+        &self,
+        slot: &'n std::cell::OnceCell<Names>,
+        name: &str,
+        plugin: &plugin::Plugin,
+    ) -> &'n Names {
+        slot.get_or_init(|| self.names(name, plugin))
     }
 
     /// The map markers of one of the game's own plugins: from the cache, or
@@ -967,6 +997,44 @@ mod tests {
             )
             .unwrap()
         }
+    }
+
+    #[test]
+    fn a_plugins_string_table_is_read_once() {
+        let directory = tempfile::tempdir().unwrap();
+        let table_file = directory.path().join("table.strings");
+        let mut table = 1u32.to_le_bytes().to_vec();
+        table.extend(5u32.to_le_bytes());
+        table.extend(7u32.to_le_bytes());
+        table.extend(0u32.to_le_bytes());
+        table.extend(b"Name\0");
+        fs::write(&table_file, table).unwrap();
+        let loose = vec![(
+            GamePath::new("data/strings/loc_english.strings"),
+            table_file.clone(),
+        )];
+        let localized = |flags| {
+            plugin::read(&mut io::Cursor::new(fixture::plugin(&[], flags, &[])), &[]).unwrap()
+        };
+        let mut reader = MarkerReader::new(Game::SkyrimSe, &loose, &[], &NoCache);
+
+        // The markers ask first, as in a scan; the land comes second.
+        let slot = std::cell::OnceCell::new();
+        let plugin = localized(0x80);
+        reader.add("Loc.esp", Path::new("Loc.esp"), false, &plugin, &slot);
+        assert_eq!(
+            slot.get().and_then(|n| n.get(&7)).map(String::as_str),
+            Some("Name")
+        );
+        // The file is gone: the second asking is answered from what was read.
+        fs::remove_file(&table_file).unwrap();
+        let again = reader.shared_names(&slot, "Loc.esp", &plugin);
+        assert!(std::ptr::eq(again, slot.get().unwrap()));
+        assert_eq!(again.get(&7).map(String::as_str), Some("Name"));
+        // Another plugin is asked for its own table.
+        assert!(reader.names("Other.esp", &localized(0x80)).is_empty());
+        // A plugin that is not localized has none.
+        assert!(reader.names("Loc.esp", &localized(0)).is_empty());
     }
 
     fn names(plugins: &[PluginFacts]) -> Vec<&str> {

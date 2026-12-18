@@ -29,6 +29,7 @@ tauri-build.workspace = true
 mallet-core.workspace = true
 mallet-engine.workspace = true
 mallet-messages.workspace = true
+mimalloc.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tracing.workspace = true
