@@ -111,6 +111,21 @@ as loose files still count. The cells (`benchmark_places` in
 - Riverwood: Tamriel 7,-3;
 - Breezehome, a small house: the interior `WhiterunBreezehome`.
 
+Seven more were added on 2026-12-18 and are **not** among the cells the
+generator was tuned on; they differ in kind from the five:
+
+- Windhelm, a city of stone: Tamriel 32,9;
+- Heljarchen Hall, snowy hills with boulders: Tamriel 7,9;
+- Falkreath, a pine wood: Tamriel -8,-13;
+- Markarth's outskirts, mountain and stone: Tamriel -42,0;
+- Nightgate Inn, a snowy slope: Tamriel 18,11;
+- Mzinchaleft, a Dwemer ruin: the interior `Mzinchaleft01`;
+- Dragonsreach, a Nordic hall: the interior `WhiterunDragonsreach`.
+
+Tune a rule on the five and check it on these; a rule that wins on the five
+and loses on the seven is a fit to the five. Keep the mean of the five and the
+mean of the seven apart when reporting.
+
 Each is run twice:
 
 - **from scratch**: the generator is given the models' collision and the land
@@ -127,7 +142,8 @@ Each is run twice:
   joins what is left (`join`).
 
 Items, lights and plants are left out of what stops paths, as the Creation Kit
-does it; a model without collision stops nobody.
+does it; a model without collision stops nobody. In an interior the doors are
+left out too (they open).
 
 What is measured, against Bethesda's mesh of the same square
 (`crates/mallet-analysis/src/navmesh_quality.rs`):
@@ -138,7 +154,7 @@ What is measured, against Bethesda's mesh of the same square
 | area | ground covered by the generated paths over ground covered by Bethesda's (1 is the same amount) |
 | overlap | intersection over union on a grid of 32-unit columns, a column counting as the same where heights differ by at most 40 (one step) |
 | walls | mean distance between the edges that end the paths (walls, drops) of both, both ways, in game units; each at most 256 |
-| reach | doors and map markers the game's paths reach that the generated paths reach too (`reach_spots`: from where the paths lead out into the world) |
+| reach | doors and map markers the game's paths reach that the generated paths reach too (`reach_spots_in_main_net`: a spot counts where it stands on the largest connected part of the paths, by triangles; a door on a small net of its own is cut off, for the game's meshes and the generated ones alike; since 2026-12-18, before every triangle with a way out was a source) |
 | score | 0 to 100: overlap 50 %, walls 25 % (nothing at 128 units apart or more), reach 25 %; a part that cannot be measured (no walls, no doors or markers there) is left out and the rest counts in full |
 
 The numbers on the reference machine, from scratch and regrown. When the
@@ -170,6 +186,7 @@ narrower than 48 units.
 
 Since then (2026-12-17, package 17) the generator lays interior points every 48 columns instead of 16: the triangles fall by 30 % (9,814 instead of 14,017 on the five cells from scratch; Bethesda 2,667) and the scores stay (from scratch 58.1, 63.3, 55.0, 92.8, 77.5, mean 69.4; regrown 62.2, 72.8, 65.9, 88.3, 65.2). The audit fixes of 2026-12-17 changed how a build is refused and written, not what the generator lays.
 Then (2026-12-17, W4, generator quality) the benchmark hands the generator the doors standing in the cell (the city went from 9 to 12 of 12 doors reached, the plains from 6 to 7 of 9; mean 71.1), land steeper than 36 degrees is no floor, outlines and heights are simplified further, small regions and slivers between levels are left out: from scratch 66.8, 66.0, 58.4, 92.9, 77.4, **mean 72.3** (target 75 not reached, see the feature book of paths), regrown 62.8, 74.0, 65.8, 87.9, 66.0 (mean 71.3), 5,781 triangles from scratch (2.1 times Bethesda's 2,747).
+Then (2026-12-18, W4, sixth round) the reach counts the largest connected part only (the five from scratch: city 73.4 with 10/12 doors, stables 67.8, plains 64.0 with 6/9, Riverwood 92.6, Breezehome 77.0, **mean 75.0**, before 77.5), seven cells were added (Windhelm 65.7, Heljarchen Hall 49.0, Falkreath 55.8, Markarth 71.0, Nightgate 76.8, Mzinchaleft 59.5, Dragonsreach 72.6; mean 64.3; all twelve 68.8; regrown 67.7, 45.4, 54.7, 35.1, 73.6, 74.2, 87.6 and for the five 62.8, 74.2, 65.9, 88.8, 66.0), and the generator no longer leaves roofed regions and woods out inside (see the feature book). Triangles 13,871 against Bethesda's 8,390 (1.65 times).
 Re-run the benchmark for today's numbers: they are in
 `reference-places-navmesh-last.txt` and the baseline.
 

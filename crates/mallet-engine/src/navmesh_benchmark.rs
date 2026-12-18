@@ -13,6 +13,11 @@
 //!   the objects standing there are handed to the generator as new ones,
 //!   and what it lays joins what is left.
 //!
+//! The reach counts a door or marker where it stands on the largest
+//! connected part of the paths, for the game's meshes and the generated
+//! alike (`reach_spots_in_main_net`). Inside, closed doors are left out of
+//! what stops paths.
+//!
 //! The game's plugins only: mods installed do not change the numbers,
 //! though models the game folder holds as loose files do. Only reads.
 
@@ -24,7 +29,7 @@ use mallet_analysis::walkways::Hidden;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
-use mallet_core::facts::objects::{Place, PlacedObject};
+use mallet_core::facts::objects::{BaseKind, Place, PlacedObject};
 use mallet_core::navmesh_quality::{NavmeshQuality, PlaceQuality};
 use mallet_core::paths_between::PathLocation;
 use mallet_game_bethesda::area::{AreaObject, AreaReader};
@@ -173,6 +178,15 @@ fn read_place(
     for object in &placed {
         let shape = ObjectShape::of(reader, object);
         if shape.passable || (shape.model.is_none() && shape.bounds.is_none()) {
+            continue;
+        }
+        // Inside, a closed door is no wall: characters open it. (Outside, a
+        // door stands in the wall of a house, which stays a wall.)
+        if cell.is_some()
+            && reader
+                .base(&object.base)
+                .is_some_and(|base| base.kind == Some(BaseKind::Door))
+        {
             continue;
         }
         if let Some(found) = placed_object(object, cell.as_ref()) {

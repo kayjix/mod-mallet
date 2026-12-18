@@ -321,6 +321,36 @@ pub fn reach_spots(
         .collect()
 }
 
+/// Whether characters reach each of `spots` when only the largest connected
+/// part of the paths, by triangles, counts as the way into the world: a spot
+/// is reached where it stands within [`SNAP`] of a triangle of that part. A
+/// door on a small net of its own is cut off here, though its triangle leads
+/// on. For comparing sets of paths (the generator's benchmark), where the
+/// largest part is the open ground and no other part may pass for it.
+pub fn reach_spots_in_main_net(
+    shapes: &[NavmeshShape],
+    destinations: &[PlacedDestination],
+    spots: &[[f64; 3]],
+) -> Vec<SpotReach> {
+    let graph = Graph::new(shapes, destinations);
+    let main = graph.main_net();
+    spots
+        .iter()
+        .map(|&at| {
+            let state = match graph.snap_anywhere(at) {
+                Some((node, _)) if main.get(node).copied().unwrap_or(false) => SpotState::Reached,
+                Some(_) => SpotState::CutOff,
+                None => SpotState::OffPaths,
+            };
+            SpotReach {
+                state,
+                off: None,
+                ground: None,
+            }
+        })
+        .collect()
+}
+
 /// The destinations near what changed that could be reached before, the
 /// nearest first, with where each lies on the paths before and after.
 fn place(
@@ -792,6 +822,33 @@ impl<'a> Graph<'a> {
                     .and_then(|node| other.ways.get(node))
                     .is_some_and(|ways| !ways.is_empty())
             })
+    }
+
+    /// Which nodes lie in the largest connected part, by triangles; the
+    /// first found of equals.
+    fn main_net(&self) -> Vec<bool> {
+        let mut part = vec![usize::MAX; self.nodes.len()];
+        let mut best: Option<(usize, usize)> = None;
+        for start in 0..self.nodes.len() {
+            if part.get(start) != Some(&usize::MAX) {
+                continue;
+            }
+            let mut stack = vec![start];
+            let mut size = 0;
+            while let Some(node) = stack.pop() {
+                match part.get_mut(node) {
+                    Some(slot) if *slot == usize::MAX => *slot = start,
+                    _ => continue,
+                }
+                size += 1;
+                stack.extend(self.ways.get(node).into_iter().flatten().map(|(to, _)| *to));
+            }
+            if best.is_none_or(|(_, most)| size > most) {
+                best = Some((start, size));
+            }
+        }
+        let root = best.map_or(usize::MAX, |(root, _)| root);
+        part.iter().map(|each| *each == root).collect()
     }
 
     /// The shortest ways from `sources`. With `targets`, it stops once
@@ -1465,6 +1522,21 @@ mod tests {
                     }
                 }
             })
+    }
+
+    #[test]
+    fn only_the_largest_part_counts_as_the_way_in_the_main_net() {
+        // The bank leads out, but it is one square beside the jetty's two:
+        // there the jetty is the net, and the bank is a net of its own.
+        let paths = cut(&[jetty()], &[hidden(0, &[1])]);
+        let middle = |x: i32| [f64::from(x * SIDE + SIDE / 2), f64::from(SIDE / 2), 0.0];
+        let found =
+            reach_spots_in_main_net(&paths, &[], &[middle(0), middle(3), [9000.0, 9000.0, 0.0]]);
+        let states: Vec<SpotState> = found.iter().map(|spot| spot.state).collect();
+        assert_eq!(
+            states,
+            vec![SpotState::CutOff, SpotState::Reached, SpotState::OffPaths]
+        );
     }
 
     #[test]

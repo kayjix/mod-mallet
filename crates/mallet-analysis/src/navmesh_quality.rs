@@ -11,8 +11,9 @@
 //!   ([`SAME_HEIGHT`]) over columns either covers;
 //! - the **wall distance**: how far, on average, the edges that end the
 //!   paths (walls, drops) lie from those of the other set, both ways;
-//! - the **reach**: which doors and map markers the game's paths reach and
-//!   the generated paths reach too.
+//! - the **reach**: which doors and map markers stand on the largest
+//!   connected part of the game's paths and stand on that of the generated
+//!   paths too (a door on a small net of its own is cut off).
 //!
 //! The score puts overlap, wall distance and reach into one number from 0
 //! to 100. Nothing here reads a file; the meshes are given.
@@ -26,7 +27,7 @@ use mallet_core::reach::DestinationKind;
 
 use crate::contact::Point;
 use crate::geometry::{mesh_corners, triangle_middle};
-use crate::reachability::{SpotReach, SpotState, reach_spots};
+use crate::reachability::{SpotReach, SpotState, reach_spots_in_main_net};
 
 /// The side of a column of the grid, in game units.
 pub const CELL: f64 = 32.0;
@@ -545,8 +546,8 @@ fn reach(
             })
             .collect()
     };
-    let there = reach_spots(&used(reference), &owned, &spots);
-    let here = reach_spots(&used(generated), &owned, &spots);
+    let there = reach_spots_in_main_net(&used(reference), &owned, &spots);
+    let here = reach_spots_in_main_net(&used(generated), &owned, &spots);
     let reached =
         |state: Option<&SpotReach>| state.is_some_and(|spot| spot.state == SpotState::Reached);
     let mut quality = ReachQuality::default();

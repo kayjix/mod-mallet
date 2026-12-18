@@ -236,11 +236,41 @@ fn benchmark_places() -> Vec<BenchmarkPlace> {
             y,
         },
     };
+    let interior = |name: &str, cell: &str| BenchmarkPlace {
+        name: name.to_owned(),
+        location: PathLocation::Interior {
+            cell: cell.to_owned(),
+        },
+    };
     vec![
         outside("Whiterun, the city (Tamriel 5,-2)", 5, -2),
         outside("Whiterun, stables and gate (Tamriel 4,-3)", 4, -3),
         outside("Whiterun, plains east of the gate (Tamriel 6,-2)", 6, -2),
         outside("Riverwood (Tamriel 7,-3)", 7, -3),
+        // Cells that were not used to tune the generator (2026-12-18), of other
+        // kinds than the five above: a city of stone, snowy hills, a wood,
+        // a mountain town's outskirts, a snowy slope with an inn.
+        outside("Windhelm, a city of stone (Tamriel 32,9)", 32, 9),
+        outside(
+            "Heljarchen Hall, snowy hills with boulders (Tamriel 7,9)",
+            7,
+            9,
+        ),
+        outside("Falkreath, a pine wood (Tamriel -8,-13)", -8, -13),
+        outside(
+            "Markarth outskirts, mountain and stone (Tamriel -42,0)",
+            -42,
+            0,
+        ),
+        outside("Nightgate Inn, a snowy slope (Tamriel 18,11)", 18, 11),
+        interior(
+            "Mzinchaleft, a Dwemer ruin (Mzinchaleft01)",
+            "Mzinchaleft01",
+        ),
+        interior(
+            "Dragonsreach, a Nordic hall (WhiterunDragonsreach)",
+            "WhiterunDragonsreach",
+        ),
         BenchmarkPlace {
             name: "Breezehome, a small house (WhiterunBreezehome)".to_owned(),
             location: PathLocation::Interior {

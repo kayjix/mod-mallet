@@ -744,7 +744,7 @@ fn the_hollow_of_a_closed_house_is_left_out_of_paths_made_from_nothing() {
     let window = ([0.0, 0.0], [2048.0, 2048.0]);
     let kept = run_rooted(&solids, window.0, window.1, None, false);
     assert_eq!(hollow(&kept), 1, "a join keeps the floor under the roof");
-    let made = run_rooted(&solids, window.0, window.1, None, true);
+    let made = run_rooted(&solids, window.0, window.1, Some(4096.0), true);
     assert_eq!(hollow(&made), 0, "nobody reaches it from nothing");
     assert!(
         made.iter()
@@ -867,14 +867,26 @@ fn a_roof_far_above_the_ground_does_not_make_a_hollow() {
     // so the floor under it is a large region like any other (the window is
     // small so that the hollow is not under a tenth of the largest group).
     let solids = house_of_height(1400.0);
-    let made = run_rooted(&solids, [500.0, 500.0], [1540.0, 1540.0], None, true);
+    let made = run_rooted(
+        &solids,
+        [500.0, 500.0],
+        [1540.0, 1540.0],
+        Some(4096.0),
+        true,
+    );
     assert_eq!(hollow(&made), 1);
 }
 
 #[test]
 fn a_roof_just_under_the_limit_makes_a_hollow() {
     let solids = house_of_height(1100.0);
-    let made = run_rooted(&solids, [500.0, 500.0], [1540.0, 1540.0], None, true);
+    let made = run_rooted(
+        &solids,
+        [500.0, 500.0],
+        [1540.0, 1540.0],
+        Some(4096.0),
+        true,
+    );
     assert_eq!(hollow(&made), 0);
 }
 
@@ -889,7 +901,7 @@ fn a_pavilion_open_on_all_sides_is_no_hollow() {
         }
     }
     solids.extend(block([700.0, 700.0, 300.0], [1340.0, 1340.0, 308.0]));
-    let made = run_rooted(&solids, [0.0, 0.0], [2048.0, 2048.0], None, true);
+    let made = run_rooted(&solids, [0.0, 0.0], [2048.0, 2048.0], Some(4096.0), true);
     assert!(
         mesh_at(&made, [1020.0, 1020.0], 0.0).is_some(),
         "paths run under the pavilion"
@@ -1146,4 +1158,33 @@ fn doors_in_two_small_rooms_one_behind_the_other_are_both_joined_to_the_net() {
             door[0]
         );
     }
+}
+
+/// A hall inside: floor and a ceiling 300 up, with a few pillars.
+fn a_hall() -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [1024.0, 1024.0], 0.0);
+    solids.extend(block([0.0, 0.0, 300.0], [1024.0, 1024.0, 316.0]));
+    let mut x = 200.0;
+    while x < 900.0 {
+        let mut y = 200.0;
+        while y < 900.0 {
+            solids.extend(spike(x, y, 40.0, 300.0));
+            y += 224.0;
+        }
+        x += 224.0;
+    }
+    solids
+}
+
+#[test]
+fn a_hall_inside_is_no_roofed_hollow() {
+    // Everything inside lies under a roof: the paths made
+    // from nothing keep the floor all the same.
+    let solids = a_hall();
+    let meshes = run_rooted(&solids, [0.0, 0.0], [1024.0, 1024.0], None, true);
+    assert!(mesh_at(&meshes, [150.0, 150.0], 0.0).is_some());
+    assert!(mesh_at(&meshes, [312.0, 312.0], 0.0).is_some());
+    // Outside the same ground under a roof is a hollow nobody reaches.
+    let outside = run_rooted(&solids, [0.0, 0.0], [1024.0, 1024.0], Some(4096.0), true);
+    assert!(mesh_at(&outside, [150.0, 150.0], 0.0).is_none());
 }
