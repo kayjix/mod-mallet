@@ -88,6 +88,9 @@ impl Control {
     /// finished stays finished.
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
+        // Taking the lock first: a worker between its check and its wait
+        // holds it, so the wake-up cannot fall into that gap.
+        drop(self.paused.lock());
         self.wake.notify_all();
     }
 
@@ -281,5 +284,18 @@ mod tests {
             let results = handle.join().unwrap_or_default();
             assert!(results.iter().all(Option::is_none));
         });
+    }
+
+    #[test]
+    fn cancelling_a_pausing_worker_never_loses_the_wake_up() {
+        for _ in 0..200 {
+            let control = Control::new();
+            control.pause();
+            std::thread::scope(|scope| {
+                let handle = scope.spawn(|| control.checkpoint());
+                control.cancel();
+                assert_eq!(handle.join().ok(), Some(false));
+            });
+        }
     }
 }

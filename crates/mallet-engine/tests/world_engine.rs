@@ -570,6 +570,7 @@ fn a_failing_cell_has_no_result_and_the_rest_goes_on() {
     let failing: Arc<dyn CellDetector> = Arc::new(failing);
     let outcome = run(&world(4), &failing, None, 4);
     assert_eq!(outcome.summary.cells_failed, 1);
+    assert_eq!(outcome.summary.state, RunState::Incomplete);
     assert_eq!(outcome.results.len(), 15);
     assert!(!outcome.results.contains_key(&(tamriel(), (2, 2))));
 }
@@ -954,4 +955,36 @@ mod never_panics {
             let _ = cache.stored_places();
         }
     }
+}
+
+#[test]
+fn a_run_of_a_part_does_not_say_the_rest_is_current() {
+    let snapshot = world(6);
+    let dir = tempfile::tempdir().unwrap();
+    let (_, first) = detector("d1");
+    let _ = run(&snapshot, &first, Some(dir.path()), 4);
+    let cache = WorldCache::new(dir.path(), "skyrimse");
+
+    // A plugin changed cell (1, 1); then only cell (4, 4) is judged again.
+    let mut changed = snapshot;
+    changed.stamp = "stamp-2".to_owned();
+    cell_mut(&mut changed, (1, 1)).navmeshes[1].vertices[0][0] += 1;
+    let (_, second) = detector("d1");
+    let mut narrow = request(2);
+    narrow.scope = WorldScope::cells("Tamriel", [(4, 4)]);
+    let mut trimmed = changed.clone();
+    if let Some(place) = trimmed.places.get_mut(&tamriel()) {
+        place.scope = std::collections::BTreeSet::from([(4, 4)]);
+    }
+    let _ = run_world(
+        services(trimmed, second, Some(dir.path())),
+        &narrow,
+        &Arc::new(Control::new()),
+        None,
+    );
+
+    let mut reader = FixedReader::new(changed);
+    let found = changed_since(&mut reader, "d1", &cache);
+    assert!(!found.without_reading);
+    assert!(found.changed.iter().any(|place| place.cell == (1, 1)));
 }

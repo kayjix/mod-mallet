@@ -224,16 +224,25 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_slice(&bytes).ok()
 }
 
+/// Numbers the temporary files of this process, so that two writers of one
+/// place never use the same one.
+static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
     let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
+    let unique = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut partial = path.as_os_str().to_owned();
-    partial.push(".part");
+    partial.push(format!(".{}.{unique}.part", std::process::id()));
     let partial = PathBuf::from(partial);
     std::fs::write(&partial, bytes)?;
-    std::fs::rename(&partial, path)
+    let renamed = std::fs::rename(&partial, path);
+    if renamed.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    renamed
 }
 
 #[cfg(test)]

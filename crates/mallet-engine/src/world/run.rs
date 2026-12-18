@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::cache::{KeptCell, PlaceStore, StoredCell, WorldCache};
+use super::cache::{KeptCell, PlaceStore, StoredCell, WorldCache, parse_cell_key};
 use super::detect::{CellDetection, CellDetector, CellInput, SolidObject};
 use super::fingerprint::Fingerprints;
 use super::hash::Hash128;
@@ -91,6 +91,9 @@ pub enum RunState {
     Finished,
     /// The user stopped it. What was done is kept.
     Stopped,
+    /// It went through, but some cells could not be judged (they have no
+    /// result; see `cells_failed`).
+    Incomplete,
 }
 
 /// What a run did, in numbers. Timings are for people to read; they are not
@@ -303,7 +306,7 @@ fn run_with(
     let outcome = run_inner(services, request, control, tracker);
     tracker.change(true, |progress| {
         progress.phase = match outcome.summary.state {
-            RunState::Finished => Phase::Finished,
+            RunState::Finished | RunState::Incomplete => Phase::Finished,
             RunState::Stopped => Phase::Stopped,
         };
     });
@@ -500,7 +503,7 @@ fn run_inner(
                 .load_store(place)
                 .filter(|store| store.detector == detector)
                 .unwrap_or_else(|| PlaceStore::empty(place, &detector));
-            for cell in cells {
+            for cell in cells.iter().copied() {
                 if let (Some(fingerprint), Some(effective)) = (
                     fingerprints.cell(place, cell),
                     effective_of.get(&(place.clone(), cell)),
@@ -514,7 +517,16 @@ fn run_inner(
                     );
                 }
             }
-            store.stamp.clone_from(&snapshot.stamp);
+            // The stamp says that every cell of the place was looked at under
+            // these plugins. A run of a part of the place cannot say that:
+            // the other cells keep the stamp (and so the doubt) they had.
+            let covered = store
+                .cells
+                .keys()
+                .all(|key| parse_cell_key(key).is_some_and(|cell| cells.contains(&cell)));
+            if covered {
+                store.stamp.clone_from(&snapshot.stamp);
+            }
             if let Err(error) = cache.save_store(place, &store) {
                 tracing::warn!(%error, "the fingerprints of a place could not be kept");
             }
@@ -522,6 +534,8 @@ fn run_inner(
     }
     summary.state = if control.is_cancelled() && summary.cells_done < summary.cells_total {
         RunState::Stopped
+    } else if summary.cells_failed > 0 {
+        RunState::Incomplete
     } else {
         RunState::Finished
     };
