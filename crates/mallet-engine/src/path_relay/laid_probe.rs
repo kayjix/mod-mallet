@@ -259,6 +259,156 @@ fn laid_places() {
     }
 }
 
+/// The moves the user's patch keeps at the Solitude harbour (2026-12-19):
+/// the Midwood Isle longboat's eight parts, a piece of its dock and the
+/// twelve things on its deck, then a crate pile and a barrel of the game's.
+fn harbour_moves() -> Vec<ObjectMove> {
+    let moved = |plugin: &str, local_id: u32, from: [i32; 3], offset: [i32; 3]| ObjectMove {
+        object: ObjectRef {
+            plugin: plugin.to_owned(),
+            local_id,
+        },
+        cell: None,
+        from,
+        offset,
+        turn: 0,
+        teleport: None,
+        restore: None,
+    };
+    let boat = [973, 423, -4];
+    let mut moves: Vec<ObjectMove> = (1_713_811..=1_713_818)
+        .map(|id| moved("midwood isle.esp", id, [-64_436, 92_844, -14_109], boat))
+        .collect();
+    for (id, from) in [
+        (2_323_342, [-64_623, 93_403, -13_888]),
+        (2_323_344, [-64_526, 93_224, -13_888]),
+        (2_323_346, [-64_238, 92_833, -13_949]),
+        (2_323_347, [-63_947, 93_166, -13_904]),
+        (2_323_348, [-64_729, 92_687, -13_924]),
+        (2_323_355, [-64_449, 92_866, -13_951]),
+        (2_323_363, [-64_546, 92_792, -13_944]),
+        (2_323_364, [-64_511, 92_928, -13_954]),
+        (2_323_365, [-64_389, 92_712, -13_954]),
+        (2_323_366, [-64_034, 93_092, -13_919]),
+        (2_323_367, [-64_734, 93_565, -13_888]),
+        (2_323_370, [-64_706, 93_468, -13_880]),
+        (2_323_371, [-64_574, 93_373, -13_880]),
+    ] {
+        moves.push(moved("midwood isle.esp", id, from, boat));
+    }
+    for (id, from) in [
+        (1_020_717, [-63_810, 94_068, -13_888]),
+        (1_020_718, [-63_802, 94_067, -13_840]),
+        (1_020_719, [-63_811, 94_079, -13_837]),
+        (1_020_720, [-63_796, 94_070, -13_836]),
+    ] {
+        moves.push(moved("skyrim.esm", id, from, [-54, -78, 0]));
+    }
+    moves.push(moved(
+        "skyrim.esm",
+        721_176,
+        [-63_469, 94_079, -13_838],
+        [-168, -34, -5],
+    ));
+    moves
+}
+
+/// The Solitude harbour laid anew as the window laid it on 2026-12-19: the
+/// region around the moved longboat with the moves the patch keeps. Says
+/// what the new triangles stand on (the moved deck or not) and which places
+/// are reached. `LAID_STILL` (set to anything) lays it without the moves.
+/// `cargo test -p mallet-engine --release --lib the_moved_longboat_laid --
+/// --ignored --nocapture`.
+#[test]
+#[ignore = "reads the real setup"]
+fn the_moved_longboat_laid() {
+    let Some(options) = options() else {
+        println!("no game found");
+        return;
+    };
+    let pictures = std::env::var_os("LAID_PICTURES").map(std::path::PathBuf::from);
+    let moves = if std::env::var_os("LAID_STILL").is_some() {
+        Vec::new()
+    } else {
+        harbour_moves()
+    };
+    let case = Case {
+        name: "harbour-moved-boat".to_owned(),
+        world: "Tamriel".to_owned(),
+        cell: [-16, 22],
+        within: [-65_241, 92_175, -62_956, 94_591],
+    };
+    let build = PathBuild {
+        location: PathLocation::Exterior {
+            world: case.world.clone(),
+            x: case.cell[0],
+            y: case.cell[1],
+        },
+        plugin: String::new(),
+        objects: harbour_moves()
+            .into_iter()
+            .map(|each| each.object)
+            .collect(),
+        relay: Some(mallet_core::path_build::PathRelay {
+            hidden: Vec::new(),
+            moves: moves.clone(),
+            within: Some(case.within),
+        }),
+    };
+    let started = std::time::Instant::now();
+    let mut kept: Option<Kept> = None;
+    let made = made_seen(&options, &build, &[], &moves, &mut |seen| {
+        let around = (
+            [seen.region.min[0], seen.region.min[1]],
+            [seen.region.max[0], seen.region.max[1]],
+        );
+        for (object, model) in seen.world.iter().zip(&seen.models) {
+            if object
+                .object
+                .id
+                .plugin
+                .eq_ignore_ascii_case("midwood isle.esp")
+                && (1_713_811..=1_713_818).contains(&object.object.id.local_id)
+                || object.object.id.local_id == 2_323_342
+            {
+                println!(
+                    "   boat part {} {:?} at {:?} collision {}",
+                    object.object.id.local_id,
+                    model,
+                    object.object.position,
+                    object.mesh.is_some()
+                );
+            }
+        }
+        kept = Some(Kept {
+            measured: measure(seen.near, seen.place, seen.built, seen.world, around),
+            models: seen.models.clone(),
+            solids: solid_triangles(seen.place, seen.world),
+            region: seen.region,
+            gone: Vec::new(),
+        });
+    });
+    let made = match made {
+        Ok(made) => made,
+        Err(refusal) => {
+            println!("refused {refusal:?}");
+            return;
+        }
+    };
+    let Some(kept) = kept else {
+        return;
+    };
+    report(
+        &case.name,
+        &case,
+        &build,
+        &made,
+        &kept,
+        started.elapsed().as_millis(),
+        pictures.as_ref(),
+    );
+}
+
 /// What is printed and drawn of one place: the check, the measures, what the
 /// new triangles stand on, the places in the box, the versions of the meshes.
 fn report(
@@ -276,13 +426,20 @@ fn report(
         case.world, case.cell[0], case.cell[1], case.within
     );
     println!(
-        "   check: taken out {} (inside buildings {}) laid {} ({} m2) joined {} given back {} | joints {:?}",
+        "   check: taken out {} (inside buildings {}) laid {} ({} m2) joined {} given back {} | steps across {} | apart {} | joints {:?}",
         check.taken_out,
         check.inside_buildings,
         check.laid,
         check.laid_square_metres,
         check.joined,
         made.built.given_back,
+        made.built.steps_across,
+        made.built
+            .repair
+            .laid
+            .iter()
+            .filter(|laid| laid.joined == 0)
+            .count(),
         check.joints,
     );
     println!(
@@ -583,10 +740,21 @@ fn corners_of(shape: &NavmeshShape, number: u32) -> Option<[[f64; 3]; 3]> {
 /// region as a white box.
 fn draw(made: &Made, kept: &Kept) -> Vec<u8> {
     let margin = 320.0;
-    let min = [kept.region.min[0] - margin, kept.region.min[1] - margin];
-    let max = [kept.region.max[0] + margin, kept.region.max[1] + margin];
+    let mut min = [kept.region.min[0] - margin, kept.region.min[1] - margin];
+    let mut max = [kept.region.max[0] + margin, kept.region.max[1] + margin];
+    // `LAID_ZOOM` ("west,south,east,north") draws that window instead.
+    if let Ok(text) = std::env::var("LAID_ZOOM") {
+        let numbers: Vec<f64> = text
+            .split(',')
+            .filter_map(|part| part.trim().parse().ok())
+            .collect();
+        if let [west, south, east, north] = numbers.as_slice() {
+            min = [*west, *south];
+            max = [*east, *north];
+        }
+    }
     let span = (max[0] - min[0]).max(max[1] - min[1]);
-    let units = (span / 1500.0).max(1.0);
+    let units = (span / 1500.0).max(0.25);
     let wide = ((max[0] - min[0]) / units).ceil() as usize;
     let high = ((max[1] - min[1]) / units).ceil() as usize;
     let mut canvas = Canvas {

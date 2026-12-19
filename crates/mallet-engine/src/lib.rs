@@ -119,7 +119,8 @@ pub use paths_between::{path_fix, safe_path_repairs, safe_path_repairs_kept};
 pub use placed::{model_places, search_files, search_objects};
 pub use preview::file_preview;
 pub use reach::{
-    door_reach, spots_reach, walkway_reach, walkway_reach_after, walkway_repair_reach,
+    door_reach, spots_reach, spots_reach_after, walkway_reach, walkway_reach_after,
+    walkway_repair_reach,
 };
 pub use recheck::{
     Announced, announce_changes, begin_look, finish_announced, keep_text, kept_text, poll_changes,

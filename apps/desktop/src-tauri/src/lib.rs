@@ -1191,6 +1191,31 @@ fn spots_reach(
     ))
 }
 
+/// Whether characters reach places once the patch is made: each where the
+/// patch's moves put it, over the paths the patch leaves (the lost places of
+/// a paths card that a move takes along). Reads only.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn spots_reach_after(
+    world_or_cell: String,
+    x: Option<f32>,
+    y: Option<f32>,
+    spots: Vec<mallet_core::action_places::SpotAsked>,
+    hidden: Vec<ObjectRef>,
+    moves: Vec<mallet_core::moves::ObjectMove>,
+    builds: Vec<mallet_core::path_build::PathBuild>,
+) -> Result<Option<mallet_core::action_places::SpotsReach>, String> {
+    let centre = x.zip(y).map(|(x, y)| [x, y]);
+    Ok(mallet_engine::spots_reach_after(
+        &settings()?.scan_options(),
+        &world_or_cell,
+        centre,
+        &spots,
+        &hidden,
+        (&moves, &builds),
+    ))
+}
+
 /// Whether characters reach places that went along with a moved group on
 /// the paths the region of `build` lays anew (package 16): the answer of
 /// `spots_reach` over the new paths. Reads only.
@@ -1639,6 +1664,7 @@ pub fn run() -> tauri::Result<()> {
             set_door_merge,
             spots_reach,
             spots_reach_relaid,
+            spots_reach_after,
             walkway_repair,
             walkway_repair_reach,
             moved_walkways,

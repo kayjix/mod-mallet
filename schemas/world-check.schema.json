@@ -474,6 +474,13 @@
             "minItems": 3
           }
         },
+        "apart": {
+          "description": "How many stretches of new paths lie on something the patch moves and\njoin nothing: nobody walks onto them from the paths around (the deck\nof a boat moved out of a step's reach of the pier).",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
         "build": {
           "description": "The build checked.",
           "$ref": "#/$defs/PathBuild"
@@ -581,6 +588,13 @@
             "maxItems": 3,
             "minItems": 3
           }
+        },
+        "stepsAcross": {
+          "description": "How many steps were laid from the paths around onto new paths on\nsomething the patch moves: where a character steps across the gap\nbetween a pier and the deck beside it.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
         },
         "takenOut": {
           "description": "How many triangles of the paths around are taken out: the objects\nstand in them.",

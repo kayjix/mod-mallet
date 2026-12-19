@@ -168,6 +168,16 @@ pub struct PathBuildCheck {
     /// only, where there were any (laid anew by the generator).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub joints: Option<PathBuildJoints>,
+    /// How many stretches of new paths lie on something the patch moves and
+    /// join nothing: nobody walks onto them from the paths around (the deck
+    /// of a boat moved out of a step's reach of the pier).
+    #[serde(default)]
+    pub apart: u32,
+    /// How many steps were laid from the paths around onto new paths on
+    /// something the patch moves: where a character steps across the gap
+    /// between a pier and the deck beside it.
+    #[serde(default)]
+    pub steps_across: u32,
 }
 
 /// The corners where new paths and the paths around them, or two stretches

@@ -242,6 +242,12 @@ export interface PathBuildCheck {
    * The new triangles, by their corners, to draw.
    */
   addedTriangles: [[number, number, number], [number, number, number], [number, number, number]][];
+  /**
+   * How many stretches of new paths lie on something the patch moves and
+   * join nothing: nobody walks onto them from the paths around (the deck
+   * of a boat moved out of a step's reach of the pier).
+   */
+  apart?: number;
   build: PathBuild1;
   /**
    * How many of the triangles taken out lay inside a building (a
@@ -298,6 +304,12 @@ export interface PathBuildCheck {
    * The triangles taken out, by their corners, to draw.
    */
   removedTriangles: [[number, number, number], [number, number, number], [number, number, number]][];
+  /**
+   * How many steps were laid from the paths around onto new paths on
+   * something the patch moves: where a character steps across the gap
+   * between a pier and the deck beside it.
+   */
+  stepsAcross?: number;
   /**
    * How many triangles of the paths around are taken out: the objects
    * stand in them.

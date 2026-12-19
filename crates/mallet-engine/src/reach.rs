@@ -2,7 +2,7 @@
 //! hidden and the paths over them cut out or repaired (ADR 0059), for the
 //! window. Only reads.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use mallet_analysis::reachability::{self, Outcome, Route as FoundRoute};
 use mallet_analysis::walkways::{self, Carried, Hidden};
@@ -15,6 +15,8 @@ use mallet_core::facts::models::ModelMesh;
 use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden, PlacedDestination};
 use mallet_core::facts::objects::{Place, PlacedObject};
 use mallet_core::grid::{cell_of, cell_of_unit, whole};
+use mallet_core::moves::ObjectMove;
+use mallet_core::path_build::PathBuild;
 use mallet_core::reach::{
     Destination, DestinationKind, DoorReach, ReachAfter, ReachChange, ReachOutcome, Route,
     WalkwayReach,
@@ -326,6 +328,121 @@ pub fn spots_reach(
         carried = carried.len(),
         elapsed_ms = started.elapsed().as_millis(),
         "checked whether characters reach places where they do something"
+    );
+    Some(SpotsReach {
+        place: place.to_owned(),
+        spots,
+    })
+}
+
+/// Whether characters reach `spots` once the patch is made: each spot where
+/// the patch puts it, over the paths the patch leaves. `spots` say where the
+/// game has each today; one that a move of `moves` takes along (its own, or
+/// that of what it stands on, [`crate::carried_moves`]) is judged where it
+/// then stands, and the answer names that place. The paths are those the
+/// game uses with the paths over `hidden` cut out, the paths the moves carry
+/// along (ADR 0096) and the regions `builds` lay anew. In the worldspace
+/// `place` near `centre`, or, without a centre, in the interior cell
+/// `place`. `None` if the setup cannot be read. Nothing is written.
+#[must_use]
+pub fn spots_reach_after(
+    options: &ScanOptions,
+    place: &str,
+    centre: Option<[f32; 2]>,
+    spots: &[SpotAsked],
+    hidden: &[ObjectRef],
+    (moves, builds): (&[ObjectMove], &[PathBuild]),
+) -> Option<SpotsReach> {
+    let started = std::time::Instant::now();
+    // What stands on a moved object goes with it; found before the reader
+    // is locked, as finding it takes the same lock.
+    let moves = crate::routes::with_carried(options, place, centre.is_some(), moves);
+    let offsets: HashMap<RecordId, [i32; 3]> = moves
+        .iter()
+        .filter(|each| !each.is_still())
+        .map(|each| (record_id(&each.object), each.offset))
+        .collect();
+    let put = |id: &RecordId, at: [i32; 3]| match offsets.get(id) {
+        Some(offset) => [
+            at[0].saturating_add(offset[0]),
+            at[1].saturating_add(offset[1]),
+            at[2].saturating_add(offset[2]),
+        ],
+        None => at,
+    };
+    let now: Vec<[i32; 3]> = spots
+        .iter()
+        .map(|spot| put(&record_id(&spot.object), spot.at))
+        .collect();
+    #[allow(clippy::cast_precision_loss)]
+    let flat: Vec<[f32; 2]> = now.iter().map(|at| [at[0] as f32, at[1] as f32]).collect();
+    let Looked {
+        placed,
+        near,
+        mut destinations,
+        ..
+    } = look(options, place, centre, hidden, &flat)?;
+    let meshes = meshes_of(options, &placed)?;
+    let hidden_objects: Vec<Hidden<'_>> = placed
+        .iter()
+        .map(|(object, shape)| shape.hidden(object, &meshes))
+        .collect();
+    let carried = walkways::carried(&hidden_objects, &near);
+    let cut = (!carried.is_empty()).then(|| reachability::cut(&near.navmeshes, &carried));
+    let after = crate::routes::after_moves(
+        options,
+        (place, centre),
+        &near,
+        cut,
+        hidden,
+        (&moves, builds),
+    );
+    let shapes: &[NavmeshShape] = after.as_deref().unwrap_or(&near.navmeshes);
+    // The doors and markers as the patch leaves them.
+    let hidden_ids: HashSet<RecordId> = hidden.iter().map(record_id).collect();
+    destinations.retain(|destination| !hidden_ids.contains(&destination.id));
+    for destination in &mut destinations {
+        destination.position = put(&destination.id, destination.position);
+    }
+    let points: Vec<[f64; 3]> = now.iter().map(|at| at.map(f64::from)).collect();
+    let known = shapes.iter().any(|shape| shape.used);
+    let found = reachability::reach_spots(shapes, &destinations, &points);
+    let spots: Vec<SpotReach> = spots
+        .iter()
+        .zip(&now)
+        .zip(found)
+        .map(|((spot, at), found)| SpotReach {
+            object: spot.object.clone(),
+            at: *at,
+            state: if known {
+                match found.state {
+                    reachability::SpotState::Reached => SpotState::Reached,
+                    reachability::SpotState::CutOff => SpotState::CutOff,
+                    reachability::SpotState::OffPaths => SpotState::OffPaths,
+                }
+            } else {
+                SpotState::Unknown
+            },
+            metres_off: found.off.map(metres),
+            ground: found.ground.map(|point| point.map(whole)),
+        })
+        .collect();
+    tracing::info!(
+        place,
+        spots = spots.len(),
+        moves = moves.len(),
+        builds = builds.len(),
+        moved = spots
+            .iter()
+            .zip(&now)
+            .filter(|(spot, at)| spot.at != **at)
+            .count(),
+        reached = spots
+            .iter()
+            .filter(|spot| spot.state == SpotState::Reached)
+            .count(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "checked whether characters reach places where the patch puts them"
     );
     Some(SpotsReach {
         place: place.to_owned(),

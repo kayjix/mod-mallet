@@ -252,13 +252,56 @@ fn made_for(
     own: &str,
     patch: Option<(&[ObjectRef], &[ObjectMove])>,
 ) -> Result<Made, PathBuildRefusal> {
-    match &build.relay {
-        Some(relay) => {
-            let (hidden, moves) = patch.unwrap_or((&relay.hidden, &relay.moves));
-            crate::path_relay::made(options, build, hidden, moves)
+    match (&build.relay, patch) {
+        (Some(_), Some((hidden, moves))) => crate::path_relay::made(options, build, hidden, moves),
+        (Some(relay), None) => {
+            // The patch moves what stands on a moved object with it; the
+            // check lays the paths in that same world.
+            let moves = with_what_goes_along(options, build, &relay.moves);
+            crate::path_relay::made(options, build, &relay.hidden, &moves)
         }
-        None => made(options, build, own),
+        (None, _) => made(options, build, own),
     }
+}
+
+/// How far from the middle of a build's cell, in game units, a move still
+/// counts for it: what it carries may stand in the region.
+const MOVES_NEAR: i32 = 8_192;
+
+/// The moves near the place of `build` with those of what stands on the
+/// moved objects and has no move of its own ([`crate::carried_moves`]), as
+/// the patch adds them when it is written. Outside only; inside, and where
+/// nothing goes along, `moves` as they are.
+fn with_what_goes_along(
+    options: &ScanOptions,
+    build: &PathBuild,
+    moves: &[ObjectMove],
+) -> Vec<ObjectMove> {
+    let PathLocation::Exterior { world, x, y } = &build.location else {
+        return moves.to_vec();
+    };
+    let centre = [
+        x.saturating_mul(4096).saturating_add(2048),
+        y.saturating_mul(4096).saturating_add(2048),
+    ];
+    let near: Vec<ObjectMove> = moves
+        .iter()
+        .filter(|each| {
+            each.cell.is_none()
+                && each.from[0].saturating_sub(centre[0]).abs() <= MOVES_NEAR
+                && each.from[1].saturating_sub(centre[1]).abs() <= MOVES_NEAR
+        })
+        .cloned()
+        .collect();
+    let mut all = moves.to_vec();
+    if !near.is_empty() {
+        for carried in crate::separation::carried_moves(options, world, &near) {
+            if !all.iter().any(|known| known.object == carried.object) {
+                all.push(carried);
+            }
+        }
+    }
+    all
 }
 
 /// The records of what `made` changes.
@@ -680,6 +723,7 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
             .saturating_add(joined.inside_buildings),
         given_back: fresh.given_back.saturating_add(joined.given_back),
         overlap_millis: fresh.overlap_millis.saturating_add(joined.overlap_millis),
+        steps_across: fresh.steps_across.saturating_add(joined.steps_across),
         restored: fresh.restored.union(&joined.restored).copied().collect(),
         joints: fresh.joints.plus(joined.joints),
         timings: fresh.timings.plus(joined.timings),
@@ -769,7 +813,7 @@ pub(crate) fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
         taken_out: count(repair.removed()),
         laid: count(repair.added() + created_triangles(&made.built)),
         laid_square_metres: square_metres(laid_area),
-        joined: count(repair.laid.len()),
+        joined: count(repair.laid.iter().filter(|laid| laid.joined > 0).count()),
         navmeshes: navmeshes.into_iter().collect(),
         reached,
         lost,
@@ -779,6 +823,8 @@ pub(crate) fn describe(build: &PathBuild, made: &Made) -> PathBuildCheck {
         inside_buildings: made.built.inside_buildings,
         quality: rate(made, &before, &after, lost_count),
         joints: corner_joints(made.built.joints),
+        apart: count(repair.laid.iter().filter(|laid| laid.joined == 0).count()),
+        steps_across: made.built.steps_across,
     }
 }
 
@@ -980,6 +1026,8 @@ pub(crate) fn refused(build: &PathBuild, reason: PathBuildRefusal) -> PathBuildC
         inside_buildings: 0,
         quality: None,
         joints: None,
+        apart: 0,
+        steps_across: 0,
     }
 }
 

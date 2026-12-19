@@ -2886,6 +2886,33 @@ export const sampleApi: Api = {
         };
       }),
     }),
+  // A place a move takes along stands where the move puts it, and is reached
+  // there once a region is laid anew around it (made up).
+  spotsReachAfter: (worldOrCell, _x, _y, spots, _hidden, moves, builds) => {
+    const all = [...moves, ...sampleCarriedMoves(moves)];
+    return later({
+      place: worldOrCell,
+      spots: spots.map(({ object, at }) => {
+        const move = all.find(
+          (each) =>
+            each.object.plugin.toLowerCase() === object.plugin.toLowerCase() &&
+            each.object.localId === object.localId,
+        );
+        const now: [number, number, number] =
+          move === undefined
+            ? at
+            : [at[0] + move.offset[0], at[1] + move.offset[1], at[2] + move.offset[2]];
+        return {
+          object,
+          at: now,
+          state:
+            move !== undefined && builds.length > 0 ? ("reached" as const) : ("cut-off" as const),
+          metresOff: 0,
+          ground: null,
+        };
+      }),
+    });
+  },
   // On the paths laid anew every place is reached but those of the water mod
   // (made up).
   spotsReachRelaid: (world, _build, spots) =>

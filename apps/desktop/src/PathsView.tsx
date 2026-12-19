@@ -32,11 +32,13 @@ import type {
   RenderedReport,
 } from "./generated/rendered-report";
 import type { PathRepairOffer } from "./generated/safe-path-repairs";
+import type { SpotsReach } from "./generated/spots-reach";
 import type { WorldCheck } from "./generated/world-check";
 import type { WorldPlace } from "./generated/world-module";
 import type { PathProof } from "./generated/written-patch";
 import { InteriorView } from "./InteriorView";
 import { InfoTip } from "./info-tip";
+import { lostAsk, lostAskKey, lostNow } from "./lost-now";
 import { useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import type { Picked } from "./map-places";
@@ -1251,7 +1253,7 @@ function PathsStage({
   drawn: WorldDrawn | null;
   t: PathsBetweenTexts;
 }) {
-  const { lang, patchChoices } = useSession();
+  const { api, lang, patchChoices } = useSession();
   const s = pathsStackedTexts[lang];
   const [area, setArea] = useState<AreaObjects | null>(null);
   const onArea = useCallback((next: AreaObjects | null) => setArea(next), []);
@@ -1308,23 +1310,76 @@ function PathsStage({
     seen.current = now;
   }, [finding, chosen]);
   const glow = useRepairGlow(`${finding}|${view}`, fresh && repair !== null && repairVisible(view));
+  // As the game has it today whatever card is open: the eye works at every place.
+  const asInGame = showsGame(view);
+  // A lost place that a move takes along is drawn where it then stands, and
+  // not at all where characters reach it there (the engine says); as the
+  // game has it today every place stands where the scan found it.
+  const lostAsked = useMemo(
+    () => (asInGame ? null : lostAsk(location, lost, patchChoices)),
+    [asInGame, location, lost, patchChoices],
+  );
+  const lostKey = lostAskKey(lostAsked);
+  const hiddenNow = decisions.hiddenObjects;
+  const [lostAfter, setLostAfter] = useState<{ key: string; answer: SpotsReach | null } | null>(
+    null,
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what is asked is compared by `lostKey`.
+  useEffect(() => {
+    if (lostAsked === null) {
+      return;
+    }
+    let outdated = false;
+    api
+      .spotsReachAfter(
+        lostAsked.place,
+        lostAsked.centre?.[0] ?? null,
+        lostAsked.centre?.[1] ?? null,
+        lostAsked.spots,
+        hiddenNow,
+        lostAsked.moves,
+        lostAsked.builds,
+      )
+      .then((answer) => {
+        if (!outdated) {
+          setLostAfter({ key: lostKey, answer });
+        }
+      })
+      .catch(() => {
+        if (!outdated) {
+          setLostAfter({ key: lostKey, answer: null });
+        }
+      });
+    return () => {
+      outdated = true;
+    };
+  }, [api, lostKey]);
+  const lostHere = useMemo(
+    () =>
+      lostAsked !== null && lostAfter?.key === lostKey ? lostNow(lost, lostAfter.answer) : lost,
+    [lost, lostAsked, lostAfter, lostKey],
+  );
+  const reachedMoved = lost.length - lostHere.length;
   const rings = useMemo<PathMarks | null>(
     () =>
-      lost.length === 0
+      lostHere.length === 0
         ? null
         : {
-            points: new Float32Array(lost.flatMap((place) => place.destination.position)),
+            points: new Float32Array(lostHere.flatMap((place) => place.destination.position)),
             colour: LOST_RING,
             shape: "ring",
             size: lit === "lost" ? 40 : 26,
           },
-    [lost, lit],
+    [lostHere, lit],
   );
   // The one legend: what the card draws, each entry to light.
   const entries = useMemo<RepairEntry[]>(() => {
     const list: RepairEntry[] = [];
-    if (rings !== null) {
-      list.push({ kind: "lost", label: t.legendLost });
+    if (rings !== null || reachedMoved > 0) {
+      list.push({
+        kind: "lost",
+        label: reachedMoved > 0 ? t.legendLostMoved(reachedMoved) : t.legendLost,
+      });
     }
     if (instead !== null) {
       list.push(...instead.entries);
@@ -1349,10 +1404,8 @@ function PathsStage({
       }
     }
     return list;
-  }, [rings, instead, along, stack, repair, fix, check, t, s]);
+  }, [rings, reachedMoved, instead, along, stack, repair, fix, check, t, s]);
   const switchable = repair !== null;
-  // As the game has it today whatever card is open: the eye works at every place.
-  const asInGame = showsGame(view);
   const previewMoves = useMemo(
     () => (asInGame ? stillMoves(patchChoices) : null),
     [asInGame, patchChoices],
@@ -1402,11 +1455,11 @@ function PathsStage({
   const focus = useMemo(
     () =>
       new Set(
-        lost.map((place) =>
+        lostHere.map((place) =>
           objectKey(place.destination.object.plugin, place.destination.object.localId),
         ),
       ),
-    [lost],
+    [lostHere],
   );
   const centre = useMemo<[number, number, number] | null>(() => {
     const first = lost[0]?.destination.position;
@@ -1442,11 +1495,11 @@ function PathsStage({
   // A pin on every lost place outside, as the map pins collisions.
   const pins = useMemo(
     () =>
-      lost.map((place) => {
+      lostHere.map((place) => {
         const [x, y, z] = place.destination.position;
         return spotOf([x, y, z]);
       }),
-    [lost, spotOf],
+    [lostHere, spotOf],
   );
   const picked = useMemo<Picked>(() => ({ type: "spot", spot }), [spot]);
   const [hover, setHover] = useState<Picked | null>(null);
