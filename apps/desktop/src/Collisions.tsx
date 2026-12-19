@@ -36,7 +36,7 @@ import { modPairOf } from "./conflicts";
 import { DecisionBar, type DecisionChoice } from "./decision-bar";
 import { type HiddenWithNotes, mergeDoors as mergeDoorChoices } from "./decisions";
 import { doorTexts } from "./door-texts";
-import { DoorPanel, keptLabel } from "./doors";
+import { DoorPanel, doorChoices, keptLabel, mergedInto } from "./doors";
 import { latestCheck } from "./game-check";
 import { latestMark, type NotFineMark } from "./game-check-tests";
 import { dayOf, gameCheckTexts } from "./game-check-texts";
@@ -2661,6 +2661,8 @@ function Spot(props: SpotProps & SpotFrameProps) {
   const tr = useTroubleTexts();
   const [, setWandLevel] = useWandLevel();
   const [waysOpen, setWaysOpen] = useState(false);
+  // The door a choice in the bar keeps, while it is pointed at: its outcome shows in the panel.
+  const [doorHover, setDoorHover] = useState<number | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new spot closes the ways out again.
   useEffect(() => {
     setWaysOpen(false);
@@ -2855,67 +2857,81 @@ function Spot(props: SpotProps & SpotFrameProps) {
   // The one bar: keeping a mod's part hides the other's; two mods read as
   // "Keep A, Both, Keep B", more than two as what to hide.
   const [barFirst, barSecond] = item.sides;
+  const doors = spot.doors ?? null;
+  // A spot of doors decides which door stays: its choices are the bar's, so
+  // the panel of doors below shows no second bar.
   const barChoices: DecisionChoice[] =
-    item.sides.length === 2 && barFirst !== undefined && barSecond !== undefined
-      ? (() => {
-          const keep = (kept: Side, gone: Side, key: string): DecisionChoice => ({
-            id: `keep:${kept.plugin}`,
-            label: bar.keep(shortName(kept.plugin)),
-            hint: gone.hideable
-              ? withKey(bar.keepTip(shortName(kept.plugin), shortName(gone.plugin)), key)
-              : t.workCannotHide,
-            pressed: decided === gone.plugin && !props.keptAsGame,
-            disabled: !gone.hideable,
-            mark: gone.suggested ? t.patchSuggested : undefined,
-            onPick: () => props.onDecide(gone.plugin),
-          });
-          const both: DecisionChoice = {
-            id: "both",
-            label: bar.both,
-            hint: withKey(bar.bothTip, keycap("spots.keepBoth")),
-            pressed: decided === null,
-            onPick: () => props.onDecide(null),
-          };
-          // The mods stand outside, each on its side; what keeps both or
-          // neither stands between them.
-          return [
-            keep(barFirst, barSecond, keycap("spots.hideSecond")),
-            both,
+    doors !== null
+      ? doorChoices({
+          group: doors,
+          merged: mergedInto(doors, (object) => hiddenKeys.has(matchKey(object))),
+          keptAll: decided === null,
+          onMerge: (plan) => props.onMergeDoors(doors, plan),
+          onKeepAll: () => props.onMergeDoors(doors, null),
+          onHover: setDoorHover,
+          d: doorTexts[lang],
+          bar,
+        })
+      : item.sides.length === 2 && barFirst !== undefined && barSecond !== undefined
+        ? (() => {
+            const keep = (kept: Side, gone: Side, key: string): DecisionChoice => ({
+              id: `keep:${kept.plugin}`,
+              label: bar.keep(shortName(kept.plugin)),
+              hint: gone.hideable
+                ? withKey(bar.keepTip(shortName(kept.plugin), shortName(gone.plugin)), key)
+                : t.workCannotHide,
+              pressed: decided === gone.plugin && !props.keptAsGame,
+              disabled: !gone.hideable,
+              mark: gone.suggested ? t.patchSuggested : undefined,
+              onPick: () => props.onDecide(gone.plugin),
+            });
+            const both: DecisionChoice = {
+              id: "both",
+              label: bar.both,
+              hint: withKey(bar.bothTip, keycap("spots.keepBoth")),
+              pressed: decided === null,
+              onPick: () => props.onDecide(null),
+            };
+            // The mods stand outside, each on its side; what keeps both or
+            // neither stands between them.
+            return [
+              keep(barFirst, barSecond, keycap("spots.hideSecond")),
+              both,
+              {
+                id: "game",
+                label: bar.originalGame,
+                hint: bar.originalGameTip,
+                icon: <GameIcon />,
+                pressed: props.keptAsGame,
+                disabled: !barFirst.hideable || !barSecond.hideable,
+                onPick: props.onGame,
+              },
+              keep(barSecond, barFirst, keycap("spots.hideFirst")),
+            ];
+          })()
+        : [
+            ...item.sides.map(
+              (side, at): DecisionChoice => ({
+                id: `hide:${side.plugin}`,
+                label: `${t.workHideVerb} ${shortName(side.plugin)}`,
+                hint: side.hideable ? undefined : t.workCannotHide,
+                pressed: decided === side.plugin,
+                disabled: !side.hideable,
+                keycap:
+                  at === 0 ? keycap("spots.hideFirst") : at === 1 ? keycap("spots.hideSecond") : "",
+                mark: side.suggested ? t.patchSuggested : undefined,
+                onPick: () => props.onDecide(side.plugin),
+              }),
+            ),
             {
-              id: "game",
-              label: bar.originalGame,
-              hint: bar.originalGameTip,
-              icon: <GameIcon />,
-              pressed: props.keptAsGame,
-              disabled: !barFirst.hideable || !barSecond.hideable,
-              onPick: props.onGame,
+              id: "both",
+              label: bar.both,
+              hint: bar.bothTip,
+              pressed: decided === null,
+              keycap: keycap("spots.keepBoth"),
+              onPick: () => props.onDecide(null),
             },
-            keep(barSecond, barFirst, keycap("spots.hideFirst")),
           ];
-        })()
-      : [
-          ...item.sides.map(
-            (side, at): DecisionChoice => ({
-              id: `hide:${side.plugin}`,
-              label: `${t.workHideVerb} ${shortName(side.plugin)}`,
-              hint: side.hideable ? undefined : t.workCannotHide,
-              pressed: decided === side.plugin,
-              disabled: !side.hideable,
-              keycap:
-                at === 0 ? keycap("spots.hideFirst") : at === 1 ? keycap("spots.hideSecond") : "",
-              mark: side.suggested ? t.patchSuggested : undefined,
-              onPick: () => props.onDecide(side.plugin),
-            }),
-          ),
-          {
-            id: "both",
-            label: bar.both,
-            hint: bar.bothTip,
-            pressed: decided === null,
-            keycap: keycap("spots.keepBoth"),
-            onPick: () => props.onDecide(null),
-          },
-        ];
   // The paths as a tool of the views' ring (ADR 0095). How far "around"
   // reaches is no tool any more: the magic wand's level says what a mod's
   // part takes along here (ADR 0103).
@@ -3017,8 +3033,14 @@ function Spot(props: SpotProps & SpotFrameProps) {
                   looking={doorLook}
                   onLookAt={setDoorLook}
                   pair={doorPair(item, props.onOpenMods)}
+                  choicesInHead
+                  hovered={doorHover}
                   onLocate={(door) => locate([door.object], door.position ?? spot.position)}
                   notesOf={(door) => {
+                    // With one mod the notes of its column above are the doors' notes too.
+                    if (item.sides.length < 2) {
+                      return null;
+                    }
                     const side = item.sides.find((candidate) =>
                       candidate.parts.some(
                         (part) => matchKey(part.object) === matchKey(door.object),

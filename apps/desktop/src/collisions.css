@@ -801,6 +801,12 @@
   gap: 2px 8px;
 }
 
+/* A fieldset keeps its content's width unless told otherwise: in a narrow middle
+   column the names shorten instead of running under the columns beside it. */
+.spot-decision .decision-segments {
+  min-inline-size: 0;
+}
+
 .spot-decision .decision-segments button {
   padding: 3px 8px;
   font-size: 0.85rem;
@@ -989,6 +995,13 @@
 .spot-decision .decision-segments {
   flex-wrap: nowrap;
   max-width: 100%;
+}
+
+/* The doors of a spot have a choice per door, all in the one bar: where the
+   middle column is narrow they take a second row rather than hide a door. */
+.spot-panel[data-kind="door"] .spot-decision .decision-segments {
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 .spot-decision .decision-segments .decision-label {

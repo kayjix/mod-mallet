@@ -74,6 +74,94 @@ interface DoorPanelProps {
   centre: [number, number] | null;
   /** More notes about hiding one door, shown in its card (see `spot-notes.tsx`). */
   notesOf?: (door: StackedDoor) => ReactNode;
+  /** Whether the choices stand in the bar of the spot above (see [`doorChoices`]), not in the panel. */
+  choicesInHead?: boolean;
+  /** The door whose outcome is shown, by its place in the group, while a choice in the head is pointed at. */
+  hovered?: number | null;
+}
+
+/**
+ * The choices for the doors of a spot: keep one of the mods' doors (the others
+ * are hidden), keep all of them, or keep the game's own. `onHover` says which
+ * door a pointed-at choice keeps, so its outcome can be shown.
+ */
+export function doorChoices({
+  group,
+  merged,
+  keptAll,
+  onMerge,
+  onKeepAll,
+  onHover,
+  d,
+  bar,
+}: {
+  group: DoorGroup;
+  merged: ObjectRef | null;
+  keptAll: boolean;
+  onMerge: (plan: DoorMerge) => void;
+  onKeepAll: () => void;
+  onHover: (index: number | null) => void;
+  d: DoorTexts;
+  bar: (typeof collisionsBarTexts)["en"];
+}): DecisionChoice[] {
+  const modOf = (object: ObjectRef) =>
+    short(
+      group.doors.find((candidate) => sameObject(candidate.object, object))?.plugin ??
+        object.plugin,
+    );
+  return [
+    ...group.doors.flatMap((door, index): DecisionChoice[] => {
+      // The game's own door is the bar's "Original game", below.
+      if (isTheGamesOwn(door.object)) {
+        return [];
+      }
+      const mod = modOf(door.object);
+      const same = group.doors.filter((other) => modOf(other.object) === mod).length > 1;
+      const itsPlan = group.plans[index];
+      const isMerged = merged !== null && sameObject(merged, door.object);
+      return [
+        {
+          id: `door:${door.object.plugin}:${door.object.localId}`,
+          label: bar.keep(same ? `${mod} ${hex(door.object)}` : mod),
+          hint: group.apart === true ? d.keepOnly : d.mergeInto,
+          pressed: isMerged,
+          disabled: itsPlan === undefined,
+          onPick: () => {
+            if (itsPlan !== undefined) {
+              onMerge(itsPlan);
+            }
+          },
+          onHover: (hovering) => onHover(hovering ? index : null),
+        },
+      ];
+    }),
+    {
+      id: "all",
+      label: keptAll ? d.keptAll : d.keepAll,
+      pressed: keptAll,
+      keycap: undefined,
+      onPick: onKeepAll,
+    },
+    (() => {
+      const at = group.doors.findIndex((door) => isTheGamesOwn(door.object));
+      const itsPlan = at < 0 ? undefined : group.plans[at];
+      const door = at < 0 ? undefined : group.doors[at];
+      return {
+        id: "game",
+        label: bar.originalGame,
+        hint: itsPlan === undefined ? d.noGameDoor : d.originalGameDoor,
+        icon: <GameIcon />,
+        pressed: door !== undefined && merged !== null && sameObject(merged, door.object),
+        disabled: itsPlan === undefined,
+        onPick: () => {
+          if (itsPlan !== undefined) {
+            onMerge(itsPlan);
+          }
+        },
+        onHover: (hovering) => onHover(hovering && at >= 0 ? at : null),
+      } satisfies DecisionChoice;
+    })(),
+  ];
 }
 
 /**
@@ -94,6 +182,8 @@ export function DoorPanel({
   place,
   centre,
   notesOf,
+  choicesInHead = false,
+  hovered: hoveredInHead = null,
 }: DoorPanelProps) {
   const { lang } = useSession();
   const d = doorTexts[lang];
@@ -102,7 +192,7 @@ export function DoorPanel({
   const mergedAt = group.doors.findIndex(
     (door) => merged !== null && sameObject(door.object, merged),
   );
-  const shown = hovered ?? Math.max(mergedAt, 0);
+  const shown = (choicesInHead ? hoveredInHead : hovered) ?? Math.max(mergedAt, 0);
   const lines = outcomeLines(d, group);
   const modOf = (object: ObjectRef) =>
     short(
@@ -136,7 +226,8 @@ export function DoorPanel({
               ),
           )}
         </span>
-        {pair !== null && (
+        {/* With the choices in the spot's bar, the pair is offered there too. */}
+        {pair !== null && !choicesInHead && (
           <span className="door-head-buttons">
             <button type="button" className="small quiet" onClick={pair.onOpen}>
               {d.pairLink(short(pair.first), short(pair.second))}
@@ -144,62 +235,21 @@ export function DoorPanel({
           </span>
         )}
       </div>
-      <DecisionBar
-        label={d.keepAll}
-        choices={[
-          ...group.doors.flatMap((door, index): DecisionChoice[] => {
-            // The game's own door is the bar's "Original game", below.
-            if (isTheGamesOwn(door.object)) {
-              return [];
-            }
-            const mod = modOf(door.object);
-            const same = group.doors.filter((other) => modOf(other.object) === mod).length > 1;
-            const itsPlan = group.plans[index];
-            const isMerged = merged !== null && sameObject(merged, door.object);
-            return [
-              {
-                id: `door:${door.object.plugin}:${door.object.localId}`,
-                label: bar.keep(same ? `${mod} ${hex(door.object)}` : mod),
-                hint: group.apart === true ? d.keepOnly : d.mergeInto,
-                pressed: isMerged,
-                disabled: itsPlan === undefined,
-                onPick: () => {
-                  if (itsPlan !== undefined) {
-                    onMerge(itsPlan);
-                  }
-                },
-                onHover: (hovering) => setHovered(hovering ? index : null),
-              },
-            ];
-          }),
-          {
-            id: "all",
-            label: keptAll ? d.keptAll : d.keepAll,
-            pressed: keptAll,
-            keycap: undefined,
-            onPick: onKeepAll,
-          },
-          (() => {
-            const at = group.doors.findIndex((door) => isTheGamesOwn(door.object));
-            const itsPlan = at < 0 ? undefined : group.plans[at];
-            const door = at < 0 ? undefined : group.doors[at];
-            return {
-              id: "game",
-              label: bar.originalGame,
-              hint: itsPlan === undefined ? d.noGameDoor : d.originalGameDoor,
-              icon: <GameIcon />,
-              pressed: door !== undefined && merged !== null && sameObject(merged, door.object),
-              disabled: itsPlan === undefined,
-              onPick: () => {
-                if (itsPlan !== undefined) {
-                  onMerge(itsPlan);
-                }
-              },
-              onHover: (hovering) => setHovered(hovering && at >= 0 ? at : null),
-            } satisfies DecisionChoice;
-          })(),
-        ]}
-      />
+      {!choicesInHead && (
+        <DecisionBar
+          label={d.keepAll}
+          choices={doorChoices({
+            group,
+            merged,
+            keptAll,
+            onMerge,
+            onKeepAll,
+            onHover: setHovered,
+            d,
+            bar,
+          })}
+        />
+      )}
       {group.apart === true && <p className="door-apart">{d.apart}</p>}
       {group.byHand === true && <ByHandNote group={group} />}
       <AcrossNote group={group} merged={merged} onMerge={onMerge} />
