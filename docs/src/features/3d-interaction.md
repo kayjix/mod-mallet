@@ -45,9 +45,9 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
    keeps its place while empty. With paths: the picked triangles and edges
    and one button per path tool instead.
 4. The page's own tools, such as *Paths* (the overlay, with *Sit, lean,
-   sleep, work* while it is on) and, on Map collisions, the passage's
-   *Now / A's version / B's version*, which shows the place exactly as
-   keeping that version would leave it (the decision's own rule,
+   sleep, work* while it is on). On Map collisions a passage has no tool
+   here: pointing at a choice in its decision bar shows the place exactly as
+   keeping that choice would leave it (the decision's own rule,
    `keptVersion`), what the game relies on of the other side included.
 5. **Trees** (off at first: models in tree, plant, flora and grass folders
    are left out), **Names (T)** (three states, places only at first:
@@ -62,19 +62,43 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
    hover; its tooltip names its key on Map collisions as bound now). These
    switches are kept in the window's storage and are the same in every
    view.
-6. **The camera**: closer, farther, from above, show all.
+6. **The camera**: closer, farther, from above, show all, and **Fly freely (L)**, a switch (see *Free flight* below).
 
 In `MapView3D` the trees, places and the picking tools show only while the
 view draws the objects near the place.
 
-### The height cut
+### The height cut and the height band
 
 In the interior view (Map collisions, the Paths page and the other pages
 that show a room) a switch in the bar, a pair of scissors ("Cut away from
-above"), cuts away everything above a chosen height like a section view, so
-that a roof or a floor stacked above does not hide the room below. It is off
-at first and kept per kind of view (`mallet.heightCut.interior`). The rules
-are in `height-cut.ts`, the switch and the slider in `height-cut-controls.tsx`.
+above, and show paths only between two heights"), cuts away everything above
+a chosen height like a section view, so that a roof or a floor stacked above
+does not hide the room below. It is off at first and kept per kind of view
+(`mallet.heightCut.interior`). The rules are in `height-cut.ts`, the switch and
+the slider in `height-cut-controls.tsx`.
+
+**The band** (2026-12-19). The same control has a second end: a lower one,
+below which the paths are left out, so that a net buried deep under what is
+looked at (the nets under the Solitude harbour) vanishes from the view. The
+slider has two thumbs (each a `role="slider"` of its own, inside
+`.height-cut-track`): the top one is the cut, the bottom one the lower end; at
+the bottom the lower end is off. A press on the track takes the end nearer to
+it, a drag moves it, and arrows, Page up and down, Home, End and the wheel
+move the one focused or, for the wheel, the one nearer to the pointer, a metre
+a step. The ends keep half a metre apart. Both ends act on the paths layer's
+slice (`PathsLayer.setSlice`, a fragment outside it is discarded, also for the
+marks), together with the floor shown in an interior; only the upper end also
+cuts objects, and only in rooms. A double-click sets the level as before, 2.5
+metres above the point, and where the lower end is on, also a metre below it
+(`pickBand`); with the lower end off a pick leaves it off. In the open world the
+same switch (scissors, "Show paths only between two heights", kept as
+`mallet.heightCut.exterior`) stands in the bar of `MapView3D` wherever paths are
+drawn; there the slider spans the heights of the paths drawn (the land would
+make it too coarse for a harbour), both ends act on the paths only, it starts
+open at both ends, and a double-click sets the level over the ground under the
+pointer (the ray met with the relief or the fine land, `hitAlongRay`). The slider
+stands over the page's legend and the controls at the foot, which keep out of
+its way while it shows.
 
 - The cut is made in the shaders of `AreaLayer` (`setCut`: a fragment above
   the height is discarded, in the picture and in the picking pass), not by
@@ -102,7 +126,65 @@ are in `height-cut.ts`, the switch and the slider in `height-cut-controls.tsx`.
   its second picture of heights only for a double-click, not for hovering.
   The slider's keys stay its own in move mode (the view's key handler leaves
   `.height-cut-track` alone).
-- Interiors only: the open world's 3D views (`MapView3D`) have no cut.
+- In the open world there is no cut of objects, only the band of paths.
+
+### Free flight (2026-12-19)
+
+The camera of the relief and of the rooms turns round a point and zooms; free
+flight lets it go anywhere, to look at what is hidden, buried or under water
+(the sea floor round Castle Volkihar). A switch in the camera's group of the
+bar (the plane) or **L** (`view.fly`) turns it on; the same again or Esc turns
+it off.
+
+- **Moving**: W, A, S, D fly forward, left, back, right (forward goes the way
+  the camera looks, sideways stays level), E and Space go straight up, Q and
+  Ctrl straight down (Ctrl is a key of the flight here, not a modifier). Shift
+  flies four times as fast (the modifier `fly.fast`). The keys are a group of
+  their own, **Free flight** (`fly.*`), that works alone while the flight is on,
+  as the move mode's keys do: W does not switch the paths, Space does not open
+  the ring (the bar's button still does), and the group conflicts with none of
+  the others (`together`, `alone`). Keys are heard for the view that is hovered or
+  holds the focus and never from a field; a key held is tracked by its key
+  alone, so Ctrl or Shift held does not change which way W flies.
+- **Looking**: with a button held, the mouse looks round (to the right turns
+  right, down looks down), not turning or sliding as it does outside the flight.
+  A click without moving still picks, as everywhere. The look stops short of
+  straight up and down.
+- **Speed**: the mouse wheel sets it (a notch is a quarter faster or slower,
+  a thousand times either way round where it started). It starts at 0.4 of the
+  orbit's distance a second, and the clip planes follow it (`flightScale`), so
+  flying slowly does not cut off what is near, nor flying fast lose the far.
+- **Leaving** turns the view back to orbiting round the point in front of the
+  camera: where the line of sight first crosses the ground (`reachAhead`: the
+  fine land where it is read, else the relief; from under the ground, the way up
+  to the surface), else a speed's distance ahead. The flight keeps the view's
+  own camera up to date as an orbit round that point every frame, so everything
+  that reads the camera (picking, the objects asked for near the point, the
+  pins' size) goes on as before. Anything that moves the camera by itself (the
+  zoom buttons, from above, show all, a flight to a picked place) ends the
+  flight first; so does the move mode, which also takes the keys. The rules
+  (the stand-in between the two cameras, looking, moving, the wheel, the point
+  in front) are in `fly-camera.ts`, the keys and the loop in `flight.tsx`.
+- Both views have it (`MapView3D`, `InteriorView`); the model viewer's stage
+  (`Viewer3D.tsx`) turns one thing round a point and has no flight.
+
+### Below the water and the ground (2026-12-19)
+
+The orbiting camera may now go below the horizon (the relief's lowest pitch was
+0.2 above it, the rooms' 0.3 below; both are now −1.4), and the flight goes
+anywhere, so the sea floor and what lies under the land can be looked at. What is
+seen from below must not shut the view:
+
+- The sheet of land and water is drawn in two passes (`ground-sides.ts`). The
+  main pass draws what is seen from above only (the shaders discard the
+  underside; `gl_FrontFacing` for the relief's mesh and the fine land, whose
+  triangles are wound upwards, and the normal against the camera for the game's
+  level of detail blocks, which have no winding to rely on). When the camera is
+  below the land or water where it stands, a second pass draws the undersides
+  faintly over the rest, blended, without writing depth: water at 28 %, land at
+  16 %. Objects, paths and the pins are drawn as always and show through.
+- The base's walls, the objects of the level of detail and every layer of
+  objects are not part of it. The interiors have no land or water.
 
 ### The magic wand
 
@@ -247,7 +329,7 @@ when the edit target switches to paths.
 ### Keys
 
 Every key is an action with up to three chords (`key-bindings.ts`, tested),
-in four groups. The settings' tab *Keys* (`key-settings.tsx`) lists them all.
+in five groups. The settings' tab *Keys* (`key-settings.tsx`) lists them all.
 
 | Group | Action | Keys as they come |
 |---|---|---|
@@ -257,14 +339,15 @@ in four groups. The settings' tab *Keys* (`key-settings.tsx`) lists them all.
 | | smaller / bigger steps | −, Num− / +, Num+ |
 | | along the view or by the compass | C |
 | | undo / record / leave | Ctrl+Z / Enter, Num Enter / Esc |
-| Every 3D view | pick nothing / ring of tools / move what is picked / objects or paths / paths on or off / names on or off | Esc / Space / G / P / W / T |
+| Every 3D view | pick nothing / ring of tools / move what is picked / objects or paths / paths on or off / names on or off / free flight on or off | Esc / Space / G / P / W / T / L |
+| Free flight | forward / back / left / right / up / down | W / S / A / D / E, Space / Q, Ctrl |
 | | paths of the floor above / below (interiors) | PageUp, Num9 / PageDown, Num3 |
 | Map collisions | previous / next spot | ←, ↑, K / →, ↓, J |
 | | next open / keep both / hide left / hide right | N / 0, Num0 / 1, Num1 / 2, Num2 |
 | | markings / fast forward | V / F |
 | The window | back / forward | Alt+← / Alt+→ |
 
-- Modifiers: bigger steps Shift, smaller steps Alt, the tools' level Shift.
+- Modifiers: bigger steps Shift, smaller steps Alt, the tools' level Shift, faster flight Shift.
 - **A conflict** is two actions on one key in groups that work at the same
   time: the view, the spots and the window work together; the move mode
   works alone and conflicts only within itself. Both rows are marked.
@@ -568,3 +651,4 @@ changed.
 - 2026-12-18: the height cut of the interior view (slider keys kept in move mode, paths above the cut not picked): a switch (scissors) and a slider along the right edge cut away everything above a height like a section, keys and wheel step it by metres, a double-click sets it 2.5 m above the point clicked, and picking ignores what is cut.
 - 2026-12-18: after *Done* in the move mode the paths of the place are laid anew around the moved group and the reach of the places that went along is told (`relay-after.ts`, shared with *Move apart*); the two rules of what goes along are kept side by side on purpose. Not tried in the window.
 - 2026-12-19: what stands on a moved object and has no move of its own goes with it in every view and in the patch (the engine finds it; at the Solitude harbour of the reference setup the nine moves of the Midwood Isle longboat, recorded on 2026-12-01, had left 12 things behind: 6 places, 2 markers and 4 characters); the sign of a place or a character can be dragged in the move mode. Not tried in the game.
+- 2026-12-19: free flight (key L, the plane in the camera's group, `fly-camera.ts`, `flight.tsx`; group `fly` of the keys; mouse look with a button held, the wheel sets the speed, leaving orbits round the point in front), the camera below the horizon and below the water and the ground with the undersides drawn faintly (`ground-sides.ts`), and the height cut as a band with a lower end for the paths, also outdoors (`height-cut.ts`). Tried in the browser preview with sample data, not on the real setup nor in the real window.

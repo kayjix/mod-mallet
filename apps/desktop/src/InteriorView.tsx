@@ -23,6 +23,7 @@ import {
 import { AreaLayer, isFlora, LOOK, type Look, objectKey, type PartTools } from "./area-layer";
 import { withCarried } from "./carried-paths";
 import { EditTargetSwitch, usePathEditing, withPieces } from "./edit-target";
+import { useFlight, useFlightButton } from "./flight";
 import { FloorTool } from "./floor-tool";
 import {
   floorAt,
@@ -36,7 +37,17 @@ import {
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { ObjectRef } from "./generated/rendered-report";
 import { colour, lookAt, type Mat4, multiply, perspective, project, type Vec3 } from "./gl";
-import { clampMetres, cutHeight, cutSpan, isCutAway, pickMetres, startMetres } from "./height-cut";
+import {
+  bandSlice,
+  clampLower,
+  clampMetres,
+  cutHeight,
+  cutSpan,
+  intersect,
+  isCutAway,
+  pickBand,
+  startMetres,
+} from "./height-cut";
 import { HeightCutSlider, HeightCutTool, useHeightCutOn } from "./height-cut-controls";
 import { InfoTip } from "./info-tip";
 import { interiorTexts } from "./interior-texts";
@@ -144,7 +155,8 @@ interface Camera {
 }
 
 const FIELD_OF_VIEW = (45 * Math.PI) / 180;
-const MIN_PITCH = -0.3;
+/** The camera may go below the floor: from there it looks up at what is above. */
+const MIN_PITCH = -1.4;
 const MAX_PITCH = 1.55;
 /** The least height of the view, in pixels: it shrinks this far rather than leave the window. */
 const LEAST_HEIGHT = 280;
@@ -224,6 +236,8 @@ export function InteriorView({
     pitch: 0.7,
   });
   const lastMatrix = useRef<Mat4 | null>(null);
+  /** How big things near the camera are while it flies freely; null while it orbits. */
+  const flightScale = useRef<() => number | null>(() => null);
   // What clicks pick: objects, or pieces of path (ADR 0095).
   const viewPaths = useViewPaths();
   const editing = usePathEditing({
@@ -258,27 +272,26 @@ export function InteriorView({
   const [cutOn, setCutOn] = useHeightCutOn("interior");
   const [heights, setHeights] = useState<[number, number] | null>(null);
   const [cutMetres, setCutMetres] = useState<number | null>(null);
+  /** The band's lower end, in metres above the lowest point; at the bottom there is none (it leaves out paths below it). */
+  const [lowerMetres, setLowerMetres] = useState(0);
   const span = heights === null ? 1 : cutSpan(heights[0], heights[1]);
   const metres = clampMetres(cutMetres ?? startMetres(span), span);
+  const lower = clampLower(lowerMetres, metres, span);
   const cut = cutOn && heights !== null ? cutHeight(metres, heights[0]) : null;
   const cutNow = useRef<number | null>(null);
   cutNow.current = cut;
-  const cutFrame = useRef({ low: 0, span: 1, on: false });
-  cutFrame.current = { low: heights?.[0] ?? 0, span, on: cutOn && heights !== null };
+  /** The band as heights, for what shows the paths: null where the cut is off. */
+  const bandNow = useRef<[number, number] | null>(null);
+  bandNow.current =
+    cutOn && heights !== null ? bandSlice({ lower, upper: metres }, heights[0], true) : null;
+  const lowerHeight = bandNow.current?.[0] ?? Number.NEGATIVE_INFINITY;
+  const cutFrame = useRef({ low: 0, span: 1, on: false, lower: 0 });
+  cutFrame.current = { low: heights?.[0] ?? 0, span, on: cutOn && heights !== null, lower };
   const heightsSeen = useRef("");
   const sliceNow = useRef<[number, number] | null>(null);
   sliceNow.current = floor === null ? null : floorSlice(levels, floor);
-  /** The slice of the paths: the floor, and nothing above the cut. */
-  const pathsSlice = (): [number, number] | null => {
-    const slice = sliceNow.current;
-    const top = cutNow.current;
-    return top === null
-      ? slice
-      : [
-          slice?.[0] ?? Number.NEGATIVE_INFINITY,
-          Math.min(slice?.[1] ?? Number.POSITIVE_INFINITY, top),
-        ];
-  };
+  /** The slice of the paths: the floor, and between the ends of the band where it is on. */
+  const pathsSlice = (): [number, number] | null => intersect(sliceNow.current, bandNow.current);
   const pending = useRef<number | null>(null);
   const told = useRef(onArea);
   told.current = onArea;
@@ -440,8 +453,9 @@ export function InteriorView({
       view.target[2] + Math.sin(view.pitch) * view.distance,
     ];
     const reach = Math.max(1, (area?.radius ?? 0) / CELL) * 4;
+    const clip = flightScale.current() ?? view.distance;
     const matrix = multiply(
-      perspective(FIELD_OF_VIEW, width / tall, view.distance * 0.02, view.distance * 8 + reach),
+      perspective(FIELD_OF_VIEW, width / tall, clip * 0.02, clip * 8 + reach),
       lookAt(eye, view.target, [0, 0, 1]),
     );
     lastMatrix.current = matrix;
@@ -500,7 +514,7 @@ export function InteriorView({
   useEffect(() => {
     pathsLayer.current?.setSlice(pathsSlice());
     redraw();
-  }, [floor, levels, cut, redraw]);
+  }, [floor, levels, cut, lowerHeight, redraw]);
   const goToFloor = (next: number) => {
     const now = floorNow.current;
     setFloorPick(next);
@@ -633,6 +647,7 @@ export function InteriorView({
     setArea(null);
     // A cut of another place does not carry over.
     setCutMetres(null);
+    setLowerMetres(0);
     heightsSeen.current = "";
     pickNothing();
     api
@@ -750,7 +765,9 @@ export function InteriorView({
     }
     const found = pointAt(event.clientX, event.clientY);
     if (found !== null) {
-      setCutMetres(pickMetres(found.z, frame.low, frame.span));
+      const band = pickBand(found.z, frame.low, frame.span, { lower: frame.lower, upper: 0 });
+      setCutMetres(band.upper);
+      setLowerMetres(band.lower);
     }
   };
 
@@ -833,6 +850,21 @@ export function InteriorView({
   const controlNow = useRef(control);
   controlNow.current = control;
 
+  // Free flight: the camera goes where the keys send it (the keys of the flight, the mouse looks).
+  const free = useFlight({
+    camera,
+    frame,
+    redraw,
+    blocked: move.on,
+    halt: () => {},
+    // A room has no ground to look for: the point to turn round is a speed's distance ahead.
+    groundAt: () => null,
+  });
+  const freeNow = useRef(free);
+  freeNow.current = free;
+  flightScale.current = free.scale;
+  const flightButton = useFlightButton(free);
+
   const drag = useRef<{
     x: number;
     y: number;
@@ -858,6 +890,7 @@ export function InteriorView({
       tool,
       camera: { ...camera.current, target: [...camera.current.target] as Vec3 },
     };
+    freeNow.current.lookStart(event.clientX, event.clientY);
   };
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     if (control.onPointerMove(event)) {
@@ -893,6 +926,11 @@ export function InteriorView({
     const dy = event.clientY - start.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) {
       start.moved = true;
+    }
+    // While flying, a held button looks around instead of turning or sliding.
+    if (freeNow.current.on) {
+      freeNow.current.lookMove(event.clientX, event.clientY);
+      return;
     }
     const from = start.camera;
     if (start.turn || event.shiftKey || event.ctrlKey) {
@@ -991,6 +1029,10 @@ export function InteriorView({
       if (controlNow.current.onWheel(event)) {
         return;
       }
+      // While flying the wheel sets the speed.
+      if (freeNow.current.wheel(event.deltaY)) {
+        return;
+      }
       camera.current = {
         ...camera.current,
         distance: Math.min(
@@ -1005,6 +1047,7 @@ export function InteriorView({
   }, []);
 
   const zoom = (factor: number) => {
+    free.stop();
     camera.current = {
       ...camera.current,
       distance: Math.min(8, Math.max(MIN_DISTANCE, camera.current.distance * factor)),
@@ -1094,14 +1137,17 @@ export function InteriorView({
             <CameraTools
               onZoom={zoom}
               onTop={() => {
+                free.stop();
                 camera.current = { ...camera.current, yaw: 0, pitch: MAX_PITCH };
                 redraw();
               }}
               onFit={() => {
+                free.stop();
                 camera.current = framed(area);
                 redraw();
               }}
               fitLabel={own.fit}
+              fly={flightButton}
             />
           }
         />
@@ -1137,7 +1183,13 @@ export function InteriorView({
         )}
       </div>
       {cutOn && heights !== null && (
-        <HeightCutSlider metres={metres} span={span} onChange={setCutMetres} />
+        <HeightCutSlider
+          metres={metres}
+          span={span}
+          onChange={setCutMetres}
+          lower={lower}
+          onLower={setLowerMetres}
+        />
       )}
       {children}
       <div className="relief-controls" ref={footRef}>

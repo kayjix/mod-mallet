@@ -30,10 +30,6 @@
   gap: 6px;
 }
 
-.passage-versions button {
-  white-space: nowrap;
-}
-
 /* The name of a passage in the worklist picks the passage itself. */
 .work-group-head[data-passage] .work-group-name {
   font-weight: 600;
@@ -60,14 +56,4 @@
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-/* The tick that brings back what a kept version stands on (ADR 0117). */
-.passage-bring-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  justify-self: end;
-  color: var(--muted);
-  font-size: 0.85rem;
 }

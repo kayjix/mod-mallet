@@ -48,10 +48,10 @@ export interface PassageTexts {
   /** The worklist's grouping by passage, in Map collisions. */
   groupBy: string;
   groupByHint: string;
-  /** The switch in the 3D view: the place now, or with one mod's version only. */
-  versionNow: string;
-  version: (name: string) => string;
-  versionHint: string;
+  /** The eye of a row of parts in a side's column: look without them, look at them again, show them again. */
+  partLookWithout: (name: string) => string;
+  partLookBack: (name: string) => string;
+  partShow: (name: string) => string;
   /** The sections of a passage, under its head. */
   sections: (count: number) => string;
   /** How many parts one side of a passage has. */
@@ -91,8 +91,6 @@ export interface PassageTexts {
   /** The small button that keeps the game's version of the passage (ADR 0117). */
   keepGame: string;
   keepGameHint: string;
-  /** The view's switch at the game's version. */
-  versionGame: string;
   /** The passage kept as the game has it. */
   stateGame: string;
   /** The tick: keeping one version brings back what it stands on. */
@@ -143,10 +141,9 @@ const en: PassageTexts = {
   groupBy: "Passage",
   groupByHint:
     "Where two mods build the same thing twice, each passage is a group of its own: pick its name to decide it as a whole, or a spot in it to decide that one alone. The other spots follow by region.",
-  versionNow: "Now",
-  version: (name) => `${name}'s version`,
-  versionHint:
-    "How the place looks in the game: as the patch has it now, or with only one mod's version of the passage. Looking decides nothing.",
+  partLookWithout: (name) => `Look at the place without ${name}. Decides nothing.`,
+  partLookBack: (name) => `Look at ${name} in the view again`,
+  partShow: (name) => `The patch hides ${name}. Show it again.`,
   sections: (count) => (count === 1 ? "1 section" : `${count} sections`),
   partsOf: (count) => (count === 1 ? "1 part" : `${count} parts`),
   section: (index, first, firstParts, second, secondParts) =>
@@ -195,11 +192,10 @@ const en: PassageTexts = {
   keepGame: "Original game",
   keepGameHint:
     "Puts the place back as the game had it: both mods' parts here hidden, and the game's own objects either mod changed or switched off brought back.",
-  versionGame: "The game's",
   stateGame: "the game's version",
-  bringBack: "Bring back what it stands on",
+  bringBack: "Restore the game's objects too",
   bringBackHint:
-    "Keeping one version also brings back the game's own objects the other mod changed or switched off here, as the game had them: the bridge its towers stand on, the wall its shields hang on. Untick to leave them as the other mod has them.",
+    "Keeping one version also puts back the game's own objects that the other mod changed or switched off here, as the game had them: the stone bridge the towers of the kept version stand on, the wall its shields hang on. Untick to leave them as the other mod has them.",
   bringsBack: (_count, names, by) => `Brings back the game's ${names}, which ${by} had changed.`,
   broughtBack: (count) =>
     count === 1
@@ -245,10 +241,9 @@ const de: PassageTexts = {
   groupBy: "Passage",
   groupByHint:
     "Wo zwei Mods dasselbe doppelt bauen, ist jede Passage eine eigene Gruppe: Wähl ihren Namen, um sie als Ganzes zu entscheiden, oder eine Stelle darin, um nur diese zu entscheiden. Die übrigen Stellen folgen nach Region.",
-  versionNow: "Jetzt",
-  version: (name) => `Fassung von ${name}`,
-  versionHint:
-    "Wie der Ort im Spiel aussieht: so, wie der Patch ihn jetzt hat, oder nur mit der Fassung einer Mod für die Passage. Anschauen entscheidet nichts.",
+  partLookWithout: (name) => `Den Ort ohne ${name} ansehen. Das entscheidet nichts.`,
+  partLookBack: (name) => `${name} in der Ansicht wieder zeigen`,
+  partShow: (name) => `Der Patch blendet ${name} aus. Wieder einblenden.`,
   sections: (count) => (count === 1 ? "1 Abschnitt" : `${count} Abschnitte`),
   partsOf: (count) => (count === 1 ? "1 Teil" : `${count} Teile`),
   section: (index, first, firstParts, second, secondParts) =>
@@ -297,11 +292,10 @@ const de: PassageTexts = {
   keepGame: "Originalspiel",
   keepGameHint:
     "Setzt den Ort zurück, wie das Spiel ihn hatte: Die Teile beider Mods hier werden ausgeblendet, und die eigenen Objekte des Spiels, die eine der Mods verändert oder abgeschaltet hat, kommen zurück.",
-  versionGame: "Des Spiels",
   stateGame: "Fassung des Spiels",
-  bringBack: "Zurückholen, worauf es steht",
+  bringBack: "Objekte des Spiels mit zurückholen",
   bringBackHint:
-    "Wer eine Fassung behält, holt auch die eigenen Objekte des Spiels zurück, die die andere Mod hier verändert oder abgeschaltet hat, so wie das Spiel sie hatte: die Brücke, auf der die Türme stehen, die Mauer, an der die Schilde hängen. Abwählen lässt sie, wie die andere Mod sie hat.",
+    "Wer eine Fassung behält, holt auch die eigenen Objekte des Spiels zurück, die die andere Mod hier verändert oder abgeschaltet hat, so wie das Spiel sie hatte: die Steinbrücke, auf der die Türme der behaltenen Fassung stehen, die Mauer, an der die Schilde hängen. Abwählen lässt sie, wie die andere Mod sie hat.",
   bringsBack: (count, names, by) =>
     count === 1
       ? `Holt das Objekt ${names} des Spiels zurück, das ${by} verändert hatte.`

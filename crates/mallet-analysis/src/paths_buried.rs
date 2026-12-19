@@ -13,6 +13,9 @@
 //!   something, is within [`PROTECT_RADIUS`] ([`DOOR_RADIUS`] for doors and
 //!   their neighbours),
 //! - it leads on to another mesh, or another mesh leads onto it,
+//! - it lies within [`SERVES_WITHIN`] under dry ground characters can walk on
+//!   that has no other paths: the game leads characters over that ground by
+//!   these paths, and a cut would leave it without any ([`bare::Cover`]),
 //! - the land was not read there (nothing is judged), or the place lies
 //!   inside (interiors have no land).
 //!
@@ -52,34 +55,22 @@ pub const PROTECT_RADIUS: f64 = 256.0;
 /// that no place is lost by a cut is proved by the reach check.
 pub const PLACE_HEIGHT: f64 = 512.0;
 
-/// How far under the land, in game units, all of a triangle must lie to be
-/// buried in a worldspace underground. There the land is no floor to measure
-/// the paths against within a few hundred units: the game's own paths of
-/// Blackreach hang up to 105 units under it (the calibration, `AUDIT_WORLD=Blackreach`:
-/// 4 of 17,329 triangles of the game alone lie more than 64 units under it, and a
-/// mod's lab 76 to 203), where Tamriel's hang at most 64 under it. Paths
-/// buried by this margin lie thousands of units under (the unofficial patch's
-/// meshes at 9,500 and 14,000) and are dead whatever the land is.
-pub const UNDERGROUND_BURIED_BY: f64 = 256.0;
+/// How far under the land, in game units, paths still lead whoever walks on
+/// the ground above them. The game's own paths of Blackreach 3,2 run 76 to 203
+/// units under the game's own land along a road half covered with earth, and
+/// characters walk the earth above by them; cutting them left that ground
+/// without paths. Paths a mod raised a mountain over serve nothing (Tamriel 44,-14: more than
+/// 512 units, most of them 930 to 2,630). Between the two nothing was
+/// measured, so the margin is wide: the height a place protects within
+/// ([`PLACE_HEIGHT`]).
+pub const SERVES_WITHIN: f64 = 512.0;
 
-/// Whether the mesh lies in a worldspace underground, by the name of the world
-/// its place gives (`Blackreach 3,2`): the one of Skyrim whose land is not a
-/// floor (the land of its caverns hangs over the paths people walk).
-#[must_use]
-pub fn is_underground(shape: &NavmeshShape) -> bool {
-    shape
-        .place_name
-        .as_deref()
-        .and_then(|place| place.rsplit_once(' '))
-        .is_some_and(|(world, _)| {
-            UNDERGROUND_WORLDS
-                .iter()
-                .any(|known| world.eq_ignore_ascii_case(known))
-        })
-}
-
-/// The worldspaces underground ([`is_underground`]).
-const UNDERGROUND_WORLDS: &[&str] = &["Blackreach"];
+/// The share of the land's relief that is taken off the depth of a path under
+/// it, as the audit does ([`crate::navmesh_audit::Rules::relief_share`]): the
+/// game draws the land in triangles and this blends four points, and at the
+/// foot of a steep slope a path that lies in the open reads as far under the
+/// land.
+pub const RELIEF_SHARE: f64 = 0.5;
 
 /// The triangles of one mesh that lie buried, and what becomes of them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -101,14 +92,35 @@ pub struct Buried {
     /// How many triangles could not be judged: the land under them was
     /// not read.
     pub not_judged: usize,
-    /// How many triangles lie under the land by more than [`BURIED_BY`] but
-    /// not by the margin of a worldspace underground ([`UNDERGROUND_BURIED_BY`]):
-    /// the land is no floor there to that measure, so they are not judged.
+    /// How many triangles lie under the land and are not judged all the same:
+    /// held back because what stands near them could not all be read
+    /// ([`Self::held_back`]).
     pub uncertain: usize,
     /// Buried triangles that only a link to another mesh keeps (no door, no
     /// place, no anchor, no floor): they are among the protected ones, and
     /// [`parts::dead_parts`] frees those whose far side is cut too.
     pub pending: Vec<u32>,
+    /// Buried triangles that no object carries and that lie under dry ground
+    /// characters can walk on with no other paths ([`Reason::GroundAbove`]),
+    /// whatever else protects them: the ground the thorough style lays anew.
+    pub serving: Vec<u32>,
+}
+
+impl Buried {
+    /// This finding with nothing left to cut: for a mesh where what stands
+    /// near the buried triangles could not all be read, so which of them an
+    /// object carries is not known. The triangles that would have been cut
+    /// count as not judged ([`Self::uncertain`]), and no link frees one
+    /// ([`Self::pending`]): nothing is cut for a guess.
+    #[must_use]
+    pub fn held_back(mut self) -> Self {
+        let held = self.candidates.len();
+        self.uncertain = self.uncertain.saturating_add(held);
+        self.buried = self.buried.saturating_sub(held);
+        self.candidates.clear();
+        self.pending.clear();
+        self
+    }
 }
 
 /// What must stay where it is: points on or near the paths that something
@@ -148,8 +160,8 @@ pub fn buried(
         // Interiors have no land.
         return out;
     };
-    let underground = is_underground(shape);
     let ground = Ground::new(near);
+    let mut cover: Option<bare::Cover> = None;
     let surfaces: Vec<Surface> = objects.iter().filter_map(Surface::of).collect();
     let door_middles: Vec<Point> = shape
         .doors
@@ -178,10 +190,11 @@ pub fn buried(
         let points = [corners[0], corners[1], corners[2], middle];
         let mut under = Vec::with_capacity(points.len());
         for point in points {
+            // How far under the land, less what the slope of the land explains.
             under.push(
                 ground
-                    .height(worldspace, point[0], point[1])
-                    .map(|land| land - point[2]),
+                    .height_and_relief(worldspace, point[0], point[1])
+                    .map(|(land, relief)| land - point[2] - relief * RELIEF_SHARE),
             );
         }
         if under.iter().any(Option::is_none) {
@@ -192,16 +205,6 @@ pub fn buried(
             .iter()
             .all(|depth| depth.is_some_and(|depth| depth > BURIED_BY))
         {
-            continue;
-        }
-        // Where the land is no floor to measure against, only paths far under
-        // it are buried; the others are not judged.
-        if underground
-            && !under
-                .iter()
-                .all(|depth| depth.is_some_and(|depth| depth > UNDERGROUND_BURIED_BY))
-        {
-            out.uncertain += 1;
             continue;
         }
         out.buried += 1;
@@ -249,6 +252,18 @@ pub fn buried(
                 .filter(|anchor| distance_to(&corners, anchor_point(anchor)) <= anchor.radius())
                 .map(|anchor| Reason::Near(anchor.kind)),
         );
+        // Paths not far under ground that has no others lead whoever walks
+        // there.
+        let least = under.iter().flatten().copied().fold(f64::MAX, f64::min);
+        if least <= SERVES_WITHIN
+            && cover
+                .get_or_insert_with(|| bare::Cover::new(near))
+                .bare(&ground, worldspace, middle)
+                .is_some()
+        {
+            why.push(Reason::GroundAbove);
+            out.serving.push(number);
+        }
         if let Some(reason) = why.iter().copied().min() {
             out.protected += 1;
             out.refused.push((number, reason));

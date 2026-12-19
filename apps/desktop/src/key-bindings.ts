@@ -6,8 +6,11 @@
 // bindings are kept and how the settings change them is in
 // `key-settings.tsx`.
 
+import { FLY_ACTIONS, type FlyAction } from "./fly-camera.ts";
+
 /** Something a key does: in a 3D view, on the page of map collisions, or anywhere in the window. */
 export type KeyAction =
+  | FlyAction
   | "move.forward"
   | "move.back"
   | "move.left"
@@ -30,6 +33,7 @@ export type KeyAction =
   | "view.floorUp"
   | "view.floorDown"
   | "view.names"
+  | "view.fly"
   | "spots.previous"
   | "spots.next"
   | "spots.nextOpen"
@@ -42,13 +46,13 @@ export type KeyAction =
   | "window.forward";
 
 /**
- * Where a key works: the move mode (alone while it is open), every 3D
- * view, the spots of map collisions, the whole window.
+ * Where a key works: the move mode and free flight (each alone while it
+ * is open), every 3D view, the spots of map collisions, the whole window.
  */
-export type KeyGroup = "move" | "view" | "spots" | "window";
+export type KeyGroup = "move" | "fly" | "view" | "spots" | "window";
 
 /** A key held while doing something else, which changes how it is done. */
-export type KeyModifier = "move.coarse" | "move.fine" | "tool.drag";
+export type KeyModifier = "move.coarse" | "move.fine" | "tool.drag" | "fly.fast";
 
 /** The modifiers a held binding can be. */
 export type Modifier = "Ctrl" | "Alt" | "Shift";
@@ -77,6 +81,10 @@ export const KEY_GROUPS: readonly { group: KeyGroup; actions: readonly KeyAction
     ],
   },
   {
+    group: "fly",
+    actions: ["fly.forward", "fly.back", "fly.left", "fly.right", "fly.up", "fly.down"],
+  },
+  {
     group: "view",
     actions: [
       "view.pickNothing",
@@ -87,6 +95,7 @@ export const KEY_GROUPS: readonly { group: KeyGroup; actions: readonly KeyAction
       "view.floorUp",
       "view.floorDown",
       "view.names",
+      "view.fly",
     ],
   },
   {
@@ -113,13 +122,19 @@ export function groupOf(action: KeyAction): KeyGroup {
   return KEY_GROUPS.find((group) => group.actions.includes(action))?.group ?? "view";
 }
 
+/** The groups whose keys work alone while their mode is open. */
+function alone(group: KeyGroup): boolean {
+  return group === "move" || group === "fly";
+}
+
 /**
  * Which groups work at the same time, so that one key in two of them is
- * a conflict. The move mode works alone: while it is open, the keys of
- * the others do nothing (ADR 0104), so it conflicts with none of them.
+ * a conflict. The move mode and free flight work alone: while one is
+ * open, the keys of the others do nothing (ADR 0104), so it conflicts with
+ * none of them.
  */
 export function together(a: KeyGroup, b: KeyGroup): boolean {
-  return a === b || (a !== "move" && b !== "move");
+  return a === b || (!alone(a) && !alone(b));
 }
 
 /** How many keys one action can have. */
@@ -150,6 +165,14 @@ export const DEFAULT_KEYS: Readonly<Record<KeyAction, readonly string[]>> = {
   "view.floorUp": ["PageUp", "Numpad9"],
   "view.floorDown": ["PageDown", "Numpad3"],
   "view.names": ["T"],
+  "view.fly": ["L"],
+  // Free flight, as in a game; Ctrl is a key of its own here, not a modifier.
+  "fly.forward": ["W"],
+  "fly.back": ["S"],
+  "fly.left": ["A"],
+  "fly.right": ["D"],
+  "fly.up": ["E", "Space"],
+  "fly.down": ["Q", "Control"],
   "spots.previous": ["ArrowLeft", "ArrowUp", "K"],
   "spots.next": ["ArrowRight", "ArrowDown", "J"],
   "spots.nextOpen": ["N"],
@@ -167,6 +190,7 @@ export const DEFAULT_MODIFIERS: Readonly<Record<KeyModifier, Modifier>> = {
   "move.coarse": "Shift",
   "move.fine": "Alt",
   "tool.drag": "Shift",
+  "fly.fast": "Shift",
 };
 
 /** What the user changed: the keys of the actions and the modifiers set apart from how they come. */
@@ -340,6 +364,46 @@ export function markMoveModeOpen(): () => void {
 /** Whether a move mode is open, so that the keys of pages and the window keep still. */
 export function moveModeOpen(): boolean {
   return openMoveModes.size > 0;
+}
+
+/** The flights open now: while there is one, its keys are the view's alone. */
+const openFlights = new Set<object>();
+
+/** Notes that a free flight is on, until the function given back is called. */
+export function markFlightOpen(): () => void {
+  const token = {};
+  openFlights.add(token);
+  return () => {
+    openFlights.delete(token);
+  };
+}
+
+/** Whether a free flight is on, so that W, S, A, D and the others fly instead of doing what they do in a view. */
+export function flightOpen(): boolean {
+  return openFlights.size > 0;
+}
+
+/**
+ * The key of the flight a press is, by its key alone: Shift held for speed
+ * or Ctrl held as the key for down do not change which way a key flies.
+ * Ctrl is a key of the flight here, as it comes "down", although it is a
+ * modifier elsewhere.
+ */
+export function flyKeyOf(bindings: KeyBindings, press: KeyPress): FlyAction | null {
+  const key = press.key === "Control" ? "Control" : keyName(press);
+  if (key === null) {
+    return null;
+  }
+  return (
+    FLY_ACTIONS.find((action) =>
+      keysOf(bindings, action).some((chord) => splitChord(chord).key === key),
+    ) ?? null
+  );
+}
+
+/** Whether a press holds the key that makes the flight faster. */
+export function flyFast(bindings: KeyBindings, press: Held): boolean {
+  return holds(press, modifierOf(bindings, "fly.fast"));
 }
 
 /**

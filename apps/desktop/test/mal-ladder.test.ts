@@ -153,3 +153,21 @@ test("laying paths anew comes first, goes with the cut, and another way falls ba
   assert.equal(nextRung(rungs, ["relay"])?.finding, "buried");
   assert.deepEqual(choiceOfRung(offered, rungs[1] ?? first).steps, [{ type: "dissolve" }]);
 });
+
+test("paths laid anew with nothing to cut are a rung of their own", () => {
+  // The only paths lie not far under ground people walk on: nothing is cut, new ones are laid.
+  const relay = {
+    type: "relay" as const,
+    within: [0, 0, 512, 512] as [number, number, number, number],
+  };
+  const offered = check(stables, [relay]);
+  const rungs = rungsOf(offered);
+  assert.equal(rungs.length, 1);
+  const only = rungs[0];
+  assert.ok(only);
+  assert.equal(only.finding, "relay");
+  assert.equal(only.extra, undefined);
+  assert.deepEqual(choiceOfRung(offered, only).steps, [relay]);
+  // Turned down, nothing else is offered here.
+  assert.equal(nextRung(rungs, ["relay"]), null);
+});

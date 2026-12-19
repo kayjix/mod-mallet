@@ -14,8 +14,25 @@ export type PathTriangles = number[][][];
 /** How the triangles of a group are filled: plain, striped, dotted or cross-hatched; or only outlined. */
 export type PathPattern = "solid" | "stripes" | "dots" | "hatch" | "outline";
 
+/**
+ * What a group of triangles is, so that a view can leave kinds out (the
+ * page of paths does): the game's, a mod's, a repair's (laid, or taken
+ * out), taken out by the choices, over nothing, or lit.
+ */
+export type PathKind =
+  | "game"
+  | "mod"
+  | "repaired"
+  | "takenOut"
+  | "overNothing"
+  | "highlight"
+  | "repairAdded"
+  | "repairRemoved";
+
 /** One group of triangles in one style (ADR 0071). */
 export interface PathGroup {
+  /** What the group is, where it is known. */
+  kind?: PathKind;
   /** The corners, nine numbers (three corners) per triangle, in game units. */
   corners: Float32Array;
   /** Red, green, blue and opacity, from 0 to 1. */

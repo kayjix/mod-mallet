@@ -1,4 +1,5 @@
 import {
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
   useCallback,
@@ -20,6 +21,8 @@ import { withCarried } from "./carried-paths";
 import { characterObject } from "./carry-things.ts";
 import { type CharacterHit, characterUnder, paintCharacters } from "./character-signs";
 import { EditTargetSwitch, usePathEditing, withPieces } from "./edit-target";
+import { useFlight, useFlightButton } from "./flight";
+import { hitAlongRay } from "./fly-camera";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type {
   MapMarker,
@@ -38,6 +41,15 @@ import {
   project,
   type Vec3,
 } from "./gl";
+import {
+  type GroundSide,
+  isBelowSurface,
+  TOP_ONLY,
+  UNDERSIDE_ALPHA,
+  UNDERSIDE_ONLY,
+} from "./ground-sides";
+import { bandSlice, clampLower, clampMetres, cutSpan, heightRangeOf, pickBand } from "./height-cut";
+import { HeightCutSlider, HeightCutTool, useHeightCutOn } from "./height-cut-controls";
 import { InfoTip } from "./info-tip";
 import { LoadingMallet } from "./LoadingMallet";
 import { LandLayer } from "./land-layer";
@@ -178,7 +190,8 @@ interface Camera {
 }
 
 const FIELD_OF_VIEW = (45 * Math.PI) / 180;
-const MIN_PITCH = 0.2;
+/** The camera may go below the horizon: from there it looks up at the land and the water. */
+const MIN_PITCH = -1.4;
 const MAX_PITCH = 1.55;
 /**
  * The camera's distance after zooming by `factor`, held to the nearest and
@@ -222,6 +235,9 @@ export function roomBelow(element: HTMLElement): number {
 const NEAR = 8;
 /** How far around the point the objects are read, in cells: at least, and at most. */
 const AREA = [1.5, 3] as const;
+/** How long the camera rests before the objects around it are asked for, in milliseconds: the first time, and once a place is shown. */
+const FIRST_AREA_WAIT = 150;
+const AREA_WAIT = 450;
 /** A world without level of detail is drawn from its whole land up to this many cells. */
 const WHOLE_LAND_CELLS = 1024;
 /** The height, in game units, the colours of the land span at least, so that a flat cave floor is not coloured like mountains. */
@@ -411,12 +427,21 @@ uniform bool u_base;
 uniform bool u_lod;
 uniform sampler2D u_covered;
 uniform vec4 u_fine;
+// 0: both sides as they are; 1: only the top, seen from above; 2: only the underside, faintly (see ground-sides.ts).
+uniform int u_side;
 out vec4 colour;
 vec2 within(vec4 rect) {
   return vec2((v_xy.x - rect.x) / rect.z, (rect.y + rect.w - v_xy.y) / rect.w);
 }
 void main() {
   if (v_kind < 0.5 && !u_base) {
+    discard;
+  }
+  // The land and the water are one sheet; the walls of the base are drawn with the top only.
+  if (v_kind < 2.5 && ((u_side == 1 && !gl_FrontFacing) || (u_side == 2 && gl_FrontFacing))) {
+    discard;
+  }
+  if (v_kind > 2.5 && u_side == 2) {
     discard;
   }
   // Where the game's own level of detail is drawn, it shows the land.
@@ -457,7 +482,7 @@ void main() {
     vec4 cell = texture(u_cells, within(u_cellsRect));
     shaded = mix(shaded, cell.rgb, cell.a);
   }
-  colour = vec4(shaded, 1.0);
+  colour = vec4(shaded, u_side == 2 ? (v_kind < 1.5 ? ${UNDERSIDE_ALPHA.water.toFixed(2)} : ${UNDERSIDE_ALPHA.land.toFixed(2)}) : 1.0);
 }`;
 
 const PIN_VERTEX = `#version 300 es
@@ -624,6 +649,11 @@ export function MapView3D({
   const pathsLayer = useRef<PathsLayer | null>(null);
   const pathsNow = useRef<PathsOverlay | null>(paths);
   pathsNow.current = paths;
+  // The height band of the paths: shown only between two heights, so that a net buried
+  // deep (or high) does not hide the one looked at. Its ends are metres above the lowest path.
+  const [bandOn, setBandOn] = useHeightCutOn("exterior");
+  const [upperMetres, setUpperMetres] = useState<number | null>(null);
+  const [lowerMetres, setLowerMetres] = useState(0);
   // The world as last drawn, for the effects that only run when it changes.
   const worldNow = useRef(world);
   worldNow.current = world;
@@ -646,6 +676,10 @@ export function MapView3D({
   const wantArea = useRef<(target: Vec3, distance: number) => void>(() => {});
   /** How the relief was last drawn, to pick objects with. */
   const lastView = useRef<{ matrix: Mat4; raise: number } | null>(null);
+  /** How big things near the camera are while it flies freely; null while it orbits. */
+  const flightScale = useRef<() => number | null>(() => null);
+  /** Ends the free flight, for what moves the camera by itself. */
+  const stopFlight = useRef<() => void>(() => {});
   // What clicks pick: objects, or pieces of path (ADR 0095).
   const viewPaths = useViewPaths();
   const editing = usePathEditing({
@@ -659,6 +693,33 @@ export function MapView3D({
   editingNow.current = editing;
   const shownPaths = useMemo(() => withPieces(paths, editing.drawn), [paths, editing.drawn]);
   pathsNow.current = shownPaths;
+  const pathsHeights = useMemo(
+    () =>
+      heightRangeOf([
+        ...(shownPaths?.groups ?? []).map((group) => group.corners),
+        [...(shownPaths?.removed ?? []), ...(shownPaths?.added ?? [])].flatMap((triangle) =>
+          triangle.slice(0, 3).flatMap((corner) => [0, 0, corner[2] ?? 0]),
+        ),
+      ]),
+    [shownPaths],
+  );
+  const bandSpan = pathsHeights === null ? 1 : cutSpan(pathsHeights[0], pathsHeights[1]);
+  const bandUpper = clampMetres(upperMetres ?? bandSpan, bandSpan);
+  const bandLower = clampLower(lowerMetres, bandUpper, bandSpan);
+  const bandShown =
+    bandOn && pathsHeights !== null
+      ? bandSlice({ lower: bandLower, upper: bandUpper }, pathsHeights[0], true)
+      : null;
+  const bandNow = useRef(bandShown);
+  bandNow.current = bandShown;
+  const bandKey = bandShown === null ? "" : bandShown.join(",");
+  const bandFrame = useRef({ low: 0, span: 1, on: false, lower: 0 });
+  bandFrame.current = {
+    low: pathsHeights?.[0] ?? 0,
+    span: bandSpan,
+    on: bandShown !== null,
+    lower: bandLower,
+  };
   const [failed, setFailed] = useState(false);
   const mesh = useMemo(() => buildMesh(terrain), [terrain]);
   // How each object of the area is drawn, by its key.
@@ -811,29 +872,32 @@ export function MapView3D({
       window.clearTimeout(areaTimer.current);
     }
     const [x, y] = target;
-    areaTimer.current = window.setTimeout(() => {
-      areaTimer.current = null;
-      const layer = area.current;
-      if (layer === null) {
-        return;
-      }
-      areaAt.current = [x, y, radius];
-      setAreaState("loading");
-      land.current?.load(x * CELL, y * CELL, radius * CELL);
-      api
-        .areaObjects(world.name, x * CELL, y * CELL, radius * CELL)
-        .then((found) => {
-          if (found === null || area.current !== layer) {
-            return;
-          }
-          flora.current = floraOf(found);
-          layer.show(found, lookOf.current);
-          told.current?.(found);
-          setAreaState(found.objects.length);
-          redraw();
-        })
-        .catch(() => setAreaState("far"));
-    }, 450);
+    areaTimer.current = window.setTimeout(
+      () => {
+        areaTimer.current = null;
+        const layer = area.current;
+        if (layer === null) {
+          return;
+        }
+        areaAt.current = [x, y, radius];
+        setAreaState("loading");
+        land.current?.load(x * CELL, y * CELL, radius * CELL);
+        api
+          .areaObjects(world.name, x * CELL, y * CELL, radius * CELL)
+          .then((found) => {
+            if (found === null || area.current !== layer) {
+              return;
+            }
+            flora.current = floraOf(found);
+            layer.show(found, lookOf.current);
+            told.current?.(found);
+            setAreaState(found.objects.length);
+            redraw();
+          })
+          .catch(() => setAreaState("far"));
+      },
+      at === null ? FIRST_AREA_WAIT : AREA_WAIT,
+    );
   };
 
   // The canvas fills the space the window leaves it.
@@ -903,8 +967,9 @@ export function MapView3D({
       view.target[1] - Math.cos(view.yaw) * level,
       view.target[2] + Math.sin(view.pitch) * view.distance,
     ];
+    const clip = flightScale.current() ?? view.distance;
     const matrix: Mat4 = multiply(
-      perspective(FIELD_OF_VIEW, width / height, view.distance * 0.02, view.distance * 6 + 400),
+      perspective(FIELD_OF_VIEW, width / height, clip * 0.02, clip * 6 + 400),
       lookAt(eye, view.target, [0, 0, 1]),
     );
     const {
@@ -941,18 +1006,24 @@ export function MapView3D({
     const css = (name: string) => colour(style.getPropertyValue(name));
     // The game's blocks first; they tell which cells the coarse land leaves.
     const layer = withLod ? lod.current : null;
+    const lodView = {
+      matrix,
+      eye,
+      exaggeration: raise,
+      water: css("--map-water"),
+      showCells: tinted,
+      cells: current.cells,
+      cellsRect: [terrain.west, terrain.south, terrain.columns, terrain.rows] as [
+        number,
+        number,
+        number,
+        number,
+      ],
+      realObjects,
+      fineLand,
+    };
     if (layer !== null) {
-      layer.draw({
-        matrix,
-        eye,
-        exaggeration: raise,
-        water: css("--map-water"),
-        showCells: tinted,
-        cells: current.cells,
-        cellsRect: [terrain.west, terrain.south, terrain.columns, terrain.rows],
-        realObjects,
-        fineLand,
-      });
+      layer.draw(lodView);
       if (layer.drawnKey !== coveredKey.current) {
         coveredKey.current = layer.drawnKey;
         uploadCovered(gl, current.covered, terrain, layer.drawnTiles);
@@ -965,57 +1036,62 @@ export function MapView3D({
       }
     }
     const lodDrawn = layer !== null && layer.drawnTiles.length > 0;
-    // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's useProgram is no React hook.
-    gl.useProgram(current.terrain);
-    const terrainUniform = (name: string) => gl.getUniformLocation(current.terrain, name);
-    gl.uniformMatrix4fv(terrainUniform("u_matrix"), false, matrix);
-    gl.uniform1f(terrainUniform("u_exaggeration"), raise);
-    gl.uniform1f(terrainUniform("u_lowest"), terrain.lowest);
-    gl.uniform1f(terrainUniform("u_span"), span);
-    gl.uniform1i(terrainUniform("u_lod"), lodDrawn ? 1 : 0);
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, current.covered);
-    gl.uniform1i(terrainUniform("u_covered"), 2);
-    gl.uniform4f(terrainUniform("u_fine"), ...(fineLand ?? [0, 0, 0, 0]));
-    gl.uniform3fv(terrainUniform("u_low"), css("--map-low"));
-    gl.uniform3fv(terrainUniform("u_high"), css("--map-high"));
-    gl.uniform3fv(terrainUniform("u_water"), css("--map-water"));
-    gl.uniform1i(terrainUniform("u_hasPicture"), current.picture === null ? 0 : 1);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, current.picture ?? current.cells);
-    gl.uniform1i(terrainUniform("u_picture"), 0);
-    const picture = state.current.picture;
-    if (picture !== null) {
+    const drawTerrain = (side: GroundSide) => {
+      // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's useProgram is no React hook.
+      gl.useProgram(current.terrain);
+      const terrainUniform = (name: string) => gl.getUniformLocation(current.terrain, name);
+      gl.uniformMatrix4fv(terrainUniform("u_matrix"), false, matrix);
+      gl.uniform1f(terrainUniform("u_exaggeration"), raise);
+      gl.uniform1f(terrainUniform("u_lowest"), terrain.lowest);
+      gl.uniform1f(terrainUniform("u_span"), span);
+      gl.uniform1i(terrainUniform("u_lod"), lodDrawn ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, current.covered);
+      gl.uniform1i(terrainUniform("u_covered"), 2);
+      gl.uniform4f(terrainUniform("u_fine"), ...(fineLand ?? [0, 0, 0, 0]));
+      gl.uniform3fv(terrainUniform("u_low"), css("--map-low"));
+      gl.uniform3fv(terrainUniform("u_high"), css("--map-high"));
+      gl.uniform3fv(terrainUniform("u_water"), css("--map-water"));
+      gl.uniform1i(terrainUniform("u_hasPicture"), current.picture === null ? 0 : 1);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, current.picture ?? current.cells);
+      gl.uniform1i(terrainUniform("u_picture"), 0);
+      const picture = state.current.picture;
+      if (picture !== null) {
+        gl.uniform4f(
+          terrainUniform("u_pictureRect"),
+          picture.meta.west,
+          picture.meta.south,
+          picture.meta.columns,
+          picture.meta.rows,
+        );
+      }
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, current.cells);
+      gl.uniform1i(terrainUniform("u_cells"), 1);
+      gl.uniform1i(terrainUniform("u_showCells"), tinted ? 1 : 0);
       gl.uniform4f(
-        terrainUniform("u_pictureRect"),
-        picture.meta.west,
-        picture.meta.south,
-        picture.meta.columns,
-        picture.meta.rows,
+        terrainUniform("u_cellsRect"),
+        terrain.west,
+        terrain.south,
+        terrain.columns,
+        terrain.rows,
       );
-    }
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, current.cells);
-    gl.uniform1i(terrainUniform("u_cells"), 1);
-    gl.uniform1i(terrainUniform("u_showCells"), tinted ? 1 : 0);
-    gl.uniform4f(
-      terrainUniform("u_cellsRect"),
-      terrain.west,
-      terrain.south,
-      terrain.columns,
-      terrain.rows,
-    );
-    gl.uniform1i(terrainUniform("u_base"), withBase ? 1 : 0);
-    gl.bindVertexArray(current.terrainVao);
-    gl.drawElements(
-      gl.TRIANGLES,
-      withBase ? current.indexCount : current.landIndices,
-      gl.UNSIGNED_INT,
-      0,
-    );
+      gl.uniform1i(terrainUniform("u_side"), side);
+      gl.uniform1i(terrainUniform("u_base"), withBase ? 1 : 0);
+      gl.bindVertexArray(current.terrainVao);
+      // The underside has no walls of the base.
+      gl.drawElements(
+        gl.TRIANGLES,
+        withBase && side !== UNDERSIDE_ONLY ? current.indexCount : current.landIndices,
+        gl.UNSIGNED_INT,
+        0,
+      );
+    };
+    drawTerrain(TOP_ONLY);
 
     if (fineLand !== null) {
-      land.current?.draw(matrix, raise);
+      land.current?.draw(matrix, raise, TOP_ONLY);
     }
     if (shownArea !== null && area.current !== null) {
       area.current.draw(matrix, raise, {
@@ -1026,6 +1102,26 @@ export function MapView3D({
     }
     pathsLayer.current?.draw(matrix, raise);
     lastView.current = { matrix, raise };
+    // From under the water or the ground, the undersides are drawn faintly over the rest (ground-sides.ts).
+    const surfaceUnder = land.current?.heightAt(eye[0] * CELL, eye[1] * CELL) ?? null;
+    const coarseUnder = groundHeight(mesh, terrain)(eye[0], eye[1]);
+    if (
+      isBelowSurface(eye[2], [
+        (coarseUnder / CELL) * raise,
+        surfaceUnder === null ? null : (surfaceUnder / CELL) * raise,
+      ])
+    ) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      layer?.veil(lodView);
+      drawTerrain(UNDERSIDE_ONLY);
+      if (fineLand !== null) {
+        land.current?.draw(matrix, raise, UNDERSIDE_ONLY);
+      }
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
 
     // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's useProgram is no React hook.
     gl.useProgram(current.pins);
@@ -1389,6 +1485,7 @@ export function MapView3D({
     try {
       pathsLayer.current = new PathsLayer(gl);
       pathsLayer.current.set(pathsNow.current);
+      pathsLayer.current.setSlice(bandNow.current);
     } catch {
       pathsLayer.current = null;
     }
@@ -1665,6 +1762,7 @@ export function MapView3D({
   /** Moves the camera smoothly to `goal`, or at once where motion is reduced. */
   const fly = useCallback(
     (goal: Camera) => {
+      stopFlight.current();
       if (animation.current !== null) {
         cancelAnimationFrame(animation.current);
       }
@@ -1893,6 +1991,12 @@ export function MapView3D({
     pathsLayer.current?.set(withCarried(shownPaths, carriedUndone ? null : move.carried));
     redraw();
   }, [shownPaths, move.carried, carriedUndone, redraw]);
+  // The band of heights shown.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `bandKey` stands for the band.
+  useEffect(() => {
+    pathsLayer.current?.setSlice(bandNow.current);
+    redraw();
+  }, [bandKey, redraw]);
 
   // The ring of tools, the active tool's dials and their hints (ADR 0095).
   const objectTools = useObjectTools({ picking, move, place: world.name });
@@ -1927,6 +2031,64 @@ export function MapView3D({
   const controlNow = useRef(control);
   controlNow.current = control;
 
+  /** The height of the ground as drawn at a point (in cells): the fine land where it is read, else the relief. */
+  const drawnGround = (x: number, y: number): number => {
+    const fine = land.current?.heightAt(x * CELL, y * CELL) ?? null;
+    const game = fine ?? groundHeight(mesh, terrain)(x, y);
+    return (game / CELL) * state.current.exaggeration;
+  };
+  /** A double-click with the band on sets its level just above the ground clicked. */
+  const onDoubleClick = (event: MouseEvent<HTMLCanvasElement>) => {
+    const frame = bandFrame.current;
+    if (!frame.on || editing.target === "paths") {
+      return;
+    }
+    const ray = rayAtPointer(event.clientX, event.clientY);
+    if (ray === null) {
+      return;
+    }
+    const length = Math.hypot(...ray.direction) || 1;
+    const direction: [number, number, number] = [
+      ray.direction[0] / length,
+      ray.direction[1] / length,
+      ray.direction[2] / length,
+    ];
+    const reach = Math.max(camera.current.distance, 0.05);
+    const hit = hitAlongRay(ray.origin, direction, drawnGround, reach / 64, reach * 8);
+    if (hit === null) {
+      return;
+    }
+    const z = ray.origin[2] + direction[2] * hit;
+    const band = pickBand(
+      (z / Math.max(state.current.exaggeration, 1e-6)) * CELL,
+      frame.low,
+      frame.span,
+      { lower: frame.lower, upper: 0 },
+    );
+    setUpperMetres(band.upper);
+    setLowerMetres(band.lower);
+  };
+
+  // Free flight: the camera goes where the keys send it (the keys of the flight, the mouse looks).
+  const free = useFlight({
+    camera,
+    frame,
+    redraw,
+    blocked: move.on,
+    halt: () => {
+      if (animation.current !== null) {
+        cancelAnimationFrame(animation.current);
+        animation.current = null;
+      }
+    },
+    groundAt: drawnGround,
+  });
+  const freeNow = useRef(free);
+  freeNow.current = free;
+  stopFlight.current = free.stop;
+  flightScale.current = free.scale;
+  const flightButton = useFlightButton(free);
+
   const drag = useRef<{
     x: number;
     y: number;
@@ -1954,6 +2116,7 @@ export function MapView3D({
       tool,
       camera: { ...camera.current, target: [...camera.current.target] as Vec3 },
     };
+    freeNow.current.lookStart(event.clientX, event.clientY);
   };
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     if (control.onPointerMove(event)) {
@@ -2011,6 +2174,11 @@ export function MapView3D({
     if (Math.abs(dx) + Math.abs(dy) > 3) {
       start.moved = true;
     }
+    // While flying, a held button looks around instead of turning or sliding.
+    if (freeNow.current.on) {
+      freeNow.current.lookMove(event.clientX, event.clientY);
+      return;
+    }
     const from = start.camera;
     if (start.turn) {
       camera.current = {
@@ -2023,7 +2191,7 @@ export function MapView3D({
       const perPixel = (2 * Math.tan(FIELD_OF_VIEW / 2) * from.distance) / size.height;
       const forward = [Math.sin(from.yaw), Math.cos(from.yaw)];
       const right = [Math.cos(from.yaw), -Math.sin(from.yaw)];
-      const along = dy / Math.max(0.35, Math.sin(from.pitch));
+      const along = dy / Math.max(0.35, Math.abs(Math.sin(from.pitch)));
       camera.current = {
         ...from,
         target: (() => {
@@ -2113,6 +2281,10 @@ export function MapView3D({
       if (controlNow.current.onWheel(event)) {
         return;
       }
+      // While flying the wheel sets the speed.
+      if (freeNow.current.wheel(event.deltaY)) {
+        return;
+      }
       camera.current = {
         ...camera.current,
         distance: zoomedDistance(
@@ -2165,6 +2337,7 @@ export function MapView3D({
             redraw();
           }
         }}
+        onDoubleClick={onDoubleClick}
         onContextMenu={(event) => event.preventDefault()}
       />
       {control.overlay}
@@ -2191,6 +2364,7 @@ export function MapView3D({
                 editing.bar(control)
               )}
               {tools}
+              {pathsHeights !== null && <HeightCutTool outside on={bandOn} onChange={setBandOn} />}
               {withObjects && <TreesTool />}
               <NamesTool />
               {withObjects && <ActionsTool />}
@@ -2202,6 +2376,7 @@ export function MapView3D({
               onZoom={zoom}
               onTop={() => fly({ ...camera.current, yaw: 0, pitch: MAX_PITCH })}
               onFit={() => fly(fitted())}
+              fly={flightButton}
             />
           }
         />
@@ -2241,6 +2416,15 @@ export function MapView3D({
           </div>
         )}
       </div>
+      {bandShown !== null && (
+        <HeightCutSlider
+          metres={bandUpper}
+          span={bandSpan}
+          onChange={setUpperMetres}
+          lower={bandLower}
+          onLower={setLowerMetres}
+        />
+      )}
       {children}
       <div className="relief-controls" ref={footRef}>
         <ToggleChip on={withBase} onChange={setWithBase} label={t.mapBase} />

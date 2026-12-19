@@ -185,6 +185,10 @@ pub enum Reason {
     Water,
     /// Within the radius of a thing characters walk to or start from.
     Near(AnchorKind),
+    /// Not far under dry ground characters can walk on that has no other
+    /// paths: the paths that lead whoever walks there
+    /// ([`crate::paths_buried::SERVES_WITHIN`]).
+    GroundAbove,
 }
 
 impl Reason {
@@ -196,6 +200,7 @@ impl Reason {
             Self::Door => ProtectedReason::Door,
             Self::Linked | Self::LinkedTo => ProtectedReason::Link,
             Self::NextToDoor => ProtectedReason::NearDoor,
+            Self::GroundAbove => ProtectedReason::GroundAbove,
             Self::Place => ProtectedReason::Place,
             Self::Water => ProtectedReason::Swim,
             Self::Near(kind) => match kind {

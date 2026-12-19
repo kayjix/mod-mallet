@@ -434,7 +434,7 @@ fn buried_triangles_are_dissolved_keep_their_numbers_and_read_back() {
     let options = setup(
         root.path(),
         &Setup {
-            game_z: -300.0,
+            game_z: -1_000.0,
             land: true,
             house: false,
             copy: None,
@@ -487,7 +487,7 @@ fn paths_that_hang_a_little_in_the_land_are_left_alone() {
     let options = setup(
         root.path(),
         &Setup {
-            game_z: -300.0,
+            game_z: -1_000.0,
             land: false,
             house: false,
             copy: None,
@@ -616,7 +616,7 @@ fn buried_setup(root: &Path) -> mallet_engine::ScanOptions {
     setup(
         root,
         &Setup {
-            game_z: -300.0,
+            game_z: -1_000.0,
             land: true,
             house: false,
             copy: None,
@@ -640,7 +640,7 @@ fn nothing_is_cut_within_reach_of_an_activator_a_character_or_a_marker() {
         assert_eq!(bare.buried[0].dissolved, 1);
         // On the land above the second triangle, which lies 300 under it:
         // the distance is 300 straight down, so put it a little closer.
-        add_anchor(root.path(), placed, [20_513.0, 12_354.0, -150.0]);
+        add_anchor(root.path(), placed, [20_513.0, 12_354.0, -850.0]);
         // The app forgets what it read when a plugin changes (the watcher, or
         // a scan); without this the reads of the first check would be used.
         mallet_engine::forget_setup_reads();
@@ -666,7 +666,7 @@ fn nothing_is_cut_within_reach_of_an_activator_a_character_or_a_marker() {
 
 #[test]
 fn a_thing_far_off_or_high_above_protects_nothing() {
-    for at in [[20_513.0, 14_000.0, -150.0], [20_513.0, 12_354.0, 600.0]] {
+    for at in [[20_513.0, 14_000.0, -850.0], [20_513.0, 12_354.0, 600.0]] {
         let root = tempfile::tempdir().unwrap();
         let options = buried_setup(root.path());
         add_anchor(root.path(), Placed::Activator, at);
@@ -682,7 +682,7 @@ fn a_dissolve_chosen_before_a_thing_was_placed_is_refused_as_changed() {
     let options = buried_setup(root.path());
     let before = mallet_engine::world_check(&options, &location(), &[]).unwrap();
     let choice = before.choice.clone().unwrap();
-    add_anchor(root.path(), Placed::Activator, [20_513.0, 12_354.0, -150.0]);
+    add_anchor(root.path(), Placed::Activator, [20_513.0, 12_354.0, -850.0]);
     mallet_engine::forget_setup_reads();
     let made = write_patch(root.path(), &options, choice);
     assert!(

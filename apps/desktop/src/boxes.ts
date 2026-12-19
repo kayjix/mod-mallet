@@ -183,10 +183,6 @@ export function chainFrom(
   return found;
 }
 
-/** How far apart two points are. */
-const apart = (a: readonly number[], b: readonly number[]) =>
-  Math.hypot((a[0] ?? 0) - (b[0] ?? 0), (a[1] ?? 0) - (b[1] ?? 0), (a[2] ?? 0) - (b[2] ?? 0));
-
 /** How many cells a model's box is cut into along each side, for {@link occupancy}. */
 export const CELLS = 6;
 
@@ -204,34 +200,47 @@ export function occupancy(
   const [low, high] = box;
   const size = [0, 1, 2].map((axis) => Math.max((high[axis] ?? 0) - (low[axis] ?? 0), 1e-3));
   const cells = new Uint8Array(CELLS * CELLS * CELLS);
-  const cellOf = (value: number, axis: number) =>
-    Math.min(
-      CELLS - 1,
-      Math.max(0, Math.floor(((value - (low[axis] ?? 0)) / (size[axis] ?? 1)) * CELLS)),
-    );
+  const lowX = low[0] ?? 0;
+  const lowY = low[1] ?? 0;
+  const lowZ = low[2] ?? 0;
+  const sizeX = size[0] ?? 1;
+  const sizeY = size[1] ?? 1;
+  const sizeZ = size[2] ?? 1;
+  const cellOf = (value: number, from: number, side: number) =>
+    Math.min(CELLS - 1, Math.max(0, Math.floor(((value - from) / side) * CELLS)));
   // Triangles are sampled at half a cell's length, so that none slips
   // through a cell unmarked.
   const step = Math.max(...size) / CELLS / 2;
+  // Plain numbers all through: a model's triangles are many, and each is
+  // sampled at up to a couple of thousand points.
   for (const { positions, indices } of shapes) {
     for (let at = 0; at + 2 < indices.length; at += 3) {
-      const corner = (which: number) => {
-        const index = (indices[at + which] ?? 0) * 3;
-        return [positions[index] ?? 0, positions[index + 1] ?? 0, positions[index + 2] ?? 0];
-      };
-      const [a, b, c] = [corner(0), corner(1), corner(2)];
-      const longest = Math.max(apart(a, b), apart(b, c), apart(c, a));
+      const first = (indices[at] ?? 0) * 3;
+      const second = (indices[at + 1] ?? 0) * 3;
+      const third = (indices[at + 2] ?? 0) * 3;
+      const ax = positions[first] ?? 0;
+      const ay = positions[first + 1] ?? 0;
+      const az = positions[first + 2] ?? 0;
+      const bx = positions[second] ?? 0;
+      const by = positions[second + 1] ?? 0;
+      const bz = positions[second + 2] ?? 0;
+      const cx = positions[third] ?? 0;
+      const cy = positions[third + 1] ?? 0;
+      const cz = positions[third + 2] ?? 0;
+      const longest = Math.max(
+        Math.hypot(ax - bx, ay - by, az - bz),
+        Math.hypot(bx - cx, by - cy, bz - cz),
+        Math.hypot(cx - ax, cy - ay, cz - az),
+      );
       const steps = Math.min(64, Math.max(1, Math.ceil(longest / step)));
       for (let i = 0; i <= steps; i += 1) {
         for (let j = 0; j <= steps - i; j += 1) {
           const u = i / steps;
           const v = j / steps;
           const w = 1 - u - v;
-          const point = [0, 1, 2].map(
-            (axis) => (a[axis] ?? 0) * w + (b[axis] ?? 0) * u + (c[axis] ?? 0) * v,
-          );
-          const x = cellOf(point[0] ?? 0, 0);
-          const y = cellOf(point[1] ?? 0, 1);
-          const z = cellOf(point[2] ?? 0, 2);
+          const x = cellOf(ax * w + bx * u + cx * v, lowX, sizeX);
+          const y = cellOf(ay * w + by * u + cy * v, lowY, sizeY);
+          const z = cellOf(az * w + bz * u + cz * v, lowZ, sizeZ);
           cells[(x * CELLS + y) * CELLS + z] = 1;
         }
       }

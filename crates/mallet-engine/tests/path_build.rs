@@ -1049,7 +1049,8 @@ fn places_that_went_along_are_asked_on_the_paths_laid_anew() {
 fn ground_with_buried() -> NavmeshData {
     let mut mesh = ground();
     let first = u16::try_from(mesh.vertices.len()).unwrap();
-    let (west, south, deep) = (WEST + 2_600.0, SOUTH + 2_600.0, -300.0);
+    // Deeper than paths still lead whoever walks the ground above them.
+    let (west, south, deep) = (WEST + 2_600.0, SOUTH + 2_600.0, -900.0);
     mesh.vertices.extend([
         [west, south, deep],
         [west + 256.0, south, deep],

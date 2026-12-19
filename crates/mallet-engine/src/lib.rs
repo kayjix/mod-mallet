@@ -377,6 +377,7 @@ pub fn forget_setup_reads() {
     area_paths::forget();
     routes::forget();
     separation::forget();
+    path_build::forget();
 }
 
 /// Examines the setup described by `options` and reports what is wrong.

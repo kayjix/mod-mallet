@@ -33,7 +33,7 @@ const FOUND: {
   graftRefusal?: WorldPlace["graftRefusal"];
   grafts?: string[];
   displaced?: boolean;
-  /** Where the thorough style lays paths anew over the bare ground of the cut. */
+  /** Where the thorough style lays paths anew over ground whose only paths lie buried. */
   relay?: boolean;
 }[] = [
   {
@@ -58,6 +58,15 @@ const FOUND: {
     dissolved: 4,
     grafts: ["Patch Hub.esp", "Old Town Extra.esp"],
     displaced: true,
+  },
+  {
+    // Paths not far under ground people walk on: left alone, laid anew by the thorough style.
+    location: { type: "exterior", world: "Tamriel", x: 8, y: 1 },
+    group: "intentional",
+    buried: 12,
+    dissolved: 0,
+    protected: 12,
+    relay: true,
   },
   {
     location: { type: "interior", cell: "OldTownInn" },
@@ -130,7 +139,7 @@ export function sampleWorldCheck(location: PathLocation): WorldCheck | null {
   }
   // Where the thorough style lays paths anew over the bare ground of the cut.
   const box: [number, number, number, number] = [x - 1200, y - 1200, x + 1200, y + 1200];
-  const laying = sampleStyle === "thorough" && found.relay === true && found.dissolved > 0;
+  const laying = sampleStyle === "thorough" && found.relay === true;
   const navmesh = `skyrim.esm:${(placeKeyOf(location).length * 977).toString(16).padStart(6, "0")}`;
   if (laying) {
     steps.push({ type: "relay", within: box });
@@ -172,10 +181,13 @@ export function sampleWorldCheck(location: PathLocation): WorldCheck | null {
         triangles: 120,
         buried: found.buried,
         carried: found.carried ?? 0,
-        protected: 0,
+        protected: found.protected ?? 0,
         needed: 0,
         dissolved: found.dissolved,
-        cut: squareAt(x, y, -300, 480).slice(0, Math.min(2, Math.max(1, found.dissolved))),
+        cut:
+          found.dissolved > 0
+            ? squareAt(x, y, -300, 480).slice(0, Math.min(2, found.dissolved))
+            : [],
       },
     ],
     grafts,
@@ -232,7 +244,7 @@ function placeOf(found: (typeof FOUND)[number]): WorldPlace {
     location: found.location,
     key: placeKeyOf(found.location),
     name: placeNameOf(found.location),
-    group: found.group,
+    group: found.relay === true && sampleStyle === "thorough" ? "repairable" : found.group,
     buried: found.buried,
     dissolved: found.dissolved,
     inside: found.inside ?? 0,

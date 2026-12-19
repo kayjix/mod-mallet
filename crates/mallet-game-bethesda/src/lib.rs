@@ -59,6 +59,7 @@ pub mod paths_plugin;
 pub mod pe;
 pub mod place_kinds;
 pub mod plugin_list;
+mod read_ahead;
 mod records;
 pub mod scripts;
 pub mod skse_log;

@@ -4,10 +4,13 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { WorldCheck, WorldChoice } from "../src/generated/world-check";
 import { freshMemory, isAccepted } from "../src/mal-paths.ts";
 import {
   acceptAll,
+  goodChoiceOf,
   keptWorldChoice,
+  laysAnew,
   pathWorldKey,
   pathWorldsOf,
   placeKeyOf,
@@ -74,6 +77,33 @@ test("accept all keeps the choice of every place that has one and remembers it",
   assert.equal(isAccepted(taken.memory, "tamriel|42,-23"), true);
   assert.equal(isAccepted(taken.memory, "tamriel|8,-3"), false);
   assert.equal(isAccepted(taken.memory, "cell:oldtowninn"), false);
+});
+
+test("accept all takes paths laid anew only where they are rated good", () => {
+  const steps: WorldChoice["steps"] = [
+    { type: "dissolve" },
+    { type: "relay", within: [0, 0, 100, 100] },
+  ];
+  const rated = (tier: "good" | "okay") =>
+    ({ ...check(stables, steps), relay: { tier } }) as unknown as WorldCheck;
+  // Rated good: the whole choice.
+  assert.deepEqual(goodChoiceOf(rated("good"))?.steps, steps);
+  // Rated okay: the cut alone; the region waits to be looked at.
+  assert.deepEqual(goodChoiceOf(rated("okay"))?.steps, [{ type: "dissolve" }]);
+  const taken = acceptAll({}, freshMemory(), [
+    { place: place(stables, "tamriel|42,-23", "repairable"), check: rated("okay") },
+  ]);
+  const kept = readWorldChoice(taken.choices[pathWorldKey(stables)]);
+  assert.equal(laysAnew(kept), false);
+  assert.deepEqual(kept?.steps, [{ type: "dissolve" }]);
+  // A choice that only lays anew and is not rated good is not taken at all.
+  const only = {
+    ...check(stables, [{ type: "relay", within: [0, 0, 1, 1] }]),
+    relay: { tier: "okay" },
+  } as unknown as WorldCheck;
+  assert.equal(goodChoiceOf(only), null);
+  assert.equal(goodChoiceOf(null), null);
+  assert.equal(laysAnew(goodChoiceOf(rated("good"))), true);
 });
 
 test("accept all changes nothing where nothing was read", () => {

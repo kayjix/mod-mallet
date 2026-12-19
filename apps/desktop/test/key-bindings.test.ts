@@ -247,3 +247,64 @@ test("J and K go through the spots beside the arrows, and N goes to the next ope
   assert.equal(groupKeyOf(rebound, press("l"), "spots"), "spots.next");
   assert.equal(conflictsOf(NO_CHANGES).size, 0);
 });
+
+test("the flight's keys are a group of their own that works alone", async () => {
+  const { flightOpen, flyFast, flyKeyOf, markFlightOpen, together } = await import(
+    "../src/key-bindings.ts"
+  );
+  assert.equal(together("fly", "view"), false);
+  assert.equal(together("fly", "move"), false);
+  assert.equal(together("fly", "fly"), true);
+  assert.equal(groupOf("fly.forward"), "fly");
+  assert.equal(groupOf("view.fly"), "view");
+  // As they come, none of the flight's keys clashes with another action it works with.
+  const clashing = [...conflictsOf(NO_CHANGES).values()].flat();
+  assert.deepEqual(
+    clashing.filter((action) => action.startsWith("fly.") || action === "view.fly"),
+    [],
+  );
+  const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({
+    key,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    metaKey: false,
+    ...extra,
+  });
+  assert.equal(flyKeyOf(NO_CHANGES, press("w")), "fly.forward");
+  assert.equal(flyKeyOf(NO_CHANGES, press("W", { shiftKey: true })), "fly.forward");
+  assert.equal(flyKeyOf(NO_CHANGES, press("d")), "fly.right");
+  assert.equal(flyKeyOf(NO_CHANGES, press(" ")), "fly.up");
+  assert.equal(flyKeyOf(NO_CHANGES, press("e")), "fly.up");
+  assert.equal(flyKeyOf(NO_CHANGES, press("q")), "fly.down");
+  // Ctrl is a key of the flight, for down, although it is a modifier elsewhere.
+  assert.equal(flyKeyOf(NO_CHANGES, press("Control", { ctrlKey: true })), "fly.down");
+  // Ctrl held with another key does not change which way that key flies.
+  assert.equal(flyKeyOf(NO_CHANGES, press("w", { ctrlKey: true })), "fly.forward");
+  assert.equal(flyKeyOf(NO_CHANGES, press("x")), null);
+  assert.equal(flyKeyOf(NO_CHANGES, press("Shift", { shiftKey: true })), null);
+  // A key bound anew flies; the old one does not.
+  const moved = { keys: { "fly.forward": ["I"] }, modifiers: {} };
+  assert.equal(flyKeyOf(moved, press("i")), "fly.forward");
+  assert.equal(flyKeyOf(moved, press("w")), null);
+  // The fast key is a modifier, Shift as it comes.
+  assert.equal(flyFast(NO_CHANGES, press("w", { shiftKey: true })), true);
+  assert.equal(flyFast(NO_CHANGES, press("w")), false);
+  assert.equal(
+    flyFast({ keys: {}, modifiers: { "fly.fast": "Alt" } }, press("w", { altKey: true })),
+    true,
+  );
+  // While flying, keys are the view's alone.
+  assert.equal(flightOpen(), false);
+  const release = markFlightOpen();
+  assert.equal(flightOpen(), true);
+  release();
+  assert.equal(flightOpen(), false);
+});
+
+test("the view's key for flying is L, and every flight action has a key", () => {
+  assert.deepEqual(DEFAULT_KEYS["view.fly"], ["L"]);
+  for (const action of KEY_GROUPS.find((group) => group.group === "fly")?.actions ?? []) {
+    assert.ok(DEFAULT_KEYS[action].length > 0, action);
+  }
+});

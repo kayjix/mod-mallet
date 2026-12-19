@@ -113,7 +113,7 @@
           "minimum": 0
         },
         "uncertain": {
-          "description": "How many lie under the land but not far enough to be sure: in a\nworldspace underground (Blackreach) the land is no floor to measure\nagainst within a few hundred units, so they are not judged and not\ncut.",
+          "description": "How many lie under the land and were not judged: what stands near\nthem could not all be read, so nothing of them is cut for a guess.",
           "type": "integer",
           "format": "uint32",
           "default": 0,
@@ -1582,6 +1582,11 @@
           "description": "It is a net on the sea floor under the water: for swimming.",
           "type": "string",
           "const": "swim"
+        },
+        {
+          "description": "It lies not far under dry ground characters can walk on that has no\nother paths: characters are led over that ground by it, and a cut\nwould leave the ground without paths (the thorough style lays it\nanew).",
+          "type": "string",
+          "const": "ground-above"
         }
       ]
     },
