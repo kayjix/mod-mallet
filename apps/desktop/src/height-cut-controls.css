@@ -7,7 +7,15 @@
   display: flex;
   width: 54px;
   justify-content: flex-end;
+  /* Over the page's legend and the controls at the foot, which would cover its ends. */
+  z-index: 4;
+  user-select: none;
   pointer-events: none;
+}
+
+/* The controls at the foot keep clear of the slider and the labels of its ends. */
+.relief-frame:has(.height-cut) .relief-controls {
+  max-width: calc(100% - 110px);
 }
 
 .height-cut-track {
@@ -58,4 +66,38 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transform: translateY(-50%);
+}
+
+/* The band: the track below its lower end is shaded as the cut above is, and the labels stand apart. */
+.height-cut-below {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 0 0 11px 11px;
+  background: color-mix(in srgb, var(--brand) 22%, transparent);
+  pointer-events: none;
+}
+
+.height-cut-thumb:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.height-cut[data-band] .height-cut-thumb[data-end="upper"] .height-cut-label {
+  top: auto;
+  bottom: 3px;
+  transform: none;
+}
+
+.height-cut[data-band] .height-cut-thumb[data-end="lower"] .height-cut-label {
+  top: 3px;
+  bottom: auto;
+  transform: none;
+}
+
+/* The legend of the paths stands to the left of the slider, not under it. */
+.relief-frame:has(.height-cut) .paths-mode-legend {
+  right: 66px;
+  max-width: calc(100% - 76px);
 }

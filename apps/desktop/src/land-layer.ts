@@ -16,6 +16,7 @@ import type { AreaLand, LandCell, LandQuarter } from "./generated/area-land";
 import type { LodMesh } from "./generated/lod-mesh";
 import { type Mat4, program } from "./gl";
 import { landHeightAt } from "./ground-follow.ts";
+import { type GroundSide, UNDERSIDE_ALPHA } from "./ground-sides";
 import { CELL } from "./map-places";
 
 /** Points per side of a cell's grid. */
@@ -74,8 +75,16 @@ uniform int u_base;
 uniform int u_layers[${MAX_LAYERS}];
 uniform int u_count;
 uniform vec2 u_corner;
+// 0: both sides as they are; 1: only the top, seen from above; 2: only the underside, faintly (see ground-sides.ts).
+uniform int u_side;
 out vec4 colour;
 void main() {
+  if (u_side == 1 && !gl_FrontFacing) {
+    discard;
+  }
+  if (u_side == 2 && gl_FrontFacing) {
+    discard;
+  }
   vec3 base;
   if (u_base >= 0) {
     // As the game paints it: the base, each layer over it as far as its
@@ -104,7 +113,7 @@ void main() {
   vec3 light = normalize(vec3(-0.6, 0.7, 1.1));
   float facing = max(dot(normalize(v_normal), light), 0.0);
   // Lit as the level of detail's land is, so that the two meet unseen.
-  colour = vec4(base * (0.8 + 0.3 * facing), 1.0);
+  colour = vec4(base * (0.8 + 0.3 * facing), u_side == 2 ? ${UNDERSIDE_ALPHA.land.toFixed(2)} : 1.0);
 }`;
 
 /**
@@ -696,7 +705,7 @@ export class LandLayer {
   }
 
   /** Draws the ground with `matrix` (cells, heights as drawn). */
-  draw(matrix: Mat4, exaggeration: number) {
+  draw(matrix: Mat4, exaggeration: number, side: GroundSide = 0) {
     if (this.disposed || this.drawn.length === 0) {
       return;
     }
@@ -704,6 +713,7 @@ export class LandLayer {
     // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's useProgram is no React hook.
     gl.useProgram(this.program);
     const at = (name: string) => gl.getUniformLocation(this.program, name);
+    gl.uniform1i(at("u_side"), side);
     gl.uniformMatrix4fv(at("u_matrix"), false, matrix);
     gl.uniform1f(at("u_exaggeration"), exaggeration);
     gl.uniform1i(at("u_texture"), 0);

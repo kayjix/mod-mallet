@@ -69,6 +69,8 @@ import {
 } from "./paths-between";
 import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
 import { CardHead, CardLine, consoleOf, type FilterChip, FilterChips, ShowAll } from "./paths-card";
+import { filterGroups, pathsDisplay } from "./paths-display";
+import { PathsDisplayTools } from "./paths-display-tools";
 import { sceneProps, stillMoves } from "./paths-game-view";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { LegendBox } from "./paths-legend-box";
@@ -1260,6 +1262,8 @@ function PathsStage({
   // which part of the legend is lit.
   // One value for every card: the eye of the bar and the legend switch it.
   const [view, setView] = useShared(repairView);
+  // The many nets over each other: all, only the repair's, only the game's; and what a repair takes out.
+  const [display] = useShared(pathsDisplay);
   // A card opens with the repair drawn; the eye is for looking at the place without it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per place opened
   useEffect(() => setView("repair"), [finding]);
@@ -1381,7 +1385,10 @@ function PathsStage({
     // A lit road hole steps the paths around back, but lights nothing of the
     // repair itself.
     const look: RepairLook = { glow, proposed: !chosen, lit: lit === "open" ? null : lit };
-    const groups = drawnGroups(base?.groups ?? [], repair, view, look, lit !== null);
+    const groups = filterGroups(
+      drawnGroups(base?.groups ?? [], repair, view, look, lit !== null),
+      display,
+    );
     const marks = [
       ...(base?.marks ?? []),
       ...(rings === null ? [] : [rings]),
@@ -1391,7 +1398,7 @@ function PathsStage({
       return null;
     }
     return { removed: [], added: [], groups, marks, routes: base?.routes };
-  }, [pathsMode.overlay, repair, view, glow, chosen, lit, rings]);
+  }, [pathsMode.overlay, repair, view, glow, chosen, lit, rings, display]);
   const focus = useMemo(
     () =>
       new Set(
@@ -1457,7 +1464,12 @@ function PathsStage({
         {extra}
       </LegendBox>
     ));
-  const tools = <>{pathsMode.tool}</>;
+  const tools = (
+    <>
+      {pathsMode.tool}
+      {pathsMode.on && <PathsDisplayTools />}
+    </>
+  );
   // The eye at the right of the bar: the repair drawn, or the place as the game has it today.
   const eye = useMemo(
     () => ({
@@ -1484,7 +1496,7 @@ function PathsStage({
               {...sceneProps(asInGame, decisions.hiddenKeys)}
               plain={false}
               onArea={onArea}
-              tools={pathsMode.tool}
+              tools={tools}
               paths={paths}
               previewMoves={previewMoves}
             >

@@ -119,3 +119,111 @@ export const NO_CUT = 1e9;
 export function shaderCut(cut: number | null): number {
   return cut === null ? NO_CUT : cut;
 }
+
+// ---- the band: a lower end too, for the paths --------------------------------
+
+/**
+ * The cut and the band are one control: its upper end is the cut (in rooms
+ * it also cuts away objects), its lower end is a second height below which
+ * the paths are left out, so that a net buried deep under what is looked at
+ * does not show. Outdoors both ends act on the paths only. Both are in
+ * metres above the lowest point; a lower end at the bottom is no lower end.
+ */
+export interface Band {
+  lower: number;
+  upper: number;
+}
+
+/** The ends keep at least this far apart, in metres. */
+export const MIN_GAP_METRES = 0.5;
+
+/** A pick also sets the lower end this many metres below the point picked, where there is a lower end. */
+export const PICK_BELOW_METRES = 1;
+
+/** The upper end after it is set to `metres`: within the slider, above the lower end. */
+export function clampUpper(metres: number, lower: number, span: number): number {
+  return clampMetres(Math.max(metres, Math.min(span, lower + MIN_GAP_METRES)), span);
+}
+
+/** The lower end after it is set to `metres`: within the slider, below the upper end. */
+export function clampLower(metres: number, upper: number, span: number): number {
+  const most = Math.max(0, Math.min(upper - MIN_GAP_METRES, span));
+  return Math.min(most, clampMetres(metres, span));
+}
+
+/** The band after a pick at height `pointZ`: the level is set as the cut is, and a lower end that is set goes with it. */
+export function pickBand(pointZ: number, low: number, span: number, now: Band): Band {
+  const upper = pickMetres(pointZ, low, span);
+  if (now.lower <= 0) {
+    return { lower: 0, upper };
+  }
+  return {
+    lower: clampLower(unitsToMetres(pointZ - low) - PICK_BELOW_METRES, upper, span),
+    upper,
+  };
+}
+
+/**
+ * The heights between which paths are shown, in game units; either end is
+ * open where it is not set: the lower end at the bottom of the slider, the
+ * upper where `upperActive` is false.
+ */
+export function bandSlice(band: Band, low: number, upperActive: boolean): [number, number] {
+  return [
+    band.lower <= 0 ? Number.NEGATIVE_INFINITY : cutHeight(band.lower, low),
+    upperActive ? cutHeight(band.upper, low) : Number.POSITIVE_INFINITY,
+  ];
+}
+
+/** The slice of the paths with a floor's slice: where both hold. */
+export function intersect(
+  a: readonly [number, number] | null,
+  b: readonly [number, number] | null,
+): [number, number] | null {
+  if (a === null) {
+    return b === null ? null : [b[0], b[1]];
+  }
+  if (b === null) {
+    return [a[0], a[1]];
+  }
+  return [Math.max(a[0], b[0]), Math.min(a[1], b[1])];
+}
+
+/**
+ * The lowest and highest height of corners, nine numbers (three corners)
+ * a triangle, in game units; null where there are none. Several groups at
+ * once are asked for with the same call.
+ */
+export function heightRangeOf(
+  groups: readonly (ArrayLike<number> | undefined)[],
+): [number, number] | null {
+  let low = Number.POSITIVE_INFINITY;
+  let high = Number.NEGATIVE_INFINITY;
+  for (const corners of groups) {
+    if (corners === undefined) {
+      continue;
+    }
+    for (let at = 2; at < corners.length; at += 3) {
+      const z = corners[at] ?? Number.NaN;
+      if (Number.isFinite(z)) {
+        low = Math.min(low, z);
+        high = Math.max(high, z);
+      }
+    }
+  }
+  return low > high ? null : [low, high];
+}
+
+/** Two ranges as one: the lowest and the highest of both (either may be missing). */
+export function joinRanges(
+  a: readonly [number, number] | null,
+  b: readonly [number, number] | null,
+): [number, number] | null {
+  if (a === null) {
+    return b === null ? null : [b[0], b[1]];
+  }
+  if (b === null) {
+    return [a[0], a[1]];
+  }
+  return [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
+}

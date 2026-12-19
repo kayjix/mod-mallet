@@ -8,6 +8,7 @@ import type { Api } from "./api";
 import type { LodMesh } from "./generated/lod-mesh";
 import type { LodTile } from "./generated/lod-tiles";
 import { type Mat4, program, type Vec3 } from "./gl";
+import { type GroundSide, TOP_ONLY, UNDERSIDE_ALPHA, UNDERSIDE_ONLY } from "./ground-sides";
 import { CELL } from "./map-places";
 import type { RealTopsView } from "./real-tops";
 
@@ -71,8 +72,19 @@ uniform vec4 u_topsRect;
 uniform vec2 u_topsRange;
 uniform bool u_hasCleared;
 uniform vec4 u_cleared;
+// 0: both sides as they are; 1: land seen from above only; 2: the land's underside only, faintly (see ground-sides.ts).
+uniform int u_side;
+uniform vec3 u_eye;
 out vec4 colour;
 void main() {
+  // The land's sides by its normals, as the game's blocks have no winding to rely on.
+  bool under = u_land && dot(normalize(v_normal), u_eye - v_game) < 0.0;
+  if (u_side == 1 && under) {
+    discard;
+  }
+  if (u_side == 2 && !under) {
+    discard;
+  }
   // Where the place up close is read and drawn whole, no reduced object
   // is (ADR 0101), as the game draws none in the cells it has loaded.
   if (!u_land && u_hasCleared && v_game.x > u_cleared.x && v_game.y > u_cleared.y &&
@@ -119,7 +131,8 @@ void main() {
     vec4 cell = texture(u_cells, at);
     shaded = mix(shaded, cell.rgb, cell.a);
   }
-  colour = vec4(shaded, 1.0);
+  float seen = u_hasTexture ? ${UNDERSIDE_ALPHA.land.toFixed(2)} : ${UNDERSIDE_ALPHA.water.toFixed(2)};
+  colour = vec4(shaded, u_side == 2 ? seen : 1.0);
 }`;
 
 /** One drawable surface of a block. */
@@ -317,31 +330,7 @@ export class LodLayer {
     this.drawnKey = [...drawn.keys()].sort().join(" ");
 
     const { gl } = this;
-    // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's useProgram is no React hook.
-    gl.useProgram(this.program);
-    const at = (name: string) => gl.getUniformLocation(this.program, name);
-    gl.uniformMatrix4fv(at("u_matrix"), false, view.matrix);
-    gl.uniform1f(at("u_exaggeration"), view.exaggeration);
-    gl.uniform3fv(at("u_water"), view.water);
-    gl.uniform1i(at("u_showCells"), view.showCells ? 1 : 0);
-    gl.uniform4f(at("u_cellsRect"), ...view.cellsRect);
-    gl.uniform4f(at("u_fine"), ...(view.fineLand ?? [0, 0, 0, 0]));
-    const real = view.realObjects;
-    gl.uniform1i(at("u_hasTops"), real === null ? 0 : 1);
-    const cleared = real?.cleared ?? null;
-    gl.uniform1i(at("u_hasCleared"), cleared === null ? 0 : 1);
-    gl.uniform4f(at("u_cleared"), ...(cleared ?? [0, 0, 0, 0]));
-    gl.uniform1i(at("u_tops"), 3);
-    if (real !== null) {
-      gl.activeTexture(gl.TEXTURE3);
-      gl.bindTexture(gl.TEXTURE_2D, real.texture);
-      gl.uniform4f(at("u_topsRect"), ...real.rect);
-      gl.uniform2f(at("u_topsRange"), ...real.range);
-    }
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, view.cells);
-    gl.uniform1i(at("u_cells"), 1);
-    gl.uniform1i(at("u_texture"), 0);
+    const at = this.uniforms(view, TOP_ONLY);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(2, 8);
     const textured = new Set<string>();
@@ -373,6 +362,67 @@ export class LodLayer {
       done: blocksThere + texturesThere,
       total: wanted.length + textured.size,
     };
+  }
+
+  /** Sets what the program draws with for `view`, with the sides of the land `side` says; gives how to find a uniform. */
+  private uniforms(view: LodView, side: GroundSide) {
+    const { gl } = this;
+    // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's useProgram is no React hook.
+    gl.useProgram(this.program);
+    const at = (name: string) => gl.getUniformLocation(this.program, name);
+    gl.uniform1i(at("u_side"), side);
+    // The camera in game units, as the land's normals are.
+    gl.uniform3f(
+      at("u_eye"),
+      view.eye[0] * CELL,
+      view.eye[1] * CELL,
+      view.exaggeration > 0 ? (view.eye[2] / view.exaggeration) * CELL : 0,
+    );
+    gl.uniformMatrix4fv(at("u_matrix"), false, view.matrix);
+    gl.uniform1f(at("u_exaggeration"), view.exaggeration);
+    gl.uniform3fv(at("u_water"), view.water);
+    gl.uniform1i(at("u_showCells"), view.showCells ? 1 : 0);
+    gl.uniform4f(at("u_cellsRect"), ...view.cellsRect);
+    gl.uniform4f(at("u_fine"), ...(view.fineLand ?? [0, 0, 0, 0]));
+    const real = view.realObjects;
+    gl.uniform1i(at("u_hasTops"), real === null ? 0 : 1);
+    const cleared = real?.cleared ?? null;
+    gl.uniform1i(at("u_hasCleared"), cleared === null ? 0 : 1);
+    gl.uniform4f(at("u_cleared"), ...(cleared ?? [0, 0, 0, 0]));
+    gl.uniform1i(at("u_tops"), 3);
+    if (real !== null) {
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, real.texture);
+      gl.uniform4f(at("u_topsRect"), ...real.rect);
+      gl.uniform2f(at("u_topsRange"), ...real.range);
+    }
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, view.cells);
+    gl.uniform1i(at("u_cells"), 1);
+    gl.uniform1i(at("u_texture"), 0);
+    return at;
+  }
+
+  /**
+   * Draws the underside of the land of the blocks drawn last, faintly, for
+   * a camera under the surface: after the rest, over it (see ground-sides.ts).
+   */
+  veil(view: LodView) {
+    if (this.disposed || this.drawnTiles.length === 0) {
+      return;
+    }
+    const { gl } = this;
+    const at = this.uniforms(view, UNDERSIDE_ONLY);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(2, 8);
+    for (const tile of this.drawnTiles) {
+      const loaded = this.loaded.get(key(tile.level, tile.x, tile.y));
+      if (loaded !== undefined && Array.isArray(loaded.land)) {
+        this.drawSurfaces(loaded.land, at, true, new Set());
+      }
+    }
+    gl.bindVertexArray(null);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
   }
 
   private drawSurfaces(

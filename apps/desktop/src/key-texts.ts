@@ -71,12 +71,14 @@ const en: KeyTexts = {
     "Every key of Mod Mallet. Click a key to change it, then press the new one. Every key also has a button on screen.",
   groups: {
     move: "Moving objects",
+    fly: "Free flight",
     view: "In every 3D view",
     spots: "Map collisions: going through the spots",
     window: "Anywhere in the window",
   },
   groupHints: {
     move: "While objects are being moved, only these keys work: the arrows move them and do not go to the next spot.",
+    fly: "While you fly in a 3D view, only these keys work: W and the others fly instead of switching paths or opening the ring. Hold the left mouse button to look around, turn the wheel to change the speed.",
     view: "While the mouse is over a 3D view or the view has the focus.",
     spots: "On the page Map collisions, while no passage is open and nothing is being moved.",
     window: "Everywhere, while nothing is being moved.",
@@ -104,6 +106,13 @@ const en: KeyTexts = {
     "view.floorUp": "Paths of the floor above",
     "view.floorDown": "Paths of the floor below",
     "view.names": "Names of objects on or off",
+    "view.fly": "Free flight on or off",
+    "fly.forward": "Fly forward",
+    "fly.back": "Fly back",
+    "fly.left": "Fly left",
+    "fly.right": "Fly right",
+    "fly.up": "Fly up",
+    "fly.down": "Fly down",
     "spots.previous": "Previous spot",
     "spots.next": "Next spot",
     "spots.nextOpen": "Next open spot",
@@ -120,6 +129,7 @@ const en: KeyTexts = {
     "move.fine": "Hold for steps 5 times smaller",
     "tool.drag":
       "Hold and move the mouse up or down, or turn the mouse wheel, to change a tool's level",
+    "fly.fast": "Hold to fly faster",
   },
   modifierNames: { Ctrl: "Ctrl", Alt: "Alt", Shift: "Shift" },
   keyNames: {
@@ -130,6 +140,7 @@ const en: KeyTexts = {
     PageUp: "Page Up",
     PageDown: "Page Down",
     Escape: "Esc",
+    Control: "Ctrl",
     Space: "Space",
     Enter: "Enter",
     Backspace: "Backspace",
@@ -185,6 +196,17 @@ const en: KeyTexts = {
       ],
     },
     {
+      title: "While flying",
+      rows: [
+        [
+          "Hold the left button and move the mouse",
+          "Look around; a click without moving still picks",
+        ],
+        ["Turn the mouse wheel", "Fly faster or slower"],
+        ["Esc, or the flight's key again", "Back to turning round the point in front of you"],
+      ],
+    },
+    {
       title: "In the ring of tools",
       rows: [
         [`Hold ${ring}, point at a tool, let go`, "Choose it"],
@@ -215,12 +237,14 @@ const de: KeyTexts = {
     "Alle Tasten von Mod Mallet. Klick eine Taste an, um sie zu ändern, und drück dann die neue. Jede Taste hat auch einen Knopf auf dem Bildschirm.",
   groups: {
     move: "Objekte bewegen",
+    fly: "Freier Flug",
     view: "In jeder 3D-Ansicht",
     spots: "Karten-Kollisionen: durch die Stellen gehen",
     window: "Überall im Fenster",
   },
   groupHints: {
     move: "Solange Objekte bewegt werden, wirken nur diese Tasten: Die Pfeile bewegen sie und gehen nicht zur nächsten Stelle.",
+    fly: "Solange du in einer 3D-Ansicht fliegst, wirken nur diese Tasten: W und die anderen fliegen, statt Wege umzuschalten oder den Ring zu öffnen. Linke Maustaste halten zum Umsehen, am Mausrad die Geschwindigkeit ändern.",
     view: "Solange die Maus über einer 3D-Ansicht ist oder die Ansicht den Fokus hat.",
     spots:
       "Auf der Seite Karten-Kollisionen, solange keine Passage offen ist und nichts bewegt wird.",
@@ -249,6 +273,13 @@ const de: KeyTexts = {
     "view.floorUp": "Wege des Stockwerks darüber",
     "view.floorDown": "Wege des Stockwerks darunter",
     "view.names": "Namen der Objekte an oder aus",
+    "view.fly": "Freien Flug ein oder aus",
+    "fly.forward": "Nach vorn fliegen",
+    "fly.back": "Zurück fliegen",
+    "fly.left": "Nach links fliegen",
+    "fly.right": "Nach rechts fliegen",
+    "fly.up": "Nach oben fliegen",
+    "fly.down": "Nach unten fliegen",
     "spots.previous": "Vorige Stelle",
     "spots.next": "Nächste Stelle",
     "spots.nextOpen": "Nächste offene Stelle",
@@ -265,6 +296,7 @@ const de: KeyTexts = {
     "move.fine": "Halten für 5-mal kleinere Schritte",
     "tool.drag":
       "Halten und die Maus hoch oder runter bewegen oder das Mausrad drehen, um die Stufe eines Werkzeugs zu ändern",
+    "fly.fast": "Halten, um schneller zu fliegen",
   },
   modifierNames: { Ctrl: "Strg", Alt: "Alt", Shift: "Umschalt" },
   keyNames: {
@@ -275,6 +307,7 @@ const de: KeyTexts = {
     PageUp: "Bild ↑",
     PageDown: "Bild ↓",
     Escape: "Esc",
+    Control: "Strg",
     Space: "Leertaste",
     Enter: "Enter",
     Backspace: "Rücktaste",
@@ -331,6 +364,17 @@ const de: KeyTexts = {
           "Die Stufe des im Ring gewählten Werkzeugs ändern",
         ],
         [`${modifier} halten und das Mausrad drehen`, "Dasselbe, eine Raste pro Schritt"],
+      ],
+    },
+    {
+      title: "Beim Fliegen",
+      rows: [
+        [
+          "Linke Taste halten und die Maus bewegen",
+          "Sich umsehen; ein Klick ohne Bewegung wählt weiter",
+        ],
+        ["Mausrad drehen", "Schneller oder langsamer fliegen"],
+        ["Esc oder noch einmal die Taste des Flugs", "Zurück zum Drehen um den Punkt vor dir"],
       ],
     },
     {

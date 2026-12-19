@@ -56,8 +56,15 @@ export function repairGroups(repair: PathsOverlay, look: RepairLook): PathGroup[
     const lit = look.lit === "removed";
     groups.push(
       lit
-        ? { corners: corners(repair.removed), colour: [...LIT_RGBA], pattern: "solid", edges: true }
+        ? {
+            kind: "repairRemoved",
+            corners: corners(repair.removed),
+            colour: [...LIT_RGBA],
+            pattern: "solid",
+            edges: true,
+          }
         : {
+            kind: "repairRemoved",
             corners: corners(repair.removed),
             colour: [...REMOVED_RGB, someLit ? 0.85 * FADED : 0.85],
             pattern: "outline",
@@ -70,8 +77,15 @@ export function repairGroups(repair: PathsOverlay, look: RepairLook): PathGroup[
     const striped = look.proposed || look.glow > 0.4;
     groups.push(
       lit
-        ? { corners: corners(repair.added), colour: [...LIT_RGBA], pattern: "solid", edges: true }
+        ? {
+            kind: "repairAdded",
+            corners: corners(repair.added),
+            colour: [...LIT_RGBA],
+            pattern: "solid",
+            edges: true,
+          }
         : {
+            kind: "repairAdded",
             corners: corners(repair.added),
             colour: [
               ...ADDED_RGB,
