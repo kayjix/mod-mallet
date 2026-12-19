@@ -8,6 +8,13 @@
   overflow: auto;
 }
 
+/* A page of one place stays readable in a wide window: the cards keep a
+   width a line can be read at, centred, instead of spreading over the screen. */
+.place-file > * {
+  align-self: center;
+  width: min(100%, 64rem);
+}
+
 .place-head {
   display: flex;
   flex-wrap: wrap;
@@ -88,4 +95,24 @@
 .content[data-view="pinned"] > .pinned-page {
   flex: 1;
   min-height: 0;
+}
+
+/* ---- the accent is quiet here -------------------------------------------- */
+
+/* Orange stays the accent of the page, but as an outline and a light tint:
+   the side that is chosen, and the one thing to do in a row, no longer fill
+   a whole bar with it. */
+.place-file button.primary {
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.place-file button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
+
+.place-file button.primary svg {
+  color: var(--accent);
 }

@@ -1,17 +1,38 @@
+import { useMemo } from "react";
 import type { Forecast } from "./forecast";
 import type { Health } from "./health";
 import { InfoTip } from "./info-tip";
 import { usePromiseTexts } from "./overview-promise-texts";
 import { useOverviewTexts } from "./overview-texts";
+import { TileGrid } from "./overview-tile-grid";
+import { type Tile, tilesOf } from "./overview-tiles";
 import { ScoreRing } from "./score-ring";
 
 /**
  * The health of the setup, large: the ring with the verdict in words, and
- * under it the forecast ladder (now, after one click, with your help) with
- * at most three sorts of problems in player words, without mod names.
+ * under it the forecast ladder (now, after one click, with your help) and
+ * the tiles of the sorts of problems in player words, without mod names,
+ * each with its two ways on.
  */
-export function OverviewHealth({ health, forecast }: { health: Health; forecast: Forecast }) {
+export function OverviewHealth({
+  health,
+  forecast,
+  canFixNow,
+  onFixNow,
+  onFixYourself,
+}: {
+  health: Health;
+  forecast: Forecast;
+  /** Whether a run could write anywhere: it needs the patch being edited. */
+  canFixNow: boolean;
+  onFixNow: (tile: Tile) => void;
+  onFixYourself: (tile: Tile) => void;
+}) {
   const o = useOverviewTexts();
+  const tiles = useMemo(
+    () => tilesOf(forecast.rows).map((tile) => (canFixNow ? tile : { ...tile, scope: null })),
+    [forecast.rows, canFixNow],
+  );
   const p = usePromiseTexts();
   const notes = [
     health.incomplete ? o.incomplete : null,
@@ -55,26 +76,10 @@ export function OverviewHealth({ health, forecast }: { health: Health; forecast:
           </ol>
         </div>
       </div>
-      {forecast.rows.length === 0 ? (
+      {tiles.length === 0 ? (
         <p className="aside">{p.noRows}</p>
       ) : (
-        <ul className="home-rows">
-          {forecast.rows.map((row) => (
-            <li key={row.key}>
-              <span className="home-row-title">
-                {row.kind === "open-spots"
-                  ? p.rowSpots
-                  : row.kind === "waiting-spots"
-                    ? p.rowWaiting
-                    : row.title}
-              </span>
-              <span className="home-row-count">{p.rowCount(row.now.count, row.after.count)}</span>
-              <span className="home-row-points">
-                {p.rowPoints(Math.round(row.now.points), Math.round(row.after.points))}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <TileGrid tiles={tiles} onFixNow={onFixNow} onFixYourself={onFixYourself} />
       )}
       {forecast.counts.stubborn > 0 && (
         <p className="home-stubborn">{p.stubborn(forecast.counts.stubborn)}</p>

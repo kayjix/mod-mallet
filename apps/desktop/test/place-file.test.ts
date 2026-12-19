@@ -16,12 +16,14 @@ import {
   duelsAtModels,
   isQuiet,
   modelKey,
+  objectOfModels,
   openCount,
   placeFileOf,
   placeId,
   placeName,
   placeOfMarker,
   samePlace,
+  spotAtObject,
   suggestedPlugin,
   takeBackSpot,
 } from "../src/place-file.ts";
@@ -260,5 +262,37 @@ describe("duelsAtModels", () => {
       [["d1", ["meshes/furniture/chair.nif"]]],
     );
     assert.deepEqual(duelsAtModels([duel("d1", ["meshes/a.nif"])], []), []);
+  });
+});
+
+describe("showing an object of a place on the map", () => {
+  const outside = { type: "exterior", world: "Tamriel", x: 4, y: -3 } as const;
+
+  test("an object of an outside place stands in for a spot at its position", () => {
+    const spot = spotAtObject(outside, { name: "Cart", position: [100, 200, 30] });
+    assert.deepEqual(spot?.location, outside);
+    assert.deepEqual(spot?.position, [100, 200, 30]);
+    assert.equal(spot?.objects, "Cart");
+    assert.equal(spot?.finding, "");
+  });
+
+  test("an interior is not on the map, so no spot is made", () => {
+    assert.equal(
+      spotAtObject(
+        { type: "interior", cell: "Breezehome" },
+        { name: "Chair", position: [0, 0, 0] },
+      ),
+      null,
+    );
+  });
+
+  test("the first object that uses a model of the duel is found, whatever the spelling of the path", () => {
+    const objects = [
+      { model: "meshes/a.nif", name: "A" },
+      { model: "Meshes\\Rocks\\Big.nif", name: "B" },
+    ];
+    assert.equal(objectOfModels(objects, ["meshes/rocks/big.nif"])?.name, "B");
+    assert.equal(objectOfModels(objects, ["meshes/none.nif"]), undefined);
+    assert.equal(objectOfModels(null, ["meshes/a.nif"]), undefined);
   });
 });

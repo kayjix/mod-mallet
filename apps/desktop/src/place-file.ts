@@ -45,6 +45,38 @@ export function placeId(place: PlaceRef): string {
   return placeKey(place).toLowerCase();
 }
 
+/**
+ * A point of a place as something the map can show: an object of the place
+ * stands in for a collision, so that "Show on map" and "Show in 3D" can fly
+ * to a move or a mesh as they do to a collision. Null for an interior, which
+ * the map does not show.
+ */
+export function spotAtObject(
+  place: PlaceRef,
+  object: { name: string; position: readonly [number, number, number] | readonly number[] },
+): MapSpot | null {
+  if (place.type !== "exterior") {
+    return null;
+  }
+  const [x = 0, y = 0, z = 0] = object.position;
+  return {
+    console: consoleCommand(place),
+    finding: "",
+    location: place,
+    objects: object.name,
+    position: [x, y, z],
+  };
+}
+
+/** The first object of a place that uses one of these model files, by its model. */
+export function objectOfModels<T extends { model: string }>(
+  objects: readonly T[] | null | undefined,
+  files: readonly string[],
+): T | undefined {
+  const wanted = new Set(files.map(modelKey));
+  return (objects ?? []).find((object) => wanted.has(modelKey(object.model)));
+}
+
 /** The cell outside that a point lies in. */
 export const cellAt = (units: number): number => Math.floor(units / CELL);
 

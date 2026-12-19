@@ -144,7 +144,10 @@ test("the forecast never promises less than the score now, and rows name the hea
   const forecast = forecastOf(input(report));
   assert.equal(forecast.now, healthOf(report, new Set(), {}).score);
   assert.ok(forecast.oneClick >= forecast.now);
-  assert.ok(forecast.rows.length <= 3);
+  assert.ok(forecast.rows.length >= 3);
+  for (let at = 1; at < forecast.rows.length; at += 1) {
+    assert.ok((forecast.rows[at - 1]?.now.points ?? 0) >= (forecast.rows[at]?.now.points ?? 0));
+  }
   for (const row of forecast.rows) {
     assert.ok(row.after.points <= row.now.points + 1e-9);
   }
@@ -334,4 +337,42 @@ test("the run's id is kept with the forecast and read back", () => {
   } finally {
     delete (globalThis as unknown as { window?: unknown }).window;
   }
+});
+
+test("a run limited to one sort settles only that sort", () => {
+  const report = reportOf([
+    finding("plugins.switched-off-but-loaded", { plugin: "a.esp" }),
+    finding("plugins.requirement-missing"),
+  ]);
+  const all = forecastOf(input(report));
+  const cleanup = forecastOf({ ...input(report), scope: "cleanup" });
+  assert.equal(cleanup.exact.oneClick, all.exact.oneClick);
+  assert.equal(cleanup.counts.click.findings, 1);
+  // The same click limited to places or paths leaves the clean-up alone.
+  for (const scope of ["places", "paths", "files", "patch"] as const) {
+    const other = forecastOf({ ...input(report), scope });
+    assert.equal(other.counts.click.findings, 0);
+    assert.equal(other.exact.oneClick, other.now);
+  }
+});
+
+test("a run limited to places or paths settles only those", () => {
+  const places = reportWithDuplicates("a.esp");
+  const clusters = clustersFor(places);
+  assert.equal(forecastOf({ ...input(places), clusters, scope: "places" }).counts.click.places, 1);
+  for (const scope of ["paths", "cleanup", "files"] as const) {
+    const other = forecastOf({ ...input(places), clusters, scope });
+    assert.equal(other.counts.click.places, 0);
+    assert.equal(other.exact.oneClick, other.now);
+  }
+  const paths = reportWithPaths(["Mesh.nvm"]);
+  const offers = [offer("Mesh.nvm", true)];
+  assert.equal(
+    forecastOf({ ...input(paths), pathOffers: offers, scope: "paths" }).counts.click.paths,
+    1,
+  );
+  assert.equal(
+    forecastOf({ ...input(paths), pathOffers: offers, scope: "places" }).counts.click.paths,
+    0,
+  );
 });

@@ -28,11 +28,6 @@ export interface PromiseTexts {
   ladderHelp: string;
   /** "about 70" */
   about: (score: number) => string;
-  /** A row of the ladder: what it is about. */
-  rowSpots: string;
-  rowWaiting: string;
-  rowCount: (from: number, to: number) => string;
-  rowPoints: (from: number, to: number) => string;
   stubborn: (count: number) => string;
   noRows: string;
   forecastNote: string;
@@ -73,10 +68,6 @@ const en: PromiseTexts = {
   ladderClick: "After one click",
   ladderHelp: "With your help",
   about: (score) => `about ${score}`,
-  rowSpots: "Places where two mods overlap",
-  rowWaiting: "Decided places that are not in the game yet",
-  rowCount: (from, to) => `${from} → ${to}`,
-  rowPoints: (from, to) => `−${from} → −${to}`,
   stubborn: (count) =>
     count === 1
       ? "One thing stays: it sits in the mod itself. That is fine, the game stays playable."
@@ -120,10 +111,6 @@ const de: PromiseTexts = {
   ladderClick: "Nach einem Klick",
   ladderHelp: "Mit deiner Hilfe",
   about: (score) => `etwa ${score}`,
-  rowSpots: "Stellen, an denen sich zwei Mods überlappen",
-  rowWaiting: "Entschiedene Stellen, die noch nicht im Spiel sind",
-  rowCount: (from, to) => `${from} → ${to}`,
-  rowPoints: (from, to) => `−${from} → −${to}`,
   stubborn: (count) =>
     count === 1
       ? "Eine Sache bleibt: sie steckt in der Mod selbst. Das ist in Ordnung, das Spiel bleibt spielbar."

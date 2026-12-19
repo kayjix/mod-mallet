@@ -11,7 +11,7 @@
 // run compares its real score with them afterwards.
 
 import { isCollision, isFileDuel, stepOf } from "./arrange.ts";
-import { duelsPlan, findingsPlan } from "./automatic-plan.ts";
+import { type AutoScope, duelsPlan, findingsPlan, stepsOfScope } from "./automatic-plan.ts";
 import type { MapSpot, RenderedReport } from "./generated/rendered-report";
 import type { PathRepairOffer } from "./generated/safe-path-repairs";
 import { healthOf, type Reason, reportSpots, weightOf } from "./health.ts";
@@ -51,15 +51,12 @@ export interface Forecast {
   oneClick: number;
   /** The score with the user's help on top, about. */
   withHelp: number;
-  /** At most {@link ROWS} sorts of problems, the heaviest first. */
+  /** The sorts of problems that take points off, the heaviest first. */
   rows: ForecastRow[];
   counts: ForecastCounts;
   /** The exact scores behind the rounded ones, for tests and for the run's comparison. */
   exact: { oneClick: number; withHelp: number };
 }
-
-/** How many rows the ladder shows at most. */
-export const ROWS = 3;
 
 /** Forecasts are rounded to this step: a promise says "about". */
 const STEP = 5;
@@ -87,6 +84,12 @@ export interface ForecastInput {
    * place as settled by the click).
    */
   clusters?: readonly Cluster[];
+  /**
+   * What the click is limited to: a tile of the overview asks for one sort of
+   * problem only. The forecast then counts only what such a run settles;
+   * without it, everything "Fix my Skyrim" settles.
+   */
+  scope?: AutoScope;
 }
 
 /** How many spots of a cluster are open. */
@@ -148,19 +151,24 @@ function isHandledElsewhere(kind: string): boolean {
  */
 export function forecastOf(input: ForecastInput): Forecast {
   const { report, ignored, choices, decisions } = input;
+  const steps = stepsOfScope(input.scope ?? "all");
   const now = healthOf(report, ignored, choices);
 
   // One click: the clean-up and the files, as the run plans them.
   const settled = new Set<string>();
   const click = { findings: 0, duels: 0, places: 0, paths: 0 };
-  for (const request of findingsPlan(report.findings, ignored).requests) {
+  const requests = steps.has("cleanup") ? findingsPlan(report.findings, ignored).requests : [];
+  for (const request of requests) {
     if (request.finding !== null && !settled.has(request.finding)) {
       settled.add(request.finding);
       click.findings += 1;
     }
   }
   const byId = new Map(report.findings.map((rendered) => [rendered.finding.id, rendered]));
-  for (const pick of duelsPlan(report.duels.filter(isFileDuel), decisions, byId).picks) {
+  const picks = steps.has("files")
+    ? duelsPlan(report.duels.filter(isFileDuel), decisions, byId).picks
+    : [];
+  for (const pick of picks) {
     for (const id of pick.duel.findings) {
       settled.add(id);
     }
@@ -169,7 +177,7 @@ export function forecastOf(input: ForecastInput): Forecast {
 
   // The paths: a finding is settled once every broken mesh it belongs to has a ticked repair.
   const offered = new Set(
-    (input.pathOffers ?? [])
+    (steps.has("paths") ? (input.pathOffers ?? []) : [])
       .filter(tickedInAdvance)
       .flatMap((offer) => offer.places.map((place) => place.navmesh.toLowerCase())),
   );
@@ -195,11 +203,13 @@ export function forecastOf(input: ForecastInput): Forecast {
   const spots = reportSpots(report, ignored, choices);
   const gone = new Set<string>();
   for (const item of spots) {
-    if (item.state === "waiting") {
+    if (item.state === "waiting" && steps.has("patch")) {
       gone.add(identityOf(item.spot));
     }
   }
-  const clusters = (input.clusters ?? []).filter((cluster) => openIn(cluster) > 0);
+  const clusters = steps.has("places")
+    ? (input.clusters ?? []).filter((cluster) => openIn(cluster) > 0)
+    : [];
   for (const cluster of clusters) {
     if (
       placeSuggestion(
@@ -288,7 +298,7 @@ export function forecastOf(input: ForecastInput): Forecast {
     now: now.score,
     oneClick: Math.max(now.score, aboutScore(exactOne)),
     withHelp: Math.max(now.score, aboutScore(exactHelp), aboutScore(exactOne)),
-    rows: now.reasons.slice(0, ROWS).map(rowOf),
+    rows: now.reasons.map(rowOf),
     counts: {
       click,
       yours: { findings: yoursFindings, places: yoursSpots },

@@ -23,10 +23,16 @@
 .home-head {
   display: flex;
   align-items: flex-end;
-  /* About a third of the window's height; less in a very low window. */
-  height: clamp(120px, 31vh, 340px);
   overflow: hidden;
   background: linear-gradient(135deg, var(--side-bg), var(--brand)) center / cover;
+}
+
+/* The picture takes what the rest leaves, up to a limit: a large window
+   shows more of it, a small one little. */
+.overview.home > .home-head {
+  flex: 1 1 0;
+  min-height: 110px;
+  max-height: 340px;
 }
 
 .home-head-text {
@@ -74,9 +80,9 @@
 /* ---- the body ------------------------------------------------------------- */
 
 .overview.home > .home-main {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   gap: var(--space-3);
   min-height: 0;
   /* The mascot sits in the corner, over the page: keep its room free. */
@@ -108,8 +114,8 @@
 
 .home-health .score-ring {
   flex: none;
-  width: clamp(84px, 17vh, 130px);
-  height: clamp(84px, 17vh, 130px);
+  width: clamp(84px, 14vh, 130px);
+  height: clamp(84px, 14vh, 130px);
 }
 
 .home-health .score-value strong {
@@ -166,9 +172,14 @@
   border: none;
 }
 
-.home-rows {
+/* The tiles of what lowers the score: two to a row, each with its cost,
+   what one click can bring it down to, and the two ways on. */
+.home-tiles {
   display: grid;
-  gap: 2px;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--space-2);
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -176,24 +187,118 @@
   list-style: none;
 }
 
-.home-rows li {
+.home-tile {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: baseline;
-  gap: var(--space-3);
-  padding: 4px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 0.88rem;
+  grid-template-rows: auto auto auto;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--sunken);
+  min-width: 0;
 }
 
-.home-row-count,
-.home-row-points {
-  font-variant-numeric: tabular-nums;
+.home-tile-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--brand);
+}
+
+.home-tile-name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.home-row-points {
+.home-tile-cost {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-tile-points {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.home-tile-now {
+  color: var(--warning);
+}
+
+.home-tile-arrow {
   color: var(--muted);
+  font-size: 1.1rem;
+  font-weight: 400;
+}
+
+.home-tile-after {
+  color: var(--ok);
+}
+
+.home-tile-count {
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.home-tile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.home-tile-now-button {
+  border-color: var(--brand);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.tile-ask {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.tile-ask p {
+  margin: 0;
+}
+
+.tile-ask-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-height: 800px) {
+  .home-wait-tiles {
+    grid-auto-rows: 62px;
+  }
+
+  .home-tile {
+    gap: 2px;
+    padding: var(--space-2);
+  }
+
+  .home-tile-points {
+    font-size: 1.25rem;
+  }
+
+  .home-tile-actions button {
+    padding-inline: var(--space-2);
+  }
+
+  .home-tile-name {
+    font-size: 0.88rem;
+  }
 }
 
 .home-stubborn {
@@ -285,6 +390,7 @@
 
 .home-wait-tiles {
   display: grid;
+  grid-auto-rows: 104px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
   gap: var(--space-2);
@@ -294,11 +400,14 @@
 
 .home-wait {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  grid-template-areas: "icon count label";
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "icon count"
+    "label label";
+  align-content: center;
   align-items: center;
-  gap: var(--space-2);
-  padding: 4px var(--space-3);
+  gap: 2px var(--space-2);
+  padding: var(--space-2) var(--space-3);
   text-align: left;
 }
 
@@ -309,7 +418,8 @@
 
 .home-wait strong {
   grid-area: count;
-  font-size: 1.2rem;
+  font-size: 1.6rem;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
@@ -318,8 +428,8 @@
   grid-area: label;
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.2;
+  font-size: 0.82rem;
+  line-height: 1.25;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;

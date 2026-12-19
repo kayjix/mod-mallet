@@ -12,10 +12,12 @@ import { listApartQuestions } from "./apart";
 import { automaticHooks } from "./automatic-hooks";
 import {
   AUTO_STEPS,
+  type AutoScope,
   type AutoStep,
   duelsPlan,
   findingsPlan,
   type LeftItem,
+  stepsOfScope,
   undoOf,
   viewOfStep,
 } from "./automatic-plan";
@@ -149,17 +151,23 @@ function installMark(name: string): Action {
 /**
  * The automatic run, and the last run's report with its undo. `start` is
  * true only right after the user ticked the warning and clicked start.
+ * A `scope` other than "all" limits it to one sort of problem, as a tile of
+ * the overview asks for it: the other steps are skipped and the questions
+ * before the run are not asked.
  */
 export function AutomaticRun({
   report,
   survey,
   start,
+  scope = "all",
   onStarted,
   onGuided,
 }: {
   report: RenderedReport;
   survey: ReadonlyMap<string, StageSegment[]>;
   start: boolean;
+  /** What the run is limited to; everything where absent. */
+  scope?: AutoScope;
   /** Called once the run began, so that it does not start again. */
   onStarted: () => void;
   /** Goes on in Guided, for what the run left. */
@@ -190,6 +198,8 @@ export function AutomaticRun({
   const [confirming, setConfirming] = useState(false);
   const started = useRef(false);
   const q = useAutomaticQuestionTexts();
+  const steps = stepsOfScope(scope);
+  const shownSteps = AUTO_STEPS.filter((step) => steps.has(step));
   // The questions before the run, and what the user answered.
   const [preparing, setPreparing] = useState(false);
   const [asking, setAsking] = useState<AutoQuestion[] | null>(null);
@@ -206,6 +216,11 @@ export function AutomaticRun({
 
   /** Finds the few questions the run needs answered; none means it starts at once. */
   const prepare = async () => {
+    if (scope !== "all") {
+      // A tile asked for one sort of problem and was confirmed: no questions.
+      void run([], {});
+      return;
+    }
     setPreparing(true);
     const { session: current, report: scanned } = latest.current;
     const modOf = modNamer(scanned);
@@ -351,7 +366,7 @@ export function AutomaticRun({
     ])
       .catch(() => null)
       .then((offers) => {
-        const forecast = forecastOf({ ...forecastFrom, pathOffers: offers });
+        const forecast = forecastOf({ ...forecastFrom, pathOffers: offers, scope });
         rememberForecast(first.game, forecast, startedAt, runId);
         if (!ended) {
           update((before) => ({ ...before, forecast: forecast.oneClick }));
@@ -469,9 +484,17 @@ export function AutomaticRun({
       // After answers that removed mods the scan is a new one: what follows
       // reads it, never the report of the run's start.
       const { report: afterAnswers, session: afterSession } = latest.current;
-      const findings = findingsPlan(afterAnswers.findings, afterSession.ignored);
+      const planned0 = findingsPlan(afterAnswers.findings, afterSession.ignored);
+      const findings = {
+        requests: steps.has("cleanup") ? planned0.requests : [],
+        left: planned0.left.filter((item) => steps.has(item.step)),
+      };
       const leftOf = (step: AutoStep) => findings.left.filter((item) => item.step === step);
       for (const step of ["blockers", "installers", "mods"] as const) {
+        if (!steps.has(step)) {
+          mark(step, "skipped");
+          continue;
+        }
         if (step === "mods" && modsMarked) {
           // The answers already switched mods off or left them: that stays.
           continue;
@@ -517,76 +540,85 @@ export function AutomaticRun({
       }
 
       // 5.–6. Load order and files: a sort with LOOT, then the duels that are safe.
-      mark("order", "running");
-      mark("files", "running");
-      const now = latest.current;
-      const byId = new Map(now.report.findings.map((rendered) => [rendered.finding.id, rendered]));
-      const planned = duelsPlan(fileDuels(now.report), now.session.decisions, byId);
-      // What the files' bytes settle (identical copies, the DLL that fits the game).
-      const bytes = await bytePicks(
-        (paths, mods) => api.compareFiles(paths, mods),
-        fileDuels(now.report),
-        planned.left,
-      );
-      const duels = { picks: [...planned.picks, ...bytes.picks], left: bytes.left };
-      update((before) => ({ ...before, left: [...before.left, ...duels.left] }));
-      if (vortex) {
-        await ask([{ action: { type: "sort-plugins" }, undo: null }]);
-        let toDeploy = false;
-        let decided = 0;
-        for (const pick of duels.picks) {
-          const current = latest.current.session;
-          const rendered = fileDuels(latest.current.report).find(
-            (each) => each.duel.id === pick.duel.id,
-          );
-          const applied = await resolveDuel(
-            current,
-            pick.duel,
-            byId,
-            pick.side,
-            current.patchChoices,
-            { deploy: false, steps: rendered?.resolutionSteps },
-          );
-          if (applied.hidden > 0) {
-            current.setPatchChoices(applied.choices);
-          }
-          current.decide(pick.duel.id, pick.side);
-          await settle();
-          for (const sent of applied.sent) {
-            const request: RunRequest = { action: sent.action, status: sent.status };
-            const undo = undoOf(sent.action);
-            if (undo !== null) {
-              request.undo = undo;
-            }
-            keep(request);
-          }
-          toDeploy ||= applied.toDeploy;
-          decided += 1;
-        }
-        if (toDeploy) {
-          await ask([{ action: { type: "deploy" }, undo: null }]);
-        }
-        mark("order", "done");
-        mark("files", decided > 0 ? "done" : "skipped", s.duelsDecided(decided));
-        await waitForScan();
-      } else {
-        // Without the link, the duels it would decide are left too.
-        const unaskedDuels: LeftItem[] = duels.picks.map((pick) => ({
-          id: pick.duel.id,
-          label: `${pick.duel.sides[0].name} ⟷ ${pick.duel.sides[1].name}`,
-          why: "no-link",
-          step: "files",
-        }));
-        update((before) => ({ ...before, left: [...before.left, ...unaskedDuels] }));
+      if (!steps.has("files")) {
         mark("order", "skipped");
-        mark("files", unaskedDuels.length > 0 ? "left" : "skipped");
+        mark("files", "skipped");
+      } else {
+        mark("order", "running");
+        mark("files", "running");
+        const now = latest.current;
+        const byId = new Map(
+          now.report.findings.map((rendered) => [rendered.finding.id, rendered]),
+        );
+        const planned = duelsPlan(fileDuels(now.report), now.session.decisions, byId);
+        // What the files' bytes settle (identical copies, the DLL that fits the game).
+        const bytes = await bytePicks(
+          (paths, mods) => api.compareFiles(paths, mods),
+          fileDuels(now.report),
+          planned.left,
+        );
+        const duels = { picks: [...planned.picks, ...bytes.picks], left: bytes.left };
+        update((before) => ({ ...before, left: [...before.left, ...duels.left] }));
+        if (vortex) {
+          await ask([{ action: { type: "sort-plugins" }, undo: null }]);
+          let toDeploy = false;
+          let decided = 0;
+          for (const pick of duels.picks) {
+            const current = latest.current.session;
+            const rendered = fileDuels(latest.current.report).find(
+              (each) => each.duel.id === pick.duel.id,
+            );
+            const applied = await resolveDuel(
+              current,
+              pick.duel,
+              byId,
+              pick.side,
+              current.patchChoices,
+              { deploy: false, steps: rendered?.resolutionSteps },
+            );
+            if (applied.hidden > 0) {
+              current.setPatchChoices(applied.choices);
+            }
+            current.decide(pick.duel.id, pick.side);
+            await settle();
+            for (const sent of applied.sent) {
+              const request: RunRequest = { action: sent.action, status: sent.status };
+              const undo = undoOf(sent.action);
+              if (undo !== null) {
+                request.undo = undo;
+              }
+              keep(request);
+            }
+            toDeploy ||= applied.toDeploy;
+            decided += 1;
+          }
+          if (toDeploy) {
+            await ask([{ action: { type: "deploy" }, undo: null }]);
+          }
+          mark("order", "done");
+          mark("files", decided > 0 ? "done" : "skipped", s.duelsDecided(decided));
+          await waitForScan();
+        } else {
+          // Without the link, the duels it would decide are left too.
+          const unaskedDuels: LeftItem[] = duels.picks.map((pick) => ({
+            id: pick.duel.id,
+            label: `${pick.duel.sides[0].name} ⟷ ${pick.duel.sides[1].name}`,
+            why: "no-link",
+            step: "files",
+          }));
+          update((before) => ({ ...before, left: [...before.left, ...unaskedDuels] }));
+          mark("order", "skipped");
+          mark("files", unaskedDuels.length > 0 ? "left" : "skipped");
+        }
       }
 
       // 7. Places: first what the user's rules answer (the same function the
       // questions use), then every clear suggestion, the careful way, then the
       // game's version where the kept mod stands on a swapped game object.
-      mark("places", "running");
-      {
+      if (!steps.has("places")) {
+        mark("places", "skipped");
+      } else {
+        mark("places", "running");
         const { session: current, report: scanned } = latest.current;
         const modOf = modNamer(scanned);
         const done = await decidePlaces(api, takeEverySuggestion, {
@@ -619,8 +651,10 @@ export function AutomaticRun({
       }
 
       // 8. Paths: "repair all safe" through its hook; the patch's own repairs always.
-      mark("paths", "running");
-      {
+      if (!steps.has("paths")) {
+        mark("paths", "skipped");
+      } else {
+        mark("paths", "running");
         const lines = [s.pathsOwn];
         const repair = automaticHooks.repairPaths;
         let repairedCount = 0;
@@ -662,18 +696,23 @@ export function AutomaticRun({
       }
 
       // 9. Write the patch, install it, switch it on, load it last.
-      mark("patch", "running");
-      await installPatch({
-        latest,
-        patchId: patch.id,
-        vortex,
-        ask,
-        keep,
-        waitForScan,
-        mark,
-        onProofs: (proven, total) => update((before) => ({ ...before, proofs: { proven, total } })),
-        texts: s,
-      });
+      if (!steps.has("patch")) {
+        mark("patch", "skipped");
+      } else {
+        mark("patch", "running");
+        await installPatch({
+          latest,
+          patchId: patch.id,
+          vortex,
+          ask,
+          keep,
+          waitForScan,
+          mark,
+          onProofs: (proven, total) =>
+            update((before) => ({ ...before, proofs: { proven, total } })),
+          texts: s,
+        });
+      }
     } catch (error: unknown) {
       crashed = error instanceof Error ? error.message : String(error);
       update((before) => ({
@@ -801,16 +840,16 @@ export function AutomaticRun({
         <div className="automatic-progress">
           <BatchProgress
             done={
-              AUTO_STEPS.filter((step) =>
+              shownSteps.filter((step) =>
                 ["done", "skipped", "left"].includes(progress.states[step]),
               ).length
             }
-            total={AUTO_STEPS.length}
+            total={shownSteps.length}
             label={w.runProgress(
-              AUTO_STEPS.filter((step) =>
+              shownSteps.filter((step) =>
                 ["done", "skipped", "left"].includes(progress.states[step]),
               ).length,
-              AUTO_STEPS.length,
+              shownSteps.length,
             )}
           />
           {progress.taking !== null && (
@@ -828,7 +867,7 @@ export function AutomaticRun({
       )}
       {progress !== null && (
         <ol className="automatic-steps">
-          {AUTO_STEPS.map((step) => (
+          {shownSteps.map((step) => (
             <li key={step} data-state={progress.states[step]}>
               <span className="automatic-step-title">{s.step[step]}</span>
               <span className="automatic-step-state">

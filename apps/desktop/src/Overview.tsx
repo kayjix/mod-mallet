@@ -2,9 +2,10 @@ import { useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { useGameArt } from "./AllGames";
 import { isFileDuel } from "./arrange";
+import { activePatch } from "./book";
 import { askForCheckList } from "./check-list-intent";
 import { useActiveChecks, useNotFinePlaces } from "./checked-marks";
-import { forecastOf } from "./forecast";
+import { type ForecastInput, forecastOf } from "./forecast";
 import { summaryOf } from "./game-check";
 import { GameChecksLine } from "./game-checks-line";
 import type { Games } from "./games";
@@ -20,6 +21,8 @@ import { OverviewHead } from "./overview-head";
 import { OverviewHealth } from "./overview-health";
 import { PromiseCards, type Wait, WaitTiles } from "./overview-promise";
 import { usePromiseTexts } from "./overview-promise-texts";
+import { TileRunSheet } from "./overview-tile-run";
+import type { Tile } from "./overview-tiles";
 import { usePathChecks } from "./path-repairs";
 import { isBroken, pathDecisionOf } from "./paths-between";
 import { PinnedSection } from "./pinned-list";
@@ -77,7 +80,7 @@ export function Overview({
   onScan,
   onOpen,
 }: OverviewProps) {
-  const { t, decisions, ignored, patchChoices, showPatch } = useSession();
+  const { t, decisions, ignored, patchChoices, showPatch, book } = useSession();
   const j = useJourneyTexts();
   const r = useReviewTexts();
   const n = useNextUpTexts();
@@ -88,17 +91,19 @@ export function Overview({
   const name = t.games.find((game) => game.id === activeId)?.name ?? games.active?.id ?? "";
   const picture = activeId === undefined ? undefined : art[activeId];
   const [everything, setEverything] = useState(false);
+  const [fixing, setFixing] = useState<Tile | null>(null);
   const openList = useRef<HTMLDivElement>(null);
   const pathChecks = usePathChecks(report);
   const checks = useActiveChecks(report, "installed");
   const notFinePlaces = useNotFinePlaces(report);
   const pathOffers = pathChecks.result?.offers;
 
-  const forecast = useMemo(
+  // What the forecast is made from; a tile's run makes its own from it.
+  const forecastInput = useMemo<ForecastInput | null>(
     () =>
       report === null
         ? null
-        : forecastOf({
+        : {
             report,
             ignored,
             choices: patchChoices,
@@ -108,8 +113,12 @@ export function Overview({
               reportSpots(report, ignored, patchChoices),
               report.map.passages ?? [],
             ),
-          }),
+          },
     [report, ignored, patchChoices, decisions, pathOffers],
+  );
+  const forecast = useMemo(
+    () => (forecastInput === null ? null : forecastOf(forecastInput)),
+    [forecastInput],
   );
 
   const fixMine = () => {
@@ -122,8 +131,15 @@ export function Overview({
     }
   };
   const open = () => setEverything(true);
+  const fixYourself = (tile: Tile) => {
+    if (tile.target === "everything") {
+      open();
+    } else {
+      onOpen(tile.target);
+    }
+  };
 
-  if (report === null || health === null || forecast === null) {
+  if (report === null || health === null || forecast === null || forecastInput === null) {
     return (
       <div className="overview home">
         <OverviewHead
@@ -203,7 +219,13 @@ export function Overview({
       />
       <VersionChanges report={report} onTasks={open} />
       <div className="home-main">
-        <OverviewHealth health={health} forecast={forecast} />
+        <OverviewHealth
+          health={health}
+          forecast={forecast}
+          canFixNow={book !== null && activePatch(book) !== undefined}
+          onFixNow={setFixing}
+          onFixYourself={fixYourself}
+        />
         <div className="home-right">
           <PromiseCards
             forecast={forecast}
@@ -215,6 +237,14 @@ export function Overview({
           <WaitTiles waits={waits} onEverything={open} />
         </div>
       </div>
+      {fixing !== null && (
+        <TileRunSheet
+          tile={fixing}
+          report={report}
+          input={forecastInput}
+          onClose={() => setFixing(null)}
+        />
+      )}
       {everything && (
         <HomeSheet wide title={n.allTitle} onClose={() => setEverything(false)}>
           <TaskAside>

@@ -12,8 +12,25 @@ export function mapModeOf(stored: string | null): MapMode {
   return stored === "flat" ? "flat" : "relief";
 }
 
-/** The mode the map starts in: what the user chose last, else the relief. */
-export function startingMapMode(): MapMode {
+/** How long a request for a mode, such as "Show in 3D", holds, in milliseconds. */
+const ASKED_FOR_MS = 3_000;
+
+let asked: { mode: MapMode; until: number } | null = null;
+
+/**
+ * Asks for the map to open in `mode` once, without changing what the user
+ * chose: "Show in 3D" on a page that leads to the map. It holds for a few
+ * seconds, so that opening the map is the one thing that reads it.
+ */
+export function askForMapMode(mode: MapMode, now: number = Date.now()): void {
+  asked = { mode, until: now + ASKED_FOR_MS };
+}
+
+/** The mode the map starts in: what was just asked for, else what the user chose last, else the relief. */
+export function startingMapMode(now: number = Date.now()): MapMode {
+  if (asked !== null && now < asked.until) {
+    return asked.mode;
+  }
   try {
     return mapModeOf(localStorage.getItem(KEY));
   } catch {

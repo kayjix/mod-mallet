@@ -16,6 +16,8 @@ export interface PlaceFileTexts {
   quietHint: string;
   console: string;
   lookIn3d: string;
+  /** The button next to "Show on map" that opens the map in its 3D relief. */
+  showIn3d: string;
   open: (count: number) => string;
   allDone: string;
   // Collisions and doors
@@ -86,6 +88,7 @@ const en: PlaceFileTexts = {
     "Mod Mallet found no collision, path, move or result here. The 3D view of the place still shows what stands there.",
   console: "In the game",
   lookIn3d: "Look in 3D",
+  showIn3d: "Show in 3D",
   open: (count) => (count === 1 ? "1 thing to decide here" : `${count} things to decide here`),
   allDone: "Everything found here is decided.",
   collisions: "Collisions",
@@ -165,6 +168,7 @@ const de: PlaceFileTexts = {
     "Mod Mallet hat hier weder Kollision, Weg, Verschiebung noch Ergebnis gefunden. Die 3D-Ansicht zeigt trotzdem, was dort steht.",
   console: "Im Spiel",
   lookIn3d: "In 3D ansehen",
+  showIn3d: "In 3D zeigen",
   open: (count) =>
     count === 1 ? "1 Sache hier zu entscheiden" : `${count} Sachen hier zu entscheiden`,
   allDone: "Alles, was hier gefunden wurde, ist entschieden.",

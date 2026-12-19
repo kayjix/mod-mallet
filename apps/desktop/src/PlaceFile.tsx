@@ -12,11 +12,12 @@ import { duelNames, useFindings } from "./Duels";
 import { testPlaceTexts } from "./game-check-tests-texts";
 import { dayOf } from "./game-check-texts";
 import type { AreaObject } from "./generated/area-objects";
-import type { PathConflict, RenderedReport } from "./generated/rendered-report";
+import type { MapSpot, PathConflict, RenderedReport } from "./generated/rendered-report";
 import { openGlobalSearch } from "./global-search";
 import { reportSpots } from "./health";
 import { InfoTip } from "./info-tip";
 import { LoadingLine } from "./LoadingMallet";
+import { askForMapMode } from "./map-mode";
 import { CM_PER_UNIT } from "./moves";
 import { chooseSpot, pinsOf } from "./patch";
 import { isBuilt } from "./path-builds";
@@ -29,11 +30,13 @@ import {
   decisionSource,
   duelsAtModels,
   isQuiet,
+  objectOfModels,
   openCount,
   type PlaceFile as PlaceFileData,
   type PlaceRef,
   type PlaceSpot,
   placeFileOf,
+  spotAtObject,
   takeBackSpot,
 } from "./place-file";
 import { placeFileTexts } from "./place-file-texts";
@@ -127,6 +130,38 @@ function usePlaceObjects(place: PlaceRef): AreaObject[] | null | undefined {
   return objects;
 }
 
+/** Where "Show on map" and "Show in 3D" lead: the map, in its relief for the second. */
+function useShowOnMap(): { onMap: (spot: MapSpot) => void; in3d: (spot: MapSpot) => void } {
+  const { showOnMap } = useSession();
+  return {
+    onMap: (spot) => showOnMap(spot),
+    in3d: (spot) => {
+      askForMapMode("relief");
+      showOnMap(spot);
+    },
+  };
+}
+
+/** The two buttons that show an item of the page on the map. */
+function ShowButtons({ spot }: { spot: MapSpot | null }) {
+  const { lang } = useSession();
+  const p = placeFileTexts[lang];
+  const show = useShowOnMap();
+  if (spot === null) {
+    return null;
+  }
+  return (
+    <>
+      <button type="button" className="small quiet" onClick={() => show.onMap(spot)}>
+        {p.showOnMap}
+      </button>
+      <button type="button" className="small quiet" onClick={() => show.in3d(spot)}>
+        {p.showIn3d}
+      </button>
+    </>
+  );
+}
+
 function Here({
   report,
   place,
@@ -140,7 +175,8 @@ function Here({
   book: ReturnType<typeof useSession>["book"];
   title: string;
 }) {
-  const { lang, showOnMap, patchChoices } = useSession();
+  const { lang, patchChoices } = useSession();
+  const show = useShowOnMap();
   const pins = useMemo(() => pinsOf(patchChoices), [patchChoices]);
   const p = placeFileTexts[lang];
   const mainWorld =
@@ -159,7 +195,7 @@ function Here({
       <PageHeader
         actions={
           first !== undefined && (
-            <button type="button" onClick={() => showOnMap(first.spot)}>
+            <button type="button" onClick={() => show.in3d(first.spot)}>
               {p.lookIn3d}
             </button>
           )
@@ -194,7 +230,7 @@ function Here({
         <SpotSection title={p.doors} entries={file.doors} />
         <PathSection file={file} report={report} />
         <ChangeSection file={file} objects={objects} />
-        <AssetSection report={report} objects={objects} />
+        <AssetSection report={report} objects={objects} place={place} />
         <ResultSection file={file} />
       </div>
     </>
@@ -233,7 +269,7 @@ function Count({ n, open }: { n: number; open: number }) {
 }
 
 function SpotRow({ entry }: { entry: PlaceSpot }) {
-  const { lang, patchChoices, setPatchChoices, decideSpot, showOnMap } = useSession();
+  const { lang, patchChoices, setPatchChoices, decideSpot } = useSession();
   const p = placeFileTexts[lang];
   const { spot, key } = entry;
   const source = decisionSource(patchChoices, spot);
@@ -275,9 +311,7 @@ function SpotRow({ entry }: { entry: PlaceSpot }) {
           </button>
         )}
         {!entry.decided && key !== null && <PinButton keys={[key]} />}
-        <button type="button" className="small quiet" onClick={() => showOnMap(spot)}>
-          {p.showOnMap}
-        </button>
+        <ShowButtons spot={spot} />
       </span>
     </li>
   );
@@ -467,6 +501,12 @@ function ChangeSection({
                 >
                   {p.undoMove}
                 </button>
+                <ShowButtons
+                  spot={spotAtObject(file.place, {
+                    name: nameOfObject(object, objects),
+                    position: move.at,
+                  })}
+                />
               </span>
             </li>
           );
@@ -489,6 +529,12 @@ function ChangeSection({
               >
                 {p.undoTakeBack}
               </button>
+              <ShowButtons
+                spot={spotAtObject(file.place, {
+                  name: restore.name === "" ? nameOfObject(object, objects) : restore.name,
+                  position: restore.at,
+                })}
+              />
             </span>
           </li>
         ))}
@@ -501,9 +547,11 @@ function ChangeSection({
 function AssetSection({
   report,
   objects,
+  place,
 }: {
   report: RenderedReport;
   objects: AreaObject[] | null | undefined;
+  place: PlaceRef;
 }) {
   const { lang, mods, decisions, openCompare } = useSession();
   const p = placeFileTexts[lang];
@@ -555,6 +603,7 @@ function AssetSection({
                     >
                       {p.openCompare}
                     </button>
+                    <ShowButtons spot={spotOfDuel(place, objects, files)} />
                   </div>
                   <DuelDecision rendered={rendered} byId={byId} />
                 </li>
@@ -565,6 +614,18 @@ function AssetSection({
       )}
     </Disclosure>
   );
+}
+
+/** Where one of the objects that uses the files of a duel stands, as the map can show it. */
+function spotOfDuel(
+  place: PlaceRef,
+  objects: AreaObject[] | null | undefined,
+  files: readonly string[],
+): MapSpot | null {
+  const object = objectOfModels(objects, files);
+  return object === undefined
+    ? null
+    : spotAtObject(place, { name: object.name ?? object.model, position: object.position });
 }
 
 function ResultSection({ file }: { file: PlaceFileData }) {

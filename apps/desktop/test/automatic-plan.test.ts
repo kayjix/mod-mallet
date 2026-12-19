@@ -3,7 +3,13 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { duelsPlan, findingsPlan, undoOf } from "../src/automatic-plan.ts";
+import {
+  AUTO_STEPS,
+  duelsPlan,
+  findingsPlan,
+  stepsOfScope,
+  undoOf,
+} from "../src/automatic-plan.ts";
 import { bytePicks } from "../src/automatic-technical.ts";
 import type { Action, RenderedDuel, RenderedFinding } from "../src/generated/rendered-report";
 
@@ -214,4 +220,20 @@ test("bytes settle duels of identical files and of the DLL that fits the game", 
     rest.map((item) => item.id),
     ["differ", "taste-pic"],
   );
+});
+
+test("a run limited to one sort goes through only the steps that sort needs", () => {
+  assert.equal(stepsOfScope("all").size, AUTO_STEPS.length);
+  // Every limited run starts with the ready check and ends with the check.
+  for (const scope of ["cleanup", "files", "places", "paths", "patch"] as const) {
+    const steps = stepsOfScope(scope);
+    assert.ok(steps.has("ready") && steps.has("check"));
+    assert.ok(steps.size < AUTO_STEPS.length);
+  }
+  // What decides places or paths must write the patch; the clean-up does not.
+  assert.ok(stepsOfScope("places").has("patch"));
+  assert.ok(stepsOfScope("paths").has("patch"));
+  assert.ok(stepsOfScope("files").has("patch"));
+  assert.equal(stepsOfScope("cleanup").has("patch"), false);
+  assert.equal(stepsOfScope("patch").has("places"), false);
 });

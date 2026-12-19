@@ -26,6 +26,32 @@ export const AUTO_STEPS = [
 
 export type AutoStep = (typeof AUTO_STEPS)[number];
 
+/**
+ * What a run is limited to: everything ("Fix my Skyrim"), or one sort of
+ * problem, as a tile on the overview asks for it. A limited run takes only
+ * what the same rules take for that sort, and writes the patch where its
+ * decisions need it.
+ */
+export type AutoScope = "all" | "cleanup" | "files" | "places" | "paths" | "patch";
+
+/** The steps a run of `scope` goes through; the others are skipped. */
+export function stepsOfScope(scope: AutoScope): ReadonlySet<AutoStep> {
+  switch (scope) {
+    case "all":
+      return new Set(AUTO_STEPS);
+    case "cleanup":
+      return new Set<AutoStep>(["ready", "cleanup", "check"]);
+    case "files":
+      return new Set<AutoStep>(["ready", "order", "files", "patch", "check"]);
+    case "places":
+      return new Set<AutoStep>(["ready", "places", "patch", "check"]);
+    case "paths":
+      return new Set<AutoStep>(["ready", "paths", "patch", "check"]);
+    case "patch":
+      return new Set<AutoStep>(["ready", "patch", "check"]);
+  }
+}
+
 /** The page where what a step left can be dealt with. */
 export function viewOfStep(step: AutoStep): ViewName {
   switch (step) {
