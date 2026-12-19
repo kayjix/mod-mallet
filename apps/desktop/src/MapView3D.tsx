@@ -235,6 +235,9 @@ export function roomBelow(element: HTMLElement): number {
 const NEAR = 8;
 /** How far around the point the objects are read, in cells: at least, and at most. */
 const AREA = [1.5, 3] as const;
+/** How long the camera rests before the objects around it are asked for, in milliseconds: the first time, and once a place is shown. */
+const FIRST_AREA_WAIT = 150;
+const AREA_WAIT = 450;
 /** A world without level of detail is drawn from its whole land up to this many cells. */
 const WHOLE_LAND_CELLS = 1024;
 /** The height, in game units, the colours of the land span at least, so that a flat cave floor is not coloured like mountains. */
@@ -869,29 +872,32 @@ export function MapView3D({
       window.clearTimeout(areaTimer.current);
     }
     const [x, y] = target;
-    areaTimer.current = window.setTimeout(() => {
-      areaTimer.current = null;
-      const layer = area.current;
-      if (layer === null) {
-        return;
-      }
-      areaAt.current = [x, y, radius];
-      setAreaState("loading");
-      land.current?.load(x * CELL, y * CELL, radius * CELL);
-      api
-        .areaObjects(world.name, x * CELL, y * CELL, radius * CELL)
-        .then((found) => {
-          if (found === null || area.current !== layer) {
-            return;
-          }
-          flora.current = floraOf(found);
-          layer.show(found, lookOf.current);
-          told.current?.(found);
-          setAreaState(found.objects.length);
-          redraw();
-        })
-        .catch(() => setAreaState("far"));
-    }, 450);
+    areaTimer.current = window.setTimeout(
+      () => {
+        areaTimer.current = null;
+        const layer = area.current;
+        if (layer === null) {
+          return;
+        }
+        areaAt.current = [x, y, radius];
+        setAreaState("loading");
+        land.current?.load(x * CELL, y * CELL, radius * CELL);
+        api
+          .areaObjects(world.name, x * CELL, y * CELL, radius * CELL)
+          .then((found) => {
+            if (found === null || area.current !== layer) {
+              return;
+            }
+            flora.current = floraOf(found);
+            layer.show(found, lookOf.current);
+            told.current?.(found);
+            setAreaState(found.objects.length);
+            redraw();
+          })
+          .catch(() => setAreaState("far"));
+      },
+      at === null ? FIRST_AREA_WAIT : AREA_WAIT,
+    );
   };
 
   // The canvas fills the space the window leaves it.

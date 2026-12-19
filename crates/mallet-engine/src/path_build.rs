@@ -62,6 +62,27 @@ static LAST_RELAY: Mutex<Option<(String, Instant, Arc<Made>)>> = Mutex::new(None
 /// How long the last region laid anew is kept for the reach check after it.
 const RELAY_KEPT: Duration = Duration::from_secs(60);
 
+/// The checks made lately, by [`relay_key`]: the same place asked about again
+/// (a card opened a second time, the same region checked from the list and
+/// from its view) is answered from here instead of being read and laid again.
+/// Forgotten with the other reads of the setup ([`forget`]).
+static CHECKED: Mutex<Vec<Checked>> = Mutex::new(Vec::new());
+
+/// A check made: its key, what it found, and the region it laid, if a region
+/// laid anew.
+type Checked = (String, PathBuildCheck, Option<Arc<Made>>);
+
+/// How many checks are kept: each holds the paths around its place.
+const CHECKS_KEPT: usize = 4;
+
+/// Forgets the checks kept, so that places are read anew from the setup as it
+/// now is.
+pub(crate) fn forget() {
+    if let Ok(mut kept) = CHECKED.lock() {
+        kept.clear();
+    }
+}
+
 /// What names a region laid anew and the setup it was read from.
 fn relay_key(options: &ScanOptions, build: &PathBuild) -> Option<String> {
     Some(format!(
@@ -84,13 +105,31 @@ pub(crate) fn last_relay(options: &ScanOptions, build: &PathBuild) -> Option<Arc
 /// characters reach only with them or no longer.
 pub fn path_build(options: &ScanOptions, build: &PathBuild) -> PathBuildCheck {
     let started = std::time::Instant::now();
+    let key = relay_key(options, build);
+    if let Some(key) = &key
+        && let Ok(kept) = CHECKED.lock()
+        && let Some((_, check, made)) = kept.iter().find(|(known, _, _)| known == key)
+    {
+        let (check, made) = (check.clone(), made.clone());
+        drop(kept);
+        // The reach check after it takes the region from here.
+        if let (Some(made), Ok(mut last)) = (made, LAST_RELAY.lock()) {
+            *last = Some((key.clone(), Instant::now(), made));
+        }
+        tracing::info!(
+            location = ?build.location,
+            elapsed_ms = started.elapsed().as_millis(),
+            "checked paths to build (as asked a moment ago)"
+        );
+        return check;
+    }
     let own = mallet_game_bethesda::paths_plugin::file_name();
     let made = match made_for(options, build, &own, None) {
         Ok(made) => Arc::new(made),
         Err(reason) => return refused(build, reason),
     };
     if build.relay.is_some()
-        && let (Some(key), Ok(mut kept)) = (relay_key(options, build), LAST_RELAY.lock())
+        && let (Some(key), Ok(mut kept)) = (key.clone(), LAST_RELAY.lock())
     {
         *kept = Some((key, Instant::now(), Arc::clone(&made)));
     }
@@ -109,6 +148,18 @@ pub fn path_build(options: &ScanOptions, build: &PathBuild) -> PathBuildCheck {
         elapsed_ms = started.elapsed().as_millis(),
         "checked paths to build"
     );
+    // Only what was worked out is kept, not what could not be read.
+    if let (Some(key), Ok(mut kept)) = (key, CHECKED.lock()) {
+        kept.retain(|(known, _, _)| *known != key);
+        if kept.len() >= CHECKS_KEPT {
+            kept.remove(0);
+        }
+        kept.push((
+            key,
+            check.clone(),
+            build.relay.is_some().then(|| Arc::clone(&made)),
+        ));
+    }
     check
 }
 

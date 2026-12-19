@@ -141,13 +141,31 @@ export function levelTriangles(
   const out: number[] = [];
   for (const { positions, indices } of shapes) {
     for (let at = 0; at + 2 < indices.length; at += 3) {
-      const corner = (which: number): Point => {
-        const index = (indices[at + which] ?? 0) * 3;
-        return [positions[index] ?? 0, positions[index + 1] ?? 0, positions[index + 2] ?? 0];
-      };
-      const triangle: Triangle = [corner(0), corner(1), corner(2)];
-      if (isLevel(triangle)) {
-        out.push(...triangle[0], ...triangle[1], ...triangle[2]);
+      const first = (indices[at] ?? 0) * 3;
+      const second = (indices[at + 1] ?? 0) * 3;
+      const third = (indices[at + 2] ?? 0) * 3;
+      const ax = positions[first] ?? 0;
+      const ay = positions[first + 1] ?? 0;
+      const az = positions[first + 2] ?? 0;
+      const bx = positions[second] ?? 0;
+      const by = positions[second + 1] ?? 0;
+      const bz = positions[second + 2] ?? 0;
+      const cx = positions[third] ?? 0;
+      const cy = positions[third + 1] ?? 0;
+      const cz = positions[third + 2] ?? 0;
+      // As `isLevel` has it, without the arrays.
+      const ux = bx - ax;
+      const uy = by - ay;
+      const uz = bz - az;
+      const vx = cx - ax;
+      const vy = cy - ay;
+      const vz = cz - az;
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      const length = Math.hypot(nx, ny, nz);
+      if (length > 1e-9 && Math.abs(nz) / length >= LEVEL) {
+        out.push(ax, ay, az, bx, by, bz, cx, cy, cz);
       }
     }
   }
