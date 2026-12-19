@@ -45,9 +45,9 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
    keeps its place while empty. With paths: the picked triangles and edges
    and one button per path tool instead.
 4. The page's own tools, such as *Paths* (the overlay, with *Sit, lean,
-   sleep, work* while it is on) and, on Map collisions, the passage's
-   *Now / A's version / B's version*, which shows the place exactly as
-   keeping that version would leave it (the decision's own rule,
+   sleep, work* while it is on). On Map collisions a passage has no tool
+   here: pointing at a choice in its decision bar shows the place exactly as
+   keeping that choice would leave it (the decision's own rule,
    `keptVersion`), what the game relies on of the other side included.
 5. **Trees** (off at first: models in tree, plant, flora and grass folders
    are left out), **Names (T)** (three states, places only at first:
