@@ -8,7 +8,10 @@
 //! (`the_cells_beside`), what stands around the moved boat
 //! (`the_moved_longboat`), and what its moves left behind, the ways with
 //! and without them and the patch with the moves, the region and the cut
-//! (`the_left_behind`). Patches are written into a temporary folder only.
+//! (`the_left_behind`), what today's code does with the moves the settings
+//! file keeps from an old version (`the_stored_moves`) and with a move made
+//! today (`a_move_made_today`). The settings file is only read; patches are
+//! written into a temporary folder only.
 //! Run with
 //! `cargo test -p mallet-engine --release --test harbour_probe -- --ignored --nocapture`.
 
@@ -697,4 +700,255 @@ fn the_left_behind() {
                 .sum::<u32>()
         );
     }
+}
+
+/// The move decisions of the active patch as the settings file keeps them
+/// (`MALLET_SETTINGS`, or the usual place): read as text, nothing is
+/// written. Outside moves first, then how many lie in interiors.
+fn stored_moves() -> (Vec<mallet_core::moves::ObjectMove>, usize) {
+    let path = std::env::var_os("MALLET_SETTINGS")
+        .map(std::path::PathBuf::from)
+        .or_else(mallet_engine::default_settings_path)
+        .unwrap();
+    let settings: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let book = &settings["games"]["skyrimse"]["patchBook"];
+    let active = book["active"].as_str().unwrap();
+    let patch = book["patches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|patch| patch["id"].as_str() == Some(active))
+        .unwrap();
+    println!(
+        "settings: {} (patch {:?})",
+        path.display(),
+        patch["name"].as_str().unwrap_or("?")
+    );
+    let mut outside = Vec::new();
+    let mut inside = 0;
+    for (key, value) in patch["decisions"].as_object().unwrap() {
+        let Some(rest) = key.strip_prefix("move:") else {
+            continue;
+        };
+        let Some((plugin, local_id)) = rest.rsplit_once('|') else {
+            continue;
+        };
+        let Some(kept) = value
+            .as_str()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        else {
+            continue;
+        };
+        let whole = |field: &serde_json::Value| field.as_f64().unwrap_or(0.0).round() as i32;
+        let offset = [whole(&kept["dx"]), whole(&kept["dy"]), whole(&kept["dz"])];
+        let turn = whole(&kept["rz"]);
+        if offset == [0, 0, 0] && turn % 360 == 0 {
+            continue;
+        }
+        if kept["cell"].is_string() {
+            inside += 1;
+            continue;
+        }
+        outside.push(mallet_core::moves::ObjectMove {
+            object: mallet_core::ObjectRef {
+                plugin: plugin.to_owned(),
+                local_id: local_id.parse().unwrap(),
+            },
+            cell: None,
+            from: [
+                whole(&kept["at"][0]),
+                whole(&kept["at"][1]),
+                whole(&kept["at"][2]),
+            ],
+            offset,
+            turn,
+            teleport: None,
+            restore: None,
+        });
+    }
+    (outside, inside)
+}
+
+/// What today's code does with the moves an old version stored (the user's
+/// patch was decided around 0.4.0, long before a move took along what
+/// stands on it): what the engine finds left behind, world by world, and
+/// what a patch written from the stored moves alone moves. Reads the
+/// settings file and the setup; the patch goes into a temporary folder.
+/// `cargo test -p mallet-engine --release --test harbour_probe
+/// the_stored_moves -- --ignored --nocapture`.
+#[test]
+#[ignore = "reads the real setup"]
+fn the_stored_moves() {
+    let (game_dir, _) =
+        mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+    let options = mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        ..mallet_engine::ScanOptions::default()
+    };
+    let (moves, inside) = stored_moves();
+    let mut by_plugin: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
+    for each in &moves {
+        *by_plugin.entry(each.object.plugin.clone()).or_default() += 1;
+    }
+    println!(
+        "stored moves: {} outside {:?}, {} in interiors",
+        moves.len(),
+        by_plugin,
+        inside
+    );
+    let mut along_all = 0;
+    for world in ["Tamriel", "Falskaar", "DLC2SolstheimWorld"] {
+        let at = std::time::Instant::now();
+        let along = mallet_engine::carried_moves(&options, world, &moves);
+        println!(
+            "== {world}: {} things stand on moved objects and have no move stored ({} ms)",
+            along.len(),
+            at.elapsed().as_millis()
+        );
+        along_all += along.len();
+        for each in &along {
+            println!(
+                "  {}|{} from {:?} by {:?} turn {}",
+                each.object.plugin, each.object.local_id, each.from, each.offset, each.turn
+            );
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let patch = mallet_core::Patch {
+        name: "Stored Moves Probe".to_owned(),
+        moves: Some(mallet_core::moves::Moves {
+            moves: moves.clone(),
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let at = std::time::Instant::now();
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    println!(
+        "== a patch written from the {} stored moves alone moves {} objects ({} found left behind; {} ms)",
+        moves.len(),
+        created.moved,
+        along_all,
+        at.elapsed().as_millis()
+    );
+}
+
+/// A move made today: the longboat's eight parts picked, moved by a new
+/// offset and turned, with nothing else recorded (as if the window had
+/// recorded no companion at all): what goes along, where the places of the
+/// ways then stand, and what the patch written from those moves moves.
+/// `cargo test -p mallet-engine --release --test harbour_probe
+/// a_move_made_today -- --ignored --nocapture`.
+#[test]
+#[ignore = "reads the real setup"]
+fn a_move_made_today() {
+    let (game_dir, _) =
+        mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+    let options = mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        ..mallet_engine::ScanOptions::default()
+    };
+    let boat: Vec<mallet_core::ObjectRef> = (1_713_811..=1_713_818)
+        .map(|local_id| mallet_core::ObjectRef {
+            plugin: "midwood isle.esp".to_owned(),
+            local_id,
+        })
+        .collect();
+    let today: Vec<mallet_core::moves::ObjectMove> = boat
+        .iter()
+        .map(|object| mallet_core::moves::ObjectMove {
+            object: object.clone(),
+            cell: None,
+            from: [-64_436, 92_844, -14_109],
+            offset: [-300, -650, 0],
+            turn: 20,
+            teleport: None,
+            restore: None,
+        })
+        .collect();
+    let along = mallet_engine::carried_moves(&options, "Tamriel", &today);
+    println!(
+        "== the boat's 8 parts moved today by [-300, -650, 0] and 20 degrees: {} things go along",
+        along.len()
+    );
+    for each in &along {
+        println!(
+            "  {}|{} from {:?} by {:?} turn {}",
+            each.object.plugin, each.object.local_id, each.from, each.offset, each.turn
+        );
+    }
+    let centre = [-64_436.0_f32, 92_844.0];
+    let count = |routes: &mallet_core::routes::AreaRoutes| {
+        let of = |state| {
+            routes
+                .routes
+                .iter()
+                .filter(|route| route.state == state)
+                .count()
+        };
+        format!(
+            "{} ways: {} same, {} longer, {} broken, {} new",
+            routes.routes.len(),
+            of(mallet_core::routes::RouteState::Same),
+            of(mallet_core::routes::RouteState::Longer),
+            of(mallet_core::routes::RouteState::Broken),
+            of(mallet_core::routes::RouteState::New),
+        )
+    };
+    let plain = mallet_engine::area_routes(
+        &options,
+        "Tamriel",
+        Some(centre),
+        4096.0,
+        (&[], &[]),
+        (&[], &[]),
+    )
+    .unwrap();
+    let moved = mallet_engine::area_routes(
+        &options,
+        "Tamriel",
+        Some(centre),
+        4096.0,
+        (&[], &[]),
+        (&today, &[]),
+    )
+    .unwrap();
+    let elsewhere: Vec<String> = plain
+        .stops
+        .iter()
+        .zip(&moved.stops)
+        .filter(|(before, after)| before.position != after.position)
+        .map(|(before, after)| {
+            format!(
+                "{}|{} {:?} -> {:?}",
+                before.object.plugin, before.object.local_id, before.position, after.position
+            )
+        })
+        .collect();
+    println!("== ways before: {}", count(&plain));
+    println!("== ways with today's move: {}", count(&moved));
+    println!("  places of the ways that stand elsewhere: {elsewhere:?}");
+    let root = tempfile::tempdir().unwrap();
+    let patch = mallet_core::Patch {
+        name: "Today Probe".to_owned(),
+        moves: Some(mallet_core::moves::Moves {
+            moves: today.clone(),
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    println!(
+        "== the patch written from today's 8 moves moves {} objects",
+        created.moved
+    );
 }
