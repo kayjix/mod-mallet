@@ -30,6 +30,10 @@ pub const REGION_MARGIN: f64 = 256.0;
 /// still cut out with it.
 const INSIDE_REACH: f64 = 512.0;
 
+/// How far beside a triangle that was cut, in game units (a column and a
+/// half), new paths are still wanted: the columns along its edge.
+const FOOTPRINT_MARGIN: f64 = 12.0;
+
 /// The box of paths to lay anew.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Region {
@@ -84,6 +88,20 @@ impl Region {
             && point[0] <= self.max[0]
             && point[1] >= self.min[1]
             && point[1] <= self.max[1]
+    }
+
+    /// Whether the box around the triangle with `corners` reaches into the
+    /// region.
+    fn touches(&self, corners: &[Point; 3]) -> bool {
+        let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for corner in corners {
+            low = [low[0].min(corner[0]), low[1].min(corner[1])];
+            high = [high[0].max(corner[0]), high[1].max(corner[1])];
+        }
+        high[0] >= self.min[0]
+            && low[0] <= self.max[0]
+            && high[1] >= self.min[1]
+            && low[1] <= self.max[1]
     }
 }
 
@@ -167,6 +185,50 @@ pub fn relay_given_back(
     swimming: &[BTreeSet<u32>],
     before: Option<&[Hidden<'_>]>,
 ) -> Built {
+    relay_thorough(
+        near,
+        place,
+        region,
+        world,
+        gone,
+        destinations,
+        swimming,
+        before,
+        None,
+    )
+}
+
+/// Whether the plugin of a mesh (the first name) was made knowing an object
+/// of the plugin of the second name: its own, the game's, or one of a plugin
+/// it builds on.
+pub type Knew<'a> = &'a dyn Fn(&str, &str) -> bool;
+
+/// As [`relay_given_back`], knowing who made what (`knew`), which makes the
+/// cut clean around what stands in the paths:
+///
+/// - **What an unknown object stands in is cut with the region.** A triangle
+///   of the paths that reaches into the region and that an object stands in
+///   or runs through, an object the plugin of its mesh was made without (a
+///   house another mod built over the game's paths), is taken out though its
+///   middle lies outside, and is never given back: the paths there are laid
+///   anew around the object. What the mesh's own author laid past his own
+///   walls and the game's cliffs stays as he laid it.
+/// - **New paths are laid only where paths were cut**, where an object the
+///   patch hides or moves stood, and on what the patch brings into the place.
+///   Ground the paths left out before (a rock, a fire, a steep bank) stays
+///   left out, though the generator could lay a floor on it.
+#[allow(clippy::too_many_arguments)]
+pub fn relay_thorough(
+    near: &NearHidden,
+    place: &Place,
+    region: &Region,
+    world: &[Hidden<'_>],
+    gone: &[Hidden<'_>],
+    destinations: &[PlacedDestination],
+    swimming: &[BTreeSet<u32>],
+    before: Option<&[Hidden<'_>]>,
+    knew: Option<Knew<'_>>,
+) -> Built {
     let pass = |keep: &BTreeSet<(usize, u32)>| {
         relay_pass(
             near,
@@ -178,6 +240,7 @@ pub fn relay_given_back(
             swimming,
             keep,
             before,
+            knew,
         )
     };
     let (first, found) = pass(&BTreeSet::new());
@@ -277,13 +340,18 @@ fn relay_pass(
     swimming: &[BTreeSet<u32>],
     keep: &BTreeSet<(usize, u32)>,
     before: Option<&[Hidden<'_>]>,
+    knew: Option<Knew<'_>>,
 ) -> (Built, Uncovered) {
     let here = |object: &&Hidden<'_>| &object.object.place == place && !object.is_opening();
-    let surfaces: Vec<Surface> = world
-        .iter()
-        .filter(here)
-        .filter_map(Surface::of_collision)
-        .collect();
+    // What stands there, and whose each thing is.
+    let mut surfaces: Vec<Surface> = Vec::new();
+    let mut owners: Vec<&str> = Vec::new();
+    for object in world.iter().filter(here) {
+        if let Some(surface) = Surface::of_collision(object) {
+            surfaces.push(surface);
+            owners.push(object.object.owner());
+        }
+    }
     let mut work = Work::new(near);
     let mut low = region.min;
     let mut high = region.max;
@@ -297,6 +365,15 @@ fn relay_pass(
         let Some(shape) = near.navmeshes.get(index) else {
             continue;
         };
+        // What the plugin of this mesh was made without.
+        let unknown: Vec<&Surface> = knew.map_or_else(Vec::new, |knew| {
+            surfaces
+                .iter()
+                .zip(&owners)
+                .filter(|(_, owner)| !knew(&shape.plugin, owner))
+                .map(|(surface, _)| surface)
+                .collect()
+        });
         let mut taken = Vec::new();
         for number in 0..u32::try_from(shape.triangles.len()).unwrap_or(0) {
             if keep.contains(&(index, number)) {
@@ -319,7 +396,16 @@ fn relay_pass(
             if in_solid {
                 inside += 1;
             }
-            if region.holds(middle) || in_solid {
+            // An object its author did not know stands in it or runs through
+            // it, and it reaches into the region.
+            let stood_in = !swims
+                && !unknown.is_empty()
+                && region.touches(&corners)
+                && unknown.iter().any(|surface| {
+                    !surface.carries_anywhere(middle)
+                        && (surface.blocks_any(corners) || surface.crosses(corners))
+                });
+            if region.holds(middle) || in_solid || stood_in {
                 for corner in corners {
                     low = [low[0].min(corner[0]), low[1].min(corner[1])];
                     high = [high[0].max(corner[0]), high[1].max(corner[1])];
@@ -329,7 +415,7 @@ fn relay_pass(
                 if swims {
                     swum.push(corners);
                 }
-                if !in_solid {
+                if !in_solid && !stood_in {
                     region_cut.push((index, number, corners));
                 }
             }
@@ -346,6 +432,7 @@ fn relay_pass(
         return (Built::default(), Uncovered::default());
     }
     work.cut();
+    let cut_corners = carved.clone();
     let inside = u32::try_from(inside).unwrap_or(u32::MAX);
     let reach = super::build::AROUND;
     let window = (
@@ -375,7 +462,36 @@ fn relay_pass(
         .flat_map(|surface| surface.triangles().iter())
         .map(|corners| Tri { corners: *corners })
         .collect();
-    let mut built = lay_over(work, near, place, window, solids, &ground, destinations);
+    let changed = before.map(|before| Changed::of(world, before, place));
+    // Where new paths are wanted: where paths were cut, where something the
+    // patch takes away stood, and on what it brings.
+    let footprint = knew.map(|_| super::generate::PathIndex::new(cut_corners));
+    let stood: Vec<Surface> = if knew.is_some() {
+        gone.iter().filter_map(Surface::of_collision).collect()
+    } else {
+        Vec::new()
+    };
+    let wanted = |point: [f64; 3]| {
+        footprint
+            .as_ref()
+            .is_none_or(|footprint| footprint.over(point[0], point[1], FOOTPRINT_MARGIN))
+            || stood
+                .iter()
+                .any(|surface| surface.covers(point[0], point[1], FOOTPRINT_MARGIN))
+            || changed
+                .as_ref()
+                .is_some_and(|changed| changed.carries(point))
+    };
+    let mut built = lay_over(
+        work,
+        near,
+        place,
+        window,
+        solids,
+        &ground,
+        destinations,
+        knew.map(|_| &wanted as &dyn Fn([f64; 3]) -> bool),
+    );
     built.inside_buildings = inside;
     mark_swimming(&mut built, &swum);
     // What was cut and nothing new lies over: the generator found no ground
@@ -389,7 +505,6 @@ fn relay_pass(
         }
     }
     let laid = super::generate::PathIndex::new(laid);
-    let changed = before.map(|before| Changed::of(world, before, place));
     let free = |corners: &[Point; 3]| match &changed {
         Some(changed) => !changed.blocks(*corners),
         None => !surfaces
@@ -1209,6 +1324,7 @@ mod tests {
             &[],
             &BTreeSet::new(),
             None,
+            None,
         );
         assert!(first.repair.added() > 0, "the ground around is laid");
         assert!(
@@ -1507,5 +1623,255 @@ mod give_back_tests {
         grown.scale = 1500;
         let cuts = cut_objects(Some(&grown), Some(&wall(640)), &bounds());
         assert!(near_y(&cuts, 640.0) > 0, "scaled: {cuts:?}");
+    }
+}
+
+#[cfg(test)]
+mod thorough_tests {
+    //! The clean cut of [`relay_thorough`]: what an object the paths'
+    //! author did not know stands in goes with the region, and ground the
+    //! paths left out stays left out.
+
+    use mallet_core::facts::RecordId;
+    use mallet_core::facts::navmeshes::{Beyond, GroundCell, NavmeshShape};
+    use mallet_core::facts::objects::{Bounds, PlacedObject};
+
+    use super::super::measure::measure;
+    use super::*;
+
+    fn id(plugin: &str, local_id: u32) -> RecordId {
+        RecordId::new(plugin, local_id)
+    }
+
+    fn outside() -> Place {
+        Place::Exterior {
+            worldspace: id("Skyrim.esm", 0x3C),
+        }
+    }
+
+    /// The game's paths over a square of 1,280 units from 0,0, in squares of
+    /// 256, two triangles each, on flat land, without the squares of `holes`
+    /// (column, row).
+    fn ground(holes: &[(u32, u32)]) -> NavmeshShape {
+        let (step, count) = (256, 5u32);
+        let mut vertices = Vec::new();
+        for row in 0..=count {
+            for column in 0..=count {
+                vertices.push([
+                    i32::try_from(column).unwrap() * step,
+                    i32::try_from(row).unwrap() * step,
+                    0,
+                ]);
+            }
+        }
+        let at = |column: u32, row: u32| row * (count + 1) + column;
+        let mut triangles: Vec<[u32; 3]> = Vec::new();
+        for row in 0..count {
+            for column in 0..count {
+                if holes.contains(&(column, row)) {
+                    continue;
+                }
+                triangles.push([
+                    at(column, row),
+                    at(column + 1, row),
+                    at(column + 1, row + 1),
+                ]);
+                triangles.push([
+                    at(column, row),
+                    at(column + 1, row + 1),
+                    at(column, row + 1),
+                ]);
+            }
+        }
+        let mut edges = vec![[Beyond::Nothing, Beyond::Nothing, Beyond::Nothing]; triangles.len()];
+        for (index, triangle) in triangles.iter().enumerate() {
+            for edge in 0..3 {
+                let (a, b) = (triangle[edge], triangle[(edge + 1) % 3]);
+                if let Some(other) = triangles
+                    .iter()
+                    .position(|other| (0..3).any(|k| other[k] == b && other[(k + 1) % 3] == a))
+                {
+                    edges[index][edge] = Beyond::Triangle(u32::try_from(other).unwrap());
+                }
+            }
+        }
+        NavmeshShape {
+            id: id("Skyrim.esm", 0x210),
+            plugin: "Skyrim.esm".to_owned(),
+            used: true,
+            place: outside(),
+            place_name: None,
+            vertices,
+            triangles,
+            edges,
+            doors: Vec::new(),
+        }
+    }
+
+    fn near(mesh: NavmeshShape) -> NearHidden {
+        NearHidden {
+            navmeshes: vec![mesh],
+            ground: vec![GroundCell {
+                worldspace: id("Skyrim.esm", 0x3C),
+                x: 0,
+                y: 0,
+                heights: vec![0; 33 * 33],
+                water: None,
+            }],
+        }
+    }
+
+    /// A wall of `plugin` 500 long, 16 thick and 200 high, across the middle
+    /// of the third row of squares.
+    fn wall(plugin: &str) -> (PlacedObject, Bounds) {
+        let object = PlacedObject {
+            id: id(plugin, 0x800),
+            plugin: plugin.to_owned(),
+            base: id(plugin, 0x801),
+            place: outside(),
+            position: [640, 640, 0],
+            rotation: [0, 0, 0],
+            scale: 1000,
+            persistent: false,
+            large: false,
+            moved: None,
+        };
+        (
+            object,
+            Bounds {
+                min: [-250, -8, 0],
+                max: [250, 8, 200],
+            },
+        )
+    }
+
+    /// The game's plugin knows its own objects only.
+    fn knew(mesh: &str, owner: &str) -> bool {
+        mesh.eq_ignore_ascii_case(owner)
+    }
+
+    fn lay(near: &NearHidden, region: &Region, world: &[Hidden<'_>], thorough: bool) -> Built {
+        let known: Knew<'_> = &knew;
+        relay_thorough(
+            near,
+            &outside(),
+            region,
+            world,
+            &[],
+            &[],
+            &[],
+            Some(world),
+            thorough.then_some(known),
+        )
+    }
+
+    /// Whether the wall runs through the triangle, seen from above: the
+    /// triangle has corners on both sides of it between its two ends.
+    fn crossed(corners: &[Point; 3]) -> bool {
+        let south = corners.iter().any(|corner| corner[1] < 632.0);
+        let north = corners.iter().any(|corner| corner[1] > 648.0);
+        let east = corners.iter().any(|corner| corner[0] > 400.0);
+        let west = corners.iter().any(|corner| corner[0] < 880.0);
+        south && north && east && west
+    }
+
+    #[test]
+    fn what_an_unknown_wall_runs_through_is_cut_though_its_middle_lies_outside() {
+        let near = near(ground(&[]));
+        let (object, bounds) = wall("House.esp");
+        let world = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+            kind: None,
+        }];
+        // A thin box along the wall: no middle of a triangle lies in it.
+        let region = Region::around([[400.0, 630.0], [880.0, 650.0]], 0.0).unwrap();
+        let plain = lay(&near, &region, &world, false);
+        assert_eq!(plain.repair.removed(), 0, "no middle lies in the region");
+        let built = lay(&near, &region, &world, true);
+        assert!(
+            built.repair.removed() > 0,
+            "what the wall runs through goes"
+        );
+        assert!(built.repair.added() > 0, "and the ground is laid again");
+        let mesh = &built.repair.navmeshes[0];
+        for number in 0..u32::try_from(mesh.after.triangles.len()).unwrap() {
+            if mesh.removed.contains(&number) {
+                continue;
+            }
+            let corners = triangle_of(&mesh.after, number).unwrap();
+            let middle = super::super::centroid(&corners);
+            // Not right at an end of the wall, where a triangle may pass it.
+            if middle[0] > 430.0 && middle[0] < 850.0 {
+                assert!(!crossed(&corners), "the wall runs through {corners:?}");
+            }
+        }
+        // None of them is given back.
+        assert_eq!(built.given_back, 0);
+        let measured = measure(&near, &outside(), &built, &world, (region.min, region.max));
+        assert_eq!(measured.blocked(), 0, "{}", measured.line());
+        assert_eq!(measured.floating(), 0, "{}", measured.line());
+        assert_eq!(measured.islands, 0, "{}", measured.line());
+    }
+
+    #[test]
+    fn a_wall_the_paths_were_made_with_cuts_nothing_beyond_the_region() {
+        let near = near(ground(&[]));
+        // The game's own wall: its paths were laid knowing it.
+        let (object, bounds) = wall("Skyrim.esm");
+        let world = [Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+            kind: None,
+        }];
+        let region = Region::around([[400.0, 630.0], [880.0, 650.0]], 0.0).unwrap();
+        let built = lay(&near, &region, &world, true);
+        assert_eq!(built.repair.removed(), 0);
+    }
+
+    /// The new triangles whose middle lies in the square of 256 units at
+    /// column 1, row 1, well inside it.
+    fn laid_in_the_hole(built: &Built) -> usize {
+        built
+            .repair
+            .navmeshes
+            .iter()
+            .flat_map(|mesh| {
+                mesh.added
+                    .iter()
+                    .filter_map(|number| triangle_of(&mesh.after, *number))
+            })
+            .filter(|corners| {
+                let [x, y, _] = super::super::centroid(corners);
+                x > 296.0 && x < 472.0 && y > 296.0 && y < 472.0
+            })
+            .count()
+    }
+
+    #[test]
+    fn ground_the_paths_left_out_stays_left_out() {
+        // The game's paths leave one square out (a rock stood there once, or
+        // a fire): flat land the generator would lay a floor on.
+        let near = near(ground(&[(1, 1)]));
+        let region = Region::around([[128.0, 128.0], [900.0, 900.0]], 0.0).unwrap();
+        let plain = lay(&near, &region, &[], false);
+        assert!(plain.repair.added() > 0);
+        assert!(
+            laid_in_the_hole(&plain) > 0,
+            "without the rule the hole is laid over"
+        );
+        let built = lay(&near, &region, &[], true);
+        assert!(built.repair.added() > 0);
+        assert_eq!(laid_in_the_hole(&built), 0, "the hole stays a hole");
+        // The rest is laid as before: nothing bare but the hole there was.
+        let measured = measure(&near, &outside(), &built, &[], (region.min, region.max));
+        assert_eq!(
+            measured.holes.len(),
+            measured.holes_before.len(),
+            "{}",
+            measured.line()
+        );
     }
 }

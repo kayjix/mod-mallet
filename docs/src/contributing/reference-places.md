@@ -53,6 +53,12 @@ the camera is close to (`PLACES` in `xtask/src/reference_places.rs`):
 - Sky Haven Temple (in `KarthspireRedoubtWorld`)
 - Honningbrew Meadery
 - Solitude harbour (East Empire Company Warehouse, Tamriel -16,22)
+- Riften Stables (Tamriel 42,-23) and the tower of the Rift Retreat (Tamriel
+  19,-18): two places where a later mod took a mod's paths away. What is
+  summed up here is what the views draw; how their paths are repaired is
+  measured by the probes of the paths book
+  (`cargo test -p mallet-engine --release --lib -- --ignored --nocapture
+  fix_checks laid_places`).
 
 For each it sums up what the engine gives a place up close
 (`AreaReader::objects` with the models of the base objects, as

@@ -8,8 +8,12 @@
 //!
 //! - **Take back**: the winner's version carries the paths both were made
 //!   from (the *base*) unchanged, so the loser's version can be written as
-//!   it is. Doors the winner took out stay out. No link to a neighbouring
-//!   mesh that works today may break.
+//!   it is. Doors the winner took out stay out; a door the winner added goes
+//!   onto the same triangle of the loser's version. No link to a
+//!   neighbouring mesh that works today may break. Where several mods
+//!   changed the mesh without each other and the winner carries none of
+//!   their changes, the one that changed most is taken back: the others'
+//!   changes stay undone, as they are today.
 //! - **Graft**: where the winner changed the paths itself, the loser's own
 //!   triangles that lie where the winner has none (an upper floor, a yard)
 //!   are added after the winner's and joined to them
@@ -47,6 +51,11 @@ pub enum Fix {
         /// winner took those doors out: triangle (in the loser's
         /// numbering) and door.
         doors_out: Vec<(u32, RecordId)>,
+        /// The door entries the winner added to the base, carried onto the
+        /// triangle of the loser's version with the same three corners:
+        /// triangle in the loser's numbering, triangle in the winner's,
+        /// door.
+        doors_in: Vec<(u32, u32, RecordId)>,
     },
     /// The winner's version with door entries added, as `after`, and the
     /// neighbouring meshes some of them go into, in `neighbours_after`.
@@ -190,9 +199,27 @@ pub fn plan_with(
             .all(|&other| other == loser || (plugins.builds_on)(name(loser), name(other)))
     });
     let mut refusal = match top {
-        None => PathFixRefusal::Independent {
-            losers: losers.iter().map(|&index| name(index).to_owned()).collect(),
-        },
+        None => {
+            // Several mods changed it without each other. Where the winner
+            // carries none of their changes, the one that changed most (the
+            // latest of those that changed as much) can still be taken back
+            // whole: the others' changes stay undone, as they are in the
+            // game today. Only that one is tried: a small fix taken back in
+            // its place would bring back nothing of what is lost.
+            let most = losers
+                .iter()
+                .copied()
+                .max_by_key(|&loser| (own_triangles(versions, loser, plugins), loser));
+            if let Some(loser_at) = most
+                && let Ok(plan) =
+                    taken_back_plan(versions, loser_at, neighbours, plugins, &lost_doors)
+            {
+                return plan;
+            }
+            PathFixRefusal::Independent {
+                losers: losers.iter().map(|&index| name(index).to_owned()).collect(),
+            }
+        }
         Some(loser_at) => {
             match taken_back_plan(versions, loser_at, neighbours, plugins, &lost_doors) {
                 Ok(plan) => return plan,
@@ -610,6 +637,76 @@ fn graft_refusal(reason: GraftRefusal) -> Option<PathFixRefusal> {
     }
 }
 
+/// Why the loser at `loser_at` among `versions` cannot be taken back, for
+/// probes: `None` where it can, `Some(None)` where the winner lacks nothing
+/// of it.
+#[doc(hidden)]
+pub fn why_not_taken_back(
+    versions: &[&NavmeshShape],
+    loser_at: usize,
+    neighbours: &[&NavmeshShape],
+    plugins: &Plugins<'_>,
+) -> Option<Option<PathFixRefusal>> {
+    taken_back_plan(versions, loser_at, neighbours, plugins, &[]).err()
+}
+
+/// The loser at `loser_at` among `versions` as it would be taken back,
+/// whatever the check says, for probes that draw it: its version with the
+/// links to `neighbours` made again, and the neighbours that change.
+#[doc(hidden)]
+pub fn taken_back_anyway(
+    versions: &[&NavmeshShape],
+    loser_at: usize,
+    neighbours: &[&NavmeshShape],
+) -> Option<(NavmeshShape, Vec<NavmeshShape>)> {
+    let (winner, loser) = (versions.last().copied()?, versions.get(loser_at).copied()?);
+    let mut after = loser.clone();
+    after.used = true;
+    let neighbours_after = relink(&mut after, winner, neighbours);
+    Some((after, neighbours_after))
+}
+
+/// The links that hold today between the winner (the last of `versions`) and
+/// `neighbours` and would not with the loser at `loser_at` taken back, for
+/// probes: the two corners of the edge, the neighbour and its triangle.
+#[doc(hidden)]
+pub fn links_lost_taking_back(
+    versions: &[&NavmeshShape],
+    loser_at: usize,
+    neighbours: &[&NavmeshShape],
+) -> Vec<([[i32; 3]; 2], RecordId, u32)> {
+    let pair_at = |shape: &NavmeshShape, number: u32, edge: usize| {
+        pair_of(shape, number, edge).unwrap_or_default()
+    };
+    let (Some(winner), Some(loser)) = (versions.last().copied(), versions.get(loser_at).copied())
+    else {
+        return Vec::new();
+    };
+    let mut after = loser.clone();
+    let neighbours_after = relink(&mut after, winner, neighbours);
+    let now: Vec<&NavmeshShape> = neighbours
+        .iter()
+        .map(|shape| {
+            neighbours_after
+                .iter()
+                .find(|changed| changed.id == shape.id)
+                .unwrap_or(shape)
+        })
+        .collect();
+    let today = holding(winner, neighbours);
+    let then = holding(&after, &now);
+    today
+        .difference(&then)
+        .map(|(mesh, number, edge)| {
+            let pair = neighbours
+                .iter()
+                .find(|shape| shape.id == *mesh)
+                .map_or_else(Default::default, |shape| pair_at(shape, *number, *edge));
+            (pair, mesh.clone(), *number)
+        })
+        .collect()
+}
+
 /// Taking the loser at `loser_at` back (ADR 0093): the plan, or why not;
 /// `Err(None)` where the winner lacks nothing of the loser's.
 fn taken_back_plan(
@@ -639,17 +736,51 @@ fn taken_back_plan(
     if !loses_something(base, loser, winner) {
         return Err(None);
     }
+    // Links into other meshes are not compared: a winner made with other
+    // versions of the meshes around numbers them differently and changed no
+    // path by that; the links of what is taken back are made again below.
     let unchanged = winner_keys.len() == base_keys.len()
         && winner_keys.keys().all(|key| base_keys.contains_key(key))
-        && connections(winner) == connections(base)
-        && winner_doors.is_subset(&base_doors);
+        && inner_connections(winner) == inner_connections(base);
     if !unchanged {
         return Err(Some(PathFixRefusal::WinnerChanged));
     }
-    let after = taken_back(loser, &base_doors, &winner_doors);
-    let today = holding(winner, neighbours);
-    let then = holding(&after.0, neighbours);
-    let broken = today.difference(&then).count();
+    // A door the winner added to the base (its own, or one of a plugin it
+    // builds on) goes onto the triangle of the loser's version with the same
+    // three corners; where the loser changed that triangle the winner's
+    // change cannot be kept, and nothing is taken back.
+    let loser_keys = keys(loser);
+    let loser_doors = door_set(loser);
+    let mut doors_in: Vec<(u32, u32, RecordId)> = Vec::new();
+    for (triangle, door) in &winner.doors {
+        if base_doors.contains(door) || loser_doors.contains(door) {
+            continue;
+        }
+        let at = key_of(winner, *triangle).and_then(|key| loser_keys.get(&key).copied());
+        match at {
+            Some(at) if leads_on(loser, at) => doors_in.push((at, *triangle, door.clone())),
+            _ => return Err(Some(PathFixRefusal::WinnerChanged)),
+        }
+    }
+    let mut after = taken_back(loser, &base_doors, &winner_doors);
+    for (at, _, door) in &doors_in {
+        after.0.doors.push((*at, door.clone()));
+    }
+    after.0.doors.sort_by_key(|(triangle, _)| *triangle);
+    // The loser numbers its triangles its own way and was made with other
+    // versions of the meshes around: the links between it and the meshes
+    // the game uses are made again, on both sides.
+    let neighbours_after = relink(&mut after.0, winner, neighbours);
+    let now: Vec<&NavmeshShape> = neighbours
+        .iter()
+        .map(|shape| {
+            neighbours_after
+                .iter()
+                .find(|changed| changed.id == shape.id)
+                .unwrap_or(shape)
+        })
+        .collect();
+    let broken = cut_off_by_lost_links(winner, &after.0, neighbours, &now);
     if broken > 0 {
         return Err(Some(PathFixRefusal::LinksWouldBreak {
             count: u32::try_from(broken).unwrap_or(u32::MAX),
@@ -660,12 +791,418 @@ fn taken_back_plan(
         fix: Fix::TakeBack {
             loser: loser_at,
             doors_out: after.1,
+            doors_in,
         },
         after: Some(after.0),
-        neighbours_after: Vec::new(),
+        neighbours_after,
         lost_doors: lost_doors.to_vec(),
         refused_before: None,
     })
+}
+
+/// How many links that hold today between `winner` and its `neighbours`
+/// are lost with `after` in its place (and the neighbours as `now`) in a
+/// way that cuts paths off: the neighbour's triangle no longer leads onto
+/// `after` there and no other way leads from it to `after` over the meshes
+/// read. A link the loser's version has no other side for (a border it built
+/// on, where the neighbour's triangle led onto ground that is gone) may go
+/// where the triangle is still joined to the mesh another way.
+fn cut_off_by_lost_links(
+    winner: &NavmeshShape,
+    after: &NavmeshShape,
+    neighbours: &[&NavmeshShape],
+    now: &[&NavmeshShape],
+) -> usize {
+    let today = holding(winner, neighbours);
+    let then = holding(after, now);
+    let lost: Vec<&(RecordId, u32, usize)> = today.difference(&then).collect();
+    if lost.is_empty() {
+        return 0;
+    }
+    // The meshes as they would be: `after` first, then the neighbours.
+    let meshes: Vec<&NavmeshShape> = std::iter::once(after)
+        .chain(now.iter().copied().filter(|shape| shape.id != after.id))
+        .collect();
+    let place: HashMap<&RecordId, usize> = meshes
+        .iter()
+        .enumerate()
+        .map(|(index, shape)| (&shape.id, index))
+        .collect();
+    let leads_back = |from: usize, number: u32, to: usize, triangle: u32| {
+        meshes.get(to).is_some_and(|shape| {
+            shape.edges.get(triangle as usize).is_some_and(|edges| {
+                edges.iter().any(|beyond| {
+                    matches!(beyond, Beyond::Link { navmesh, triangle: at }
+                            if place.get(navmesh) == Some(&from) && *at == number)
+                })
+            })
+        })
+    };
+    // Everything one can walk to from the mesh taken back.
+    let mut seen: Vec<Vec<bool>> = meshes
+        .iter()
+        .map(|shape| vec![false; shape.triangles.len()])
+        .collect();
+    let mut open: Vec<(usize, u32)> = Vec::new();
+    for number in 0..u32::try_from(after.triangles.len()).unwrap_or(0) {
+        if let Some(slot) = seen
+            .first_mut()
+            .and_then(|list| list.get_mut(number as usize))
+        {
+            *slot = true;
+            open.push((0, number));
+        }
+    }
+    while let Some((mesh, number)) = open.pop() {
+        let Some(edges) = meshes
+            .get(mesh)
+            .and_then(|shape| shape.edges.get(number as usize))
+        else {
+            continue;
+        };
+        for beyond in edges {
+            let next = match beyond {
+                Beyond::Nothing => continue,
+                Beyond::Triangle(other) => (mesh, *other),
+                Beyond::Link { navmesh, triangle } => match place.get(navmesh) {
+                    // A link counts where the other side leads back.
+                    Some(&to) if leads_back(mesh, number, to, *triangle) => (to, *triangle),
+                    _ => continue,
+                },
+            };
+            if let Some(slot) = seen
+                .get_mut(next.0)
+                .and_then(|list| list.get_mut(next.1 as usize))
+                && !*slot
+            {
+                *slot = true;
+                open.push(next);
+            }
+        }
+    }
+    lost.iter()
+        .filter(|(mesh, number, _)| {
+            !place
+                .get(mesh)
+                .and_then(|index| seen.get(*index))
+                .and_then(|list| list.get(*number as usize))
+                .copied()
+                .unwrap_or(false)
+        })
+        .count()
+}
+
+/// The two corners of an edge, in a fixed order.
+type Pair = [[i32; 3]; 2];
+
+/// The two corners of edge `edge` of triangle `number` of `shape`.
+fn pair_of(shape: &NavmeshShape, number: u32, edge: usize) -> Option<Pair> {
+    let corners = shape.triangles.get(usize::try_from(number).ok()?)?;
+    let at = |vertex: u32| shape.vertices.get(usize::try_from(vertex).ok()?).copied();
+    let mut pair = [at(*corners.get(edge)?)?, at(*corners.get((edge + 1) % 3)?)?];
+    pair.sort_unstable();
+    Some(pair)
+}
+
+/// Sets what lies beyond edge `edge` of triangle `number` of `shape`.
+fn set_edge(shape: &mut NavmeshShape, number: u32, edge: usize, beyond: Beyond) {
+    if let Some(slot) = usize::try_from(number)
+        .ok()
+        .and_then(|index| shape.edges.get_mut(index))
+        .and_then(|edges| edges.get_mut(edge))
+    {
+        *slot = beyond;
+    }
+}
+
+/// A free edge of a mesh, as it runs.
+#[derive(Clone, Copy)]
+struct Border {
+    number: u32,
+    edge: usize,
+    from: [f64; 3],
+    to: [f64; 3],
+}
+
+/// How far, in game units, two border edges may lie apart seen from above
+/// and still run along the same line.
+const BORDER_APART: f64 = 2.0;
+
+/// How far apart in height they may lie where they overlap: the corners of
+/// two meshes on one border differ by a few units.
+const BORDER_HEIGHT: f64 = 64.0;
+
+/// The least length two border edges must share, in game units.
+const BORDER_SHARED: f64 = 4.0;
+
+/// The edges of `shape` that `wanted` picks, as they run.
+fn borders(shape: &NavmeshShape, wanted: &dyn Fn(&Beyond) -> bool) -> Vec<Border> {
+    let mut found = Vec::new();
+    let at = |vertex: u32| {
+        shape
+            .vertices
+            .get(usize::try_from(vertex).ok()?)
+            .map(|corner| corner.map(f64::from))
+    };
+    for (number, (corners, edges)) in (0u32..).zip(shape.triangles.iter().zip(&shape.edges)) {
+        for (edge, beyond) in edges.iter().enumerate() {
+            if !wanted(beyond) {
+                continue;
+            }
+            let (Some(from), Some(to)) = (
+                corners.get(edge).copied().and_then(at),
+                corners.get((edge + 1) % 3).copied().and_then(at),
+            ) else {
+                continue;
+            };
+            found.push(Border {
+                number,
+                edge,
+                from,
+                to,
+            });
+        }
+    }
+    found
+}
+
+/// How long the stretch is that two border edges share: they run along the
+/// same line seen from above, in opposite directions (their triangles lie on
+/// either side), at about the same height. `None` where they share none.
+fn shared(one: &Border, other: &Border) -> Option<f64> {
+    let along = [one.to[0] - one.from[0], one.to[1] - one.from[1]];
+    let length = along[0].hypot(along[1]);
+    let other_along = [other.to[0] - other.from[0], other.to[1] - other.from[1]];
+    if length < 1e-6 || along[0] * other_along[0] + along[1] * other_along[1] >= 0.0 {
+        return None;
+    }
+    // Where the other's ends lie along and beside this edge.
+    let place = |point: [f64; 3]| {
+        let offset = [point[0] - one.from[0], point[1] - one.from[1]];
+        (
+            (along[0] * offset[0] + along[1] * offset[1]) / length,
+            (along[0] * offset[1] - along[1] * offset[0]).abs() / length,
+        )
+    };
+    let (first, second) = (place(other.from), place(other.to));
+    if first.1 > BORDER_APART || second.1 > BORDER_APART {
+        return None;
+    }
+    let low = first.0.min(second.0).max(0.0);
+    let high = first.0.max(second.0).min(length);
+    let both = high - low;
+    let least = BORDER_SHARED.min(length / 2.0);
+    if both < least {
+        return None;
+    }
+    // The heights of both in the middle of what they share.
+    let middle = f64::midpoint(low, high);
+    let own = one.from[2] + (one.to[2] - one.from[2]) * (middle / length);
+    let span = second.0 - first.0;
+    let theirs = if span.abs() < 1e-6 {
+        other.from[2]
+    } else {
+        other.from[2] + (other.to[2] - other.from[2]) * ((middle - first.0) / span)
+    };
+    ((own - theirs).abs() <= BORDER_HEIGHT).then_some(both)
+}
+
+/// Makes the links between `after` (a loser's version, about to be the one
+/// the game uses) and the `neighbours` (the versions the game uses of the
+/// meshes around) again, on both sides, and returns the neighbours that
+/// change by it. `winner` is the version the neighbours' links name today.
+///
+/// The game links two triangles of neighbouring meshes whose edges run along
+/// the same line and share a stretch of it; their corners need not be the
+/// same. Where one side named the other mesh across such an edge, each side
+/// names the triangle of the other it shares the longest stretch with, as
+/// the triangles are numbered now. Where no edge is shared, a neighbour's
+/// link onto a triangle of the winner goes to the loser's triangle with the
+/// same three corners, if that one names the neighbour too. A link that
+/// finds no other side leads nowhere. Links into meshes that were not read
+/// stay as they are.
+#[allow(clippy::too_many_lines)]
+fn relink(
+    after: &mut NavmeshShape,
+    winner: &NavmeshShape,
+    neighbours: &[&NavmeshShape],
+) -> Vec<NavmeshShape> {
+    let own = after.id.clone();
+    let mine = borders(after, &|beyond| !matches!(beyond, Beyond::Triangle(_)));
+    let after_keys = keys(after);
+    let mut changed: BTreeMap<usize, NavmeshShape> = BTreeMap::new();
+    // The edges of the loser's version whose link is made.
+    let mut done: BTreeSet<(u32, usize)> = BTreeSet::new();
+    for (position, neighbour) in neighbours.iter().enumerate() {
+        if neighbour.id == own {
+            continue;
+        }
+        let names_me =
+            |beyond: &Beyond| matches!(beyond, Beyond::Link { navmesh, .. } if *navmesh == own);
+        let theirs = borders(neighbour, &|beyond| {
+            *beyond == Beyond::Nothing || names_me(beyond)
+        });
+        if theirs.is_empty() {
+            continue;
+        }
+        let mine_names_them = |shape: &NavmeshShape, border: &Border| {
+            shape
+                .edges
+                .get(border.number as usize)
+                .and_then(|edges| edges.get(border.edge))
+                .is_some_and(
+                    |there| matches!(there, Beyond::Link { navmesh, .. } if *navmesh == neighbour.id),
+                )
+        };
+        let theirs_name_me = |border: &Border| {
+            neighbour
+                .edges
+                .get(border.number as usize)
+                .and_then(|edges| edges.get(border.edge))
+                .is_some_and(names_me)
+        };
+        // Each edge with the edge across it shares most with, where one of
+        // the two named the other mesh.
+        let mut best_of_mine: BTreeMap<usize, (f64, usize)> = BTreeMap::new();
+        let mut best_of_theirs: BTreeMap<usize, (f64, usize)> = BTreeMap::new();
+        for (at, one) in mine.iter().enumerate() {
+            for (across, other) in theirs.iter().enumerate() {
+                if !mine_names_them(after, one) && !theirs_name_me(other) {
+                    continue;
+                }
+                let Some(both) = shared(one, other) else {
+                    continue;
+                };
+                if best_of_mine.get(&at).is_none_or(|(known, _)| both > *known) {
+                    best_of_mine.insert(at, (both, across));
+                }
+                if best_of_theirs
+                    .get(&across)
+                    .is_none_or(|(known, _)| both > *known)
+                {
+                    best_of_theirs.insert(across, (both, at));
+                }
+            }
+        }
+        for (at, (_, across)) in &best_of_mine {
+            let (Some(one), Some(other)) = (mine.get(*at), theirs.get(*across)) else {
+                continue;
+            };
+            done.insert((one.number, one.edge));
+            set_edge(
+                after,
+                one.number,
+                one.edge,
+                Beyond::Link {
+                    navmesh: neighbour.id.clone(),
+                    triangle: other.number,
+                },
+            );
+        }
+        for (across, other) in theirs.iter().enumerate() {
+            let Some(beyond) = neighbour
+                .edges
+                .get(other.number as usize)
+                .and_then(|edges| edges.get(other.edge))
+            else {
+                continue;
+            };
+            let wanted = if let Some(one) = best_of_theirs
+                .get(&across)
+                .and_then(|(_, at)| mine.get(*at))
+            {
+                Beyond::Link {
+                    navmesh: own.clone(),
+                    triangle: one.number,
+                }
+            } else {
+                let Beyond::Link { triangle, .. } = beyond else {
+                    continue;
+                };
+                // By the triangle the link names: the loser's with the same
+                // corners, on its edge that names this mesh.
+                let found = key_of(winner, *triangle)
+                    .and_then(|key| after_keys.get(&key).copied())
+                    .and_then(|at| {
+                        let side = after
+                            .edges
+                            .get(usize::try_from(at).ok()?)?
+                            .iter()
+                            .position(|there| {
+                                matches!(there, Beyond::Link { navmesh, .. }
+                                    if *navmesh == neighbour.id)
+                            })?;
+                        Some((at, side))
+                    })
+                    .filter(|found| !done.contains(found));
+                if let Some((at, side)) = found {
+                    done.insert((at, side));
+                    set_edge(
+                        after,
+                        at,
+                        side,
+                        Beyond::Link {
+                            navmesh: neighbour.id.clone(),
+                            triangle: other.number,
+                        },
+                    );
+                    Beyond::Link {
+                        navmesh: own.clone(),
+                        triangle: at,
+                    }
+                } else {
+                    Beyond::Nothing
+                }
+            };
+            if wanted != *beyond {
+                let copy = changed.entry(position).or_insert_with(|| {
+                    let mut copy = (*neighbour).clone();
+                    copy.used = true;
+                    copy
+                });
+                set_edge(copy, other.number, other.edge, wanted);
+            }
+        }
+    }
+    // What the loser's version still names of the meshes read and found no
+    // other side for leads nowhere.
+    let read: BTreeSet<&RecordId> = neighbours.iter().map(|shape| &shape.id).collect();
+    for border in &mine {
+        let dangles = after
+            .edges
+            .get(border.number as usize)
+            .and_then(|edges| edges.get(border.edge))
+            .is_some_and(|beyond| {
+                matches!(beyond, Beyond::Link { navmesh, .. }
+                    if *navmesh != own && read.contains(navmesh))
+            });
+        if dangles && !done.contains(&(border.number, border.edge)) {
+            set_edge(after, border.number, border.edge, Beyond::Nothing);
+        }
+    }
+    changed.into_values().collect()
+}
+
+/// How many triangles the loser at `loser_at` has that the version it was
+/// made from (the latest earlier one it builds on) lacks: how much it changed.
+fn own_triangles(versions: &[&NavmeshShape], loser_at: usize, plugins: &Plugins<'_>) -> usize {
+    let Some(loser) = versions.get(loser_at).copied() else {
+        return 0;
+    };
+    let base = versions.get(..loser_at).and_then(|before| {
+        before
+            .iter()
+            .rev()
+            .find(|version| (plugins.builds_on)(&loser.plugin, &version.plugin))
+    });
+    let Some(base) = base.copied() else {
+        return loser.triangles.len();
+    };
+    let base_keys = keys(base);
+    keys(loser)
+        .keys()
+        .filter(|key| !base_keys.contains_key(*key))
+        .count()
 }
 
 /// Whether `winner` lacks anything `loser` changed of `base`: a triangle it
@@ -778,6 +1315,21 @@ enum Across {
 /// The edges of a triangle by their two corners, each with what lies beyond.
 type Sides = Vec<([[i32; 3]; 2], Across)>;
 
+/// How the triangles of a version hang together among themselves, links
+/// into other meshes left out ([`connections`] with every link as nothing).
+fn inner_connections(shape: &NavmeshShape) -> BTreeMap<Key, Sides> {
+    let mut found = connections(shape);
+    for sides in found.values_mut() {
+        for (_, across) in sides.iter_mut() {
+            if matches!(across, Across::Link(..)) {
+                *across = Across::Nothing;
+            }
+        }
+        sides.sort();
+    }
+    found
+}
+
 /// How the triangles of a version hang together: for each triangle, by its
 /// corners, what lies beyond each of its edges, by the edge's corners.
 fn connections(shape: &NavmeshShape) -> BTreeMap<Key, Sides> {
@@ -813,35 +1365,33 @@ fn connections(shape: &NavmeshShape) -> BTreeMap<Key, Sides> {
     out
 }
 
-/// The links between `shape` and its `neighbours` that hold: the triangle
-/// of `shape` (by its corners) links to the neighbour's triangle, and that
-/// one links back to it by its number.
-fn holding(shape: &NavmeshShape, neighbours: &[&NavmeshShape]) -> BTreeSet<(Key, RecordId, u32)> {
+/// The links between `shape` and its `neighbours` that hold, by the
+/// neighbour's side (its mesh, triangle and edge): the neighbour's edge links
+/// onto a triangle of `shape`, and that triangle links back onto the
+/// neighbour's.
+fn holding(shape: &NavmeshShape, neighbours: &[&NavmeshShape]) -> BTreeSet<(RecordId, u32, usize)> {
     let mut out = BTreeSet::new();
-    for (index, edges) in shape.edges.iter().enumerate() {
-        let Ok(number) = u32::try_from(index) else {
-            continue;
-        };
-        for beyond in edges {
-            let Beyond::Link { navmesh, triangle } = beyond else {
-                continue;
-            };
-            let answered = neighbours
-                .iter()
-                .filter(|neighbour| neighbour.id == *navmesh && neighbour.id != shape.id)
-                .any(|neighbour| {
-                    neighbour
-                        .edges
-                        .get(usize::try_from(*triangle).unwrap_or(usize::MAX))
-                        .is_some_and(|back| {
-                            back.iter().any(|edge| {
-                                matches!(edge, Beyond::Link { navmesh: to, triangle: at }
-                                    if *to == shape.id && *at == number)
-                            })
+    for neighbour in neighbours.iter().filter(|each| each.id != shape.id) {
+        for (number, edges) in (0u32..).zip(&neighbour.edges) {
+            for (edge, beyond) in edges.iter().enumerate() {
+                let Beyond::Link { navmesh, triangle } = beyond else {
+                    continue;
+                };
+                if *navmesh != shape.id {
+                    continue;
+                }
+                let answered = shape
+                    .edges
+                    .get(usize::try_from(*triangle).unwrap_or(usize::MAX))
+                    .is_some_and(|back| {
+                        back.iter().any(|there| {
+                            matches!(there, Beyond::Link { navmesh: to, triangle: at }
+                                if *to == neighbour.id && *at == number)
                         })
-                });
-            if let (true, Some(key)) = (answered, key_of(shape, number)) {
-                out.insert((key, navmesh.clone(), *triangle));
+                    });
+                if answered {
+                    out.insert((neighbour.id.clone(), number, edge));
+                }
             }
         }
     }
@@ -1021,7 +1571,8 @@ mod tests {
             plan.fix,
             Fix::TakeBack {
                 loser: 1,
-                doors_out: Vec::new()
+                doors_out: Vec::new(),
+                doors_in: Vec::new(),
             }
         );
         assert_eq!(plan.lost_doors, vec![id("house.esp", 0x800)]);
@@ -1046,16 +1597,43 @@ mod tests {
             plan.fix,
             Fix::TakeBack {
                 loser: 1,
-                doors_out: vec![(0, city_gate)]
+                doors_out: vec![(0, city_gate)],
+                doors_in: Vec::new(),
             }
         );
         assert_eq!(plan.after.unwrap().doors, vec![(4, id("house.esp", 0x800))]);
     }
 
     #[test]
+    fn a_door_the_winner_added_goes_onto_the_same_triangle_of_the_loser() {
+        let (game, mut house, mut copy) = case();
+        // The house numbers its triangles its own way.
+        house.triangles.swap(0, 1);
+        house.edges = joined(&house);
+        copy.doors.push((1, id("copy.esp", 0x801)));
+        let plan = check_plain(&[&game, &house, &copy], &[]);
+        assert_eq!(
+            plan.fix,
+            Fix::TakeBack {
+                loser: 1,
+                doors_out: Vec::new(),
+                // The winner's triangle 1 is the house's triangle 0.
+                doors_in: vec![(0, 1, id("copy.esp", 0x801))],
+            }
+        );
+        let after = plan.after.unwrap();
+        assert_eq!(after.triangles, house.triangles);
+        assert_eq!(
+            after.doors,
+            vec![(0, id("copy.esp", 0x801)), (4, id("house.esp", 0x800))]
+        );
+    }
+
+    #[test]
     fn a_winner_that_adds_a_door_or_changes_the_paths_is_not_undone() {
         let (game, house, mut copy) = case();
-        copy.doors.push((1, id("copy.esp", 0x801)));
+        // On a triangle of the game's last square, which the house took out.
+        copy.doors.push((4, id("copy.esp", 0x801)));
         let plan = check_plain(&[&game, &house, &copy], &[]);
         assert_eq!(why(&plan), Some(PathFixRefusal::WinnerChanged));
         // The house's triangle lies where the winner has the game's last
@@ -1226,12 +1804,55 @@ mod tests {
     }
 
     #[test]
-    fn several_mods_without_each_other_are_refused() {
+    fn of_several_mods_without_each_other_the_one_that_changed_most_is_taken_back() {
         let (game, house, copy) = case();
+        // A small fix by another mod: the first square laid a little higher.
+        let mut fix = strip("Fix.esp", 0, 3);
+        fix.vertices[0][2] += 8;
+        // The house has one triangle of its own, the fix two: the fix's
+        // version is the one taken back, the house's change stays undone.
+        let plan = check_plain(&[&game, &fix, &house, &copy], &[]);
+        assert!(
+            matches!(plan.fix, Fix::TakeBack { loser: 1, .. }),
+            "{:?}",
+            plan.fix
+        );
+        // Only the one that changed most is tried. The winner adds a door
+        // on the game's first triangle, which the fix laid anew: the fix
+        // cannot be taken back, and the house, which could, is not.
+        let mut with_door = copy.clone();
+        with_door.doors.push((0, id("copy.esp", 0x901)));
+        let plan = check_plain(&[&game, &house, &with_door], &[]);
+        assert!(matches!(plan.fix, Fix::TakeBack { loser: 1, .. }));
+        let plan = check_plain(&[&game, &fix, &house, &with_door], &[]);
+        assert!(!matches!(plan.fix, Fix::TakeBack { .. }), "{:?}", plan.fix);
+        // A house with more of its own is taken back instead, wherever it
+        // stands in the load order.
+        let mut large = house.clone();
+        large.vertices.push([260, 150, 0]);
+        large.vertices.push([360, 50, 0]);
+        large.triangles.push([5, 6, 7]);
+        large.triangles.push([6, 8, 7]);
+        large.edges = joined(&large);
+        for versions in [[&game, &fix, &large, &copy], [&game, &large, &fix, &copy]] {
+            let plan = check_plain(&versions, &[]);
+            let Fix::TakeBack { loser, .. } = plan.fix else {
+                panic!("{:?}", plan.fix);
+            };
+            assert_eq!(versions[loser].plugin, "House.esp");
+            assert_eq!(plan.after.unwrap().triangles, large.triangles);
+        }
+    }
+
+    #[test]
+    fn several_mods_without_each_other_are_refused_where_the_winner_changed_the_paths() {
+        let (game, house, _) = case();
         let mut other = strip("Farm.esp", 0, 2);
         other.vertices.push([260, -50, 0]);
         other.triangles.push([4, 6, 5]);
         other.edges = joined(&other);
+        // The winner laid a fourth square: it changed the paths itself.
+        let copy = strip("Copy.esp", 0, 4);
         let plan = check_plain(&[&game, &house, &other, &copy], &[]);
         assert_eq!(
             why(&plan),
@@ -1239,9 +1860,7 @@ mod tests {
                 losers: vec!["House.esp".to_owned(), "Farm.esp".to_owned()]
             })
         );
-        // Both lay the last square their own way over the winner's.
-        let plan = check(&[&game, &house, &other, &copy], &[]);
-        assert_eq!(why(&plan), Some(PathFixRefusal::SamePlace));
+        let (game, house, copy) = case();
         // A mod made with the other is the one taken back.
         let mut extended = house.clone();
         extended.plugin = "House Extended.esp".to_owned();
@@ -1313,16 +1932,125 @@ mod tests {
         house.triangles.swap(0, 1);
         house.edges = joined(&house);
         house.edges[0][2] = link.clone();
+        // The neighbour's link is made again onto the house's number.
+        let plan = check_plain(&[&game, &house, &copy], &[&neighbour]);
+        assert!(matches!(plan.fix, Fix::TakeBack { .. }), "{:?}", plan.fix);
+        assert_eq!(plan.neighbours_after.len(), 1);
+        assert_eq!(
+            plan.neighbours_after[0].edges[7][1],
+            Beyond::Link {
+                navmesh: id("skyrim.esm", 0x10),
+                triangle: 0,
+            }
+        );
+        assert_eq!(plan.after.as_ref().unwrap().edges[0][2], link);
+        // Numbered as the game numbers it, the link holds as it is and the
+        // neighbour stays untouched.
+        let (_, mut numbered, _) = case();
+        numbered.edges[1][2] = link.clone();
+        let plan = check(&[&game, &numbered, &copy], &[&neighbour]);
+        assert!(matches!(plan.fix, Fix::TakeBack { .. }));
+        assert_eq!(plan.neighbours_after.len(), 0);
+        // A house that no longer names the neighbour there breaks the link,
+        // the only way from the neighbour onto it: nothing is taken back.
+        house.edges[0][2] = Beyond::Nothing;
         let plan = check_plain(&[&game, &house, &copy], &[&neighbour]);
         assert_eq!(
             why(&plan),
             Some(PathFixRefusal::LinksWouldBreak { count: 1 })
         );
-        // Numbered as the game numbers it, the link still holds.
+        // With another way from the neighbour onto the house's version the
+        // link may go: what lay beyond it is gone in that version.
+        house.edges[2][0] = Beyond::Link {
+            navmesh: id("skyrim.esm", 0x11),
+            triangle: 6,
+        };
+        neighbour.edges[6][0] = Beyond::Link {
+            navmesh: id("skyrim.esm", 0x10),
+            triangle: 2,
+        };
+        game.edges[2][0] = house.edges[2][0].clone();
+        copy.edges[2][0] = house.edges[2][0].clone();
+        let plan = check_plain(&[&game, &house, &copy], &[&neighbour]);
+        assert!(matches!(plan.fix, Fix::TakeBack { .. }), "{:?}", plan.fix);
+        let changed = &plan.neighbours_after[0];
+        assert_eq!(changed.edges[7][1], Beyond::Nothing);
+    }
+
+    /// Two strips side by side that share the border at x = 0, linked there:
+    /// the west one (the neighbour) and the east one (the mesh), as the game
+    /// has them.
+    fn bordering() -> (NavmeshShape, NavmeshShape) {
+        let mut mesh = strip("Skyrim.esm", 0, 3);
+        let mut neighbour = strip("Skyrim.esm", -100, 1);
+        neighbour.id = id("skyrim.esm", 0x11);
+        // The mesh's triangle 1 has the border from 0,100 to 0,0; the
+        // neighbour's triangle 0 has it from 0,0 to 0,100.
+        mesh.edges[1][2] = Beyond::Link {
+            navmesh: id("skyrim.esm", 0x11),
+            triangle: 0,
+        };
+        neighbour.edges[0][1] = Beyond::Link {
+            navmesh: id("skyrim.esm", 0x10),
+            triangle: 1,
+        };
+        (mesh, neighbour)
+    }
+
+    #[test]
+    fn a_loser_that_laid_the_border_triangle_anew_is_linked_by_the_shared_edge() {
+        let (game, neighbour) = bordering();
+        let mut copy = game.clone();
+        copy.plugin = "Copy.esp".to_owned();
+        // The house cuts the first square another way (the other diagonal)
+        // and names the neighbour by a number of its own making.
+        let mut house = game.clone();
+        house.plugin = "House.esp".to_owned();
+        house.triangles[0] = [0, 2, 1];
+        house.triangles[1] = [2, 3, 1];
+        house.edges = joined(&house);
+        house.edges[0][2] = Beyond::Link {
+            navmesh: id("skyrim.esm", 0x11),
+            triangle: 9,
+        };
+        house.edges[3][0] = Beyond::Triangle(4);
+        let plan = check_plain(&[&game, &house, &copy], &[&neighbour]);
+        assert!(matches!(plan.fix, Fix::TakeBack { .. }), "{:?}", plan.fix);
+        let after = plan.after.unwrap();
+        // The house's triangle 0 holds the border now, and names the
+        // neighbour's triangle as the game numbers it.
+        assert_eq!(
+            after.edges[0][2],
+            Beyond::Link {
+                navmesh: id("skyrim.esm", 0x11),
+                triangle: 0,
+            }
+        );
+        assert_eq!(plan.neighbours_after.len(), 1);
+        assert_eq!(
+            plan.neighbours_after[0].edges[0][1],
+            Beyond::Link {
+                navmesh: id("skyrim.esm", 0x10),
+                triangle: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn a_winner_whose_links_alone_differ_from_the_game_changed_no_path() {
+        let (game, neighbour) = bordering();
         let (_, mut house, _) = case();
-        house.edges[1][2] = link;
-        let plan = check(&[&game, &house, &copy], &[&neighbour]);
-        assert!(matches!(plan.fix, Fix::TakeBack { .. }));
+        house.edges[1][2] = game.edges[1][2].clone();
+        // The winner was made with another version of the neighbour: it
+        // names another triangle there.
+        let mut copy = game.clone();
+        copy.plugin = "Copy.esp".to_owned();
+        copy.edges[1][2] = Beyond::Link {
+            navmesh: id("skyrim.esm", 0x11),
+            triangle: 5,
+        };
+        let plan = check_plain(&[&game, &house, &copy], &[&neighbour]);
+        assert!(matches!(plan.fix, Fix::TakeBack { .. }), "{:?}", plan.fix);
     }
 
     #[test]
