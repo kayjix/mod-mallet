@@ -6,6 +6,35 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-19
+
+Round 16, from the user's hand test of 0.18.0: Mallet your world cuts
+whole dead parts and lays anew where asked, and a passage decides like a
+spot. Nothing of what Mod Mallet writes has been tried in the game yet.
+
+### Added
+
+- *Thorough* in Mallet your world: after the cut, paths are laid anew over
+  dry walkable ground the cut leaves bare, only where no place characters
+  reach today is lost. Mal gets a rung for it, and the list says *Laid
+  anew*.
+- A place laid anew in the patch says *Laid anew* in the Paths list instead
+  of "Needs a patch".
+
+### Changed
+
+- Dead parts deep under ground or water are cut whole, also across cell
+  borders (the Solitude harbour's buried nets go completely).
+- Buried paths within 512 units under walkable ground that has no other
+  paths are left alone (a Dwemer road in Blackreach); a mesh is never cut
+  when the objects near it could not all be read.
+- *Accept all the good ones* takes a region laid anew only when it is rated
+  good.
+- A passage in Map collisions decides in the bar at the top, like a spot;
+  its parts are listed with an eye each in the side columns, and *Restore
+  the game's objects too* sits under the bar.
+- Stacked doors choose in the spot's bar too; the second bar is gone.
+
 ## [0.18.0] - 2026-12-19
 
 Plan 2, round 15, from the user's hand test of 0.17.0: an Overview whose
@@ -1059,7 +1088,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/kayjix/mod-mallet/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/kayjix/mod-mallet/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/kayjix/mod-mallet/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/kayjix/mod-mallet/compare/v0.15.0...v0.16.0

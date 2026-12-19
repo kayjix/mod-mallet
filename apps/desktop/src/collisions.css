@@ -986,8 +986,41 @@
   display: none;
 }
 
-.passage-bring-back {
-  justify-self: center;
+/* A passage's side column: the mod, one row for all its parts, then its parts
+   by name; the list scrolls inside the column, so the panel keeps its height. */
+.spot-side.passage-side {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  padding-inline: 8px;
+}
+
+/* Tight rows: the name keeps most of the narrow column; the full name is its tooltip. */
+.passage-side .passage-part {
+  gap: 2px;
+}
+
+.passage-side .passage-part .work-eye,
+.passage-side .passage-part .locate-button {
+  flex: none;
+  padding: 2px 5px;
+}
+
+.passage-side .spot-side-names[data-strong] {
+  font-weight: 600;
+}
+
+.passage-parts {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  min-height: 0;
+  max-height: 7.5rem;
+  overflow-y: auto;
+}
+
+/* What the tick under the decision says: the game's objects come back with it. */
+.passage-head .decision-more {
+  justify-content: center;
+  padding-top: 4px;
 }
 
 /* The decision stays one row: the mod names give way first (ellipsis,

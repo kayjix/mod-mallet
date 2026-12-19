@@ -4,7 +4,7 @@
 // the same in every view, so that switching one off in one place shows
 // in the others, with the same way back.
 
-import { Eye as EyeIcon, EyeOff, MapPin, Minus, Tags, Type } from "lucide-react";
+import { Eye as EyeIcon, EyeOff, MapPin, Minus, Plane, Tags, Type } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useSyncExternalStore } from "react";
 import { useSession } from "./Actions";
 import { ActionIconsToggle } from "./action-places";
@@ -273,6 +273,7 @@ export function CameraTools({
   onTop,
   onFit,
   fitLabel,
+  fly,
 }: {
   /** Closer (below 1) or farther (above 1), by this factor; none where the view cannot. */
   onZoom?: (factor: number) => void;
@@ -280,11 +281,25 @@ export function CameraTools({
   onFit: () => void;
   /** What "everything in view" is called here, if not "Show all". */
   fitLabel?: string;
+  /** Free flight (its button says in its tooltip how it is flown); none where the view cannot. */
+  fly?: { on: boolean; onToggle: () => void; label: string };
 }) {
   const { lang } = useSession();
   const v = viewToolTexts[lang];
   return (
     <>
+      {fly !== undefined && (
+        <button
+          type="button"
+          className="map-zoom-button"
+          aria-pressed={fly.on}
+          onClick={fly.onToggle}
+          aria-label={fly.label}
+          title={fly.label}
+        >
+          <Icon of={Plane} />
+        </button>
+      )}
       {onZoom !== undefined && (
         <>
           <button

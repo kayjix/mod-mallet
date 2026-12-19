@@ -72,6 +72,17 @@ fn square(x: f32, column: u8, z: f32, beside: u32) -> NavmeshData {
 /// Writes the game with the two meshes, `west_z` and `east_z` high, and land of
 /// height 0 over both cells.
 fn setup(root: &Path, west_z: f32, east_z: f32) -> mallet_engine::ScanOptions {
+    setup_with_mod(root, west_z, east_z, None)
+}
+
+/// As [`setup`], with a mod `Low.esp` that has the west mesh at `low` where
+/// given.
+fn setup_with_mod(
+    root: &Path,
+    west_z: f32,
+    east_z: f32,
+    low: Option<f32>,
+) -> mallet_engine::ScanOptions {
     let game_dir = root.join("Game");
     let local_dir = root.join("Local");
     let data = game_dir.join("Data");
@@ -109,7 +120,23 @@ fn setup(root: &Path, west_z: f32, east_z: f32) -> mallet_engine::ScanOptions {
         fixture::plugin_with_raw_groups(&[], 1, &[both]),
     )
     .unwrap();
-    fs::write(local_dir.join("plugins.txt"), "").unwrap();
+    let mut plugins = String::new();
+    if let Some(low) = low {
+        let moved = fixture::worldspace(
+            &world,
+            &[(
+                cell(0x200, 5),
+                vec![mesh(WEST, &square(24_380.0, 5, low, EAST))],
+            )],
+        );
+        fs::write(
+            data.join("Low.esp"),
+            fixture::plugin_with_raw_groups(&["Skyrim.esm"], 0, &[moved]),
+        )
+        .unwrap();
+        plugins.push_str("*Low.esp\n");
+    }
+    fs::write(local_dir.join("plugins.txt"), plugins).unwrap();
     mallet_engine::ScanOptions {
         game_dir: Some(game_dir),
         local_dir: Some(local_dir),
@@ -128,8 +155,8 @@ fn cell(column: i32) -> PathLocation {
 #[test]
 fn a_dead_part_across_the_border_is_cut_whole_by_both_cells() {
     let root = tempfile::tempdir().unwrap();
-    // Both halves lie 500 units under the land and join at the border.
-    let options = setup(root.path(), -500.0, -500.0);
+    // Both halves lie 1,000 units under the land and join at the border.
+    let options = setup(root.path(), -1_000.0, -1_000.0);
     let mut choices = Vec::new();
     for column in [5, 6] {
         let check = mallet_engine::world_check(&options, &cell(column), &[]).unwrap();
@@ -172,7 +199,7 @@ fn a_dead_part_across_the_border_is_cut_whole_by_both_cells() {
 fn a_part_whose_far_side_lives_on_keeps_what_the_link_holds() {
     let root = tempfile::tempdir().unwrap();
     // The east half lies on the land: the west half's linked triangle stays.
-    let options = setup(root.path(), -500.0, 0.0);
+    let options = setup(root.path(), -1_000.0, 0.0);
     let check = mallet_engine::world_check(&options, &cell(5), &[]).unwrap();
     let [count] = check.buried.as_slice() else {
         panic!("{:?}", check.buried);
@@ -192,14 +219,98 @@ fn a_part_whose_far_side_lives_on_keeps_what_the_link_holds() {
 #[test]
 fn a_choice_made_for_one_side_is_refused_when_the_other_side_changed() {
     let root = tempfile::tempdir().unwrap();
-    let options = setup(root.path(), -500.0, -500.0);
+    let options = setup(root.path(), -1_000.0, -1_000.0);
     let check = mallet_engine::world_check(&options, &cell(5), &[]).unwrap();
     let choice: WorldChoice = check.choice.unwrap();
     // A made-up world that reads otherwise (the east half lives on): the
     // fingerprint covers the window, so the old choice is refused.
     let other_root = tempfile::tempdir().unwrap();
-    let other = setup(other_root.path(), -500.0, 0.0);
+    let other = setup(other_root.path(), -1_000.0, 0.0);
     mallet_engine::forget_setup_reads();
     let changed = mallet_engine::world_check(&other, &cell(5), &[]).unwrap();
     assert_ne!(changed.fingerprint, choice.fingerprint);
+}
+
+#[test]
+fn paths_not_far_under_bare_ground_are_left_alone() {
+    use mallet_core::paths_world::ProtectedReason;
+    let root = tempfile::tempdir().unwrap();
+    // Both halves lie 200 units under dry, flat land that has no other paths:
+    // whoever walks that land is led by them.
+    let options = setup(root.path(), -200.0, -200.0);
+    let check = mallet_engine::world_check(&options, &cell(5), &[]).unwrap();
+    let [count] = check.buried.as_slice() else {
+        panic!("{:?}", check.buried);
+    };
+    assert_eq!(count.buried, 2, "{count:?}");
+    assert_eq!(count.dissolved, 0, "{count:?}");
+    assert_eq!(count.protected, 2, "{count:?}");
+    // One of the two also leads onto the other mesh: the stronger reason is
+    // told for it.
+    assert!(
+        count
+            .protected_by
+            .iter()
+            .any(|told| told.reason == ProtectedReason::GroundAbove),
+        "{count:?}"
+    );
+    assert!(check.choice.is_none(), "{:?}", check.choice);
+}
+
+#[test]
+fn the_thorough_style_leaves_the_games_own_paths_under_the_ground() {
+    use mallet_core::world_module::WorldStyle;
+    let root = tempfile::tempdir().unwrap();
+    // The game itself has its paths 200 units under its own land: no mod did
+    // that, and nothing is laid anew for it.
+    let options = setup(root.path(), -200.0, -200.0);
+    let check =
+        mallet_engine::world_check_in(&options, &cell(5), &[], WorldStyle::Thorough).unwrap();
+    assert!(check.relay.is_none(), "{:?}", check.relay);
+    assert!(check.choice.is_none(), "{:?}", check.choice);
+}
+
+#[test]
+fn the_thorough_style_looks_at_laying_anew_where_a_mod_put_paths_under_the_ground() {
+    use mallet_core::world_module::WorldStyle;
+    let root = tempfile::tempdir().unwrap();
+    // The game has the west mesh on the land; a mod lowered it by 200 units.
+    let options = setup_with_mod(root.path(), 0.0, 0.0, Some(-200.0));
+    // Minimal: the mod's paths still lead whoever walks the land, so they stay.
+    let minimal = mallet_engine::world_check(&options, &cell(5), &[]).unwrap();
+    assert!(minimal.choice.is_none(), "{:?}", minimal.choice);
+    assert!(minimal.relay.is_none());
+    assert_eq!(
+        minimal
+            .buried
+            .iter()
+            .map(|count| count.protected)
+            .sum::<u32>(),
+        2
+    );
+    // Thorough: laying the ground above anew is looked at, and nothing is cut
+    // without it.
+    let thorough =
+        mallet_engine::world_check_in(&options, &cell(5), &[], WorldStyle::Thorough).unwrap();
+    let proposal = thorough.relay.as_ref().expect("a region was looked at");
+    let within = proposal
+        .build
+        .relay
+        .as_ref()
+        .and_then(|relay| relay.within)
+        .unwrap();
+    // The box lies round the mod's two triangles (24,380 to 24,480 east) and 512 more.
+    assert!(within[0] < 24_380 && within[2] > 24_480, "{within:?}");
+    let steps = thorough
+        .choice
+        .as_ref()
+        .map_or_else(Vec::new, |choice| choice.steps.clone());
+    assert!(!steps.contains(&WorldStep::Dissolve), "{steps:?}");
+    // The region is a step exactly where it is worth offering.
+    let offered = proposal.offer_first && proposal.check.laid > 0 && proposal.check.lost.is_empty();
+    assert_eq!(
+        steps.contains(&WorldStep::Relay { within }),
+        offered,
+        "{proposal:?}"
+    );
 }

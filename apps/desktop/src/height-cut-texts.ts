@@ -1,31 +1,50 @@
-// Texts of the height cut of the room views, kept apart from `i18n.ts`.
+// Texts of the height cut and band of the 3D views, kept apart from `i18n.ts`.
 
 import type { Lang } from "./i18n";
 
 export interface HeightCutTexts {
-  /** The switch in the bar: what it does, as its tooltip and label. */
+  /** The switch in a room's bar: what it does, as its tooltip and label. */
   toggle: string;
-  /** The slider's name for a screen reader. */
+  /** The switch in the bar of the open world, where only the paths are cut. */
+  toggleOutside: string;
+  /** The upper end's name for a screen reader. */
   slider: string;
-  /** The slider's tooltip: how to use it, with the keys. */
+  /** The lower end's name for a screen reader. */
+  lowerSlider: string;
+  /** The slider's tooltip where there is only a cut: how to use it, with the keys. */
   sliderHint: string;
-  /** What the slider's value is, for a screen reader. */
+  /** The slider's tooltip with a band: both ends and how to use them. */
+  bandHint: string;
+  /** What the upper end's value is, for a screen reader. */
   valueText: (metres: string) => string;
+  /** What the lower end's value is, for a screen reader. */
+  lowerValueText: (metres: string) => string;
 }
 
 export const heightCutTexts: Record<Lang, HeightCutTexts> = {
   en: {
-    toggle: "Cut away from above",
-    slider: "Height of the cut",
+    toggle: "Cut away from above, and show paths only between two heights",
+    toggleOutside: "Show paths only between two heights",
+    slider: "Upper end of the cut",
+    lowerSlider: "Lower end: paths below it are left out",
     sliderHint:
       "Everything above this height is cut away. Up and down arrow keys or the wheel move it by a metre, Shift by five, Home goes to the top, End to the bottom. Double-click a spot in the view to cut just above it.",
-    valueText: (metres) => `${metres} above the lowest floor`,
+    bandHint:
+      "The upper end cuts away everything above it (outdoors: only paths). The lower end leaves out the paths below it; at the bottom it is off. Drag an end, or use the arrow keys or the wheel over it: a metre a step, Shift five, Home and End to the ends. Double-click a spot in the view to set the level there: 2.5 m above it, and 1 m below it where the lower end is on.",
+    valueText: (metres) => `${metres} above the lowest point`,
+    lowerValueText: (metres) => `${metres} above the lowest point; paths below are left out`,
   },
   de: {
-    toggle: "Von oben wegschneiden",
-    slider: "Höhe des Schnitts",
+    toggle: "Von oben wegschneiden und Wege nur zwischen zwei Höhen zeigen",
+    toggleOutside: "Wege nur zwischen zwei Höhen zeigen",
+    slider: "Oberes Ende des Schnitts",
+    lowerSlider: "Unteres Ende: Wege darunter werden weggelassen",
     sliderHint:
       "Alles oberhalb dieser Höhe wird weggeschnitten. Pfeil hoch und runter oder das Mausrad bewegen sie um einen Meter, mit Umschalt um fünf, Pos1 geht nach oben, Ende nach unten. Ein Doppelklick auf eine Stelle im Bild schneidet knapp darüber.",
-    valueText: (metres) => `${metres} über dem tiefsten Boden`,
+    bandHint:
+      "Das obere Ende schneidet alles darüber weg (draußen: nur Wege). Das untere Ende lässt die Wege darunter weg; ganz unten ist es aus. Zieh ein Ende, oder nimm die Pfeiltasten oder das Mausrad darüber: ein Meter pro Schritt, mit Umschalt fünf, Pos1 und Ende zu den Enden. Ein Doppelklick auf eine Stelle im Bild legt die Höhe dort fest: 2,5 m darüber und, wo das untere Ende an ist, 1 m darunter.",
+    valueText: (metres) => `${metres} über dem tiefsten Punkt`,
+    lowerValueText: (metres) =>
+      `${metres} über dem tiefsten Punkt; Wege darunter werden weggelassen`,
   },
 };

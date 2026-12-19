@@ -20,6 +20,7 @@ use mallet_formats_bethesda::plugin::{self, GroupLabel, Record, Signature, group
 use crate::cells::{cell_position, holds_any, holds_within, land_parent, world_of};
 use crate::game::Game;
 use crate::ingest;
+use crate::read_ahead::read_ahead;
 use crate::records::{
     FLAG_DELETED, FLAG_INITIALLY_DISABLED, FLAG_PERSISTENT, FLAG_VISIBLE_WHEN_DISTANT, editor_id,
     floats, model_path, record_id, spelt_name, whole,
@@ -669,7 +670,7 @@ impl AreaReader {
         &self,
         world: &str,
         cells: Cells,
-        descend: &dyn Fn(GroupLabel) -> bool,
+        descend: &(dyn Fn(GroupLabel) -> bool + Sync),
         inside: &dyn Fn((i32, i32)) -> bool,
     ) -> Pass {
         let mut world_id: Option<RecordId> = None;
@@ -682,112 +683,124 @@ impl AreaReader {
         let mut game_versions = GameVersions::default();
         let mut land: HashMap<(i32, i32), CellLand> = HashMap::new();
         let mut waters = Waters::default();
-        for (_, (name, path)) in self.placing_plugins() {
-            let Ok(file) = File::open(path) else {
-                continue;
-            };
-            let Ok(read) = plugin::read_request_where(&mut BufReader::new(file), &PASS, descend)
-            else {
-                continue;
-            };
-            let masters = &read.header.masters;
-            // The cells of this plugin in the world, to place its land.
-            let mut positions: HashMap<RecordId, (i32, i32)> = HashMap::new();
-            for record in &read.records {
-                match &record.signature {
-                    b"WRLD" => {
-                        let this = record_id(record.form_id, masters, name);
-                        if world_id.as_ref() == Some(&this) {
-                            waters.note_world(record);
-                        }
-                        if world_id.is_none()
-                            && editor_id(record).is_some_and(|id| id.eq_ignore_ascii_case(world))
-                        {
-                            world_id = Some(this);
-                            waters.note_world(record);
-                        } else if world_id.is_some()
-                            && land_parent(record, masters, name) == world_id
-                        {
-                            // A city inside its walls stands on this world's
-                            // land; its objects are part of the place.
-                            let child = record_id(record.form_id, masters, name);
-                            ranks.insert(child.clone(), world_rank(record));
-                            children.insert(child);
-                        }
-                    }
-                    b"REFR" => {
-                        let id = record_id(record.form_id, masters, name);
-                        // Any object read may switch one of the place's
-                        // objects on or off, wherever it stands.
-                        switches.note(record, masters, name, &id);
-                        let Some(in_world) = world_of(record, masters, name) else {
-                            continue;
-                        };
-                        if world_id.as_ref() != Some(&in_world) && !children.contains(&in_world) {
-                            continue;
-                        }
-                        let object = area_object(record, masters, name, id.clone()).map(|object| {
-                            AreaObject {
-                                world: Some(in_world),
-                                ..object
+        // The plugins are read side by side and taken in in load order: what
+        // one says depends on those before it.
+        let plugins: Vec<&(String, PathBuf)> =
+            self.placing_plugins().map(|(_, each)| each).collect();
+        read_ahead(
+            &plugins,
+            |(_, path)| {
+                let file = File::open(path).ok()?;
+                plugin::read_request_where(&mut BufReader::new(file), &PASS, descend).ok()
+            },
+            |(name, _), read| {
+                let Some(Some(read)) = read else {
+                    return;
+                };
+                let masters = &read.header.masters;
+                // The cells of this plugin in the world, to place its land.
+                let mut positions: HashMap<RecordId, (i32, i32)> = HashMap::new();
+                for record in &read.records {
+                    match &record.signature {
+                        b"WRLD" => {
+                            let this = record_id(record.form_id, masters, name);
+                            if world_id.as_ref() == Some(&this) {
+                                waters.note_world(record);
                             }
-                        });
-                        game_versions.note(self.game, name, &id, object.as_ref());
-                        found.insert(id, object);
-                    }
-                    b"ACHR" => {
-                        // A placed character: read like an object, kept apart.
-                        let id = record_id(record.form_id, masters, name);
-                        switches.note(record, masters, name, &id);
-                        let Some(in_world) = world_of(record, masters, name) else {
-                            continue;
-                        };
-                        if world_id.as_ref() != Some(&in_world) && !children.contains(&in_world) {
-                            continue;
+                            if world_id.is_none()
+                                && editor_id(record)
+                                    .is_some_and(|id| id.eq_ignore_ascii_case(world))
+                            {
+                                world_id = Some(this);
+                                waters.note_world(record);
+                            } else if world_id.is_some()
+                                && land_parent(record, masters, name) == world_id
+                            {
+                                // A city inside its walls stands on this world's
+                                // land; its objects are part of the place.
+                                let child = record_id(record.form_id, masters, name);
+                                ranks.insert(child.clone(), world_rank(record));
+                                children.insert(child);
+                            }
                         }
-                        let character =
-                            area_object(record, masters, name, id.clone()).map(|object| {
-                                AreaObject {
-                                    world: Some(in_world),
-                                    ..object
+                        b"REFR" => {
+                            let id = record_id(record.form_id, masters, name);
+                            // Any object read may switch one of the place's
+                            // objects on or off, wherever it stands.
+                            switches.note(record, masters, name, &id);
+                            let Some(in_world) = world_of(record, masters, name) else {
+                                continue;
+                            };
+                            if world_id.as_ref() != Some(&in_world) && !children.contains(&in_world)
+                            {
+                                continue;
+                            }
+                            let object =
+                                area_object(record, masters, name, id.clone()).map(|object| {
+                                    AreaObject {
+                                        world: Some(in_world),
+                                        ..object
+                                    }
+                                });
+                            game_versions.note(self.game, name, &id, object.as_ref());
+                            found.insert(id, object);
+                        }
+                        b"ACHR" => {
+                            // A placed character: read like an object, kept apart.
+                            let id = record_id(record.form_id, masters, name);
+                            switches.note(record, masters, name, &id);
+                            let Some(in_world) = world_of(record, masters, name) else {
+                                continue;
+                            };
+                            if world_id.as_ref() != Some(&in_world) && !children.contains(&in_world)
+                            {
+                                continue;
+                            }
+                            let character =
+                                area_object(record, masters, name, id.clone()).map(|object| {
+                                    AreaObject {
+                                        world: Some(in_world),
+                                        ..object
+                                    }
+                                });
+                            placed_characters.insert(id, character);
+                        }
+                        b"CELL" => {
+                            if world_id.is_some()
+                                && world_of(record, masters, name) == world_id
+                                && let Some(position) = cell_position(record)
+                            {
+                                positions
+                                    .insert(record_id(record.form_id, masters, name), position);
+                                waters.note_cell(position, record);
+                            }
+                        }
+                        b"LAND" => {
+                            if world_id.is_none() || world_of(record, masters, name) != world_id {
+                                continue;
+                            }
+                            let Some(position) = land_position(record, masters, name, &positions)
+                                .filter(|position| inside(*position))
+                            else {
+                                continue;
+                            };
+                            match cell_land(record, position) {
+                                Some(mut cell) => {
+                                    cell.quarters =
+                                        crate::land_textures::quarters(record, masters, name);
+                                    land.insert(position, cell);
                                 }
-                            });
-                        placed_characters.insert(id, character);
-                    }
-                    b"CELL" => {
-                        if world_id.is_some()
-                            && world_of(record, masters, name) == world_id
-                            && let Some(position) = cell_position(record)
-                        {
-                            positions.insert(record_id(record.form_id, masters, name), position);
-                            waters.note_cell(position, record);
-                        }
-                    }
-                    b"LAND" => {
-                        if world_id.is_none() || world_of(record, masters, name) != world_id {
-                            continue;
-                        }
-                        let Some(position) = land_position(record, masters, name, &positions)
-                            .filter(|position| inside(*position))
-                        else {
-                            continue;
-                        };
-                        match cell_land(record, position) {
-                            Some(mut cell) => {
-                                cell.quarters =
-                                    crate::land_textures::quarters(record, masters, name);
-                                land.insert(position, cell);
+                                None if record.flags & FLAG_DELETED != 0 => {
+                                    land.remove(&position);
+                                }
+                                None => {}
                             }
-                            None if record.flags & FLAG_DELETED != 0 => {
-                                land.remove(&position);
-                            }
-                            None => {}
                         }
+                        _ => {}
                     }
-                    _ => {}
                 }
-            }
-        }
+            },
+        );
         waters.give(&mut land);
         let off = switches.leave_out_off(&mut found);
         switches.leave_out_off(&mut placed_characters);
@@ -1259,52 +1272,56 @@ pub fn box_is_solid(signature: Signature) -> bool {
 fn read_models(plugins: &[(String, PathBuf)]) -> (HashMap<RecordId, BaseModel>, HashSet<RecordId>) {
     let mut models = HashMap::new();
     let mut markers = HashSet::new();
-    for (name, path) in plugins {
-        let Ok(file) = File::open(path) else {
-            continue;
-        };
-        let Ok(read) = plugin::read(&mut BufReader::new(file), &MODEL_TYPES) else {
-            continue;
-        };
-        let masters = &read.header.masters;
-        for record in &read.records {
-            let id = record_id(record.form_id, masters, name);
-            // What the game does not show: the base of an X marker or a
-            // spawn point is placed, but has nothing to draw.
-            if record.flags & FLAG_DELETED == 0
-                && model_path(record).is_some_and(|model| model.contains("marker"))
-            {
-                markers.insert(id.clone());
-            } else {
-                markers.remove(&id);
-            }
-            match model_path(record).filter(|model| {
-                Path::new(model)
-                    .extension()
-                    .is_some_and(|extension| extension.eq_ignore_ascii_case("nif"))
-                    && !model.contains("marker")
-            }) {
-                Some(model) => {
-                    let shown = spelt_name(record, read.header.is_localized);
-                    models.insert(
-                        id,
-                        BaseModel {
-                            model,
-                            name: shown.or_else(|| editor_id(record)),
-                            passable: NOT_IN_THE_WAY.contains(&record.signature),
-                            bounds: box_is_solid(record.signature)
-                                .then(|| record.first(b"OBND").and_then(crate::objects::bounds))
-                                .flatten(),
-                            kind: crate::objects::base_kind(record.signature),
-                        },
-                    );
+    read_ahead(
+        plugins,
+        |(_, path)| {
+            let file = File::open(path).ok()?;
+            plugin::read(&mut BufReader::new(file), &MODEL_TYPES).ok()
+        },
+        |(name, _), read| {
+            let Some(Some(read)) = read else {
+                return;
+            };
+            let masters = &read.header.masters;
+            for record in &read.records {
+                let id = record_id(record.form_id, masters, name);
+                // What the game does not show: the base of an X marker or a
+                // spawn point is placed, but has nothing to draw.
+                if record.flags & FLAG_DELETED == 0
+                    && model_path(record).is_some_and(|model| model.contains("marker"))
+                {
+                    markers.insert(id.clone());
+                } else {
+                    markers.remove(&id);
                 }
-                None => {
-                    models.remove(&id);
+                match model_path(record).filter(|model| {
+                    Path::new(model)
+                        .extension()
+                        .is_some_and(|extension| extension.eq_ignore_ascii_case("nif"))
+                        && !model.contains("marker")
+                }) {
+                    Some(model) => {
+                        let shown = spelt_name(record, read.header.is_localized);
+                        models.insert(
+                            id,
+                            BaseModel {
+                                model,
+                                name: shown.or_else(|| editor_id(record)),
+                                passable: NOT_IN_THE_WAY.contains(&record.signature),
+                                bounds: box_is_solid(record.signature)
+                                    .then(|| record.first(b"OBND").and_then(crate::objects::bounds))
+                                    .flatten(),
+                                kind: crate::objects::base_kind(record.signature),
+                            },
+                        );
+                    }
+                    None => {
+                        models.remove(&id);
+                    }
                 }
             }
-        }
-    }
+        },
+    );
     (models, markers)
 }
 

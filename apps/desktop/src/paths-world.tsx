@@ -37,7 +37,13 @@ import { type Cores, useWorldCores } from "./paths-world-cores";
 import { pathsWorldTexts } from "./paths-world-texts";
 import { Icon } from "./ui/icon";
 import { Chip, Segmented } from "./ui/kit";
-import { type AcceptedCheck, acceptAll, keptWorldChoice, withWorldChoice } from "./world-choice";
+import {
+  type AcceptedCheck,
+  acceptAll,
+  keptWorldChoice,
+  laysAnew,
+  withWorldChoice,
+} from "./world-choice";
 import type { WorldDrawn } from "./world-drawn";
 import {
   firstGroup,
@@ -399,21 +405,25 @@ export function WorldModule({
             </div>
           )}
           <ul className="paths-list" aria-label={w.group[active]}>
-            {groups[active].map((place) => (
-              <PlaceRow
-                key={place.key}
-                place={place}
-                open={place.key === chosen}
-                memory={memory}
-                kept={keptWorldChoice(decisions.choices, place.location) !== null}
-                report={report}
-                check={place.key === chosen ? check : null}
-                stacks={request.stacks ?? []}
-                onPreview={onPreview}
-                onToggle={() => onChoose(place.key === chosen ? null : place)}
-                onBringBack={() => setMemory(withoutSilence(memory, place.key))}
-              />
-            ))}
+            {groups[active].map((place) => {
+              const keptChoice = keptWorldChoice(decisions.choices, place.location);
+              return (
+                <PlaceRow
+                  key={place.key}
+                  place={place}
+                  open={place.key === chosen}
+                  memory={memory}
+                  kept={keptChoice !== null}
+                  laid={keptChoice === null ? place.relay === true : laysAnew(keptChoice)}
+                  report={report}
+                  check={place.key === chosen ? check : null}
+                  stacks={request.stacks ?? []}
+                  onPreview={onPreview}
+                  onToggle={() => onChoose(place.key === chosen ? null : place)}
+                  onBringBack={() => setMemory(withoutSilence(memory, place.key))}
+                />
+              );
+            })}
           </ul>
         </div>
       )}
@@ -467,6 +477,7 @@ function PlaceRow({
   open,
   memory,
   kept,
+  laid,
   report,
   check,
   stacks,
@@ -478,6 +489,8 @@ function PlaceRow({
   open: boolean;
   memory: MalMemory;
   kept: boolean;
+  /** Whether paths are laid anew here: by the choice kept, else by what is offered. */
+  laid: boolean;
   report: RenderedReport;
   check: WorldCheck | null;
   stacks: PathStack[];
@@ -513,7 +526,7 @@ function PlaceRow({
         <span className="paths-row-lost" title={protectedPaths > 0 ? w.protectedHint : undefined}>
           {parts.join(" · ")}
         </span>
-        {(kept || silent || place.relay || refused !== null) && (
+        {(kept || silent || laid || refused !== null) && (
           <span className="paths-row-chips">
             {refused !== null && (
               <Chip title={w.graftRefused(t.reasons[refused.type])}>{w.laterBuilt}</Chip>
@@ -523,7 +536,7 @@ function PlaceRow({
                 {w.kept}
               </Chip>
             )}
-            {place.relay && <Chip title={w.laidAnewHint}>{w.laidAnew}</Chip>}
+            {laid && <Chip title={w.laidAnewHint}>{w.laidAnew}</Chip>}
             {silent && <Chip title={m.notHereHint}>{w.malAway}</Chip>}
           </span>
         )}

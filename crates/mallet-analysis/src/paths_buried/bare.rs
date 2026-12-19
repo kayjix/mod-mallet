@@ -86,6 +86,61 @@ pub fn bare_ground(near: &NearHidden, cut: &BTreeMap<RecordId, BTreeSet<u32>>) -
     bare
 }
 
+/// How deep, in game units, water may stand over the land and characters still
+/// walk it: they wade to about the knee and swim where it is deeper. At
+/// Blackreach 3,4 paths lie under land that 2 to 28 units of water cover.
+pub const WADE_DEPTH: f64 = 64.0;
+
+/// The paths the game uses, to ask whether ground has any on it.
+#[derive(Debug, Clone)]
+pub struct Cover {
+    /// Every triangle, seen from above: its box and corners.
+    triangles: Vec<([f64; 2], [f64; 2], [Point; 3])>,
+}
+
+impl Cover {
+    /// The triangles of the meshes of `near` that the game uses.
+    #[must_use]
+    pub fn new(near: &NearHidden) -> Self {
+        let mut triangles = Vec::new();
+        for shape in near.navmeshes.iter().filter(|shape| shape.used) {
+            for triangle in &shape.triangles {
+                if let Some(corners) = mesh_corners(shape, *triangle) {
+                    triangles.push((low(&corners), high(&corners), corners));
+                }
+            }
+        }
+        Self { triangles }
+    }
+
+    /// The height of the land over `point` in `world` where that land is
+    /// ground characters can walk on with no paths: dry or under water no
+    /// deeper than [`WADE_DEPTH`], no steeper than [`MOST_RELIEF`], and no
+    /// triangle lies on it (from [`super::BURIED_BY`]
+    /// under it to [`COVERS_WITHIN`] over it). `None` where it is not, or
+    /// where the land was not read.
+    pub(crate) fn bare(&self, ground: &Ground<'_>, world: &RecordId, point: Point) -> Option<f64> {
+        let (land, relief) = ground.height_and_relief(world, point[0], point[1])?;
+        let walked = ground
+            .water(world, point[0], point[1])
+            .is_none_or(|water| water - land <= WADE_DEPTH);
+        if !walked || relief > MOST_RELIEF {
+            return None;
+        }
+        let covered = self.triangles.iter().any(|(low, high, corners)| {
+            let height = triangle_middle(corners)[2];
+            point[0] >= low[0]
+                && point[0] <= high[0]
+                && point[1] >= low[1]
+                && point[1] <= high[1]
+                && height >= land - super::BURIED_BY
+                && height <= land + COVERS_WITHIN
+                && covers(corners, point)
+        });
+        (!covered).then_some(land)
+    }
+}
+
 fn low(corners: &[Point; 3]) -> [f64; 2] {
     [
         corners

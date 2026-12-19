@@ -17,14 +17,31 @@ fn world() -> RecordId {
     id("skyrim.esm", 0x3C)
 }
 
-/// A land of flat ground at `height` in cell 0,0.
+/// A land of flat ground at `height` in cell 0,0, the bed of a lake 500 units
+/// deep: nobody walks on it, so the paths under it serve no ground above them.
 fn land(height: i32) -> GroundCell {
+    GroundCell {
+        water: Some(height + 500),
+        ..dry_land(height)
+    }
+}
+
+/// A land of flat dry ground at `height` in cell 0,0.
+fn dry_land(height: i32) -> GroundCell {
     GroundCell {
         worldspace: world(),
         x: 0,
         y: 0,
         heights: vec![height; 33 * 33],
         water: None,
+    }
+}
+
+/// The meshes under flat dry ground at height 0.
+fn dry(shapes: Vec<NavmeshShape>) -> NearHidden {
+    NearHidden {
+        navmeshes: shapes,
+        ground: vec![dry_land(0)],
     }
 }
 
@@ -510,21 +527,100 @@ fn a_triangle_only_a_link_keeps_is_pending() {
 }
 
 #[test]
-fn where_the_land_is_no_floor_only_paths_far_under_it_are_buried() {
-    // Blackreach: the land hangs over the paths people walk by a hundred units
-    // or two, which is no burying; thousands of units is.
-    let mut shallow = strip(0x10, 0, 6, -200);
-    shallow.place_name = Some("Blackreach 0,0".to_owned());
-    let found = buried(&near(vec![shallow], 0), 0, &[], &nothing());
-    assert_eq!(found.buried, 0);
-    assert_eq!(found.uncertain, 12);
+fn paths_not_far_under_bare_ground_are_left_to_lead_who_walks_there() {
+    // Blackreach 3,2: the game's own paths run a hundred units or two under
+    // the earth over a road, and characters walk the earth by them.
+    let found = buried(&dry(vec![strip(0x10, 0, 6, -200)]), 0, &[], &nothing());
+    assert_eq!(found.buried, 12);
+    assert!(found.candidates.is_empty(), "{found:?}");
+    assert_eq!(found.protected, 12);
+    assert_eq!(found.serving.len(), 12);
+    assert!(
+        found
+            .refused
+            .iter()
+            .all(|(_, reason)| *reason == Reason::GroundAbove)
+    );
+    // They are not held by a link alone: no dead part frees them.
+    assert!(found.pending.is_empty());
+    // Up to the margin they are left, beyond it they serve nothing.
+    let at = |depth: i32| buried(&dry(vec![strip(0x10, 0, 6, -depth)]), 0, &[], &nothing());
+    assert!(at(512).candidates.is_empty());
+    assert_eq!(at(513).candidates.len(), 12);
+    assert!(at(513).serving.is_empty());
+    assert_eq!(at(4_000).candidates.len(), 12);
+}
+
+#[test]
+fn paths_under_ground_that_has_other_paths_are_cut() {
+    // A mod raised the land and laid its own paths on it: the old ones under
+    // them lead nobody.
+    let found = buried(
+        &dry(vec![strip(0x10, 0, 6, -200), strip(0x11, 0, 6, 0)]),
+        0,
+        &[],
+        &nothing(),
+    );
+    assert_eq!(found.candidates.len(), 12, "{found:?}");
+    assert!(found.serving.is_empty());
+    // Other paths that are buried themselves cover nothing.
+    let found = buried(
+        &dry(vec![strip(0x10, 0, 6, -200), strip(0x11, 0, 6, -300)]),
+        0,
+        &[],
+        &nothing(),
+    );
     assert!(found.candidates.is_empty());
-    let mut deep = strip(0x11, 0, 6, -4_000);
-    deep.place_name = Some("Blackreach 0,0".to_owned());
-    let found = buried(&near(vec![deep], 0), 0, &[], &nothing());
-    assert_eq!(found.buried, 12);
-    assert_eq!(found.uncertain, 0);
-    // The same paths under Tamriel's land are buried.
-    let found = buried(&near(vec![strip(0x12, 0, 6, -200)], 0), 0, &[], &nothing());
-    assert_eq!(found.buried, 12);
+    assert_eq!(found.serving.len(), 12);
+}
+
+#[test]
+fn paths_under_a_lake_bed_or_a_cliff_serve_no_ground() {
+    // Under deep water nobody walks the land above.
+    let found = buried(&near(vec![strip(0x10, 0, 6, -200)], 0), 0, &[], &nothing());
+    assert_eq!(found.candidates.len(), 12);
+    // Characters wade through water to the knee: that land is walked.
+    let mut shallow = dry(vec![strip(0x10, 0, 6, -200)]);
+    shallow.ground[0].water = Some(28);
+    let found = buried(&shallow, 0, &[], &nothing());
+    assert!(found.candidates.is_empty(), "{found:?}");
+    assert_eq!(found.serving.len(), 12);
+    shallow.ground[0].water = Some(65);
+    assert_eq!(buried(&shallow, 0, &[], &nothing()).candidates.len(), 12);
+    // Land that rises 400 units every 128: nobody walks it, and half of its
+    // relief is taken off the depth, so the paths must lie deeper to be buried.
+    let mut steep = dry(vec![strip(0x10, 0, 6, -200)]);
+    for (at, height) in steep.ground[0].heights.iter_mut().enumerate() {
+        *height = i32::try_from(at % 33).unwrap_or_default() * 400;
+    }
+    let found = buried(&steep, 0, &[], &nothing());
+    assert!(found.serving.is_empty(), "{found:?}");
+    // The first square of the strip: the land rises from 0 to 400 over it,
+    // the paths lie 200 under its low side and that is no burying.
+    assert!(!found.candidates.contains(&0), "{found:?}");
+}
+
+#[test]
+fn a_finding_held_back_cuts_nothing_and_tells_what_it_did_not_judge() {
+    let found = Buried {
+        candidates: vec![1, 2, 3],
+        triangles: 10,
+        buried: 6,
+        carried: 1,
+        protected: 2,
+        refused: vec![(4, Reason::Linked), (5, Reason::Door)],
+        not_judged: 0,
+        uncertain: 1,
+        pending: vec![4],
+        serving: Vec::new(),
+    };
+    let held = found.held_back();
+    assert!(held.candidates.is_empty());
+    assert!(held.pending.is_empty());
+    // The three that would have been cut are no longer counted as buried.
+    assert_eq!(held.buried, 3);
+    assert_eq!(held.uncertain, 4);
+    // What was protected stays told.
+    assert_eq!(held.protected, 2);
+    assert_eq!(held.refused.len(), 2);
 }

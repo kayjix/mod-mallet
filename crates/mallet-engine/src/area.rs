@@ -34,6 +34,24 @@ static FILES: Mutex<Option<(String, Arc<LodLibrary>)>> = Mutex::new(None);
 /// The landscape textures of the setup last asked about (ADR 0047).
 static LAND_TEXTURES: Mutex<Option<(String, Arc<LandTextures>)>> = Mutex::new(None);
 
+/// The pictures of textures sent to the window lately, by setup, path and
+/// size, oldest first: a place next to the last one uses most of the same
+/// textures, and unpacking, shrinking and encoding one costs more than
+/// handing over what was made.
+static PICTURES: Mutex<Pictures> = Mutex::new(Pictures {
+    kept: std::collections::VecDeque::new(),
+    bytes: 0,
+});
+
+/// How many bytes of pictures are kept at most.
+const PICTURES_KEPT: usize = 128 * 1024 * 1024;
+
+/// What [`PICTURES`] holds.
+struct Pictures {
+    kept: std::collections::VecDeque<(String, Arc<String>)>,
+    bytes: usize,
+}
+
 /// A key for the setup `options` describe.
 pub(crate) fn setup_key(options: &ScanOptions) -> Option<String> {
     let (game, game_dir) = options.known_game()?;
@@ -51,6 +69,10 @@ pub(crate) fn forget() {
     }
     if let Ok(mut kept) = LAND_TEXTURES.lock() {
         *kept = None;
+    }
+    if let Ok(mut pictures) = PICTURES.lock() {
+        pictures.kept.clear();
+        pictures.bytes = 0;
     }
 }
 
@@ -287,8 +309,26 @@ pub fn area_mesh(options: &ScanOptions, path: &str) -> Option<LodMesh> {
 /// The texture at `path` below the data directory as a PNG `data:` address
 /// no wider or higher than `max_side`.
 pub fn area_texture(options: &ScanOptions, path: &str, max_side: u32) -> Option<String> {
+    let key = format!("{}|{path}|{max_side}", setup_key(options)?);
+    if let Ok(pictures) = PICTURES.lock()
+        && let Some((_, picture)) = pictures.kept.iter().find(|(known, _)| *known == key)
+    {
+        return Some(picture.as_str().to_owned());
+    }
     let bytes = file(options, &texture_path(path))?;
-    picture_of(&bytes, max_side)
+    let picture = picture_of(&bytes, max_side)?;
+    if let Ok(mut pictures) = PICTURES.lock()
+        && picture.len() <= PICTURES_KEPT / 4
+    {
+        pictures.bytes = pictures.bytes.saturating_add(picture.len());
+        pictures.kept.push_back((key, Arc::new(picture.clone())));
+        while pictures.bytes > PICTURES_KEPT
+            && let Some((_, old)) = pictures.kept.pop_front()
+        {
+            pictures.bytes = pictures.bytes.saturating_sub(old.len());
+        }
+    }
+    Some(picture)
 }
 
 /// The game's own icon, read from its program on this machine, as a `data:`
