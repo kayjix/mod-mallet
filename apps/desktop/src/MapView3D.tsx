@@ -49,7 +49,12 @@ import {
   UNDERSIDE_ONLY,
 } from "./ground-sides";
 import { bandSlice, clampLower, clampMetres, cutSpan, heightRangeOf, pickBand } from "./height-cut";
-import { HeightCutSlider, HeightCutTool, useHeightCutOn } from "./height-cut-controls";
+import {
+  type BarTools,
+  BarToolsAndCut,
+  HeightCutSlider,
+  useHeightCutOn,
+} from "./height-cut-controls";
 import { InfoTip } from "./info-tip";
 import { LoadingMallet } from "./LoadingMallet";
 import { LandLayer } from "./land-layer";
@@ -141,7 +146,7 @@ interface MapView3DProps {
   /** Shown over the relief. */
   children?: ReactNode;
   /** More tools for the bar along the top of the view, after the magic wand. */
-  tools?: ReactNode;
+  tools?: BarTools;
   /** How far from a picked collision the camera comes, in cells. */
   spotDistance?: number;
   /**
@@ -2363,8 +2368,15 @@ export function MapView3D({
               ) : (
                 editing.bar(control)
               )}
-              {tools}
-              {pathsHeights !== null && <HeightCutTool outside on={bandOn} onChange={setBandOn} />}
+              <BarToolsAndCut
+                tools={tools}
+                cut={{
+                  on: bandOn,
+                  onChange: setBandOn,
+                  outside: true,
+                  available: pathsHeights !== null,
+                }}
+              />
               {withObjects && <TreesTool />}
               <NamesTool />
               {withObjects && <ActionsTool />}

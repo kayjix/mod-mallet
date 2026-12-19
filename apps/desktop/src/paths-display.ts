@@ -10,7 +10,7 @@ import { SharedValue } from "./shared-value.ts";
 /** Which nets are drawn: all, only the repair's, only the game's. */
 export type NetsMode = "all" | "repair" | "game";
 
-/** The modes in the order the bar goes through them. */
+/** The modes in the order the menu lists them. */
 export const NETS_MODES: readonly NetsMode[] = ["all", "repair", "game"];
 
 /** What the view draws of the paths. */
@@ -25,12 +25,6 @@ export const ALL_PATHS: PathsDisplay = { nets: "all", hideTakenOut: false };
 
 /** What the view draws, for every card at once while the window is open. */
 export const pathsDisplay = new SharedValue<PathsDisplay>(ALL_PATHS);
-
-/** The mode after `mode` when the bar's button is clicked. */
-export function nextNets(mode: NetsMode): NetsMode {
-  const at = NETS_MODES.indexOf(mode);
-  return NETS_MODES[(at + 1) % NETS_MODES.length] ?? "all";
-}
 
 /** The kinds of what a repair takes out. */
 const TAKEN_OUT: readonly PathKind[] = ["takenOut", "repairRemoved"];
@@ -72,7 +66,7 @@ export function filterGroups(groups: readonly PathGroup[], display: PathsDisplay
   return groups.filter((group) => kindShown(group.kind, display));
 }
 
-/** Whether the display leaves out anything, for the bar's switch to say so. */
+/** Whether the display leaves out anything, for the bar's menu button to say so. */
 export function narrowed(display: PathsDisplay): boolean {
   return display.nets !== "all" || display.hideTakenOut;
 }

@@ -93,7 +93,7 @@ metres above the point, and where the lower end is on, also a metre below it
 (`pickBand`); with the lower end off a pick leaves it off. In the open world the
 same switch (scissors, "Show paths only between two heights", kept as
 `mallet.heightCut.exterior`) stands in the bar of `MapView3D` wherever paths are
-drawn; there the slider spans the heights of the paths drawn (the land would
+drawn (on the Paths page with the paths on it is the third switch of the panel behind the bar's one sign for how the nets are drawn, handed over by the view as `BarTools`, see [Paths](paths.md)); there the slider spans the heights of the paths drawn (the land would
 make it too coarse for a harbour), both ends act on the paths only, it starts
 open at both ends, and a double-click sets the level over the ground under the
 pointer (the ray met with the relief or the fine land, `hitAlongRay`). The slider
@@ -652,3 +652,4 @@ changed.
 - 2026-12-18: after *Done* in the move mode the paths of the place are laid anew around the moved group and the reach of the places that went along is told (`relay-after.ts`, shared with *Move apart*); the two rules of what goes along are kept side by side on purpose. Not tried in the window.
 - 2026-12-19: what stands on a moved object and has no move of its own goes with it in every view and in the patch (the engine finds it; at the Solitude harbour of the reference setup the nine moves of the Midwood Isle longboat, recorded on 2026-12-01, had left 12 things behind: 6 places, 2 markers and 4 characters); the sign of a place or a character can be dragged in the move mode. Not tried in the game.
 - 2026-12-19: free flight (key L, the plane in the camera's group, `fly-camera.ts`, `flight.tsx`; group `fly` of the keys; mouse look with a button held, the wheel sets the speed, leaving orbits round the point in front), the camera below the horizon and below the water and the ground with the undersides drawn faintly (`ground-sides.ts`), and the height cut as a band with a lower end for the paths, also outdoors (`height-cut.ts`). Tried in the browser preview with sample data, not on the real setup nor in the real window.
+- 2026-12-20: the signs of the camera's group are as narrow as the other signs of the bar (30 px), and the page of paths takes the switch of the height cut into one panel with its other display switches (a view's `tools` may be a function that gets the switch, `BarTools`), so that the exterior bar fits in two rows at 1280×720; a room with several floors still takes three, as the floor tool is a row of its own there.

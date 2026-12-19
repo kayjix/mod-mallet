@@ -172,10 +172,12 @@
 }
 
 /* The tools as signs (ADR 0095): their words are in the tooltips. */
+/* As narrow as the other signs of the bar, so that the bar of a half-width view fits in two rows. */
 .view-toolbar-camera .map-zoom-button {
   display: inline-grid;
   place-items: center;
   min-width: 30px;
+  padding: 4px 6px;
 }
 
 .view-toolbar .view-sign,

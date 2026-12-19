@@ -2,7 +2,14 @@
 // along the right edge. The rules are in `height-cut.ts`.
 
 import { ScissorsLineDashed } from "lucide-react";
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useSession } from "./Actions";
 import { clampLower, clampUpper, keyMetres, metresLabel, wheelMetres } from "./height-cut";
 import { heightCutTexts } from "./height-cut-texts";
@@ -54,6 +61,36 @@ export function HeightCutTool({
         label={outside ? heightCutTexts[lang].toggleOutside : heightCutTexts[lang].toggle}
       />
     </span>
+  );
+}
+
+/** The switch of the cut as a view hands it to a bar that wants to place it itself. */
+export interface HeightCutSwitch {
+  on: boolean;
+  onChange: (on: boolean) => void;
+  /** In the open world, where only the paths are cut. */
+  outside: boolean;
+  /** Whether the view has anything to cut now. */
+  available: boolean;
+}
+
+/**
+ * The tools a page adds to the bar of a view: nodes, which the view follows
+ * with its own switch of the cut, or a function that gets the switch and
+ * places it (in a menu, say) instead.
+ */
+export type BarTools = ReactNode | ((cut: HeightCutSwitch) => ReactNode);
+
+/** The tools of a page, and the cut's own switch unless the page placed it. */
+export function BarToolsAndCut({ tools, cut }: { tools: BarTools; cut: HeightCutSwitch }) {
+  if (typeof tools === "function") {
+    return <>{tools(cut)}</>;
+  }
+  return (
+    <>
+      {tools}
+      {cut.available && <HeightCutTool outside={cut.outside} on={cut.on} onChange={cut.onChange} />}
+    </>
   );
 }
 

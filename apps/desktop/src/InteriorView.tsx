@@ -48,7 +48,12 @@ import {
   pickBand,
   startMetres,
 } from "./height-cut";
-import { HeightCutSlider, HeightCutTool, useHeightCutOn } from "./height-cut-controls";
+import {
+  type BarTools,
+  BarToolsAndCut,
+  HeightCutSlider,
+  useHeightCutOn,
+} from "./height-cut-controls";
 import { InfoTip } from "./info-tip";
 import { interiorTexts } from "./interior-texts";
 import { LoadingMallet } from "./LoadingMallet";
@@ -132,7 +137,7 @@ export interface InteriorViewProps {
   /** Shown over the view. */
   children?: ReactNode;
   /** More tools for the bar along the top of the view, after the magic wand. */
-  tools?: ReactNode;
+  tools?: BarTools;
   /** The repair of paths to show over the view (ADR 0058), if any. */
   paths?: PathsOverlay | null;
   /** Draws more over the view after everything else; see `MapView3D`. */
@@ -1125,8 +1130,10 @@ export function InteriorView({
                   onAll={(all) => setFloorPick(all ? "all" : null)}
                 />
               )}
-              {tools}
-              <HeightCutTool on={cutOn} onChange={setCutOn} />
+              <BarToolsAndCut
+                tools={tools}
+                cut={{ on: cutOn, onChange: setCutOn, outside: false, available: true }}
+              />
               <TreesTool />
               <NamesTool places={false} />
               <ActionsTool />

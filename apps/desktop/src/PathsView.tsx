@@ -36,6 +36,7 @@ import type { SpotsReach } from "./generated/spots-reach";
 import type { WorldCheck } from "./generated/world-check";
 import type { WorldPlace } from "./generated/world-module";
 import type { PathProof } from "./generated/written-patch";
+import { BarToolsAndCut, type HeightCutSwitch } from "./height-cut-controls";
 import { InteriorView } from "./InteriorView";
 import { InfoTip } from "./info-tip";
 import { lostAsk, lostAskKey, lostNow } from "./lost-now";
@@ -72,7 +73,7 @@ import {
 import { type LostSort, type PathsBetweenTexts, pathsBetweenTexts } from "./paths-between-texts";
 import { CardHead, CardLine, consoleOf, type FilterChip, FilterChips, ShowAll } from "./paths-card";
 import { filterGroups, pathsDisplay } from "./paths-display";
-import { PathsDisplayTools } from "./paths-display-tools";
+import { PathsDisplayMenu } from "./paths-display-tools";
 import { sceneProps, stillMoves } from "./paths-game-view";
 import type { PathMarks, PathsOverlay } from "./paths-layer";
 import { LegendBox } from "./paths-legend-box";
@@ -1517,12 +1518,16 @@ function PathsStage({
         {extra}
       </LegendBox>
     ));
-  const tools = (
-    <>
-      {pathsMode.tool}
-      {pathsMode.on && <PathsDisplayTools />}
-    </>
-  );
+  // With the mode on, the nets and the height band share one menu in the bar.
+  const tools = (cut: HeightCutSwitch) =>
+    pathsMode.on ? (
+      <>
+        {pathsMode.tool}
+        <PathsDisplayMenu cut={cut} />
+      </>
+    ) : (
+      <BarToolsAndCut tools={pathsMode.tool} cut={cut} />
+    );
   // The eye at the right of the bar: the repair drawn, or the place as the game has it today.
   const eye = useMemo(
     () => ({
