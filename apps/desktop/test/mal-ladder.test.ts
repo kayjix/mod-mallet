@@ -133,3 +133,23 @@ test("cells beside a place with nothing to cut change nothing", () => {
   const rungs = rungsOf(check(stables, [graft("A.esp")]));
   assert.deepEqual(rungsWithAround(rungs, [check(beside, [])]), rungs);
 });
+
+test("laying paths anew comes first, goes with the cut, and another way falls back to the cut alone", () => {
+  const relay = {
+    type: "relay" as const,
+    within: [0, 0, 512, 512] as [number, number, number, number],
+  };
+  const offered = check(stables, [{ type: "dissolve" }, relay]);
+  const rungs = rungsOf(offered);
+  assert.deepEqual(
+    rungs.map((rung) => rung.finding),
+    ["relay", "buried"],
+  );
+  const first = rungs[0];
+  assert.ok(first);
+  assert.equal(first.id, "relay");
+  assert.deepEqual(choiceOfRung(offered, first).steps, [{ type: "dissolve" }, relay]);
+  // Turned down, Mal offers the cut alone.
+  assert.equal(nextRung(rungs, ["relay"])?.finding, "buried");
+  assert.deepEqual(choiceOfRung(offered, rungs[1] ?? first).steps, [{ type: "dissolve" }]);
+});

@@ -146,6 +146,7 @@ export function WorldModule({
   const { progress } = results;
   const running = isRunning(progress);
   const [scope, setScope] = useState<Scope>("touched");
+  const [style, setStyle] = useState<"minimal" | "thorough">("minimal");
   const [cores, setCores] = useWorldCores();
   const [confirming, setConfirming] = useState(false);
   const [group, setGroup] = useState<WorldGroup | null>(null);
@@ -161,12 +162,12 @@ export function WorldModule({
           : scope === "whole"
             ? { type: "whole" }
             : { type: "touched" },
-      style: "minimal",
+      style,
       cores,
       known: knownLocations(report),
       stacks: (report.pathStacks ?? []) as PathStack[],
     }),
-    [scope, cores, around, report],
+    [scope, style, cores, around, report],
   );
   useEffect(() => {
     let current = true;
@@ -285,11 +286,11 @@ export function WorldModule({
           <Segmented<"minimal" | "thorough">
             small
             label={w.styleLabel}
-            value="minimal"
-            onChange={() => {}}
+            value={style}
+            onChange={setStyle}
             items={[
               { id: "minimal", label: w.styleMinimal, hint: w.styleMinimalHint },
-              { id: "thorough", label: w.styleThorough, hint: w.styleThoroughHint, disabled: true },
+              { id: "thorough", label: w.styleThorough, hint: w.styleThoroughHint },
             ]}
           />
         </Control>
@@ -512,7 +513,7 @@ function PlaceRow({
         <span className="paths-row-lost" title={protectedPaths > 0 ? w.protectedHint : undefined}>
           {parts.join(" · ")}
         </span>
-        {(kept || silent || refused !== null) && (
+        {(kept || silent || place.relay || refused !== null) && (
           <span className="paths-row-chips">
             {refused !== null && (
               <Chip title={w.graftRefused(t.reasons[refused.type])}>{w.laterBuilt}</Chip>
@@ -522,6 +523,7 @@ function PlaceRow({
                 {w.kept}
               </Chip>
             )}
+            {place.relay && <Chip title={w.laidAnewHint}>{w.laidAnew}</Chip>}
             {silent && <Chip title={m.notHereHint}>{w.malAway}</Chip>}
           </span>
         )}
@@ -546,6 +548,7 @@ function PlaceRow({
                 scope={report}
                 location={place.location}
                 stacks={stacks}
+                style={place.relay ? "thorough" : "minimal"}
                 onPreview={onPreview}
               />
             ) : (

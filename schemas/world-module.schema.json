@@ -104,6 +104,13 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "uncertain": {
+          "description": "How many lie under the land but not far enough to be sure: in a\nworldspace underground (Blackreach) the land is no floor to measure\nagainst within a few hundred units, so they are not judged and not\ncut.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
         }
       },
       "required": [
@@ -146,6 +153,45 @@
         }
       ]
     },
+    "DoorTarget": {
+      "description": "Where a door is to lead: the door on the other side, and where the\nplayer arrives there (ADR 0067).",
+      "type": "object",
+      "properties": {
+        "arrival": {
+          "description": "Where the player arrives, in whole game units; `None` keeps the\npoint the door has.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "door": {
+          "description": "The door on the other side.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "facing": {
+          "description": "Which way the player faces there, in thousandths of a radian;\n`None` keeps it.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "required": [
+        "door"
+      ]
+    },
     "LoserServes": {
       "description": "One earlier mod's paths and what only they serve.",
       "type": "object",
@@ -165,6 +211,72 @@
       "required": [
         "plugin",
         "serves"
+      ]
+    },
+    "ObjectMove": {
+      "description": "One placed object moved: by how much, and where it was found.",
+      "type": "object",
+      "properties": {
+        "cell": {
+          "description": "The interior cell it stands in, by its editor ID; `None` outside.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "description": "Where it stood when it was moved, in whole game units. Only a hint\nfor finding it: the plugin starts from where the game has it.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "object": {
+          "description": "The object.",
+          "$ref": "#/$defs/ObjectRef"
+        },
+        "offset": {
+          "description": "How far it goes east, north and up, in game units (about 1.4 cm\neach).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "restore": {
+          "description": "The plugin whose version of the object's placement is taken back\n(ADR 0117): its base object, where it stands, its size, whether it\nis switched off, and what switches it on. The offset and the turn\nthen apply to that version. `None` keeps the version the game uses.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "teleport": {
+          "description": "For a door: where its teleport is to lead instead, when stacked\ndoors are merged into one (ADR 0067).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DoorTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn": {
+          "description": "How far it turns about the upright axis through its own origin, in\ndegrees, the way the game counts (clockwise seen from above).",
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "object",
+        "from",
+        "offset",
+        "turn"
       ]
     },
     "ObjectRef": {
@@ -259,6 +371,407 @@
           "description": "Both the override and the version it overrode serve something of\ntheir own.",
           "type": "string",
           "const": "mixed"
+        }
+      ]
+    },
+    "PathBuild": {
+      "description": "Paths to build for the objects one mod placed in one place without\npaths (ADR 0118): the value of a `pathbuild:` choice.",
+      "type": "object",
+      "properties": {
+        "location": {
+          "description": "Where.",
+          "$ref": "#/$defs/PathLocation"
+        },
+        "objects": {
+          "description": "Its objects there, as the scan found them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "plugin": {
+          "description": "The mod that placed the objects.",
+          "type": "string"
+        },
+        "relay": {
+          "description": "Set where the paths of the place are laid anew after the patch (package\n2C) instead of built for a mod's objects: `objects` are then the\nobjects in conflict, which say where the region lies, and `plugin`\nstays empty.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathRelay"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "location",
+        "plugin",
+        "objects"
+      ]
+    },
+    "PathBuildCheck": {
+      "description": "What building paths for a place would do, checked on the setup as it\nis.",
+      "type": "object",
+      "properties": {
+        "addedTriangles": {
+          "description": "The new triangles, by their corners, to draw.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        },
+        "build": {
+          "description": "The build checked.",
+          "$ref": "#/$defs/PathBuild"
+        },
+        "insideBuildings": {
+          "description": "How many of the triangles taken out lay inside a building (a\nfoundation, a wall): paths nobody can walk, cut out with the rest.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "joined": {
+          "description": "How many places of new triangles join the paths around.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "joints": {
+          "description": "What was done about corners where new paths met others at a point\nonly, where there were any (laid anew by the generator).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathBuildJoints"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "laid": {
+          "description": "How many new triangles are laid.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "laidSquareMetres": {
+          "description": "How much ground the new triangles cover, in square metres.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "lost": {
+          "description": "The places characters reach today, through the objects, and no\nlonger with the new paths, by name.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "navmeshes": {
+          "description": "The meshes that change, as in\n[`crate::walkway_repair::RepairedPaths::navmesh`], sorted.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "newMeshes": {
+          "description": "How many navigation meshes are made new, for cells that had none (ADR\n0119).",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "quality": {
+          "description": "How far the result can be trusted, where the generator made it\n(ADR 0119); `None` where nothing is made by it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathBuildQuality"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reached": {
+          "description": "The places characters walk to that they reach only with the new\npaths, by name.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "refusal": {
+          "description": "Why it cannot be built; `None` where it can.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathBuildRefusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "removedTriangles": {
+          "description": "The triangles taken out, by their corners, to draw.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "maxItems": 3,
+            "minItems": 3
+          }
+        },
+        "takenOut": {
+          "description": "How many triangles of the paths around are taken out: the objects\nstand in them.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "build",
+        "takenOut",
+        "laid",
+        "laidSquareMetres",
+        "joined",
+        "navmeshes",
+        "reached",
+        "lost",
+        "removedTriangles",
+        "addedTriangles"
+      ]
+    },
+    "PathBuildJoints": {
+      "description": "The corners where new paths and the paths around them, or two stretches\nof new paths, met at a point only, and what was done about them.",
+      "type": "object",
+      "properties": {
+        "found": {
+          "description": "How many corners there were.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "laid": {
+          "description": "How many triangles were laid in the gaps to join them.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "left": {
+          "description": "How many corners stay joined at the corner only: the floor between is\nnot walkable, something solid stands there, or the gap is too wide.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "solid": {
+          "description": "Of those left, how many because something solid stands in the gap.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "steep": {
+          "description": "Of those left, how many because the floor between is too steep.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "wide": {
+          "description": "Of those left, how many because the gap is too wide for a triangle.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "found",
+        "laid",
+        "left"
+      ]
+    },
+    "PathBuildQuality": {
+      "description": "The checks behind a [`PathQualityTier`].",
+      "type": "object",
+      "properties": {
+        "clearance": {
+          "description": "How much of what the new triangles cover is ground at their height,\naway from walls, in percent.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "coverage": {
+          "description": "How much of the walkable ground the new paths cover, in percent.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "leansOnOld": {
+          "description": "How many of the proofs that characters reach the doors and markers\n(or keep the ways through the region) rest on old paths that were\ngiven back: reached with them, not without. 0 where the new paths\nstand on their own.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "lost": {
+          "description": "How many places characters reach today and no longer with the new\npaths.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "of": {
+          "description": "The doors and map markers of the place the new paths are to reach.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "reached": {
+          "description": "The doors and map markers of the place that characters reach over the\npaths with the new ones.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "tier": {
+          "description": "The tier the checks give.",
+          "$ref": "#/$defs/PathQualityTier"
+        }
+      },
+      "required": [
+        "tier",
+        "coverage",
+        "clearance",
+        "reached",
+        "of"
+      ]
+    },
+    "PathBuildRefusal": {
+      "description": "Why paths cannot be built for a place.",
+      "oneOf": [
+        {
+          "description": "The game is one Mod Mallet writes no plugins for.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "other-game"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The place, its paths or its objects could not be read.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-read"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The game starts with the objects switched off (by their own flag or by\nan enable parent that is): a quest or a script brings them in later,\nand there is nothing to build paths for at the start.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "switched-off"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The objects stand on no paths and carry no ground to lay: nothing\nto do.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "nothing-to-do"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The place is too large to build at once.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "too-large"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Nothing new would join the paths around: characters could not get\nonto it.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "nothing-joins"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Another repair of the patch writes one of the meshes it changes.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "mesh-taken"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A changed mesh cannot be copied into the plugin of paths.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "not-copied"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },
@@ -769,6 +1282,59 @@
         "losers"
       ]
     },
+    "PathQualityTier": {
+      "description": "How far paths the generator made can be trusted (ADR 0119): from the\nchecks that need no reference. Automatic keeps only *good* results,\nasks about *okay* ones and never keeps *experimental* ones.",
+      "oneOf": [
+        {
+          "description": "Covers the walkable ground, keeps its distance from walls and reaches\nevery door and map marker there.",
+          "type": "string",
+          "const": "good"
+        },
+        {
+          "description": "Covers most of it and reaches most doors and markers.",
+          "type": "string",
+          "const": "okay"
+        },
+        {
+          "description": "Anything else.",
+          "type": "string",
+          "const": "experimental"
+        }
+      ]
+    },
+    "PathRelay": {
+      "description": "The world a region is laid anew for: as it looks after the patch. When the\npatch is written, the objects it really hides and moves take the place\nof these; they are what the check before it was made with.",
+      "type": "object",
+      "properties": {
+        "hidden": {
+          "description": "The objects the patch hides: they stand nowhere in the new world.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectRef"
+          }
+        },
+        "moves": {
+          "description": "The objects the patch moves: they stand at their new place.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ObjectMove"
+          }
+        },
+        "within": {
+          "description": "A box that belongs to the region besides the objects' own (west,\nsouth, east, north, in game units): where two nets lie over each other\nor a mesh was replaced, there may be no object to say where.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        }
+      }
+    },
     "PathStack": {
       "description": "A place where two plugins laid paths over each other: triangles of two\ndifferent meshes lie on the same floor, one over the other, without a\nlink between them. The game takes one of them at each spot, so\ncharacters there may walk oddly, get stuck or take detours. What the\nfinding `navmeshes.paths-stacked` is about, one place and pair at a\ntime.",
       "type": "object",
@@ -1007,6 +1573,40 @@
         }
       ]
     },
+    "RelayProposal": {
+      "description": "What laying a place with no safe repair anew would do, ready to offer\nfirst: the choice that keeps it and its check with the generator's tier.",
+      "type": "object",
+      "properties": {
+        "build": {
+          "description": "The choice, `pathbuild:relay|<place>` (see [`PathBuild::key`]).",
+          "$ref": "#/$defs/PathBuild"
+        },
+        "check": {
+          "description": "What the relay does, checked on the setup as it is.",
+          "$ref": "#/$defs/PathBuildCheck"
+        },
+        "offerFirst": {
+          "description": "Whether the relay is worth offering before the path tools: it can be\nmade, and is rated *good* or *okay*.",
+          "type": "boolean"
+        },
+        "tier": {
+          "description": "The tier of the result, `None` where the generator rated nothing or\nrefused.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathQualityTier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "build",
+        "check",
+        "offerFirst"
+      ]
+    },
     "ServedPlace": {
       "description": "One place characters walk to and who had a hand in it.",
       "type": "object",
@@ -1222,6 +1822,17 @@
         "provenance": {
           "description": "Who placed what, and whose paths serve it.",
           "$ref": "#/$defs/PlaceProvenance"
+        },
+        "relay": {
+          "description": "What laying the bare ground of the cut anew would do (the thorough\nstyle only): the box, the paths taken out and laid, the places lost,\nthe tier. `None` where the style is minimal or nothing would be laid.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RelayProposal"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "slits": {
           "description": "The slits in the paths over roads, closed or left.",
@@ -1524,6 +2135,11 @@
           "default": 0,
           "minimum": 0
         },
+        "relay": {
+          "description": "Whether the thorough style lays paths anew here, over the ground the\ncut leaves bare.",
+          "type": "boolean",
+          "default": false
+        },
         "slits": {
           "description": "How many slits in the paths over roads a repair closes here.",
           "type": "integer",
@@ -1779,6 +2395,30 @@
             "type",
             "navmesh",
             "loser"
+          ]
+        },
+        {
+          "description": "Paths are laid anew over a box (west, south, east, north, in game\nunits): where cutting what lies buried leaves ground bare that\ncharacters can walk on, the paths of the region are made again from the\nworld above ([`crate::path_build::PathRelay`]). Made together with the\ncut, as the thorough style of the module does; the patch writes the\nregion as a repair of its own kind, read back and proved as every\nregion laid anew is.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "relay"
+            },
+            "within": {
+              "description": "The box of the region.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "required": [
+            "type",
+            "within"
           ]
         }
       ]

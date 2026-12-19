@@ -25,11 +25,55 @@ export type WorldStep =
        */
       navmesh: string;
       type: "graft";
+    }
+  | {
+      type: "relay";
+      /**
+       * The box of the region.
+       *
+       * @minItems 4
+       * @maxItems 4
+       */
+      within: [number, number, number, number];
     };
 /**
  * What an override of a mesh is for (concept 3 and 7).
  */
 export type OverrideClass = "preventive" | "own-paths" | "mixed";
+/**
+ * Why paths cannot be built for a place.
+ */
+export type PathBuildRefusal =
+  | {
+      type: "other-game";
+    }
+  | {
+      type: "not-read";
+    }
+  | {
+      type: "switched-off";
+    }
+  | {
+      type: "nothing-to-do";
+    }
+  | {
+      type: "too-large";
+    }
+  | {
+      type: "nothing-joins";
+    }
+  | {
+      type: "mesh-taken";
+    }
+  | {
+      type: "not-copied";
+    };
+/**
+ * How far paths the generator made can be trusted (ADR 0119): from the
+ * checks that need no reference. Automatic keeps only *good* results,
+ * asks about *okay* ones and never keeps *experimental* ones.
+ */
+export type PathQualityTier = "good" | "okay" | "experimental";
 
 /**
  * What one place offers in "Mallet your world": who placed what and whose
@@ -80,6 +124,12 @@ export interface WorldCheck {
         type: "interior";
       };
   provenance: PlaceProvenance;
+  /**
+   * What laying the bare ground of the cut anew would do (the thorough
+   * style only): the box, the paths taken out and laid, the places lost,
+   * the tier. `None` where the style is minimal or nothing would be laid.
+   */
+  relay?: RelayProposal | null;
   slits?: SlitCount;
 }
 /**
@@ -125,6 +175,13 @@ export interface BuriedCount {
    * How many triangles it has.
    */
   triangles: number;
+  /**
+   * How many lie under the land but not far enough to be sure: in a
+   * worldspace underground (Blackreach) the land is no floor to measure
+   * against within a few hundred units, so they are not judged and not
+   * cut.
+   */
+  uncertain?: number;
 }
 /**
  * How many triangles are left alone for one reason.
@@ -572,6 +629,376 @@ export interface StackProvenance {
    * What only the second's meshes serve.
    */
   secondServes: ServedPlace[];
+}
+/**
+ * What laying a place with no safe repair anew would do, ready to offer
+ * first: the choice that keeps it and its check with the generator's tier.
+ */
+export interface RelayProposal {
+  build: PathBuild;
+  check: PathBuildCheck;
+  /**
+   * Whether the relay is worth offering before the path tools: it can be
+   * made, and is rated *good* or *okay*.
+   */
+  offerFirst: boolean;
+  /**
+   * The tier of the result, `None` where the generator rated nothing or
+   * refused.
+   */
+  tier?: PathQualityTier | null;
+}
+/**
+ * The choice, `pathbuild:relay|<place>` (see [`PathBuild::key`]).
+ */
+export interface PathBuild {
+  /**
+   * Where.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * Its objects there, as the scan found them.
+   */
+  objects: ObjectRef[];
+  /**
+   * The mod that placed the objects.
+   */
+  plugin: string;
+  /**
+   * Set where the paths of the place are laid anew after the patch (package
+   * 2C) instead of built for a mod's objects: `objects` are then the
+   * objects in conflict, which say where the region lies, and `plugin`
+   * stays empty.
+   */
+  relay?: PathRelay | null;
+}
+/**
+ * The world a region is laid anew for: as it looks after the patch. When the
+ * patch is written, the objects it really hides and moves take the place
+ * of these; they are what the check before it was made with.
+ */
+export interface PathRelay {
+  /**
+   * The objects the patch hides: they stand nowhere in the new world.
+   */
+  hidden?: ObjectRef[];
+  /**
+   * The objects the patch moves: they stand at their new place.
+   */
+  moves?: ObjectMove[];
+  /**
+   * A box that belongs to the region besides the objects' own (west,
+   * south, east, north, in game units): where two nets lie over each other
+   * or a mesh was replaced, there may be no object to say where.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  within?: [number, number, number, number] | null;
+}
+/**
+ * One placed object moved: by how much, and where it was found.
+ */
+export interface ObjectMove {
+  /**
+   * The interior cell it stands in, by its editor ID; `None` outside.
+   */
+  cell?: string | null;
+  /**
+   * Where it stood when it was moved, in whole game units. Only a hint
+   * for finding it: the plugin starts from where the game has it.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  from: [number, number, number];
+  object: ObjectRef2;
+  /**
+   * How far it goes east, north and up, in game units (about 1.4 cm
+   * each).
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  offset: [number, number, number];
+  /**
+   * The plugin whose version of the object's placement is taken back
+   * (ADR 0117): its base object, where it stands, its size, whether it
+   * is switched off, and what switches it on. The offset and the turn
+   * then apply to that version. `None` keeps the version the game uses.
+   */
+  restore?: string | null;
+  /**
+   * For a door: where its teleport is to lead instead, when stacked
+   * doors are merged into one (ADR 0067).
+   */
+  teleport?: DoorTarget | null;
+  /**
+   * How far it turns about the upright axis through its own origin, in
+   * degrees, the way the game counts (clockwise seen from above).
+   */
+  turn: number;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef2 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * Where a door is to lead: the door on the other side, and where the
+ * player arrives there (ADR 0067).
+ */
+export interface DoorTarget {
+  /**
+   * Where the player arrives, in whole game units; `None` keeps the
+   * point the door has.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  arrival?: [number, number, number] | null;
+  door: ObjectRef3;
+  /**
+   * Which way the player faces there, in thousandths of a radian;
+   * `None` keeps it.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  facing?: [number, number, number] | null;
+}
+/**
+ * A placed object, by the plugin that placed it first and its number in
+ * that plugin. Unlike a form ID as the game shows it, this does not
+ * depend on the load order.
+ */
+export interface ObjectRef3 {
+  /**
+   * The object's number in that plugin.
+   */
+  localId: number;
+  /**
+   * The plugin's file name.
+   */
+  plugin: string;
+}
+/**
+ * What the relay does, checked on the setup as it is.
+ */
+export interface PathBuildCheck {
+  /**
+   * The new triangles, by their corners, to draw.
+   */
+  addedTriangles: [[number, number, number], [number, number, number], [number, number, number]][];
+  build: PathBuild1;
+  /**
+   * How many of the triangles taken out lay inside a building (a
+   * foundation, a wall): paths nobody can walk, cut out with the rest.
+   */
+  insideBuildings?: number;
+  /**
+   * How many places of new triangles join the paths around.
+   */
+  joined: number;
+  /**
+   * What was done about corners where new paths met others at a point
+   * only, where there were any (laid anew by the generator).
+   */
+  joints?: PathBuildJoints | null;
+  /**
+   * How many new triangles are laid.
+   */
+  laid: number;
+  /**
+   * How much ground the new triangles cover, in square metres.
+   */
+  laidSquareMetres: number;
+  /**
+   * The places characters reach today, through the objects, and no
+   * longer with the new paths, by name.
+   */
+  lost: string[];
+  /**
+   * The meshes that change, as in
+   * [`crate::walkway_repair::RepairedPaths::navmesh`], sorted.
+   */
+  navmeshes: string[];
+  /**
+   * How many navigation meshes are made new, for cells that had none (ADR
+   * 0119).
+   */
+  newMeshes?: number;
+  /**
+   * How far the result can be trusted, where the generator made it
+   * (ADR 0119); `None` where nothing is made by it.
+   */
+  quality?: PathBuildQuality | null;
+  /**
+   * The places characters walk to that they reach only with the new
+   * paths, by name.
+   */
+  reached: string[];
+  /**
+   * Why it cannot be built; `None` where it can.
+   */
+  refusal?: PathBuildRefusal | null;
+  /**
+   * The triangles taken out, by their corners, to draw.
+   */
+  removedTriangles: [[number, number, number], [number, number, number], [number, number, number]][];
+  /**
+   * How many triangles of the paths around are taken out: the objects
+   * stand in them.
+   */
+  takenOut: number;
+}
+/**
+ * The build checked.
+ */
+export interface PathBuild1 {
+  /**
+   * Where.
+   */
+  location:
+    | {
+        type: "exterior";
+        /**
+         * The worldspace's internal name.
+         */
+        world: string;
+        /**
+         * The cell's column.
+         */
+        x: number;
+        /**
+         * The cell's row.
+         */
+        y: number;
+      }
+    | {
+        /**
+         * The cell's internal name.
+         */
+        cell: string;
+        type: "interior";
+      };
+  /**
+   * Its objects there, as the scan found them.
+   */
+  objects: ObjectRef[];
+  /**
+   * The mod that placed the objects.
+   */
+  plugin: string;
+  /**
+   * Set where the paths of the place are laid anew after the patch (package
+   * 2C) instead of built for a mod's objects: `objects` are then the
+   * objects in conflict, which say where the region lies, and `plugin`
+   * stays empty.
+   */
+  relay?: PathRelay | null;
+}
+/**
+ * The corners where new paths and the paths around them, or two stretches
+ * of new paths, met at a point only, and what was done about them.
+ */
+export interface PathBuildJoints {
+  /**
+   * How many corners there were.
+   */
+  found: number;
+  /**
+   * How many triangles were laid in the gaps to join them.
+   */
+  laid: number;
+  /**
+   * How many corners stay joined at the corner only: the floor between is
+   * not walkable, something solid stands there, or the gap is too wide.
+   */
+  left: number;
+  /**
+   * Of those left, how many because something solid stands in the gap.
+   */
+  solid?: number;
+  /**
+   * Of those left, how many because the floor between is too steep.
+   */
+  steep?: number;
+  /**
+   * Of those left, how many because the gap is too wide for a triangle.
+   */
+  wide?: number;
+}
+/**
+ * The checks behind a [`PathQualityTier`].
+ */
+export interface PathBuildQuality {
+  /**
+   * How much of what the new triangles cover is ground at their height,
+   * away from walls, in percent.
+   */
+  clearance: number;
+  /**
+   * How much of the walkable ground the new paths cover, in percent.
+   */
+  coverage: number;
+  /**
+   * How many of the proofs that characters reach the doors and markers
+   * (or keep the ways through the region) rest on old paths that were
+   * given back: reached with them, not without. 0 where the new paths
+   * stand on their own.
+   */
+  leansOnOld?: number;
+  /**
+   * How many places characters reach today and no longer with the new
+   * paths.
+   */
+  lost?: number;
+  /**
+   * The doors and map markers of the place the new paths are to reach.
+   */
+  of: number;
+  /**
+   * The doors and map markers of the place that characters reach over the
+   * paths with the new ones.
+   */
+  reached: number;
+  /**
+   * The tier the checks give.
+   */
+  tier: "good" | "okay" | "experimental";
 }
 /**
  * The slits in the paths over roads, closed or left.

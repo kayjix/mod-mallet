@@ -387,7 +387,10 @@ fn built_records(
     origins: &mut Vec<Origin>,
 ) {
     use mallet_core::path_build::PathBuildRefusal;
-    for build in &repairs.builds {
+    // The regions the places of "Mallet your world" ask for come after those the
+    // patch lays itself.
+    let asked = crate::path_world::relay_builds(repairs, refused);
+    for build in repairs.builds.iter().chain(&asked) {
         // Only a region laid anew takes the cuts of a place into its meshes.
         let none = BTreeMap::new();
         let reason = match crate::path_build::build_records(

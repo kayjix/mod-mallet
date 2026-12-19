@@ -183,6 +183,10 @@ pub struct WorldPlace {
     /// Whether an override of a later mod pushed other paths out for no
     /// reason here.
     pub displaced: bool,
+    /// Whether the thorough style lays paths anew here, over the ground the
+    /// cut leaves bare.
+    #[serde(default)]
+    pub relay: bool,
     /// The fingerprint of the place when it was looked at; a change since
     /// is what "changed since" means.
     pub fingerprint: String,

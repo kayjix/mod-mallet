@@ -94,6 +94,10 @@ export interface PathsWorldTexts {
   legendBackMany: string;
   legendSlits: string;
   legendSlitsOpen: string;
+  legendLaid: string;
+  /** The chip of a place where paths are laid anew, and what it says. */
+  laidAnew: string;
+  laidAnewHint: string;
   /** The line on an open card about the slits in roads, and its tooltip. */
   slitsLine: (closed: number, left: number) => string;
   slitsHint: (slits: SlitCount) => string;
@@ -119,7 +123,8 @@ const en: PathsWorldTexts = {
   styleMinimalHint:
     "Only cuts out paths buried in the ground and brings back paths a mod pushed out.",
   styleThorough: "Thorough",
-  styleThoroughHint: "Later.",
+  styleThoroughHint:
+    "Does what Minimal does, and where cutting buried paths leaves dry ground bare that people can walk on, lays new paths over it. Takes longer.",
   coresLabel: "Cores",
   coresFew: (threads) => `Few (${threads})`,
   coresHalf: "Half",
@@ -200,6 +205,9 @@ const en: PathsWorldTexts = {
   legendBackMany: "Paths brought back",
   legendSlits: "Gaps in roads closed",
   legendSlitsOpen: "Gaps in roads left open",
+  legendLaid: "Paths laid anew",
+  laidAnew: "Laid anew",
+  laidAnewHint: "New paths are laid over the bare ground the cut leaves.",
   slitsLine: (closed, left) =>
     [
       closed > 0
@@ -239,7 +247,8 @@ const de: PathsWorldTexts = {
   styleMinimalHint:
     "Schneidet nur Wege heraus, die im Boden liegen, und holt Wege zurück, die eine Mod verdrängt hat.",
   styleThorough: "Gründlich",
-  styleThoroughHint: "Später.",
+  styleThoroughHint:
+    "Tut, was Minimal tut, und legt dort, wo das Herausschneiden vergrabener Wege trockenen, begehbaren Boden ohne Wege zurücklässt, neue Wege darüber. Dauert länger.",
   coresLabel: "Kerne",
   coresFew: (threads) => `Wenig (${threads})`,
   coresHalf: "Die Hälfte",
@@ -323,6 +332,9 @@ const de: PathsWorldTexts = {
   legendBackMany: "Zurückgeholte Wege",
   legendSlits: "Geschlossene Lücken in Straßen",
   legendSlitsOpen: "Offen gebliebene Lücken in Straßen",
+  legendLaid: "Neu gelegte Wege",
+  laidAnew: "Neu gelegt",
+  laidAnewHint: "Über dem Boden, den das Herausschneiden freilässt, werden neue Wege gelegt.",
   slitsLine: (closed, left) =>
     [
       closed > 0

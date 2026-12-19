@@ -466,3 +466,65 @@ fn places_characters_walk_to_are_told_as_places() {
             .all(|(_, reason)| *reason == Reason::Place)
     );
 }
+
+#[test]
+fn a_place_far_above_buried_paths_protects_nothing_of_them() {
+    // Paths a mod lowered thousands of units: the marker above serves nothing
+    // down there; a marker a little above them still does.
+    let far = [[350.0, 150.0, 4_000.0]];
+    let found = buried(
+        &near(vec![strip(0x10, 0, 6, -4_000)], 0),
+        0,
+        &[],
+        &Protection {
+            points: &far,
+            anchors: &[],
+        },
+    );
+    assert_eq!(found.buried, 12);
+    assert_eq!(found.candidates.len(), 12, "{found:?}");
+    let close = [[350.0, 150.0, -3_800.0]];
+    let found = buried(
+        &near(vec![strip(0x10, 0, 6, -4_000)], 0),
+        0,
+        &[],
+        &Protection {
+            points: &close,
+            anchors: &[],
+        },
+    );
+    assert!(found.protected > 0, "{found:?}");
+}
+
+#[test]
+fn a_triangle_only_a_link_keeps_is_pending() {
+    let mut shape = strip(0x10, 0, 6, -200);
+    shape.edges[11][2] = Beyond::Link {
+        navmesh: id("skyrim.esm", 0x11),
+        triangle: 3,
+    };
+    let found = buried(&near(vec![shape], 0), 0, &[], &nothing());
+    assert_eq!(found.pending, vec![11]);
+    assert!(!found.candidates.contains(&11));
+    assert_eq!(found.protected, 1);
+}
+
+#[test]
+fn where_the_land_is_no_floor_only_paths_far_under_it_are_buried() {
+    // Blackreach: the land hangs over the paths people walk by a hundred units
+    // or two, which is no burying; thousands of units is.
+    let mut shallow = strip(0x10, 0, 6, -200);
+    shallow.place_name = Some("Blackreach 0,0".to_owned());
+    let found = buried(&near(vec![shallow], 0), 0, &[], &nothing());
+    assert_eq!(found.buried, 0);
+    assert_eq!(found.uncertain, 12);
+    assert!(found.candidates.is_empty());
+    let mut deep = strip(0x11, 0, 6, -4_000);
+    deep.place_name = Some("Blackreach 0,0".to_owned());
+    let found = buried(&near(vec![deep], 0), 0, &[], &nothing());
+    assert_eq!(found.buried, 12);
+    assert_eq!(found.uncertain, 0);
+    // The same paths under Tamriel's land are buried.
+    let found = buried(&near(vec![strip(0x12, 0, 6, -200)], 0), 0, &[], &nothing());
+    assert_eq!(found.buried, 12);
+}
