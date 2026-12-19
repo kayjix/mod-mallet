@@ -41,6 +41,8 @@ import type { ObjectRef } from "./generated/rendered-report";
 import { followGround, lowestOf, withGround } from "./ground-follow";
 import { InfoTip } from "./info-tip";
 import {
+  flightOpen,
+  flyKeyOf,
   type KeyAction,
   type KeyPress,
   markMoveModeOpen,
@@ -788,6 +790,10 @@ export function useViewKeys(
         element === null ||
         !(active === null || active === document.body || element.contains(active))
       ) {
+        return;
+      }
+      // While flying, the keys of the flight are its own (not the paths switch, not the ring).
+      if (flightOpen() && flyKeyOf(currentBindings(), event) !== null) {
         return;
       }
       const action = viewKeyOf(currentBindings(), event);

@@ -501,6 +501,7 @@ function pathsOverlay(
       const [r, g, b, a] = colour;
       const faded = dim && name !== "highlight" && name !== "overNothing";
       return {
+        kind: name,
         corners: new Float32Array(corners[name]),
         colour: [r, g, b, faded ? a * 0.35 : a] as Colour,
         pattern,
