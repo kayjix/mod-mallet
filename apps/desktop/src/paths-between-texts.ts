@@ -48,6 +48,8 @@ export interface PathsBetweenTexts {
   chipRepairable: string;
   chosenRepair: string;
   chosenLeave: string;
+  /** The place's paths are laid anew in the patch: the region is kept as its repair. */
+  chosenLaid: string;
   chipPatch: string;
   /** The scan found a repair without looking at what stands there; the full check runs when the place is opened. */
   chipMaybe: string;
@@ -254,6 +256,7 @@ const en: PathsBetweenTexts = {
   chipRepairable: "Can be repaired",
   chosenRepair: "Repair chosen",
   chosenLeave: "Accepted",
+  chosenLaid: "Laid anew",
   chipPatch: "Needs a patch",
   chipMaybe: "May be repairable",
   chipMaybeHint:
@@ -544,6 +547,7 @@ const de: PathsBetweenTexts = {
   chipRepairable: "Reparierbar",
   chosenRepair: "Reparatur gewählt",
   chosenLeave: "Hingenommen",
+  chosenLaid: "Neu gelegt",
   chipPatch: "Braucht einen Patch",
   chipMaybe: "Vielleicht reparierbar",
   chipMaybeHint:
