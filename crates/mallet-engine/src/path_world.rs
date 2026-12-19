@@ -106,8 +106,13 @@ fn read_place_wide(options: &ScanOptions, location: &PathLocation, radius: i32) 
                 (x.saturating_mul(4096).saturating_add(2048)) as f32,
                 (y.saturating_mul(4096).saturating_add(2048)) as f32,
             ];
+            let wider = radius.saturating_sub(1).max(0);
+            // Beyond the cells of a wide read, what stands just outside it still
+            // carries the paths at its edge.
+            #[allow(clippy::cast_possible_truncation)]
+            let edge = if wider > 0 { OBJECTS_NEAR as f32 } else { 0.0 };
             #[allow(clippy::cast_precision_loss)]
-            let reach = OBJECTS_RADIUS + (radius.saturating_sub(1).max(0) * 4096) as f32;
+            let reach = OBJECTS_RADIUS + (wider * 4096) as f32 + edge;
             let objects = reader.objects(world, centre, reach);
             (None, objects)
         }
@@ -476,6 +481,11 @@ struct Judged {
     /// back): the edges of other meshes that lead into them change with the
     /// cut, and are no change of live paths.
     dead: BTreeMap<RecordId, BTreeSet<u32>>,
+    /// The triangles of the cell's meshes that lie not far under dry ground
+    /// with no other paths and are left alone for it, less those the game's
+    /// own version of the mesh has the same: the ground the thorough style
+    /// lays anew.
+    serving: BTreeMap<RecordId, BTreeSet<u32>>,
 }
 
 /// The place `location` as it is read and judged: the cell and the cells
@@ -526,7 +536,9 @@ fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
         if found.buried > 0 {
             // Which of them an object carries is known only with the
             // models of the objects near them.
-            found = with_objects(options, read, index, &found, &protection);
+            // Where they cannot all be read, nothing of the mesh is cut.
+            found = with_objects(options, read, index, &found, &protection)
+                .unwrap_or_else(|| found.held_back());
         }
         founds.push((index, found));
     }
@@ -552,6 +564,7 @@ fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
     });
     let count = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
     let mut meshes = Vec::new();
+    let mut serving: BTreeMap<RecordId, BTreeSet<u32>> = BTreeMap::new();
     for id in own {
         let Some((index, found)) = founds.iter().find(|(index, _)| {
             read.near
@@ -579,6 +592,10 @@ fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
             .collect();
         let (taken, needed) =
             paths_buried::dissolvable(&used, &id, &candidates, &read.destinations);
+        let mods_own = not_the_games(read, &id, &found.serving);
+        if !mods_own.is_empty() {
+            serving.insert(id.clone(), mods_own);
+        }
         meshes.push((
             BuriedCount {
                 navmesh: id.to_string(),
@@ -600,9 +617,51 @@ fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
         judged: Judged {
             meshes,
             dead: parts.map_or_default(|parts| parts.cut),
+            serving,
         },
         waiting,
     }
+}
+
+/// Of the triangles `numbers` of the version of the mesh `id` that the game
+/// uses, those the last version of the game's own plugins does not have with
+/// the same corners: what a mod laid or moved. A mesh the game does not have
+/// is a mod's as a whole.
+fn not_the_games(read: &Read, id: &RecordId, numbers: &[u32]) -> BTreeSet<u32> {
+    let versions = read.versions(id);
+    let Some(used) = versions.iter().find(|shape| shape.used) else {
+        return BTreeSet::new();
+    };
+    let corners_of = |shape: &NavmeshShape, triangle: &[u32; 3]| {
+        let mut corners = [[0i32; 3]; 3];
+        for (slot, index) in corners.iter_mut().zip(triangle) {
+            *slot = *shape.vertices.get(usize::try_from(*index).ok()?)?;
+        }
+        corners.sort_unstable();
+        Some(corners)
+    };
+    let games: BTreeSet<[[i32; 3]; 3]> = versions
+        .iter()
+        .rfind(|shape| read.game.is_official(&shape.plugin))
+        .into_iter()
+        .flat_map(|shape| {
+            shape
+                .triangles
+                .iter()
+                .filter_map(|triangle| corners_of(shape, triangle))
+        })
+        .collect();
+    numbers
+        .iter()
+        .copied()
+        .filter(|number| {
+            usize::try_from(*number)
+                .ok()
+                .and_then(|at| used.triangles.get(at))
+                .and_then(|triangle| corners_of(used, triangle))
+                .is_some_and(|corners| !games.contains(&corners))
+        })
+        .collect()
 }
 
 /// The buried triangles of the mesh at `index` with the models of the
@@ -614,14 +673,13 @@ fn with_objects(
     index: usize,
     first: &Buried,
     protection: &Protection<'_>,
-) -> Buried {
-    let Some(shape) = read.near.navmeshes.get(index) else {
-        return first.clone();
-    };
+) -> Option<Buried> {
+    let shape = read.near.navmeshes.get(index)?;
     let middles: Vec<[f64; 3]> = first
         .candidates
         .iter()
         .chain(&first.pending)
+        .chain(&first.serving)
         .filter_map(|number| {
             let corners = shape.triangles.get(usize::try_from(*number).ok()?)?;
             let at = |vertex: u32| {
@@ -638,15 +696,13 @@ fn with_objects(
             ])
         })
         .collect();
-    let Some(shaped) = shaped_objects(options, read, &middles) else {
-        return first.clone();
-    };
+    let shaped = shaped_objects(options, read, &middles)?;
     let hidden: Vec<Hidden<'_>> = shaped
         .placed
         .iter()
         .map(|(object, shape)| shape.hidden(object, &shaped.meshes))
         .collect();
-    paths_buried::buried(&read.near, index, &hidden, protection)
+    Some(paths_buried::buried(&read.near, index, &hidden, protection))
 }
 
 /// Objects with their shapes, and the models read.
@@ -656,15 +712,14 @@ struct Shaped {
 }
 
 /// The objects within [`OBJECTS_NEAR`] of any of `middles`, with their
-/// shapes and models.
+/// shapes and models. `None` where they cannot be read, or where there are
+/// more than [`MOST_OBJECTS`] of them: what a part of them would say is a
+/// guess.
 fn shaped_objects(options: &ScanOptions, read: &Read, middles: &[[f64; 3]]) -> Option<Shaped> {
     let reader = reader(options)?;
     let mut reader = reader.lock().ok()?;
     let mut placed = Vec::new();
     for object in &read.objects {
-        if placed.len() >= MOST_OBJECTS {
-            break;
-        }
         let at = object.position.map(f64::from);
         let near = middles
             .iter()
@@ -677,6 +732,13 @@ fn shaped_objects(options: &ScanOptions, read: &Read, middles: &[[f64; 3]]) -> O
             continue;
         }
         if let Some(object) = placed_object(object, read.cell.as_ref()) {
+            if placed.len() >= MOST_OBJECTS {
+                tracing::info!(
+                    place = place_key(&read.location),
+                    "more objects near buried paths than are read: nothing of the mesh is cut"
+                );
+                return None;
+            }
             placed.push((object, shape));
         }
     }
@@ -822,10 +884,11 @@ pub fn world_check_in(
     let started = std::time::Instant::now();
     let (read, judged) = judge(options, location)?;
     let relay = (style == WorldStyle::Thorough
-        && judged
-            .meshes
-            .iter()
-            .any(|(count, _, _)| count.dissolved > 0))
+        && (!judged.serving.is_empty()
+            || judged
+                .meshes
+                .iter()
+                .any(|(count, _, _)| count.dissolved > 0)))
     .then(|| thorough::relay_for(options, &read, &judged))
     .flatten();
     let provenance = provenance_of(&read, stacks);
@@ -1076,7 +1139,12 @@ pub(crate) fn world_records(
     for (record, shape) in slit_records(options, &read, &grafted, &slit_meshes, &records)? {
         add_record(&mut records, record, shape, None)?;
     }
-    if records.is_empty() {
+    // A choice that only lays a region anew writes nothing itself.
+    let lays = choice
+        .steps
+        .iter()
+        .any(|step| matches!(step, WorldStep::Relay { .. }));
+    if records.is_empty() && !lays {
         return Err(PathFixRefusal::NothingLost);
     }
     Ok(records)
@@ -1338,6 +1406,11 @@ pub(crate) fn add_world_records(
                 continue;
             }
         };
+        if found.is_empty() {
+            // The place only lays a region anew: that is the patch's region,
+            // proved as one ([`relay_builds`]).
+            continue;
+        }
         let meshes: Vec<String> = found
             .iter()
             .map(|(record, _, _)| record.navmesh.to_string())

@@ -296,7 +296,9 @@ export function MalProposal({
       : finding === "slits"
         ? t.slits
         : finding === "relay"
-          ? t.relay
+          ? (rung?.extra?.length ?? 0) > 0
+            ? t.relay
+            : t.relayAlone
           : t.displaced;
   const tip =
     finding === "buried"

@@ -13,6 +13,8 @@ export interface PathsMalTexts {
   slits: string;
   displaced: string;
   relay: string;
+  /** The same where nothing is cut with it: the paths under the ground stay until the new ones replace them. */
+  relayAlone: string;
   /** The tooltip behind ⓘ: it may name the mods. */
   buriedTip: (places: number) => string;
   displacedTip: (mods: string[]) => string;
@@ -59,6 +61,8 @@ const en: PathsMalTexts = {
   slits: "The paths have narrow gaps over a road here. I can close them.",
   displaced: "Another mod's paths were pushed out here for no good reason. I can bring them back.",
   relay: "Where I cut those out, the ground above is left bare. I can lay new paths over it.",
+  relayAlone:
+    "The only paths here lie under the ground people walk on. I can lay new ones on top of it.",
   buriedTip: (places) =>
     `${places === 1 ? "1 path triangle lies" : `${places} path triangles lie`} well below the land with nothing carrying them. Mal cuts them out; nothing near a door or a place characters walk to is touched.`,
   displacedTip: (mods) =>
@@ -107,6 +111,8 @@ const de: PathsMalTexts = {
   slits: "Die Wege haben hier schmale Lücken über einer Straße. Ich kann sie schließen.",
   displaced: "Die Wege einer anderen Mod wurden hier ohne Not verdrängt. Ich kann sie zurückholen.",
   relay: "Wo ich sie herausschneide, bleibt der Boden darüber ohne Wege. Ich kann dort neue legen.",
+  relayAlone:
+    "Die einzigen Wege liegen hier unter dem Boden, auf dem Figuren gehen. Ich kann neue darauf legen.",
   buriedTip: (places) =>
     `${places === 1 ? "1 Wegdreieck liegt" : `${places} Wegdreiecke liegen`} weit unter dem Land, und nichts trägt sie. Mal schneidet sie heraus; nichts in der Nähe einer Tür oder eines Ziels von Figuren wird angefasst.`,
   displacedTip: (mods) =>

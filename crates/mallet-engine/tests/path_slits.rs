@@ -66,11 +66,12 @@ fn blocks(gap: f32, buried: bool) -> NavmeshData {
         rest: Vec::new(),
     };
     if buried {
-        // A triangle far to the east, 400 units under the land.
+        // A triangle far to the east, 900 units under the land: deeper than paths
+        // still lead whoever walks the ground above them.
         mesh.vertices.extend([
-            [23_000.0, 12_400.0, -400.0],
-            [23_100.0, 12_400.0, -400.0],
-            [23_000.0, 12_500.0, -400.0],
+            [23_000.0, 12_400.0, -900.0],
+            [23_100.0, 12_400.0, -900.0],
+            [23_000.0, 12_500.0, -900.0],
         ]);
         mesh.triangles
             .push(triangle([8, 9, 10], [NONE, NONE, NONE]));

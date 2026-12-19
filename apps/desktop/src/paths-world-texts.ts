@@ -124,7 +124,7 @@ const en: PathsWorldTexts = {
     "Only cuts out paths buried in the ground and brings back paths a mod pushed out.",
   styleThorough: "Thorough",
   styleThoroughHint:
-    "Does what Minimal does, and where cutting buried paths leaves dry ground bare that people can walk on, lays new paths over it. Takes longer.",
+    "Does what Minimal does, and lays new paths over dry ground people can walk on where the only paths lie buried under it. Takes longer.",
   coresLabel: "Cores",
   coresFew: (threads) => `Few (${threads})`,
   coresHalf: "Half",
@@ -182,7 +182,7 @@ const en: PathsWorldTexts = {
   notJudged: (count) => (count === 1 ? "1 not judged" : `${count} not judged`),
   protectedPaths: (count) => (count === 1 ? "1 left alone" : `${count} left alone`),
   protectedHint:
-    "Doors, places characters walk to, switches, where people start and markers hang on these paths, within about four metres. Nothing there is cut.",
+    "Doors, places characters walk to, switches, where people start and markers hang on these paths, within about four metres, or people walk on the ground just above them and it has no other paths. Nothing there is cut.",
   graftRefused: (reason) => `The earlier paths stay out: ${reason}`,
   laterBuilt: "Later paths stay",
   kept: "Kept",
@@ -191,7 +191,7 @@ const en: PathsWorldTexts = {
   changedHere: "Something changed here.",
   acceptAll: (count) => `Accept all ${count} good ones`,
   acceptAllHint:
-    "Keeps every repairable place in your patch, except those Mal was told to stay away from. Each is checked again, and nothing is written, when the patch is written.",
+    "Keeps every repairable place in your patch, except those Mal was told to stay away from. New paths are only taken where they are rated good; the others wait for you to look at them. Nothing is written until the patch is written, and each place is checked again then.",
   lookAtRest: "Look at the rest",
   lookAtRestHint: "Opens the next place that is not kept yet.",
   accepted: (count) => (count === 1 ? "1 place kept" : `${count} places kept`),
@@ -207,7 +207,7 @@ const en: PathsWorldTexts = {
   legendSlitsOpen: "Gaps in roads left open",
   legendLaid: "Paths laid anew",
   laidAnew: "Laid anew",
-  laidAnewHint: "New paths are laid over the bare ground the cut leaves.",
+  laidAnewHint: "New paths are laid over ground whose only paths lie buried under it.",
   slitsLine: (closed, left) =>
     [
       closed > 0
@@ -248,7 +248,7 @@ const de: PathsWorldTexts = {
     "Schneidet nur Wege heraus, die im Boden liegen, und holt Wege zurück, die eine Mod verdrängt hat.",
   styleThorough: "Gründlich",
   styleThoroughHint:
-    "Tut, was Minimal tut, und legt dort, wo das Herausschneiden vergrabener Wege trockenen, begehbaren Boden ohne Wege zurücklässt, neue Wege darüber. Dauert länger.",
+    "Tut, was Minimal tut, und legt neue Wege über trockenen, begehbaren Boden, dessen einzige Wege vergraben darunter liegen. Dauert länger.",
   coresLabel: "Kerne",
   coresFew: (threads) => `Wenig (${threads})`,
   coresHalf: "Die Hälfte",
@@ -308,7 +308,7 @@ const de: PathsWorldTexts = {
   notJudged: (count) => `${count} nicht beurteilt`,
   protectedPaths: (count) => `${count} unangetastet`,
   protectedHint:
-    "An diesen Wegen hängen Türen, Orte, zu denen Figuren gehen, Schalter, Startpunkte von Figuren und Markierungen, im Umkreis von etwa vier Metern. Dort wird nichts herausgeschnitten.",
+    "An diesen Wegen hängen Türen, Orte, zu denen Figuren gehen, Schalter, Startpunkte von Figuren und Markierungen, im Umkreis von etwa vier Metern, oder Figuren gehen auf dem Boden knapp darüber, und der hat keine anderen Wege. Dort wird nichts herausgeschnitten.",
   graftRefused: (reason) => `Die früheren Wege bleiben draußen: ${reason}`,
   laterBuilt: "Spätere Wege bleiben",
   kept: "Übernommen",
@@ -317,7 +317,7 @@ const de: PathsWorldTexts = {
   changedHere: "Hier hat sich etwas geändert.",
   acceptAll: (count) => `Alle ${count} guten übernehmen`,
   acceptAllHint:
-    "Nimmt jeden reparierbaren Ort in deinen Patch, außer denen, bei denen Mal schweigen soll. Jeder wird beim Schreiben des Patches noch einmal geprüft.",
+    "Nimmt jeden reparierbaren Ort in deinen Patch, außer denen, bei denen Mal schweigen soll. Neue Wege werden nur übernommen, wo sie als gut bewertet sind; die anderen warten, bis du sie ansiehst. Geschrieben wird erst mit dem Patch, und jeder Ort wird dann noch einmal geprüft.",
   lookAtRest: "Den Rest ansehen",
   lookAtRestHint: "Öffnet den nächsten Ort, der noch nicht übernommen ist.",
   accepted: (count) => (count === 1 ? "1 Ort übernommen" : `${count} Orte übernommen`),
@@ -334,7 +334,8 @@ const de: PathsWorldTexts = {
   legendSlitsOpen: "Offen gebliebene Lücken in Straßen",
   legendLaid: "Neu gelegte Wege",
   laidAnew: "Neu gelegt",
-  laidAnewHint: "Über dem Boden, den das Herausschneiden freilässt, werden neue Wege gelegt.",
+  laidAnewHint:
+    "Über Boden, dessen einzige Wege vergraben darunter liegen, werden neue Wege gelegt.",
   slitsLine: (closed, left) =>
     [
       closed > 0

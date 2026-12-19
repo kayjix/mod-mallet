@@ -138,7 +138,8 @@ fn census(options: &ScanOptions, location: &PathLocation) {
         };
         let mut found = paths_buried::buried(&read.near, index, &[], &protection);
         if found.buried > 0 {
-            found = with_objects(options, &read, index, &found, &protection);
+            found = with_objects(options, &read, index, &found, &protection)
+                .unwrap_or_else(|| found.held_back());
         }
         founds.push((index, found));
     }
@@ -524,6 +525,351 @@ fn thorough_patch_at_cells() {
                     proof.written,
                     proof.as_planned,
                     proof.lost
+                );
+            }
+        }
+    }
+}
+
+/// What stands near the triangles of a place that lie under the land: which
+/// objects, how high, and whether their models were read. Tells why a floor
+/// people walk is not seen as carried.
+#[test]
+#[ignore = "reads the real setup"]
+fn what_stands_at_paths_under_the_land() {
+    let Some(options) = options() else {
+        println!("no game found");
+        return;
+    };
+    for (x, y) in cells_asked() {
+        let location = PathLocation::Exterior {
+            world: std::env::var("DEAD_WORLD").unwrap_or_else(|_| "Tamriel".to_owned()),
+            x,
+            y,
+        };
+        println!("\n===== {location:?}");
+        let Some(read) = super::read_place(&options, &location) else {
+            println!("not read");
+            continue;
+        };
+        for id in read.cell_meshes() {
+            let Some(shape) = read.near.navmeshes.iter().find(|s| s.used && s.id == id) else {
+                continue;
+            };
+            let mut middles = Vec::new();
+            for corners in &shape.triangles {
+                let c = corners.map(|corner| shape.vertices[corner as usize].map(f64::from));
+                let middle = [
+                    (c[0][0] + c[1][0] + c[2][0]) / 3.0,
+                    (c[0][1] + c[1][1] + c[2][1]) / 3.0,
+                    (c[0][2] + c[1][2] + c[2][2]) / 3.0,
+                ];
+                let under = [c[0], c[1], c[2], middle].iter().all(|point| {
+                    land_at(&read.near.ground, point[0], point[1])
+                        .is_some_and(|(land, _)| land - point[2] > 64.0)
+                });
+                if under {
+                    middles.push(middle);
+                }
+            }
+            if middles.is_empty() {
+                continue;
+            }
+            let low = middles.iter().map(|m| m[2]).fold(f64::MAX, f64::min);
+            let high = middles.iter().map(|m| m[2]).fold(f64::MIN, f64::max);
+            println!(
+                "{id} plugin {}: {} triangles under the land, z {low:.0} to {high:.0}",
+                shape.plugin,
+                middles.len()
+            );
+            let Some(shaped) = super::shaped_objects(&options, &read, &middles) else {
+                println!("  objects not read");
+                continue;
+            };
+            println!("  objects within reach: {}", shaped.placed.len());
+            let mut lines = Vec::new();
+            for (object, shape) in &shaped.placed {
+                let at = object.position.map(f64::from);
+                let near = middles
+                    .iter()
+                    .map(|m| (m[0] - at[0]).hypot(m[1] - at[1]))
+                    .fold(f64::MAX, f64::min);
+                let model = shape.model.clone().unwrap_or_default();
+                let read_model = shaped
+                    .meshes
+                    .get(&model.to_lowercase())
+                    .or_else(|| shaped.meshes.get(&model));
+                lines.push((
+                    near,
+                    format!(
+                        "  {:>5.0} away  z {:>6}  {} [{}] model {} ({}) box {:?} kind {:?} passable {}",
+                        near,
+                        object.position[2],
+                        object.base,
+                        object.plugin,
+                        model,
+                        match read_model {
+                            Some(mesh) => format!(
+                                "read, {} tris, collision {}",
+                                mesh.triangles.len(),
+                                mesh.collision.as_ref().map_or(0, |c| c.triangles.len())
+                            ),
+                            None => "not read".to_owned(),
+                        },
+                        shape.bounds.is_some(),
+                        shape.kind,
+                        shape.passable
+                    ),
+                ));
+            }
+            lines.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+            for (_, line) in lines.iter().take(40) {
+                println!("{line}");
+            }
+        }
+    }
+}
+
+/// Every version of the meshes of a place: how many of its triangles lie
+/// under the land the game uses, and how deep. Tells whether a mod's version
+/// of a mesh or the land above it is what changed.
+#[test]
+#[ignore = "reads the real setup"]
+fn versions_under_the_land() {
+    let Some(options) = options() else {
+        println!("no game found");
+        return;
+    };
+    for (x, y) in cells_asked() {
+        let location = PathLocation::Exterior {
+            world: std::env::var("DEAD_WORLD").unwrap_or_else(|_| "Tamriel".to_owned()),
+            x,
+            y,
+        };
+        println!("\n===== {location:?}");
+        let Some(read) = super::read_place(&options, &location) else {
+            println!("not read");
+            continue;
+        };
+        for id in read.cell_meshes() {
+            for shape in read.versions(&id) {
+                let mut depths = Vec::new();
+                let mut zs = Vec::new();
+                for corners in &shape.triangles {
+                    let c = corners.map(|corner| shape.vertices[corner as usize].map(f64::from));
+                    let middle = [
+                        (c[0][0] + c[1][0] + c[2][0]) / 3.0,
+                        (c[0][1] + c[1][1] + c[2][1]) / 3.0,
+                        (c[0][2] + c[1][2] + c[2][2]) / 3.0,
+                    ];
+                    let under: Vec<f64> = [c[0], c[1], c[2], middle]
+                        .iter()
+                        .filter_map(|point| {
+                            land_at(&read.near.ground, point[0], point[1])
+                                .map(|(land, _)| land - point[2])
+                        })
+                        .collect();
+                    if under.len() == 4 && under.iter().all(|depth| *depth > 64.0) {
+                        depths.push(under[3]);
+                        zs.push(middle);
+                    }
+                }
+                depths.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                println!(
+                    "{id} version of {} (used {}): {} triangles, {} under the land{}",
+                    shape.plugin,
+                    shape.used,
+                    shape.triangles.len(),
+                    depths.len(),
+                    if depths.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            ", depth {:.0} / {:.0} / {:.0}",
+                            depths[0],
+                            depths[depths.len() / 2],
+                            depths[depths.len() - 1]
+                        )
+                    }
+                );
+                for middle in zs.iter().take(6) {
+                    println!(
+                        "    at {:.0}, {:.0}, {:.0}; land {:.0}",
+                        middle[0],
+                        middle[1],
+                        middle[2],
+                        land_at(&read.near.ground, middle[0], middle[1]).map_or(0.0, |l| l.0)
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The triangles of a place that lie under the land, by how deep, and how
+/// many of each band have dry walkable land above them that no other path
+/// covers: paths that still serve the ground above them.
+#[test]
+#[ignore = "reads the real setup"]
+fn depth_bands_under_the_land() {
+    use mallet_analysis::paths_buried::bare::bare_ground;
+    let Some(options) = options() else {
+        println!("no game found");
+        return;
+    };
+    for (x, y) in cells_asked() {
+        let location = PathLocation::Exterior {
+            world: std::env::var("DEAD_WORLD").unwrap_or_else(|_| "Tamriel".to_owned()),
+            x,
+            y,
+        };
+        println!("\n===== {location:?}");
+        let Some(read) = super::read_place(&options, &location) else {
+            println!("not read");
+            continue;
+        };
+        for id in read.cell_meshes() {
+            let Some(shape) = read.near.navmeshes.iter().find(|s| s.used && s.id == id) else {
+                continue;
+            };
+            // number -> (least depth, middle)
+            let mut under: BTreeMap<u32, (f64, [f64; 3])> = BTreeMap::new();
+            for (number, corners) in (0u32..).zip(&shape.triangles) {
+                let c = corners.map(|corner| shape.vertices[corner as usize].map(f64::from));
+                let middle = [
+                    (c[0][0] + c[1][0] + c[2][0]) / 3.0,
+                    (c[0][1] + c[1][1] + c[2][1]) / 3.0,
+                    (c[0][2] + c[1][2] + c[2][2]) / 3.0,
+                ];
+                let depths: Vec<f64> = [c[0], c[1], c[2], middle]
+                    .iter()
+                    .filter_map(|point| {
+                        land_at(&read.near.ground, point[0], point[1])
+                            .map(|(land, _)| land - point[2])
+                    })
+                    .collect();
+                if depths.len() == 4 && depths.iter().all(|depth| *depth > 64.0) {
+                    let least = depths.iter().copied().fold(f64::MAX, f64::min);
+                    under.insert(number, (least, middle));
+                }
+            }
+            if under.is_empty() {
+                continue;
+            }
+            let cut: BTreeMap<_, BTreeSet<u32>> =
+                BTreeMap::from([(id.clone(), under.keys().copied().collect())]);
+            let bare = bare_ground(&read.near, &cut);
+            let is_bare = |middle: &[f64; 3]| {
+                bare.iter().any(|point| {
+                    (point[0] - middle[0]).abs() < 0.01 && (point[1] - middle[1]).abs() < 0.01
+                })
+            };
+            println!("{id} ({}): {} under the land", shape.plugin, under.len());
+            for (from, to) in [
+                (64.0, 128.0),
+                (128.0, 256.0),
+                (256.0, 512.0),
+                (512.0, 1024.0),
+                (1024.0, f64::MAX),
+            ] {
+                let band: Vec<&(f64, [f64; 3])> = under
+                    .values()
+                    .filter(|(depth, _)| *depth > from && *depth <= to)
+                    .collect();
+                if band.is_empty() {
+                    continue;
+                }
+                let serving = band.iter().filter(|(_, middle)| is_bare(middle)).count();
+                println!(
+                    "    least depth {from:>5.0} to {:>6}: {:>4} triangles, {:>4} with bare walkable land above",
+                    if to == f64::MAX {
+                        "more".to_owned()
+                    } else {
+                        format!("{to:.0}")
+                    },
+                    band.len(),
+                    serving
+                );
+            }
+        }
+    }
+}
+
+/// Why each triangle a place would cut is not taken to serve the ground above
+/// it: far under it, the land above under water or too steep, or which other
+/// path lies on that land.
+#[test]
+#[ignore = "reads the real setup"]
+fn why_cut_triangles_serve_no_ground() {
+    let Some(options) = options() else {
+        println!("no game found");
+        return;
+    };
+    for (x, y) in cells_asked() {
+        let location = PathLocation::Exterior {
+            world: std::env::var("DEAD_WORLD").unwrap_or_else(|_| "Tamriel".to_owned()),
+            x,
+            y,
+        };
+        println!("\n===== {location:?}");
+        let Some((read, judged)) = judge(&options, &location) else {
+            println!("not read");
+            continue;
+        };
+        for (count, id, taken) in &judged.meshes {
+            println!(
+                "{id}: {} triangles, buried {}, carried {}, protected {} {:?}, not judged {}, cut {}",
+                count.triangles,
+                count.buried,
+                count.carried,
+                count.protected,
+                count.protected_by,
+                count.uncertain,
+                taken.len()
+            );
+            let Some(shape) = read.near.navmeshes.iter().find(|s| s.used && s.id == *id) else {
+                continue;
+            };
+            for number in taken.iter().take(12) {
+                let corners = shape.triangles[*number as usize];
+                let c = corners.map(|corner| shape.vertices[corner as usize].map(f64::from));
+                let middle = [
+                    (c[0][0] + c[1][0] + c[2][0]) / 3.0,
+                    (c[0][1] + c[1][1] + c[2][1]) / 3.0,
+                    (c[0][2] + c[1][2] + c[2][2]) / 3.0,
+                ];
+                let Some((land, water)) = land_at(&read.near.ground, middle[0], middle[1]) else {
+                    continue;
+                };
+                let mut over = Vec::new();
+                for other in read.near.navmeshes.iter().filter(|s| s.used) {
+                    for (at, tri) in other.triangles.iter().enumerate() {
+                        let p = tri.map(|corner| other.vertices[corner as usize].map(f64::from));
+                        let side = |a: [f64; 3], b: [f64; 3]| {
+                            (b[0] - a[0]) * (middle[1] - a[1]) - (b[1] - a[1]) * (middle[0] - a[0])
+                        };
+                        let (s0, s1, s2) = (side(p[0], p[1]), side(p[1], p[2]), side(p[2], p[0]));
+                        let inside = (s0 >= 0.0 && s1 >= 0.0 && s2 >= 0.0)
+                            || (s0 <= 0.0 && s1 <= 0.0 && s2 <= 0.0);
+                        let height = (p[0][2] + p[1][2] + p[2][2]) / 3.0;
+                        if inside && !(other.id == *id && at == *number as usize) {
+                            over.push(format!(
+                                "{} #{at} at {:.0} ({})",
+                                other.id,
+                                height - land,
+                                other.plugin
+                            ));
+                        }
+                    }
+                }
+                println!(
+                    "    #{number} at {:.0},{:.0},{:.0}: {:.0} under the land, water {:?}; paths over the same spot (height over the land): {:?}",
+                    middle[0],
+                    middle[1],
+                    middle[2],
+                    land - middle[2],
+                    water.map(|w| w - land),
+                    over
                 );
             }
         }
