@@ -8,7 +8,6 @@ import {
   kindShown,
   NETS_MODES,
   narrowed,
-  nextNets,
   type PathsDisplay,
 } from "../src/paths-display.ts";
 import type { PathGroup, PathKind } from "../src/paths-layer.ts";
@@ -82,10 +81,4 @@ test("a group of no known kind is always drawn", () => {
   });
   assert.equal(kept.length, 1);
   assert.equal(kept[0]?.kind, undefined);
-});
-
-test("the button goes through the modes and round", () => {
-  assert.equal(nextNets("all"), "repair");
-  assert.equal(nextNets("repair"), "game");
-  assert.equal(nextNets("game"), "all");
 });

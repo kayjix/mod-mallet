@@ -1,0 +1,85 @@
+/* The panel behind the one button of the bar for how the nets of paths are drawn. */
+
+.paths-display {
+  position: relative;
+}
+
+.paths-display-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max-content;
+  max-width: min(360px, 80vw);
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+  white-space: normal;
+}
+
+.paths-display-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.paths-display-name {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.paths-display-segments {
+  display: flex;
+  gap: 4px;
+}
+
+.paths-display-segment,
+.paths-display-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.paths-display-segment {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+.paths-display-switch {
+  justify-content: flex-start;
+}
+
+.paths-display-segment svg,
+.paths-display-switch svg {
+  width: 15px;
+  height: 15px;
+}
+
+.paths-display-segment:hover,
+.paths-display-switch:hover {
+  border-color: var(--brand);
+  color: var(--text);
+}
+
+/* On: filled and underlined, so that it reads without the colour. */
+.paths-display-segment[aria-pressed="true"],
+.paths-display-switch[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 20%, var(--surface));
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--brand);
+}
