@@ -264,6 +264,8 @@ pub enum ProtectedReason {
     NpcStart,
     /// It lies within reach of a spawn, X or heading marker.
     Marker,
+    /// It is a net on the sea floor under the water: for swimming.
+    Swim,
 }
 
 /// How many triangles are left alone for one reason.
@@ -309,6 +311,12 @@ pub struct BuriedCount {
     /// hundred).
     #[serde(default)]
     pub cut: Vec<[[i32; 3]; 3]>,
+    /// How many triangles hang in the air with nothing holding them. They are
+    /// cut, or left alone, as the buried ones are, and count in
+    /// [`Self::protected`], [`Self::needed`] and [`Self::dissolved`] but not in
+    /// [`Self::buried`].
+    #[serde(default)]
+    pub floating: u32,
 }
 
 /// The graft of an earlier mod's paths into a mesh a later mod overrode

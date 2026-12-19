@@ -690,3 +690,23 @@ fn a_dissolve_chosen_before_a_thing_was_placed_is_refused_as_changed() {
         "an old choice must not cut what now has an activator near it"
     );
 }
+
+#[test]
+fn paths_the_game_itself_holds_in_the_air_are_never_offered_for_a_cut() {
+    let root = tempfile::tempdir().unwrap();
+    // The game's own paths lie 800 units over the land with nothing under
+    // them: they hang in the air, and they are the game's.
+    let options = setup(
+        root.path(),
+        &Setup {
+            game_z: 800.0,
+            land: true,
+            house: false,
+            copy: None,
+        },
+    );
+    let check = mallet_engine::world_check(&options, &location(), &[]).unwrap();
+    assert!(check.buried.iter().all(|count| count.floating == 0));
+    assert!(check.buried.iter().all(|count| count.dissolved == 0));
+    assert!(check.choice.is_none(), "{:?}", check.choice);
+}

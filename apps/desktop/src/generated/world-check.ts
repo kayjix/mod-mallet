@@ -154,6 +154,13 @@ export interface BuriedCount {
    */
   dissolved: number;
   /**
+   * How many triangles hang in the air with nothing holding them. They are
+   * cut, or left alone, as the buried ones are, and count in
+   * [`Self::protected`], [`Self::needed`] and [`Self::dissolved`] but not in
+   * [`Self::buried`].
+   */
+  floating?: number;
+  /**
    * The mesh, as in [`crate::paths_between::PathConflict::navmesh`].
    */
   navmesh: string;
@@ -190,7 +197,7 @@ export interface ProtectedCount {
   /**
    * Why.
    */
-  reason: "door" | "link" | "near-door" | "place" | "activator" | "npc-start" | "marker";
+  reason: "door" | "link" | "near-door" | "place" | "activator" | "npc-start" | "marker" | "swim";
   /**
    * How many triangles.
    */

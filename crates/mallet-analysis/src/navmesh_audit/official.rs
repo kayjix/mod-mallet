@@ -57,7 +57,13 @@ impl CellAudit {
                 .meshes
                 .iter()
                 .filter(|other| other.mesh == slot)
-                .flat_map(|other| other.buried.iter().chain(&other.inside))
+                .flat_map(|other| {
+                    other
+                        .buried
+                        .iter()
+                        .chain(&other.inside)
+                        .chain(&other.floating)
+                })
                 .filter_map(|number| corners_of(known, *number))
                 .collect();
             let fresh = |number: &u32| {
@@ -79,6 +85,7 @@ impl CellAudit {
                 .map(|(number, _)| *number)
                 .collect();
             mesh.inside.retain(fresh);
+            mesh.floating.retain(fresh);
             // What the game has too is no longer damaged here, so no cut is
             // refused for it either.
             let left: std::collections::HashSet<u32> =
@@ -93,6 +100,6 @@ impl MeshAudit {
     /// Whether anything is flagged here.
     #[must_use]
     pub fn is_damaged(&self) -> bool {
-        !self.buried.is_empty() || !self.inside.is_empty()
+        !self.buried.is_empty() || !self.inside.is_empty() || !self.floating.is_empty()
     }
 }

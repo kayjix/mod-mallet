@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mallet_analysis::navmesh_audit::{Reason, anchors_of_placed};
 use mallet_analysis::paths_between::Plugins;
+use mallet_analysis::paths_buried::floating;
 use mallet_analysis::paths_buried::parts::{PartMesh, dead_parts};
 use mallet_analysis::paths_buried::{self, Buried, Protection};
 use mallet_analysis::paths_provenance::{self, MeshInput};
@@ -506,11 +507,15 @@ struct Outcome {
 /// With `window` every mesh of the read is judged and the dead parts of them
 /// all are found ([`paths_buried::parts::dead_parts`]); a triangle only a
 /// link kept is then cut where its far side is cut too.
+#[allow(clippy::too_many_lines)]
 fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
     let points = protection_points(&read.destinations);
     let used = read.used();
     let own = read.cell_meshes();
     let mut founds: Vec<(usize, Buried)> = Vec::new();
+    // What hangs in the air, by mesh: how many, and how many could not be
+    // judged.
+    let mut in_the_air: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
     for (index, shape) in read.near.navmeshes.iter().enumerate() {
         if !shape.used || !(window || own.contains(&shape.id)) {
             continue;
@@ -527,6 +532,27 @@ fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
             // Which of them an object carries is known only with the
             // models of the objects near them.
             found = with_objects(options, read, index, &found, &protection);
+        }
+        // Nets on the sea floor are for swimming and never cut.
+        floating::swim_guard(&read.near, index, &mut found);
+        // Paths in the air that nothing holds: asked with the large objects
+        // around, which hold what stands on a mountain or a wall.
+        // The game's own version is never cut, so its objects are not read.
+        let hanging = if read.game.is_official(&shape.plugin) {
+            Vec::new()
+        } else {
+            floating::hanging(&read.near, index)
+        };
+        if !hanging.is_empty() {
+            match floating_with_objects(options, read, index, &hanging, &protection) {
+                Some(air) => {
+                    floating::merge(&mut found, &air);
+                    in_the_air.insert(index, (air.floating, 0));
+                }
+                None => {
+                    in_the_air.insert(index, (0, hanging.len()));
+                }
+            }
         }
         founds.push((index, found));
     }
@@ -585,7 +611,12 @@ fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
                 triangles: count(found.triangles),
                 buried: count(found.buried),
                 carried: count(found.carried),
-                uncertain: count(found.uncertain),
+                uncertain: count(
+                    found
+                        .uncertain
+                        .saturating_add(in_the_air.get(index).map_or(0, |air| air.1)),
+                ),
+                floating: count(in_the_air.get(index).map_or(0, |air| air.0)),
                 protected: count(found.protected.saturating_sub(freed.len())),
                 protected_by: protected_by(&refused),
                 needed: count(needed),
@@ -647,6 +678,100 @@ fn with_objects(
         .map(|(object, shape)| shape.hidden(object, &shaped.meshes))
         .collect();
     paths_buried::buried(&read.near, index, &hidden, protection)
+}
+
+/// The most objects whose models are read to tell what holds paths in the
+/// air; where more stand around, nothing is judged.
+const MOST_HOLDING_OBJECTS: usize = 4000;
+
+/// Whether a model may hold paths: no plant, tree, clutter, weapon, armour,
+/// light, effect or creature does.
+fn can_hold(model: &str) -> bool {
+    !mallet_analysis::navmesh_audit::is_drawn_only(model)
+        && ![
+            "meshes/plants/",
+            "meshes/landscape/plants/",
+            "meshes/landscape/trees/",
+            "meshes/clutter/",
+            "meshes/weapons/",
+            "meshes/armor/",
+            "meshes/effects/",
+            "meshes/lights/",
+            "meshes/actors/",
+        ]
+        .iter()
+        .any(|prefix| model.starts_with(prefix))
+}
+
+/// The triangles `hanging` of the mesh at `index` as they stand with the
+/// objects around them asked: held by one, or in the air for good, and cut
+/// or left alone as buried ones are. `None` where the objects could not all
+/// be read: nothing is cut for a guess.
+fn floating_with_objects(
+    options: &ScanOptions,
+    read: &Read,
+    index: usize,
+    hanging: &[u32],
+    protection: &Protection<'_>,
+) -> Option<floating::Floating> {
+    let shape = read.near.navmeshes.get(index)?;
+    let middles: Vec<[f64; 3]> = hanging
+        .iter()
+        .filter_map(|number| {
+            let corners = shape.triangles.get(usize::try_from(*number).ok()?)?;
+            let at = |vertex: u32| {
+                shape
+                    .vertices
+                    .get(usize::try_from(vertex).ok()?)
+                    .map(|corner| corner.map(f64::from))
+            };
+            let (a, b, c) = (at(corners[0])?, at(corners[1])?, at(corners[2])?);
+            Some([
+                (a[0] + b[0] + c[0]) / 3.0,
+                (a[1] + b[1] + c[1]) / 3.0,
+                (a[2] + b[2] + c[2]) / 3.0,
+            ])
+        })
+        .collect();
+    let reader = reader(options)?;
+    let mut reader = reader.lock().ok()?;
+    let mut placed = Vec::new();
+    for object in &read.objects {
+        let at = object.position.map(f64::from);
+        if !middles
+            .iter()
+            .any(|middle| (middle[0] - at[0]).hypot(middle[1] - at[1]) <= floating::HELD_LOOKS)
+        {
+            continue;
+        }
+        let shape = ObjectShape::of(&mut reader, object);
+        if shape.passable
+            || shape.model.as_deref().is_some_and(|model| !can_hold(model))
+            || (shape.model.is_none() && shape.bounds.is_none())
+        {
+            continue;
+        }
+        if placed.len() >= MOST_HOLDING_OBJECTS {
+            return None;
+        }
+        if let Some(object) = placed_object(object, read.cell.as_ref()) {
+            placed.push((object, shape));
+        }
+    }
+    drop(reader);
+    let meshes = crate::reach::meshes_of(options, &placed)?;
+    let hidden: Vec<Hidden<'_>> = placed
+        .iter()
+        .map(|(object, shape)| shape.hidden(object, &meshes))
+        .collect();
+    let game = read.game;
+    Some(floating::floating(
+        &read.near,
+        index,
+        &hidden,
+        protection,
+        &|plugin| game.is_official(plugin),
+    ))
 }
 
 /// Objects with their shapes, and the models read.

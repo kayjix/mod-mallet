@@ -174,6 +174,9 @@ pub struct WorldPlace {
     /// How many slits in the paths over roads a repair closes here.
     #[serde(default)]
     pub slits: u32,
+    /// How many triangles hang in the air here with nothing holding them.
+    #[serde(default)]
+    pub floating: u32,
     /// How many paths an earlier mod's version brings back.
     pub grafted: u32,
     /// Why a graft of an earlier mod's paths is refused here, where one was
@@ -208,6 +211,43 @@ pub struct WorldResults {
     /// How many places the last scan's setup changed at since they were
     /// looked at (known only after a check).
     pub changed: u32,
+    /// What the run judged, found, left alone and did not judge: the count of
+    /// what is not done yet.
+    #[serde(default)]
+    pub coverage: WorldCoverage,
+}
+
+/// What a run covered and what it did not, in counts: nothing here is
+/// prose, the window turns each number into a chip and a tooltip.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorldCoverage {
+    /// How many cells the run judged.
+    pub cells: u32,
+    /// How many cells of the worlds it looked at have paths the game uses,
+    /// judged or not (0: not known).
+    pub cells_with_paths: u32,
+    /// How many triangles of the paths the game uses it looked at.
+    pub triangles: u32,
+    /// Triangles found buried under the land, or parked under the sea floor.
+    pub buried: u32,
+    /// Triangles found in the air with nothing holding them.
+    pub floating: u32,
+    /// Triangles found inside solid objects: found, no repair yet.
+    pub inside: u32,
+    /// Gaps in the paths over roads a repair closes.
+    pub slits: u32,
+    /// Of the damaged triangles, those a cut leaves alone because something
+    /// hangs on them.
+    pub protected: u32,
+    /// Damaged triangles the game's own paths have too: never touched.
+    pub game_own: u32,
+    /// Small islands of paths: counted, no repair yet.
+    pub islands: u32,
+    /// Triangles that lie where a model could not be read: not judged.
+    pub unread: u32,
+    /// Whether the scope reached every cell of the main world.
+    pub whole: bool,
 }
 
 /// Everything of the module the window reads, as one type for the

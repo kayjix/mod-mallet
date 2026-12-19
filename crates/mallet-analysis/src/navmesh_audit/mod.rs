@@ -95,6 +95,10 @@ pub struct Rules {
     /// A stretch of buried triangles (joined by shared edges) of at most
     /// this many triangles is a fleck, not damage ([`groups`]).
     pub fleck_most_triangles: usize,
+    /// A triangle hangs in the air when every corner and its middle lie more
+    /// than this far over the land and the water of their cell, in game units,
+    /// and no object holds it ([`Scene`]).
+    pub floating_above: f64,
 }
 
 impl Default for Rules {
@@ -107,6 +111,7 @@ impl Default for Rules {
             island_most_triangles: 32,
             island_near: 128.0,
             fleck_most_triangles: 3,
+            floating_above: crate::paths_buried::floating::FLOATING_ABOVE,
         }
     }
 }
@@ -145,6 +150,9 @@ pub struct MeshAudit {
     /// The triangles that lie where a solid object of an unread model
     /// stands, by number.
     pub not_judged: Vec<u32>,
+    /// The triangles that hang in the air with nothing under or around them,
+    /// by number.
+    pub floating: Vec<u32>,
     /// The buried triangles and those inside an object that a cut must leave
     /// alone, by number, with why (they are in [`Self::buried`] or
     /// [`Self::inside`] too): a door, a link, a place characters walk to, a
@@ -210,6 +218,12 @@ impl CellAudit {
         self.meshes.iter().map(|mesh| mesh.not_judged.len()).sum()
     }
 
+    /// How many triangles hang in the air.
+    #[must_use]
+    pub fn floating(&self) -> usize {
+        self.meshes.iter().map(|mesh| mesh.floating.len()).sum()
+    }
+
     /// How many triangles there are.
     #[must_use]
     pub fn triangles(&self) -> usize {
@@ -245,7 +259,7 @@ impl CellAudit {
     /// triangles or triangles inside an object. Islands are only counted.
     #[must_use]
     pub fn is_damaged(&self) -> bool {
-        self.buried() + self.inside() > 0
+        self.buried() + self.inside() + self.floating() > 0
     }
 }
 
@@ -281,6 +295,7 @@ pub fn audit_cell(scene: &Scene<'_>, input: &CellInput<'_>) -> CellAudit {
                 }
                 Class::Inside => mesh.inside.push(number),
                 Class::NotJudged => mesh.not_judged.push(number),
+                Class::Floating => mesh.floating.push(number),
             }
         }
         groups::settle(shape, &mut mesh, rules);

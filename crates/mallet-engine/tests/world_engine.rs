@@ -175,9 +175,14 @@ fn world(size: i32) -> WorldSnapshot {
         approx_bytes: 1_000_000,
         ..WorldSnapshot::default()
     };
-    snapshot
-        .places
-        .insert(tamriel(), PlaceData { cells, scope });
+    snapshot.places.insert(
+        tamriel(),
+        PlaceData {
+            cells,
+            scope,
+            ..PlaceData::default()
+        },
+    );
     snapshot
 }
 
@@ -914,6 +919,7 @@ fn an_interior_cell_is_a_tile_of_its_own() {
         PlaceData {
             cells: BTreeMap::from([((0, 0), data)]),
             scope: [(0, 0)].into_iter().collect(),
+            ..PlaceData::default()
         },
     );
     let (_, dynamic) = detector("d1");

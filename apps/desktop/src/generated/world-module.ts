@@ -263,6 +263,13 @@ export interface BuriedCount {
    */
   dissolved: number;
   /**
+   * How many triangles hang in the air with nothing holding them. They are
+   * cut, or left alone, as the buried ones are, and count in
+   * [`Self::protected`], [`Self::needed`] and [`Self::dissolved`] but not in
+   * [`Self::buried`].
+   */
+  floating?: number;
+  /**
    * The mesh, as in [`crate::paths_between::PathConflict::navmesh`].
    */
   navmesh: string;
@@ -299,7 +306,7 @@ export interface ProtectedCount {
   /**
    * Why.
    */
-  reason: "door" | "link" | "near-door" | "place" | "activator" | "npc-start" | "marker";
+  reason: "door" | "link" | "near-door" | "place" | "activator" | "npc-start" | "marker" | "swim";
   /**
    * How many triangles.
    */
@@ -1324,6 +1331,7 @@ export interface WorldResults {
    * looked at (known only after a check).
    */
   changed: number;
+  coverage?: WorldCoverage;
   /**
    * How many cells could not be judged at all (no result).
    */
@@ -1338,6 +1346,62 @@ export interface WorldResults {
    * were found but not looked at.
    */
   skipped: number;
+}
+/**
+ * What the run judged, found, left alone and did not judge: the count of
+ * what is not done yet.
+ */
+export interface WorldCoverage {
+  /**
+   * Triangles found buried under the land, or parked under the sea floor.
+   */
+  buried: number;
+  /**
+   * How many cells the run judged.
+   */
+  cells: number;
+  /**
+   * How many cells of the worlds it looked at have paths the game uses,
+   * judged or not (0: not known).
+   */
+  cellsWithPaths: number;
+  /**
+   * Triangles found in the air with nothing holding them.
+   */
+  floating: number;
+  /**
+   * Damaged triangles the game's own paths have too: never touched.
+   */
+  gameOwn: number;
+  /**
+   * Triangles found inside solid objects: found, no repair yet.
+   */
+  inside: number;
+  /**
+   * Small islands of paths: counted, no repair yet.
+   */
+  islands: number;
+  /**
+   * Of the damaged triangles, those a cut leaves alone because something
+   * hangs on them.
+   */
+  protected: number;
+  /**
+   * Gaps in the paths over roads a repair closes.
+   */
+  slits: number;
+  /**
+   * How many triangles of the paths the game uses it looked at.
+   */
+  triangles: number;
+  /**
+   * Triangles that lie where a model could not be read: not judged.
+   */
+  unread: number;
+  /**
+   * Whether the scope reached every cell of the main world.
+   */
+  whole: boolean;
 }
 /**
  * One place a run found something at.
@@ -1361,6 +1425,10 @@ export interface WorldPlace {
    * is what "changed since" means.
    */
   fingerprint: string;
+  /**
+   * How many triangles hang in the air here with nothing holding them.
+   */
+  floating?: number;
   /**
    * Why a graft of an earlier mod's paths is refused here, where one was
    * checked and refused.

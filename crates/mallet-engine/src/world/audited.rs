@@ -33,7 +33,7 @@ use super::detect::{
 };
 
 /// The detector's version; change it with what it returns.
-const VERSION: &str = "audit-5";
+const VERSION: &str = "audit-6";
 
 /// See the module.
 #[derive(Debug, Default, Clone)]
@@ -46,6 +46,12 @@ impl AuditDetector {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A detector with other thresholds, for calibrations.
+    #[must_use]
+    pub fn with_rules(rules: Rules) -> Self {
+        Self { rules }
     }
 
     /// The audit of `meshes` against the land `ground` and the `objects` of
@@ -229,6 +235,7 @@ impl CellDetector for AuditDetector {
                     as fn(&navmesh_audit::MeshAudit) -> Vec<u32>,
             ),
             (TriangleClass::InObject, |mesh| mesh.inside.clone()),
+            (TriangleClass::Floating, |mesh| mesh.floating.clone()),
             (TriangleClass::NotJudged, |mesh| mesh.not_judged.clone()),
         ] {
             let mut found: Vec<MeshTriangles> = Vec::new();

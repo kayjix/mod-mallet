@@ -139,6 +139,9 @@ pub struct RunSummary {
     pub official_ms: u64,
     /// How many cells those batches asked for.
     pub official_cells: u32,
+    /// How many cells of the worlds in scope have paths the game uses,
+    /// whether the scope chose them or not.
+    pub cells_with_paths: u32,
 }
 
 /// What a run returns.
@@ -376,6 +379,7 @@ fn ring_ground_of<'a>(
 fn damaged(detection: &CellDetection) -> bool {
     detection.count(TriangleClass::Buried)
         + detection.count(TriangleClass::InObject)
+        + detection.count(TriangleClass::Floating)
         + detection.inherited
         > 0
 }
@@ -625,6 +629,11 @@ fn run_inner(
     }
     let cells_cached = u32::try_from(results.len()).unwrap_or(u32::MAX);
     summary.cells_total = cells_total;
+    summary.cells_with_paths = snapshot
+        .places
+        .values()
+        .map(|place| place.with_paths)
+        .fold(0u32, u32::saturating_add);
     summary.cells_cached = cells_cached;
     summary.tiles_run = u32::try_from(work.len()).unwrap_or(u32::MAX);
     tracker.change(true, |progress| {

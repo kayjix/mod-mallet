@@ -181,6 +181,8 @@ pub enum Reason {
     /// Within reach of a place characters walk to: a door, a bed, an idle or
     /// map marker of the game's destinations.
     Place,
+    /// A net under the water, on the sea floor: for swimming.
+    Water,
     /// Within the radius of a thing characters walk to or start from.
     Near(AnchorKind),
 }
@@ -195,6 +197,7 @@ impl Reason {
             Self::Linked | Self::LinkedTo => ProtectedReason::Link,
             Self::NextToDoor => ProtectedReason::NearDoor,
             Self::Place => ProtectedReason::Place,
+            Self::Water => ProtectedReason::Swim,
             Self::Near(kind) => match kind {
                 AnchorKind::Door | AnchorKind::Furniture | AnchorKind::PackageTarget => {
                     ProtectedReason::Place

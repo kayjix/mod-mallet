@@ -7,6 +7,7 @@ use mallet_core::facts::objects::{BaseKind, Place};
 
 use crate::contact::Point;
 use crate::geometry::{mesh_corners, triangle_middle};
+use crate::paths_buried::floating::{HELD_ABOVE, HELD_REACH, SWIM_DEPTH};
 use crate::walkways::{Ground, Hidden, RAISED, Surface};
 
 use super::Rules;
@@ -29,6 +30,9 @@ pub(super) enum Class {
     Inside,
     /// Lies where a solid object stands whose model was not read.
     NotJudged,
+    /// Hangs high in the air over the land and the water and nothing carries
+    /// it: no object under it, no ground near.
+    Floating,
 }
 
 /// What was found of one triangle besides its class.
@@ -111,6 +115,9 @@ impl<'a> Scene<'a> {
                 entry.solid && entry.surface.enclosed_points(corners) >= self.rules.inside_points
             });
         if !buried && !inside {
+            if self.hangs(corners, middle, low, high) {
+                return (Class::Floating, notes);
+            }
             return (Class::Healthy, notes);
         }
         // A floor is no damage, however deep the land lies over it.
@@ -123,6 +130,38 @@ impl<'a> Scene<'a> {
             return (Class::Carried, notes);
         }
         (if buried { Class::Buried } else { Class::Inside }, notes)
+    }
+
+    /// Whether the triangle hangs in the air: every corner and the middle lie
+    /// more than [`Rules::floating_above`] over the land and the water of their
+    /// cell, and no object near carries or lies under it. Where the land is not
+    /// known, or the triangle lies inside, nothing is said.
+    fn hangs(&self, corners: [Point; 3], middle: Point, low: [f64; 2], high: [f64; 2]) -> bool {
+        let Some(world) = self.world.as_ref() else {
+            return false;
+        };
+        let points = [corners[0], corners[1], corners[2], middle];
+        for point in points {
+            let Some(land) = self.ground.height(world, point[0], point[1]) else {
+                return false;
+            };
+            let water = self.ground.water(world, point[0], point[1]);
+            let floor = water.map_or(land, |water| water.max(land));
+            if point[2] - floor <= self.rules.floating_above {
+                return false;
+            }
+        }
+        // Anything with a floor that stands under or around the triangle
+        // holds it: a bridge, a deck, a roof, a tower's stairs.
+        !self.index.near(low, high, HELD_REACH).any(|entry| {
+            let (least, most) = entry.surface.bounds();
+            (entry.floor || entry.unread)
+                && points.iter().any(|point| {
+                    entry.surface.covers(point[0], point[1], HELD_REACH)
+                        && point[2] >= least[2] - HELD_REACH
+                        && point[2] <= most[2] + HELD_ABOVE
+                })
+        })
     }
 
     /// Whether the middle lies where an object stands whose model was not
@@ -146,15 +185,13 @@ impl<'a> Scene<'a> {
             return false;
         };
         // A path that lies under the water is one to swim on; the ground of
-        // the deep sea is not what its meshes were made against.
-        if self
+        // the deep sea is not what its meshes were made against. Only one
+        // parked far under the sea floor is buried all the same.
+        let wet = self
             .ground
             .water(world, middle[0], middle[1])
-            .is_some_and(|water| middle[2] < water)
-        {
-            notes.wet = true;
-            return false;
-        }
+            .is_some_and(|water| middle[2] < water);
+        notes.wet = wet;
         let mut depths = Vec::with_capacity(4);
         for point in corners.iter().chain(std::iter::once(&middle)) {
             let Some((land, relief)) = self.ground.height_and_relief(world, point[0], point[1])
@@ -172,7 +209,12 @@ impl<'a> Scene<'a> {
             .is_some_and(|depth| *depth > self.rules.shallow_from);
         let least = depths.iter().copied().fold(f64::MAX, f64::min);
         notes.least_depth = Some(least);
-        least > self.rules.buried_below
+        least
+            > if wet {
+                self.rules.buried_below.max(SWIM_DEPTH)
+            } else {
+                self.rules.buried_below
+            }
     }
 
     /// Whether the hole whose ground `region` a repair would cover is

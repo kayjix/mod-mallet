@@ -156,6 +156,9 @@ pub struct PlaceData {
     /// The cells to judge, the ones the scope chose. Those of them without
     /// a navigation mesh are skipped.
     pub scope: std::collections::BTreeSet<Cell>,
+    /// How many cells of the place have a navigation mesh the game uses,
+    /// whichever of them the scope chose: what a run is a share of.
+    pub with_paths: u32,
 }
 
 /// The result of one read of the setup, shared by every worker.

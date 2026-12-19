@@ -379,6 +379,7 @@ pub fn dissolvable(
 }
 
 pub mod bare;
+pub mod floating;
 pub mod parts;
 
 #[cfg(test)]
