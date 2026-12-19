@@ -6,6 +6,47 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-19
+
+Plan 2, round 15, from the user's hand test of 0.17.0: an Overview whose
+tiles fix what they show, a calmer place page, mods' own paths taken back
+at Riften Stables and the Rift Retreat, and moves that take along what
+stands on them. Nothing of what Mod Mallet writes has been tried in the
+game yet.
+
+### Added
+
+- The Overview shows what costs the score as tiles, two per row: an icon,
+  a short name ("Character movement", "Choices to apply" …), the cost, what
+  Mod Mallet can reach and the count. *Fix it now* asks first, then runs
+  the one-click fixes for that kind only; *Fix it yourself* goes to the
+  page where it is handled.
+- "Show in 3D" next to "Show on map" for collisions, doors, moves and mesh
+  choices on a place's page.
+- The sign of a place or a character can be dragged in the move mode.
+- Riften Stables and the Rift Retreat tower are reference places.
+
+### Changed
+
+- A place's page keeps a readable width, and its chosen sides are an
+  orange outline instead of a full orange bar.
+- Taking a mod's own paths back works where the later mod only carries the
+  game's paths unchanged: Riften Stables gets JK's paths back (the door and
+  the outhouse are reached again), the Rift Retreat tower its stair to the
+  top floor.
+- Paths laid anew are cut cleanly around what a mod built: triangles an
+  object stands in go with the cut, and new paths are laid only where paths
+  were cut, so fires and rocks stay holes.
+
+### Fixed
+
+- "Cut out buried paths" and a region laid anew no longer push each other
+  out of the patch while the card says "Repaired"; the view keeps drawing
+  the cut after "Do it".
+- Places, markers and characters standing on a moved object move with it,
+  also for moves decided by older versions, in the patch, in every 3D view
+  and in the ways characters walk.
+
 ## [0.17.0] - 2026-12-19
 
 Plan 2, round 14: roads without slits, a world check that keeps city
@@ -1018,7 +1059,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/kayjix/mod-mallet/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/kayjix/mod-mallet/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/kayjix/mod-mallet/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/kayjix/mod-mallet/compare/v0.14.0...v0.15.0
