@@ -720,7 +720,12 @@ pub(crate) fn path_fix_with(
         (_, false) => PathFix::Refused {
             reason: PathFixRefusal::UnsupportedGame,
         },
-        (Fix::TakeBack { loser, doors_out }, true) => PathFix::TakeBack {
+        (
+            Fix::TakeBack {
+                loser, doors_out, ..
+            },
+            true,
+        ) => PathFix::TakeBack {
             loser: name_of(*loser),
             doors_kept_out: doors_out.iter().map(|(_, door)| object(door)).collect(),
         },
@@ -1102,14 +1107,38 @@ pub(crate) fn record_for_with(
     };
     match &checked.plan.fix {
         Fix::Refused(reason) => Err(reason.clone()),
-        Fix::TakeBack { loser, doors_out } => {
+        Fix::TakeBack {
+            loser,
+            doors_out,
+            doors_in,
+        } => {
             let shape = loser_of(*loser)?;
-            let mut record = copy(shape, shape).ok_or(PathFixRefusal::NotCopied)?;
+            // The loser's version with its links to the meshes around made
+            // again (`after` differs from it by links and doors only).
+            let mut record = copy(shape, after()?).ok_or(PathFixRefusal::NotCopied)?;
             record.doors_out = doors_out
                 .iter()
                 .filter_map(|(triangle, door)| Some((u16::try_from(*triangle).ok()?, door.clone())))
                 .collect();
-            Ok(vec![(record, after()?.clone())])
+            // The doors the winner added, with the numbers its own entries
+            // carry.
+            if !doors_in.is_empty() {
+                let winner = winner()?;
+                let entries = copy(winner, winner)
+                    .ok_or(PathFixRefusal::NotCopied)?
+                    .door_entries();
+                record.doors_in = added_doors(&entries, doors_in)?;
+            }
+            let mut records = vec![(record, after()?.clone())];
+            // The meshes around whose links onto it are numbered anew.
+            for changed in &checked.plan.neighbours_after {
+                let before = used(&changed.id)?;
+                records.push((
+                    copy(before, changed).ok_or(PathFixRefusal::NotCopied)?,
+                    changed.clone(),
+                ));
+            }
+            Ok(records)
         }
         Fix::Doors { loser, doors } => {
             loser_of(*loser)?;
@@ -1326,7 +1355,7 @@ fn object(id: &RecordId) -> ObjectRef {
 }
 
 /// What the keep of [`safe_path_repairs_kept`] is stored under.
-const KEPT_CHECKS: &str = "path-checks";
+const KEPT_CHECKS: &str = "path-checks-2";
 
 /// [`safe_path_repairs`], with the answer kept in the cache at
 /// `cache_path` for as long as the setup looks as it did: the full check
