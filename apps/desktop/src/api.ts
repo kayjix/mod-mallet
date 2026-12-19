@@ -366,6 +366,12 @@ export interface Api {
    * cannot be read.
    */
   worldCheck(location: PathLocation, stacks: PathStack[]): Promise<WorldCheck | null>;
+  /**
+   * What lies buried in the cells around a place and can be cut out: one
+   * check per cell that has something to dissolve, each with the choice
+   * that only cuts. Only reads; about a second a cell.
+   */
+  worldBuriedAround(location: PathLocation): Promise<WorldCheck[]>;
   /** How many places changed since a run looked at them; null where no run is kept. */
   worldChanged(): Promise<number | null>;
   /** What repairing the paths over objects about to be hidden does (ADR 0058). */
@@ -449,7 +455,10 @@ export interface Api {
   /**
    * The ways characters walk between doors, beds, seats, work and linked
    * markers in the area (ADR 0106), and what hiding `hidden` does to them,
-   * with the meshes `repaired` names repaired.
+   * with the meshes `repaired` names repaired. With `moves`, the places
+   * stand where their move puts them (what stands on a moved object goes
+   * with it) and the ways lead there over the paths the patch leaves,
+   * laid anew where `builds` says so.
    */
   areaRoutes(
     worldOrCell: string,
@@ -458,7 +467,16 @@ export interface Api {
     radius: number,
     hidden: ObjectRef[],
     repaired: string[],
+    moves?: ObjectMove[],
+    builds?: PathBuild[],
   ): Promise<AreaRoutes | null>;
+  /**
+   * The moves of what stands on the objects `moves` moves in the worldspace
+   * `world` and has no move of its own: places to sit or work, markers and
+   * characters a move left behind. The patch writes them with its moves;
+   * the views draw them. Only reads.
+   */
+  carriedMoves(world: string, moves: ObjectMove[]): Promise<ObjectMove[]>;
   /** The blocks of the game's level of detail a worldspace has. */
   lodTiles(world: string): Promise<LodTiles>;
   /** The land of a block of level of detail, or with `objects` its objects. */
@@ -621,6 +639,7 @@ const tauriApi: Api = {
   },
   worldPlace: (key) => invoke<WorldCheck | null>("world_place", { key }),
   worldCheck: (location, stacks) => invoke<WorldCheck | null>("world_check", { location, stacks }),
+  worldBuriedAround: (location) => invoke<WorldCheck[]>("world_buried_around", { location }),
   worldChanged: () => invoke<number | null>("world_changed"),
   walkwayRepair: (worldOrCell, x, y, objects) =>
     invoke<WalkwayRepair | null>("walkway_repair", { worldOrCell, x, y, objects }),
@@ -642,8 +661,18 @@ const tauriApi: Api = {
     invoke<SpotsReach | null>("spots_reach_relaid", { world, build, spots }),
   areaPaths: (worldOrCell, x, y, radius, hidden) =>
     invoke<AreaPaths | null>("area_paths", { worldOrCell, x, y, radius, hidden }),
-  areaRoutes: (worldOrCell, x, y, radius, hidden, repaired) =>
-    invoke<AreaRoutes | null>("area_routes", { worldOrCell, x, y, radius, hidden, repaired }),
+  areaRoutes: (worldOrCell, x, y, radius, hidden, repaired, moves, builds) =>
+    invoke<AreaRoutes | null>("area_routes", {
+      worldOrCell,
+      x,
+      y,
+      radius,
+      hidden,
+      repaired,
+      moves: moves ?? [],
+      builds: builds ?? [],
+    }),
+  carriedMoves: (world, moves) => invoke<ObjectMove[]>("carried_moves", { world, moves }),
   lodTiles: (world) => invoke<LodTiles>("lod_tiles", { world }),
   lodMesh: (world, level, x, y, objects) =>
     invoke<LodMesh | null>("lod_mesh", { world, level, x, y, objects }),

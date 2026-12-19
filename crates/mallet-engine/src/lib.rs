@@ -114,7 +114,7 @@ pub use patch_archive::load_patch;
 pub use patch_clashes::patch_clashes;
 pub use path_build::path_build;
 pub use path_edits::{path_doors, path_edit};
-pub use path_world::{world_check, world_provenance};
+pub use path_world::{world_buried_around, world_check, world_provenance};
 pub use paths_between::{path_fix, safe_path_repairs, safe_path_repairs_kept};
 pub use placed::{model_places, search_files, search_objects};
 pub use preview::file_preview;
@@ -129,7 +129,9 @@ pub use relay_proposal::{
     CONFLICT_REACH, conflict_points, relay_build, relay_build_around, relay_proposal,
 };
 pub use routes::area_routes;
-pub use separation::{carried_by_boats, separation_proposals, ship_parts, spots_reach_relaid};
+pub use separation::{
+    carried_by_boats, carried_moves, separation_proposals, ship_parts, spots_reach_relaid,
+};
 pub use settings::{
     Settings, default_settings_path, known_games, load_settings, planned_locations, save_settings,
     select_game, setup_changed_since, setup_fingerprint, steam_achievements, update_settings,
@@ -374,6 +376,7 @@ pub fn forget_setup_reads() {
     anchors::forget();
     area_paths::forget();
     routes::forget();
+    separation::forget();
 }
 
 /// Examines the setup described by `options` and reports what is wrong.

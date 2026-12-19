@@ -532,3 +532,83 @@ fn a_thing_linked_to_the_boat_with_nothing_under_it_goes_with_it() {
         .collect();
     assert_eq!(moved, vec![7]);
 }
+
+fn moved_by(
+    owner: &str,
+    local_id: u32,
+    offset: [i32; 3],
+    turn: i32,
+) -> mallet_core::moves::ObjectMove {
+    mallet_core::moves::ObjectMove {
+        object: reference(owner, local_id),
+        cell: None,
+        from: [0, 0, 0],
+        offset,
+        turn,
+        teleport: None,
+        restore: None,
+    }
+}
+
+/// The harbour case: a boat moved by a move that names only its parts. What
+/// stands on its deck is found and goes the same way; what stands beside
+/// it, on the other boat or on the pier, stays.
+#[test]
+fn what_a_recorded_move_left_standing_on_the_deck_is_moved_with_it() {
+    let mut scene = harbour();
+    for (at, size) in [(0, [700.0, 160.0, 100.0]), (3, [300.0, 120.0, 80.0])] {
+        if let Some(object) = scene.objects.get_mut(at) {
+            object.mesh = Some(cuboid(size));
+        }
+    }
+    scene.carryables = vec![
+        thing(1, [2200.0, 2050.0, 80.0]),
+        thing(2, [2300.0, 2000.0, 100.0]),
+        thing(3, [1000.0, 2300.0, 20.0]),
+        thing(4, [2200.0, 2120.0, 0.0]),
+    ];
+    let moves = [
+        moved_by("small", 4, [975, 420, 0], 0),
+        moved_by("small", 5, [975, 420, 0], 0),
+    ];
+    let found = carried_moves(&scene, &moves);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].object, reference("spot", 1));
+    assert_eq!(found[0].from, [2200, 2050, 80]);
+    assert_eq!(found[0].offset, [975, 420, 0]);
+    assert_eq!(found[0].turn, 0);
+}
+
+#[test]
+fn a_thing_on_a_turned_deck_turns_about_the_deck() {
+    let mut scene = harbour();
+    if let Some(object) = scene.objects.get_mut(3) {
+        object.mesh = Some(cuboid([300.0, 120.0, 80.0]));
+    }
+    // 100 units east of the boat's origin, on its deck.
+    scene.carryables = vec![thing(1, [2300.0, 2050.0, 80.0])];
+    // A quarter turn clockwise seen from above: east of the origin becomes south.
+    let found = carried_moves(&scene, &[moved_by("small", 4, [10, 20, 0], 90)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].turn, 90);
+    assert_eq!(found[0].offset, [-100 + 10, -100 + 20, 0]);
+}
+
+#[test]
+fn a_thing_with_a_move_of_its_own_and_a_move_that_moves_nothing_carry_nothing() {
+    let mut scene = harbour();
+    if let Some(object) = scene.objects.get_mut(3) {
+        object.mesh = Some(cuboid([300.0, 120.0, 80.0]));
+    }
+    scene.carryables = vec![thing(1, [2200.0, 2050.0, 80.0])];
+    // The chair was moved by hand already: its own move stands.
+    let own = [
+        moved_by("small", 4, [975, 420, 0], 0),
+        moved_by("spot", 1, [5, 0, 0], 0),
+    ];
+    assert!(carried_moves(&scene, &own).is_empty());
+    // A move by nothing is no move.
+    assert!(carried_moves(&scene, &[moved_by("small", 4, [0, 0, 0], 360)]).is_empty());
+    // Nor one of something the scene does not hold.
+    assert!(carried_moves(&scene, &[moved_by("elsewhere", 99, [10, 0, 0], 0)]).is_empty());
+}

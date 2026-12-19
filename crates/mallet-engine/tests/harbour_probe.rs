@@ -1,0 +1,700 @@
+//! Probes of the real setup, read only: the Solitude harbour (near East
+//! Empire Company Warehouse, Tamriel -16,22), where Mal offered to cut out
+//! buried paths beside a region laid anew, and where a longboat was moved
+//! while what stood on its deck stayed. They print which triangles the
+//! check flags and dissolves and what a patch writes for the place
+//! (`the_harbour`), how deep the paths around lie under land and water
+//! (`the_deep_paths`), what the cells beside the place offer
+//! (`the_cells_beside`), what stands around the moved boat
+//! (`the_moved_longboat`), and what its moves left behind, the ways with
+//! and without them and the patch with the moves, the region and the cut
+//! (`the_left_behind`). Patches are written into a temporary folder only.
+//! Run with
+//! `cargo test -p mallet-engine --release --test harbour_probe -- --ignored --nocapture`.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::print_stdout,
+    clippy::too_many_lines,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::chunks_exact_to_as_chunks,
+    clippy::similar_names,
+    clippy::many_single_char_names
+)]
+
+use std::fs;
+
+use mallet_core::path_build::PathBuild;
+use mallet_core::paths_between::{PathLocation, PathState};
+use mallet_core::paths_world::{WorldChoice, WorldStep};
+use mallet_core::walkway_repair::PathRepairs;
+use mallet_formats_bethesda::navmesh_write::{NONE, NavmeshData};
+use mallet_formats_bethesda::plugin;
+
+fn harbour() -> PathLocation {
+    PathLocation::Exterior {
+        world: "Tamriel".to_owned(),
+        x: -16,
+        y: 22,
+    }
+}
+
+fn unzip(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let mut files = Vec::new();
+    let mut at = 0;
+    while archive.get(at..at + 4) == Some(b"PK\x03\x04".as_slice()) {
+        let number = |offset: usize, size: usize| {
+            archive[at + offset..at + offset + size]
+                .iter()
+                .rev()
+                .fold(0usize, |value, byte| (value << 8) | usize::from(*byte))
+        };
+        let (size, name_length, extra) = (number(18, 4), number(26, 2), number(28, 2));
+        let name = String::from_utf8_lossy(&archive[at + 30..at + 30 + name_length]).into_owned();
+        let start = at + 30 + name_length + extra;
+        files.push((name, archive[start..start + size].to_vec()));
+        at = start + size;
+    }
+    files
+}
+
+/// Writes a patch with `repairs` into a temporary folder and prints what its
+/// plugin of paths holds.
+fn written(label: &str, options: &mallet_engine::ScanOptions, repairs: PathRepairs) {
+    let root = tempfile::tempdir().unwrap();
+    let patch = mallet_core::Patch {
+        name: "Harbour Probe".to_owned(),
+        repairs: Some(repairs),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    println!("\n== patch with {label}");
+    let created = match mallet_engine::create_patch(&patch, &manager) {
+        Ok(created) => created,
+        Err(error) => {
+            println!("  not written: {error}");
+            return;
+        }
+    };
+    println!(
+        "  repaired {} meshes, plugins {:?}",
+        created.repaired, created.plugins
+    );
+    for proof in &created.repair_proofs {
+        println!(
+            "  proof {:?} {}: {} meshes, {} written, as planned {}, lost {}",
+            proof.kind,
+            proof.key,
+            proof.meshes,
+            proof.written,
+            proof.as_planned,
+            proof.lost.len()
+        );
+    }
+    let files = unzip(&fs::read(&created.path).unwrap());
+    for (name, bytes) in &files {
+        if !name.ends_with("Mod Mallet Paths.esp") {
+            continue;
+        }
+        let read = plugin::read_request(
+            &mut std::io::Cursor::new(bytes),
+            &plugin::Request {
+                flat: &[],
+                nested: &[*b"WRLD"],
+                nested_records: &[*b"WRLD", *b"CELL", *b"NAVM"],
+                nested_overrides: &[],
+            },
+        )
+        .unwrap();
+        for record in read
+            .records
+            .iter()
+            .filter(|each| &each.signature == b"NAVM")
+        {
+            let data = NavmeshData::read(record.first(b"NVNM").unwrap()).unwrap();
+            let cut = data
+                .triangles
+                .iter()
+                .filter(|triangle| triangle.edges.iter().all(|edge| *edge == NONE))
+                .count();
+            println!(
+                "  NAVM {:08X}: {} triangles, {} with no edge leading on",
+                record.form_id,
+                data.triangles.len(),
+                cut
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "reads the real setup"]
+fn the_harbour() {
+    let (game_dir, _) =
+        mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+    let options = mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        ..mallet_engine::ScanOptions::default()
+    };
+    let report = mallet_engine::scan(&options).unwrap();
+    let place = harbour();
+    let mut lost_at: Vec<[i32; 2]> = Vec::new();
+    for conflict in report
+        .path_conflicts
+        .iter()
+        .filter(|each| each.location == place)
+    {
+        println!(
+            "conflict: mesh {} winner {} losers {:?}",
+            conflict.navmesh, conflict.winner, conflict.losers
+        );
+        if let PathState::Broken { lost, .. } = &conflict.state {
+            for each in lost {
+                println!(
+                    "  lost {:?} {:?} at {:?}",
+                    each.destination.kind, each.destination.name, each.destination.position
+                );
+                lost_at.push([each.destination.position[0], each.destination.position[1]]);
+            }
+        }
+    }
+
+    let check = mallet_engine::world_check(&options, &place, &report.path_stacks).unwrap();
+    println!("\n== world check, fingerprint {}", check.fingerprint);
+    for count in &check.buried {
+        println!(
+            "  mesh {}: {} triangles, {} buried, {} carried, {} protected {:?}, {} needed, {} dissolved",
+            count.navmesh,
+            count.triangles,
+            count.buried,
+            count.carried,
+            count.protected,
+            count.protected_by,
+            count.needed,
+            count.dissolved
+        );
+        for corners in &count.cut {
+            println!("    cut {corners:?}");
+        }
+    }
+    for graft in &check.grafts {
+        println!(
+            "  graft {} class {:?}: {:?}",
+            graft.navmesh, graft.class, graft.fix
+        );
+    }
+    println!(
+        "  choice {:?}",
+        check.choice.as_ref().map(|choice| &choice.steps)
+    );
+
+    let relay: Option<PathBuild> =
+        mallet_engine::relay_proposal(&options, place.clone(), &lost_at, &[]).map(|proposal| {
+            println!(
+                "\n== laid anew: taken out {}, laid {}, refusal {:?}, tier {:?}",
+                proposal.check.taken_out,
+                proposal.check.laid,
+                proposal.check.refusal,
+                proposal.tier
+            );
+            proposal.build
+        });
+    let dissolve = WorldChoice {
+        location: place.clone(),
+        fingerprint: check.fingerprint.clone(),
+        steps: vec![WorldStep::Dissolve],
+    };
+    if let Some(relay) = &relay {
+        written(
+            "the region laid anew alone",
+            &options,
+            PathRepairs {
+                builds: vec![relay.clone()],
+                ..PathRepairs::default()
+            },
+        );
+    }
+    written(
+        "the cut alone",
+        &options,
+        PathRepairs {
+            world: vec![dissolve.clone()],
+            ..PathRepairs::default()
+        },
+    );
+    if let Some(relay) = relay {
+        written(
+            "the region laid anew and the cut (what Do it leaves in the patch)",
+            &options,
+            PathRepairs {
+                builds: vec![relay],
+                world: vec![dissolve],
+                ..PathRepairs::default()
+            },
+        );
+    }
+}
+
+/// The Midwood Isle longboat the user moved at the harbour (nine `move:`
+/// choices of the active patch, by 975 east and 420 north) and what stands
+/// around it: which plugin's version of each part the game uses, where it
+/// reads now, and the places, characters and markers near where it stood and
+/// where it stands. `cargo test -p mallet-engine --release --test
+/// harbour_probe the_moved_longboat -- --ignored --nocapture`.
+#[test]
+#[ignore = "reads the real setup"]
+fn the_moved_longboat() {
+    let (game_dir, _) =
+        mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+    let options = mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        ..mallet_engine::ScanOptions::default()
+    };
+    let stood = [-64436.0_f32, 92844.0];
+    let stands = [stood[0] + 975.0, stood[1] + 420.0];
+    let area = mallet_engine::area_objects(&options, "Tamriel", stood, 4096.0).unwrap();
+    let moved = |plugin: &str, local_id: u32| {
+        plugin.eq_ignore_ascii_case("midwood isle.esp")
+            && ((1_713_811..=1_713_818).contains(&local_id) || local_id == 2_323_342)
+    };
+    let near = |at: [f32; 3]| {
+        let from = |point: [f32; 2]| (at[0] - point[0]).hypot(at[1] - point[1]);
+        (from(stood), from(stands))
+    };
+    println!("== the parts with a move choice");
+    for object in &area.objects {
+        if moved(&object.id.plugin, object.id.local_id) {
+            println!(
+                "  {}|{} game uses {} model {} at {:?}",
+                object.id.plugin, object.id.local_id, object.plugin, object.model, object.position
+            );
+        }
+    }
+    println!("== places where characters do something, within 1200 of where it stood or stands");
+    for place in &area.actions {
+        let (a, b) = near(place.position);
+        if a.min(b) <= 1200.0 {
+            println!(
+                "  {}|{} ({}) {:?} idle {} {:?} at {:?}: {:.0} from where it stood, {:.0} from where it stands, links {:?}",
+                place.object.plugin,
+                place.object.local_id,
+                place.plugin,
+                place.kind,
+                place.idle_marker,
+                place.name.as_deref().or(place.base.as_deref()),
+                place.position,
+                a,
+                b,
+                place.links
+            );
+        }
+    }
+    println!("== characters");
+    for character in &area.characters {
+        let (a, b) = near(character.position);
+        if a.min(b) <= 1200.0 {
+            println!(
+                "  {}|{} ({}) {:?} at {:?}: {:.0} / {:.0}",
+                character.object.plugin,
+                character.object.local_id,
+                character.plugin,
+                character.who,
+                character.position,
+                a,
+                b
+            );
+        }
+    }
+    println!("== markers");
+    for marker in &area.markers {
+        let (a, b) = near(marker.position);
+        if a.min(b) <= 1200.0 {
+            println!(
+                "  {}|{} ({}) at {:?}: {:.0} / {:.0}",
+                marker.object.plugin, marker.object.local_id, marker.plugin, marker.position, a, b
+            );
+        }
+    }
+    if let Some(lines) = mallet_engine::carried_by_boats(&options, "Tamriel", stood) {
+        println!("== what the engine's rule carries");
+        for line in lines {
+            println!("  {line}");
+        }
+    }
+}
+
+/// The bytes a Base64 text holds (the standard alphabet, padded).
+fn base64(text: &str) -> Vec<u8> {
+    let value = |byte: u8| -> Option<u32> {
+        Some(match byte {
+            b'A'..=b'Z' => u32::from(byte - b'A'),
+            b'a'..=b'z' => u32::from(byte - b'a') + 26,
+            b'0'..=b'9' => u32::from(byte - b'0') + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        })
+    };
+    let mut out = Vec::new();
+    let (mut held, mut bits) = (0u32, 0u32);
+    for byte in text.bytes() {
+        let Some(found) = value(byte) else { continue };
+        held = (held << 6) | found;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((held >> bits) & 0xFF) as u8);
+        }
+    }
+    out
+}
+
+/// How deep the paths of the harbour lie: for every mesh the game uses in
+/// the cell and around it, how many triangles lie under the land (by more
+/// than the 64 units of the buried rule), how many under the water and how
+/// deep, and who made them. `cargo test -p mallet-engine --release --test
+/// harbour_probe the_deep_paths -- --ignored --nocapture`.
+#[test]
+#[ignore = "reads the real setup"]
+fn the_deep_paths() {
+    let (game_dir, _) =
+        mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+    let options = mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        ..mallet_engine::ScanOptions::default()
+    };
+    let centre = [-16.0_f32 * 4096.0 + 2048.0, 22.0 * 4096.0 + 2048.0];
+    let land = mallet_engine::area_land(&options, "Tamriel", centre, 6144.0).unwrap();
+    let cells: std::collections::HashMap<(i32, i32), (Vec<f32>, Option<f32>)> = land
+        .cells
+        .iter()
+        .map(|cell| {
+            let heights = base64(&cell.heights)
+                .chunks_exact(4)
+                .map(|bytes| f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+                .collect();
+            ((cell.x, cell.y), (heights, cell.water))
+        })
+        .collect();
+    let at = |x: f64, y: f64| -> Option<(f64, Option<f64>)> {
+        let (cx, cy) = ((x / 4096.0).floor(), (y / 4096.0).floor());
+        let (heights, water) = cells.get(&(cx as i32, cy as i32))?;
+        let (fx, fy) = ((x - cx * 4096.0) / 128.0, (y - cy * 4096.0) / 128.0);
+        let (ix, iy) = ((fx.floor() as usize).min(31), (fy.floor() as usize).min(31));
+        let (tx, ty) = (fx - ix as f64, fy - iy as f64);
+        let point = |px: usize, py: usize| heights.get(py * 33 + px).copied().map(f64::from);
+        let south = point(ix, iy)? * (1.0 - tx) + point(ix + 1, iy)? * tx;
+        let north = point(ix, iy + 1)? * (1.0 - tx) + point(ix + 1, iy + 1)? * tx;
+        Some((south * (1.0 - ty) + north * ty, water.map(f64::from)))
+    };
+    let paths = mallet_engine::area_paths(&options, "Tamriel", Some(centre), 4096.0, &[]).unwrap();
+    println!(
+        "cells {:?}, makers {:?}",
+        paths.cells,
+        paths
+            .makers
+            .iter()
+            .map(|maker| maker.plugin.as_str())
+            .collect::<Vec<_>>()
+    );
+    for mesh in &paths.navmeshes {
+        let winner = mesh
+            .versions
+            .last()
+            .and_then(|at| paths.makers.get(usize::from(*at)))
+            .map_or("?", |maker| maker.plugin.as_str());
+        let corner = |number: u32| {
+            let at = number as usize * 3;
+            [
+                f64::from(mesh.vertices[at]),
+                f64::from(mesh.vertices[at + 1]),
+                f64::from(mesh.vertices[at + 2]),
+            ]
+        };
+        let (mut buried, mut wet, mut deep, mut dry, mut unknown) = (0, 0, 0, 0, 0);
+        let (mut low, mut high) = (f64::MAX, f64::MIN);
+        let mut deepest_under_land = 0.0_f64;
+        let mut deepest_under_water = 0.0_f64;
+        for triangle in mesh.triangles.chunks_exact(3) {
+            let corners = [
+                corner(triangle[0]),
+                corner(triangle[1]),
+                corner(triangle[2]),
+            ];
+            let middle = [
+                (corners[0][0] + corners[1][0] + corners[2][0]) / 3.0,
+                (corners[0][1] + corners[1][1] + corners[2][1]) / 3.0,
+                (corners[0][2] + corners[1][2] + corners[2][2]) / 3.0,
+            ];
+            low = low.min(middle[2]);
+            high = high.max(middle[2]);
+            let points = [corners[0], corners[1], corners[2], middle];
+            let under: Vec<Option<f64>> = points
+                .iter()
+                .map(|point| at(point[0], point[1]).map(|(land, _)| land - point[2]))
+                .collect();
+            if under.iter().any(Option::is_none) {
+                unknown += 1;
+                continue;
+            }
+            let least = under.iter().flatten().copied().fold(f64::MAX, f64::min);
+            let water = at(middle[0], middle[1]).and_then(|(_, water)| water);
+            let under_water = water.map_or(0.0, |water| water - middle[2]);
+            if least > 64.0 {
+                buried += 1;
+                deepest_under_land = deepest_under_land.max(least);
+            } else if under_water > 0.0 {
+                wet += 1;
+                if under_water > 256.0 {
+                    deep += 1;
+                }
+                deepest_under_water = deepest_under_water.max(under_water);
+            } else {
+                dry += 1;
+            }
+        }
+        println!(
+            "{} {:?} winner {}: {} triangles ({} taken out), z {:.0}..{:.0}; under the land by more than 64: {} (deepest {:.0}); under water: {} ({} deeper than 256, deepest {:.0}); dry: {}; land unknown: {}",
+            mesh.navmesh,
+            mesh.cell,
+            winner,
+            mesh.triangles.len() / 3,
+            mesh.taken_out.len(),
+            low,
+            high,
+            buried,
+            deepest_under_land,
+            wet,
+            deep,
+            deepest_under_water,
+            dry,
+            unknown
+        );
+    }
+}
+
+/// What the check offers in the cells beside the harbour, where a mod's
+/// versions of the game's meshes lie thousands of units under the land.
+/// `cargo test -p mallet-engine --release --test harbour_probe
+/// the_cells_beside -- --ignored --nocapture`.
+#[test]
+#[ignore = "reads the real setup"]
+fn the_cells_beside() {
+    let (game_dir, _) =
+        mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+    let options = mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        ..mallet_engine::ScanOptions::default()
+    };
+    for (x, y) in [(-17, 22), (-17, 23), (-16, 23), (-16, 22)] {
+        let place = PathLocation::Exterior {
+            world: "Tamriel".to_owned(),
+            x,
+            y,
+        };
+        let check = mallet_engine::world_check(&options, &place, &[]).unwrap();
+        println!(
+            "\n== Tamriel {x},{y}: choice {:?}",
+            check.choice.as_ref().map(|c| &c.steps)
+        );
+        for count in &check.buried {
+            println!(
+                "  mesh {}: {} triangles, {} buried, {} carried, {} protected {:?}, {} needed, {} dissolved",
+                count.navmesh,
+                count.triangles,
+                count.buried,
+                count.carried,
+                count.protected,
+                count.protected_by,
+                count.needed,
+                count.dissolved
+            );
+        }
+    }
+}
+
+/// The nine moves the active patch holds at the harbour (the longboat's
+/// eight parts and a piece of the dock, 975 east and 420 north).
+fn harbour_moves() -> Vec<mallet_core::moves::ObjectMove> {
+    let moved = |local_id: u32, from: [i32; 3]| mallet_core::moves::ObjectMove {
+        object: mallet_core::ObjectRef {
+            plugin: "midwood isle.esp".to_owned(),
+            local_id,
+        },
+        cell: None,
+        from,
+        offset: [975, 420, 0],
+        turn: 0,
+        teleport: None,
+        restore: None,
+    };
+    let mut moves: Vec<_> = (1_713_811..=1_713_818)
+        .map(|id| moved(id, [-64_436, 92_844, -14_109]))
+        .collect();
+    moves.push(moved(2_323_342, [-64_623, 93_403, -13_888]));
+    moves
+}
+
+/// What the harbour's moves left behind, and what the ways do with and
+/// without them. `cargo test -p mallet-engine --release --test harbour_probe
+/// the_left_behind -- --ignored --nocapture`.
+#[test]
+#[ignore = "reads the real setup"]
+fn the_left_behind() {
+    let (game_dir, _) =
+        mallet_game_bethesda::locate::game_dir(mallet_game_bethesda::Game::default()).unwrap();
+    let options = mallet_engine::ScanOptions {
+        game_dir: Some(game_dir),
+        ..mallet_engine::ScanOptions::default()
+    };
+    let moves = harbour_moves();
+    let at = std::time::Instant::now();
+    let along = mallet_engine::carried_moves(&options, "Tamriel", &moves);
+    println!(
+        "== left behind by the {} moves: {} things ({} ms)",
+        moves.len(),
+        along.len(),
+        at.elapsed().as_millis()
+    );
+    for each in &along {
+        println!(
+            "  {}|{} from {:?} by {:?} turn {}",
+            each.object.plugin, each.object.local_id, each.from, each.offset, each.turn
+        );
+    }
+    let centre = [-64_436.0_f32, 92_844.0];
+    let count = |routes: &mallet_core::routes::AreaRoutes| {
+        let of = |state| {
+            routes
+                .routes
+                .iter()
+                .filter(|route| route.state == state)
+                .count()
+        };
+        format!(
+            "{} stops, {} ways: {} same, {} longer, {} broken, {} new",
+            routes.stops.len(),
+            routes.routes.len(),
+            of(mallet_core::routes::RouteState::Same),
+            of(mallet_core::routes::RouteState::Longer),
+            of(mallet_core::routes::RouteState::Broken),
+            of(mallet_core::routes::RouteState::New),
+        )
+    };
+    let plain = mallet_engine::area_routes(
+        &options,
+        "Tamriel",
+        Some(centre),
+        4096.0,
+        (&[], &[]),
+        (&[], &[]),
+    )
+    .unwrap();
+    println!("== ways as the game has them: {}", count(&plain));
+    let at = std::time::Instant::now();
+    let carried = mallet_engine::area_routes(
+        &options,
+        "Tamriel",
+        Some(centre),
+        4096.0,
+        (&[], &[]),
+        (&moves, &[]),
+    )
+    .unwrap();
+    println!(
+        "== ways with the moves, paths carried along: {} ({} ms)",
+        count(&carried),
+        at.elapsed().as_millis()
+    );
+    let moved_stops = plain
+        .stops
+        .iter()
+        .zip(&carried.stops)
+        .filter(|(before, after)| before.position != after.position)
+        .count();
+    println!("  stops that stand elsewhere: {moved_stops}");
+    let relay = mallet_core::path_build::PathBuild {
+        location: harbour(),
+        plugin: String::new(),
+        objects: Vec::new(),
+        relay: Some(mallet_core::path_build::PathRelay {
+            within: Some([-65_241, 92_175, -63_435, 93_678]),
+            ..mallet_core::path_build::PathRelay::default()
+        }),
+    };
+    let at = std::time::Instant::now();
+    let relaid = mallet_engine::area_routes(
+        &options,
+        "Tamriel",
+        Some(centre),
+        4096.0,
+        (&[], &[]),
+        (&moves, std::slice::from_ref(&relay)),
+    )
+    .unwrap();
+    println!(
+        "== ways with the moves and the region laid anew: {} ({} ms)",
+        count(&relaid),
+        at.elapsed().as_millis()
+    );
+    // What the patch writes for the place, with the user's own region and cut.
+    let check = mallet_engine::world_check(&options, &harbour(), &[]).unwrap();
+    let dissolve = WorldChoice {
+        location: harbour(),
+        fingerprint: check.fingerprint,
+        steps: vec![WorldStep::Dissolve],
+    };
+    let root = tempfile::tempdir().unwrap();
+    let patch = mallet_core::Patch {
+        name: "Harbour Probe".to_owned(),
+        moves: Some(mallet_core::moves::Moves {
+            moves: moves.clone(),
+        }),
+        repairs: Some(PathRepairs {
+            builds: vec![relay],
+            world: vec![dissolve],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    println!(
+        "== the patch with the moves, the region and the cut: {} objects moved, {} meshes written",
+        created.moved, created.repaired
+    );
+    for proof in &created.repair_proofs {
+        println!(
+            "  proof {:?} {}: {} meshes, {} written, as planned {}, lost {}",
+            proof.kind,
+            proof.key,
+            proof.meshes,
+            proof.written,
+            proof.as_planned,
+            proof.lost.len()
+        );
+    }
+    let around = mallet_engine::world_buried_around(&options, &harbour());
+    for check in &around {
+        println!(
+            "== beside the harbour {:?}: {} to cut",
+            check.location,
+            check
+                .buried
+                .iter()
+                .map(|count| count.dissolved)
+                .sum::<u32>()
+        );
+    }
+}

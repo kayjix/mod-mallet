@@ -540,11 +540,20 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     // The moves the plugin of moves makes, with where they lie: their
     // paths are carried along in the plugin of paths (ADR 0096).
     let mut carried_moves: Vec<(ObjectMove, MovedAt)> = Vec::new();
-    if let Some(moves) = patch.moves.as_ref().filter(|moves| !moves.moves.is_empty()) {
+    if let Some(mut wanted) = patch.moves.clone().filter(|moves| !moves.moves.is_empty()) {
         let scan = options.setup.as_ref().ok_or(EngineError::SetupUnknown)?;
-        let built = crate::moves::moves_plugin(scan, moves)?;
+        let mut built = crate::moves::moves_plugin(scan, &wanted)?;
+        // What stands on a moved object and has no move of its own goes
+        // with it: a move made before that was the rule left the places to
+        // sit and the characters of a boat's deck behind.
+        let along = left_behind(scan, &wanted.moves, &made_moves(&wanted, &built));
+        if !along.is_empty() {
+            wanted.moves.extend(along);
+            built = crate::moves::moves_plugin(scan, &wanted)?;
+            patch.moves = Some(wanted.clone());
+        }
         moved = built.moved.len();
-        carried_moves = made_moves(moves, &built);
+        carried_moves = made_moves(&wanted, &built);
         if let Some(bytes) = built.bytes {
             plugins.push((swap::moves_plugin_name(&patch.name), bytes));
         }
@@ -781,6 +790,37 @@ fn made_moves(
             moves_it.then(|| (each.clone(), at.clone()))
         })
         .collect()
+}
+
+/// The moves of what stands on the objects `made` moves outside and has no
+/// move of its own among `every` move of the patch
+/// ([`crate::separation::carried_moves`]), place by place.
+fn left_behind(
+    scan: &crate::ScanOptions,
+    every: &[ObjectMove],
+    made: &[(ObjectMove, MovedAt)],
+) -> Vec<ObjectMove> {
+    let mut by_place: std::collections::BTreeMap<String, Vec<ObjectMove>> =
+        std::collections::BTreeMap::new();
+    for (each, at) in made {
+        if let (false, Some(place)) = (at.interior, at.place.as_ref()) {
+            by_place
+                .entry(place.clone())
+                .or_default()
+                .push(each.clone());
+        }
+    }
+    let mut along: Vec<ObjectMove> = Vec::new();
+    for (place, moves) in by_place {
+        for each in crate::separation::carried_moves(scan, &place, &moves) {
+            let known = every.iter().any(|known| known.object == each.object)
+                || along.iter().any(|known| known.object == each.object);
+            if !known {
+                along.push(each);
+            }
+        }
+    }
+    along
 }
 
 /// The file name of the report written next to the patch.

@@ -115,7 +115,7 @@ import { useShared } from "./use-shared";
 import { ExtraViewTools } from "./view-tool-control";
 import { ReplaceMarkings } from "./view-tools";
 import { keptWorldChoice } from "./world-choice";
-import { type WorldDrawn, worldDrawn } from "./world-drawn";
+import { mergeDrawn, type WorldDrawn, worldDrawn } from "./world-drawn";
 import "./paths-between.css";
 
 /** The groups of places the list can show, in the order of its chips. */
@@ -516,11 +516,10 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             check={check}
             decision={decisions.pathDecision(shown.navmesh)}
             stack={null}
-            drawn={
-              malDrawn?.key === shown.navmesh
-                ? malDrawn.drawn
-                : relayDrawn(built?.key === shown.navmesh ? built.check : null, u)
-            }
+            drawn={withMal(
+              malDrawn?.key === shown.navmesh ? malDrawn.drawn : null,
+              relayDrawn(built?.key === shown.navmesh ? built.check : null, u),
+            )}
             t={t}
           />
         ) : shownStack !== null ? (
@@ -533,11 +532,10 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
             check={null}
             decision={undefined}
             stack={shownStack}
-            drawn={
-              malDrawn?.key === stackKey(shownStack)
-                ? malDrawn.drawn
-                : relayDrawn(built?.key === stackKey(shownStack) ? built.check : null, u)
-            }
+            drawn={withMal(
+              malDrawn?.key === stackKey(shownStack) ? malDrawn.drawn : null,
+              relayDrawn(built?.key === stackKey(shownStack) ? built.check : null, u),
+            )}
             t={t}
           />
         ) : shownUnlaid !== null ? (
@@ -576,6 +574,19 @@ export function PathsView({ report, start }: { report: RenderedReport; start: st
       </div>
     </section>
   );
+}
+
+/**
+ * What the view of a card draws: the place's own repair and what Mal shows
+ * or keeps there. What Mal only shows ("Show me") is drawn alone, so that
+ * it is plain what Mal would change; what the patch keeps of it is drawn
+ * with the repair, the repair deciding where the view looks.
+ */
+function withMal(mal: WorldDrawn | null, repair: WorldDrawn | null): WorldDrawn | null {
+  if (mal === null) {
+    return repair;
+  }
+  return mal.kept === true ? mergeDrawn(repair, mal) : mal;
 }
 
 /**
@@ -1221,12 +1232,11 @@ function PathsStage({
   decision: PathDecision | undefined;
   /** A place where paths lie over each other: both sides drawn instead of a repair. */
   stack: PathStack | null;
-  /** Something else to draw instead of a repair (things placed without paths, ADR 0118). */
-  drawn: {
-    overlay: PathsOverlay;
-    centre: [number, number, number] | null;
-    entries: RepairEntry[];
-  } | null;
+  /**
+   * Something else to draw instead of a repair (things placed without paths,
+   * ADR 0118); what is marked as kept is drawn with the repair.
+   */
+  drawn: WorldDrawn | null;
   t: PathsBetweenTexts;
 }) {
   const { lang, patchChoices } = useSession();
@@ -1247,18 +1257,32 @@ function PathsStage({
   const [pinnedEntry, setPinnedEntry] = useState<RepairEntryKind | null>(null);
   const lit = pointedEntry ?? pinnedEntry;
   const fix = check?.fix ?? null;
-  const repair = useMemo<PathsOverlay | null>(
-    () =>
-      drawn !== null
-        ? drawn.overlay
+  // What the patch keeps of Mal's (a cut of buried paths) is drawn with the
+  // card's own repair, not instead of it; what Mal only shows replaces it.
+  const along = drawn?.kept === true ? drawn : null;
+  const instead = drawn?.kept === true ? null : drawn;
+  const repair = useMemo<PathsOverlay | null>(() => {
+    const own =
+      instead !== null
+        ? instead.overlay
         : stack !== null
           ? stackOverlay(stack)
           : // Accepted as it is: the repair offered is no longer drawn.
             check === null || fix === null || fix.type === "refused" || decision?.type === "leave"
             ? null
-            : { removed: check.removed, added: check.added },
-    [check, fix, decision, stack, drawn],
-  );
+            : { removed: check.removed, added: check.added };
+    if (along === null) {
+      return own;
+    }
+    return own === null
+      ? along.overlay
+      : {
+          ...own,
+          removed: [...own.removed, ...along.overlay.removed],
+          added: [...own.added, ...along.overlay.added],
+          marks: [...(own.marks ?? []), ...(along.overlay.marks ?? [])],
+        };
+  }, [check, fix, decision, stack, instead, along]);
   // A repair pops up when it is chosen or shown again, then settles.
   // (only when it is newly chosen here, not when an old choice is opened).
   const [fresh, setFresh] = useState(false);
@@ -1288,8 +1312,8 @@ function PathsStage({
     if (rings !== null) {
       list.push({ kind: "lost", label: t.legendLost });
     }
-    if (drawn !== null) {
-      list.push(...drawn.entries);
+    if (instead !== null) {
+      list.push(...instead.entries);
     } else if (stack !== null) {
       list.push(
         { kind: "added", label: s.legendFirst(stack.first) },
@@ -1305,8 +1329,13 @@ function PathsStage({
         );
       }
     }
+    for (const entry of along?.entries ?? []) {
+      if (!list.some((known) => known.kind === entry.kind && known.label === entry.label)) {
+        list.push(entry);
+      }
+    }
     return list;
-  }, [rings, drawn, stack, repair, fix, check, t, s]);
+  }, [rings, instead, along, stack, repair, fix, check, t, s]);
   const switchable = repair !== null;
   // As the game has it today whatever card is open: the eye works at every place.
   const asInGame = showsGame(view);
@@ -1367,11 +1396,11 @@ function PathsStage({
     if (first !== undefined) {
       return [first[0], first[1], first[2]];
     }
-    if (drawn !== null) {
-      return drawn.centre;
+    if (instead !== null) {
+      return instead.centre;
     }
-    return stack === null ? middleOf(check) : stackMiddle(stack);
-  }, [lost, check, stack, drawn]);
+    return (stack === null ? middleOf(check) : stackMiddle(stack)) ?? along?.centre ?? null;
+  }, [lost, check, stack, instead, along]);
   const worldName = location.type === "exterior" ? location.world : undefined;
   const world = report.map.worlds.find(
     (candidate) =>

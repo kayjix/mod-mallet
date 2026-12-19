@@ -209,6 +209,115 @@ fn carryable(
     }
 }
 
+/// The moves found last for what stands on moved objects, newest last, by
+/// setup, place and moves.
+static KEPT_CARRIED: std::sync::Mutex<Vec<(String, std::sync::Arc<Vec<ObjectMove>>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// How many answers of [`carried_moves`] are kept.
+const KEPT: usize = 8;
+
+/// How far from the first move of a group another may lie and be asked
+/// in the same scene, in game units: what is read around it reaches a cell
+/// farther.
+const TOGETHER: f64 = 1536.0;
+
+/// Forgets the moves found for what stands on moved objects.
+pub(crate) fn forget() {
+    if let Ok(mut kept) = KEPT_CARRIED.lock() {
+        kept.clear();
+    }
+}
+
+/// The moves of what stands on the objects `moves` moves in the worldspace
+/// `place` and has no move of its own: furniture, markers and characters
+/// that a move left behind (it was made before the rule existed, or while
+/// a model was not read yet). Each goes as what it stands on goes
+/// ([`separation::carried_moves`]). The patch writes them with its moves
+/// and the views draw them, so that a place to sit moves with its boat
+/// whenever the boat does. Moves in interiors (with a cell) and moves of
+/// objects not found there carry nothing. Only reads; empty if the setup
+/// cannot be read.
+#[must_use]
+pub fn carried_moves(options: &ScanOptions, place: &str, moves: &[ObjectMove]) -> Vec<ObjectMove> {
+    let mut outside: Vec<&ObjectMove> = moves
+        .iter()
+        .filter(|each| each.cell.is_none())
+        .filter(|each| each.offset != [0, 0, 0] || each.turn % 360 != 0)
+        .collect();
+    if outside.is_empty() {
+        return Vec::new();
+    }
+    outside.sort_by(|a, b| {
+        (a.object.plugin.to_lowercase(), a.object.local_id)
+            .cmp(&(b.object.plugin.to_lowercase(), b.object.local_id))
+    });
+    let key = crate::area::setup_key(options).map(|setup| {
+        format!(
+            "{setup}|{}|{:?}",
+            place.to_lowercase(),
+            outside
+                .iter()
+                .map(|each| (
+                    each.object.plugin.to_lowercase(),
+                    each.object.local_id,
+                    each.from,
+                    each.offset,
+                    each.turn
+                ))
+                .collect::<Vec<_>>()
+        )
+    });
+    if let (Some(key), Ok(kept)) = (&key, KEPT_CARRIED.lock())
+        && let Some((_, found)) = kept.iter().find(|(known, _)| known == key)
+    {
+        return found.as_ref().clone();
+    }
+    let started = std::time::Instant::now();
+    let given: Vec<ObjectMove> = outside.iter().map(|each| (*each).clone()).collect();
+    let mut found: Vec<ObjectMove> = Vec::new();
+    let mut left: Vec<&ObjectMove> = outside;
+    let mut scenes = 0usize;
+    while let Some(first) = left.first().copied() {
+        let near = |each: &ObjectMove| {
+            f64::from(each.from[0] - first.from[0]).hypot(f64::from(each.from[1] - first.from[1]))
+                <= TOGETHER
+        };
+        left.retain(|each| !near(each));
+        #[allow(clippy::cast_precision_loss)]
+        let centre = [first.from[0] as f32, first.from[1] as f32];
+        scenes += 1;
+        // Every move is given: a thing with a move of its own stays as it
+        // is, wherever that move was made.
+        let Some(carried) = read_scene(options, place, centre, |scene, _| {
+            separation::carried_moves(scene, &given)
+        }) else {
+            continue;
+        };
+        for each in carried {
+            if !found.iter().any(|known| known.object == each.object) {
+                found.push(each);
+            }
+        }
+    }
+    tracing::info!(
+        place,
+        moves = given.len(),
+        scenes,
+        carried = found.len(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "found what stands on moved objects and has no move of its own"
+    );
+    if let (Some(key), Ok(mut kept)) = (key, KEPT_CARRIED.lock()) {
+        kept.retain(|(known, _)| *known != key);
+        kept.push((key, std::sync::Arc::new(found.clone())));
+        if kept.len() > KEPT {
+            kept.remove(0);
+        }
+    }
+    found
+}
+
 /// What `read_scene` hands over besides the scene: each placed object's id
 /// and model, and what each of its carryables is.
 pub(crate) struct SceneNotes {
@@ -310,7 +419,7 @@ fn read_scene<R>(
 /// The paths of `made` as the patch would leave them: the meshes the
 /// game uses, those the build changes replaced by their new version, and
 /// the meshes it makes new.
-fn shapes_after(made: &crate::path_build::Made) -> Vec<NavmeshShape> {
+pub(crate) fn shapes_after(made: &crate::path_build::Made) -> Vec<NavmeshShape> {
     let mut changed: BTreeMap<usize, &NavmeshShape> = made
         .built
         .repair

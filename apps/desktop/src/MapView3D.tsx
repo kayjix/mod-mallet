@@ -1867,7 +1867,16 @@ export function MapView3D({
         const y = 1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2;
         return groundAt(view.matrix, [x, y], height, CELL, view.raise);
       },
-      objectAt: (clientX, clientY) => objectAt(clientX, clientY),
+      // A place where characters do something and a placed character have
+      // no model to take hold of: their sign is what is dragged.
+      objectAt: (clientX, clientY) => {
+        const action = actionAtPointer(clientX, clientY);
+        if (action !== null) {
+          return asAreaObject(action, area.current?.area ?? null);
+        }
+        const character = characterAtPointer(clientX, clientY);
+        return character !== null ? characterObject(character) : objectAt(clientX, clientY);
+      },
       yaw: () => camera.current.yaw,
       heightAt: (x, y) => land.current?.heightAt(x, y) ?? null,
       waterAt: (x, y) => land.current?.waterAt(x, y) ?? null,

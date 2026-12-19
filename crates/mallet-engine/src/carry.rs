@@ -399,6 +399,31 @@ pub fn moved_walkways(
     Some(paths)
 }
 
+/// The meshes the `moves` change, as the patch leaves them where it only
+/// carries the paths along (ADR 0096). For the ways characters walk, which are then found
+/// over the deck where it now stands. `None` if the setup cannot be read
+/// or the moves change no mesh.
+pub(crate) fn shapes_after_moves(
+    options: &ScanOptions,
+    place: &str,
+    centre: Option<[f32; 2]>,
+    moves: &[ObjectMove],
+    hidden: &[ObjectRef],
+) -> Option<Vec<NavmeshShape>> {
+    let area = read_area(options, place, centre, moves, hidden)?;
+    let repair = area.repair();
+    if repair.navmeshes.is_empty() {
+        return None;
+    }
+    Some(
+        repair
+            .navmeshes
+            .iter()
+            .map(|mesh| mesh.after.clone())
+            .collect(),
+    )
+}
+
 /// The versions the game uses of the meshes in `near` as `repair` leaves
 /// them.
 fn after_shapes(near: &NearHidden, repair: &PathsRepair) -> Vec<NavmeshShape> {

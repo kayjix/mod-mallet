@@ -1043,3 +1043,288 @@ fn places_that_went_along_are_asked_on_the_paths_laid_anew() {
     // A build without a region says nothing.
     assert!(mallet_engine::spots_reach_relaid(&options, "Tamriel", &build(), &spots).is_none());
 }
+
+/// [`ground`] with two more triangles 300 units under the land, far from the
+/// wall and joined only to each other: buried paths nobody can walk.
+fn ground_with_buried() -> NavmeshData {
+    let mut mesh = ground();
+    let first = u16::try_from(mesh.vertices.len()).unwrap();
+    let (west, south, deep) = (WEST + 2_600.0, SOUTH + 2_600.0, -300.0);
+    mesh.vertices.extend([
+        [west, south, deep],
+        [west + 256.0, south, deep],
+        [west + 256.0, south + 256.0, deep],
+        [west, south + 256.0, deep],
+    ]);
+    let number = u16::try_from(mesh.triangles.len()).unwrap();
+    mesh.triangles.push(Triangle {
+        vertices: [first, first + 1, first + 2],
+        edges: [NONE, NONE, number + 1],
+        flags: flags::FOUND,
+        cover: 0,
+    });
+    mesh.triangles.push(Triangle {
+        vertices: [first, first + 2, first + 3],
+        edges: [number, NONE, NONE],
+        flags: flags::FOUND,
+        cover: 0,
+    });
+    mesh.grid.square = [2_856.0, 2_856.0];
+    mesh.grid.min[2] = deep;
+    mesh.grid.max = [WEST + 2_856.0, SOUTH + 2_856.0, 0.0];
+    mesh.grid.cells = vec![(0..number + 2).collect()];
+    mesh
+}
+
+/// Like [`setup_with_land`], with the buried triangles in the game's mesh.
+fn setup_with_buried(root: &Path) -> mallet_engine::ScanOptions {
+    let options = setup(root);
+    let data = root.join("Game").join("Data");
+    let world = || RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = || RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let mut heights = 0f32.to_le_bytes().to_vec();
+    heights.extend(vec![0u8; 33 * 33 + 3]);
+    let land = RecordSpec::new(*b"LAND", 0x300).with(*b"VHGT", heights);
+    let mesh = RecordSpec::new(*b"NAVM", 0x210)
+        .with(*b"NVNM", ground_with_buried().write().unwrap())
+        .compressed();
+    fs::write(
+        data.join("Skyrim.esm"),
+        fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[fixture::worldspace(&world(), &[(cell(), vec![land, mesh])])],
+        ),
+    )
+    .unwrap();
+    options
+}
+
+/// The harbour case: Mal's cut of buried paths and a region laid anew at
+/// the same place both write the one mesh of the cell. The patch must hold
+/// both: the cut made first used to push the whole region out of the patch
+/// (refused as *mesh taken*), so that "Do it" left the place with two
+/// triangles cut and none of the paths laid anew.
+#[test]
+fn a_cut_of_buried_paths_and_a_region_laid_anew_share_a_mesh() {
+    use mallet_core::paths_world::{WorldChoice, WorldStep};
+    use mallet_core::repair_proof::RepairKind;
+
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_buried(root.path());
+    let place = build().location;
+    let check = mallet_engine::world_check(&options, &place, &[]).unwrap();
+    let dissolved: u32 = check.buried.iter().map(|count| count.dissolved).sum();
+    assert_eq!(dissolved, 2, "{:?}", check.buried);
+    let cut = WorldChoice {
+        location: place,
+        fingerprint: check.fingerprint.clone(),
+        steps: vec![WorldStep::Dissolve],
+    };
+    let patch = mallet_core::Patch {
+        name: "Both Test".to_owned(),
+        repairs: Some(PathRepairs {
+            builds: vec![relay_of(Vec::new(), Vec::new())],
+            world: vec![cut],
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+
+    // Both repairs are in the patch, and both read back as planned.
+    let mut kinds: Vec<RepairKind> = created
+        .repair_proofs
+        .iter()
+        .map(|proof| proof.kind)
+        .collect();
+    kinds.sort_by_key(|kind| format!("{kind:?}"));
+    assert_eq!(
+        kinds,
+        [RepairKind::Relay, RepairKind::World],
+        "{:?}",
+        created.repair_proofs
+    );
+    assert!(
+        created
+            .repair_proofs
+            .iter()
+            .all(mallet_core::repair_proof::RepairProof::proven),
+        "{:?}",
+        created.repair_proofs
+    );
+    assert_eq!(created.repaired, 1, "the mesh is written once");
+
+    let files = unzip(&fs::read(&created.path).unwrap());
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with("Both Test - Mod Mallet Paths.esp"))
+        .unwrap();
+    let read = plugin::read_request(
+        &mut std::io::Cursor::new(bytes),
+        &plugin::Request {
+            flat: &[],
+            nested: &[*b"WRLD"],
+            nested_records: &[*b"WRLD", *b"CELL", *b"NAVM"],
+            nested_overrides: &[],
+        },
+    )
+    .unwrap();
+    let records: Vec<_> = read
+        .records
+        .iter()
+        .filter(|record| &record.signature == b"NAVM")
+        .collect();
+    assert_eq!(records.len(), 1);
+    let written = NavmeshData::read(records[0].first(b"NVNM").unwrap()).unwrap();
+    let before = ground_with_buried();
+    // The region was laid: new triangles follow the game's.
+    assert!(written.triangles.len() > before.triangles.len());
+    // The buried triangles keep their numbers and lead nowhere.
+    let buried = before.triangles.len() - 2..before.triangles.len();
+    for number in buried {
+        assert_eq!(
+            written.triangles[number].vertices,
+            before.triangles[number].vertices
+        );
+        assert_eq!(written.triangles[number].edges, [NONE; 3]);
+    }
+}
+
+/// The harbour as the user has it: the patch also holds another repair of
+/// the same mesh, made before the places of "Mallet your world" (there the
+/// paths a moved boat carries, here the repair over a hidden deck). The cut
+/// used to be refused then, as the mesh was taken, while the card said
+/// "Repaired". It now waits for the region laid anew that replaces that
+/// repair, and is made in the region's version of the mesh.
+#[test]
+#[allow(clippy::too_many_lines)]
+fn a_cut_waits_for_the_region_that_replaces_the_repair_holding_its_mesh() {
+    use mallet_core::paths_world::{WorldChoice, WorldStep};
+    use mallet_core::repair_proof::RepairKind;
+
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_deck(root.path());
+    // The same game, with the buried triangles in its mesh.
+    let world = RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let mut heights = (-4f32).to_le_bytes().to_vec();
+    heights.extend(vec![0u8; 33 * 33 + 3]);
+    let land = RecordSpec::new(*b"LAND", 0x300).with(*b"VHGT", heights);
+    let mesh = RecordSpec::new(*b"NAVM", 0x210)
+        .with(*b"NVNM", ground_with_buried().write().unwrap())
+        .compressed();
+    fs::write(
+        root.path().join("Game").join("Data").join("Skyrim.esm"),
+        fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[fixture::worldspace(&world, &[(cell, vec![land, mesh])])],
+        ),
+    )
+    .unwrap();
+
+    let deck = ObjectRef {
+        plugin: "walls.esp".to_owned(),
+        local_id: 0x801,
+    };
+    let location = build().location;
+    let check = mallet_engine::world_check(&options, &location, &[]).unwrap();
+    let dissolved: u32 = check.buried.iter().map(|count| count.dissolved).sum();
+    assert_eq!(dissolved, 2, "{:?}", check.buried);
+    let cut = WorldChoice {
+        location,
+        fingerprint: check.fingerprint.clone(),
+        steps: vec![WorldStep::Dissolve],
+    };
+    let over_hidden = mallet_core::walkway_repair::RepairPlace {
+        place: "Tamriel".to_owned(),
+        centre: Some([WEST as i32 + 512, SOUTH as i32 + 300]),
+        navmeshes: Vec::new(),
+        every: true,
+        doors: Vec::new(),
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let written = |name: &str, builds: Vec<PathBuild>| {
+        let patch = mallet_core::Patch {
+            name: name.to_owned(),
+            repairs: Some(PathRepairs {
+                hidden: vec![deck.clone()],
+                places: vec![over_hidden.clone()],
+                builds,
+                world: vec![cut.clone()],
+                ..PathRepairs::default()
+            }),
+            ..mallet_core::Patch::default()
+        };
+        mallet_engine::create_patch(&patch, &manager).unwrap()
+    };
+    let kinds = |created: &mallet_engine::CreatedPatch| {
+        let mut kinds: Vec<RepairKind> = created
+            .repair_proofs
+            .iter()
+            .map(|proof| proof.kind)
+            .collect();
+        kinds.sort_by_key(|kind| format!("{kind:?}"));
+        kinds
+    };
+
+    // With the region laid anew the cut is made in the region's version.
+    let relay = PathBuild {
+        objects: vec![deck.clone()],
+        ..relay_of(Vec::new(), Vec::new())
+    };
+    let both = written("Waited", vec![relay]);
+    assert_eq!(
+        kinds(&both),
+        [RepairKind::Relay, RepairKind::World],
+        "{:?}",
+        both.repair_proofs
+    );
+    assert!(
+        both.repair_proofs
+            .iter()
+            .all(mallet_core::repair_proof::RepairProof::proven),
+        "{:?}",
+        both.repair_proofs
+    );
+    let files = unzip(&fs::read(&both.path).unwrap());
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with("Waited - Mod Mallet Paths.esp"))
+        .unwrap();
+    let read = plugin::read_request(
+        &mut std::io::Cursor::new(bytes),
+        &plugin::Request {
+            flat: &[],
+            nested: &[*b"WRLD"],
+            nested_records: &[*b"WRLD", *b"CELL", *b"NAVM"],
+            nested_overrides: &[],
+        },
+    )
+    .unwrap();
+    let record = read
+        .records
+        .iter()
+        .find(|record| &record.signature == b"NAVM" && record.form_id == 0x210)
+        .unwrap();
+    let mesh = NavmeshData::read(record.first(b"NVNM").unwrap()).unwrap();
+    let before = ground_with_buried();
+    for cut in &mesh.triangles[before.triangles.len() - 2..before.triangles.len()] {
+        assert_eq!(cut.edges, [NONE; 3]);
+    }
+
+    // Without a region the mesh stays the other repair's: the cut is not
+    // written (and the patch says so), it does not push the repair out.
+    let alone = written("Alone", Vec::new());
+    assert_eq!(kinds(&alone), [RepairKind::OverHidden]);
+}

@@ -713,6 +713,19 @@ fn world_check(
     ))
 }
 
+/// What lies buried in the cells around a place and can be cut out, one
+/// check per cell with something to dissolve. Only reads.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn world_buried_around(
+    location: mallet_core::paths_between::PathLocation,
+) -> Result<Vec<mallet_core::paths_world::WorldCheck>, String> {
+    Ok(mallet_engine::world_buried_around(
+        &settings()?.scan_options(),
+        &location,
+    ))
+}
+
 /// How many places changed since a run looked at them, by the files that
 /// run kept; nothing if no run was kept or the setup is not known.
 #[tauri::command(async)]
@@ -1017,9 +1030,11 @@ fn area_paths(
 /// `y`, or, without a point, in that interior cell (ADR 0106): between
 /// doors, to beds, seats and work, along chains of linked markers; and
 /// what hiding `hidden` does to them, with the paths over them repaired
-/// in the meshes `repaired` names.
+/// in the meshes `repaired` names, and what moving by `moves` does: the
+/// places stand where their move puts them, with the paths the patch
+/// leaves there, laid anew where `builds` says so.
 #[tauri::command(async)]
-#[allow(clippy::needless_pass_by_value)]
+#[allow(clippy::needless_pass_by_value, clippy::too_many_arguments)]
 fn area_routes(
     world_or_cell: String,
     x: Option<f32>,
@@ -1027,6 +1042,8 @@ fn area_routes(
     radius: f32,
     hidden: Vec<ObjectRef>,
     repaired: Vec<String>,
+    moves: Option<Vec<mallet_core::moves::ObjectMove>>,
+    builds: Option<Vec<mallet_core::path_build::PathBuild>>,
 ) -> Result<Option<mallet_core::routes::AreaRoutes>, String> {
     let centre = x.zip(y).map(|(x, y)| [x, y]);
     Ok(mallet_engine::area_routes(
@@ -1034,8 +1051,28 @@ fn area_routes(
         &world_or_cell,
         centre,
         radius,
-        &hidden,
-        &repaired,
+        (&hidden, &repaired),
+        (
+            moves.as_deref().unwrap_or_default(),
+            builds.as_deref().unwrap_or_default(),
+        ),
+    ))
+}
+
+/// The moves of what stands on the objects `moves` moves in the worldspace
+/// `world` and has no move of its own: places to sit or work, markers and
+/// characters a move left behind. The views draw them with the moves, and
+/// the patch writes them. Only reads.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+fn carried_moves(
+    world: String,
+    moves: Vec<mallet_core::moves::ObjectMove>,
+) -> Result<Vec<mallet_core::moves::ObjectMove>, String> {
+    Ok(mallet_engine::carried_moves(
+        &settings()?.scan_options(),
+        &world,
+        &moves,
     ))
 }
 
@@ -1618,9 +1655,11 @@ pub fn run() -> tauri::Result<()> {
             world_results,
             world_place,
             world_check,
+            world_buried_around,
             world_changed,
             area_paths,
             area_routes,
+            carried_moves,
             area_mesh,
             game_icon,
             area_texture,

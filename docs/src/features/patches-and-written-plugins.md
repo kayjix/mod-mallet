@@ -127,6 +127,8 @@ Two patches that count disagree where they decide the same key differently (a sp
 - **What can be decided**: duels about files and spots of two mods' plugins. Stacked doors are left to the door panel. A spot where characters walk on what would go stays open.
 - **Kept** per game in the settings as `preferences` (`PatchPreferences`): learning on or off, the rules set, the answers to offers (applied, later, never) and which decisions applying a preference made. What is learned is not kept; it is read again from the decisions whenever they change. Nothing leaves the machine.
 
+- **What stands on a moved object is moved with it** (2026-12-19, `actions::left_behind`, `mallet_engine::carried_moves`). Before the plugin of moves is written, the engine asks, place by place outside, what stands on the objects the patch moves and has no move of its own in the patch (furniture, idle markers, X markers, placed characters; the stands-on rule of [3D interaction](3d-interaction.md), asked where everything stands before the moves). Those get the move of what they stand on, the plugin of moves is made again with them, and everything after it (the paths carried along, the regions laid anew, the manifest) is made with the longer list. A patch loaded again from its archive therefore shows them as moves of their own. On the reference setup the patch with the nine moves at the Solitude harbour moves 21 objects.
+
 ## What the user sees
 
 1. **"Decisions go to: Patch X ▾"** in the top bar, on every page (the shell draws it; see [The app around it](app-shell.md)), with a quick switch to another patch or a new one.
@@ -167,6 +169,8 @@ Two patches that count disagree where they decide the same key differently (a sp
 - **The check list** is tested with made-up setups only. Results are kept per place, so a place two patches change is checked once per patch. Whether a confirmed place stays confirmed after a later scan is not looked at: only a change of what the patch does there makes a result stale.
 - **Not tried in the game or a real mod manager**: nothing of what 0.5.0 to 0.7.0 added to this book (the patch page as it is now, `NAVI`, paths laid anew, the check list, the journal of runs) was tried in the game; the plugins of moves and paths have been written and read back from the reference setup, never loaded in the game; the installer's parts ticked in advance, Mod Organizer 2 on a real instance, Enderal, and a patch shared through Nexus are untried.
 
+- **What stands on moved objects** is found when the patch is written by reading the scene around each group of moves outside (one read for moves within about 1,500 units of each other, about a second or two each with the models): a patch with moves at many places takes that much longer to write. Inside nothing is found. Not tried in the game.
+
 ## How it came to be
 
 - **2026-11-15** A patch is one swap file for Base Object Swapper, `ModMallet_SWAP.ini`, in an archive Vortex installs; no plugin is written ([0025](../adr/0025-patches-through-base-object-swapper.md)).
@@ -206,3 +210,4 @@ Where the records and the code differ, the code is described above:
 - [0070](../adr/0070-several-patches-that-say-what-they-decide.md) says two patches repairing the same mesh are listed as disagreeing; they are not (see above). The `version:` keys it announced do not exist.
 - [0081](../adr/0081-one-source-of-truth-for-decisions.md)'s table predates the keys `pathfix:`, `pathedit:` and the book's `leftOnPurpose` and `hiddenWith`.
 - [0086](../adr/0086-preferences-learned-from-decisions.md)'s mallet in the corner that waits only while there is something to offer is now always there unless hidden ([0107](../adr/0107-mal-is-always-there-and-speaks-up-for-what-is-open.md)).
+- **2026-12-19**: the plugin of moves also moves what stands on the moved objects and was left without a move of its own; a cut of buried paths and a region laid anew that write the same mesh are written as one record with both (see [Paths](paths.md)).

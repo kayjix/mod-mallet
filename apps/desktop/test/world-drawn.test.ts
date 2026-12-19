@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pathsWorldTexts } from "../src/paths-world-texts.ts";
-import { middleOf, worldDrawn } from "../src/world-drawn.ts";
+import { mergeDrawn, middleOf, worldDrawn } from "../src/world-drawn.ts";
 import { check, stables } from "./support/world-fixtures.ts";
 
 const texts = pathsWorldTexts.en;
@@ -138,4 +138,48 @@ test("holes over roads that stay open are only shown, as rings with a legend ent
   assert.equal(drawn?.overlay.marks?.[0]?.shape, "ring");
   assert.deepEqual(drawn?.entries, [{ kind: "open", label: texts.legendSlitsOpen }]);
   assert.deepEqual(drawn?.centre, [200, 300, 5]);
+});
+
+test("the cut in the cells beside the place is drawn with the place's own", () => {
+  const beside = check({ ...stables, x: 41 } as typeof stables, [{ type: "dissolve" }]);
+  beside.buried = [
+    {
+      navmesh: "skyrim.esm:0f0974",
+      triangles: 120,
+      buried: 1,
+      carried: 0,
+      protected: 0,
+      needed: 0,
+      dissolved: 1,
+      cut: [triangle(-4000)],
+    },
+  ];
+  const drawn = worldDrawn(offered(), [{ type: "dissolve" }], texts, [beside]);
+  assert.equal(drawn?.overlay.removed.length, 3);
+  // A place with nothing of its own to cut draws the cells beside it alone.
+  const alone = worldDrawn(check(stables, []), [], texts, [beside]);
+  assert.equal(alone?.overlay.removed.length, 1);
+  assert.deepEqual(
+    alone?.entries.map((entry) => entry.kind),
+    ["removed"],
+  );
+});
+
+test("what the patch keeps of a cut is drawn with the place's own repair, each legend entry once", () => {
+  const cut = worldDrawn(offered(), [{ type: "dissolve" }], texts);
+  const relaid = {
+    overlay: { removed: [triangle(900)], added: [triangle(1200)] },
+    centre: [1, 2, 3] as [number, number, number],
+    entries: [
+      { kind: "removed" as const, label: "taken out" },
+      { kind: "added" as const, label: "laid anew" },
+    ],
+  };
+  const both = mergeDrawn(relaid, cut);
+  assert.equal(both?.overlay.removed.length, 3);
+  assert.equal(both?.overlay.added.length, 1);
+  assert.deepEqual(both?.centre, [1, 2, 3]);
+  assert.equal(both?.entries.length, 3);
+  assert.equal(mergeDrawn(null, cut), cut);
+  assert.equal(mergeDrawn(relaid, null), relaid);
 });

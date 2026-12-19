@@ -174,6 +174,49 @@ export function sampleWorldCheck(location: PathLocation): WorldCheck | null {
   };
 }
 
+/**
+ * What lies buried in the cells beside a place of the sample: the cell to
+ * its south has a few triangles deep under the land, where the place itself
+ * has something to cut out.
+ */
+export function sampleWorldAround(location: PathLocation): WorldCheck[] {
+  const found = FOUND.find((each) => placeKeyOf(each.location) === placeKeyOf(location));
+  if (found === undefined || found.dissolved === 0 || location.type !== "exterior") {
+    return [];
+  }
+  const beside: PathLocation = { ...location, y: location.y - 1 };
+  const [x, y] = middleOf(beside);
+  return [
+    {
+      location: beside,
+      fingerprint: fingerprintOf(beside),
+      provenance: { location: beside, placed: [], meshes: [], stacks: [], case: "neither" },
+      buried: [
+        {
+          navmesh: "skyrim.esm:0f0974",
+          triangles: 120,
+          buried: 6,
+          carried: 0,
+          protected: 0,
+          needed: 0,
+          dissolved: 6,
+          cut: [
+            ...squareAt(x, y + 1500, -4000, 300),
+            ...squareAt(x + 700, y + 1500, -4000, 300),
+            ...squareAt(x + 1400, y + 1500, -4000, 300),
+          ],
+        },
+      ],
+      grafts: [],
+      choice: {
+        location: beside,
+        fingerprint: fingerprintOf(beside),
+        steps: [{ type: "dissolve" }],
+      },
+    },
+  ];
+}
+
 function placeOf(found: (typeof FOUND)[number]): WorldPlace {
   return {
     location: found.location,

@@ -4,7 +4,15 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { choiceOfRung, hasAnotherRung, nextRung, rungId, rungsOf } from "../src/mal-ladder.ts";
+import {
+  buriedCut,
+  choiceOfRung,
+  hasAnotherRung,
+  nextRung,
+  rungId,
+  rungsOf,
+  rungsWithAround,
+} from "../src/mal-ladder.ts";
 import { check, stables } from "./support/world-fixtures.ts";
 
 const graft = (loser: string) => ({
@@ -79,4 +87,49 @@ test("closing slits over roads is a rung between dissolving and grafting", () =>
     ["dissolve", "slits", "graft:skyrim.esm:0a1b3:a.esp"],
   );
   assert.equal(rungId({ type: "slits", closed: 5 }), "slits");
+});
+
+const buriedAt = (location: typeof stables, dissolved: number) => {
+  const found = check(location, [{ type: "dissolve" }]);
+  found.buried = [
+    {
+      navmesh: "skyrim.esm:0f0974",
+      triangles: 120,
+      buried: dissolved,
+      carried: 0,
+      protected: 0,
+      needed: 0,
+      dissolved,
+      cut: [],
+    },
+  ];
+  return found;
+};
+const beside = { ...stables, x: 41 } as typeof stables;
+
+test("what lies buried in the cells beside a place is cut out with the place's own", () => {
+  const here = buriedAt(stables, 2);
+  const rungs = rungsWithAround(rungsOf(here), [buriedAt(beside, 113)]);
+  assert.equal(rungs.length, 1);
+  assert.equal(rungs[0]?.elsewhere, undefined);
+  assert.equal(rungs[0]?.around?.length, 1);
+  assert.equal(buriedCut(here, rungs[0] ?? null), 115);
+});
+
+test("a place with nothing buried itself still offers the cut of the cells beside it, first", () => {
+  const here = check(stables, [graft("A.esp")]);
+  const rungs = rungsWithAround(rungsOf(here), [buriedAt(beside, 6)]);
+  assert.deepEqual(
+    rungs.map((rung) => [rung.finding, rung.elsewhere === true]),
+    [
+      ["buried", true],
+      ["displaced", false],
+    ],
+  );
+  assert.equal(buriedCut(here, rungs[0] ?? null), 6);
+});
+
+test("cells beside a place with nothing to cut change nothing", () => {
+  const rungs = rungsOf(check(stables, [graft("A.esp")]));
+  assert.deepEqual(rungsWithAround(rungs, [check(beside, [])]), rungs);
 });
