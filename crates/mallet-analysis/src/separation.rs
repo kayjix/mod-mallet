@@ -249,6 +249,118 @@ pub fn carried_along(scene: &Scene<'_>, members: &[ObjectRef]) -> Vec<ObjectRef>
         .collect()
 }
 
+/// The moves of what stands on the objects `moves` moves and has no move of
+/// its own: furniture, markers and characters, by the rule of
+/// [`crate::carry`], asked where everything stands before the moves. Each
+/// goes as the object it stands on goes: by the same turn about that
+/// object's origin and the same shift, so a chair keeps its place on the
+/// deck. A move records what stood on it when it was made; this finds what
+/// was left behind (a move made before the rule existed, or while a model
+/// was not read yet), for the patch and the views alike. Moves of objects
+/// the scene does not hold carry nothing.
+#[must_use]
+pub fn carried_moves(
+    scene: &Scene<'_>,
+    moves: &[mallet_core::moves::ObjectMove],
+) -> Vec<mallet_core::moves::ObjectMove> {
+    let bodies = scene.bodies();
+    let by_object: BTreeMap<(String, u32), &mallet_core::moves::ObjectMove> = moves
+        .iter()
+        .filter(|each| each.offset != [0, 0, 0] || each.turn % 360 != 0)
+        .map(|each| (key_of(&each.object), each))
+        .collect();
+    let members: Vec<usize> = scene
+        .objects
+        .iter()
+        .enumerate()
+        .filter(|(_, object)| by_object.contains_key(&key_of(&object.id)))
+        .map(|(at, _)| at)
+        .collect();
+    if members.is_empty() {
+        return Vec::new();
+    }
+    // What stands on the by_object objects together, then, for each thing,
+    // the one it stands on: alone, the others count as staying, so the
+    // crate on the deck carries what stands on the crate.
+    let carried: Vec<usize> = carried::carried_by(scene, &bodies, &members)
+        .into_iter()
+        .filter(|&thing| {
+            scene
+                .carryables
+                .get(thing)
+                .is_some_and(|thing| !by_object.contains_key(&key_of(&thing.id)))
+        })
+        .collect();
+    if carried.is_empty() {
+        return Vec::new();
+    }
+    let alone: Vec<(usize, Vec<usize>)> = members
+        .iter()
+        .map(|&member| (member, carried::carried_by(scene, &bodies, &[member])))
+        .collect();
+    let mut out = Vec::new();
+    for thing_at in carried {
+        let Some(thing) = scene.carryables.get(thing_at) else {
+            continue;
+        };
+        let nearest = || {
+            members.iter().copied().min_by(|a, b| {
+                let away = |at: &usize| {
+                    bodies.get(*at).map_or(f64::MAX, |body| {
+                        (body.position[0] - thing.position[0])
+                            .hypot(body.position[1] - thing.position[1])
+                    })
+                };
+                away(a).total_cmp(&away(b))
+            })
+        };
+        let Some(under) = alone
+            .iter()
+            .find(|(_, things)| things.contains(&thing_at))
+            .map(|(member, _)| *member)
+            .or_else(nearest)
+        else {
+            continue;
+        };
+        let (Some(body), Some(by)) = (
+            bodies.get(under),
+            scene
+                .objects
+                .get(under)
+                .and_then(|object| by_object.get(&key_of(&object.id))),
+        ) else {
+            continue;
+        };
+        let turn = turned(f64::from(by.turn));
+        let now = plus(
+            plus(
+                body.position,
+                apply(&turn, minus(thing.position, body.position)),
+            ),
+            by.offset.map(f64::from),
+        );
+        let offset = minus(now, thing.position);
+        out.push(mallet_core::moves::ObjectMove {
+            object: thing.id.clone(),
+            cell: by.cell.clone(),
+            from: [
+                whole_i32(thing.position[0]),
+                whole_i32(thing.position[1]),
+                whole_i32(thing.position[2]),
+            ],
+            offset: [
+                whole_i32(offset[0]),
+                whole_i32(offset[1]),
+                whole_i32(offset[2]),
+            ],
+            turn: by.turn,
+            teleport: None,
+            restore: None,
+        });
+    }
+    out
+}
+
 /// The variants that set one of the two groups down elsewhere. `sides` name
 /// the parts of the collision on each side.
 #[must_use]

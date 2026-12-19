@@ -11,6 +11,8 @@ export interface WorldDrawn {
   overlay: PathsOverlay;
   centre: [number, number, number] | null;
   entries: RepairEntry[];
+  /** Whether this is what the patch keeps (after "Do it"), not what Mal only shows. */
+  kept?: boolean;
 }
 
 /** The words the legend uses for the parts. */
@@ -30,12 +32,15 @@ type Triangles = NonNullable<WorldCheck["grafts"][number]["added"]>;
 /**
  * What to draw for the steps of `choice` at the place of `check`: the
  * triangles of the dissolving and of each graft, and the legend's entries.
- * Null where the steps draw nothing.
+ * `around` are the cells beside the place whose buried paths are cut out
+ * with it: their cut triangles are drawn as removed too. Null where the
+ * steps draw nothing.
  */
 export function worldDrawn(
   check: WorldCheck | null,
   steps: WorldChoice["steps"] | null,
   texts: WorldLegend,
+  around: readonly WorldCheck[] = [],
 ): WorldDrawn | null {
   if (check === null) {
     return null;
@@ -45,6 +50,11 @@ export function worldDrawn(
   const added: Triangles = [];
   const mods: string[] = [];
   const slits: Triangles = [];
+  for (const beside of around) {
+    for (const count of beside.buried) {
+      removed.push(...(count.cut ?? []));
+    }
+  }
   for (const step of steps) {
     if (step.type === "dissolve") {
       for (const count of check.buried) {
@@ -109,6 +119,32 @@ export function worldDrawn(
     centre: middleOf(shown.length > 0 ? shown : open.map((at) => [at])),
     entries,
   };
+}
+
+/**
+ * Two things to draw as one: the triangles and marks of both, each entry of
+ * the legend once, and the middle of the first that has one. Null where
+ * both are.
+ */
+export function mergeDrawn(first: WorldDrawn | null, second: WorldDrawn | null): WorldDrawn | null {
+  if (first === null || second === null) {
+    return first ?? second;
+  }
+  const entries = [...first.entries];
+  for (const entry of second.entries) {
+    if (!entries.some((known) => known.kind === entry.kind && known.label === entry.label)) {
+      entries.push(entry);
+    }
+  }
+  const marks = [...(first.overlay.marks ?? []), ...(second.overlay.marks ?? [])];
+  const overlay: PathsOverlay = {
+    removed: [...first.overlay.removed, ...second.overlay.removed],
+    added: [...first.overlay.added, ...second.overlay.added],
+  };
+  if (marks.length > 0) {
+    overlay.marks = marks;
+  }
+  return { overlay, centre: first.centre ?? second.centre, entries };
 }
 
 /** The middle of the corners of `triangles`. */

@@ -785,18 +785,91 @@ pub fn world_check(
     })
 }
 
-/// The records `choice` writes, each with the mesh as planned, to read back
-/// and prove; or why none is written. The place is read again and refused
-/// as changed where its fingerprint is not the one the choice carries.
+/// What lies buried in the eight cells around `location` and can be cut
+/// out: one check per cell that has triangles to dissolve, with the buried
+/// triangles of its meshes and the choice that only dissolves them; the
+/// provenance, grafts and slits of those cells are not looked at. The view
+/// of a place shows the cells around it too, so that "cut out what lies
+/// buried here" means what is seen there: each cell keeps its own choice,
+/// fingerprint and proof. Empty inside, and where nothing around is buried.
+/// Only reads; about a second a cell.
+pub fn world_buried_around(options: &ScanOptions, location: &PathLocation) -> Vec<WorldCheck> {
+    let PathLocation::Exterior { world, x, y } = location else {
+        return Vec::new();
+    };
+    let started = std::time::Instant::now();
+    let mut found = Vec::new();
+    for dx in -1..=1 {
+        for dy in -1..=1 {
+            if dx == 0 && dy == 0 {
+                continue;
+            }
+            let beside = PathLocation::Exterior {
+                world: world.clone(),
+                x: x.saturating_add(dx),
+                y: y.saturating_add(dy),
+            };
+            let Some(read) = read_place(options, &beside) else {
+                continue;
+            };
+            let buried = buried_of(options, &read);
+            if !buried.iter().any(|(count, _, _)| count.dissolved > 0) {
+                continue;
+            }
+            let fingerprint = fingerprint(&read);
+            found.push(WorldCheck {
+                location: beside.clone(),
+                fingerprint: fingerprint.clone(),
+                provenance: PlaceProvenance {
+                    location: beside.clone(),
+                    placed: Vec::new(),
+                    meshes: Vec::new(),
+                    stacks: Vec::new(),
+                    case: PlaceCase::Neither,
+                },
+                buried: buried.into_iter().map(|(count, _, _)| count).collect(),
+                grafts: Vec::new(),
+                slits: mallet_core::paths_world::SlitCount::default(),
+                choice: Some(WorldChoice {
+                    location: beside,
+                    fingerprint,
+                    steps: vec![WorldStep::Dissolve],
+                }),
+            });
+        }
+    }
+    tracing::info!(
+        place = place_key(location),
+        cells = found.len(),
+        dissolved = found
+            .iter()
+            .flat_map(|check| &check.buried)
+            .map(|count| count.dissolved)
+            .sum::<u32>(),
+        elapsed_ms = started.elapsed().as_millis(),
+        "looked for buried paths in the cells around a place"
+    );
+    found
+}
+
+/// One record a choice writes: the record, the mesh as planned, to read back
+/// and prove, and, where the choice only cuts buried triangles out of the
+/// mesh, their numbers. A region laid anew that writes the same mesh makes
+/// that cut in its own version of it ([`add_world_records`]).
+pub(crate) type WorldRecord = (NavmeshRecord, NavmeshShape, Option<BTreeSet<u32>>);
+
+/// The records `choice` writes; or why none is written. The place is read
+/// again and refused as changed where its fingerprint is not the one the
+/// choice carries.
 pub(crate) fn world_records(
     options: &ScanOptions,
     choice: &WorldChoice,
-) -> Result<Vec<(NavmeshRecord, NavmeshShape)>, PathFixRefusal> {
+) -> Result<Vec<WorldRecord>, PathFixRefusal> {
     let read = read_place(options, &choice.location).ok_or(PathFixRefusal::NotRead)?;
     if fingerprint(&read) != choice.fingerprint {
         return Err(PathFixRefusal::SetupChanged);
     }
-    let mut records: Vec<(NavmeshRecord, NavmeshShape)> = Vec::new();
+    let mut records: Vec<WorldRecord> = Vec::new();
     let grafted: BTreeSet<String> = choice
         .steps
         .iter()
@@ -849,12 +922,14 @@ pub(crate) fn world_records(
                 )
                 .map_err(world_reason)?;
                 for (record, shape) in found {
-                    add_record(&mut records, record, shape)?;
+                    add_record(&mut records, record, shape, None)?;
                 }
             }
             WorldStep::Dissolve => {
-                for (record, shape) in dissolve_records(options, &read, &grafted, &slit_meshes)? {
-                    add_record(&mut records, record, shape)?;
+                for (record, shape, cut) in
+                    dissolve_records(options, &read, &grafted, &slit_meshes)?
+                {
+                    add_record(&mut records, record, shape, cut)?;
                 }
             }
             // Made after the loop, with what the other steps write.
@@ -862,7 +937,7 @@ pub(crate) fn world_records(
         }
     }
     for (record, shape) in slit_records(options, &read, &grafted, &slit_meshes, &records)? {
-        add_record(&mut records, record, shape)?;
+        add_record(&mut records, record, shape, None)?;
     }
     if records.is_empty() {
         return Err(PathFixRefusal::NothingLost);
@@ -873,30 +948,32 @@ pub(crate) fn world_records(
 /// Adds a record unless the choice writes that mesh already: a mesh is
 /// written once.
 fn add_record(
-    records: &mut Vec<(NavmeshRecord, NavmeshShape)>,
+    records: &mut Vec<WorldRecord>,
     record: NavmeshRecord,
     shape: NavmeshShape,
+    cut: Option<BTreeSet<u32>>,
 ) -> Result<(), PathFixRefusal> {
     if records
         .iter()
-        .any(|(known, _)| known.navmesh == record.navmesh)
+        .any(|(known, _, _)| known.navmesh == record.navmesh)
     {
         return Err(PathFixRefusal::NeighbourTaken);
     }
-    records.push((record, shape));
+    records.push((record, shape, cut));
     Ok(())
 }
 
 /// The records that dissolve the buried triangles of every mesh of the cell
 /// that has some, except the meshes in `grafted` (a mesh is written once; it
 /// is looked at again the next time). Refused where cutting would change
-/// another mesh. The slits of `slit_meshes` are closed in the same mesh.
+/// another mesh. The slits of `slit_meshes` are closed in the same mesh;
+/// a mesh that is only cut comes with the numbers of the triangles cut.
 fn dissolve_records(
     options: &ScanOptions,
     read: &Read,
     grafted: &BTreeSet<String>,
     slit_meshes: &[slits::MeshSlits],
-) -> Result<Vec<(NavmeshRecord, NavmeshShape)>, PathFixRefusal> {
+) -> Result<Vec<WorldRecord>, PathFixRefusal> {
     let used = read.used();
     // Counted before the reader is locked: counting takes the same lock, and
     // a mutex is not reentrant.
@@ -937,6 +1014,8 @@ fn dissolve_records(
         if let Some(mesh) = slit_meshes.iter().find(|mesh| mesh.id == id) {
             mallet_analysis::navmesh_repair::lay_slits(&mut planned, &removed, &mesh.found.closed);
         }
+        // Only cut: no triangle was laid into it for a slit.
+        let only_cut = planned.triangles.len() == before.triangles.len();
         let record = reader
             .navmesh_records(
                 &read.around,
@@ -950,7 +1029,7 @@ fn dissolve_records(
             .into_iter()
             .next()
             .ok_or(PathFixRefusal::NotCopied)?;
-        out.push((record, planned));
+        out.push((record, planned, only_cut.then_some(removed)));
     }
     Ok(out)
 }
@@ -962,7 +1041,7 @@ fn slit_records(
     read: &Read,
     grafted: &BTreeSet<String>,
     slit_meshes: &[slits::MeshSlits],
-    written: &[(NavmeshRecord, NavmeshShape)],
+    written: &[WorldRecord],
 ) -> Result<Vec<(NavmeshRecord, NavmeshShape)>, PathFixRefusal> {
     let todo: Vec<&slits::MeshSlits> = slit_meshes
         .iter()
@@ -971,7 +1050,7 @@ fn slit_records(
                 && !grafted.contains(&mesh.id.to_string().to_lowercase())
                 && !written
                     .iter()
-                    .any(|(record, _)| record.navmesh.to_string() == mesh.id.to_string())
+                    .any(|(record, _, _)| record.navmesh.to_string() == mesh.id.to_string())
         })
         .collect();
     if todo.is_empty() {
@@ -1009,67 +1088,165 @@ fn slit_records(
     Ok(out)
 }
 
+/// What the places of "Mallet your world" only cut out of meshes, for a
+/// region laid anew in the same patch: a mesh is written once, so the
+/// region makes the cut in its own version of the mesh.
+#[derive(Default)]
+pub(crate) struct WorldCuts {
+    /// By mesh, the triangles to cut.
+    pub(crate) by_mesh: BTreeMap<String, BTreeSet<u32>>,
+    /// The places whose meshes another repair holds already (the paths a
+    /// move carries, or those repaired over a hidden object) and that only
+    /// cut: they are written if a region laid anew replaces that repair.
+    waiting: Vec<WaitingPlace>,
+}
+
+/// A place whose cut waits for a region laid anew to make it.
+struct WaitingPlace {
+    key: String,
+    meshes: Vec<String>,
+    at: (String, Option<[f32; 2]>),
+}
+
+/// Where a place lies, as the proof names it.
+fn at_of(location: &PathLocation) -> (String, Option<[f32; 2]>) {
+    let (place, centre) = location.place_and_centre();
+    (
+        place.to_owned(),
+        centre.map(|[x, y]| {
+            #[allow(clippy::cast_precision_loss)]
+            [x as f32, y as f32]
+        }),
+    )
+}
+
 /// Adds the records of the places of `repairs` the user chose to `records`,
 /// each place's meshes and the repair's key in `origins` for the read-back
 /// proof; a place whose records are not written is named in `refused` by its
 /// key, with the reason. A mesh another repair of the patch writes refuses
 /// the place whole; this runs before the paths to build, which check their
 /// own meshes against the records of this choice, so the order is safe both
-/// ways.
+/// ways. `cuts` gets, by mesh, the triangles a place only cuts out of it:
+/// a region laid anew that writes the same mesh makes that cut in its own
+/// version, so that the mesh is written once with both and neither repair
+/// pushes the other out of the patch. A place that only cuts and whose
+/// meshes are held by the paths a move carries, or by a repair over a
+/// hidden object, waits for such a region ([`settle_waiting`]).
 pub(crate) fn add_world_records(
     options: &ScanOptions,
     repairs: &PathRepairs,
     records: &mut BTreeMap<String, NavmeshRecord>,
     refused: &mut Vec<RefusedPath>,
     origins: &mut Vec<crate::paths::Origin>,
+    cuts: &mut WorldCuts,
 ) {
     for choice in &repairs.world {
         let key = place_key(&choice.location);
-        let outcome = world_records(options, choice).and_then(|found| {
-            let taken = found
-                .iter()
-                .any(|(record, _)| records.contains_key(&record.navmesh.to_string()));
-            if taken {
-                Err(PathFixRefusal::RepairedOverHidden)
-            } else {
-                Ok(found)
-            }
-        });
-        match outcome {
-            Ok(found) => {
-                let (place, centre) = choice.location.place_and_centre();
-                let meshes: Vec<String> = found
-                    .iter()
-                    .map(|(record, _)| record.navmesh.to_string())
-                    .collect();
-                origins.push(crate::paths::Origin {
-                    kind: RepairKind::World,
-                    key,
-                    planned: found.iter().map(|(_, shape)| shape.clone()).collect(),
-                    meshes,
-                    at: vec![(
-                        place.to_owned(),
-                        centre.map(|[x, y]| {
-                            #[allow(clippy::cast_precision_loss)]
-                            [x as f32, y as f32]
-                        }),
-                    )],
-                });
-                for (record, _) in found {
-                    records.insert(record.navmesh.to_string(), record);
-                }
-            }
+        let found = match world_records(options, choice) {
+            Ok(found) => found,
             Err(reason) => {
-                tracing::info!(
-                    place = key,
-                    ?reason,
-                    "place of Mallet your world not written"
-                );
-                refused.push(RefusedPath {
-                    navmesh: key,
-                    reason: PathRefusal::Between { reason },
-                });
+                refuse(refused, key, reason);
+                continue;
             }
+        };
+        let meshes: Vec<String> = found
+            .iter()
+            .map(|(record, _, _)| record.navmesh.to_string())
+            .collect();
+        if meshes.iter().any(|mesh| records.contains_key(mesh)) {
+            // Every mesh of the place is only cut, and held by a repair that
+            // a region laid anew replaces: the region makes the cut.
+            let waits = found.iter().all(|(record, _, cut)| {
+                let mesh = record.navmesh.to_string();
+                cut.is_some()
+                    && records.contains_key(&mesh)
+                    && origins.iter().any(|origin| {
+                        matches!(origin.kind, RepairKind::OverHidden | RepairKind::Carried)
+                            && origin.meshes.contains(&mesh)
+                    })
+            });
+            if waits {
+                for (record, _, cut) in found {
+                    if let Some(cut) = cut {
+                        cuts.by_mesh.insert(record.navmesh.to_string(), cut);
+                    }
+                }
+                cuts.waiting.push(WaitingPlace {
+                    key,
+                    meshes,
+                    at: at_of(&choice.location),
+                });
+            } else {
+                refuse(refused, key, PathFixRefusal::RepairedOverHidden);
+            }
+            continue;
+        }
+        origins.push(crate::paths::Origin {
+            kind: RepairKind::World,
+            key,
+            planned: found.iter().map(|(_, shape, _)| shape.clone()).collect(),
+            meshes,
+            at: vec![at_of(&choice.location)],
+        });
+        for (record, _, cut) in found {
+            if let Some(cut) = cut {
+                cuts.by_mesh.insert(record.navmesh.to_string(), cut);
+            }
+            records.insert(record.navmesh.to_string(), record);
+        }
+    }
+}
+
+/// Names a place that is not written, with why.
+fn refuse(refused: &mut Vec<RefusedPath>, key: String, reason: PathFixRefusal) {
+    tracing::info!(
+        place = key,
+        ?reason,
+        "place of Mallet your world not written"
+    );
+    refused.push(RefusedPath {
+        navmesh: key,
+        reason: PathRefusal::Between { reason },
+    });
+}
+
+/// Settles the places whose cut waited for a region laid anew, once the
+/// regions are made: a place every mesh of which a region now writes (with
+/// the cut in it) is in the patch, proved against the region's version; any
+/// other is refused, as its meshes are another repair's.
+pub(crate) fn settle_waiting(
+    cuts: WorldCuts,
+    refused: &mut Vec<RefusedPath>,
+    origins: &mut Vec<crate::paths::Origin>,
+) {
+    for place in cuts.waiting {
+        let planned: Vec<NavmeshShape> = place
+            .meshes
+            .iter()
+            .filter_map(|mesh| {
+                origins
+                    .iter()
+                    .filter(|origin| origin.kind == RepairKind::Relay)
+                    .filter(|origin| origin.meshes.contains(mesh))
+                    .find_map(|origin| {
+                        origin
+                            .planned
+                            .iter()
+                            .find(|shape| shape.id.to_string() == *mesh)
+                            .cloned()
+                    })
+            })
+            .collect();
+        if planned.len() == place.meshes.len() {
+            origins.push(crate::paths::Origin {
+                kind: RepairKind::World,
+                key: place.key,
+                planned,
+                meshes: place.meshes,
+                at: vec![place.at],
+            });
+        } else {
+            refuse(refused, place.key, PathFixRefusal::RepairedOverHidden);
         }
     }
 }

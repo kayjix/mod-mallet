@@ -12,6 +12,14 @@ export interface Rung {
   finding: "buried" | "slits" | "displaced";
   /** The step made on this rung. */
   step: WorldChoice["steps"][number];
+  /**
+   * On the rung of what lies buried: the cells beside the place whose
+   * buried paths are cut out with it, each by its own choice. The view of a
+   * place shows them too.
+   */
+  around?: readonly WorldCheck[];
+  /** Whether the place itself has nothing for this rung: only the cells beside it do. */
+  elsewhere?: boolean;
 }
 
 const ORDER: Record<Rung["finding"], number> = { buried: 0, slits: 1, displaced: 2 };
@@ -52,6 +60,42 @@ export function rungsOf(check: WorldCheck | null): Rung[] {
     step,
   }));
   return rungs.sort((a, b) => ORDER[a.finding] - ORDER[b.finding]);
+}
+
+/**
+ * The rungs with what lies buried in the cells beside the place taken in:
+ * the rung of buried paths cuts there too, and where the place itself has
+ * nothing buried, a rung of its own comes first.
+ */
+export function rungsWithAround(rungs: readonly Rung[], around: readonly WorldCheck[]): Rung[] {
+  const beside = around.filter((check) =>
+    (check.choice?.steps ?? []).some((step) => step.type === "dissolve"),
+  );
+  if (beside.length === 0) {
+    return [...rungs];
+  }
+  if (rungs.some((rung) => rung.finding === "buried")) {
+    return rungs.map((rung) => (rung.finding === "buried" ? { ...rung, around: beside } : rung));
+  }
+  return [
+    {
+      id: rungId({ type: "dissolve" }),
+      finding: "buried",
+      step: { type: "dissolve" },
+      around: beside,
+      elsewhere: true,
+    },
+    ...rungs,
+  ];
+}
+
+/** How many paths the rung of what lies buried cuts out: at the place and in the cells beside it. */
+export function buriedCut(check: WorldCheck, rung: Rung | null): number {
+  const count = (each: WorldCheck) => each.buried.reduce((sum, mesh) => sum + mesh.dissolved, 0);
+  return (
+    (rung?.elsewhere === true ? 0 : count(check)) +
+    (rung?.around ?? []).reduce((sum, beside) => sum + count(beside), 0)
+  );
 }
 
 /**

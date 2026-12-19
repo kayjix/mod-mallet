@@ -773,7 +773,18 @@ export function InteriorView({
         const y = 1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2;
         return groundAt(matrix, [x, y], height, CELL);
       },
-      objectAt: (clientX, clientY) => objectAt(clientX, clientY),
+      // A place where characters do something has no model to take hold
+      // of: its sign is what is dragged.
+      objectAt: (clientX, clientY) => {
+        const rect = canvas.current?.getBoundingClientRect();
+        const action =
+          rect === undefined
+            ? null
+            : actionAt(actionHits.current, clientX - rect.left, clientY - rect.top);
+        return action !== null
+          ? asAreaObject(action, layer.current?.area ?? null)
+          : objectAt(clientX, clientY);
+      },
       yaw: () => camera.current.yaw,
     },
   });

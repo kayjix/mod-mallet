@@ -35,6 +35,7 @@ import type {
   MapTerrain,
   MapWorld,
   ModInfo,
+  ObjectMove,
   ObjectRef,
   RenderedFinding,
   RenderedReport,
@@ -60,6 +61,7 @@ import { onSampleScanProgress, simulateScan } from "./sample-scan";
 import { sealedBook } from "./sample-seal";
 import {
   onSampleWorldProgress,
+  sampleWorldAround,
   sampleWorldCancel,
   sampleWorldCheck,
   sampleWorldEstimate,
@@ -2302,8 +2304,14 @@ export const sampleApi: Api = {
   objectAnchors: (_world, objects) => later(objects.map(sampleAnchors)),
   // The paths around the point (made up): the game's, a band Water Mod
   // changed, a few pieces Mod Mallet repaired, and the planks of the dock.
-  areaRoutes: (worldOrCell, x, y, _radius, hidden) =>
-    Promise.resolve(sampleAreaRoutes(worldOrCell, x, y, hidden)),
+  areaRoutes: (worldOrCell, x, y, _radius, hidden, _repaired, moves) =>
+    Promise.resolve(
+      sampleRoutesMoved(sampleAreaRoutes(worldOrCell, x, y, hidden), [
+        ...(moves ?? []),
+        ...sampleCarriedMoves(moves ?? []),
+      ]),
+    ),
+  carriedMoves: (_world, moves) => later(sampleCarriedMoves(moves)),
   areaPaths: (worldOrCell, x, y, _radius, hidden) => {
     lastSamplePaths = sampleAreaPaths(worldOrCell, x, y, hidden);
     return later(lastSamplePaths);
@@ -2686,6 +2694,7 @@ export const sampleApi: Api = {
     return found === undefined ? null : sampleWorldCheck(found.location);
   },
   worldCheck: async (location) => sampleWorldCheck(location),
+  worldBuriedAround: async (location) => sampleWorldAround(location),
   worldChanged: async () => 0,
   // The repair of the dock's paths (made up): two pieces on the planks
   // taken out, four laid on the bed of the water below.
@@ -3391,6 +3400,81 @@ function sampleArea(world: string, cx: number, cy: number, radius: number): Area
     objects.push(...heavyObjects(cx, cy, ground));
   }
   return { world, centre: [cx, cy], radius, objects, actions };
+}
+
+/**
+ * What stands on moved objects in the sample: the two places to lean on
+ * Water Mod's planks go with a plank that is moved, by its move, unless
+ * they have a move of their own.
+ */
+function sampleCarriedMoves(moves: ObjectMove[]): ObjectMove[] {
+  const key = (object: ObjectRef) => `${object.plugin.toLowerCase()}|${object.localId}`;
+  const own = new Set(moves.map((move) => key(move.object)));
+  const plank = moves.find(
+    (move) => move.object.plugin.toLowerCase() === "water mod.esp" && move.object.localId < 0x6200,
+  );
+  if (plank === undefined) {
+    return [];
+  }
+  return [0x6201, 0x6202]
+    .map((localId) => ({ plugin: "Water Mod.esp", localId }))
+    .filter((object) => !own.has(key(object)))
+    .map((object) => ({
+      object,
+      cell: null,
+      from: plank.from,
+      offset: plank.offset,
+      turn: plank.turn,
+    }));
+}
+
+/** The sample's ways with the stops that were moved standing where their move puts them. */
+function sampleRoutesMoved(routes: AreaRoutes | null, moves: ObjectMove[]): AreaRoutes | null {
+  if (routes === null || moves.length === 0) {
+    return routes;
+  }
+  const key = (object: ObjectRef) => `${object.plugin.toLowerCase()}|${object.localId}`;
+  const by = new Map(moves.map((move) => [key(move.object), move.offset]));
+  const moved = (index: number) =>
+    by.get(key(routes.stops[index]?.object ?? { plugin: "", localId: -1 }));
+  return {
+    ...routes,
+    changed: true,
+    stops: routes.stops.map((stop, index) => {
+      const offset = moved(index);
+      return offset === undefined
+        ? stop
+        : {
+            ...stop,
+            position: [
+              stop.position[0] + (offset[0] ?? 0),
+              stop.position[1] + (offset[1] ?? 0),
+              stop.position[2] + (offset[2] ?? 0),
+            ] as [number, number, number],
+          };
+    }),
+    routes: routes.routes.map((route) => {
+      const offset = moved(route.to);
+      if (offset === undefined) {
+        return route;
+      }
+      // The last point of the way goes with the place it leads to.
+      const lines = route.lines.map((line, at) =>
+        at === route.lines.length - 1
+          ? line.map((point, index) =>
+              index === line.length - 1
+                ? ([
+                    point[0] + (offset[0] ?? 0),
+                    point[1] + (offset[1] ?? 0),
+                    point[2] + (offset[2] ?? 0),
+                  ] as [number, number, number])
+                : point,
+            )
+          : line,
+      );
+      return { ...route, lines };
+    }),
+  };
 }
 
 /** A box of the made-up models, as the backend sends a model up close. */

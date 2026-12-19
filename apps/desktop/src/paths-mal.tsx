@@ -19,7 +19,15 @@ import type { WorldCheck } from "./generated/world-check";
 import type { PathLocation } from "./generated/world-module";
 import { InfoTip } from "./info-tip";
 import { Hammer } from "./Mallet";
-import { choiceOfRung, hasAnotherRung, nextRung, type Rung, rungsOf } from "./mal-ladder";
+import {
+  buriedCut,
+  choiceOfRung,
+  hasAnotherRung,
+  nextRung,
+  type Rung,
+  rungsOf,
+  rungsWithAround,
+} from "./mal-ladder";
 import {
   acceptanceStale,
   changedSince,
@@ -38,7 +46,13 @@ import {
 import { usePathsMalTexts } from "./paths-mal-texts";
 import { pathsWorldTexts } from "./paths-world-texts";
 import { Segmented, UndoButton } from "./ui/kit";
-import { keptWorldChoice, placeKeyOf, withWorldChoice } from "./world-choice";
+import {
+  keptWorldChoice,
+  pathWorldKey,
+  placeKeyOf,
+  readWorldChoice,
+  withWorldChoice,
+} from "./world-choice";
 import { type WorldDrawn, worldDrawn } from "./world-drawn";
 import "./paths-mal.css";
 
@@ -81,6 +95,29 @@ export function checkOf(
   return found;
 }
 
+/** What lies buried in the cells around the places of this scan, read once each. */
+const arounds = new WeakMap<object, Map<string, Promise<WorldCheck[]>>>();
+
+/** The cells around a place with buried paths to cut out, read once per `scope` and place. */
+export function aroundOf(api: Api, scope: object, location: PathLocation): Promise<WorldCheck[]> {
+  let known = arounds.get(scope);
+  if (known === undefined) {
+    known = new Map();
+    arounds.set(scope, known);
+  }
+  const key = placeKeyOf(location);
+  let found = known.get(key);
+  if (found === undefined) {
+    found = api.worldBuriedAround(location).catch(() => []);
+    known.set(key, found);
+  }
+  return found;
+}
+
+/** Whether a kept choice only cuts out what lies buried: what Mal keeps for a cell beside a place. */
+const onlyCuts = (choice: { steps: { type: string }[] } | null) =>
+  choice !== null && choice.steps.length === 1 && choice.steps[0]?.type === "dissolve";
+
 /**
  * Mal's proposal for a place, in the card that is open: nothing where Mal
  * is switched off, was told to stay away, or has nothing to offer.
@@ -105,8 +142,12 @@ export function MalProposal({
   const w = pathsWorldTexts[lang];
   const [memory, setMemory] = useMalMemory(game);
   const key = placeKeyOf(location);
-  const kept = keptWorldChoice(decisions.choices, location);
+  // Read from the text kept, so that it is the same object while nothing changes.
+  const keptText = decisions.choices[pathWorldKey(location)] ?? null;
+  const kept = useMemo(() => readWorldChoice(keptText), [keptText]);
   const [check, setCheck] = useState<WorldCheck | null | undefined>(undefined);
+  // The cells beside the place with buried paths: the view shows them too.
+  const [around, setAround] = useState<WorldCheck[] | undefined>(undefined);
   const [tried, setTried] = useState(false);
   const [left, setLeft] = useState(false);
   // Looking only while Mal is on. A place Mal stays away from is read only to see
@@ -115,6 +156,7 @@ export function MalProposal({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new card or scan reads anew
   useEffect(() => {
     setCheck(undefined);
+    setAround(undefined);
     setTried(false);
     setLeft(false);
     if (!reads) {
@@ -126,22 +168,52 @@ export function MalProposal({
         setCheck(found);
       }
     });
+    void aroundOf(api, scope, location).then((found) => {
+      if (current) {
+        setAround(found);
+      }
+    });
     return () => {
       current = false;
     };
   }, [api, scope, key, reads]);
 
-  const rungs = useMemo(() => rungsOf(check ?? null), [check]);
+  // The cells beside the place: those Mal's cut is kept for, and those still to cut.
+  const besideKept = useMemo(
+    () =>
+      (around ?? []).filter((beside) =>
+        onlyCuts(keptWorldChoice(decisions.choices, beside.location)),
+      ),
+    [around, decisions.choices],
+  );
+  const besideOpen = useMemo(
+    () =>
+      (around ?? []).filter(
+        (beside) => keptWorldChoice(decisions.choices, beside.location) === null,
+      ),
+    [around, decisions.choices],
+  );
+  const rungsHere = useMemo(() => rungsOf(check ?? null), [check]);
+  const rungs = useMemo(() => rungsWithAround(rungsHere, besideOpen), [rungsHere, besideOpen]);
   const rejected =
     check === null || check === undefined ? [] : rejectedOf(memory, key, check.fingerprint);
   const rung: Rung | null = nextRung(rungs, rejected);
-  const drawn = useMemo(
-    () =>
-      check !== null && check !== undefined && rung !== null && tried
-        ? worldDrawn(check, [rung.step], w)
-        : null,
-    [check, rung, tried, w],
-  );
+  // Nothing of the place itself is kept, yet its cut in the cells beside it is, and nothing is left to offer.
+  const doneBeside =
+    kept === null && rungsHere.length === 0 && besideKept.length > 0 && besideOpen.length === 0;
+  const drawn = useMemo(() => {
+    if (check === null || check === undefined) {
+      return null;
+    }
+    if (kept !== null || doneBeside) {
+      // What the patch keeps stays drawn, so that "Repaired" shows what was cut and where.
+      const shown = worldDrawn(check, kept?.steps ?? [], w, besideKept);
+      return shown === null ? null : { ...shown, kept: true };
+    }
+    return rung !== null && tried
+      ? worldDrawn(check, rung.elsewhere === true ? [] : [rung.step], w, rung.around)
+      : null;
+  }, [check, rung, tried, w, kept, doneBeside, besideKept]);
   // The view follows the way Mal tries; it is drawn as it is when Mal is not trying.
   // The callback is read through a ref: one that is new on every render must not redraw in a loop.
   const preview = useRef(onPreview);
@@ -151,7 +223,12 @@ export function MalProposal({
     return () => preview.current(null);
   }, [drawn]);
   // What was accepted but was taken back in the patch, or no longer fits the place, is forgotten.
-  const stale = acceptanceStale(memory, key, kept?.fingerprint ?? null, check?.fingerprint ?? null);
+  const stale = acceptanceStale(
+    memory,
+    key,
+    kept?.fingerprint ?? (doneBeside ? (check?.fingerprint ?? null) : null),
+    check?.fingerprint ?? null,
+  );
   useEffect(() => {
     if (stale) {
       setMemory(withoutSilence(memory, key));
@@ -160,7 +237,7 @@ export function MalProposal({
   if (stale) {
     return null;
   }
-  if (kept !== null) {
+  if (kept !== null || doneBeside) {
     return (
       <div className="mal-proposal" data-state="done">
         <MalMark />
@@ -168,7 +245,12 @@ export function MalProposal({
         <UndoButton
           label={t.undo}
           onClick={() => {
-            setChoices(withWorldChoice(decisions.choices, location, null));
+            // The cut in the cells beside the place goes with it.
+            let next = withWorldChoice(decisions.choices, location, null);
+            for (const beside of besideKept) {
+              next = withWorldChoice(next, beside.location, null);
+            }
+            setChoices(next);
             setMemory(withoutSilence(memory, key));
           }}
         />
@@ -195,6 +277,7 @@ export function MalProposal({
     left ||
     check === undefined ||
     check === null ||
+    around === undefined ||
     rungs.length === 0
   ) {
     return null;
@@ -205,7 +288,7 @@ export function MalProposal({
   const sentence = finding === "buried" ? t.buried : finding === "slits" ? t.slits : t.displaced;
   const tip =
     finding === "buried"
-      ? t.buriedTip(check.buried.reduce((sum, count) => sum + count.dissolved, 0))
+      ? t.buriedTip(buriedCut(check, rung))
       : finding === "slits"
         ? t.slitsTip(check.slits?.closed ?? 0)
         : t.displacedTip(
@@ -255,9 +338,17 @@ export function MalProposal({
                 className="small primary"
                 title={t.acceptHint}
                 onClick={() => {
-                  setChoices(
-                    withWorldChoice(decisions.choices, location, choiceOfRung(check, rung)),
-                  );
+                  let next =
+                    rung.elsewhere === true
+                      ? decisions.choices
+                      : withWorldChoice(decisions.choices, location, choiceOfRung(check, rung));
+                  // What lies buried in the cells the view shows beside the place is cut out too.
+                  for (const beside of rung.around ?? []) {
+                    if (beside.choice != null) {
+                      next = withWorldChoice(next, beside.location, beside.choice);
+                    }
+                  }
+                  setChoices(next);
                   setMemory(withAcceptance(memory, key, fingerprint));
                 }}
               >

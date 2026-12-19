@@ -100,10 +100,20 @@ pub(crate) fn paths_plugin(
         }
     }
     let planned = between_records(scan, repairs, &mut records, &mut refused);
-    crate::path_world::add_world_records(scan, repairs, &mut records, &mut refused, &mut origins);
-    built_records(
+    // What the places of "Mallet your world" only cut out of a mesh: a region
+    // laid anew that writes the same mesh makes the cut in its version.
+    let mut cuts = crate::path_world::WorldCuts::default();
+    crate::path_world::add_world_records(
         scan,
         repairs,
+        &mut records,
+        &mut refused,
+        &mut origins,
+        &mut cuts,
+    );
+    built_records(
+        scan,
+        (repairs, &cuts.by_mesh),
         own,
         &moved
             .iter()
@@ -113,6 +123,7 @@ pub(crate) fn paths_plugin(
         &mut refused,
         &mut origins,
     );
+    crate::path_world::settle_waiting(cuts, &mut refused, &mut origins);
     for place in &repairs.places {
         for navmesh in &place.navmeshes {
             if !records.contains_key(navmesh)
@@ -365,7 +376,10 @@ fn between_records(
 /// those refused go to `refused`, named by their key.
 fn built_records(
     scan: &ScanOptions,
-    repairs: &PathRepairs,
+    (repairs, cuts): (
+        &PathRepairs,
+        &BTreeMap<String, std::collections::BTreeSet<u32>>,
+    ),
     own: &str,
     moves: &[mallet_core::moves::ObjectMove],
     records: &mut BTreeMap<String, NavmeshRecord>,
@@ -374,11 +388,14 @@ fn built_records(
 ) {
     use mallet_core::path_build::PathBuildRefusal;
     for build in &repairs.builds {
+        // Only a region laid anew takes the cuts of a place into its meshes.
+        let none = BTreeMap::new();
         let reason = match crate::path_build::build_records(
             scan,
             build,
             own,
             Some((&repairs.hidden, moves)),
+            if build.relay.is_some() { cuts } else { &none },
         ) {
             Ok(found)
                 if found.0.iter().any(|record| {
@@ -389,10 +406,13 @@ fn built_records(
                             .any(|known| known.navmesh.to_string() == id);
                     // A region laid anew takes the world as the patch leaves
                     // it: it replaces the repair over what the patch hides and
-                    // the carried paths of the meshes it writes.
+                    // the carried paths of the meshes it writes, and it made
+                    // the cut of buried triangles a place asks for in its own
+                    // version of the mesh.
                     let replaceable = build.relay.is_some()
                         && origins.iter().any(|origin| {
-                            matches!(origin.kind, RepairKind::OverHidden | RepairKind::Carried)
+                            (matches!(origin.kind, RepairKind::OverHidden | RepairKind::Carried)
+                                || (origin.kind == RepairKind::World && cuts.contains_key(&id)))
                                 && origin.meshes.contains(&id)
                         });
                     taken && !replaceable
@@ -402,7 +422,7 @@ fn built_records(
             }
             Ok((mut found, planned)) => {
                 if build.relay.is_some() {
-                    replace_earlier(&mut found, records, origins);
+                    replace_earlier(&mut found, &planned, records, origins);
                 }
                 let (place, centre) = build.location.place_and_centre();
                 origins.push(Origin {
@@ -442,8 +462,12 @@ fn built_records(
 /// Takes out of `records` and `origins` the repairs over hidden objects and
 /// the carried paths of the meshes `found` writes, which a region laid anew
 /// replaces: what they re-attached to merged doors goes into the new copies.
+/// A place of "Mallet your world" that cut buried triangles out of such a
+/// mesh keeps it: the region made that cut in its version, `planned`, which
+/// is what the place is proved against from now on.
 fn replace_earlier(
     found: &mut [NavmeshRecord],
+    planned: &[mallet_core::facts::navmeshes::NavmeshShape],
     records: &mut BTreeMap<String, NavmeshRecord>,
     origins: &mut Vec<Origin>,
 ) {
@@ -464,6 +488,16 @@ fn replace_earlier(
             }
         }
         for origin in origins.iter_mut() {
+            if origin.kind == RepairKind::World {
+                if let Some(plan) = planned.iter().find(|shape| shape.id.to_string() == id) {
+                    for known in &mut origin.planned {
+                        if known.id.to_string() == id {
+                            *known = plan.clone();
+                        }
+                    }
+                }
+                continue;
+            }
             origin.meshes.retain(|mesh| *mesh != id);
         }
     }

@@ -6,7 +6,11 @@
 
 // Helper functions of an integration test are not inside a `#[test]`
 // function, so the test exemptions in clippy.toml do not reach them.
-#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation
+)]
 
 use std::fs;
 use std::path::Path;
@@ -354,4 +358,137 @@ fn paths_laid_where_a_swimming_deck_over_a_hidden_object_was_are_water() {
             .iter()
             .all(|triangle| triangle.flags & flags::WATER == 0)
     );
+}
+
+/// Adds to a setup of [`setup`] the pier's model (a box whose top is the
+/// deck, 36 units up) and `Spots.esp` with two X markers: one standing on
+/// the deck (0xC00), one on the bank beside it (0xC01).
+fn add_markers(root: &Path) {
+    let data = root.join("Game").join("Data");
+    let meshes = data.join("meshes").join("test");
+    fs::create_dir_all(&meshes).unwrap();
+    // Half 100 by 300 by 48 game units (a Havok unit is about 70 of them),
+    // its middle 12 below the pier's origin.
+    fs::write(
+        meshes.join("pier.nif"),
+        fixture::collision::box_mesh(
+            [100.0 / 69.99, 300.0 / 69.99, 48.0 / 69.99],
+            [0.0, 0.0, -12.0],
+            1,
+        ),
+    )
+    .unwrap();
+    let marker = RecordSpec::new(*b"STAT", 0x0100_0B00)
+        .with(*b"EDID", fixture::zstring("XMarker"))
+        .with(*b"MODL", fixture::zstring("Markers\\XMarker.nif"));
+    let world = RecordSpec::new(*b"WRLD", 0x3C).with(*b"EDID", fixture::zstring("Tamriel"));
+    let cell = RecordSpec::new(*b"CELL", 0x200).with(*b"XCLC", fixture::cell_grid(5, 3));
+    let on_deck = fixture::reference(
+        0x0100_0C00,
+        0x0100_0B00,
+        [WEST + 1000.0, SOUTH + 800.0, 40.0],
+        [0.0; 3],
+        None,
+    );
+    let on_bank = fixture::reference(
+        0x0100_0C01,
+        0x0100_0B00,
+        [WEST + 500.0, SOUTH + 200.0, 24.0],
+        [0.0; 3],
+        None,
+    );
+    fs::write(
+        data.join("Spots.esp"),
+        fixture::plugin_with_raw_groups(
+            &["Skyrim.esm"],
+            0,
+            &[
+                fixture::group(*b"STAT", 0, &fixture::record(&marker)),
+                fixture::worldspace(&world, &[(cell, vec![on_deck, on_bank])]),
+            ],
+        ),
+    )
+    .unwrap();
+    fs::write(root.join("Local").join("plugins.txt"), "*Spots.esp\n").unwrap();
+}
+
+/// The harbour case: a move that names only the pier. The marker that
+/// stands on its deck has no move of its own, as with a move recorded
+/// before a move took along what stands on it, so it used to stay where
+/// the pier had stood, in the view and in the game.
+#[test]
+fn what_stands_on_a_moved_pier_and_has_no_move_goes_with_it() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path(), false, false);
+    add_markers(root.path());
+
+    let along = mallet_engine::carried_moves(&options, "Tamriel", &moves());
+    assert_eq!(along.len(), 1, "{along:?}");
+    assert_eq!(along[0].object.plugin.to_lowercase(), "spots.esp");
+    assert_eq!(along[0].object.local_id, 0xC00);
+    assert_eq!(along[0].offset, [600, 0, 0]);
+    assert_eq!(along[0].from, [20_480 + 1000, 12_288 + 800, 40]);
+
+    // A thing moved by hand keeps its own move.
+    let mut own = moves();
+    own.push(ObjectMove {
+        object: along[0].object.clone(),
+        offset: [5, 5, 0],
+        ..along[0].clone()
+    });
+    assert_eq!(
+        mallet_engine::carried_moves(&options, "Tamriel", &own),
+        Vec::new()
+    );
+
+    // The patch moves it with the pier.
+    let patch = mallet_core::Patch {
+        name: "Deck Marker".to_owned(),
+        moves: Some(Moves { moves: moves() }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    let created = mallet_engine::create_patch(&patch, &manager).unwrap();
+    assert_eq!(created.moved, 2, "the pier and the marker on its deck");
+    let files = unzip(&fs::read(&created.path).unwrap());
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with("Deck Marker - Mod Mallet Moves.esp"))
+        .unwrap();
+    let read = plugin::read_request(
+        &mut std::io::Cursor::new(bytes),
+        &plugin::Request {
+            flat: &[],
+            nested: &[*b"WRLD"],
+            nested_records: &[*b"WRLD", *b"CELL", *b"REFR"],
+            nested_overrides: &[],
+        },
+    )
+    .unwrap();
+    let places: Vec<[i32; 3]> = read
+        .records
+        .iter()
+        .filter(|record| &record.signature == b"REFR")
+        .map(|record| {
+            let data = record.first(b"DATA").unwrap();
+            let at = |index: usize| {
+                f32::from_le_bytes(data[index * 4..index * 4 + 4].try_into().unwrap()).round()
+                    as i32
+            };
+            [at(0), at(1), at(2)]
+        })
+        .collect();
+    assert!(
+        places.contains(&[20_480 + 1600, 12_288 + 800, 40]),
+        "the marker stands on the deck where the pier now is: {places:?}"
+    );
+    assert!(
+        places.contains(&[20_480 + 1600, 12_288 + 700, 0]),
+        "{places:?}"
+    );
+    assert_eq!(places.len(), 2, "the marker on the bank stays: {places:?}");
 }

@@ -8,15 +8,18 @@
 import { Footprints } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useSession } from "./Actions";
+import { movesForWays } from "./carried-moves";
 import { useEditTarget } from "./edit-target";
 import { useGameLack } from "./game-lacks";
 import type { ActionPlace, AreaObjects } from "./generated/area-objects";
 import type { AreaPaths } from "./generated/area-paths";
 import type { AreaRoutes } from "./generated/area-routes";
-import type { MapSpot, ObjectRef } from "./generated/rendered-report";
+import type { PathBuild } from "./generated/path-build-check";
+import type { MapSpot, ObjectMove, ObjectRef } from "./generated/rendered-report";
 import { useKeyHint } from "./key-settings";
 import { CELL } from "./map-places";
 import type { PatchChoices } from "./patch";
+import { pathBuildsOf } from "./path-builds";
 import type { MarkShape, PathGroup, PathMarks, PathPattern, PathsOverlay } from "./paths-layer";
 import { LegendBox } from "./paths-legend-box";
 import { pathsModeTexts } from "./paths-mode-texts";
@@ -217,11 +220,16 @@ function useAreaRoutes(
   interior: boolean,
   hidden: ObjectRef[],
   repaired: string[],
+  /** What the choices move there, and the regions they lay anew: the ways follow both. */
+  moved: { moves: ObjectMove[]; builds: PathBuild[] },
 ): AreaRoutes | null | undefined | "far" {
   const { api } = useSession();
   const choicesKey = useMemo(
-    () => `${hidden.map(refKey).sort().join(";")}|${[...repaired].sort().join(";")}`,
-    [hidden, repaired],
+    () =>
+      `${hidden.map(refKey).sort().join(";")}|${[...repaired].sort().join(";")}|${
+        moved.moves.length === 0 ? "" : JSON.stringify(moved)
+      }`,
+    [hidden, repaired, moved],
   );
   let key: string | null = null;
   if (on && area !== null) {
@@ -244,6 +252,9 @@ function useAreaRoutes(
         Math.min(area.radius, MAX_RADIUS),
         hidden,
         repaired,
+        moved.moves,
+        // Without a move the ways are those over the paths as they are, as before.
+        moved.moves.length === 0 ? [] : moved.builds,
       )
       .then((routes) => {
         if (!outdated) {
@@ -603,12 +614,36 @@ export function usePathsMode(input: {
     input.interior,
     input.hidden,
   );
+  // The ways follow what the choices move: the places stand where their
+  // move puts them, over the paths the patch leaves there.
+  const moved = useMemo(() => {
+    const area = input.area;
+    if (area === null) {
+      return { moves: [], builds: [] };
+    }
+    const world = area.world.toLowerCase();
+    return {
+      moves: movesForWays(patchChoices, area, input.interior),
+      builds: pathBuildsOf(patchChoices).filter(
+        (build) =>
+          build.relay != null &&
+          (build.location.type === "exterior"
+            ? !input.interior &&
+              build.location.world.toLowerCase() === world &&
+              // Only the regions in what is shown: each is laid again for the ways.
+              Math.abs((build.location.x + 0.5) * 4096 - area.centre[0]) <= area.radius + 4096 &&
+              Math.abs((build.location.y + 0.5) * 4096 - area.centre[1]) <= area.radius + 4096
+            : input.interior && build.location.cell.toLowerCase() === world),
+      ),
+    };
+  }, [patchChoices, input.area, input.interior]);
   const routes = useAreaRoutes(
     on && !meshShown,
     input.area,
     input.interior,
     input.hidden,
     repaired,
+    moved,
   );
   const shownRoutes = routes !== undefined && routes !== null && routes !== "far" ? routes : null;
   const shown = paths !== undefined && paths !== null && paths !== "far" ? paths : null;

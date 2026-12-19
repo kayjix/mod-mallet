@@ -31,6 +31,7 @@ import { actionPlaceOf } from "./action-places";
 import { generationGuard } from "./apart.ts";
 import { type ApartTexts, useApartTexts } from "./apart-texts";
 import { type AreaLayer, isGamePlugin, objectKey } from "./area-layer";
+import { useCarriedAlong, withAlong } from "./carried-moves";
 import { reachLost } from "./carried-paths";
 import { thingOf } from "./carry-things.ts";
 import type { AreaObject } from "./generated/area-objects";
@@ -370,7 +371,11 @@ export function useMoveMode({
   draftNow.current = draft;
   const drag = useRef<{ from: [number, number]; height: number; start: GroupDraft } | null>(null);
 
-  const base = (object: AreaObject) => decisions.moveOf(object.id);
+  // What stands on a moved object and has no move of its own goes with it
+  // (`carried-moves.ts`): drawn with the moves, and the start of a move of its own.
+  const along = useCarriedAlong(api, layer, interior, decisions.choices);
+  const base = (object: AreaObject) =>
+    decisions.moveOf(object.id) ?? along.get(matchKey(object.id)) ?? null;
   const offsetOf = (object: AreaObject): [number, number, number] | null => {
     const move = base(object);
     return move === null ? null : [move.dx, move.dy, move.dz];
@@ -452,7 +457,7 @@ export function useMoveMode({
     on && !isStillDraft(draft) ? changes : [],
   );
   const drawn = useMemo(() => {
-    const decided = moveKeysOf(decisions.choices);
+    const decided = withAlong(moveKeysOf(decisions.choices), along);
     if (!on || isStillDraft(draft)) {
       return decided;
     }
@@ -461,7 +466,7 @@ export function useMoveMode({
       next.set(matchKey(object), move);
     }
     return next;
-  }, [decisions, on, draft, changes]);
+  }, [decisions, on, draft, changes, along]);
   const whatIf = useMemo(
     () => (on ? withMoves(decisions.choices, changes) : decisions.choices),
     [on, decisions, changes],

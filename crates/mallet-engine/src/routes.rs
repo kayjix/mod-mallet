@@ -19,6 +19,8 @@ use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{NavmeshShape, NearHidden};
 use mallet_core::facts::objects::Place;
 use mallet_core::grid::whole;
+use mallet_core::moves::ObjectMove;
+use mallet_core::path_build::PathBuild;
 use mallet_core::reach::DestinationKind;
 use mallet_core::routes::{AreaRoute, AreaRoutes, RouteKind, RouteState, RouteStop, StopKind};
 use mallet_game_bethesda::area::{AreaObject, AreaReader};
@@ -73,20 +75,30 @@ pub(crate) fn forget() {
 /// between doors, from doors to beds, seats and work, and along chains of
 /// linked markers. With `hidden`, the objects the choices hide, each way
 /// is found again with the paths over them cut out, or repaired where
-/// `repaired` names the mesh (`plugin:number`, ADR 0058). `None` if the
-/// setup cannot be read.
+/// `repaired` names the mesh (`plugin:number`, ADR 0058). With `moves`,
+/// the objects the choices move, the places stand where their move puts
+/// them, those that stand on a moved object and have no move of their own
+/// included ([`crate::carried_moves`]), and each way is found again to
+/// where they stand, over the paths the patch leaves there: carried along
+/// with the moves (ADR 0096) or, where one of `builds` lays the region
+/// anew, laid anew. `None` if the setup cannot be read.
+#[allow(clippy::too_many_lines)]
 pub fn area_routes(
     options: &ScanOptions,
     place: &str,
     centre: Option<[f32; 2]>,
     radius: f32,
-    hidden: &[ObjectRef],
-    repaired: &[String],
+    (hidden, repaired): (&[ObjectRef], &[String]),
+    (moves, builds): (&[ObjectMove], &[PathBuild]),
 ) -> Option<AreaRoutes> {
     let started = std::time::Instant::now();
     let setup = setup_key(options)?;
-    let reader = reader(options)?;
-    let mut reader = reader.lock().ok()?;
+    // What stands on a moved object goes with it, before the reader is
+    // locked: finding it takes the same lock.
+    let moves = with_carried(options, place, centre.is_some(), moves);
+    let moves = moves.as_slice();
+    let reader_kept = reader(options)?;
+    let mut reader = reader_kept.lock().ok()?;
     let AreaCells {
         read,
         interior,
@@ -105,7 +117,30 @@ pub fn area_routes(
     hidden_keys.sort();
     let mut repaired_keys: Vec<String> = repaired.iter().map(|id| id.to_lowercase()).collect();
     repaired_keys.sort();
-    let key = format!("{area_key}|{hidden_keys:?}|{repaired_keys:?}");
+    let moved_keys: Vec<String> = {
+        let mut keys: Vec<String> = moves
+            .iter()
+            .map(|each| {
+                format!(
+                    "{}:{}:{:?}:{}",
+                    each.object.plugin.to_lowercase(),
+                    each.object.local_id,
+                    each.offset,
+                    each.turn
+                )
+            })
+            .chain(builds.iter().map(|build| {
+                format!(
+                    "{}:{:?}",
+                    build.key(),
+                    build.relay.as_ref().and_then(|relay| relay.within)
+                )
+            }))
+            .collect();
+        keys.sort();
+        keys
+    };
+    let key = format!("{area_key}|{hidden_keys:?}|{repaired_keys:?}|{moved_keys:?}");
     if let Some(found) = kept(&KEPT_ROUTES, &key) {
         tracing::info!(
             place,
@@ -150,20 +185,66 @@ pub fn area_routes(
     };
     drop(reader);
 
-    let found = routes::ways(
+    // Where the choices move places: the stops where they then stand, and
+    // the paths the patch leaves around them.
+    let offsets: HashMap<(String, u32), [i32; 3]> = moves
+        .iter()
+        .map(|each| {
+            (
+                (each.object.plugin.to_lowercase(), each.object.local_id),
+                each.offset,
+            )
+        })
+        .collect();
+    let offset_of = |object: &ObjectRef| {
+        offsets
+            .get(&(object.plugin.to_lowercase(), object.local_id))
+            .copied()
+    };
+    let mut shown = area.shown.clone();
+    let mut now = area.stops.clone();
+    let mut any_moved = false;
+    for (stop, at) in shown.iter_mut().zip(now.iter_mut()) {
+        if let Some(offset) = offset_of(&stop.object) {
+            any_moved = true;
+            for axis in 0..3 {
+                if let (Some(place), Some(shown), Some(by)) = (
+                    at.at.get_mut(axis),
+                    stop.position.get_mut(axis),
+                    offset.get(axis),
+                ) {
+                    *place += f64::from(*by);
+                    *shown = shown.saturating_add(*by);
+                }
+            }
+        }
+    }
+    let after = if moves.is_empty() {
+        after
+    } else {
+        after_moves(
+            options,
+            (place, centre),
+            &read.near,
+            after,
+            hidden,
+            (moves, builds),
+        )
+    };
+    let found = routes::ways_moved(
         &read.near.navmeshes,
         after.as_deref(),
         &read.destinations,
-        &area.stops,
+        (&area.stops, any_moved.then_some(now.as_slice())),
         &area.chains,
     );
     let routes: Vec<AreaRoute> = found.iter().filter_map(route_of).collect();
     let answer = AreaRoutes {
         place: place.to_owned(),
-        stops: area.shown.clone(),
+        stops: shown,
         routes,
         left_out: area.left_out,
-        changed: after.is_some(),
+        changed: after.is_some() || any_moved,
     };
     let count = |state: RouteState| {
         answer
@@ -187,6 +268,81 @@ pub fn area_routes(
     );
     keep(&KEPT_ROUTES, key, &Arc::new(answer.clone()));
     Some(answer)
+}
+
+/// The moves with those of what stands on the moved objects outside and has
+/// no move of its own.
+fn with_carried(
+    options: &ScanOptions,
+    place: &str,
+    outside: bool,
+    moves: &[ObjectMove],
+) -> Vec<ObjectMove> {
+    let mut all = moves.to_vec();
+    if outside && !moves.is_empty() {
+        all.extend(crate::separation::carried_moves(options, place, moves));
+    }
+    all
+}
+
+/// The paths as the patch leaves them around `moves`: `after` (what hiding
+/// does) or else the versions the game uses, with the meshes the moves
+/// change as carried along (ADR 0096) and, on top, the meshes each region
+/// of `builds` lays anew in the place. `after` again where the moves change
+/// no mesh.
+fn after_moves(
+    options: &ScanOptions,
+    (place, centre): (&str, Option<[f32; 2]>),
+    near: &NearHidden,
+    after: Option<Vec<NavmeshShape>>,
+    hidden: &[ObjectRef],
+    (moves, builds): (&[ObjectMove], &[PathBuild]),
+) -> Option<Vec<NavmeshShape>> {
+    let mut changed: Vec<NavmeshShape> =
+        crate::carry::shapes_after_moves(options, place, centre, moves, hidden).unwrap_or_default();
+    let mut new: Vec<NavmeshShape> = Vec::new();
+    for build in builds.iter().filter(|build| build.relay.is_some()) {
+        let here = match &build.location {
+            mallet_core::paths_between::PathLocation::Exterior { world, .. } => {
+                centre.is_some() && world.eq_ignore_ascii_case(place)
+            }
+            mallet_core::paths_between::PathLocation::Interior { cell } => {
+                centre.is_none() && cell.eq_ignore_ascii_case(place)
+            }
+        };
+        if !here {
+            continue;
+        }
+        let Ok(made) = crate::path_relay::made(options, build, hidden, moves) else {
+            continue;
+        };
+        for mesh in &made.built.repair.navmeshes {
+            changed.retain(|shape| shape.id != mesh.after.id);
+            changed.push(mesh.after.clone());
+        }
+        new.extend(made.built.created.iter().map(|mesh| mesh.shape.clone()));
+    }
+    if changed.is_empty() && new.is_empty() {
+        return after;
+    }
+    let mut out: Vec<NavmeshShape> = after.unwrap_or_else(|| {
+        near.navmeshes
+            .iter()
+            .filter(|shape| shape.used)
+            .cloned()
+            .collect()
+    });
+    for shape in &mut out {
+        if let Some(found) = changed.iter().find(|found| found.id == shape.id) {
+            shape.clone_from(found);
+            shape.used = true;
+        }
+    }
+    out.extend(new.into_iter().map(|mut shape| {
+        shape.used = true;
+        shape
+    }));
+    Some(out)
 }
 
 /// A way as the window draws it.

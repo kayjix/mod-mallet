@@ -119,13 +119,20 @@ pub fn path_build(options: &ScanOptions, build: &PathBuild) -> PathBuildCheck {
 /// # Errors
 ///
 /// Why it cannot be built.
+///
+/// `cuts` are triangles to take out of the meshes the build writes besides
+/// what it does itself, by mesh: the buried triangles a place of "Mallet your
+/// world" in the same patch cuts out. A mesh is written once, so they are
+/// cut in the build's version of it.
 pub(crate) fn build_records(
     options: &ScanOptions,
     build: &PathBuild,
     own: &str,
     patch: Option<(&[ObjectRef], &[ObjectMove])>,
+    cuts: &BTreeMap<String, BTreeSet<u32>>,
 ) -> Result<(Vec<NavmeshRecord>, Vec<NavmeshShape>), PathBuildRefusal> {
-    let made = made_for(options, build, own, patch)?;
+    let mut made = made_for(options, build, own, patch)?;
+    cut_also(&mut made, cuts);
     if made.built.repair.navmeshes.is_empty() && made.built.created.is_empty() {
         return Err(PathBuildRefusal::NothingToDo);
     }
@@ -141,6 +148,48 @@ pub(crate) fn build_records(
         .chain(made.built.created.iter().map(|mesh| mesh.shape.clone()))
         .collect();
     Ok((records(options, &made, own)?, planned))
+}
+
+/// Takes the triangles of `cuts` out of the meshes `made` changes: they keep
+/// their numbers, and nothing leads onto them or away from them. Triangles
+/// the build took out itself, or that the mesh as read does not have, are
+/// left as they are.
+fn cut_also(made: &mut Made, cuts: &BTreeMap<String, BTreeSet<u32>>) {
+    if cuts.is_empty() {
+        return;
+    }
+    for mesh in &mut made.built.repair.navmeshes {
+        let Some(before) = made.near.navmeshes.get(mesh.navmesh) else {
+            continue;
+        };
+        let Some(wanted) = cuts.get(&before.id.to_string()) else {
+            continue;
+        };
+        let old = u32::try_from(before.triangles.len()).unwrap_or(u32::MAX);
+        let fresh: Vec<u32> = wanted
+            .iter()
+            .copied()
+            .filter(|number| *number < old && !mesh.removed.contains(number))
+            .collect();
+        if fresh.is_empty() {
+            continue;
+        }
+        let mut shape = mesh.after.clone();
+        shape.used = true;
+        let cut = mallet_analysis::reachability::cut(
+            std::slice::from_ref(&shape),
+            &[mallet_analysis::walkways::Carried {
+                hidden: 0,
+                navmesh: 0,
+                triangles: fresh.clone(),
+            }],
+        );
+        if let Some(mut cut) = cut.into_iter().next() {
+            cut.used = mesh.after.used;
+            mesh.after = cut;
+            mesh.removed.extend(fresh);
+        }
+    }
 }
 
 /// The made paths of `build`: for a region laid anew (package 2C), in the world

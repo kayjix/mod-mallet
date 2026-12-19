@@ -154,6 +154,43 @@ pub fn ways(
     stops: &[Stop],
     chains: &[(usize, usize)],
 ) -> Vec<Way> {
+    ways_moved(before, after, destinations, (stops, None), chains)
+}
+
+/// [`ways`] where the change also moves places: `now` are the stops where
+/// they stand after it, one for each of `stops` (a list of another length
+/// counts as no move). The ways after the change are found between the
+/// places where they then stand; a way one of whose ends moved and that is
+/// no longer than before is told as it runs now, so that it is drawn to the
+/// place and not to where the place stood.
+#[allow(clippy::too_many_lines)]
+pub fn ways_moved(
+    before: &[NavmeshShape],
+    after: Option<&[NavmeshShape]>,
+    destinations: &[PlacedDestination],
+    (stops, now): (&[Stop], Option<&[Stop]>),
+    chains: &[(usize, usize)],
+) -> Vec<Way> {
+    let now = now.filter(|now| now.len() == stops.len());
+    let moved = |stop: usize| {
+        now.is_some_and(|now| match (stops.get(stop), now.get(stop)) {
+            (Some(was), Some(is)) => was
+                .at
+                .iter()
+                .zip(&is.at)
+                .any(|(was, is)| (was - is).abs() > 1e-6),
+            _ => false,
+        })
+    };
+    // Where places move the ways change, whatever the paths do.
+    let unchanged: Vec<NavmeshShape>;
+    let after = match (after, now) {
+        (None, Some(_)) => {
+            unchanged = before.to_vec();
+            Some(unchanged.as_slice())
+        }
+        (after, _) => after,
+    };
     let chains: Vec<(usize, usize)> = chains
         .iter()
         .copied()
@@ -175,7 +212,11 @@ pub fn ways(
             })
             .collect();
     };
-    let new = Network::new(Graph::new(after, destinations), stops, &chains);
+    let new = Network::new(
+        Graph::new(after, destinations),
+        now.unwrap_or(stops),
+        &chains,
+    );
     let mut searches = 0usize;
     let mut search = |network: &Network<'_>, from: usize, to: usize| -> Option<Option<Found>> {
         if searches >= MOST_SEARCHES {
@@ -197,6 +238,7 @@ pub fn ways(
                 })
             }),
         };
+        let mut drawn = old.line(found);
         let (change, after) = match now {
             // Past the searches allowed, a way counts as it is.
             None => (Change::Same, None),
@@ -207,6 +249,10 @@ pub fn ways(
                 if longer {
                     (Change::Longer, Some(new.line(&now)))
                 } else {
+                    // An end that moved: the way as it runs now.
+                    if moved(found.from) || moved(found.to) {
+                        drawn = new.line(&now);
+                    }
                     (Change::Same, None)
                 }
             }
@@ -216,7 +262,7 @@ pub fn ways(
             to: found.to,
             join: found.join,
             change,
-            before: Some(old.line(found)),
+            before: Some(drawn),
             after,
         });
     }
@@ -1149,6 +1195,71 @@ mod tests {
         );
         // Shorter than through the middles of the triangles.
         assert!(line.drawn_length() < line.length);
+    }
+
+    /// Where a line ends, in whole game units.
+    fn end_of(line: &Line) -> [i32; 2] {
+        let point = line.pieces.last().and_then(|piece| piece.last()).unwrap();
+        #[allow(clippy::cast_possible_truncation)]
+        let whole = |value: f64| value.round() as i32;
+        [whole(point[0]), whole(point[1])]
+    }
+
+    #[test]
+    fn a_way_follows_a_place_that_was_moved_along_the_paths() {
+        let mesh = grid(&strip(12));
+        // A door and a seat; the seat moves two squares on, not much farther.
+        let stops = [stop(0, 0, Role::Hub), stop(8, 0, Role::Place)];
+        let now = [stop(0, 0, Role::Hub), stop(10, 0, Role::Place)];
+        let ways = ways_moved(
+            std::slice::from_ref(&mesh),
+            None,
+            &[],
+            (&stops, Some(&now)),
+            &[],
+        );
+        let [way] = ways.as_slice() else {
+            panic!("one way: {ways:?}");
+        };
+        assert_eq!(way.change, Change::Same);
+        // Drawn to where the seat stands now, not to where it stood.
+        let [x, _] = end_of(way.before.as_ref().unwrap());
+        assert_eq!(x, 10 * SIDE + SIDE / 2);
+        // Without the move it ends where the seat stands.
+        let plain = super::ways(std::slice::from_ref(&mesh), None, &[], &stops, &[]);
+        assert_eq!(
+            end_of(plain[0].before.as_ref().unwrap())[0],
+            8 * SIDE + SIDE / 2
+        );
+    }
+
+    #[test]
+    fn a_way_to_a_place_moved_off_the_paths_breaks_and_onto_carried_paths_holds() {
+        let cells = strip(8);
+        let mesh = grid(&cells);
+        let stops = [stop(0, 0, Role::Hub), stop(6, 0, Role::Place)];
+        // The seat is moved far to the north, where no paths are.
+        let now = [stop(0, 0, Role::Hub), stop(6, 9, Role::Place)];
+        let ways = ways_moved(
+            std::slice::from_ref(&mesh),
+            None,
+            &[],
+            (&stops, Some(&now)),
+            &[],
+        );
+        assert_eq!(ways.len(), 1);
+        assert_eq!(ways[0].change, Change::Broken);
+        // The paths go along: a strip up to where the seat now stands.
+        let mut carried = cells.clone();
+        carried.extend((1..=9).map(|y| (6, y)));
+        let after = [grid(&carried)];
+        let ways = ways_moved(&[mesh], Some(&after), &[], (&stops, Some(&now)), &[]);
+        assert_eq!(ways.len(), 1);
+        assert_eq!(ways[0].change, Change::Longer);
+        assert_eq!(
+            end_of(ways[0].after.as_ref().unwrap()),
+            [6 * SIDE + SIDE / 2, 9 * SIDE + SIDE / 2]
+        );
     }
 
     #[test]
