@@ -102,7 +102,6 @@ import {
   type PassageVersion,
   tiedIn,
   usePassageSegments,
-  VersionSwitch,
 } from "./passage-view";
 import { passagePlace, usePassageTitle } from "./passages";
 import {
@@ -755,6 +754,8 @@ export function Collisions({
   // The passage framed in the one 3D view: what it shows, and its sections
   // as the view's layer of objects measures them.
   const [version, setVersion] = useState<PassageVersion>("now");
+  // The parts of the passage the view leaves out for a look, by their keys: nothing is decided.
+  const [lookedAway, setLookedAway] = useState<ReadonlySet<string>>(new Set());
   // Whether keeping one version brings back what it stands on (ADR 0117).
   const [bringBack, setBringBack] = useState(() =>
     remembered("mallet.bringBack", true, (value) => value !== "off"),
@@ -764,6 +765,7 @@ export function Collisions({
   // biome-ignore lint/correctness/useExhaustiveDependencies: another passage starts as it is now.
   useEffect(() => {
     setVersion("now");
+    setLookedAway(new Set());
   }, [passageAt]);
   const openedPassage = passageClusters.find((cluster) => cluster.key === passageAt) ?? null;
   const passageItem =
@@ -1150,8 +1152,9 @@ export function Collisions({
           bringBack,
         });
   };
-  // What the view shows of one side's version: the place as keeping it
-  // would leave it, what stays of the other side included.
+  // What the view shows of a choice of the bar while it is pointed at: the
+  // place as keeping that version would leave it, what stays of the other
+  // side included.
   // biome-ignore lint/correctness/useExhaustiveDependencies: versionOf reads what is listed.
   const previewed = useMemo(
     () =>
@@ -1188,6 +1191,7 @@ export function Collisions({
       }
       setPatchChoices(kept.choices);
       setVersion("now");
+      setLookedAway(new Set());
       setPreview(new Set());
       setOutcome({
         before,
@@ -1797,7 +1801,7 @@ export function Collisions({
                           pending={deciding}
                           stays={passageStays}
                           previewed={
-                            previewed === null || version === "now"
+                            previewed === null || version === "now" || version === null
                               ? null
                               : {
                                   side: version,
@@ -1813,6 +1817,23 @@ export function Collisions({
                           onBringBack={(on) => changeBringBack(openedPassage, on)}
                           onHideAnyway={hideAnyway}
                           onKeep={(side) => keepWhole(openedPassage, side)}
+                          onLook={setVersion}
+                          looks={{
+                            looked: lookedAway,
+                            isHidden: shared.isHidden,
+                            onLook: (objects, away) => {
+                              const next = new Set(lookedAway);
+                              for (const object of objects) {
+                                if (away) {
+                                  next.add(matchKey(object));
+                                } else {
+                                  next.delete(matchKey(object));
+                                }
+                              }
+                              setLookedAway(next);
+                            },
+                            onShow: (objects) => setPatchChoices(shared.show(objects)),
+                          }}
                           onUndecide={() => undecidePassage(openedPassage)}
                           checkedDay={checkedOfSpots(
                             openedPassage.spots.map((member) => member.key),
@@ -1843,15 +1864,18 @@ export function Collisions({
                       // The place as keeping that version leaves it: the
                       // decision's own rule, so that deciding hides exactly this.
                       hiddenObjects:
-                        previewed === null ? null : shared.whatIf(previewed.choices).hiddenObjects,
+                        previewed !== null
+                          ? shared.whatIf(previewed.choices).hiddenObjects
+                          : lookedAway.size === 0
+                            ? null
+                            : [
+                                ...hiddenObjects,
+                                ...(openedPassage.passage?.passage.parts ?? [])
+                                  .flat()
+                                  .map((part) => part.object)
+                                  .filter((object) => lookedAway.has(matchKey(object))),
+                              ],
                       restores: previewed === null ? null : restoresOf(previewed.choices),
-                      tool: (
-                        <VersionSwitch
-                          plugins={openedPassage.plugins}
-                          version={version}
-                          onVersion={setVersion}
-                        />
-                      ),
                     }
               }
               onArea={setPassageArea}
@@ -2282,8 +2306,6 @@ interface SpotFrameProps {
     hiddenObjects: ObjectRef[] | null;
     /** The versions taken back the view draws while one version is previewed (ADR 0117). */
     restores: ReturnType<typeof restoresOf> | null;
-    /** The switch between the place now and one mod's version. */
-    tool: ReactNode;
   } | null;
   /** Told about the objects the view reads, besides the spot's own use. */
   onArea?: (area: AreaObjects | null) => void;
@@ -2962,7 +2984,8 @@ function Spot(props: SpotProps & SpotFrameProps) {
   ]
     .filter((part) => part !== null && part !== "")
     .join(" · ");
-  const passageUp = pairLine ?? modLine;
+  // A passage is decided in its own bar: it is the pair's decision here, so no second one is offered below.
+  const passageUp = modLine;
 
   return (
     <NotesInFull value={props.notesInFull}>
@@ -3075,16 +3098,9 @@ function Spot(props: SpotProps & SpotFrameProps) {
         ) : (
           <div className="spot-panel-wrap">
             {passageView.head(passageUp)}
-            {(waysOpen && troublemaker !== undefined) || props.pairPanel ? (
+            {waysOpen && troublemaker !== undefined ? (
               <div className="spot-popover">
-                {waysOpen && troublemaker !== undefined && (
-                  <TroubleWays
-                    trouble={troublemaker}
-                    report={props.report}
-                    clusters={props.places}
-                  />
-                )}
-                {props.pairPanel}
+                <TroubleWays trouble={troublemaker} report={props.report} clusters={props.places} />
               </div>
             ) : null}
           </div>
@@ -3101,12 +3117,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
           previewObjects={passageView?.previewObjects ?? previewObjects}
           hiddenObjects={passageView?.hiddenObjects ?? props.hiddenObjects}
           restores={passageView?.restores ?? null}
-          tools={
-            <>
-              {pathsMode.tool}
-              {passageView?.tool}
-            </>
-          }
+          tools={pathsMode.tool}
           frame={props.frame ?? null}
           focusKeys={passageView?.focus ?? apart.focus}
           previewMoves={apart.preview}

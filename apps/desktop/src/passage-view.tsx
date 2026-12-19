@@ -1,8 +1,10 @@
 // A passage (ADR 0072) in Map collisions: picked by its name in the
-// worklist, it is framed in the page's one 3D view. A switch in the view
-// shows the place now or with one mod's version only, and the panel above
-// keeps one version for the whole passage, or both. The side-by-side
-// comparison of three views stays in the guided review.
+// worklist, it is framed in the page's one 3D view. The panel above decides
+// it the way a spot is decided: the same bar keeps one version for the whole
+// passage, or both, and pointing at a choice shows the place as that choice
+// would leave it. Each side's column lists its parts, to look at the place
+// without one. The side-by-side comparison of three views stays in the
+// guided review.
 
 import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -33,9 +35,14 @@ import "./passage-view.css";
 import { GameIcon } from "./game-icon";
 import { type PassageKeep, passageRestores } from "./restores";
 import { ToggleChip, UndoButton } from "./ui/kit";
+import { Eye } from "./view-tools";
 
-/** What the view shows of a passage: the place now, one side's version only, or the game's (ADR 0117). */
-export type PassageVersion = "now" | PassageKeep;
+/**
+ * What the view shows of a passage: the place now, or, while a choice of the
+ * bar is pointed at, as that choice would leave it (ADR 0117): one side's
+ * version, both, or the game's.
+ */
+export type PassageVersion = "now" | PassageSide;
 
 /** A plugin's name without its extension. */
 const short = (plugin: string) => plugin.replace(/\.(esp|esm|esl)$/i, "");
@@ -127,41 +134,126 @@ export interface PassageOutcome {
   restored: RestoredObject[];
 }
 
-/** The switch in the 3D view's bar: the place now, or with one side's version only. */
-export function VersionSwitch({
-  plugins,
-  version,
-  onVersion,
+/** The parts of one side of a passage that share a name, and so share a row. */
+interface PartGroup {
+  name: string;
+  objects: ObjectRef[];
+}
+
+/** One side's parts grouped by name, the most numerous first. */
+function groupParts(parts: MapPassage["parts"][number]): PartGroup[] {
+  const groups = new Map<string, PartGroup>();
+  for (const part of parts) {
+    const group = groups.get(part.name) ?? { name: part.name, objects: [] };
+    group.objects.push(part.object);
+    groups.set(part.name, group);
+  }
+  return [...groups.values()].sort(
+    (a, b) => b.objects.length - a.objects.length || a.name.localeCompare(b.name),
+  );
+}
+
+/** What the eye of a row of parts does: look at the place without them, or show them again. */
+export interface PartLooks {
+  /** The parts the view leaves out for a look, by {@link matchKey}. */
+  looked: ReadonlySet<string>;
+  /** Whether the patch hides this part now. */
+  isHidden: (object: ObjectRef) => boolean;
+  /** Leaves parts out of the view for a look, or puts them back; decides nothing. */
+  onLook: (objects: ObjectRef[], away: boolean) => void;
+  /** Shows parts the patch hides again: an exception to the decision, made one by one. */
+  onShow: (objects: ObjectRef[]) => void;
+}
+
+/**
+ * The eye and the locate mark of a row of parts: the eye leaves them out of
+ * the view for a look (nothing is decided), or, where the patch hides them,
+ * shows them again.
+ */
+function PartRow({
+  label,
+  title,
+  objects,
+  looks,
+  strong = false,
 }: {
-  plugins: [string, string];
-  version: PassageVersion;
-  onVersion: (version: PassageVersion) => void;
+  label: string;
+  title: string;
+  objects: ObjectRef[];
+  looks: PartLooks;
+  strong?: boolean;
 }) {
   const p = usePassageTexts();
-  const options: { value: PassageVersion; label: string }[] = [
-    { value: "now", label: p.versionNow },
-    { value: 0, label: p.version(short(plugins[0])) },
-    { value: 1, label: p.version(short(plugins[1])) },
-    { value: "game", label: p.versionGame },
-  ];
+  const visible = objects.filter((object) => !looks.isHidden(object));
+  const hiddenAll = visible.length === 0;
+  const awayAll = !hiddenAll && visible.every((object) => looks.looked.has(matchKey(object)));
+  const left = hiddenAll || awayAll;
+  const say = hiddenAll
+    ? p.partShow(label)
+    : awayAll
+      ? p.partLookBack(label)
+      : p.partLookWithout(label);
   return (
-    <fieldset
-      className="segmented view-tool passage-versions"
-      data-size="small"
-      title={p.versionHint}
-      aria-label={p.versionHint}
-    >
-      {options.map((option) => (
-        <button
-          type="button"
-          key={String(option.value)}
-          aria-pressed={version === option.value}
-          onClick={() => onVersion(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </fieldset>
+    <div className="spot-side-objects passage-part" data-left={left || undefined}>
+      <button
+        type="button"
+        className="work-eye"
+        aria-pressed={left}
+        title={say}
+        aria-label={say}
+        onClick={() => (hiddenAll ? looks.onShow(objects) : looks.onLook(visible, !awayAll))}
+      >
+        <Eye open={!left} />
+      </button>
+      <span className="spot-side-names" data-strong={strong || undefined} title={title}>
+        {label}
+      </span>
+      <LocateButton objects={objects} />
+    </div>
+  );
+}
+
+/**
+ * One side of a passage as a column, as a spot's: the mod's name, the eye
+ * for all its parts here, and its parts by name with an eye each.
+ */
+function PassageSideColumn({
+  side,
+  passage,
+  looks,
+}: {
+  side: 0 | 1;
+  passage: MapPassage;
+  looks: PartLooks;
+}) {
+  const p = usePassageTexts();
+  const parts = passage.parts[side];
+  const objects = parts.map((part) => part.object);
+  const groups = groupParts(parts);
+  return (
+    <div className="spot-side passage-side" data-side={side === 0 ? "a" : "b"}>
+      <div className="spot-side-head">
+        <strong title={passage.plugins[side]}>{short(passage.plugins[side])}</strong>
+      </div>
+      <PartRow
+        label={p.partsOf(parts.length)}
+        title={`${p.partsOf(parts.length)}\n${passage.plugins[side]}`}
+        objects={objects}
+        looks={looks}
+        strong
+      />
+      <div className="passage-parts">
+        {groups.map((group) => (
+          <PartRow
+            key={group.name}
+            label={group.objects.length > 1 ? `${group.name} ×${group.objects.length}` : group.name}
+            title={group.name}
+            objects={group.objects}
+            looks={looks}
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -184,6 +276,8 @@ export function PassageHead({
   onBringBack,
   onHideAnyway,
   onKeep,
+  onLook,
+  looks,
   onUndo,
   onHideAgain,
   onUndecide,
@@ -201,7 +295,7 @@ export function PassageHead({
   pending: boolean;
   /** What of the side given up stays, as the passage is decided now. */
   stays: StayingPart[];
-  /** While a version is previewed: what keeping it would leave of the other side, and bring back. */
+  /** While a choice of the bar is pointed at: what keeping it would leave of the other side, and bring back. */
   previewed: { side: PassageKeep; stays: StayingPart[]; restored: RestoredObject[] } | null;
   /** Whether the passage is kept as the game has it (ADR 0117). */
   gameKept: boolean;
@@ -212,6 +306,10 @@ export function PassageHead({
   onHideAnyway: (objects: ObjectRef[]) => void;
   /** Keeps one side's version (0 or 1), both (null), or the game's. */
   onKeep: (side: PassageSide) => void;
+  /** Tells which choice of the bar is pointed at, to show the place as it would leave it; "now" once none is. */
+  onLook: (version: PassageVersion) => void;
+  /** What the eyes of the parts in the side columns do. */
+  looks: PartLooks;
   /** Takes the last decision back. */
   onUndo: () => void;
   /** Hides again the parts hidden by hand that the decision showed. */
@@ -266,14 +364,6 @@ export function PassageHead({
           : decided.open === 0
             ? p.withExceptions
             : r.stateMixed(decided.open);
-  const sideNames = (side: 0 | 1) => (
-    <div className="spot-side" data-side={side === 0 ? "a" : "b"}>
-      <div className="spot-side-head">
-        <strong title={passage.plugins[side]}>{names[side]}</strong>
-      </div>
-      <span className="aside">{p.partsOf(passage.parts[side].length)}</span>
-    </div>
-  );
   return (
     <div className="passage-head">
       <div className="spot-panel passage-panel" data-kind={cluster.kind}>
@@ -289,7 +379,7 @@ export function PassageHead({
             ]}
           />
         </div>
-        {sideNames(0)}
+        <PassageSideColumn side={0} passage={passage} looks={looks} />
         <div className="spot-mid">
           <div className="spot-title">
             <strong
@@ -321,6 +411,7 @@ export function PassageHead({
                 pressed: kept === 0,
                 disabled: pending,
                 onPick: () => onKeep(0),
+                onHover: (hovering) => onLook(hovering ? 0 : "now"),
               },
               {
                 id: "both",
@@ -329,6 +420,7 @@ export function PassageHead({
                 pressed: kept === null,
                 disabled: pending,
                 onPick: () => onKeep(null),
+                onHover: (hovering) => onLook(hovering ? null : "now"),
               },
               {
                 id: "game",
@@ -338,6 +430,7 @@ export function PassageHead({
                 pressed: kept === "game",
                 disabled: pending,
                 onPick: () => onKeep("game"),
+                onHover: (hovering) => onLook(hovering ? "game" : "now"),
               },
               {
                 id: "keep-1",
@@ -346,6 +439,7 @@ export function PassageHead({
                 pressed: kept === 1,
                 disabled: pending,
                 onPick: () => onKeep(1),
+                onHover: (hovering) => onLook(hovering ? 1 : "now"),
               },
             ]}
             undecide={
@@ -353,20 +447,20 @@ export function PassageHead({
                 ? null
                 : { label: r2.workReset, onClick: onUndecide, inside: true }
             }
+            more={
+              canBringBack && (
+                <ToggleChip
+                  on={bringBack}
+                  onChange={onBringBack}
+                  label={p.bringBack}
+                  hint={p.bringBackHint}
+                />
+              )
+            }
           />
-          {canBringBack && (
-            <span className="passage-bring-back">
-              <ToggleChip
-                on={bringBack}
-                onChange={onBringBack}
-                label={p.bringBack}
-                hint={p.bringBackHint}
-              />
-            </span>
-          )}
           {up !== null && up !== undefined && <div className="spot-up">{up}</div>}
         </div>
-        {sideNames(1)}
+        <PassageSideColumn side={1} passage={passage} looks={looks} />
         <div className="passage-notes">
           {pending && (
             <Notice tone="neutral" role="status" row>

@@ -348,7 +348,7 @@ and installed on the patch page.
   the other side's change of the objects of the game the kept side relies
   on and of those that are the other side's own parts there
   (`passageRestores`): the version the game would use without the other
-  side. A tick *Bring back what it stands on* turns this off (remembered,
+  side. A tick *Restore the game's objects too* turns this off (remembered,
   `mallet.bringBack`); unticking it on a passage kept takes its versions
   back out. Keeping **the game's version** (`keepPassage(..., "game")`)
   hides every part of both sides whose fate is *go*, gives every spot the
@@ -683,25 +683,41 @@ the clear suggestions, keep it) as a notice at the top, with its tooltip text.
   different places or leading apart, the two ends of one way, a door
   without a model, doors farther than 15 m apart; a plan that would hide a
   door a quest names (ADR 0046) is refused with "A quest names it".
-- **A passage** replaces the spot panel with its head: its kind ("Built
-  twice", "Inside each other", "Across each other") and place, the parts of
-  each side, its spots and twins, *Why as a whole*, its state, the day of a
-  visit in the game that found it fine, and the decision bar: *Keep A* ·
-  *Both* · *Keep B* · the game's icon with *Original game* (the place as
-  the game had it), with *Undecide* beside it where something is decided
-  (it opens the passage's spots and the parts decided with it again, and
-  what it brought back goes), the tick *Bring back what it stands on* under the row where
-  a version would bring something back, and its sections once measured (the passage's ⋯ menu shows or hides them:
-  *Sections (N)*, *Measuring…* while they are measured). A
-  switch in the view's bar shows *Now*, *A's version*, *B's version* or *The
-  game's*: the place exactly as keeping that version would leave it, the
-  objects of the game it brings back drawn as that version has them (the
-  game's stone bridge in place of the wooden one), with a line "Brings back
-  the game's Bridge01, which Lux Via had changed.",
-  with what would stay of the other side named above the view ("Keeping
-  this version leaves 6 parts of Lux Via standing, as the game relies on
-  them: LuxVia_WRJorvaskr01BackPorch01 ×2 · drawn from afar, …", each with
-  a locate mark); looking decides nothing. After deciding, the line "Kept
+- **A passage** replaces the spot panel with its head, laid out as a spot's
+  (`PassageHead`, `passage-view.tsx`): its kind ("Built twice", "Inside each
+  other", "Across each other") and place, its state, the day of a visit in
+  the game that found it fine, and the one decision bar at the top of the
+  middle column: *Keep A* · *Both* · *Keep B* · the game's icon with
+  *Original game* (the place as the game had it), with *Undecide* beside it
+  where something is decided (it opens the passage's spots and the parts
+  decided with it again, and what it brought back goes). There is no
+  second place for the decision: the view's bar has no switch of versions,
+  and *Decide this pair as a whole* is not offered at a passage, because
+  deciding the passage is the pair's decision here. Pointing at a choice
+  (or focusing it) shows the place exactly as keeping that choice would
+  leave it, as the door choices do (the decision's own rule,
+  `keptVersion`; *Both* shows nothing hidden): the objects of the game it
+  brings back are drawn as that version has them (the game's stone bridge
+  in place of the wooden one), with a line "Brings back the game's Bridge01,
+  which Lux Via had changed.", and with what would stay of the other side
+  named under the head ("Keeping this version leaves 6 parts of Lux Via
+  standing, as the game relies on them: LuxVia_WRJorvaskr01BackPorch01 ×2 ·
+  drawn from afar, …", each with a locate mark); looking decides nothing.
+  The tick *Restore the game's objects too* sits right under the bar (its
+  second row, `more`), only where a version would bring something back; its
+  tooltip says what it does: keeping one version also puts back the game's
+  own objects the other mod changed or switched off (the stone bridge its
+  towers stand on), and unticking leaves them as the other mod has them.
+  **The side columns** are a spot's: the mod's name, one row for all its
+  parts here, then its parts grouped by name (*Plank ×7*) in a list that
+  scrolls inside the column. Every row has an eye and a locate mark. The eye
+  leaves those parts out of the view for a look (nothing is decided; kept
+  until the passage is decided or another is opened); where the patch hides
+  them it is drawn shut, the name struck through, and a click shows them
+  again for real (an exception to the decision, so the state reads "decided,
+  with exceptions"). The sections, once measured, are in the ⋯ menu in the
+  middle column's corner (*Sections (N)*, *Measuring…* while they are
+  measured). After deciding, the line "Kept
   A's version here: N parts of B hidden" and, as long as the decision
   holds, the list of what stays with *Hide them anyway* (careful and
   walked-on parts only; what the game needs and its own stay). A spot that lies in a passage
@@ -987,3 +1003,4 @@ not known to be right, or not built yet:
 - 2026-12-18 (harbour, reach on the new paths): after accepting *Move apart* the places that went along are asked over the paths the region lays anew, not over today's (`spots_reach_relaid`), with their own line (reached on the new paths, would be reached on the paths laid anew, out of reach); the region takes in the conflicts along the whole moved group (the corners of its box, before and after), not only within 2,048 units of the collision's middle; test of the reach over a region laid anew in `tests/path_build.rs`, a probe of the harbour in `tests/relay_probe.rs`. Also: the reach line after accepting shows only the reach on the paths laid anew (never today's), the region of the reach check is not laid twice (`last_relay`), near-equal conflict points count once, and the flow is shared with the hand move mode (`relay-after.ts`). Not tried in the window or the game.
 - 2026-12-19: places, markers and characters that an earlier move left where a boat had stood are drawn where the boat now is, and the ways lead there (see [3D interaction](3d-interaction.md) and [Paths](paths.md)); the sign of a place can be dragged in the move mode.
 - 2026-12-19 (doors in the one bar): a spot of doors decides in the spot's own bar, as every other spot does (*Keep* one door per mod, *Keep all of them*, *Original game*); the panel of doors below lost its second bar and its link to all of the pair's collisions (the bar offers *Decide this pair as a whole*), and with one mod its door cards no longer repeat the notes of the mod's column. Pointing at a choice still shows that door's outcome. Where the middle column is narrow the door choices take a second row.
+- 2026-12-19 (passage in the one bar): a passage decides the way a spot does, in the bar at the top of its middle column; the view's switch *Now / A's version / B's version / The game's* is gone, pointing at a choice previews it instead (also *Both*). The side columns list the passage's parts by name with an eye and a locate mark each (look without them, or show a part the patch hides again), the second strip of *Decide this pair as a whole* is no longer offered at a passage, and the tick *Bring back what it stands on* is *Restore the game's objects too*, directly under the bar, with its meaning in the tooltip. Seen in the browser preview at 1280x720 (sample passage Old Town Mill); not tried in the game or on a real passage such as the Whiterun bridge.
