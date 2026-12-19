@@ -705,11 +705,13 @@ fn world_place(
 fn world_check(
     location: mallet_core::paths_between::PathLocation,
     stacks: Vec<mallet_core::paths_between::PathStack>,
+    style: Option<mallet_core::world_module::WorldStyle>,
 ) -> Result<Option<mallet_core::paths_world::WorldCheck>, String> {
-    Ok(mallet_engine::world_check(
+    Ok(mallet_engine::world_check_in(
         &settings()?.scan_options(),
         &location,
         &stacks,
+        style.unwrap_or_default(),
     ))
 }
 

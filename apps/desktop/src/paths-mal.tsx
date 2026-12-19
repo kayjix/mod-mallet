@@ -27,6 +27,7 @@ import {
   type Rung,
   rungsOf,
   rungsWithAround,
+  stepsOfRung,
 } from "./mal-ladder";
 import {
   acceptanceStale,
@@ -80,16 +81,17 @@ export function checkOf(
   scope: object,
   location: PathLocation,
   stacks: PathStack[],
+  style: "minimal" | "thorough" = "minimal",
 ): Promise<WorldCheck | null> {
   let known = checks.get(scope);
   if (known === undefined) {
     known = new Map();
     checks.set(scope, known);
   }
-  const key = placeKeyOf(location);
+  const key = `${placeKeyOf(location)}|${style}`;
   let found = known.get(key);
   if (found === undefined) {
-    found = api.worldCheck(location, stacks).catch(() => null);
+    found = api.worldCheck(location, stacks, style).catch(() => null);
     known.set(key, found);
   }
   return found;
@@ -128,12 +130,15 @@ export function MalProposal({
   scope,
   location,
   stacks,
+  style = "minimal",
   onPreview,
 }: {
   /** What the checks belong to: the report of the scan. */
   scope: object;
   location: PathLocation;
   stacks: PathStack[];
+  /** The style the place was looked at in: the thorough one also offers paths laid anew. */
+  style?: "minimal" | "thorough";
   onPreview: (drawn: WorldDrawn | null) => void;
 }) {
   const { api, game, lang } = useSession();
@@ -163,7 +168,7 @@ export function MalProposal({
       return;
     }
     let current = true;
-    void checkOf(api, scope, location, stacks).then((found) => {
+    void checkOf(api, scope, location, stacks, style).then((found) => {
       if (current) {
         setCheck(found);
       }
@@ -176,7 +181,7 @@ export function MalProposal({
     return () => {
       current = false;
     };
-  }, [api, scope, key, reads]);
+  }, [api, scope, key, reads, style]);
 
   // The cells beside the place: those Mal's cut is kept for, and those still to cut.
   const besideKept = useMemo(
@@ -211,7 +216,7 @@ export function MalProposal({
       return shown === null ? null : { ...shown, kept: true };
     }
     return rung !== null && tried
-      ? worldDrawn(check, rung.elsewhere === true ? [] : [rung.step], w, rung.around)
+      ? worldDrawn(check, rung.elsewhere === true ? [] : stepsOfRung(rung), w, rung.around)
       : null;
   }, [check, rung, tried, w, kept, doneBeside, besideKept]);
   // The view follows the way Mal tries; it is drawn as it is when Mal is not trying.
@@ -285,15 +290,30 @@ export function MalProposal({
   const fingerprint = check.fingerprint;
   const hasAnother = hasAnotherRung(rungs, rejected, rung);
   const finding = rung?.finding ?? rungs[0]?.finding ?? "buried";
-  const sentence = finding === "buried" ? t.buried : finding === "slits" ? t.slits : t.displaced;
+  const sentence =
+    finding === "buried"
+      ? t.buried
+      : finding === "slits"
+        ? t.slits
+        : finding === "relay"
+          ? t.relay
+          : t.displaced;
   const tip =
     finding === "buried"
       ? t.buriedTip(buriedCut(check, rung))
       : finding === "slits"
         ? t.slitsTip(check.slits?.closed ?? 0)
-        : t.displacedTip(
-            check.grafts.flatMap((graft) => (graft.fix.type === "graft" ? [graft.fix.loser] : [])),
-          );
+        : finding === "relay"
+          ? t.relayTip(
+              check.relay?.check.takenOut ?? 0,
+              check.relay?.check.laid ?? 0,
+              check.relay?.check.lost.length ?? 0,
+            )
+          : t.displacedTip(
+              check.grafts.flatMap((graft) =>
+                graft.fix.type === "graft" ? [graft.fix.loser] : [],
+              ),
+            );
   const notHere = (
     <button
       type="button"

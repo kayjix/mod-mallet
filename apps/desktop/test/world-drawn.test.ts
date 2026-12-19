@@ -183,3 +183,34 @@ test("what the patch keeps of a cut is drawn with the place's own repair, each l
   assert.equal(mergeDrawn(null, cut), cut);
   assert.equal(mergeDrawn(relaid, null), relaid);
 });
+
+test("paths laid anew are drawn green with a legend of their own, and what the region takes out red", () => {
+  const base = offered();
+  base.relay = {
+    build: { location: base.location, objects: [], plugin: "" },
+    check: {
+      build: { location: base.location, objects: [], plugin: "" },
+      takenOut: 1,
+      laid: 2,
+      laidSquareMetres: 40,
+      joined: 1,
+      navmeshes: [],
+      reached: [],
+      lost: [],
+      removedTriangles: [triangle(1000)],
+      addedTriangles: [triangle(1200), triangle(1400)],
+    },
+    offerFirst: true,
+  } as unknown as typeof base.relay;
+  const drawn = worldDrawn(
+    base,
+    [{ type: "dissolve" }, { type: "relay", within: [0, 0, 100, 100] }],
+    texts,
+  );
+  // The cut's two triangles and the one the region takes out.
+  assert.equal(drawn?.overlay.removed.length, 3);
+  assert.equal(drawn?.overlay.added.length, 2);
+  assert.ok(drawn?.entries.some((entry) => entry.label === texts.legendLaid));
+  // Without the step nothing of the region is drawn.
+  assert.equal(worldDrawn(base, [{ type: "dissolve" }], texts)?.overlay.added.length, 0);
+});

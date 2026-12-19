@@ -11,6 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::ObjectRef;
+use crate::path_build::RelayProposal;
 use crate::paths_between::PathLocation;
 use crate::reach::DestinationKind;
 
@@ -21,7 +22,7 @@ pub const PATHWORLD_PREFIX: &str = "pathworld:";
 /// The version of the detection of buried triangles, of slits over roads and
 /// of the provenance rules. A choice stores the fingerprint of the place made
 /// with it, so a change of the rules makes every stored choice old.
-pub const WORLD_VERSION: u32 = 3;
+pub const WORLD_VERSION: u32 = 4;
 
 /// The key of a place for choices and caches: the worldspace and the cell
 /// outside (`tamriel|42,-23`), `cell:` and the internal name inside. Lower
@@ -78,6 +79,17 @@ pub enum WorldStep {
         navmesh: String,
         /// The plugin whose paths are grafted.
         loser: String,
+    },
+    /// Paths are laid anew over a box (west, south, east, north, in game
+    /// units): where cutting what lies buried leaves ground bare that
+    /// characters can walk on, the paths of the region are made again from the
+    /// world above ([`crate::path_build::PathRelay`]). Made together with the
+    /// cut, as the thorough style of the module does; the patch writes the
+    /// region as a repair of its own kind, read back and proved as every
+    /// region laid anew is.
+    Relay {
+        /// The box of the region.
+        within: [i32; 4],
     },
 }
 
@@ -287,6 +299,12 @@ pub struct BuriedCount {
     pub needed: u32,
     /// How many are dissolved.
     pub dissolved: u32,
+    /// How many lie under the land but not far enough to be sure: in a
+    /// worldspace underground (Blackreach) the land is no floor to measure
+    /// against within a few hundred units, so they are not judged and not
+    /// cut.
+    #[serde(default)]
+    pub uncertain: u32,
     /// The triangles dissolved, by their corners, to draw (at most a few
     /// hundred).
     #[serde(default)]
@@ -376,6 +394,11 @@ pub struct WorldCheck {
     /// The slits in the paths over roads, closed or left.
     #[serde(default)]
     pub slits: SlitCount,
+    /// What laying the bare ground of the cut anew would do (the thorough
+    /// style only): the box, the paths taken out and laid, the places lost,
+    /// the tier. `None` where the style is minimal or nothing would be laid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<RelayProposal>,
     /// What choosing the place does, `None` where nothing is to be done.
     pub choice: Option<WorldChoice>,
 }

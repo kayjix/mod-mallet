@@ -5209,6 +5209,30 @@
             "navmesh",
             "loser"
           ]
+        },
+        {
+          "description": "Paths are laid anew over a box (west, south, east, north, in game\nunits): where cutting what lies buried leaves ground bare that\ncharacters can walk on, the paths of the region are made again from the\nworld above ([`crate::path_build::PathRelay`]). Made together with the\ncut, as the thorough style of the module does; the patch writes the\nregion as a repair of its own kind, read back and proved as every\nregion laid anew is.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "relay"
+            },
+            "within": {
+              "description": "The box of the region.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "required": [
+            "type",
+            "within"
+          ]
         }
       ]
     }

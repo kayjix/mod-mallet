@@ -46,6 +46,41 @@ pub const DOOR_RADIUS: f64 = 128.0;
 /// protected.
 pub const PROTECT_RADIUS: f64 = 256.0;
 
+/// How far above or below a place characters walk to, in game units, a
+/// triangle may lie and still be protected with it. Paths far under such a
+/// place (a mod lowered the meshes thousands of units) serve nothing there;
+/// that no place is lost by a cut is proved by the reach check.
+pub const PLACE_HEIGHT: f64 = 512.0;
+
+/// How far under the land, in game units, all of a triangle must lie to be
+/// buried in a worldspace underground. There the land is no floor to measure
+/// the paths against within a few hundred units: the game's own paths of
+/// Blackreach hang up to 105 units under it (the calibration, `AUDIT_WORLD=Blackreach`:
+/// 4 of 17,329 triangles of the game alone lie more than 64 units under it, and a
+/// mod's lab 76 to 203), where Tamriel's hang at most 64 under it. Paths
+/// buried by this margin lie thousands of units under (the unofficial patch's
+/// meshes at 9,500 and 14,000) and are dead whatever the land is.
+pub const UNDERGROUND_BURIED_BY: f64 = 256.0;
+
+/// Whether the mesh lies in a worldspace underground, by the name of the world
+/// its place gives (`Blackreach 3,2`): the one of Skyrim whose land is not a
+/// floor (the land of its caverns hangs over the paths people walk).
+#[must_use]
+pub fn is_underground(shape: &NavmeshShape) -> bool {
+    shape
+        .place_name
+        .as_deref()
+        .and_then(|place| place.rsplit_once(' '))
+        .is_some_and(|(world, _)| {
+            UNDERGROUND_WORLDS
+                .iter()
+                .any(|known| world.eq_ignore_ascii_case(known))
+        })
+}
+
+/// The worldspaces underground ([`is_underground`]).
+const UNDERGROUND_WORLDS: &[&str] = &["Blackreach"];
+
 /// The triangles of one mesh that lie buried, and what becomes of them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Buried {
@@ -66,6 +101,14 @@ pub struct Buried {
     /// How many triangles could not be judged: the land under them was
     /// not read.
     pub not_judged: usize,
+    /// How many triangles lie under the land by more than [`BURIED_BY`] but
+    /// not by the margin of a worldspace underground ([`UNDERGROUND_BURIED_BY`]):
+    /// the land is no floor there to that measure, so they are not judged.
+    pub uncertain: usize,
+    /// Buried triangles that only a link to another mesh keeps (no door, no
+    /// place, no anchor, no floor): they are among the protected ones, and
+    /// [`parts::dead_parts`] frees those whose far side is cut too.
+    pub pending: Vec<u32>,
 }
 
 /// What must stay where it is: points on or near the paths that something
@@ -105,6 +148,7 @@ pub fn buried(
         // Interiors have no land.
         return out;
     };
+    let underground = is_underground(shape);
     let ground = Ground::new(near);
     let surfaces: Vec<Surface> = objects.iter().filter_map(Surface::of).collect();
     let door_middles: Vec<Point> = shape
@@ -150,6 +194,16 @@ pub fn buried(
         {
             continue;
         }
+        // Where the land is no floor to measure against, only paths far under
+        // it are buried; the others are not judged.
+        if underground
+            && !under
+                .iter()
+                .all(|depth| depth.is_some_and(|depth| depth > UNDERGROUND_BURIED_BY))
+        {
+            out.uncertain += 1;
+            continue;
+        }
         out.buried += 1;
         if surfaces
             .iter()
@@ -183,11 +237,9 @@ pub fn buried(
         {
             why.push(Reason::NextToDoor);
         }
-        if protection
-            .points
-            .iter()
-            .any(|point| flat(*point, middle) <= PROTECT_RADIUS)
-        {
+        if protection.points.iter().any(|point| {
+            flat(*point, middle) <= PROTECT_RADIUS && (point[2] - middle[2]).abs() <= PLACE_HEIGHT
+        }) {
             why.push(Reason::Place);
         }
         why.extend(
@@ -197,9 +249,15 @@ pub fn buried(
                 .filter(|anchor| distance_to(&corners, anchor_point(anchor)) <= anchor.radius())
                 .map(|anchor| Reason::Near(anchor.kind)),
         );
-        if let Some(reason) = why.into_iter().min() {
+        if let Some(reason) = why.iter().copied().min() {
             out.protected += 1;
             out.refused.push((number, reason));
+            if why
+                .iter()
+                .all(|reason| matches!(reason, Reason::Linked | Reason::LinkedTo))
+            {
+                out.pending.push(number);
+            }
             continue;
         }
         out.candidates.push(number);
@@ -319,6 +377,9 @@ pub fn dissolvable(
     let needed = candidates.len().saturating_sub(taken.len());
     (taken, needed)
 }
+
+pub mod bare;
+pub mod parts;
 
 #[cfg(test)]
 mod tests;

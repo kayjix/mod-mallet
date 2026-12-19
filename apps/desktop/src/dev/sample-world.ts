@@ -33,6 +33,8 @@ const FOUND: {
   graftRefusal?: WorldPlace["graftRefusal"];
   grafts?: string[];
   displaced?: boolean;
+  /** Where the thorough style lays paths anew over the bare ground of the cut. */
+  relay?: boolean;
 }[] = [
   {
     location: { type: "exterior", world: "Tamriel", x: 5, y: 1 },
@@ -47,6 +49,7 @@ const FOUND: {
     group: "repairable",
     buried: 9,
     dissolved: 9,
+    relay: true,
   },
   {
     location: { type: "exterior", world: "Tamriel", x: 6, y: 1 },
@@ -125,7 +128,13 @@ export function sampleWorldCheck(location: PathLocation): WorldCheck | null {
   if (found.dissolved > 0) {
     steps.push({ type: "dissolve" });
   }
+  // Where the thorough style lays paths anew over the bare ground of the cut.
+  const box: [number, number, number, number] = [x - 1200, y - 1200, x + 1200, y + 1200];
+  const laying = sampleStyle === "thorough" && found.relay === true && found.dissolved > 0;
   const navmesh = `skyrim.esm:${(placeKeyOf(location).length * 977).toString(16).padStart(6, "0")}`;
+  if (laying) {
+    steps.push({ type: "relay", within: box });
+  }
   const grafts = (found.grafts ?? []).map((loser, index) => {
     steps.push({ type: "graft", navmesh, loser });
     return {
@@ -170,6 +179,7 @@ export function sampleWorldCheck(location: PathLocation): WorldCheck | null {
       },
     ],
     grafts,
+    ...(laying ? { relay: sampleRelay(location, x, y) } : {}),
     choice: steps.length === 0 ? null : { location, fingerprint: fingerprintOf(location), steps },
   };
 }
@@ -231,6 +241,7 @@ function placeOf(found: (typeof FOUND)[number]): WorldPlace {
     graftRefusal: found.graftRefusal ?? null,
     grafted: found.grafts?.length ?? 0,
     displaced: found.displaced === true,
+    relay: found.relay === true && sampleStyle === "thorough",
     fingerprint: fingerprintOf(found.location),
   };
 }
@@ -244,6 +255,8 @@ let current: WorldResults = {
 };
 let paused = false;
 let stopped = false;
+/** The style of the run the sample last made, which the checks follow. */
+let sampleStyle: WorldRunRequest["style"] = "minimal";
 let running = false;
 const listeners = new Set<(progress: WorldProgress) => void>();
 
@@ -284,9 +297,7 @@ export async function sampleWorldStart(request: WorldRunRequest): Promise<void> 
   if (running) {
     throw new Error("a run is going on");
   }
-  if (request.style === "thorough") {
-    throw new Error("this style is not built yet");
-  }
+  sampleStyle = request.style;
   running = true;
   stopped = false;
   paused = false;
@@ -352,4 +363,38 @@ export function sampleWorldResume(): void {
 export function sampleWorldCancel(): void {
   stopped = true;
   paused = false;
+}
+
+/** What laying the bare ground of the cut anew would do at a place of the sample. */
+function sampleRelay(
+  location: PathLocation,
+  x: number,
+  y: number,
+): NonNullable<WorldCheck["relay"]> {
+  const build = {
+    location,
+    objects: [],
+    plugin: "",
+    relay: { within: [x - 1200, y - 1200, x + 1200, y + 1200] as [number, number, number, number] },
+  };
+  return {
+    build,
+    check: {
+      build,
+      takenOut: 2,
+      laid: 14,
+      laidSquareMetres: 220,
+      joined: 3,
+      navmeshes: [],
+      reached: [],
+      lost: [],
+      removedTriangles: squareAt(x + 300, y + 300, 0, 300).slice(0, 1),
+      addedTriangles: [
+        ...squareAt(x - 300, y - 200, 40, 380),
+        ...squareAt(x + 600, y - 500, 30, 300),
+      ],
+    },
+    tier: "good",
+    offerFirst: true,
+  };
 }

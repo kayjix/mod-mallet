@@ -48,6 +48,11 @@ const MOST_CHECKED: usize = 400;
 /// Seconds a check of one place takes on average (measured: 1.2 to 1.75).
 const SECONDS_PER_CHECK: f64 = 1.5;
 
+/// What laying ground anew adds to a check of the thorough style, on average:
+/// a region is worked out in a few seconds where a cut leaves ground bare, and
+/// at most places it does not.
+const SECONDS_PER_RELAY: f64 = 2.0;
+
 /// Why a run could not start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartError {
@@ -55,8 +60,6 @@ pub enum StartError {
     Running,
     /// The game or its folder is not known.
     UnknownSetup,
-    /// The style asked for is not built yet.
-    StyleNotBuilt,
     /// The system gave no thread for the run.
     NoThread,
 }
@@ -66,7 +69,6 @@ impl std::fmt::Display for StartError {
         formatter.write_str(match self {
             Self::Running => "a run is going on",
             Self::UnknownSetup => "the setup is not known",
-            Self::StyleNotBuilt => "this style is not built yet",
             Self::NoThread => "the system gave no thread for the run",
         })
     }
@@ -227,9 +229,13 @@ pub fn world_estimate(request: &WorldRunRequest) -> WorldEstimate {
         usize::try_from(cells).unwrap_or(usize::MAX),
     );
     let detecting = estimate_seconds(cells, threads);
+    let each = match request.style {
+        WorldStyle::Minimal => SECONDS_PER_CHECK,
+        WorldStyle::Thorough => SECONDS_PER_CHECK + SECONDS_PER_RELAY,
+    };
     // The checks are one after the other; the rounding up is deliberate.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let checking = (f64::from(checks) * SECONDS_PER_CHECK).ceil() as u32;
+    let checking = (f64::from(checks) * each).ceil() as u32;
     WorldEstimate {
         cells,
         threads: u32::try_from(threads).unwrap_or(u32::MAX),
@@ -268,9 +274,6 @@ impl WorldModule {
         request: WorldRunRequest,
         sink: ProgressSink,
     ) -> Result<(), StartError> {
-        if request.style == WorldStyle::Thorough {
-            return Err(StartError::StyleNotBuilt);
-        }
         let mut state = self.lock();
         if state.running {
             return Err(StartError::Running);
@@ -373,7 +376,9 @@ impl WorldModule {
                 progress.paused = false;
                 progress.done = u32::try_from(index).unwrap_or(u32::MAX);
             });
-            if let Some((place, check)) = check_place(options, candidate, &request.stacks) {
+            if let Some((place, check)) =
+                check_place(options, candidate, &request.stacks, request.style)
+            {
                 let mut state = self.lock();
                 state.checks.insert(place.key.clone(), check);
                 places.push(place);
@@ -502,6 +507,7 @@ fn check_place(
     options: &ScanOptions,
     candidate: &(PathLocation, Option<CellDetection>),
     stacks: &[PathStack],
+    style: WorldStyle,
 ) -> Option<(WorldPlace, WorldCheck)> {
     let (location, detection) = candidate;
     let count = |class: TriangleClass| detection.as_ref().map_or(0, |found| found.count(class));
@@ -513,7 +519,7 @@ fn check_place(
         PathLocation::Exterior { world, x, y } => format!("{world} {x},{y}"),
         PathLocation::Interior { cell } => cell.clone(),
     };
-    let Some(check) = crate::world_check(options, location, stacks) else {
+    let Some(check) = crate::world_check_in(options, location, stacks, style) else {
         // The place could not be read: it is told, and nothing is cut.
         let place = WorldPlace {
             location: location.clone(),
@@ -529,6 +535,7 @@ fn check_place(
             graft_refusal: None,
             grafted: 0,
             displaced: false,
+            relay: false,
             fingerprint: String::new(),
         };
         let unread = WorldCheck {
@@ -544,6 +551,7 @@ fn check_place(
             buried: Vec::new(),
             grafts: Vec::new(),
             slits: mallet_core::paths_world::SlitCount::default(),
+            relay: None,
             choice: None,
         };
         return Some((place, unread));
@@ -568,6 +576,8 @@ fn place_of(
             .fold(0u32, u32::saturating_add)
     };
     let buried = sum(|count| count.buried);
+    // Under the land but not far enough to be sure (a world underground): not judged.
+    let not_judged = not_judged.saturating_add(sum(|count| count.uncertain));
     let dissolved = sum(|count| count.dissolved);
     let left = sum(|count| count.carried.saturating_add(count.protected));
     let needed = sum(|count| count.needed);
@@ -618,6 +628,12 @@ fn place_of(
         grafted,
         graft_refusal,
         displaced,
+        relay: check.choice.as_ref().is_some_and(|choice| {
+            choice
+                .steps
+                .iter()
+                .any(|step| matches!(step, mallet_core::paths_world::WorldStep::Relay { .. }))
+        }),
         fingerprint: check.fingerprint.clone(),
     })
 }
@@ -659,6 +675,7 @@ mod tests {
             buried: vec![buried],
             grafts: Vec::new(),
             slits: mallet_core::paths_world::SlitCount::default(),
+            relay: None,
             choice: choice.then(|| mallet_core::paths_world::WorldChoice {
                 location: here(),
                 fingerprint: "f".to_owned(),
@@ -719,15 +736,6 @@ mod tests {
     }
 
     #[test]
-    fn the_thorough_style_is_refused() {
-        let module = WorldModule::default();
-        let mut asked = request(WorldScopeChoice::Touched);
-        asked.style = WorldStyle::Thorough;
-        let started = module.start(&ScanOptions::default(), asked, Arc::new(|_| {}));
-        assert_eq!(started, Err(StartError::StyleNotBuilt));
-    }
-
-    #[test]
     fn a_place_with_a_dissolving_choice_is_repairable() {
         let buried = BuriedCount {
             navmesh: "a".to_owned(),
@@ -779,6 +787,47 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_thorough_style_takes_longer_and_marks_the_place_it_lays_anew() {
+        let minimal = request(WorldScopeChoice::Whole);
+        let mut thorough = request(WorldScopeChoice::Whole);
+        thorough.style = WorldStyle::Thorough;
+        assert!(world_estimate(&thorough).seconds > world_estimate(&minimal).seconds);
+        let buried = BuriedCount {
+            navmesh: "a".to_owned(),
+            triangles: 100,
+            buried: 8,
+            dissolved: 8,
+            ..BuriedCount::default()
+        };
+        let mut check = check_with(buried, true);
+        let plain = place_of(&here(), "x".to_owned(), 0, 0, &check).unwrap();
+        assert!(!plain.relay);
+        if let Some(choice) = check.choice.as_mut() {
+            choice
+                .steps
+                .push(mallet_core::paths_world::WorldStep::Relay {
+                    within: [0, 0, 100, 100],
+                });
+        }
+        let laid = place_of(&here(), "x".to_owned(), 0, 0, &check).unwrap();
+        assert!(laid.relay);
+        assert_eq!(laid.group, WorldGroup::Repairable);
+    }
+
+    #[test]
+    fn triangles_under_the_land_of_a_world_underground_are_not_judged() {
+        // Blackreach: not far enough under the land to be sure.
+        let buried = BuriedCount {
+            navmesh: "a".to_owned(),
+            triangles: 100,
+            uncertain: 6,
+            ..BuriedCount::default()
+        };
+        let place = place_of(&here(), "x".to_owned(), 0, 0, &check_with(buried, false)).unwrap();
+        assert_eq!(place.not_judged, 6);
+        assert_eq!(place.group, WorldGroup::NotJudged);
+    }
     #[test]
     fn a_place_with_nothing_to_tell_is_not_listed() {
         let buried = BuriedCount {

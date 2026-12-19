@@ -365,7 +365,11 @@ export interface Api {
    * earlier mod's paths would bring back. Only reads. Null if the setup
    * cannot be read.
    */
-  worldCheck(location: PathLocation, stacks: PathStack[]): Promise<WorldCheck | null>;
+  worldCheck(
+    location: PathLocation,
+    stacks: PathStack[],
+    style?: "minimal" | "thorough",
+  ): Promise<WorldCheck | null>;
   /**
    * What lies buried in the cells around a place and can be cut out: one
    * check per cell that has something to dissolve, each with the choice
@@ -638,7 +642,8 @@ const tauriApi: Api = {
     };
   },
   worldPlace: (key) => invoke<WorldCheck | null>("world_place", { key }),
-  worldCheck: (location, stacks) => invoke<WorldCheck | null>("world_check", { location, stacks }),
+  worldCheck: (location, stacks, style) =>
+    invoke<WorldCheck | null>("world_check", { location, stacks, style: style ?? null }),
   worldBuriedAround: (location) => invoke<WorldCheck[]>("world_buried_around", { location }),
   worldChanged: () => invoke<number | null>("world_changed"),
   walkwayRepair: (worldOrCell, x, y, objects) =>

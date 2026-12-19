@@ -25,6 +25,16 @@ export type WorldStep =
        */
       navmesh: string;
       type: "graft";
+    }
+  | {
+      type: "relay";
+      /**
+       * The box of the region.
+       *
+       * @minItems 4
+       * @maxItems 4
+       */
+      within: [number, number, number, number];
     };
 
 /**

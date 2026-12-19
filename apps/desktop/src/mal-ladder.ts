@@ -9,9 +9,11 @@ export interface Rung {
   /** What the rejected combinations are remembered by. */
   id: string;
   /** What is wrong, which Mal's sentence says. */
-  finding: "buried" | "slits" | "displaced";
+  finding: "buried" | "slits" | "displaced" | "relay";
   /** The step made on this rung. */
   step: WorldChoice["steps"][number];
+  /** Steps made together with it: the cut that the paths laid anew go with. */
+  extra?: WorldChoice["steps"];
   /**
    * On the rung of what lies buried: the cells beside the place whose
    * buried paths are cut out with it, each by its own choice. The view of a
@@ -22,7 +24,8 @@ export interface Rung {
   elsewhere?: boolean;
 }
 
-const ORDER: Record<Rung["finding"], number> = { buried: 0, slits: 1, displaced: 2 };
+// In the thorough style the paths laid anew come first (it is what was asked for); "another way" goes back to the cut alone.
+const ORDER: Record<Rung["finding"], number> = { relay: -1, buried: 0, slits: 1, displaced: 2 };
 
 function findingOf(step: WorldChoice["steps"][number]): Rung["finding"] {
   switch (step.type) {
@@ -30,6 +33,8 @@ function findingOf(step: WorldChoice["steps"][number]): Rung["finding"] {
       return "buried";
     case "slits":
       return "slits";
+    case "relay":
+      return "relay";
     default:
       return "displaced";
   }
@@ -42,6 +47,8 @@ export function rungId(step: WorldChoice["steps"][number]): string {
       return "dissolve";
     case "slits":
       return "slits";
+    case "relay":
+      return "relay";
     default:
       return `graft:${step.navmesh.toLowerCase()}:${step.loser.toLowerCase()}`;
   }
@@ -54,10 +61,12 @@ export function rungId(step: WorldChoice["steps"][number]): string {
  */
 export function rungsOf(check: WorldCheck | null): Rung[] {
   const steps = check?.choice?.steps ?? [];
+  const cut = steps.filter((step) => step.type === "dissolve");
   const rungs: Rung[] = steps.map((step) => ({
     id: rungId(step),
     finding: findingOf(step),
     step,
+    ...(step.type === "relay" && cut.length > 0 ? { extra: cut } : {}),
   }));
   return rungs.sort((a, b) => ORDER[a.finding] - ORDER[b.finding]);
 }
@@ -106,9 +115,14 @@ export function nextRung(rungs: readonly Rung[], rejected: readonly string[]): R
   return rungs.find((rung) => !rejected.includes(rung.id)) ?? null;
 }
 
+/** The steps a rung makes: its own, with the cut the paths laid anew go with. */
+export function stepsOfRung(rung: Rung): WorldChoice["steps"] {
+  return [...(rung.extra ?? []), rung.step];
+}
+
 /** The choice that makes only the step of `rung`, for the place of `check`. */
 export function choiceOfRung(check: WorldCheck, rung: Rung): WorldChoice {
-  return { location: check.location, fingerprint: check.fingerprint, steps: [rung.step] };
+  return { location: check.location, fingerprint: check.fingerprint, steps: stepsOfRung(rung) };
 }
 
 /**

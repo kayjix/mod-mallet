@@ -114,7 +114,7 @@ pub use patch_archive::load_patch;
 pub use patch_clashes::patch_clashes;
 pub use path_build::path_build;
 pub use path_edits::{path_doors, path_edit};
-pub use path_world::{world_buried_around, world_check, world_provenance};
+pub use path_world::{world_buried_around, world_check, world_check_in, world_provenance};
 pub use paths_between::{path_fix, safe_path_repairs, safe_path_repairs_kept};
 pub use placed::{model_places, search_files, search_objects};
 pub use preview::file_preview;

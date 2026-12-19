@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mallet_analysis::navmesh_audit::{Reason, anchors_of_placed};
 use mallet_analysis::paths_between::Plugins;
+use mallet_analysis::paths_buried::parts::{PartMesh, dead_parts};
 use mallet_analysis::paths_buried::{self, Buried, Protection};
 use mallet_analysis::paths_provenance::{self, MeshInput};
 use mallet_analysis::walkways::Hidden;
@@ -31,6 +32,7 @@ use mallet_core::paths_world::{
 };
 use mallet_core::repair_proof::RepairKind;
 use mallet_core::walkway_repair::{PathRefusal, PathRepairs, RefusedPath};
+use mallet_core::world_module::WorldStyle;
 use mallet_game_bethesda::area::AreaObject;
 use mallet_game_bethesda::navmesh_records::{NavmeshRecord, Repaired};
 use mallet_game_bethesda::walkways::Around;
@@ -40,6 +42,10 @@ use crate::area::reader;
 use crate::walkways::{ObjectShape, placed_object};
 
 mod slits;
+mod thorough;
+
+#[cfg(test)]
+mod dead_probe;
 
 /// How far around the middle of the cell objects are read, in game units:
 /// the cell and the eight around it.
@@ -51,7 +57,7 @@ const OBJECTS_NEAR: f64 = 512.0;
 
 /// The most objects whose models are read to tell what carries buried
 /// triangles.
-const MOST_OBJECTS: usize = 600;
+const MOST_OBJECTS: usize = 1500;
 
 /// A place as it was read: the meshes and the land of the cell and those
 /// around it, the places characters walk to, and the objects.
@@ -72,6 +78,17 @@ struct Read {
 
 /// Reads the place `location`: the cell and, outside, those around it.
 fn read_place(options: &ScanOptions, location: &PathLocation) -> Option<Read> {
+    read_place_wide(options, location, 1)
+}
+
+/// The cells read around a place that has buried paths a link alone holds
+/// back: a dead part that crosses cell borders is found within this many
+/// cells of the place.
+const WINDOW: i32 = 2;
+
+/// Reads the place `location`, outside with the cells within `radius` cells
+/// around it.
+fn read_place_wide(options: &ScanOptions, location: &PathLocation, radius: i32) -> Option<Read> {
     let game = options.game().ok()?;
     let reader = reader(options)?;
     let mut reader = reader.lock().ok()?;
@@ -79,8 +96,8 @@ fn read_place(options: &ScanOptions, location: &PathLocation) -> Option<Read> {
     let (cell, objects) = match location {
         PathLocation::Exterior { world, x, y } => {
             let cells = around.worlds.entry(world.clone()).or_default();
-            for dx in -1..=1 {
-                for dy in -1..=1 {
+            for dx in -radius..=radius {
+                for dy in -radius..=radius {
                     cells.insert((x.saturating_add(dx), y.saturating_add(dy)));
                 }
             }
@@ -89,7 +106,9 @@ fn read_place(options: &ScanOptions, location: &PathLocation) -> Option<Read> {
                 (x.saturating_mul(4096).saturating_add(2048)) as f32,
                 (y.saturating_mul(4096).saturating_add(2048)) as f32,
             ];
-            let objects = reader.objects(world, centre, OBJECTS_RADIUS);
+            #[allow(clippy::cast_precision_loss)]
+            let reach = OBJECTS_RADIUS + (radius.saturating_sub(1).max(0) * 4096) as f32;
+            let objects = reader.objects(world, centre, reach);
             (None, objects)
         }
         PathLocation::Interior { cell } => {
@@ -447,28 +466,58 @@ fn dissolved_by_mesh(
         .collect()
 }
 
+/// What the check found in the meshes of a place.
+struct Judged {
+    /// The meshes of the cell: what lies buried in each, the identity of
+    /// the mesh and the triangles to dissolve.
+    meshes: Vec<(BuriedCount, RecordId, Vec<u32>)>,
+    /// Every triangle of the dead parts that were found around the place, by
+    /// mesh (only where the place has buried paths that a link alone holds
+    /// back): the edges of other meshes that lead into them change with the
+    /// cut, and are no change of live paths.
+    dead: BTreeMap<RecordId, BTreeSet<u32>>,
+}
+
+/// The place `location` as it is read and judged: the cell and the cells
+/// around it, and, where a link alone keeps buried triangles of the cell
+/// back, the wider window of [`WINDOW`] cells, so that a dead part that
+/// crosses the border of the cell is cut whole. The read is the one the
+/// judgement was made on: its fingerprint is the one a choice carries.
+fn judge(options: &ScanOptions, location: &PathLocation) -> Option<(Read, Judged)> {
+    let read = read_place(options, location)?;
+    let narrow = judge_in(options, &read, false);
+    if !narrow.waiting || !matches!(location, PathLocation::Exterior { .. }) {
+        return Some((read, narrow.judged));
+    }
+    let wide = read_place_wide(options, location, WINDOW)?;
+    let judged = judge_in(options, &wide, true).judged;
+    Some((wide, judged))
+}
+
+/// A judgement and whether buried triangles of the cell wait for a link
+/// across a border to be seen through.
+struct Outcome {
+    judged: Judged,
+    waiting: bool,
+}
+
 /// Which of the cell's meshes have triangles to dissolve, and what becomes
 /// of the buried ones: by mesh, the counts and the triangles to dissolve.
-fn buried_of(options: &ScanOptions, read: &Read) -> Vec<(BuriedCount, RecordId, Vec<u32>)> {
+/// With `window` every mesh of the read is judged and the dead parts of them
+/// all are found ([`paths_buried::parts::dead_parts`]); a triangle only a
+/// link kept is then cut where its far side is cut too.
+fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
     let points = protection_points(&read.destinations);
     let used = read.used();
-    let mut out = Vec::new();
-    for id in read.cell_meshes() {
-        let Some(index) = read
-            .near
-            .navmeshes
-            .iter()
-            .position(|shape| shape.used && shape.id == id)
-        else {
+    let own = read.cell_meshes();
+    let mut founds: Vec<(usize, Buried)> = Vec::new();
+    for (index, shape) in read.near.navmeshes.iter().enumerate() {
+        if !shape.used || !(window || own.contains(&shape.id)) {
             continue;
-        };
+        }
         // What the game's paths hang on in the mesh's place: its own
         // places, and what is placed there that is no destination.
-        let anchors = read
-            .near
-            .navmeshes
-            .get(index)
-            .map_or_default(|shape| anchors_of_placed(&read.anchors, &shape.place));
+        let anchors = anchors_of_placed(&read.anchors, &shape.place);
         let protection = Protection {
             points: &points,
             anchors: &anchors,
@@ -479,30 +528,86 @@ fn buried_of(options: &ScanOptions, read: &Read) -> Vec<(BuriedCount, RecordId, 
             // models of the objects near them.
             found = with_objects(options, read, index, &found, &protection);
         }
+        founds.push((index, found));
+    }
+    let waiting = founds.iter().any(|(index, found)| {
+        !found.pending.is_empty()
+            && read
+                .near
+                .navmeshes
+                .get(*index)
+                .is_some_and(|shape| own.contains(&shape.id))
+    });
+    let parts = window.then(|| {
+        let list: Vec<PartMesh<'_>> = founds
+            .iter()
+            .filter_map(|(index, found)| {
+                Some(PartMesh {
+                    shape: read.near.navmeshes.get(*index)?,
+                    buried: found,
+                })
+            })
+            .collect();
+        dead_parts(&list)
+    });
+    let count = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
+    let mut meshes = Vec::new();
+    for id in own {
+        let Some((index, found)) = founds.iter().find(|(index, _)| {
+            read.near
+                .navmeshes
+                .get(*index)
+                .is_some_and(|shape| shape.id == id)
+        }) else {
+            continue;
+        };
+        let (candidates, freed): (Vec<u32>, BTreeSet<u32>) = match &parts {
+            Some(parts) => (
+                parts
+                    .cut
+                    .get(&id)
+                    .map_or_default(|set| set.iter().copied().collect()),
+                parts.freed.get(&id).cloned().unwrap_or_default(),
+            ),
+            None => (found.candidates.clone(), BTreeSet::new()),
+        };
+        let refused: Vec<(u32, Reason)> = found
+            .refused
+            .iter()
+            .filter(|(number, _)| !freed.contains(number))
+            .copied()
+            .collect();
         let (taken, needed) =
-            paths_buried::dissolvable(&used, &id, &found.candidates, &read.destinations);
-        let count = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
-        out.push((
+            paths_buried::dissolvable(&used, &id, &candidates, &read.destinations);
+        meshes.push((
             BuriedCount {
                 navmesh: id.to_string(),
                 triangles: count(found.triangles),
                 buried: count(found.buried),
                 carried: count(found.carried),
-                protected: count(found.protected),
-                protected_by: protected_by(&found.refused),
+                uncertain: count(found.uncertain),
+                protected: count(found.protected.saturating_sub(freed.len())),
+                protected_by: protected_by(&refused),
                 needed: count(needed),
                 dissolved: count(taken.len()),
-                cut: cut_corners(read.near.navmeshes.get(index), &taken),
+                cut: cut_corners(read.near.navmeshes.get(*index), &taken),
             },
             id,
             taken,
         ));
     }
-    out
+    Outcome {
+        judged: Judged {
+            meshes,
+            dead: parts.map_or_default(|parts| parts.cut),
+        },
+        waiting,
+    }
 }
 
 /// The buried triangles of the mesh at `index` with the models of the
-/// objects near the first pass's candidates read.
+/// objects near the first pass's candidates (and those a link alone holds
+/// back) read.
 fn with_objects(
     options: &ScanOptions,
     read: &Read,
@@ -516,6 +621,7 @@ fn with_objects(
     let middles: Vec<[f64; 3]> = first
         .candidates
         .iter()
+        .chain(&first.pending)
         .filter_map(|number| {
             let corners = shape.triangles.get(usize::try_from(*number).ok()?)?;
             let at = |vertex: u32| {
@@ -700,10 +806,30 @@ pub fn world_check(
     location: &PathLocation,
     stacks: &[PathStack],
 ) -> Option<WorldCheck> {
+    world_check_in(options, location, stacks, WorldStyle::Minimal)
+}
+
+/// [`world_check`] in a `style`: the thorough one also checks laying the
+/// ground the cut leaves bare anew (a few seconds more where there is any),
+/// and offers it as a step of the choice where it loses no place characters
+/// reach and is rated good or okay.
+pub fn world_check_in(
+    options: &ScanOptions,
+    location: &PathLocation,
+    stacks: &[PathStack],
+    style: WorldStyle,
+) -> Option<WorldCheck> {
     let started = std::time::Instant::now();
-    let read = read_place(options, location)?;
+    let (read, judged) = judge(options, location)?;
+    let relay = (style == WorldStyle::Thorough
+        && judged
+            .meshes
+            .iter()
+            .any(|(count, _, _)| count.dissolved > 0))
+    .then(|| thorough::relay_for(options, &read, &judged))
+    .flatten();
     let provenance = provenance_of(&read, stacks);
-    let buried = buried_of(options, &read);
+    let buried = judged.meshes;
     let mut grafts = Vec::new();
     for mesh in &provenance.meshes {
         if let Some(refused) = refused_override(mesh) {
@@ -754,6 +880,13 @@ pub fn world_check(
             });
         }
     }
+    // The region laid anew is a step only where it passes its own check.
+    let relay = relay.map(|(proposal, within)| {
+        if thorough::worth_laying(&proposal) {
+            steps.push(WorldStep::Relay { within });
+        }
+        proposal
+    });
     let choice = (!steps.is_empty()).then(|| WorldChoice {
         location: location.clone(),
         fingerprint: fingerprint.clone(),
@@ -781,6 +914,7 @@ pub fn world_check(
         buried: buried.into_iter().map(|(count, _, _)| count).collect(),
         grafts,
         slits: slit_count,
+        relay,
         choice,
     })
 }
@@ -809,10 +943,10 @@ pub fn world_buried_around(options: &ScanOptions, location: &PathLocation) -> Ve
                 x: x.saturating_add(dx),
                 y: y.saturating_add(dy),
             };
-            let Some(read) = read_place(options, &beside) else {
+            let Some((read, judged)) = judge(options, &beside) else {
                 continue;
             };
-            let buried = buried_of(options, &read);
+            let buried = judged.meshes;
             if !buried.iter().any(|(count, _, _)| count.dissolved > 0) {
                 continue;
             }
@@ -830,6 +964,7 @@ pub fn world_buried_around(options: &ScanOptions, location: &PathLocation) -> Ve
                 buried: buried.into_iter().map(|(count, _, _)| count).collect(),
                 grafts: Vec::new(),
                 slits: mallet_core::paths_world::SlitCount::default(),
+                relay: None,
                 choice: Some(WorldChoice {
                     location: beside,
                     fingerprint,
@@ -865,7 +1000,7 @@ pub(crate) fn world_records(
     options: &ScanOptions,
     choice: &WorldChoice,
 ) -> Result<Vec<WorldRecord>, PathFixRefusal> {
-    let read = read_place(options, &choice.location).ok_or(PathFixRefusal::NotRead)?;
+    let (read, judged) = judge(options, &choice.location).ok_or(PathFixRefusal::NotRead)?;
     if fingerprint(&read) != choice.fingerprint {
         return Err(PathFixRefusal::SetupChanged);
     }
@@ -875,7 +1010,7 @@ pub(crate) fn world_records(
         .iter()
         .filter_map(|step| match step {
             WorldStep::Graft { navmesh, .. } => Some(navmesh.to_lowercase()),
-            WorldStep::Dissolve | WorldStep::Slits { .. } => None,
+            WorldStep::Dissolve | WorldStep::Slits { .. } | WorldStep::Relay { .. } => None,
         })
         .collect();
     // The slits are found again, and the place is refused as changed where
@@ -886,7 +1021,7 @@ pub(crate) fn world_records(
     }) {
         Some(closed) => {
             let dissolved = if choice.steps.contains(&WorldStep::Dissolve) {
-                dissolved_by_mesh(&buried_of(options, &read))
+                dissolved_by_mesh(&judged.meshes)
             } else {
                 BTreeMap::new()
             };
@@ -927,13 +1062,15 @@ pub(crate) fn world_records(
             }
             WorldStep::Dissolve => {
                 for (record, shape, cut) in
-                    dissolve_records(options, &read, &grafted, &slit_meshes)?
+                    dissolve_records(options, &read, &judged, &grafted, &slit_meshes)?
                 {
                     add_record(&mut records, record, shape, cut)?;
                 }
             }
-            // Made after the loop, with what the other steps write.
-            WorldStep::Slits { .. } => {}
+            // The slits are made after the loop, with what the other steps write;
+            // the region is a repair of its own kind, made by the patch with this
+            // place's cut in its version of the meshes ([`relay_builds`]).
+            WorldStep::Slits { .. } | WorldStep::Relay { .. } => {}
         }
     }
     for (record, shape) in slit_records(options, &read, &grafted, &slit_meshes, &records)? {
@@ -943,6 +1080,48 @@ pub(crate) fn world_records(
         return Err(PathFixRefusal::NothingLost);
     }
     Ok(records)
+}
+
+/// The regions laid anew that the choices of places ask for
+/// ([`WorldStep::Relay`]), as the builds of the patch: a place whose choice
+/// was refused (its key is among `refused`) lays nothing, and a region the
+/// patch lays anyway (the same key among `repairs.builds`) is not made twice.
+/// The patch writes them with its other regions, after the places, so that a
+/// region makes the cut of the places in its meshes.
+pub(crate) fn relay_builds(
+    repairs: &PathRepairs,
+    refused: &[RefusedPath],
+) -> Vec<mallet_core::path_build::PathBuild> {
+    let mut found: Vec<mallet_core::path_build::PathBuild> = Vec::new();
+    for choice in &repairs.world {
+        let key = place_key(&choice.location);
+        if refused.iter().any(|known| known.navmesh == key) {
+            continue;
+        }
+        for step in &choice.steps {
+            let WorldStep::Relay { within } = step else {
+                continue;
+            };
+            let build = mallet_core::path_build::PathBuild {
+                location: choice.location.clone(),
+                plugin: String::new(),
+                objects: Vec::new(),
+                relay: Some(mallet_core::path_build::PathRelay {
+                    within: Some(*within),
+                    ..mallet_core::path_build::PathRelay::default()
+                }),
+            };
+            if !repairs
+                .builds
+                .iter()
+                .any(|known| known.key() == build.key())
+                && !found.iter().any(|known| known.key() == build.key())
+            {
+                found.push(build);
+            }
+        }
+    }
+    found
 }
 
 /// Adds a record unless the choice writes that mesh already: a mesh is
@@ -971,30 +1150,40 @@ fn add_record(
 fn dissolve_records(
     options: &ScanOptions,
     read: &Read,
+    judged: &Judged,
     grafted: &BTreeSet<String>,
     slit_meshes: &[slits::MeshSlits],
 ) -> Result<Vec<WorldRecord>, PathFixRefusal> {
     let used = read.used();
-    // Counted before the reader is locked: counting takes the same lock, and
-    // a mutex is not reentrant.
-    let buried = buried_of(options, read);
     let reader = reader(options).ok_or(PathFixRefusal::NotRead)?;
     let reader = reader.lock().map_err(|_| PathFixRefusal::NotRead)?;
     let mut out = Vec::new();
-    for (count, id, taken) in buried {
+    for (count, id, taken) in &judged.meshes {
         if taken.is_empty() || grafted.contains(&count.navmesh.to_lowercase()) {
             continue;
         }
+        let id = id.clone();
+        let taken = taken.clone();
         let after = paths_buried::dissolved(&used, &id, &taken);
         // Nothing but this mesh changes: what hangs on other meshes is
-        // protected, so a neighbour that changes is a surprise.
+        // protected, so a neighbour that changes is a surprise. What leads
+        // from a dead part of another mesh into this one is that part's own,
+        // and is cut with it.
         let changed = after
             .iter()
             .filter(|shape| shape.id != id)
             .filter(|shape| {
+                let dead = judged.dead.get(&shape.id);
                 used.iter()
                     .find(|before| before.id == shape.id)
-                    .is_none_or(|before| before.edges != shape.edges)
+                    .is_none_or(|before| {
+                        before.edges.len() != shape.edges.len()
+                            || before.edges.iter().zip(&shape.edges).zip(0u32..).any(
+                                |((was, now), number)| {
+                                    was != now && !dead.is_some_and(|dead| dead.contains(&number))
+                                },
+                            )
+                    })
             })
             .count();
         if changed > 0 {
@@ -1350,6 +1539,57 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_choice_with_a_region_asks_the_patch_to_lay_it_once() {
+        let here = PathLocation::Exterior {
+            world: "Tamriel".to_owned(),
+            x: 5,
+            y: 3,
+        };
+        let asking = WorldChoice {
+            location: here.clone(),
+            fingerprint: "f".to_owned(),
+            steps: vec![
+                WorldStep::Dissolve,
+                WorldStep::Relay {
+                    within: [1, 2, 3, 4],
+                },
+            ],
+        };
+        let mut repairs = PathRepairs {
+            world: vec![asking.clone()],
+            ..PathRepairs::default()
+        };
+        let builds = relay_builds(&repairs, &[]);
+        let [build] = builds.as_slice() else {
+            panic!("{builds:?}");
+        };
+        assert_eq!(build.key(), "relay|tamriel 5,3");
+        assert_eq!(
+            build.relay.as_ref().and_then(|relay| relay.within),
+            Some([1, 2, 3, 4])
+        );
+        // A place that was refused lays nothing.
+        let refused = [RefusedPath {
+            navmesh: place_key(&here),
+            reason: PathRefusal::Between {
+                reason: PathFixRefusal::SetupChanged,
+            },
+        }];
+        assert_eq!(relay_builds(&repairs, &refused), Vec::new());
+        // A region the patch lays itself is not made twice.
+        repairs.builds.push(builds[0].clone());
+        assert_eq!(relay_builds(&repairs, &[]), Vec::new());
+        // A choice without the step lays nothing.
+        let plain = PathRepairs {
+            world: vec![WorldChoice {
+                steps: vec![WorldStep::Dissolve],
+                ..asking
+            }],
+            ..PathRepairs::default()
+        };
+        assert_eq!(relay_builds(&plain, &[]), Vec::new());
+    }
     #[test]
     fn the_triangles_left_alone_are_counted_by_reason() {
         use mallet_analysis::navmesh_audit::AnchorKind;

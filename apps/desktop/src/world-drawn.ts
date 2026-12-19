@@ -22,6 +22,7 @@ export interface WorldLegend {
   legendBackMany: string;
   legendSlits: string;
   legendSlitsOpen: string;
+  legendLaid: string;
 }
 
 /** Yellow rings, as the places lost are marked: holes in roads that stay. */
@@ -50,6 +51,7 @@ export function worldDrawn(
   const added: Triangles = [];
   const mods: string[] = [];
   const slits: Triangles = [];
+  const laid: Triangles = [];
   for (const beside of around) {
     for (const count of beside.buried) {
       removed.push(...(count.cut ?? []));
@@ -62,6 +64,10 @@ export function worldDrawn(
       }
     } else if (step.type === "slits") {
       slits.push(...(check.slits?.laid ?? []));
+    } else if (step.type === "relay") {
+      // What the region takes out besides the cut is drawn as removed, what it lays as laid.
+      removed.push(...(check.relay?.check.removedTriangles ?? []));
+      laid.push(...(check.relay?.check.addedTriangles ?? []));
     } else {
       const graft = check.grafts.find(
         (known) =>
@@ -77,7 +83,13 @@ export function worldDrawn(
     }
   }
   const open = check.slits?.leftAt ?? [];
-  if (removed.length === 0 && added.length === 0 && slits.length === 0 && open.length === 0) {
+  if (
+    removed.length === 0 &&
+    added.length === 0 &&
+    slits.length === 0 &&
+    laid.length === 0 &&
+    open.length === 0
+  ) {
     return null;
   }
   const entries: RepairEntry[] = [];
@@ -97,6 +109,11 @@ export function worldDrawn(
   if (slits.length > 0) {
     entries.push({ kind: "added", label: texts.legendSlits });
     added.push(...slits);
+  }
+  // Paths laid anew are green, like paths brought back, with a legend of their own.
+  if (laid.length > 0) {
+    entries.push({ kind: "added", label: texts.legendLaid });
+    added.push(...laid);
   }
   // The holes over roads that stay open are only shown, with a ring each.
   const marks =
