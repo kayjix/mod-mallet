@@ -97,10 +97,31 @@ export interface AcceptedCheck {
   check: WorldCheck | null;
 }
 
+/** Whether a choice lays paths anew over the ground its cut leaves bare. */
+export function laysAnew(choice: WorldChoice | null): boolean {
+  return choice?.steps.some((step) => step.type === "relay") ?? false;
+}
+
+/**
+ * What "Accept all the good ones" takes of a check: its choice, with paths
+ * laid anew only where that is rated good. A region rated okay is for the
+ * user to look at, place by place, so only the rest of the choice is taken;
+ * null where nothing is left.
+ */
+export function goodChoiceOf(check: WorldCheck | null): WorldChoice | null {
+  const choice = check?.choice ?? null;
+  if (choice === null || check?.relay?.tier === "good") {
+    return choice;
+  }
+  const steps = choice.steps.filter((step) => step.type !== "relay");
+  return steps.length === 0 ? null : { ...choice, steps };
+}
+
 /**
  * "Accept all the good ones": the choice of every place that has one goes
- * into the patch, and Mal remembers each as accepted. A place whose check
- * could not be read, or that offers no choice, is left as it is.
+ * into the patch ([`goodChoiceOf`]), and Mal remembers each as accepted. A
+ * place whose check could not be read, or that offers no choice, is left as
+ * it is.
  */
 export function acceptAll(
   choices: PatchChoices,
@@ -110,8 +131,9 @@ export function acceptAll(
   let nextChoices = choices;
   let nextMemory = memory;
   for (const { place, check } of checks) {
-    if (check?.choice != null) {
-      nextChoices = withWorldChoice(nextChoices, place.location, check.choice);
+    const choice = goodChoiceOf(check);
+    if (check !== null && choice !== null) {
+      nextChoices = withWorldChoice(nextChoices, place.location, choice);
       nextMemory = withAcceptance(nextMemory, place.key, check.fingerprint);
     }
   }

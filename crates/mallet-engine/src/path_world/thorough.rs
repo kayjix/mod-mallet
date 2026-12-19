@@ -1,7 +1,8 @@
-//! The thorough style of "Mallet your world": after the cut, paths are laid
-//! anew over the ground the cut leaves bare (dry ground characters can walk on,
-//! with no paths that stay on it), with the clean cut of
-//! [`crate::path_relay`]. Only reads.
+//! The thorough style of "Mallet your world": paths are laid anew over the
+//! ground the cut leaves bare (dry ground characters can walk on, with no
+//! paths that stay on it) and over the ground that a mod's paths lying not far
+//! under it still serve, with the clean cut of [`crate::path_relay`]. Only
+//! reads.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,7 +25,9 @@ pub(super) fn relay_for(
     let PathLocation::Exterior { x, y, .. } = &read.location else {
         return None;
     };
-    let mut cut: BTreeMap<RecordId, BTreeSet<u32>> = judged.dead.clone();
+    // What the place cuts, and what it leaves alone only because the ground
+    // above would be left without paths: with paths laid anew it is not.
+    let mut cut: BTreeMap<RecordId, BTreeSet<u32>> = judged.serving.clone();
     for (_, id, taken) in &judged.meshes {
         cut.entry(id.clone())
             .or_default()

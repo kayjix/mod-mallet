@@ -264,6 +264,11 @@ pub enum ProtectedReason {
     NpcStart,
     /// It lies within reach of a spawn, X or heading marker.
     Marker,
+    /// It lies not far under dry ground characters can walk on that has no
+    /// other paths: characters are led over that ground by it, and a cut
+    /// would leave the ground without paths (the thorough style lays it
+    /// anew).
+    GroundAbove,
 }
 
 /// How many triangles are left alone for one reason.
@@ -299,10 +304,8 @@ pub struct BuriedCount {
     pub needed: u32,
     /// How many are dissolved.
     pub dissolved: u32,
-    /// How many lie under the land but not far enough to be sure: in a
-    /// worldspace underground (Blackreach) the land is no floor to measure
-    /// against within a few hundred units, so they are not judged and not
-    /// cut.
+    /// How many lie under the land and were not judged: what stands near
+    /// them could not all be read, so nothing of them is cut for a guess.
     #[serde(default)]
     pub uncertain: u32,
     /// The triangles dissolved, by their corners, to draw (at most a few

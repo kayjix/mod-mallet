@@ -285,10 +285,8 @@ export interface BuriedCount {
    */
   triangles: number;
   /**
-   * How many lie under the land but not far enough to be sure: in a
-   * worldspace underground (Blackreach) the land is no floor to measure
-   * against within a few hundred units, so they are not judged and not
-   * cut.
+   * How many lie under the land and were not judged: what stands near
+   * them could not all be read, so nothing of them is cut for a guess.
    */
   uncertain?: number;
 }
@@ -299,7 +297,7 @@ export interface ProtectedCount {
   /**
    * Why.
    */
-  reason: "door" | "link" | "near-door" | "place" | "activator" | "npc-start" | "marker";
+  reason: "door" | "link" | "near-door" | "place" | "activator" | "npc-start" | "marker" | "ground-above";
   /**
    * How many triangles.
    */

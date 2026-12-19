@@ -576,7 +576,7 @@ fn place_of(
             .fold(0u32, u32::saturating_add)
     };
     let buried = sum(|count| count.buried);
-    // Under the land but not far enough to be sure (a world underground): not judged.
+    // Under the land, but what stands near them could not all be read: not judged.
     let not_judged = not_judged.saturating_add(sum(|count| count.uncertain));
     let dissolved = sum(|count| count.dissolved);
     let left = sum(|count| count.carried.saturating_add(count.protected));
@@ -816,8 +816,8 @@ mod tests {
     }
 
     #[test]
-    fn triangles_under_the_land_of_a_world_underground_are_not_judged() {
-        // Blackreach: not far enough under the land to be sure.
+    fn triangles_held_back_because_objects_were_not_read_are_not_judged() {
+        // What stands near them could not all be read: nothing is cut for a guess.
         let buried = BuriedCount {
             navmesh: "a".to_owned(),
             triangles: 100,
