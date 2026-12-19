@@ -1230,3 +1230,92 @@ proptest! {
         let _ = audit.cuttable();
     }
 }
+
+#[test]
+fn a_path_parked_far_under_the_sea_floor_is_buried_but_a_net_on_it_is_not() {
+    let sea = GroundCell {
+        water: Some(0),
+        ..land(-5000)
+    };
+    // 15,000 units under the sea floor: parked there by a mod.
+    let parked = audit_land(
+        &[one(outside(), [1000, 1000, -20000])],
+        std::slice::from_ref(&sea),
+    );
+    assert_eq!(parked.meshes[0].buried, vec![0]);
+    // 300 units under it, or on it: a net for swimming.
+    for z in [-5300, -5000, -4900] {
+        let net = audit_land(
+            &[one(outside(), [1000, 1000, z])],
+            std::slice::from_ref(&sea),
+        );
+        assert_eq!(net.buried(), 0, "z {z}");
+    }
+}
+
+#[test]
+fn a_triangle_high_in_the_air_with_nothing_under_it_floats() {
+    let audit = audit_land(&[one(outside(), [1000, 1000, 800])], &[land(0)]);
+    assert_eq!(audit.meshes[0].floating, vec![0]);
+    assert_eq!(audit.floating(), 1);
+    assert!(audit.is_damaged());
+    // Close over the land it does not.
+    let low = audit_land(&[one(outside(), [1000, 1000, 250])], &[land(0)]);
+    assert_eq!(low.floating(), 0);
+}
+
+#[test]
+fn a_floor_under_a_triangle_in_the_air_holds_it() {
+    let object = placed(outside(), [1050, 1050, 780]);
+    let bounds = Bounds {
+        min: [-300, -300, -50],
+        max: [300, 300, 50],
+    };
+    let hidden = [Hidden {
+        object: &object,
+        mesh: None::<&ModelMesh>,
+        bounds: Some(&bounds),
+        kind: Some(BaseKind::Static),
+    }];
+    let audit = audit_with(
+        &outside(),
+        &[one(outside(), [1000, 1000, 800])],
+        &[land(0)],
+        &hidden,
+        &[],
+    );
+    assert_eq!(audit.floating(), 0);
+}
+
+#[test]
+fn what_hangs_over_the_water_is_judged_against_its_surface() {
+    let sea = GroundCell {
+        water: Some(0),
+        ..land(-5000)
+    };
+    assert_eq!(
+        audit_land(
+            &[one(outside(), [1000, 1000, 100])],
+            std::slice::from_ref(&sea)
+        )
+        .floating(),
+        0
+    );
+    assert_eq!(
+        audit_land(&[one(outside(), [1000, 1000, 600])], &[sea]).floating(),
+        1
+    );
+}
+
+#[test]
+fn a_floating_triangle_the_official_version_has_too_is_the_games() {
+    let own = one(outside(), [1000, 1000, 800]);
+    let audit = audit_land(std::slice::from_ref(&own), &[land(0)]);
+    let known = audit_land(std::slice::from_ref(&own), &[land(0)]);
+    let left = audit.without_inherited(
+        std::slice::from_ref(&own),
+        std::slice::from_ref(&own),
+        &known,
+    );
+    assert_eq!(left.floating(), 0);
+}

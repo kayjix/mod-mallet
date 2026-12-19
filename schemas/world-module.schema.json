@@ -75,6 +75,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "floating": {
+          "description": "How many triangles hang in the air with nothing holding them. They are\ncut, or left alone, as the buried ones are, and count in\n[`Self::protected`], [`Self::needed`] and [`Self::dissolved`] but not in\n[`Self::buried`].",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
         "navmesh": {
           "description": "The mesh, as in [`crate::paths_between::PathConflict::navmesh`].",
           "type": "string"
@@ -1586,6 +1593,11 @@
           "const": "marker"
         },
         {
+          "description": "It is a net on the sea floor under the water: for swimming.",
+          "type": "string",
+          "const": "swim"
+        },
+        {
           "description": "It lies not far under dry ground characters can walk on that has no\nother paths: characters are led over that ground by it, and a cut\nwould leave the ground without paths (the thorough style lays it\nanew).",
           "type": "string",
           "const": "ground-above"
@@ -1922,6 +1934,96 @@
         }
       ]
     },
+    "WorldCoverage": {
+      "description": "What a run covered and what it did not, in counts: nothing here is\nprose, the window turns each number into a chip and a tooltip.",
+      "type": "object",
+      "properties": {
+        "buried": {
+          "description": "Triangles found buried under the land, or parked under the sea floor.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cells": {
+          "description": "How many cells the run judged.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "cellsWithPaths": {
+          "description": "How many cells of the worlds it looked at have paths the game uses,\njudged or not (0: not known).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "floating": {
+          "description": "Triangles found in the air with nothing holding them.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "gameOwn": {
+          "description": "Damaged triangles the game's own paths have too: never touched.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "inside": {
+          "description": "Triangles found inside solid objects: found, no repair yet.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "islands": {
+          "description": "Small islands of paths: counted, no repair yet.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "protected": {
+          "description": "Of the damaged triangles, those a cut leaves alone because something\nhangs on them.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "slits": {
+          "description": "Gaps in the paths over roads a repair closes.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "triangles": {
+          "description": "How many triangles of the paths the game uses it looked at.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "unread": {
+          "description": "Triangles that lie where a model could not be read: not judged.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "whole": {
+          "description": "Whether the scope reached every cell of the main world.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cells",
+        "cellsWithPaths",
+        "triangles",
+        "buried",
+        "floating",
+        "inside",
+        "slits",
+        "protected",
+        "gameOwn",
+        "islands",
+        "unread",
+        "whole"
+      ]
+    },
     "WorldEstimate": {
       "description": "What a run is expected to cost, before it starts.",
       "type": "object",
@@ -2101,6 +2203,13 @@
           "description": "The fingerprint of the place when it was looked at; a change since\nis what \"changed since\" means.",
           "type": "string"
         },
+        "floating": {
+          "description": "How many triangles hang in the air here with nothing holding them.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
         "graftRefusal": {
           "description": "Why a graft of an earlier mod's paths is refused here, where one was\nchecked and refused.",
           "anyOf": [
@@ -2229,6 +2338,24 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "coverage": {
+          "description": "What the run judged, found, left alone and did not judge: the count of\nwhat is not done yet.",
+          "$ref": "#/$defs/WorldCoverage",
+          "default": {
+            "buried": 0,
+            "cells": 0,
+            "cellsWithPaths": 0,
+            "floating": 0,
+            "gameOwn": 0,
+            "inside": 0,
+            "islands": 0,
+            "protected": 0,
+            "slits": 0,
+            "triangles": 0,
+            "unread": 0,
+            "whole": false
+          }
         },
         "failed": {
           "description": "How many cells could not be judged at all (no result).",

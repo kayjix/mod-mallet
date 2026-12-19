@@ -97,6 +97,8 @@ pub enum TriangleClass {
     Island,
     /// Could not be judged (a model or the land could not be read).
     NotJudged,
+    /// Hangs high in the air with nothing under or around it.
+    Floating,
 }
 
 /// The triangles of one class in one navigation mesh version.

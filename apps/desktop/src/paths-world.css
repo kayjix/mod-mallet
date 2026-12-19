@@ -104,3 +104,29 @@
   gap: var(--space-1);
   justify-self: start;
 }
+
+/* What a run covered and what it did not: four rows of chips under the run.
+   Closed it shows only what is not done; nothing here makes the page scroll. */
+.world-coverage {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.world-coverage-row {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr;
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.world-coverage-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  padding-top: 0.15rem;
+}
+
+.world-coverage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

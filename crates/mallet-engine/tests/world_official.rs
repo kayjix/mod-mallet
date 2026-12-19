@@ -189,9 +189,14 @@ fn world(size: i32, official_buried: usize, mod_buried: usize) -> WorldSnapshot 
         approx_bytes: 1_000_000,
         ..WorldSnapshot::default()
     };
-    snapshot
-        .places
-        .insert(tamriel(), PlaceData { cells, scope });
+    snapshot.places.insert(
+        tamriel(),
+        PlaceData {
+            cells,
+            scope,
+            ..PlaceData::default()
+        },
+    );
     snapshot
 }
 

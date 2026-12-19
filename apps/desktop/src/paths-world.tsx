@@ -34,6 +34,7 @@ import { type FilterChip, FilterChips } from "./paths-card";
 import { MalProposal } from "./paths-mal";
 import { usePathsMalTexts } from "./paths-mal-texts";
 import { type Cores, useWorldCores } from "./paths-world-cores";
+import { WorldCoverageStrip } from "./paths-world-coverage";
 import { pathsWorldTexts } from "./paths-world-texts";
 import { Icon } from "./ui/icon";
 import { Chip, Segmented } from "./ui/kit";
@@ -66,6 +67,7 @@ const IDLE: WorldResults = {
   failed: 0,
   skipped: 0,
   changed: 0,
+  coverage: undefined,
 };
 
 /** The places the scan found something at, outside and inside, once each. */
@@ -227,6 +229,9 @@ export function WorldModule({
   const keptCount = results.places.filter(
     (place) => keptWorldChoice(decisions.choices, place.location) !== null,
   ).length;
+  const repairableKept = groups.repairable.filter(
+    (place) => keptWorldChoice(decisions.choices, place.location) !== null,
+  ).length;
   const chips: FilterChip<WorldGroup>[] = WORLD_GROUPS.filter(
     (each) => groups[each].length > 0,
   ).map((each) => ({
@@ -379,6 +384,14 @@ export function WorldModule({
       {!running && changed !== null && changed > 0 && (
         <p className="world-line">{w.changed(changed)}</p>
       )}
+      {results.coverage !== undefined && results.coverage.cells > 0 && (
+        <WorldCoverageStrip
+          coverage={results.coverage}
+          failed={results.failed}
+          kept={keptCount}
+          offered={Math.max(0, groups.repairable.length - repairableKept)}
+        />
+      )}
       {results.places.length > 0 && (
         <div className="world-results">
           <FilterChips chips={chips} value={active} onChange={setGroup} t={t} />
@@ -513,6 +526,7 @@ function PlaceRow({
   const hasBody = silent || place.group === "repairable" || slitsClosed + slitsLeft > 0;
   const parts = [
     place.buried > 0 ? w.buried(place.buried) : null,
+    (place.floating ?? 0) > 0 ? w.floating(place.floating ?? 0) : null,
     (place.slits ?? 0) > 0 ? w.slitsClosed(place.slits ?? 0) : null,
     protectedPaths > 0 ? w.protectedPaths(protectedPaths) : null,
     place.displaced ? w.displaced : null,

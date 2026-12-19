@@ -457,6 +457,8 @@ impl SetupReader {
             if candidates.is_empty() {
                 return PlaceData::default();
             }
+            let with_paths = u32::try_from(data.values().filter(|cell| cell.has_navmesh()).count())
+                .unwrap_or(u32::MAX);
 
             // 3. The objects and the land, one pass over the rectangle of the
             //    candidates and the ring around them.
@@ -547,6 +549,7 @@ impl SetupReader {
             PlaceData {
                 cells: data,
                 scope: core,
+                with_paths,
             }
         }
     }

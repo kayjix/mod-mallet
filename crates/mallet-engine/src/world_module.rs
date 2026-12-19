@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use mallet_core::paths_between::{PathFix, PathLocation, PathStack};
 use mallet_core::paths_world::{OverrideClass, WorldCheck, place_key};
 use mallet_core::world_module::{
-    WorldCores, WorldEstimate, WorldGroup, WorldPhase, WorldPlace, WorldProgress, WorldResults,
-    WorldRunRequest, WorldScopeChoice, WorldStyle,
+    WorldCores, WorldCoverage, WorldEstimate, WorldGroup, WorldPhase, WorldPlace, WorldProgress,
+    WorldResults, WorldRunRequest, WorldScopeChoice, WorldStyle,
 };
 
 use crate::ScanOptions;
@@ -25,7 +25,9 @@ use crate::world::cache::WorldCache;
 use crate::world::changed::changed_since;
 use crate::world::detect::{CellDetection, CellDetector, TriangleClass};
 use crate::world::pool::{Control, Cores, logical_cores, worker_count};
-use crate::world::run::{WorldEvent, WorldRequest, WorldServices, estimate_seconds, run_world};
+use crate::world::run::{
+    RunSummary, WorldEvent, WorldRequest, WorldServices, estimate_seconds, run_world,
+};
 use crate::world::setup::SetupReader;
 use crate::world::snapshot::{Cell, PlaceKey};
 use crate::world::source::{CellChoice, WorldScope};
@@ -357,6 +359,8 @@ impl WorldModule {
         };
         let outcome = run_world(services, &engine, control, Some(events));
         let failed = outcome.summary.cells_failed;
+        let coverage = coverage_of(&outcome.results, &outcome.summary, request);
+        self.lock().results.coverage = coverage;
         let mut candidates = candidates_of(&outcome.results, &request.known);
         let skipped =
             u32::try_from(candidates.len().saturating_sub(MOST_CHECKED)).unwrap_or(u32::MAX);
@@ -489,6 +493,45 @@ fn candidates_of(
     found
 }
 
+/// What a run covered and what it did not: the counts of its results, for
+/// the window to show beside what it repaired.
+fn coverage_of(
+    results: &BTreeMap<(PlaceKey, Cell), CellDetection>,
+    summary: &RunSummary,
+    request: &WorldRunRequest,
+) -> WorldCoverage {
+    let add = |total: &mut u32, value: u32| *total = total.saturating_add(value);
+    let mut coverage = WorldCoverage {
+        cells: u32::try_from(results.len()).unwrap_or(u32::MAX),
+        cells_with_paths: summary.cells_with_paths,
+        whole: matches!(request.scope, WorldScopeChoice::Whole),
+        ..WorldCoverage::default()
+    };
+    for detection in results.values() {
+        add(&mut coverage.triangles, detection.judged);
+        add(&mut coverage.buried, detection.count(TriangleClass::Buried));
+        add(
+            &mut coverage.floating,
+            detection.count(TriangleClass::Floating),
+        );
+        add(
+            &mut coverage.inside,
+            detection.count(TriangleClass::InObject),
+        );
+        add(
+            &mut coverage.unread,
+            detection.count(TriangleClass::NotJudged),
+        );
+        add(&mut coverage.islands, detection.closed_components);
+        add(&mut coverage.slits, detection.slits);
+        add(&mut coverage.game_own, detection.inherited);
+        for hit in &detection.protected {
+            add(&mut coverage.protected, hit.count);
+        }
+    }
+    coverage
+}
+
 /// The detection of the cell `location` names, if the run judged it.
 fn results_for(
     results: &BTreeMap<(PlaceKey, Cell), CellDetection>,
@@ -532,6 +575,7 @@ fn check_place(
             not_judged: not_judged.max(1),
             protected: 0,
             slits: 0,
+            floating: 0,
             graft_refusal: None,
             grafted: 0,
             displaced: false,
@@ -575,7 +619,10 @@ fn place_of(
             .map(pick)
             .fold(0u32, u32::saturating_add)
     };
+    let floating = sum(|count| count.floating);
     let buried = sum(|count| count.buried);
+    // What hangs in the air is judged like what lies buried.
+    let damaged = buried.saturating_add(floating);
     // Under the land, but what stands near them could not all be read: not judged.
     let not_judged = not_judged.saturating_add(sum(|count| count.uncertain));
     let dissolved = sum(|count| count.dissolved);
@@ -602,7 +649,7 @@ fn place_of(
         .any(|mesh| mesh.class == Some(OverrideClass::Preventive));
     let slits = check.slits.closed;
     let nothing =
-        buried == 0 && inside == 0 && not_judged == 0 && !displaced && !refused && slits == 0;
+        damaged == 0 && inside == 0 && not_judged == 0 && !displaced && !refused && slits == 0;
     if nothing {
         return None;
     }
@@ -612,7 +659,7 @@ fn place_of(
         name,
         group: WorldGroup::decide(
             check.choice.is_some(),
-            buried,
+            damaged,
             left,
             needed,
             inside,
@@ -625,6 +672,7 @@ fn place_of(
         not_judged,
         protected,
         slits,
+        floating,
         grafted,
         graft_refusal,
         displaced,
@@ -760,6 +808,83 @@ mod tests {
         };
         let place = place_of(&here(), "x".to_owned(), 0, 0, &check_with(buried, false));
         assert_eq!(place.map(|p| p.group), Some(WorldGroup::Intentional));
+    }
+
+    #[test]
+    fn a_place_with_paths_in_the_air_is_repairable_and_counts_them_apart() {
+        let air = BuriedCount {
+            navmesh: "a".to_owned(),
+            triangles: 40,
+            floating: 7,
+            dissolved: 7,
+            ..BuriedCount::default()
+        };
+        let place = place_of(&here(), "x".to_owned(), 0, 0, &check_with(air, true)).unwrap();
+        assert_eq!(place.group, WorldGroup::Repairable);
+        assert_eq!((place.buried, place.floating, place.dissolved), (0, 7, 7));
+    }
+
+    #[test]
+    fn paths_in_the_air_that_something_hangs_on_are_left_on_purpose() {
+        let air = BuriedCount {
+            navmesh: "a".to_owned(),
+            triangles: 40,
+            floating: 3,
+            protected: 3,
+            ..BuriedCount::default()
+        };
+        let place = place_of(&here(), "x".to_owned(), 0, 0, &check_with(air, false)).unwrap();
+        assert_eq!(place.group, WorldGroup::Intentional);
+    }
+
+    #[test]
+    fn the_coverage_counts_what_the_run_found_and_what_it_left_out() {
+        use crate::world::detect::{ClassHit, ProtectedHit};
+        let hit = |class, count| ClassHit {
+            class,
+            count,
+            meshes: Vec::new(),
+        };
+        let one = CellDetection {
+            judged: 400,
+            hits: vec![
+                hit(TriangleClass::Buried, 8),
+                hit(TriangleClass::Floating, 7),
+                hit(TriangleClass::NotJudged, 3),
+            ],
+            closed_components: 2,
+            inherited: 5,
+            protected: vec![ProtectedHit {
+                reason: mallet_core::paths_world::ProtectedReason::Door,
+                count: 4,
+            }],
+            slits: 1,
+            ..CellDetection::default()
+        };
+        let two = CellDetection {
+            judged: 100,
+            ..CellDetection::default()
+        };
+        let results = BTreeMap::from([
+            ((PlaceKey::World("Tamriel".to_owned()), (1, 1)), one),
+            ((PlaceKey::World("Tamriel".to_owned()), (1, 2)), two),
+        ]);
+        let summary = RunSummary {
+            cells_with_paths: 5654,
+            ..RunSummary::default()
+        };
+        let coverage = coverage_of(&results, &summary, &request(WorldScopeChoice::Touched));
+        assert_eq!((coverage.cells, coverage.cells_with_paths), (2, 5654));
+        assert_eq!(coverage.triangles, 500);
+        assert_eq!(
+            (coverage.buried, coverage.floating, coverage.unread),
+            (8, 7, 3)
+        );
+        assert_eq!((coverage.islands, coverage.game_own), (2, 5));
+        assert_eq!((coverage.protected, coverage.slits), (4, 1));
+        assert!(!coverage.whole);
+        let whole = coverage_of(&results, &summary, &request(WorldScopeChoice::Whole));
+        assert!(whole.whole);
     }
 
     #[test]

@@ -116,6 +116,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "floating": {
+          "description": "How many triangles hang in the air with nothing holding them. They are\ncut, or left alone, as the buried ones are, and count in\n[`Self::protected`], [`Self::needed`] and [`Self::dissolved`] but not in\n[`Self::buried`].",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
         "navmesh": {
           "description": "The mesh, as in [`crate::paths_between::PathConflict::navmesh`].",
           "type": "string"
@@ -1534,6 +1541,11 @@
           "description": "It lies within reach of a spawn, X or heading marker.",
           "type": "string",
           "const": "marker"
+        },
+        {
+          "description": "It is a net on the sea floor under the water: for swimming.",
+          "type": "string",
+          "const": "swim"
         },
         {
           "description": "It lies not far under dry ground characters can walk on that has no\nother paths: characters are led over that ground by it, and a cut\nwould leave the ground without paths (the thorough style lays it\nanew).",

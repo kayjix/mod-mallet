@@ -351,7 +351,24 @@ export async function sampleWorldStart(request: WorldRunRequest): Promise<void> 
         await sleep(280);
       }
     }
-    current = { ...current, places };
+    current = {
+      ...current,
+      places,
+      coverage: {
+        cells: cells,
+        cellsWithPaths: 5647,
+        triangles: cells * 400,
+        buried: 180,
+        floating: 7,
+        inside: 4,
+        slits: 3,
+        protected: 21,
+        gameOwn: 63,
+        islands: 38,
+        unread: 22,
+        whole: request.scope.type === "whole",
+      },
+    };
     publish({
       phase: stopped ? "stopped" : "finished",
       found: places.filter((place) => place.group === "repairable").length,
