@@ -54,6 +54,7 @@ mod overlap;
 mod pockets;
 mod relay;
 mod slits;
+mod step_across;
 mod torn;
 mod trim;
 
@@ -1226,12 +1227,9 @@ fn height_in(a: Point, b: Point, c: Point, point: Point) -> Option<f64> {
     Some(first * a[2] + second * b[2] + third * c[2])
 }
 
-/// The groups of `triangles` that hang together and join at least one of
-/// the `sides`, as lists of their places in `triangles`.
-fn joined_groups(
-    triangles: &[[usize; 3]],
-    sides: &HashMap<(usize, usize), &OpenEdge>,
-) -> Vec<Vec<usize>> {
+/// The groups of `triangles` that hang together, as lists of their places
+/// in `triangles`, each in rising order.
+fn groups_of(triangles: &[[usize; 3]]) -> Vec<Vec<usize>> {
     let mut beyond_edge: HashMap<(usize, usize), usize> = HashMap::default();
     for (index, triangle) in triangles.iter().enumerate() {
         for edge in directed_edges(triangle) {
@@ -1262,23 +1260,37 @@ fn joined_groups(
                 }
             }
         }
+        members.sort_unstable();
         groups.push(members);
     }
     groups
+}
+
+/// Whether one of the triangles of `members` (places in `triangles`) lies
+/// beside one of the `sides`.
+fn joins_a_side(
+    triangles: &[[usize; 3]],
+    members: &[usize],
+    sides: &HashMap<(usize, usize), &OpenEdge>,
+) -> bool {
+    members.iter().any(|index| {
+        triangles.get(*index).is_some_and(|triangle| {
+            directed_edges(triangle)
+                .iter()
+                .any(|edge| sides.contains_key(edge))
+        })
+    })
+}
+
+/// The groups of `triangles` that hang together and join at least one of
+/// the `sides`, as lists of their places in `triangles`.
+fn joined_groups(
+    triangles: &[[usize; 3]],
+    sides: &HashMap<(usize, usize), &OpenEdge>,
+) -> Vec<Vec<usize>> {
+    groups_of(triangles)
         .into_iter()
-        .filter(|members| {
-            members.iter().any(|index| {
-                triangles.get(*index).is_some_and(|triangle| {
-                    directed_edges(triangle)
-                        .iter()
-                        .any(|edge| sides.contains_key(edge))
-                })
-            })
-        })
-        .map(|mut members| {
-            members.sort_unstable();
-            members
-        })
+        .filter(|members| joins_a_side(triangles, members, sides))
         .collect()
 }
 

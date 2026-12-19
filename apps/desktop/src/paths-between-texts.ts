@@ -99,6 +99,8 @@ export interface PathsBetweenTexts {
   legendAdded: (loser: string) => string;
   legendDoors: string;
   legendLost: string;
+  /** The same where a move took some of the lost places to where characters reach them. */
+  legendLostMoved: (reached: number) => string;
   /** What happens to the doors with the repair. */
   doorThrough: (name: string) => string;
   doorStill: (name: string) => string;
@@ -328,6 +330,10 @@ const en: PathsBetweenTexts = {
   legendAdded: (loser) => `${loser}’s paths it brings back`,
   legendDoors: "Where characters step through the door",
   legendLost: "What is lost",
+  legendLostMoved: (reached) =>
+    reached === 1
+      ? "What is lost (1 place is reached again where it was moved to)"
+      : `What is lost (${reached} places are reached again where they were moved to)`,
   doorThrough: (name) => `Characters reach the door ${name} again and walk through it.`,
   doorStill: (name) => `Characters still do not use the door ${name}.`,
   swimmingMark: "only by swimming",
@@ -619,6 +625,10 @@ const de: PathsBetweenTexts = {
   legendAdded: (loser) => `Wege von ${loser}, die sie zurückholt`,
   legendDoors: "Wo Figuren durch die Tür gehen",
   legendLost: "Was verloren ist",
+  legendLostMoved: (reached) =>
+    reached === 1
+      ? "Was verloren ist (1 Ort wird dort, wohin er verschoben wurde, wieder erreicht)"
+      : `Was verloren ist (${reached} Orte werden dort, wohin sie verschoben wurden, wieder erreicht)`,
   doorThrough: (name) => `Figuren erreichen die Tür ${name} wieder und gehen hindurch.`,
   doorStill: (name) => `Figuren benutzen die Tür ${name} weiterhin nicht.`,
   swimmingMark: "nur schwimmend",

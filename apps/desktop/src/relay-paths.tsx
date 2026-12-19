@@ -124,7 +124,9 @@ function Result({ check }: { check: PathBuildCheck }) {
           s.tierHint[tier],
           check.quality,
           s.leansOnOld,
-          jointsNote(check.joints, s.joints),
+          [jointsNote(check.joints, s.joints), s.steps(check.stepsAcross ?? 0)]
+            .filter((note) => note !== "")
+            .join(" "),
         )}
       >
         {s.tier[tier]}
@@ -138,6 +140,11 @@ function Result({ check }: { check: PathBuildCheck }) {
       {check.lost.length > 0 && (
         <Chip tone="warning" title={s.lostHint(check.lost.join(", "))}>
           {s.lost(check.lost.length)}
+        </Chip>
+      )}
+      {(check.apart ?? 0) > 0 && (
+        <Chip tone="warning" title={s.apartHint}>
+          {s.apart(check.apart ?? 0)}
         </Chip>
       )}
     </>

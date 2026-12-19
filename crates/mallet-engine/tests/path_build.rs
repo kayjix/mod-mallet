@@ -1044,6 +1044,74 @@ fn places_that_went_along_are_asked_on_the_paths_laid_anew() {
     assert!(mallet_engine::spots_reach_relaid(&options, "Tamriel", &build(), &spots).is_none());
 }
 
+#[test]
+fn a_place_is_judged_where_the_moves_of_the_patch_put_it() {
+    use mallet_core::action_places::SpotState;
+    let root = tempfile::tempdir().unwrap();
+    let options = setup_with_land(root.path());
+    let centre = Some([WEST + 2048.0, SOUTH + 2048.0]);
+    // One on the paths, one far off them.
+    let spots = [spot_at(2, 120, 120), spot_at(3, 3000, 300)];
+    let state = |found: &mallet_core::action_places::SpotsReach, at: usize| {
+        found.spots.get(at).map(|spot| (spot.at, spot.state))
+    };
+
+    // Nothing moves: each where the game has it.
+    let still =
+        mallet_engine::spots_reach_after(&options, "Tamriel", centre, &spots, &[], (&[], &[]))
+            .unwrap();
+    assert_eq!(state(&still, 0), Some((spots[0].at, SpotState::Reached)));
+    assert_eq!(state(&still, 1), Some((spots[1].at, SpotState::OffPaths)));
+
+    // The far one is moved onto the paths: judged there, and the answer
+    // says where it then stands. The other stays as it is.
+    let moved = mallet_core::moves::ObjectMove {
+        object: spots[1].object.clone(),
+        cell: None,
+        from: spots[1].at,
+        offset: [-2700, -100, 0],
+        turn: 0,
+        teleport: None,
+        restore: None,
+    };
+    let there = [spots[1].at[0] - 2700, spots[1].at[1] - 100, 0];
+    let after = mallet_engine::spots_reach_after(
+        &options,
+        "Tamriel",
+        centre,
+        &spots,
+        &[],
+        (std::slice::from_ref(&moved), &[]),
+    )
+    .unwrap();
+    assert_eq!(state(&after, 0), Some((spots[0].at, SpotState::Reached)));
+    assert_eq!(
+        state(&after, 1),
+        Some((there, SpotState::Reached)),
+        "{after:?}"
+    );
+
+    // With the region laid anew in the same patch: over the paths it lays.
+    let relaid = mallet_engine::spots_reach_after(
+        &options,
+        "Tamriel",
+        centre,
+        &spots,
+        &[],
+        (
+            std::slice::from_ref(&moved),
+            &[relay_of(Vec::new(), vec![moved.clone()])],
+        ),
+    )
+    .unwrap();
+    assert_eq!(state(&relaid, 0), Some((spots[0].at, SpotState::Reached)));
+    assert_eq!(
+        state(&relaid, 1),
+        Some((there, SpotState::Reached)),
+        "{relaid:?}"
+    );
+}
+
 /// [`ground`] with two more triangles 300 units under the land, far from the
 /// wall and joined only to each other: buried paths nobody can walk.
 fn ground_with_buried() -> NavmeshData {

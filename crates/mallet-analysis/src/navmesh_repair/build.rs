@@ -71,6 +71,9 @@ pub struct Built {
     /// How many milliseconds the overlap rule took (joining open edges and
     /// settling given-back triangles under new ones); a measure for probes.
     pub overlap_millis: u32,
+    /// How many steps were laid from the paths around onto a stretch of new
+    /// paths that lies on what the patch moved (see `step_across`).
+    pub steps_across: u32,
     /// Corners where new paths met the paths around them only at the corner,
     /// and what was done about them (see `joints`).
     pub joints: super::Joints,

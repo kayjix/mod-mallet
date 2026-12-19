@@ -268,6 +268,10 @@ fn simplify(
         }
         chosen.extend(between);
     }
+    let chosen = without_stairs(raw, &chosen, &|index| {
+        let arriving = beyond.get(index).copied().unwrap_or(Edge::Wall);
+        matches!(arriving, Edge::Portal(_)) || matches!(leaving(index), Edge::Portal(_))
+    });
     chosen
         .iter()
         .filter_map(|index| {
@@ -280,6 +284,73 @@ fn simplify(
             })
         })
         .collect()
+}
+
+/// How far, in columns, a corner kept only because a wall becomes a drop
+/// there (or a drop a wall) may lie from the line between its neighbours and
+/// be left out. Every corner of a staircase of columns lies nearer than one
+/// column to the line it climbs along; a post or a bend of two columns lies
+/// farther and stays. One column was measured too: more slivers, the same
+/// benchmark.
+const STAIR: f64 = 1.5;
+
+/// The corners `chosen` of a traced loop (in its order) without the stairs
+/// of columns along a rim. A corner is kept wherever what lies beyond the
+/// outline changes, and along the rim of a pier or the gunwale of a boat a
+/// wall and a drop alternate from column to column: the outline kept a
+/// corner at every column, and the net filled the staircase with fans of
+/// slivers. Between the corners where a neighbouring region begins or ends
+/// (`at_border`; they stay, as both sides share them), the corners within
+/// [`STAIR`] columns of the line between their neighbours are left out, by
+/// Douglas and Peucker's rule again, so nothing moves by more than that.
+fn without_stairs(raw: &[Raw], chosen: &[usize], at_border: &dyn Fn(usize) -> bool) -> Vec<usize> {
+    if chosen.len() < 4 {
+        return chosen.to_vec();
+    }
+    let mut anchors: Vec<usize> = (0..chosen.len())
+        .filter(|position| chosen.get(*position).is_some_and(|index| at_border(*index)))
+        .collect();
+    if anchors.is_empty() {
+        // A loop with no neighbour: its two far ends stay, as when nothing
+        // pins a corner.
+        let key = |position: &usize| {
+            chosen
+                .get(*position)
+                .and_then(|index| raw.get(*index))
+                .map_or((i64::MAX, i64::MAX), |corner| (corner.x, corner.y))
+        };
+        anchors.extend((0..chosen.len()).min_by_key(key));
+        let highest = (0..chosen.len()).max_by_key(key);
+        if highest != anchors.first().copied() {
+            anchors.extend(highest);
+        }
+        anchors.sort_unstable();
+    }
+    let mut kept: Vec<usize> = Vec::with_capacity(chosen.len());
+    for (number, first) in anchors.iter().enumerate() {
+        let Some(last) = anchors.get((number + 1) % anchors.len()) else {
+            continue;
+        };
+        let length = (last + chosen.len() - first) % chosen.len();
+        // One anchor alone: the whole loop from it back to itself.
+        let length = if length == 0 && anchors.len() == 1 {
+            chosen.len()
+        } else {
+            length
+        };
+        let path: Vec<usize> = (0..=length)
+            .filter_map(|step| chosen.get((first + step) % chosen.len()).copied())
+            .collect();
+        if let Some(start) = path.first() {
+            kept.push(*start);
+        }
+        kept.extend(douglas(raw, &path, STAIR));
+    }
+    // Never fewer than a triangle's corners.
+    if kept.len() < 3 {
+        return chosen.to_vec();
+    }
+    kept
 }
 
 /// Which of the inner points of `path` (the first and the last are its

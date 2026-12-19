@@ -444,6 +444,22 @@ export interface Api {
     spots: { object: ObjectRef; at: [number, number, number] }[],
   ): Promise<SpotsReach | null>;
   /**
+   * Whether characters reach `spots` once the patch is made: each where the
+   * moves put it (its own, or that of what it stands on), over the paths the
+   * patch leaves (those over `hidden` cut out, carried along with `moves`,
+   * laid anew by `builds`). The answer names where each spot then stands.
+   * `null` if the setup cannot be read.
+   */
+  spotsReachAfter(
+    worldOrCell: string,
+    x: number | null,
+    y: number | null,
+    spots: { object: ObjectRef; at: [number, number, number] }[],
+    hidden: ObjectRef[],
+    moves: ObjectMove[],
+    builds: PathBuild[],
+  ): Promise<SpotsReach | null>;
+  /**
    * Where characters walk in the worldspace `worldOrCell` within `radius`
    * game units of `x`, `y`, or, with `x` and `y` null, in that interior cell
    * (ADR 0071): who made each piece of the paths, and where they run over
@@ -664,6 +680,16 @@ const tauriApi: Api = {
     invoke<SpotsReach | null>("spots_reach", { worldOrCell, x, y, spots, hidden }),
   spotsReachRelaid: (world, build, spots) =>
     invoke<SpotsReach | null>("spots_reach_relaid", { world, build, spots }),
+  spotsReachAfter: (worldOrCell, x, y, spots, hidden, moves, builds) =>
+    invoke<SpotsReach | null>("spots_reach_after", {
+      worldOrCell,
+      x,
+      y,
+      spots,
+      hidden,
+      moves,
+      builds,
+    }),
   areaPaths: (worldOrCell, x, y, radius, hidden) =>
     invoke<AreaPaths | null>("area_paths", { worldOrCell, x, y, radius, hidden }),
   areaRoutes: (worldOrCell, x, y, radius, hidden, repaired, moves, builds) =>

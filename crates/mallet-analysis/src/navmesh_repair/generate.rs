@@ -217,6 +217,7 @@ pub fn generate(generation: &Generation<'_>) -> Built {
         inside_buildings: 0,
         given_back: 0,
         overlap_millis: 0,
+        steps_across: 0,
         restored: BTreeSet::new(),
         joints: super::Joints::default(),
         timings: navmesh_gen::Timings {
@@ -886,6 +887,27 @@ fn height_in(corners: &[[f64; 3]; 3], point: [f64; 3]) -> Option<f64> {
         .then_some(first * a[2] + second * b[2] + third * c[2])
 }
 
+/// The number of the corner at `at` among `corners`, added where there is
+/// none yet at its spot within a step of its height (`by_place` keeps the
+/// corners of each spot).
+fn corner_at(
+    at: Point,
+    corners: &mut Vec<Point>,
+    by_place: &mut HashMap<(i64, i64), Vec<usize>>,
+) -> usize {
+    let known = by_place.entry(place_key(at)).or_default();
+    if let Some(found) = known.iter().find(|number| {
+        corners
+            .get(**number)
+            .is_some_and(|other| (other[2] - at[2]).abs() <= BORDER_STEP_F)
+    }) {
+        return *found;
+    }
+    corners.push(at);
+    known.push(corners.len() - 1);
+    corners.len() - 1
+}
+
 /// A corner's spot rounded to whole game units.
 #[allow(clippy::cast_possible_truncation)]
 fn place_key(at: Point) -> (i64, i64) {
@@ -994,7 +1016,17 @@ pub fn join_swimming(
         .flat_map(|surface| surface.triangles().iter())
         .map(|corners| Tri { corners: *corners })
         .collect();
-    let mut built = lay_over(work, near, place, (min, max), solids, &carved, &[], None);
+    let mut built = lay_over(
+        work,
+        near,
+        place,
+        (min, max),
+        solids,
+        &carved,
+        &[],
+        None,
+        None,
+    );
     built.inside_buildings = u32::try_from(inside).unwrap_or(u32::MAX);
     let (blocks_new, blocks_around) = (
         super::joints::blocked_by(&new),
@@ -1015,7 +1047,10 @@ pub fn join_swimming(
 /// the open edges of the paths of `work` that stay, and lays what joins them
 /// into the meshes. The door entries `work` took out go to the new triangles
 /// beside the doors of `doors`, where there are any. With `wanted`, paths
-/// are made only where it says so (a point of the ground).
+/// are made only where it says so (a point of the ground). With `brought`,
+/// a stretch that lies on what the patch brings is laid though no open edge
+/// reaches it, with the step onto it where one can be taken
+/// ([`super::step_across`]).
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 pub(super) fn lay_over(
     mut work: Work<'_>,
@@ -1026,6 +1061,7 @@ pub(super) fn lay_over(
     ground_taken_out: &[[Point; 3]],
     doors: &[PlacedDestination],
     wanted: Option<&dyn Fn([f64; 3]) -> bool>,
+    brought: Option<&super::step_across::Brought<'_>>,
 ) -> Built {
     let mut lap = navmesh_gen::Lap::start();
     let started = std::time::Instant::now();
@@ -1049,7 +1085,7 @@ pub(super) fn lay_over(
     // The paths that stay are ground too, so that the ground beside them does
     // not look like an edge, whatever the land says.
     solids.extend(still.iter().map(|corners| Tri { corners: *corners }));
-    let paths = PathIndex::new(still);
+    let paths = PathIndex::new(still.clone());
     let (points, segments, sides) = open_edges_of(&work, place, min, max);
     // Ground where no paths are wanted is left out as ground with paths is.
     let covered =
@@ -1091,26 +1127,12 @@ pub(super) fn lay_over(
     // corners are the same, so that their triangles join.
     let mut corners: Vec<Point> = Vec::new();
     let mut by_place: HashMap<(i64, i64), Vec<usize>> = HashMap::default();
-    let mut index_of = |at: Point, corners: &mut Vec<Point>| -> usize {
-        let key = place_key(at);
-        let known = by_place.entry(key).or_default();
-        if let Some(found) = known.iter().find(|number| {
-            corners
-                .get(**number)
-                .is_some_and(|other| (other[2] - at[2]).abs() <= BORDER_STEP_F)
-        }) {
-            return *found;
-        }
-        corners.push(at);
-        known.push(corners.len() - 1);
-        corners.len() - 1
-    };
     let mut triangles: Vec<[usize; 3]> = Vec::new();
     for mesh in &generated.meshes {
         let numbers: Vec<usize> = mesh
             .vertices
             .iter()
-            .map(|vertex| index_of(*vertex, &mut corners))
+            .map(|vertex| corner_at(*vertex, &mut corners, &mut by_place))
             .collect();
         for triangle in &mesh.triangles {
             let (Some(a), Some(b), Some(c)) = (
@@ -1140,7 +1162,39 @@ pub(super) fn lay_over(
     }
     let ground = Ground::new(near);
     let mut laid = Vec::new();
-    for group in super::joined_groups(&triangles, &side_map) {
+    // What the patch brings and no open edge reaches (the deck of a boat it
+    // moved): kept, and joined by a step where an edge of the paths faces it.
+    let stepped = brought.map(|brought| {
+        // What the paths said was ground is something to stand on too.
+        let old_ground = PathIndex::new(still.iter().chain(ground_taken_out).copied().collect());
+        let supported = |point: Point| (brought.supported)(point) || old_ground.covers(point);
+        let brought = super::step_across::Brought {
+            carries: brought.carries,
+            blocked: brought.blocked,
+            supported: &supported,
+            in_body: brought.in_body,
+        };
+        super::step_across::step_across(
+            &mut corners,
+            &mut triangles,
+            &mut side_map,
+            &sides,
+            &still,
+            place,
+            doors,
+            &brought,
+            &mut |at, corners| corner_at(at, corners, &mut by_place),
+        )
+    });
+    let kept: BTreeSet<usize> = stepped
+        .as_ref()
+        .map_or_default(|stepped| stepped.kept.iter().copied().collect());
+    for group in super::groups_of(&triangles) {
+        if !super::joins_a_side(&triangles, &group, &side_map)
+            && !group.iter().any(|number| kept.contains(number))
+        {
+            continue;
+        }
         let group_triangles: Vec<[usize; 3]> = group
             .iter()
             .filter_map(|number| triangles.get(*number).copied())
@@ -1180,6 +1234,9 @@ pub(super) fn lay_over(
         inside_buildings: 0,
         given_back: 0,
         overlap_millis: 0,
+        steps_across: stepped.map_or(0, |stepped| {
+            u32::try_from(stepped.steps).unwrap_or(u32::MAX)
+        }),
         restored: BTreeSet::new(),
         joints: super::Joints::default(),
         timings: navmesh_gen::Timings {

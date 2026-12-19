@@ -43,6 +43,11 @@ export interface PathsRelayTexts {
   reachedHint: (names: string) => string;
   lost: (count: number) => string;
   lostHint: (names: string) => string;
+  /** New paths on something moved that no way leads onto, and why. */
+  apart: (count: number) => string;
+  apartHint: string;
+  /** Added to the tooltip of the tier: something moved was joined by steps across; empty for none. */
+  steps: (count: number) => string;
   keep: string;
   discard: string;
   kept: string;
@@ -83,6 +88,15 @@ const en: PathsRelayTexts = {
   lost: (count) => (count === 1 ? "1 place lost" : `${count} places lost`),
   lostHint: (names) =>
     `Characters reach these today and not with the new paths: ${names}. They stood where something is hidden or moved, or were reached only through it.`,
+  apart: (count) => (count === 1 ? "1 part stands alone" : `${count} parts stand alone`),
+  apartHint:
+    "New paths lie on something you moved, but nothing leads onto them: it stands more than a step away from the paths around. Characters who start there can walk about on it; nobody else gets there. Move it to within a step of a pier or the ground and lay the paths again to join it.",
+  steps: (count) =>
+    count === 0
+      ? ""
+      : count === 1
+        ? "What you moved is joined to the paths beside it by 1 step across."
+        : `What you moved is joined to the paths beside it by ${count} steps across.`,
   keep: "Keep in the patch",
   discard: "Discard",
   kept: "Laid anew in the patch",
@@ -124,6 +138,15 @@ const de: PathsRelayTexts = {
   lost: (count) => (count === 1 ? "1 Ort verloren" : `${count} Orte verloren`),
   lostHint: (names) =>
     `Figuren erreichen diese heute, mit den neuen Wegen aber nicht: ${names}. Sie standen dort, wo etwas versteckt oder verschoben wird, oder waren nur dadurch erreichbar.`,
+  apart: (count) => (count === 1 ? "1 Teil steht für sich" : `${count} Teile stehen für sich`),
+  apartHint:
+    "Neue Wege liegen auf etwas, das du verschoben hast, aber nichts führt auf sie: Es steht mehr als einen Schritt von den Wegen ringsum entfernt. Figuren, die dort starten, können darauf herumgehen; sonst kommt niemand hin. Schiebe es bis auf einen Schritt an einen Steg oder den Boden heran und verlege die Wege neu, dann wird es verbunden.",
+  steps: (count) =>
+    count === 0
+      ? ""
+      : count === 1
+        ? "Was du verschoben hast, ist durch 1 Schritt mit den Wegen daneben verbunden."
+        : `Was du verschoben hast, ist durch ${count} Schritte mit den Wegen daneben verbunden.`,
   keep: "Im Patch behalten",
   discard: "Verwerfen",
   kept: "Im Patch neu verlegt",

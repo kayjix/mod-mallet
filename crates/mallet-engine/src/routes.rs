@@ -272,7 +272,7 @@ pub fn area_routes(
 
 /// The moves with those of what stands on the moved objects outside and has
 /// no move of its own.
-fn with_carried(
+pub(crate) fn with_carried(
     options: &ScanOptions,
     place: &str,
     outside: bool,
@@ -290,7 +290,7 @@ fn with_carried(
 /// change as carried along (ADR 0096) and, on top, the meshes each region
 /// of `builds` lays anew in the place. `after` again where the moves change
 /// no mesh.
-fn after_moves(
+pub(crate) fn after_moves(
     options: &ScanOptions,
     (place, centre): (&str, Option<[f32; 2]>),
     near: &NearHidden,

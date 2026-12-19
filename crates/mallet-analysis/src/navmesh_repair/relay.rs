@@ -482,6 +482,44 @@ fn relay_pass(
                 .as_ref()
                 .is_some_and(|changed| changed.carries(point))
     };
+    // What the patch brings into the place gets paths though no open edge
+    // reaches it, and the step onto it.
+    let carries = |point: Point| {
+        changed
+            .as_ref()
+            .is_some_and(|changed| changed.carries(point))
+    };
+    // A wall or a fence through a step at a knee's or a chest's height.
+    let stands = |corners: [Point; 3]| surfaces.iter().any(|surface| surface.crosses(corners));
+    // What lies in the column of a point of a step: a face of a solid from
+    // `low` to `high` over the point.
+    let face_between = |point: Point, low: f64, high: f64| {
+        surfaces.iter().any(|surface| {
+            surface
+                .parts_near(point[0], point[1], 0.0)
+                .iter()
+                .filter_map(|part| super::build::plane_at(part, point[0], point[1]))
+                .any(|height| height >= point[2] + low && height <= point[2] + high)
+        })
+    };
+    let terrain = crate::walkways::Ground::new(near);
+    let (under, step) = (super::step_across::UNDERFOOT, super::step_across::STEP);
+    let supported = |point: Point| {
+        face_between(point, -under, step)
+            || match place {
+                Place::Exterior { worldspace } => terrain
+                    .height(worldspace, point[0], point[1])
+                    .is_some_and(|height| height >= point[2] - under && height <= point[2] + step),
+                Place::Interior { .. } => false,
+            }
+    };
+    let in_body = |point: Point| face_between(point, step + 1.0, super::step_across::BODY);
+    let brought = super::step_across::Brought {
+        carries: &carries,
+        blocked: &stands,
+        supported: &supported,
+        in_body: &in_body,
+    };
     let mut built = lay_over(
         work,
         near,
@@ -491,6 +529,7 @@ fn relay_pass(
         &ground,
         destinations,
         knew.map(|_| &wanted as &dyn Fn([f64; 3]) -> bool),
+        changed.as_ref().map(|_| &brought),
     );
     built.inside_buildings = inside;
     mark_swimming(&mut built, &swum);
@@ -1873,5 +1912,280 @@ mod thorough_tests {
             "{}",
             measured.line()
         );
+    }
+}
+
+#[cfg(test)]
+mod moved_tests {
+    //! What a patch moves gets paths on its top ([`super::super::step_across`]):
+    //! a pier of the game with paths at 200 units, no land under it, and a
+    //! deck (a block 512 long with its top at 208) that the patch moves from
+    //! far away to beside the pier's east edge.
+
+    use std::collections::BTreeSet;
+
+    use mallet_core::facts::RecordId;
+    use mallet_core::facts::models::{CollisionMesh, ModelMesh};
+    use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
+    use mallet_core::facts::objects::{Bounds, PlacedObject};
+
+    use super::*;
+
+    fn id(plugin: &str, local_id: u32) -> RecordId {
+        RecordId::new(plugin, local_id)
+    }
+
+    fn outside() -> Place {
+        Place::Exterior {
+            worldspace: id("Skyrim.esm", 0x3C),
+        }
+    }
+
+    /// The pier's paths: 1,024 units from 0,0 in squares of 256, at 200.
+    fn pier() -> NavmeshShape {
+        let (count, step) = (4u32, 256i32);
+        let mut vertices = Vec::new();
+        for row in 0..=count {
+            for column in 0..=count {
+                vertices.push([
+                    i32::try_from(column).unwrap_or(0) * step,
+                    i32::try_from(row).unwrap_or(0) * step,
+                    200,
+                ]);
+            }
+        }
+        let at = |column: u32, row: u32| row * (count + 1) + column;
+        let mut triangles: Vec<[u32; 3]> = Vec::new();
+        for row in 0..count {
+            for column in 0..count {
+                triangles.push([
+                    at(column, row),
+                    at(column + 1, row),
+                    at(column + 1, row + 1),
+                ]);
+                triangles.push([
+                    at(column, row),
+                    at(column + 1, row + 1),
+                    at(column, row + 1),
+                ]);
+            }
+        }
+        let edges = vec![[Beyond::Nothing, Beyond::Nothing, Beyond::Nothing]; triangles.len()];
+        let mut shape = NavmeshShape {
+            id: id("Skyrim.esm", 0x210),
+            plugin: "Skyrim.esm".to_owned(),
+            used: true,
+            place: outside(),
+            place_name: None,
+            vertices,
+            triangles,
+            edges,
+            doors: Vec::new(),
+        };
+        for index in 0..shape.triangles.len() {
+            for edge in 0..3 {
+                let (a, b) = (
+                    shape.triangles[index][edge],
+                    shape.triangles[index][(edge + 1) % 3],
+                );
+                if let Some(other) = shape
+                    .triangles
+                    .iter()
+                    .position(|other| (0..3).any(|k| other[k] == b && other[(k + 1) % 3] == a))
+                {
+                    shape.edges[index][edge] = Beyond::Triangle(u32::try_from(other).unwrap_or(0));
+                }
+            }
+        }
+        shape
+    }
+
+    /// A thing of `Boats.esp` whose west edge lies at `west`, its middle at
+    /// 512 north.
+    fn thing(west: i32) -> PlacedObject {
+        PlacedObject {
+            id: id("Boats.esp", 0x800),
+            plugin: "Boats.esp".to_owned(),
+            base: id("Boats.esp", 0x801),
+            place: outside(),
+            position: [west, 512, 0],
+            rotation: [0, 0, 0],
+            scale: 1000,
+            persistent: false,
+            large: false,
+            moved: None,
+        }
+    }
+
+    /// A box `long` east and `wide` north with its top at 208, hung 100 over
+    /// nothing (too low a room under it to be a floor).
+    fn shape_of(long: i32, wide: i32) -> (Bounds, ModelMesh) {
+        let bounds = Bounds {
+            min: [0, -wide / 2, 100],
+            max: [long, wide / 2, 208],
+        };
+        let (min, max) = (bounds.min, bounds.max);
+        let points = (0..8usize)
+            .map(|corner| {
+                let pick = |bit: usize, axis: usize| {
+                    if corner & bit == 0 {
+                        min[axis]
+                    } else {
+                        max[axis]
+                    }
+                };
+                [pick(1, 0), pick(2, 1), pick(4, 2)]
+            })
+            .collect();
+        let triangles = vec![
+            [0, 1, 3],
+            [0, 3, 2],
+            [4, 5, 7],
+            [4, 7, 6],
+            [0, 1, 5],
+            [0, 5, 4],
+            [2, 3, 7],
+            [2, 7, 6],
+            [0, 2, 6],
+            [0, 6, 4],
+            [1, 3, 7],
+            [1, 7, 5],
+        ];
+        let model = ModelMesh {
+            points: Vec::new(),
+            triangles: Vec::new(),
+            collision: Some(CollisionMesh { points, triangles }),
+        };
+        (bounds, model)
+    }
+
+    /// The region around the pier's east end laid anew, with the thing of
+    /// `size` (east, north) standing at `after` after the patch and at
+    /// `before` before it.
+    fn laid(after: i32, before: i32, size: (i32, i32)) -> Built {
+        let near = NearHidden {
+            navmeshes: vec![pier()],
+            ground: Vec::new(),
+        };
+        let (bounds, model) = shape_of(size.0, size.1);
+        let (now, then) = (thing(after), thing(before));
+        let hidden = |object| Hidden {
+            object,
+            mesh: Some(&model),
+            bounds: Some(&bounds),
+            kind: None,
+        };
+        let world = [hidden(&now)];
+        let was = [hidden(&then)];
+        let region = Region::around([[768.0, 128.0], [1900.0, 896.0]], 0.0).unwrap();
+        relay_given_back(
+            &near,
+            &outside(),
+            &region,
+            &world,
+            &was,
+            &[],
+            &[],
+            Some(&was),
+        )
+    }
+
+    /// The new triangles east of `west`, by their numbers in the pier's mesh
+    /// as the repair leaves it.
+    fn on_the_thing(built: &Built, west: f64) -> Vec<u32> {
+        let Some(mesh) = built.repair.navmeshes.first() else {
+            return Vec::new();
+        };
+        mesh.added
+            .iter()
+            .copied()
+            .filter(|number| {
+                triangle_of(&mesh.after, *number)
+                    .is_some_and(|corners| super::super::centroid(&corners)[0] > west)
+            })
+            .collect()
+    }
+
+    /// The triangles one walks to from triangle 0 of the pier, which stays.
+    fn walked(built: &Built) -> BTreeSet<u32> {
+        let mut seen = BTreeSet::from([0u32]);
+        let Some(mesh) = built.repair.navmeshes.first() else {
+            return seen;
+        };
+        let mut open = vec![0u32];
+        while let Some(number) = open.pop() {
+            for beyond in mesh.after.edges.get(number as usize).into_iter().flatten() {
+                if let Beyond::Triangle(next) = beyond
+                    && !mesh.removed.contains(next)
+                    && seen.insert(*next)
+                {
+                    open.push(*next);
+                }
+            }
+        }
+        seen
+    }
+
+    fn apart(built: &Built) -> usize {
+        built
+            .repair
+            .laid
+            .iter()
+            .filter(|laid| laid.joined == 0)
+            .count()
+    }
+
+    #[test]
+    fn a_deck_moved_beside_a_pier_gets_paths_and_the_step_onto_it() {
+        // Twenty-four units of water between the pier's edge and the deck.
+        let built = laid(1048, 6000, (512, 512));
+        let deck = on_the_thing(&built, 1064.0);
+        assert!(deck.len() >= 2, "paths on the deck: {deck:?}");
+        assert!(built.steps_across >= 1, "a step from the pier");
+        assert_eq!(apart(&built), 0, "nothing stays apart");
+        let reached = walked(&built);
+        assert!(
+            deck.iter().all(|number| reached.contains(number)),
+            "a character walks from the pier onto the deck"
+        );
+    }
+
+    #[test]
+    fn a_deck_out_of_a_step_s_reach_is_laid_and_stays_apart() {
+        // Two hundred units of water: nobody steps across.
+        let built = laid(1224, 6000, (512, 512));
+        let deck = on_the_thing(&built, 1248.0);
+        assert!(deck.len() >= 2, "paths on the deck all the same: {deck:?}");
+        assert_eq!(built.steps_across, 0);
+        assert_eq!(apart(&built), 1, "and they are counted as apart");
+        let reached = walked(&built);
+        assert!(deck.iter().all(|number| !reached.contains(number)));
+    }
+
+    #[test]
+    fn a_deck_beyond_a_wide_stretch_of_water_stays_apart() {
+        // Ninety-six units of water: the edges of the paths lie within reach
+        // of each other, but nobody steps over that much of nothing.
+        let built = laid(1120, 6000, (512, 512));
+        let deck = on_the_thing(&built, 1136.0);
+        assert!(deck.len() >= 2, "paths on the deck: {deck:?}");
+        assert_eq!(built.steps_across, 0);
+        assert_eq!(apart(&built), 1);
+    }
+
+    #[test]
+    fn a_small_thing_moved_gets_no_paths_of_its_own() {
+        // The top of a crate, a square metre and a half, off the pier.
+        let built = laid(1224, 6000, (104, 104));
+        assert_eq!(on_the_thing(&built, 1200.0), Vec::<u32>::new());
+        assert_eq!(apart(&built), 0);
+    }
+
+    #[test]
+    fn a_deck_the_patch_did_not_move_is_left_as_it_was() {
+        // It stood there before: the game's paths never ran onto it.
+        let built = laid(1224, 1224, (512, 512));
+        assert_eq!(on_the_thing(&built, 1248.0), Vec::<u32>::new());
+        assert_eq!(apart(&built), 0);
     }
 }
