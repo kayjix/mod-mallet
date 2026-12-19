@@ -48,7 +48,7 @@ struct Reference {
 
 /// The reference places: where regressions of the 3D views showed on a
 /// real setup. The points are where the game's own plugins put them.
-const PLACES: [Reference; 8] = [
+const PLACES: [Reference; 10] = [
     Reference {
         name: "Windhelm, Candlehearth Hall",
         world: "Tamriel",
@@ -98,6 +98,22 @@ const PLACES: [Reference; 8] = [
         world: "Tamriel",
         centre: [-63_488.0, 92_160.0],
         boats: true,
+    },
+    // Two places where a later mod took a mod's paths away and Mod Mallet
+    // laid them anew badly (2026-12-19): a farmhouse of JK's Riften Outskirts
+    // across the border of Tamriel 41,-23 and 42,-23, and the tower of JK's
+    // Rift Retreat in Tamriel 19,-18.
+    Reference {
+        name: "Riften Stables (Tamriel 42,-23)",
+        world: "Tamriel",
+        centre: [171_950.0, -90_700.0],
+        boats: false,
+    },
+    Reference {
+        name: "Rift Retreat, the tower (Tamriel 19,-18)",
+        world: "Tamriel",
+        centre: [81_200.0, -70_300.0],
+        boats: false,
     },
 ];
 

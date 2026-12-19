@@ -49,6 +49,7 @@ mod ease;
 mod generate;
 mod give_back;
 mod joints;
+mod measure;
 mod overlap;
 mod pockets;
 mod relay;
@@ -67,9 +68,12 @@ pub use generate::{
 };
 pub use joints::{Joints, count_joints};
 pub(crate) use joints::{blocked_by as joints_blocked_by, join_shape};
+pub use measure::{Hole, Measured, MeasuredTriangle, land_height, measure, solid_triangles};
 pub use overlap::{Overlap, new_over_kept, overlaps_left, without_given_back};
 pub use relay::over_swimming;
-pub use relay::{REGION_MARGIN, Region, relay, relay_given_back, relay_swimming};
+pub use relay::{
+    Knew, REGION_MARGIN, Region, relay, relay_given_back, relay_swimming, relay_thorough,
+};
 pub use slits::{
     Context as SlitContext, Found as SlitsFound, Left as SlitsLeft, MOST_WIDTH as SLIT_MOST_WIDTH,
     NEAR_ANCHOR as SLIT_NEAR_ANCHOR, Roads, Slit, Survey as SlitSurvey,

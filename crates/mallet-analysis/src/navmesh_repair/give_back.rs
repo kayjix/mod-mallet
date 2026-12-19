@@ -44,6 +44,14 @@ impl Changed {
         Self { surfaces }
     }
 
+    /// Whether a changed solid carries `point`: paths laid on what the
+    /// patch brings (the deck of a pier it moved).
+    pub(super) fn carries(&self, point: Point) -> bool {
+        self.surfaces
+            .iter()
+            .any(|surface| surface.carries_anywhere(point))
+    }
+
     /// Whether a changed solid stands in the way of a character on the
     /// triangle with `corners`: at its foot and at its body, over its middle
     /// and along its edges, or through it as a thin wall does.

@@ -62,14 +62,44 @@ fn after_move(object: &PlacedObject, each: &ObjectMove) -> PlacedObject {
     }
 }
 
+/// What a probe is shown of a place laid anew, beside what [`Made`] keeps:
+/// the world the paths were laid over.
+// Only the probes of the real setup read it.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) struct Seen<'a> {
+    /// The paths and the land read.
+    pub(crate) near: &'a mallet_core::facts::navmeshes::NearHidden,
+    /// The worldspace or the cell.
+    pub(crate) place: &'a Place,
+    /// The region laid anew.
+    pub(crate) region: Region,
+    /// Everything solid that stands there after the patch.
+    pub(crate) world: &'a [Hidden<'a>],
+    /// The model of each of those, where it has one.
+    pub(crate) models: Vec<Option<String>>,
+    /// What was made.
+    pub(crate) built: &'a navmesh_repair::Built,
+}
+
 /// Reads the place of `build` and lays the paths of its region anew, in the
 /// world as it looks with `hidden` hidden and `moves` made.
-#[allow(clippy::too_many_lines)]
 pub(crate) fn made(
     options: &ScanOptions,
     build: &PathBuild,
     hidden: &[ObjectRef],
     patch_moves: &[ObjectMove],
+) -> Result<Made, PathBuildRefusal> {
+    made_seen(options, build, hidden, patch_moves, &mut |_| {})
+}
+
+/// As [`made`], showing `see` the world the paths were laid over.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn made_seen(
+    options: &ScanOptions,
+    build: &PathBuild,
+    hidden: &[ObjectRef],
+    patch_moves: &[ObjectMove],
+    see: &mut dyn FnMut(&Seen<'_>),
 ) -> Result<Made, PathBuildRefusal> {
     let game = options.game().map_err(|_| PathBuildRefusal::NotRead)?;
     if mallet_game_bethesda::moves::plugin_format(game).is_none() {
@@ -299,6 +329,7 @@ pub(crate) fn made(
         };
         standing.push((found, shape));
     }
+    let ancestry = reader.ancestry().clone();
     drop(reader);
     // Objects left unread would be empty space to the new paths: refuse.
     if capped {
@@ -327,7 +358,14 @@ pub(crate) fn made(
                 .map(|(object, shape)| shape.hidden(object, &meshes)),
         )
         .collect();
-    let result = navmesh_repair::relay_given_back(
+    // Whose paths were made knowing whose objects: their own, the game's and
+    // those of the plugins they build on.
+    let knew = |mesh: &str, owner: &str| {
+        mesh.eq_ignore_ascii_case(owner)
+            || game.is_official(owner)
+            || ancestry.builds_on(mesh, owner)
+    };
+    let mut thorough = navmesh_repair::relay_thorough(
         &near,
         &place,
         &region,
@@ -336,10 +374,59 @@ pub(crate) fn made(
         &destinations,
         &swimming,
         Some(&before),
+        Some(&knew),
     );
+    crate::path_build::keep_touched(&mut thorough, &near, false);
+    let mut made = Made {
+        near,
+        destinations,
+        around,
+        built: thorough,
+    };
+    // The clean cut takes out what unknown objects stand in and never gives
+    // it back. Where that costs a place characters reach today, or the
+    // rating, the cut by the region alone is made too, and the better of the
+    // two is kept: a place reached matters more than a tidy net.
+    let first = standing_of(build, &made);
+    if first != BEST {
+        let mut plain = navmesh_repair::relay_given_back(
+            &made.near,
+            &place,
+            &region,
+            &world,
+            &left,
+            &made.destinations,
+            &swimming,
+            Some(&before),
+        );
+        crate::path_build::keep_touched(&mut plain, &made.near, false);
+        let thorough = std::mem::replace(&mut made.built, plain);
+        let second = standing_of(build, &made);
+        if second >= first {
+            made.built = thorough;
+        }
+        tracing::debug!(
+            location = ?build.location,
+            ?first,
+            ?second,
+            "a region laid anew both ways"
+        );
+    }
+    see(&Seen {
+        near: &made.near,
+        place: &place,
+        region,
+        world: &world,
+        models: standing
+            .iter()
+            .map(|(_, shape)| shape.model.clone())
+            .collect(),
+        built: &made.built,
+    });
     drop(before);
     drop(world);
     drop(left);
+    let result = &made.built;
     if result.too_large || result.repair.added() > MOST_LAID {
         return Err(PathBuildRefusal::TooLarge);
     }
@@ -347,15 +434,38 @@ pub(crate) fn made(
     if result.repair.removed() > 0 && result.repair.added() == 0 {
         return Err(PathBuildRefusal::NothingJoins);
     }
-    let mut result = result;
-    crate::path_build::keep_touched(&mut result, &near, false);
-    Ok(Made {
-        near,
-        destinations,
-        around,
-        built: result,
-    })
+    Ok(made)
 }
+
+/// How a region laid anew stands, the less the better: whether it cannot be
+/// used at all, how many places characters reach today it loses, and its
+/// rating (0 for good).
+type Standing = (bool, usize, u8);
+
+/// The best a region laid anew can stand: usable, nothing lost, rated good.
+const BEST: Standing = (false, 0, 0);
+
+/// How `made` stands ([`Standing`]).
+fn standing_of(build: &PathBuild, made: &Made) -> Standing {
+    use mallet_core::path_build::PathQualityTier;
+    let laid = &made.built;
+    let unusable = laid.too_large || (laid.repair.removed() > 0 && laid.repair.added() == 0);
+    let check = crate::path_build::describe(build, made);
+    let rating = match check.quality.map(|quality| quality.tier) {
+        Some(PathQualityTier::Good) => 0,
+        Some(PathQualityTier::Okay) => 1,
+        Some(PathQualityTier::Experimental) => 2,
+        None => 3,
+    };
+    (
+        unusable || check.refusal.is_some(),
+        check.lost.len(),
+        rating,
+    )
+}
+
+#[cfg(test)]
+mod laid_probe;
 
 #[cfg(test)]
 mod probe {
@@ -393,13 +503,13 @@ mod probe {
     /// One net of triangles for walking along: the meshes the game uses (a
     /// repaired mesh as the repair leaves it), the triangles cut out leading
     /// nowhere.
-    struct Net<'a> {
+    pub(super) struct Net<'a> {
         shapes: Vec<&'a mallet_core::facts::navmeshes::NavmeshShape>,
         removed: Vec<std::collections::BTreeSet<u32>>,
     }
 
     impl Net<'_> {
-        fn of(made: &Made, after: bool) -> Net<'_> {
+        pub(super) fn of(made: &Made, after: bool) -> Net<'_> {
             let mut shapes = Vec::new();
             let mut removed = Vec::new();
             for (index, shape) in made.near.navmeshes.iter().enumerate() {
@@ -1015,7 +1125,7 @@ mod probe {
     /// given-back triangles (they fail where those are cut out again), how
     /// many triangles were given back, how many new triangles lie over a
     /// triangle of the old paths that stays, and the places lost.
-    fn proof_line(name: &str, build: &PathBuild, made: &Made) -> String {
+    pub(super) fn proof_line(name: &str, build: &PathBuild, made: &Made) -> String {
         let check = crate::path_build::describe(build, made);
         let through = crate::relay_through::through_ways(made);
         let before: Vec<mallet_core::facts::navmeshes::NavmeshShape> = made
@@ -1240,11 +1350,11 @@ mod probe {
         }
     }
 
-    type Key = (usize, u32);
+    pub(super) type Key = (usize, u32);
 
     /// The parts of a net: the triangles that are not cut and that lead onto
     /// each other, a list of each.
-    fn parts_of(net: &Net<'_>) -> Vec<HashSet<Key>> {
+    pub(super) fn parts_of(net: &Net<'_>) -> Vec<HashSet<Key>> {
         let mut seen: HashSet<Key> = HashSet::new();
         let mut parts = Vec::new();
         for (mesh, shape) in net.shapes.iter().enumerate() {
@@ -1281,7 +1391,7 @@ mod probe {
 
     /// The triangle of `net` whose middle lies nearest to `at`: how far, which
     /// one, and how much higher it lies.
-    fn nearest(net: &Net<'_>, at: [f64; 3]) -> Option<(f64, Key, f64)> {
+    pub(super) fn nearest(net: &Net<'_>, at: [f64; 3]) -> Option<(f64, Key, f64)> {
         let mut best: Option<(f64, Key, f64)> = None;
         for (mesh, shape) in net.shapes.iter().enumerate() {
             for number in 0..u32::try_from(shape.triangles.len()).unwrap_or(0) {

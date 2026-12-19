@@ -828,6 +828,29 @@ impl PathIndex {
         Self { triangles, buckets }
     }
 
+    /// Whether `x`, `y` lies in a triangle seen from above, whatever its
+    /// height, or within `margin` of one along the axes.
+    pub(super) fn over(&self, x: f64, y: f64, margin: f64) -> bool {
+        [
+            [x, y],
+            [x - margin, y],
+            [x + margin, y],
+            [x, y - margin],
+            [x, y + margin],
+        ]
+        .iter()
+        .any(|[x, y]| {
+            let key = (bucket_of(*x), bucket_of(*y));
+            self.buckets.get(&key).is_some_and(|numbers| {
+                numbers.iter().any(|number| {
+                    self.triangles
+                        .get(*number)
+                        .is_some_and(|corners| height_in(corners, [*x, *y, 0.0]).is_some())
+                })
+            })
+        })
+    }
+
     /// Whether `point` lies on a triangle seen from above, at about its
     /// height (a step).
     pub(super) fn covers(&self, point: [f64; 3]) -> bool {
@@ -971,7 +994,7 @@ pub fn join_swimming(
         .flat_map(|surface| surface.triangles().iter())
         .map(|corners| Tri { corners: *corners })
         .collect();
-    let mut built = lay_over(work, near, place, (min, max), solids, &carved, &[]);
+    let mut built = lay_over(work, near, place, (min, max), solids, &carved, &[], None);
     built.inside_buildings = u32::try_from(inside).unwrap_or(u32::MAX);
     let (blocks_new, blocks_around) = (
         super::joints::blocked_by(&new),
@@ -991,8 +1014,9 @@ pub fn join_swimming(
 /// there) and `ground_taken_out` (what the paths taken out said was ground), joined to
 /// the open edges of the paths of `work` that stay, and lays what joins them
 /// into the meshes. The door entries `work` took out go to the new triangles
-/// beside the doors of `doors`, where there are any.
-#[allow(clippy::too_many_lines)]
+/// beside the doors of `doors`, where there are any. With `wanted`, paths
+/// are made only where it says so (a point of the ground).
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 pub(super) fn lay_over(
     mut work: Work<'_>,
     near: &NearHidden,
@@ -1001,6 +1025,7 @@ pub(super) fn lay_over(
     mut solids: Vec<Tri>,
     ground_taken_out: &[[Point; 3]],
     doors: &[PlacedDestination],
+    wanted: Option<&dyn Fn([f64; 3]) -> bool>,
 ) -> Built {
     let mut lap = navmesh_gen::Lap::start();
     let started = std::time::Instant::now();
@@ -1026,7 +1051,9 @@ pub(super) fn lay_over(
     solids.extend(still.iter().map(|corners| Tri { corners: *corners }));
     let paths = PathIndex::new(still);
     let (points, segments, sides) = open_edges_of(&work, place, min, max);
-    let covered = |point: [f64; 3]| paths.covers(point);
+    // Ground where no paths are wanted is left out as ground with paths is.
+    let covered =
+        |point: [f64; 3]| paths.covers(point) || wanted.is_some_and(|wanted| !wanted(point));
     let collision = lap.lap();
     let columns = ((max[0] - min[0]) / 8.0) * ((max[1] - min[1]) / 8.0);
     let settings = Settings::skyrim(if columns <= FINE_COLUMNS { 8.0 } else { 16.0 });
