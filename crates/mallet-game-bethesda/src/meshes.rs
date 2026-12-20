@@ -144,7 +144,7 @@ pub(crate) fn file_state(file: &Path) -> Option<String> {
         .modified()
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |elapsed| elapsed.as_secs());
+        .map_or(0, |elapsed| elapsed.as_nanos());
     Some(format!("{}:{modified}", metadata.len()))
 }
 

@@ -131,7 +131,7 @@ fn address_library(extension: &str, dirs: &[PathBuf]) -> Vec<RuntimeVersion> {
 /// one. Files for Skyrim 1.5 are called `version-…`, those for 1.6 and
 /// later `versionlib-…`; some carry a further number after the version
 /// (`versionlib-1-6-1170-0-1.bin`).
-fn runtime_of_database(extension: &str, name: &str) -> Option<RuntimeVersion> {
+pub(crate) fn runtime_of_database(extension: &str, name: &str) -> Option<RuntimeVersion> {
     let lower = name.to_ascii_lowercase();
     let stem = lower.strip_suffix(&format!(".{extension}"))?;
     let rest = stem

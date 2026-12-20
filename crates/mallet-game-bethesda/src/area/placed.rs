@@ -6,6 +6,11 @@
 //! each placed object with its base, its cell and nothing else. Later
 //! plugins replace earlier versions of the same object, as in the game. The
 //! result keeps only counts, so it stays small next to the plugins.
+//!
+//! The count differs from what the map draws in two ways: an object that
+//! an enable parent switches off is counted (only objects switched off in
+//! their own record are left out), and a base whose model is reduced is
+//! not. Deleted objects and deleted bases are left out, as on the map.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -195,7 +200,8 @@ fn land_parent(record: &Record, table: &Table) -> Option<Key> {
 }
 
 /// The base objects with a model that can be seen, in the versions the game
-/// uses: the same ones [`AreaReader::base`] knows, with their editor IDs.
+/// uses, with their editor IDs. Unlike [`AreaReader::base`], models that
+/// stand in for others (reduced ones) are left out.
 fn read_bases(
     plugins: &[&(String, std::path::PathBuf)],
     names: &mut Names,
@@ -213,6 +219,11 @@ fn read_bases(
             let Some(key) = table.key(record.form_id) else {
                 continue;
             };
+            if record.flags & FLAG_DELETED != 0 {
+                // A deleted base is gone, whatever an earlier plugin gave it.
+                bases.remove(&key);
+                continue;
+            }
             let model = model_path(record).filter(|model| {
                 std::path::Path::new(model)
                     .extension()

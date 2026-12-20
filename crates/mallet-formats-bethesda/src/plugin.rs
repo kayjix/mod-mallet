@@ -275,7 +275,16 @@ pub fn read_request_versions<R: Read + Seek>(
     let (header, header_len) = read_plugin_header(reader)?;
     let mut damaged = 0;
 
-    while let Some(group_header) = read_header(reader, header_len)? {
+    loop {
+        let group_header = match read_header(reader, header_len)? {
+            HeaderRead::Full(header) => header,
+            HeaderRead::End => break,
+            HeaderRead::Partial => {
+                // The file ends in the middle of a header.
+                damaged += 1;
+                break;
+            }
+        };
         let mut bytes = Bytes::new(&group_header);
         let (Some(signature), Some(size), Some(label), Some(group_type)) = (
             bytes.signature(),
@@ -322,6 +331,17 @@ pub fn read_request_versions<R: Read + Seek>(
                 damaged += 1;
                 break;
             };
+            // A group that announces more than the file holds is truncated.
+            let start = reader.stream_position()?;
+            let end = reader.seek(SeekFrom::End(0))?;
+            if start
+                .checked_add(body_len)
+                .is_none_or(|target| target > end)
+            {
+                damaged += 1;
+                break;
+            }
+            reader.seek(SeekFrom::Start(start))?;
             reader.seek(SeekFrom::Current(offset))?;
         }
     }
@@ -344,27 +364,43 @@ pub fn resolve_form_id<'a>(
     (origin, form_id & 0x00FF_FFFF)
 }
 
-/// Reads up to one header of `len` bytes, at most [`HEADER_LEN`]. `None` at
-/// a clean end of the file, and also when the file ends in the middle of a
-/// header.
-fn read_header<R: Read>(reader: &mut R, len: usize) -> io::Result<Option<Vec<u8>>> {
+/// What [`read_header`] found.
+enum HeaderRead {
+    /// A whole header.
+    Full(Vec<u8>),
+    /// A clean end of the file.
+    End,
+    /// The file ends in the middle of a header.
+    Partial,
+}
+
+/// Reads up to one header of `len` bytes, at most [`HEADER_LEN`].
+fn read_header<R: Read>(reader: &mut R, len: usize) -> io::Result<HeaderRead> {
     let mut header = vec![0u8; len.min(HEADER_LEN)];
     let mut filled = 0;
     while let Some(rest) = header.get_mut(filled..).filter(|rest| !rest.is_empty()) {
         match reader.read(rest) {
-            Ok(0) => return Ok(None),
+            Ok(0) => {
+                return Ok(if filled == 0 {
+                    HeaderRead::End
+                } else {
+                    HeaderRead::Partial
+                });
+            }
             Ok(count) => filled += count,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(error) => return Err(error),
         }
     }
-    Ok(Some(header))
+    Ok(HeaderRead::Full(header))
 }
 
 /// Reads the plugin header record. Returns it with the length of every
 /// record and group header in this plugin.
 fn read_plugin_header<R: Read>(reader: &mut R) -> Result<(PluginHeader, usize), PluginError> {
-    let header = read_header(reader, HEADER_LEN)?.ok_or(PluginError::NotAPlugin)?;
+    let HeaderRead::Full(header) = read_header(reader, HEADER_LEN)? else {
+        return Err(PluginError::NotAPlugin);
+    };
     let mut bytes = Bytes::new(&header);
     let (Some(signature), Some(size), Some(flags)) = (bytes.signature(), bytes.u32(), bytes.u32())
     else {
@@ -390,6 +426,7 @@ fn read_plugin_header<R: Read>(reader: &mut R) -> Result<(PluginHeader, usize), 
         .read_to_end(&mut data)?;
 
     let masters = read_subrecords(&data)
+        .0
         .into_iter()
         .filter(|subrecord| &subrecord.signature == b"MAST")
         .map(|subrecord| decode_text(until_nul(&subrecord.data)))
@@ -511,16 +548,23 @@ fn read_group(
             decompress(data).map(|data| read_subrecords(&data))
         };
         match subrecords {
-            Some(subrecords) => sink(
-                Record {
-                    signature,
-                    form_id,
-                    flags,
-                    subrecords,
-                    groups: groups.clone(),
-                },
-                version,
-            ),
+            Some((subrecords, complete)) => {
+                if !complete {
+                    // A field ran past the end of its record: what came
+                    // before it is kept, the record counts as damaged.
+                    *damaged += 1;
+                }
+                sink(
+                    Record {
+                        signature,
+                        form_id,
+                        flags,
+                        subrecords,
+                        groups: groups.clone(),
+                    },
+                    version,
+                );
+            }
             None => *damaged += 1,
         }
     }
@@ -546,25 +590,27 @@ fn decompress(data: &[u8]) -> Option<Vec<u8>> {
         .take(expected)
         .read_to_end(&mut unpacked)
         .ok()?;
-    Some(unpacked)
+    // A stream shorter than the announced size is damage.
+    (u64::try_from(unpacked.len()).ok() == Some(expected)).then_some(unpacked)
 }
 
 /// Splits the data of a record into its fields. Stops at the first field
-/// that does not fit and keeps the ones before it.
-fn read_subrecords(data: &[u8]) -> Vec<Subrecord> {
+/// that does not fit and keeps the ones before it; the flag says whether
+/// every field was read.
+fn read_subrecords(data: &[u8]) -> (Vec<Subrecord>, bool) {
     let mut bytes = Bytes::new(data);
     let mut subrecords = Vec::new();
     let mut oversized: Option<usize> = None;
 
     while bytes.remaining() > 0 {
         let (Some(signature), Some(size)) = (bytes.signature(), bytes.u16()) else {
-            break;
+            return (subrecords, false);
         };
         // A field larger than 64 KiB is announced by an `XXXX` field that
         // holds its real size; its own size field is then zero.
         let size = oversized.take().unwrap_or_else(|| usize::from(size));
         let Some(content) = bytes.take(size) else {
-            break;
+            return (subrecords, false);
         };
         if &signature == OVERSIZED {
             oversized = content
@@ -579,7 +625,7 @@ fn read_subrecords(data: &[u8]) -> Vec<Subrecord> {
             });
         }
     }
-    subrecords
+    (subrecords, true)
 }
 
 /// The bytes of a NUL-terminated text without the terminator.
@@ -871,6 +917,48 @@ mod tests {
         let plugin = read_bytes(cut, &[NPC]);
         assert_eq!(plugin.records.len(), 1);
         assert!(plugin.damaged > 0);
+    }
+
+    #[test]
+    fn a_skipped_group_that_runs_past_the_end_counts_as_damaged() {
+        let mut data = fixture::plugin(&[], 0, &[]);
+        let group = fixture::group(WEAPON, 0, &fixture::record(&npc(0x800, "A")));
+        data.extend(&group[..group.len() - 3]);
+        let plugin = read_bytes(&data, &[NPC]);
+        assert_eq!(plugin.damaged, 1);
+    }
+
+    #[test]
+    fn a_partial_group_header_counts_as_damaged() {
+        let mut data = fixture::plugin(&[], 0, &[]);
+        data.extend(b"GRUP\x10\0");
+        let plugin = read_bytes(&data, &[NPC]);
+        assert_eq!(plugin.damaged, 1);
+    }
+
+    #[test]
+    fn a_field_running_past_its_record_counts_as_damaged() {
+        let mut data = fixture::plugin(&[], 0, &[]);
+        let spec = RecordSpec::new(NPC, 0x800);
+        // Field "EDID" announces 9 bytes and holds 2.
+        let raw = [b'E', b'D', b'I', b'D', 9, 0, b'a', 0];
+        let body = fixture::record_with_raw_data(&spec, &raw);
+        data.extend(fixture::group(NPC, 0, &body));
+        let plugin = read_bytes(&data, &[NPC]);
+        assert_eq!(plugin.records.len(), 1);
+        assert_eq!(plugin.damaged, 1);
+    }
+
+    #[test]
+    fn a_compressed_stream_shorter_than_announced_is_damaged() {
+        use std::io::Write;
+        let mut encoder =
+            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(b"abc").unwrap();
+        let stream = encoder.finish().unwrap();
+        let mut raw = 50u32.to_le_bytes().to_vec();
+        raw.extend(stream);
+        assert!(decompress(&raw).is_none());
     }
 
     #[test]

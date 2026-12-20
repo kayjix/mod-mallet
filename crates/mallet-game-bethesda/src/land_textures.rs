@@ -16,7 +16,7 @@ use mallet_core::facts::RecordId;
 use mallet_formats_bethesda::plugin::{self, Record};
 
 use crate::game::Game;
-use crate::ingest;
+use crate::ingest::{self, VirtualData};
 use crate::records::record_id;
 
 /// Points per side of a quarter of a cell: half of the cell's 33, sharing
@@ -141,22 +141,42 @@ fn to_byte(value: f32) -> u8 {
 #[derive(Debug, Default)]
 pub struct LandTextures {
     paths: HashMap<RecordId, String>,
+    /// The plugins that could not be read.
+    unreadable: Vec<String>,
 }
 
 impl LandTextures {
     /// Reads the landscape textures and texture sets of the active plugins
     /// of `game` in `game_dir`; `local_dir` holds `plugins.txt`.
     pub fn open(game: Game, game_dir: &Path, local_dir: Option<&Path>) -> Self {
-        let plugins = ingest::active_plugin_files(game, game_dir, local_dir);
+        Self::open_in(game, game_dir, local_dir, &VirtualData::default())
+    }
+
+    /// [`Self::open`] for a setup whose data directory a mod manager extends
+    /// with the folders of `virtual_data` (ADR 0064): plugins are read at the
+    /// copy the game sees.
+    pub fn open_in(
+        game: Game,
+        game_dir: &Path,
+        local_dir: Option<&Path>,
+        virtual_data: &VirtualData,
+    ) -> Self {
+        let plugins = ingest::active_plugin_files_in(game, game_dir, local_dir, virtual_data);
+        let mut unreadable = Vec::new();
         let mut sets: HashMap<RecordId, String> = HashMap::new();
         let mut landscape: HashMap<RecordId, Source> = HashMap::new();
         for (name, path) in &plugins {
             let Ok(file) = File::open(path) else {
+                unreadable.push(name.clone());
                 continue;
             };
             let Ok(read) = plugin::read(&mut BufReader::new(file), &[*b"LTEX", *b"TXST"]) else {
+                unreadable.push(name.clone());
                 continue;
             };
+            if read.damaged > 0 {
+                unreadable.push(name.clone());
+            }
             let masters = &read.header.masters;
             for record in &read.records {
                 let id = record_id(record.form_id, masters, name);
@@ -193,7 +213,13 @@ impl LandTextures {
                 Some((id, path.replace('\\', "/").to_ascii_lowercase()))
             })
             .collect();
-        Self { paths }
+        Self { paths, unreadable }
+    }
+
+    /// The plugins that could not be read, or only in part: textures they
+    /// define are missing.
+    pub fn unreadable(&self) -> &[String] {
+        &self.unreadable
     }
 
     /// The colour texture of the landscape texture `id`, below the

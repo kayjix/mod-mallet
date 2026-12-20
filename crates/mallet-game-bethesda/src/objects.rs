@@ -251,9 +251,15 @@ impl Collector {
                 continue;
             };
             let versions = versions_of(game_plugin, original.as_ref(), &changes);
-            let Some(change) = changes.pop() else {
+            // The last version that places, deletes or switches off the object
+            // counts; a later one that does none of these (a record that could
+            // not be read) does not undo an earlier move.
+            let Some(last) = changes.iter().rposition(|change| {
+                change.object.is_some() || change.deleted || change.switched_off
+            }) else {
                 continue;
             };
+            let change = changes.swap_remove(last);
             match (change.object, original) {
                 (Some(mut object), Some(original)) => {
                     let swapped = (original.base != object.base).then(|| original.base.clone());
@@ -975,6 +981,44 @@ mod tests {
             without.map(|version| version.plugin.as_str()),
             Some("Fix.esp")
         );
+    }
+
+    #[test]
+    fn a_later_version_that_cannot_be_read_does_not_undo_an_earlier_move() {
+        let game = fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[
+                fixture::group(*b"STAT", 0, &fixture::record(&house())),
+                fixture::interior_cells(&[(
+                    RecordSpec::new(*b"CELL", 0x10),
+                    vec![fixture::reference(0x20, HOUSE, [0.0; 3], [0.0; 3], None)],
+                )]),
+            ],
+        );
+        let in_cell = |reference: RecordSpec| {
+            fixture::plugin_with_raw_groups(
+                &["Skyrim.esm"],
+                0,
+                &[fixture::interior_cells(&[(
+                    RecordSpec::new(*b"CELL", 0x10),
+                    vec![reference],
+                )])],
+            )
+        };
+        let mover = in_cell(fixture::reference(0x20, HOUSE, [500.0; 3], [0.0; 3], None));
+        let mut broken = fixture::reference(0x20, HOUSE, [0.0; 3], [0.0; 3], None);
+        broken
+            .subrecords
+            .retain(|(signature, _)| signature != b"DATA");
+        let mut collector = Collector::default();
+        collector.add("Skyrim.esm", &read(&game));
+        collector.add("Mover.esp", &read(&mover));
+        collector.add("Broken.esp", &read(&in_cell(broken)));
+        collector.add_game_versions("Skyrim.esm", &read(&game));
+        let placed = collector.finish().placed;
+        assert_eq!(placed.len(), 1);
+        assert_eq!(placed[0].position, [500, 500, 500]);
     }
 
     #[test]

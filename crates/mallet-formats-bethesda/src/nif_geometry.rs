@@ -113,7 +113,11 @@ pub(crate) struct Placed {
 pub(crate) fn read_av_object(bytes: &mut Bytes<'_>, bs_version: u32) -> Option<Placed> {
     bytes.u32()?; // name
     let extra = bytes.u32()?;
-    for _ in 0..extra.min(4096) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if extra > 4096 {
+        return None;
+    }
+    for _ in 0..extra {
         bytes.u32()?;
     }
     bytes.u32()?; // controller
@@ -127,7 +131,11 @@ pub(crate) fn read_av_object(bytes: &mut Bytes<'_>, bs_version: u32) -> Option<P
     let scale = bytes.f32()?;
     if bs_version <= 34 {
         let properties = bytes.u32()?;
-        for _ in 0..properties.min(4096) {
+        // More than the cap is damage: reading on would start at the wrong place.
+        if properties > 4096 {
+            return None;
+        }
+        for _ in 0..properties {
             bytes.u32()?;
         }
     }
@@ -159,7 +167,11 @@ fn node_children(block: &[u8], bs_version: u32) -> Option<(Placed, Vec<usize>)> 
     let placed = read_av_object(&mut bytes, bs_version)?;
     let count = bytes.u32()?;
     let mut children = Vec::new();
-    for _ in 0..count.min(65_536) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if count > 65_536 {
+        return None;
+    }
+    for _ in 0..count {
         if let Some(child) = reference(bytes.u32()?) {
             children.push(child);
         }
@@ -313,7 +325,11 @@ fn read_ni_tri_shape(
     let data = reference(bytes.u32()?)?;
     bytes.u32()?; // skin instance
     let materials = bytes.u32()?;
-    for _ in 0..materials.min(4096) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if materials > 4096 {
+        return None;
+    }
+    for _ in 0..materials {
         bytes.u32()?;
         bytes.u32()?;
     }
@@ -382,7 +398,11 @@ fn skin_transform(data: &[u8]) -> Option<Transform> {
     Some(Transform {
         rotation,
         translation,
-        scale: if scale == 0.0 { 1.0 } else { scale },
+        scale: if scale.is_finite() && scale != 0.0 {
+            scale
+        } else {
+            1.0
+        },
     })
 }
 
@@ -504,7 +524,11 @@ fn read_skin_partition(block: &[u8], bs_version: u32) -> Option<Partition> {
     }
     let mut indices = Vec::new();
     let mut influences: HashMap<u32, Vec<(usize, f32)>> = HashMap::new();
-    for _ in 0..partitions.min(4096) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if partitions > 4096 {
+        return None;
+    }
+    for _ in 0..partitions {
         read_one_partition(&mut bytes, bs_version, &mut indices, &mut influences)?;
     }
     Some(Partition {
@@ -620,7 +644,11 @@ fn texture_set_of(shader: &[u8], bs_version: u32) -> Option<usize> {
     }
     bytes.u32()?; // name
     let extra = bytes.u32()?;
-    for _ in 0..extra.min(4096) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if extra > 4096 {
+        return None;
+    }
+    for _ in 0..extra {
         bytes.u32()?;
     }
     bytes.u32()?; // controller
@@ -672,7 +700,11 @@ fn effect_texture(shader: &[u8]) -> Option<String> {
     let mut bytes = Bytes::new(shader);
     bytes.u32()?; // name
     let extra = bytes.u32()?;
-    for _ in 0..extra.min(4096) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if extra > 4096 {
+        return None;
+    }
+    for _ in 0..extra {
         bytes.u32()?;
     }
     bytes.u32()?; // controller

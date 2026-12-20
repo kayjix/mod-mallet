@@ -59,7 +59,7 @@ pub fn object_anchors(
             local_id: object.local_id,
         })
         .collect();
-    let found = reader.anchors(world_or_cell, &ids);
+    let found = reader.anchors(world_or_cell, &ids)?;
     let answers: Vec<ObjectAnchors> = objects
         .iter()
         .zip(found.into_iter().chain(std::iter::repeat_with(Vec::new)))

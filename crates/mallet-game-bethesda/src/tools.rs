@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use mallet_core::facts::versions::RuntimeVersion;
 use mallet_core::{Tool, ToolGroup, ToolNeed, ToolState};
 
 use crate::game::{AddressLibrary, Editor, Game};
@@ -178,14 +179,12 @@ fn address_library(
     let Some(version) = game_version else {
         return tool(ToolState::Ready);
     };
-    let dashed = version.replace('.', "-");
-    let wanted = [
-        format!("versionlib-{dashed}-0.{}", library.extension),
-        format!("version-{dashed}-0.{}", library.extension),
-    ];
-    let found = names
-        .iter()
-        .find(|(name, _)| wanted.iter().any(|want| name.eq_ignore_ascii_case(want)));
+    // The same reading of the file names as the facts of the extender use:
+    // a file may carry a further number after the version.
+    let wanted = RuntimeVersion::parse(version);
+    let found = names.iter().find(|(name, _)| {
+        wanted.is_some() && crate::versions::runtime_of_database(library.extension, name) == wanted
+    });
     match found {
         Some((name, dir)) => tool(ToolState::Ready)
             .with_version(Some(version.to_owned()))

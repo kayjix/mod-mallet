@@ -1,7 +1,8 @@
 //! Every door of a setup, where it leads, and the door triangles of the
 //! navigation meshes (ADR 0067).
 //!
-//! A door is a reference (`REFR`) whose base object is a `DOOR`. A door
+//! A door is a reference (`REFR`) whose base object is a `DOOR`, or that has a
+//! teleport field (`XTEL`) whatever its base. A door
 //! that leads somewhere has a teleport field, `XTEL`: the form ID of the
 //! door on the other side, then where the player arrives there (three
 //! floats) and which way the player faces (three floats), then, in the
@@ -113,15 +114,23 @@ impl Contribution {
                 self.doors.push((id, version));
             }
             b"NAVM" => {
-                let links = (record.flags & FLAG_DELETED == 0).then(|| {
-                    navmesh::record_door_triangles(record)
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|(triangle, door)| {
-                            (u32::from(triangle), record_id(door, masters, plugin_name))
-                        })
-                        .collect()
-                });
+                let links = if record.flags & FLAG_DELETED != 0 {
+                    None
+                } else {
+                    // A mesh that cannot be read says nothing: the links of an
+                    // earlier version stay.
+                    let Some(doors) = navmesh::record_door_triangles(record) else {
+                        return;
+                    };
+                    Some(
+                        doors
+                            .into_iter()
+                            .map(|(triangle, door)| {
+                                (u32::from(triangle), record_id(door, masters, plugin_name))
+                            })
+                            .collect(),
+                    )
+                };
                 self.links.push((id(), links));
             }
             b"WRLD" => {
@@ -405,6 +414,10 @@ impl Collector {
             .filter(|record| record.signature == DOOR)
         {
             let id = record_id(record.form_id, &header.masters, plugin_name);
+            if record.flags & FLAG_DELETED != 0 {
+                self.bases.remove(&id);
+                continue;
+            }
             let bounds = record.first(b"OBND").and_then(bounds);
             let visible = model_path(record).is_some();
             self.bases.insert(id, (editor_id(record), bounds, visible));
@@ -457,6 +470,7 @@ impl Collector {
                 plugins: Vec::new(),
             });
             door.version = version;
+            door.official = official;
             door.plugin.clone_from(&plugin);
             if !door.plugins.contains(&plugin) {
                 door.plugins.push(plugin.clone());
@@ -739,6 +753,34 @@ mod tests {
                 .iter()
                 .any(|name| name.editor_id == "Room")
         );
+    }
+
+    #[test]
+    fn a_door_a_mod_overrides_is_not_official_any_more() {
+        let world = RecordSpec::new(*b"WRLD", 0x0000_003C);
+        let outside = RecordSpec::new(*b"CELL", 0x0000_0E01);
+        let door = |at: f32| {
+            fixture::reference(0x0000_0A02, DOOR_BASE, [at, 0.0, 0.0], [0.0; 3], None)
+                .with(*b"XTEL", xtel(0x0000_0A01, [0.0, 0.0, 0.0]))
+        };
+        let game = fixture::plugin_with_raw_groups(
+            &[],
+            1,
+            &[
+                fixture::group(DOOR, 0, &fixture::record(&door_base())),
+                fixture::worldspace(&world, &[(outside.clone(), vec![door(0.0)])]),
+            ],
+        );
+        let moved = fixture::plugin_with_raw_groups(
+            &["Game.esm"],
+            0,
+            &[fixture::worldspace(&world, &[(outside, vec![door(50.0)])])],
+        );
+        let mut collector = Collector::default();
+        add(&mut collector, "Game.esm", &game);
+        assert!(collector.doors.values().all(|door| door.official));
+        add(&mut collector, "Mod.esp", &moved);
+        assert!(collector.doors.values().all(|door| !door.official));
     }
 
     #[test]

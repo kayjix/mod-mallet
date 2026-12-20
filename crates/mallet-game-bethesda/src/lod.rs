@@ -17,6 +17,9 @@ use crate::lod_library::LodLibrary;
 /// How many cells one tile covers in each direction.
 const TILE_CELLS: i32 = 32;
 
+/// The most memory a picture of the world may take.
+const MAX_PICTURE_BYTES: usize = 1 << 30;
+
 /// Whether a pixel is the flat green the game's terrain textures are filled
 /// with where a world has no land (Blackreach's, for one), or the green
 /// blended with the land at an edge by compression and the smaller levels.
@@ -96,7 +99,9 @@ fn read_tile(path: &Path, pixels_per_cell: u32) -> Option<dds::Rgb> {
     let read = file.read(&mut header).ok()?;
     header.truncate(read);
     let size = dds::size(&header).ok()?;
-    let wanted = u32::try_from(TILE_CELLS).ok()? * pixels_per_cell;
+    let wanted = u32::try_from(TILE_CELLS)
+        .ok()?
+        .checked_mul(pixels_per_cell)?;
     // The level whose width is the wanted one; tiles are square powers of two.
     let level = (size.width / wanted.max(1)).max(1).ilog2();
     let located = dds::locate_level(&header, level).ok()?;
@@ -135,7 +140,9 @@ pub fn world_image_in(library: &LodLibrary, pixels_per_cell: u32) -> Option<Worl
 /// its full size.
 fn tile_from_bytes(bytes: &[u8], pixels_per_cell: u32) -> Option<dds::Rgb> {
     let size = dds::size(bytes).ok()?;
-    let wanted = u32::try_from(TILE_CELLS).ok()? * pixels_per_cell;
+    let wanted = u32::try_from(TILE_CELLS)
+        .ok()?
+        .checked_mul(pixels_per_cell)?;
     let level = (size.width / wanted.max(1)).max(1).ilog2();
     let image = match dds::decode_level(bytes, level) {
         Ok(image) => image,
@@ -186,15 +193,30 @@ fn assemble<T>(
 ) -> Option<WorldImage> {
     let west = found.iter().map(|(x, _, _)| *x).min()?;
     let south = found.iter().map(|(_, y, _)| *y).min()?;
-    let east = found.iter().map(|(x, _, _)| *x).max()? + TILE_CELLS;
-    let north = found.iter().map(|(_, y, _)| *y).max()? + TILE_CELLS;
-    let columns = u32::try_from(east - west).ok()?;
-    let rows = u32::try_from(north - south).ok()?;
-    let width = (columns * pixels_per_cell) as usize;
-    let height = (rows * pixels_per_cell) as usize;
-    let mut rgb = vec![0u8; width.checked_mul(height)?.checked_mul(3)?];
-    let mut alpha = vec![0u8; width.checked_mul(height)?];
-    let tile_pixels = (TILE_CELLS as usize) * pixels_per_cell as usize;
+    // The coordinates come from file names: nothing here may overflow.
+    let east = found
+        .iter()
+        .map(|(x, _, _)| *x)
+        .max()?
+        .checked_add(TILE_CELLS)?;
+    let north = found
+        .iter()
+        .map(|(_, y, _)| *y)
+        .max()?
+        .checked_add(TILE_CELLS)?;
+    let columns = u32::try_from(east.checked_sub(west)?).ok()?;
+    let rows = u32::try_from(north.checked_sub(south)?).ok()?;
+    let per_cell = usize::try_from(pixels_per_cell).ok()?;
+    let width = usize::try_from(columns.checked_mul(pixels_per_cell)?).ok()?;
+    let height = usize::try_from(rows.checked_mul(pixels_per_cell)?).ok()?;
+    let pixels = width.checked_mul(height)?;
+    // File names that spread the tiles over absurd distances give no picture.
+    if pixels.checked_mul(4)? > MAX_PICTURE_BYTES {
+        return None;
+    }
+    let mut rgb = vec![0u8; pixels.checked_mul(3)?];
+    let mut alpha = vec![0u8; pixels];
+    let tile_pixels = usize::try_from(TILE_CELLS).ok()?.checked_mul(per_cell)?;
 
     let mut any = false;
     for (x, y, path) in found {
@@ -203,16 +225,26 @@ fn assemble<T>(
         };
         any = true;
         // The tile's top row is the north edge of its 32 cells.
-        let left = usize::try_from(x - west).ok()? * pixels_per_cell as usize;
-        let top = usize::try_from(north - (y + TILE_CELLS)).ok()? * pixels_per_cell as usize;
+        let left = usize::try_from(x.checked_sub(west)?)
+            .ok()?
+            .checked_mul(per_cell)?;
+        let top = usize::try_from(north.checked_sub(y.checked_add(TILE_CELLS)?)?)
+            .ok()?
+            .checked_mul(per_cell)?;
         for row in 0..tile_pixels {
-            let source = tile
-                .pixels
-                .get(row * tile_pixels * 3..(row + 1) * tile_pixels * 3);
-            let start = ((top + row) * width + left) * 3;
-            let target = rgb.get_mut(start..start + tile_pixels * 3);
-            let opacity = alpha
-                .get_mut((top + row) * width + left..)
+            let source = row.checked_mul(tile_pixels).and_then(|first| {
+                tile.pixels
+                    .get(first.checked_mul(3)?..first.checked_add(tile_pixels)?.checked_mul(3)?)
+            });
+            let at = top
+                .checked_add(row)
+                .and_then(|line| line.checked_mul(width))
+                .and_then(|line| line.checked_add(left));
+            let target = at.and_then(|at| {
+                rgb.get_mut(at.checked_mul(3)?..at.checked_add(tile_pixels)?.checked_mul(3)?)
+            });
+            let opacity = at
+                .and_then(|at| alpha.get_mut(at..))
                 .and_then(|rest| rest.get_mut(..tile_pixels));
             if let (Some(source), Some(target), Some(opacity)) = (source, target, opacity) {
                 target.copy_from_slice(source);
@@ -345,6 +377,17 @@ mod tests {
             pixels_per_cell in 0u32..8,
         ) {
             let _ = tile_from_bytes(&bytes, pixels_per_cell);
+        }
+
+        #[test]
+        fn tiles_at_any_coordinates_never_overflow(
+            x in proptest::prelude::any::<i32>(),
+            y in proptest::prelude::any::<i32>(),
+            second in proptest::prelude::any::<i32>(),
+            pixels_per_cell in proptest::prelude::any::<u32>(),
+        ) {
+            let found = [(x, y, ()), (second, y, ())];
+            let _ = assemble(&found, pixels_per_cell, |()| None);
         }
     }
 }

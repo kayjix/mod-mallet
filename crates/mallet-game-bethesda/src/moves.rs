@@ -145,13 +145,23 @@ impl Found {
         world: &RecordId,
         grid: (i32, i32),
     ) -> Option<RecordId> {
-        self.cells.iter().find_map(|(id, version)| {
+        self.cells
+            .iter()
+            .filter_map(|(id, version)| {
             let source = self.sources.get(&version.plugin)?;
             let name = plugins.get(version.plugin).map(|(name, _)| name.as_str())?;
             let at = crate::cells::cell_position(&version.record)?;
             let lies_in = crate::cells::world_of(&version.record, &source.masters, name)?;
-            (at == grid && &lies_in == world).then(|| id.clone())
-        })
+                (at == grid && &lies_in == world).then(|| id.clone())
+            })
+            // Whatever the order of the map: the first plugin that defined one
+            // wins, then the lower form ID.
+            .min_by_key(|id| {
+                let defined = plugins
+                    .iter()
+                    .position(|(name, _)| name.eq_ignore_ascii_case(&id.plugin));
+                (defined.unwrap_or(usize::MAX), id.local_id)
+            })
     }
 
     /// Keeps `record` of `plugin` as the latest version of what it is.
