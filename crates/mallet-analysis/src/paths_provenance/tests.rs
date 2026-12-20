@@ -170,13 +170,13 @@ fn yard_bench() -> PlacedDestination {
 
 #[test]
 fn an_override_that_serves_nothing_of_its_own_is_preventive() {
-    // Clockwork saved the game's mesh again: the bench of the stables is
+    // Bench Patch saved the game's mesh again: the bench of the stables is
     // served only by the stables' version.
     let mut clockwork = game();
-    clockwork.plugin = "Clockwork.esp".to_owned();
+    clockwork.plugin = "Bench Patch.esp".to_owned();
     let versions = [game(), stables(), clockwork];
     let found = provenance_of(&versions, &[yard_bench()], &[]).unwrap();
-    assert_eq!(found.winner, "Clockwork.esp");
+    assert_eq!(found.winner, "Bench Patch.esp");
     assert_eq!(found.base.as_deref(), Some("Skyrim.esm"));
     assert_eq!(found.class, Some(OverrideClass::Preventive));
     assert!(found.change.few);
@@ -193,17 +193,17 @@ fn an_override_that_serves_nothing_of_its_own_is_preventive() {
 
 #[test]
 fn an_override_that_serves_its_own_places_has_own_paths() {
-    // Clockwork lays a yard west of the game's squares and places a bench
+    // Bench Patch lays a yard west of the game's squares and places a bench
     // on it; the stables laid nothing anybody walks to.
     let mut clockwork = game();
-    clockwork.plugin = "Clockwork.esp".to_owned();
+    clockwork.plugin = "Bench Patch.esp".to_owned();
     add(&mut clockwork, -700, 7, 0);
     let mut quiet = game();
     quiet.plugin = "Stables.esp".to_owned();
     quiet.vertices.push([50, 300, 0]);
     quiet.triangles.push([1, 3, 10]);
     join(&mut quiet);
-    let own = furniture("Clockwork.esp", 0x800, [-600, 150, 0]);
+    let own = furniture("Bench Patch.esp", 0x800, [-600, 150, 0]);
     let versions = [game(), quiet, clockwork];
     let found = provenance_of(&versions, &[own], &[]).unwrap();
     assert_eq!(found.class, Some(OverrideClass::OwnPaths));
@@ -214,10 +214,10 @@ fn an_override_that_serves_its_own_places_has_own_paths() {
 #[test]
 fn both_sides_serving_something_is_mixed() {
     let mut clockwork = game();
-    clockwork.plugin = "Clockwork.esp".to_owned();
+    clockwork.plugin = "Bench Patch.esp".to_owned();
     add(&mut clockwork, -700, 7, 0);
     let versions = [game(), stables(), clockwork];
-    let own = furniture("Clockwork.esp", 0x801, [-600, 150, 0]);
+    let own = furniture("Bench Patch.esp", 0x801, [-600, 150, 0]);
     let found = provenance_of(&versions, &[yard_bench(), own], &[]).unwrap();
     assert_eq!(found.class, Some(OverrideClass::Mixed));
     assert_eq!(found.winner_serves.len(), 1);
@@ -229,7 +229,7 @@ fn a_thing_the_override_placed_near_its_changes_is_its_own() {
     // A few moved vertices change little, but a crate its plugin placed
     // beside them makes it its own work.
     let mut clockwork = game();
-    clockwork.plugin = "Clockwork.esp".to_owned();
+    clockwork.plugin = "Bench Patch.esp".to_owned();
     clockwork.vertices[3] = [100, 200, 4];
     let versions = [game(), stables(), clockwork];
     let bench = [yard_bench()];
@@ -350,7 +350,7 @@ fn rock(position: [i32; 3], min: [i32; 3], max: [i32; 3]) -> (PlacedObject, Boun
 fn grafted() -> (Graft, NavmeshShape) {
     let base = game();
     let mut clockwork = game();
-    clockwork.plugin = "Clockwork.esp".to_owned();
+    clockwork.plugin = "Bench Patch.esp".to_owned();
     let graft = graft(&clockwork, &stables(), &[&base], &[], &[], &[], &[]).unwrap();
     (graft, clockwork)
 }
@@ -503,7 +503,7 @@ fn the_triangles_a_violation_names_are_left_out_of_the_graft_made_again() {
     use std::collections::BTreeSet;
     let base = game();
     let mut clockwork = game();
-    clockwork.plugin = "Clockwork.esp".to_owned();
+    clockwork.plugin = "Bench Patch.esp".to_owned();
     let loser = stables();
     let first = graft(&clockwork, &loser, &[&base], &[], &[], &[], &[]).unwrap();
     let named: BTreeSet<u32> = first

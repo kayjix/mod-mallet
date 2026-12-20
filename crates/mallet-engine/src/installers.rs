@@ -451,3 +451,32 @@ fn location(role: LocationRole, path: &Path, origin: LocationOrigin, found: bool
         found,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_plugins_below_the_installers_folder_are_listed_without_it() {
+        let listing = vec![
+            "Pack/Data/One.ESP".to_owned(),
+            r"Pack\Data\Two.esl".to_owned(),
+            "Pack/Data/texture.dds".to_owned(),
+            "Other/Three.esp".to_owned(),
+        ];
+        assert_eq!(
+            plugins_below(&listing, "Pack/fomod/ModuleConfig.xml"),
+            ["Data/One.ESP", "Data/Two.esl"]
+        );
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn a_listing_of_any_names_is_read_without_panicking(
+            listing in proptest::collection::vec(".{0,40}", 0..12),
+            config in ".{0,60}",
+        ) {
+            let _ = plugins_below(&listing, &config);
+        }
+    }
+}

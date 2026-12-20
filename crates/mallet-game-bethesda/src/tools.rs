@@ -236,13 +236,13 @@ fn editor_tool(editor: Editor, game_dir: &Path) -> Tool {
 }
 
 /// LOOT on its own. Vortex sorts plugins with LOOT's rules by itself; the
-/// program adds a view of its messages about each plugin.
+/// program adds a view of its messages about each plugin. Ready only where
+/// the program itself is found: LOOT's data folder stays behind when the
+/// program is removed.
 fn loot() -> Tool {
-    let candidates = [
-        dirs::data_local_dir().map(|dir| dir.join("LOOT")),
-        std::env::var_os("ProgramFiles").map(|dir| Path::new(&dir).join("LOOT").join("LOOT.exe")),
-    ];
-    let found = candidates.into_iter().flatten().find(|path| path.exists());
+    let found = loot_program_candidates()
+        .into_iter()
+        .find(|path| path.is_file());
     let state = if found.is_some() {
         ToolState::Ready
     } else {
@@ -252,6 +252,20 @@ fn loot() -> Tool {
         .in_group(ToolGroup::Helper)
         .with_page(LOOT_PAGE)
         .with_path(found.map(|path| path.display().to_string()))
+}
+
+/// Where LOOT's program may be installed.
+fn loot_program_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(dir) = std::env::var_os(variable) {
+            candidates.push(Path::new(&dir).join("LOOT").join("LOOT.exe"));
+        }
+    }
+    if let Some(dir) = dirs::data_local_dir() {
+        candidates.push(dir.join("Programs").join("LOOT").join("LOOT.exe"));
+    }
+    candidates
 }
 
 /// The Visual C++ runtime, which nearly every script extender plugin is

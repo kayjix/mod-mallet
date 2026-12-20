@@ -1568,6 +1568,7 @@ mod tests {
                 npcs: Vec::new(),
             }],
             objects: ObjectFacts {
+                unresolved_game_objects: 0,
                 removed_game_objects: Vec::new(),
                 placed: vec![object.clone()],
                 bases: vec![base],

@@ -1329,7 +1329,7 @@ mod tests {
         }
     }
 
-    /// The map marker of Kagrenar stands on a mountain top, 300 units above
+    /// The map marker of a ruin stands on a mountain top, 300 units above
     /// the nearest path: the old paths do not reach it either, so it proves
     /// nothing about the new ones and may not keep a place from *good*.
     #[test]

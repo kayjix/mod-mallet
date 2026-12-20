@@ -1,7 +1,7 @@
 //! A scan makes the 3D views read the setup anew: what the engine kept for
 //! them (the plugins, the files, the level of detail) is forgotten, so a
 //! plugin switched on since is seen without starting the app again. Made
-//! up: a rock of the game and a hut a mod adds in Tamriel 0,0.
+//! up: a thing of the game and a hut a mod adds in Tamriel 0,0.
 
 // Helper functions of an integration test are not inside a `#[test]`
 // function, so the test exemptions in clippy.toml do not reach them.

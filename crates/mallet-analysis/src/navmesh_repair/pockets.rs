@@ -497,7 +497,7 @@ mod tests {
         }
     }
 
-    /// The real cause at the Rift Retreat tower and the Hammet places: the
+    /// The real cause at a tower and a few dungeon places: the
     /// paths leave the flat land by a ramp, the land's floor lies over the
     /// foot of the ramp (so those triangles count as covered and stay cut)
     /// but no triangle of it joins the ramp's next edge, which lies 60 units

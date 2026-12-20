@@ -74,7 +74,12 @@ impl Vortex {
     fn answer_next_request(&self, reply: &'static str) -> std::thread::JoinHandle<String> {
         let dir = self.link_dir();
         std::thread::spawn(move || {
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
             loop {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "no request reached the link folder within 10 seconds"
+                );
                 if let Some(request) = first_json(&dir.join("requests")) {
                     let text = fs::read_to_string(&request).unwrap();
                     fs::remove_file(&request).unwrap();

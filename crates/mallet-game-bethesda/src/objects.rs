@@ -246,8 +246,11 @@ impl Collector {
     pub fn finish(self) -> ObjectFacts {
         let mut moved: Vec<PlacedObject> = Vec::new();
         let mut removed: Vec<RemovedGameObject> = Vec::new();
+        let mut unresolved: u32 = 0;
         for (id, mut changes) in self.game_objects {
             let Some((game_plugin, original)) = self.game_versions.get(&id) else {
+                // The game's own version is not there to compare with.
+                unresolved = unresolved.saturating_add(1);
                 continue;
             };
             let versions = versions_of(game_plugin, original.as_ref(), &changes);
@@ -361,6 +364,7 @@ impl Collector {
             removed_game_objects: removed,
             bases,
             place_names,
+            unresolved_game_objects: unresolved,
         }
     }
 }
@@ -859,8 +863,10 @@ mod tests {
 
     #[test]
     fn without_the_games_own_versions_changes_to_its_objects_are_left_out() {
-        let placed = game_and_mover([500.0; 3], [0.0; 3], false).finish().placed;
-        assert_eq!(placed, Vec::new());
+        let facts = game_and_mover([500.0; 3], [0.0; 3], false).finish();
+        assert_eq!(facts.placed, Vec::new());
+        // Not silently: the change is counted as one nobody could judge.
+        assert_eq!(facts.unresolved_game_objects, 1);
     }
 
     /// A wooden bridge of a mod's own, with another model than the house.

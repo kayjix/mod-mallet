@@ -19,6 +19,7 @@ use mallet_core::facts::knowledge::{
     AbsentPlugin, Cleaning, GeneralMessage, KnownFile, KnownMessage, MessageLevel, PluginKnowledge,
 };
 use mallet_core::facts::{KnowledgeFacts, PluginFacts};
+use mallet_core::games::LootKind;
 
 /// Why the rules could not be read.
 #[derive(Debug, thiserror::Error)]
@@ -37,25 +38,26 @@ pub enum KnowledgeError {
 }
 
 /// LOOT's kind of game for the game with the mod manager's identifier
-/// `game` (`skyrimse`), and the folder LOOT keeps that game's data in.
+/// `game` (`skyrimse`), and the folder LOOT keeps that game's data in. The
+/// identifiers and folders come from the one table of games in
+/// `mallet-core`; only the mapping of LOOT's kinds is kept here, as a match
+/// that the compiler checks for every kind.
 fn loot_game(game: &str) -> Option<(GameType, &'static str)> {
-    Some(match game {
-        "skyrimse" => (GameType::SkyrimSE, "Skyrim Special Edition"),
-        "skyrimvr" => (GameType::SkyrimVR, "Skyrim VR"),
-        "skyrim" => (GameType::Skyrim, "Skyrim"),
-        "fallout4" => (GameType::Fallout4, "Fallout4"),
-        "fallout4vr" => (GameType::Fallout4VR, "Fallout4VR"),
-        "falloutnv" => (GameType::FalloutNV, "FalloutNV"),
-        "fallout3" => (GameType::Fallout3, "Fallout3"),
-        "oblivion" => (GameType::Oblivion, "Oblivion"),
+    let known = mallet_core::games::loot_game_of_id(game)?;
+    let kind = match known.kind {
+        LootKind::SkyrimSe => GameType::SkyrimSE,
+        LootKind::SkyrimVr => GameType::SkyrimVR,
+        LootKind::Skyrim => GameType::Skyrim,
+        LootKind::Fallout4 => GameType::Fallout4,
+        LootKind::Fallout4Vr => GameType::Fallout4VR,
+        LootKind::FalloutNv => GameType::FalloutNV,
+        LootKind::Fallout3 => GameType::Fallout3,
+        LootKind::Oblivion => GameType::Oblivion,
         // LOOT reads Oblivion Remastered from its installation's top folder
         // and finds the old game's data below it (ADR 0065, 0092).
-        "oblivionremastered" => (GameType::OblivionRemastered, "Oblivion Remastered"),
-        // LOOT reads Enderal as Skyrim Special Edition, from a folder of its
-        // own (ADR 0078).
-        "enderalspecialedition" => (GameType::SkyrimSE, "Enderal Special Edition"),
-        _ => return None,
-    })
+        LootKind::OblivionRemastered => GameType::OblivionRemastered,
+    };
+    Some((kind, known.folder))
 }
 
 /// The places a mod manager or LOOT itself keeps the masterlist for the

@@ -686,8 +686,9 @@ fn a_dissolve_chosen_before_a_thing_was_placed_is_refused_as_changed() {
     mallet_engine::forget_setup_reads();
     let made = write_patch(root.path(), &options, choice);
     assert!(
-        made.is_err(),
-        "an old choice must not cut what now has an activator near it"
+        matches!(&made, Err(mallet_engine::EngineError::NothingToHide)),
+        "an old choice must not cut what now has an activator near it, got {:?}",
+        made.as_ref().err()
     );
 }
 

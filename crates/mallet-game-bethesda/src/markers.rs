@@ -44,44 +44,13 @@ pub fn may_hold_markers(group: GroupLabel) -> bool {
 /// the game was released in.
 const PREFERRED_LANGUAGES: [&str; 2] = ["english", "en"];
 
-/// The languages the games spell in the names of string tables, so that the
-/// tables of a plugin are told from those of one whose name only starts
-/// the same (`Plug_Patch` next to `Plug`).
-const LANGUAGES: [&str; 33] = [
-    "english",
-    "german",
-    "french",
-    "italian",
-    "spanish",
-    "russian",
-    "polish",
-    "japanese",
-    "czech",
-    "chinese",
-    "korean",
-    "portuguese",
-    "turkish",
-    "hungarian",
-    "brazilian",
-    "en",
-    "de",
-    "fr",
-    "it",
-    "es",
-    "ru",
-    "pl",
-    "ja",
-    "cs",
-    "cn",
-    "zh",
-    "ko",
-    "pt",
-    "tr",
-    "hu",
-    "es_mx",
-    "pt_br",
-    "zh_hans",
-];
+/// The language names that hold an underscore, which a plain word of letters
+/// does not cover.
+const UNDERSCORED_LANGUAGES: [&str; 3] = ["es_mx", "pt_br", "zh_hans"];
+
+/// The shortest and longest word of letters taken for a language: `en`,
+/// `english`, `esmx`, `ptbr`.
+const LANGUAGE_LENGTHS: std::ops::RangeInclusive<usize> = 2..=10;
 
 /// One entry of what a plugin says about markers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -463,11 +432,14 @@ impl<'a> StringIndex<'a> {
     }
 }
 
-/// Whether `name` can be the language of a table: one of the known names, or
-/// a single word of letters (the newer games write `esmx` and `ptbr`). A
-/// name with an underscore is the rest of another plugin's name.
+/// Whether `name` can be the language of a table: a single word of letters
+/// of the length language names have (`english`, `en`, and the newer games'
+/// `esmx` and `ptbr`), or one of the few names that hold an underscore. Any
+/// other name with an underscore is the rest of another plugin's name
+/// (`Plug_Patch` next to `Plug`).
 fn is_language(name: &str) -> bool {
-    LANGUAGES.contains(&name) || (!name.is_empty() && name.chars().all(|c| c.is_ascii_alphabetic()))
+    UNDERSCORED_LANGUAGES.contains(&name)
+        || (LANGUAGE_LENGTHS.contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphabetic()))
 }
 
 /// The folder every string table lies in, as a game path.
@@ -501,6 +473,24 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn language_names_are_told_from_the_rest_of_another_plugins_name() {
+        for language in [
+            "english",
+            "en",
+            "esmx",
+            "ptbr",
+            "portuguese",
+            "es_mx",
+            "zh_hans",
+        ] {
+            assert!(is_language(language), "{language}");
+        }
+        for other in ["", "e", "patch_english", "v2", "averyverylongword", "fr_ca"] {
+            assert!(!is_language(other), "{other}");
+        }
+    }
 
     /// The game's own marker object.
     const MAP_MARKER: u32 = 0x10;

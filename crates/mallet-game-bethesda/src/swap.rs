@@ -305,16 +305,16 @@ mod tests {
     #[test]
     fn each_object_becomes_one_line_once() {
         let text = swap_ini(&[
-            object("JK's Sky Haven Temple.esp", 0x0123),
+            object("Temple Mod.esp", 0x0123),
             object("Village.esp", 0x0001_0F00),
-            object("JK's Sky Haven Temple.esp", 0x0123),
+            object("Temple Mod.esp", 0x0123),
         ]);
         let lines: Vec<&str> = text.lines().filter(|line| !line.starts_with(';')).collect();
         assert_eq!(
             lines,
             [
                 "[References]",
-                "0x123~JK's Sky Haven Temple.esp|0x3B~Skyrim.esm",
+                "0x123~Temple Mod.esp|0x3B~Skyrim.esm",
                 "0x10F00~Village.esp|0x3B~Skyrim.esm",
             ]
         );
@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn a_written_file_is_read_back() {
         let objects = vec![
-            object("JK's Sky Haven Temple.esp", 0x0123),
+            object("Temple Mod.esp", 0x0123),
             object("Village.esp", 0x0001_0F00),
         ];
         assert_eq!(hidden_objects(&swap_ini(&objects)), objects);

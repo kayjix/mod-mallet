@@ -1,7 +1,8 @@
 //! Where the time goes when a place of the Paths view opens with its 3D view
 //! and the repair laid anew: the engine calls the window makes for the
 //! Solitude harbour (Tamriel -16,22), each timed, with the size of what goes
-//! over the wire as JSON. Reads the real setup only; nothing is written.
+//! over the wire as JSON. Reads the real setup only; nothing is written
+//! except, where `MALLET_DUMP` names a file, the meshes of the cold round.
 //! Run with
 //! `cargo test -p mallet-engine --release --test load_probe -- --ignored --nocapture`.
 

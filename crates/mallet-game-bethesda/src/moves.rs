@@ -1176,7 +1176,7 @@ pub(crate) fn copied(
                 };
                 fields.push(Subrecord {
                     signature: field.signature,
-                    // A name the code page cannot hold is refused, not written
+                    // A name Latin-1 cannot hold is refused, not written
                     // with other letters.
                     data: zstring(&text).ok_or(MoveRefusal::NameNotFound)?,
                 });
@@ -1209,7 +1209,7 @@ pub(crate) fn copied(
     })
 }
 
-/// Text in the game's code page, as the readers take it (one byte for each
+/// Text as Latin-1, as the readers take it (one byte for each
 /// character up to U+00FF), ended by a NUL byte; `None` if a character is
 /// beyond it.
 fn zstring(text: &str) -> Option<Vec<u8>> {

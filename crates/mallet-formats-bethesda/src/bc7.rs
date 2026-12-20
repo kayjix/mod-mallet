@@ -524,6 +524,78 @@ mod tests {
         }
     }
 
+    /// A block of `mode` whose endpoints all hold the same raw colour and
+    /// alpha, with every index 0, so that every pixel is that colour once
+    /// it is widened. Every field is written in the order the format has.
+    fn uniform(
+        mode: usize,
+        color: [u32; 3],
+        alpha: u32,
+        rotation: u32,
+        pbit: u32,
+    ) -> [[u8; 4]; 16] {
+        let layout = MODES[mode];
+        let mut block = Writer {
+            value: 0,
+            position: 0,
+        };
+        block.put(u32::try_from(mode).unwrap() + 1, 1 << mode);
+        block.put(layout.partition_bits, 0);
+        block.put(layout.rotation_bits, rotation);
+        block.put(layout.selection_bits, 0);
+        let ends = u32::try_from(layout.subsets * 2).unwrap();
+        for channel in color {
+            for _ in 0..ends {
+                block.put(layout.color_bits, channel);
+            }
+        }
+        if layout.alpha_bits > 0 {
+            for _ in 0..ends {
+                block.put(layout.alpha_bits, alpha);
+            }
+        }
+        if layout.endpoint_pbits {
+            for _ in 0..ends {
+                block.put(1, pbit);
+            }
+        } else if layout.shared_pbits {
+            for _ in 0..layout.subsets {
+                block.put(1, pbit);
+            }
+        }
+        let pixels = decode_block(&block.value.to_le_bytes());
+        assert!(pixels.iter().all(|pixel| *pixel == pixels[0]));
+        pixels
+    }
+
+    #[test]
+    fn every_mode_has_a_block_with_a_known_answer() {
+        // Mode 0: three subsets, 4-bit colour and a p-bit per endpoint.
+        assert_eq!(uniform(0, [15, 0, 8], 0, 0, 1)[0], [255, 8, 140, 255]);
+        // Mode 1: two subsets, 6-bit colour and a p-bit per subset.
+        assert_eq!(uniform(1, [63, 0, 32], 0, 0, 1)[0], [255, 2, 131, 255]);
+        // Mode 2: three subsets, 5-bit colour, no p-bits.
+        assert_eq!(uniform(2, [31, 0, 16], 0, 0, 0)[0], [255, 0, 132, 255]);
+        // Mode 3: two subsets, 7-bit colour and a p-bit per endpoint.
+        assert_eq!(uniform(3, [127, 0, 64], 0, 0, 1)[0], [255, 1, 129, 255]);
+        // Mode 4: 5-bit colour, 6-bit alpha, no rotation.
+        assert_eq!(uniform(4, [31, 0, 16], 32, 0, 0)[0], [255, 0, 132, 130]);
+        // Mode 5: 7-bit colour, 8-bit alpha.
+        assert_eq!(uniform(5, [127, 0, 64], 100, 0, 0)[0], [255, 0, 129, 100]);
+        // Mode 6: see the tests below. Mode 7: two subsets, 5-bit colour and
+        // alpha with a p-bit per endpoint.
+        assert_eq!(uniform(7, [31, 0, 16], 31, 0, 1)[0], [255, 4, 134, 255]);
+    }
+
+    #[test]
+    fn modes_4_and_5_swap_the_rotated_channel_with_alpha() {
+        // Colour (255, 0, 132), alpha 130, then each rotation.
+        assert_eq!(uniform(4, [31, 0, 16], 32, 1, 0)[0], [130, 0, 132, 255]);
+        assert_eq!(uniform(4, [31, 0, 16], 32, 2, 0)[0], [255, 130, 132, 0]);
+        assert_eq!(uniform(4, [31, 0, 16], 32, 3, 0)[0], [255, 0, 130, 132]);
+        assert_eq!(uniform(5, [127, 0, 64], 100, 1, 0)[0], [100, 0, 129, 255]);
+    }
+
     #[test]
     fn a_mode_6_block_of_one_colour() {
         // Mode 6: one subset, 7-bit colour and alpha, a p-bit per endpoint,

@@ -62,6 +62,11 @@ const MAX_OBLIVION_MESH: u64 = 64 * 1024 * 1024;
 /// How much of a file is read at first to get its header.
 const FIRST_READ: usize = 16 * 1024;
 
+/// The most of a file that is read to find the end of its header. A real
+/// header is a few hundred kilobytes at most; a file whose header does not
+/// end before this is damaged.
+const MAX_HEADER: usize = 8 * 1024 * 1024;
+
 /// The largest texture set block that is read. A real one is a few hundred
 /// bytes.
 const MAX_TEXTURE_SET: usize = 1024 * 1024;
@@ -78,6 +83,10 @@ pub enum NifError {
     /// The data ends too early, or a size in it is wrong.
     #[error("the mesh is damaged or cut off")]
     Damaged,
+    /// Some blocks of the mesh are of a type this reader does not know, so
+    /// that the list of textures could be missing some.
+    #[error("part of the mesh could not be read")]
+    Incomplete,
 }
 
 /// The texture paths a mesh names, in the mesh's own spelling, without
@@ -136,7 +145,12 @@ fn read_textures<R: Read + Seek>(reader: &mut R, slots: usize) -> Result<Vec<Str
             .read_to_end(&mut start)
             .map_err(io)?;
         match parse_layout(&start) {
-            Err(NifError::Damaged) if read == missing => wanted = wanted.saturating_mul(4),
+            Err(NifError::Damaged) if read == missing => {
+                if wanted >= MAX_HEADER {
+                    return Err(NifError::Damaged);
+                }
+                wanted = wanted.saturating_mul(4).min(MAX_HEADER);
+            }
             // Oblivion's meshes do not say where their blocks lie; they
             // are read whole.
             Err(NifError::UnsupportedVersion)

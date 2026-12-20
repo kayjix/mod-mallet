@@ -22,6 +22,16 @@ impl RuntimeVersion {
         Self(((major & 0xFF) << 24) | ((minor & 0xFF) << 16) | ((build & 0xFFF) << 4) | (sub & 0xF))
     }
 
+    /// The version `major.minor.build.sub`, or `None` if a part is too large
+    /// for its place. For versions read from files, which must not be cut
+    /// silently.
+    pub const fn checked(major: u32, minor: u32, build: u32, sub: u32) -> Option<Self> {
+        if major > 0xFF || minor > 0xFF || build > 0xFFF || sub > 0xF {
+            return None;
+        }
+        Some(Self::new(major, minor, build, sub))
+    }
+
     /// Reads a version written with dots, such as `1.7.104` or
     /// `1.7.104.0`. `None` for anything else.
     pub fn parse(text: &str) -> Option<Self> {
@@ -33,10 +43,10 @@ impl RuntimeVersion {
             Some(sub) => sub?,
             None => 0,
         };
-        if parts.next().is_some() || major > 0xFF || minor > 0xFF || build > 0xFFF || sub > 0xF {
+        if parts.next().is_some() {
             return None;
         }
-        Some(Self::new(major, minor, build, sub))
+        Self::checked(major, minor, build, sub)
     }
 
     /// The first part, `1` of `1.7.104`.
@@ -191,6 +201,17 @@ impl PluginVersionData {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_part_too_large_for_its_place_is_refused_not_cut() {
+        assert_eq!(
+            RuntimeVersion::checked(1, 7, 104, 0),
+            Some(RuntimeVersion::new(1, 7, 104, 0))
+        );
+        assert_eq!(RuntimeVersion::checked(1, 7, 0x1000, 0), None);
+        assert_eq!(RuntimeVersion::checked(256, 0, 0, 0), None);
+        assert_eq!(RuntimeVersion::checked(1, 0, 0, 16), None);
+    }
 
     #[test]
     fn versions_are_packed_like_the_script_extender_packs_them() {

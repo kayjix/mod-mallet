@@ -123,7 +123,7 @@ pub struct Navi {
 
 impl Navi {
     /// Reads the map from a record. `None` if the record does not hold
-    /// together, has a field of another kind or fields out of order.
+    /// together, is not of version 12, has a field of another kind or fields out of order.
     pub fn read(record: &Record) -> Option<Self> {
         let mut editor_id = None;
         let mut version = None;
@@ -153,9 +153,12 @@ impl Navi {
                 _ => deleted = Some(Cursor::new(&field.data).whole(|c| c.list(4, Cursor::u32))?),
             }
         }
+        // Only the layout of version 12 is known; another version could put the
+        // same bytes to other uses, so it is not read.
+        let version = version.filter(|&version| version == VERSION)?;
         Some(Self {
             editor_id,
-            version: version?,
+            version,
             infos,
             precomputed,
             deleted,
@@ -623,6 +626,16 @@ mod tests {
             field.data.push(0);
         }
         assert_eq!(Navi::read(&record(fields)), None);
+    }
+
+    #[test]
+    fn a_version_other_than_12_is_not_read() {
+        for version in [0u32, 11, 13, 15] {
+            let fields = vec![field(*b"NVER", version.to_le_bytes().to_vec())];
+            assert_eq!(Navi::read(&record(fields)), None);
+        }
+        let fields = vec![field(*b"NVER", vec![12, 0, 0, 0])];
+        assert!(Navi::read(&record(fields)).is_some());
     }
 
     #[test]

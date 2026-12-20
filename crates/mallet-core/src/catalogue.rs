@@ -275,6 +275,14 @@ pub struct AssetVersions {
     /// brings them loose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reset: Option<Action>,
+    /// Whether the thing has more files than were looked at; the versions
+    /// then cover only the first ones.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truncated: bool,
+    /// Whether Vortex's record of where files come from could not be
+    /// read: which mod a file belongs to is then unknown.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deployment_unknown: bool,
 }
 
 /// One version of a thing: the copies of its files one source brings.

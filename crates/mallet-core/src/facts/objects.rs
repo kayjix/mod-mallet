@@ -26,6 +26,10 @@ pub struct ObjectFacts {
     /// The internal names of the cells and worldspaces the objects are in,
     /// where they have one.
     pub place_names: Vec<PlaceName>,
+    /// How many objects of the game a mod changes whose own version could
+    /// not be found, so that what the change does is unknown. They are
+    /// left out of the lists above.
+    pub unresolved_game_objects: u32,
 }
 
 /// Where an object stands.

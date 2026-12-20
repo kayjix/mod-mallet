@@ -81,9 +81,9 @@ pub fn extender(game: Game, install: &Path) -> Option<ExtenderInstall> {
     // The loader of SKSE 2.3.1 calls itself 0.2.3.1.
     let version = program_info(&loader)
         .and_then(|info| info.file_version)
-        .map(|parts| match parts {
+        .and_then(|parts| match parts {
             [0, major, minor, build] | [major, minor, build, _] => {
-                RuntimeVersion::new(u32::from(major), u32::from(minor), u32::from(build), 0)
+                RuntimeVersion::checked(u32::from(major), u32::from(minor), u32::from(build), 0)
             }
         });
     let runtimes = extender.versioned_library.map_or_default(|prefix| {

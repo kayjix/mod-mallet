@@ -36,6 +36,9 @@ pub(crate) struct Sources {
     game: Game,
     library: LodLibrary,
     deployment: Option<VortexDeployment>,
+    /// Whether Vortex left a manifest that could not be read, so that where
+    /// files come from is unknown rather than "no Vortex".
+    deployment_unreadable: bool,
     staging: Option<PathBuf>,
     /// The mods whose folders hold each file, by its path below the data
     /// directory, lower case.
@@ -70,7 +73,7 @@ pub(crate) fn sources(options: &ScanOptions) -> Option<Arc<Sources>> {
         &view.virtual_data,
         &prefixes,
     );
-    let deployment = deployment(options, &game_dir);
+    let (deployment, deployment_unreadable) = deployment(options, &game_dir);
     let staging = deployment.as_ref().and_then(|deployment| {
         options
             .staging_dir
@@ -101,6 +104,7 @@ pub(crate) fn sources(options: &ScanOptions) -> Option<Arc<Sources>> {
         game,
         library,
         deployment,
+        deployment_unreadable,
         staging,
         staged,
     });
@@ -111,22 +115,42 @@ pub(crate) fn sources(options: &ScanOptions) -> Option<Arc<Sources>> {
 }
 
 /// Vortex's deployment with the files of every mod's folder, or `None`
-/// without Vortex.
-fn deployment(options: &ScanOptions, game_dir: &std::path::Path) -> Option<VortexDeployment> {
+/// without Vortex. The flag says that a manifest is there but could not be
+/// read or understood: then the deployment is unknown, not absent.
+fn deployment(
+    options: &ScanOptions,
+    game_dir: &std::path::Path,
+) -> (Option<VortexDeployment>, bool) {
     let manifest_path = options
         .deployment_manifest
         .clone()
         .unwrap_or_else(|| mallet_source_vortex::data_manifest_path(game_dir));
-    let text = std::fs::read_to_string(manifest_path).ok()?;
-    let deployment = VortexDeployment::parse(&text, &game_dir.to_string_lossy()).ok()?;
+    let text = match std::fs::read_to_string(&manifest_path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return (None, false),
+        Err(error) => {
+            tracing::warn!(%error, "Vortex's manifest could not be read");
+            return (None, true);
+        }
+    };
+    let deployment = match VortexDeployment::parse(&text, &game_dir.to_string_lossy()) {
+        Ok(deployment) => deployment,
+        Err(error) => {
+            tracing::warn!(%error, "Vortex's manifest could not be understood");
+            return (None, true);
+        }
+    };
     // The listings are not kept in the cache here: they are read once per
     // setup and kept in memory with the rest.
-    Some(crate::staging::read(
-        options,
-        deployment,
-        None,
-        &mut Vec::new(),
-    ))
+    (
+        Some(crate::staging::read(
+            options,
+            deployment,
+            None,
+            &mut Vec::new(),
+        )),
+        false,
+    )
 }
 
 /// The mod each file was deployed from, as Vortex's manifest says.
@@ -385,9 +409,15 @@ fn read_small(file: &std::path::Path) -> Option<Vec<u8>> {
 pub fn asset_versions(options: &ScanOptions, models: &[String]) -> Option<AssetVersions> {
     let sources = sources(options)?;
     let mut paths: Vec<String> = Vec::new();
-    let add = |path: String, paths: &mut Vec<String>| {
-        if paths.len() < MAX_FILES && !paths.contains(&path) {
+    let mut truncated = false;
+    let mut add = |path: String, paths: &mut Vec<String>| {
+        if paths.contains(&path) {
+            return;
+        }
+        if paths.len() < MAX_FILES {
             paths.push(path);
+        } else {
+            truncated = true;
         }
     };
     for model in models {
@@ -443,10 +473,15 @@ pub fn asset_versions(options: &ScanOptions, models: &[String]) -> Option<AssetV
             .then_with(|| a.id.cmp(&b.id))
     });
     let reset = sources.reset(&paths);
+    if truncated {
+        tracing::info!(max = MAX_FILES, "a thing has more files than are looked at");
+    }
     Some(AssetVersions {
         files: paths,
         versions,
         reset,
+        truncated,
+        deployment_unknown: sources.deployment_unreadable,
     })
 }
 

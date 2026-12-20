@@ -54,10 +54,13 @@ const FALLOUT4_FACE: FaceFields = FaceFields {
 };
 
 /// The face fields of `game`, for the games that keep faces in meshes.
-const fn face_fields(game: Game) -> &'static FaceFields {
+/// `None` for the others: their records are laid out differently, and the
+/// tables of Skyrim would read the wrong bytes.
+const fn face_fields(game: Game) -> Option<&'static FaceFields> {
     match game.family() {
-        Family::Fallout4 => &FALLOUT4_FACE,
-        Family::Skyrim | Family::Fallout3 | Family::Oblivion => &SKYRIM_FACE,
+        Family::Fallout4 => Some(&FALLOUT4_FACE),
+        Family::Skyrim => Some(&SKYRIM_FACE),
+        Family::Fallout3 | Family::Oblivion => None,
     }
 }
 
@@ -70,7 +73,9 @@ const TEMPLATE_USE_TRAITS: u16 = 0x0001;
 /// `plugin_name` is the plugin's file name; `plugin` must have been read
 /// with [`NPC`] among the wanted record types.
 pub fn npc_facts(game: Game, plugin_name: &str, plugin: &Plugin) -> Vec<NpcFacts> {
-    let fields = face_fields(game);
+    let Some(fields) = face_fields(game) else {
+        return Vec::new();
+    };
     plugin
         .records
         .iter()
@@ -87,7 +92,7 @@ pub fn npc_facts(game: Game, plugin_name: &str, plugin: &Plugin) -> Vec<NpcFacts
 /// Whether the character `record` of `game` takes its looks from its
 /// template rather than having a face of its own.
 pub(crate) fn inherits_appearance_of(game: Game, record: &Record) -> bool {
-    inherits_appearance(record, face_fields(game))
+    face_fields(game).is_some_and(|fields| inherits_appearance(record, fields))
 }
 
 /// Whether the record has a template and is flagged to take its traits,
@@ -166,6 +171,14 @@ mod tests {
     use mallet_formats_bethesda::plugin;
 
     use super::*;
+
+    #[test]
+    fn games_with_another_record_layout_have_no_face_table() {
+        assert!(face_fields(Game::Oblivion).is_none());
+        assert!(face_fields(Game::FalloutNv).is_none());
+        assert!(face_fields(Game::SkyrimSe).is_some());
+        assert!(face_fields(Game::Fallout4).is_some());
+    }
 
     /// A Skyrim `ACBS` field with the given template flags.
     fn acbs(template_flags: u16) -> Vec<u8> {
@@ -400,12 +413,14 @@ mod never_panics {
             };
             for game in [Game::Skyrim, Game::SkyrimSe, Game::Fallout4, Game::Oblivion, Game::FalloutNv] {
                 let _ = inherits_appearance_of(game, &record);
-                let _ = appearance(
-                    &record,
-                    face_fields(game),
-                    &["Main.esm".to_owned()],
-                    "Mod.esp",
-                );
+                if let Some(fields) = face_fields(game) {
+                    let _ = appearance(
+                        &record,
+                        fields,
+                        &["Main.esm".to_owned()],
+                        "Mod.esp",
+                    );
+                }
             }
         }
     }

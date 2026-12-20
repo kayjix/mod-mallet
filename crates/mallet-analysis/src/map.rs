@@ -645,6 +645,7 @@ mod tests {
         let facts = Facts {
             plugins: vec![plugin("A.esp"), plugin("B.esp")],
             objects: ObjectFacts {
+                unresolved_game_objects: 0,
                 removed_game_objects: Vec::new(),
                 placed: vec![
                     placed("A.esp", 1, [100, 100, 0]),

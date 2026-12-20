@@ -441,6 +441,43 @@ pub mod fixture {
     /// version resource with that file version and `product` as its
     /// product name.
     pub fn dll(exports: &[Export<'_>], version: Option<[u16; 4]>, product: &str) -> Vec<u8> {
+        match version {
+            Some(version) => build(
+                exports,
+                Some(&|section, base| {
+                    write_resources(section, base, version, product);
+                }),
+            ),
+            None => build(exports, None),
+        }
+    }
+
+    /// One picture of an icon: its side in pixels (0 for 256) and its bytes.
+    pub struct Picture {
+        /// The side the icon directory names; 0 stands for 256.
+        pub side: u8,
+        /// The bits per pixel the directory names.
+        pub bits: u16,
+        /// The picture's bytes.
+        pub data: Vec<u8>,
+    }
+
+    /// A 64-bit program with one icon made of `pictures` and nothing else.
+    pub fn dll_with_icon(pictures: &[Picture]) -> Vec<u8> {
+        build(
+            &[],
+            Some(&|section, base| {
+                write_icon_resources(section, base, pictures);
+            }),
+        )
+    }
+
+    /// Writes the resource directory into a section at the RVA it is given.
+    type ResourcesWriter<'a> = &'a dyn Fn(&mut Vec<u8>, u32);
+
+    /// A program with the exports and, where `resources` is given, the
+    /// resource directory it writes at the RVA it is given.
+    fn build(exports: &[Export<'_>], resources_writer: Option<ResourcesWriter<'_>>) -> Vec<u8> {
         // The section: the export directory and its tables, the export
         // data, the names, then the resources.
         let mut section = vec![0_u8; 40];
@@ -479,9 +516,9 @@ pub mod fixture {
 
         align(&mut section, 4);
         let resources = rva(&section);
-        let resource_size = version.map_or(0, |version| {
+        let resource_size = resources_writer.map_or(0, |write| {
             let start = section.len();
-            write_resources(&mut section, resources, version, product);
+            write(&mut section, resources);
             (section.len() - start) as u32
         });
         align(&mut section, 0x200);
@@ -498,7 +535,7 @@ pub mod fixture {
         put(&mut file, optional + 108, 16);
         put(&mut file, optional + 112, SECTION_RVA);
         put(&mut file, optional + 116, 40);
-        if version.is_some() {
+        if resources_writer.is_some() {
             put(&mut file, optional + 112 + 16, resources);
             put(&mut file, optional + 112 + 20, resource_size);
         }
@@ -510,6 +547,68 @@ pub mod fixture {
         put(&mut file, table + 20, SECTION_RAW);
         file.extend_from_slice(&section);
         file
+    }
+
+    /// Marks a directory entry's target as another directory.
+    const DIRECTORY: u32 = 0x8000_0000;
+
+    /// The resource directory of an icon: a type for the pictures, each
+    /// under a name of its own, and a type for the list of them. Each name
+    /// has one language, as the version resource has.
+    fn write_icon_resources(section: &mut Vec<u8>, base: u32, pictures: &[Picture]) {
+        let count = pictures.len() as u32;
+        let directory = |section: &mut Vec<u8>, entries: &[(u32, u32)]| {
+            section.extend_from_slice(&[0; 12]);
+            section.extend_from_slice(&0_u16.to_le_bytes());
+            section.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+            for (id, target) in entries {
+                section.extend_from_slice(&id.to_le_bytes());
+                section.extend_from_slice(&target.to_le_bytes());
+            }
+        };
+        // The root, the two name directories, then one language directory
+        // per picture and one for the list, then the data entries.
+        let pictures_at = 16 + 2 * 8;
+        let list_at = pictures_at + 16 + 8 * count;
+        let languages_at = list_at + 16 + 8;
+        let entries_at = languages_at + 24 * (count + 1);
+        let blobs_at = entries_at + 16 * (count + 1);
+        directory(
+            section,
+            &[(3, DIRECTORY | pictures_at), (14, DIRECTORY | list_at)],
+        );
+        let named: Vec<(u32, u32)> = (0..count)
+            .map(|index| (index + 1, DIRECTORY | (languages_at + 24 * index)))
+            .collect();
+        directory(section, &named);
+        directory(section, &[(1, DIRECTORY | (languages_at + 24 * count))]);
+        for index in 0..=count {
+            directory(section, &[(0x409, entries_at + 16 * index)]);
+        }
+        // The list: its header, then one entry per picture.
+        let mut list = vec![0, 0, 1, 0];
+        list.extend((count as u16).to_le_bytes());
+        for (index, picture) in pictures.iter().enumerate() {
+            list.extend([picture.side, picture.side, 0, 0, 1, 0]);
+            list.extend(picture.bits.to_le_bytes());
+            list.extend((picture.data.len() as u32).to_le_bytes());
+            list.extend((index as u16 + 1).to_le_bytes());
+        }
+        let mut blobs: Vec<&[u8]> = pictures
+            .iter()
+            .map(|picture| picture.data.as_slice())
+            .collect();
+        blobs.push(&list);
+        let mut at = blobs_at;
+        for blob in &blobs {
+            section.extend_from_slice(&(base + at).to_le_bytes());
+            section.extend_from_slice(&(blob.len() as u32).to_le_bytes());
+            section.extend_from_slice(&[0; 8]);
+            at += blob.len() as u32;
+        }
+        for blob in blobs {
+            section.extend_from_slice(blob);
+        }
     }
 
     /// The resource directory with one version resource, at `base`.
@@ -619,7 +718,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::fixture::{Export, dll};
+    use super::fixture::{Export, Picture, dll, dll_with_icon};
     use super::*;
 
     #[test]
@@ -649,6 +748,63 @@ mod tests {
         assert_eq!(file.export_rva("SKSEPlugin_Query"), None);
     }
 
+    #[test]
+    fn the_icon_closest_to_32_pixels_is_cut_out_as_an_ico_file() {
+        let pictures = [
+            Picture {
+                side: 16,
+                bits: 32,
+                data: vec![16; 20],
+            },
+            Picture {
+                side: 40,
+                bits: 32,
+                data: vec![40; 30],
+            },
+            Picture {
+                side: 0,
+                bits: 32,
+                data: vec![0; 50],
+            },
+        ];
+        let mut file = PeFile::open(Cursor::new(dll_with_icon(&pictures))).unwrap();
+        let ico = file.icon().unwrap();
+        // One picture: the header, one directory entry of the 40 pixel
+        // picture, its size and where it starts, then the picture.
+        let mut expected = vec![0, 0, 1, 0, 1, 0, 40, 40, 0, 0, 1, 0, 32, 0];
+        expected.extend(30u32.to_le_bytes());
+        expected.extend(22u32.to_le_bytes());
+        expected.extend(vec![40u8; 30]);
+        assert_eq!(ico, expected);
+    }
+
+    #[test]
+    fn of_two_equally_close_icons_the_one_with_more_colour_is_taken() {
+        let pictures = [
+            Picture {
+                side: 24,
+                bits: 8,
+                data: vec![1; 10],
+            },
+            Picture {
+                side: 40,
+                bits: 32,
+                data: vec![2; 12],
+            },
+        ];
+        let mut file = PeFile::open(Cursor::new(dll_with_icon(&pictures))).unwrap();
+        let ico = file.icon().unwrap();
+        assert_eq!(ico.get(6), Some(&40));
+        assert_eq!(ico.last(), Some(&2));
+    }
+
+    #[test]
+    fn a_program_without_an_icon_has_none() {
+        let mut file = PeFile::open(Cursor::new(dll(&[], Some([1, 0, 0, 0]), "Name"))).unwrap();
+        assert_eq!(file.icon(), None);
+        let mut bare = PeFile::open(Cursor::new(dll(&[], None, ""))).unwrap();
+        assert_eq!(bare.icon(), None);
+    }
     #[test]
     fn a_dll_without_version_information_has_none() {
         let bytes = dll(&[], None, "");

@@ -1348,6 +1348,7 @@ mod tests {
         Facts {
             plugins,
             objects: ObjectFacts {
+                unresolved_game_objects: 0,
                 removed_game_objects: Vec::new(),
                 placed,
                 bases: bases(),

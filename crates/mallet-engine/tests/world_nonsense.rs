@@ -9,6 +9,8 @@
 #![allow(
     clippy::all,
     clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
     clippy::print_stdout,
     clippy::indexing_slicing,
     clippy::pedantic,
@@ -23,9 +25,10 @@ use mallet_engine::world::snapshot::{Cell, PlaceKey, WorldSnapshot};
 use mallet_engine::world::source::{CellChoice, WorldReader, WorldScope};
 
 fn options() -> mallet_engine::ScanOptions {
-    mallet_engine::default_settings_path()
-        .and_then(|path| mallet_engine::load_settings(&path).ok())
-        .map_or_else(Default::default, |settings| settings.scan_options())
+    let path = mallet_engine::default_settings_path().expect("no settings path");
+    mallet_engine::load_settings(&path)
+        .unwrap_or_else(|error| panic!("the settings could not be read: {error}"))
+        .scan_options()
 }
 
 fn world_name() -> String {
@@ -147,50 +150,7 @@ fn survey_heights() {
         println!("  triangles more than {limit} above the ground: {count}");
     }
     // Components over all meshes.
-    let mut parent: HashMap<Node, Node> = HashMap::new();
-    fn find(parent: &mut HashMap<Node, Node>, n: Node) -> Node {
-        let mut root = n;
-        while let Some(&next) = parent.get(&root) {
-            if next == root {
-                break;
-            }
-            root = next;
-        }
-        parent.insert(n, root);
-        root
-    }
-    for (at, (shape, _)) in shapes.iter().enumerate() {
-        for i in 0..shape.triangles.len() as u32 {
-            parent.insert((at, i), (at, i));
-        }
-    }
-    for (at, (shape, _)) in shapes.iter().enumerate() {
-        for (i, edges) in shape.edges.iter().enumerate() {
-            for beyond in edges {
-                let other = match beyond {
-                    Beyond::Nothing => continue,
-                    Beyond::Triangle(t) => (at, *t),
-                    Beyond::Link { navmesh, triangle } => match by_id.get(navmesh) {
-                        Some(o) => (*o, *triangle),
-                        None => continue,
-                    },
-                };
-                if !parent.contains_key(&other) {
-                    continue;
-                }
-                let (a, b) = (find(&mut parent, (at, i as u32)), find(&mut parent, other));
-                if a != b {
-                    parent.insert(a, b);
-                }
-            }
-        }
-    }
-    let mut comps: BTreeMap<Node, Vec<Node>> = BTreeMap::new();
-    let keys: Vec<Node> = parent.keys().copied().collect();
-    for n in keys {
-        let r = find(&mut parent, n);
-        comps.entry(r).or_default().push(n);
-    }
+    let comps = components(&shapes, &by_id);
     println!("{} components", comps.len());
     let hmin: f64 = std::env::var("SURVEY_MIN_ABOVE")
         .ok()
@@ -394,7 +354,7 @@ fn survey_floating() {
         );
         for mesh in &hit.meshes {
             floating
-                .entry((mesh.navmesh.clone(), mesh.plugin.clone()))
+                .entry((mesh.navmesh.clone(), mesh.plugin.to_lowercase()))
                 .or_default()
                 .extend(mesh.triangles.iter().copied());
         }
@@ -425,50 +385,7 @@ fn survey_floating() {
             .get(&(shape.id.to_string(), shape.plugin.to_lowercase()))
             .is_some_and(|s| s.contains(&t))
     };
-    let mut parent: HashMap<Node, Node> = HashMap::new();
-    fn find(parent: &mut HashMap<Node, Node>, n: Node) -> Node {
-        let mut root = n;
-        while let Some(&next) = parent.get(&root) {
-            if next == root {
-                break;
-            }
-            root = next;
-        }
-        parent.insert(n, root);
-        root
-    }
-    for (at, (shape, _)) in shapes.iter().enumerate() {
-        for i in 0..shape.triangles.len() as u32 {
-            parent.insert((at, i), (at, i));
-        }
-    }
-    for (at, (shape, _)) in shapes.iter().enumerate() {
-        for (i, edges) in shape.edges.iter().enumerate() {
-            for beyond in edges {
-                let other = match beyond {
-                    Beyond::Nothing => continue,
-                    Beyond::Triangle(t) => (at, *t),
-                    Beyond::Link { navmesh, triangle } => match by_id.get(navmesh) {
-                        Some(o) => (*o, *triangle),
-                        None => continue,
-                    },
-                };
-                if !parent.contains_key(&other) {
-                    continue;
-                }
-                let (a, b) = (find(&mut parent, (at, i as u32)), find(&mut parent, other));
-                if a != b {
-                    parent.insert(a, b);
-                }
-            }
-        }
-    }
-    let mut comps: BTreeMap<Node, Vec<Node>> = BTreeMap::new();
-    let keys: Vec<Node> = parent.keys().copied().collect();
-    for n in keys {
-        let r = find(&mut parent, n);
-        comps.entry(r).or_default().push(n);
-    }
+    let comps = components(&shapes, &by_id);
     // Destinations and anchors by cell for "what hangs on it".
     let mut rows = Vec::new();
     let mut mixed = 0usize;
@@ -875,50 +792,7 @@ fn nets_in_rect() {
         .enumerate()
         .map(|(at, (s, _))| (s.id.clone(), at))
         .collect();
-    let mut parent: HashMap<Node, Node> = HashMap::new();
-    fn find(parent: &mut HashMap<Node, Node>, n: Node) -> Node {
-        let mut root = n;
-        while let Some(&next) = parent.get(&root) {
-            if next == root {
-                break;
-            }
-            root = next;
-        }
-        parent.insert(n, root);
-        root
-    }
-    for (at, (shape, _)) in shapes.iter().enumerate() {
-        for i in 0..shape.triangles.len() as u32 {
-            parent.insert((at, i), (at, i));
-        }
-    }
-    for (at, (shape, _)) in shapes.iter().enumerate() {
-        for (i, edges) in shape.edges.iter().enumerate() {
-            for beyond in edges {
-                let other = match beyond {
-                    Beyond::Nothing => continue,
-                    Beyond::Triangle(t) => (at, *t),
-                    Beyond::Link { navmesh, triangle } => match by_id.get(navmesh) {
-                        Some(o) => (*o, *triangle),
-                        None => continue,
-                    },
-                };
-                if !parent.contains_key(&other) {
-                    continue;
-                }
-                let (a, b) = (find(&mut parent, (at, i as u32)), find(&mut parent, other));
-                if a != b {
-                    parent.insert(a, b);
-                }
-            }
-        }
-    }
-    let mut comps: BTreeMap<Node, Vec<Node>> = BTreeMap::new();
-    let keys: Vec<Node> = parent.keys().copied().collect();
-    for n in keys {
-        let r = find(&mut parent, n);
-        comps.entry(r).or_default().push(n);
-    }
+    let comps = components(&shapes, &by_id);
     let mut by_size: BTreeMap<(String, usize), usize> = BTreeMap::new();
     let mut shown = 0;
     let mut depth_hist: BTreeMap<(String, &str), usize> = BTreeMap::new();
@@ -1234,4 +1108,58 @@ fn check_places() {
             }
         }
     }
+}
+
+/// The groups of triangles that hang together over every mesh of
+/// `shapes`, by one of their triangles. `by_id` finds a mesh by its
+/// identity, for the links between meshes.
+fn components(
+    shapes: &[(&NavmeshShape, Cell)],
+    by_id: &HashMap<mallet_core::facts::RecordId, usize>,
+) -> BTreeMap<Node, Vec<Node>> {
+    fn find(parent: &mut HashMap<Node, Node>, n: Node) -> Node {
+        let mut root = n;
+        while let Some(&next) = parent.get(&root) {
+            if next == root {
+                break;
+            }
+            root = next;
+        }
+        parent.insert(n, root);
+        root
+    }
+    let mut parent: HashMap<Node, Node> = HashMap::new();
+    for (at, (shape, _)) in shapes.iter().enumerate() {
+        for i in 0..shape.triangles.len() as u32 {
+            parent.insert((at, i), (at, i));
+        }
+    }
+    for (at, (shape, _)) in shapes.iter().enumerate() {
+        for (i, edges) in shape.edges.iter().enumerate() {
+            for beyond in edges {
+                let other = match beyond {
+                    Beyond::Nothing => continue,
+                    Beyond::Triangle(t) => (at, *t),
+                    Beyond::Link { navmesh, triangle } => match by_id.get(navmesh) {
+                        Some(o) => (*o, *triangle),
+                        None => continue,
+                    },
+                };
+                if !parent.contains_key(&other) {
+                    continue;
+                }
+                let (a, b) = (find(&mut parent, (at, i as u32)), find(&mut parent, other));
+                if a != b {
+                    parent.insert(a, b);
+                }
+            }
+        }
+    }
+    let mut comps: BTreeMap<Node, Vec<Node>> = BTreeMap::new();
+    let keys: Vec<Node> = parent.keys().copied().collect();
+    for n in keys {
+        let r = find(&mut parent, n);
+        comps.entry(r).or_default().push(n);
+    }
+    comps
 }

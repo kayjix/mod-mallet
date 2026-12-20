@@ -264,6 +264,7 @@ fn a_mod_that_laid_paths_in_the_place_is_not_told() {
     let (wall, base) = wall();
     let mut facts = facts(vec![wall], vec![base]);
     facts.navmeshes.changes = vec![NavmeshChanges {
+        deleted: Vec::new(),
         plugin: "Tavern.esp".to_owned(),
         navmeshes: Vec::new(),
         connected: Vec::new(),
@@ -285,6 +286,7 @@ fn a_patch_built_on_the_mod_that_lays_its_paths_counts_for_it() {
         .plugins
         .push(plugin("Tavern Paths.esp", &["Skyrim.esm", "Tavern.esp"]));
     facts.navmeshes.changes = vec![NavmeshChanges {
+        deleted: Vec::new(),
         plugin: "Tavern Paths.esp".to_owned(),
         navmeshes: vec![mallet_core::facts::navmeshes::NavmeshChange {
             id: id("skyrim.esm", 0x10),
