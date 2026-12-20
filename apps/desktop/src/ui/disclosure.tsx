@@ -1,5 +1,5 @@
 // What opens and closes (ADR 0121): the one mark for "this opens", the
-// one-line disclosure and the accordion. Pages use these instead of a raw
+// one-line disclosure. Pages use these instead of a raw
 // `<details>` with a hand-made ▾/▸.
 
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -56,43 +56,6 @@ export function Disclosure({
         {aside !== undefined && <span className="disclosure-aside">{aside}</span>}
       </button>
       {shown && <div className="disclosure-body">{children}</div>}
-    </div>
-  );
-}
-
-/** Disclosures of which one is open at a time, or any number where `many`. */
-export function Accordion<T extends string>({
-  items,
-  many = false,
-  initial = null,
-}: {
-  items: { id: T; title: ReactNode; aside?: ReactNode; body: ReactNode }[];
-  many?: boolean;
-  /** The one open at the start. */
-  initial?: T | null;
-}) {
-  const [opened, setOpened] = useState<T[]>(initial === null ? [] : [initial]);
-  return (
-    <div className="accordion">
-      {items.map((item) => (
-        <Disclosure
-          key={item.id}
-          title={item.title}
-          aside={item.aside}
-          open={opened.includes(item.id)}
-          onToggle={(now) =>
-            setOpened((was) =>
-              now
-                ? many
-                  ? [...was, item.id]
-                  : [item.id]
-                : was.filter((candidate) => candidate !== item.id),
-            )
-          }
-        >
-          {item.body}
-        </Disclosure>
-      ))}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { Check, MapPin, Minus, Plus, WandSparkles } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { actionTexts } from "./action-texts";
+import { readAnchorsAnswer } from "./anchor-lookup";
 import { MoveApartChoice, MoveApartPanel, useMoveApart } from "./apart-panel";
 import { type AreaLayer, objectKey } from "./area-layer";
 import { collisionsBarTexts } from "./collisions-bar-texts";
@@ -36,6 +37,7 @@ import type {
   ObjectRef,
   RenderedReport,
 } from "./generated/rendered-report";
+import { hideHeldBack } from "./hide-gate";
 import type { KeyAction } from "./key-bindings";
 import { firstKey, spotKeysHint, useKeyBindings } from "./key-settings";
 import { useKeyTexts } from "./key-texts";
@@ -213,23 +215,28 @@ export function Spot(props: SpotProps & SpotFrameProps) {
   const [letGo, setLetGo] = useState<Set<string>>(new Set());
   // Whether the game could not be asked: the tied objects then stay out of what the wand takes.
   const [letGoUnknown, setLetGoUnknown] = useState(false);
+  // The plugins that could not be read, when that is why.
+  const [letGoPlugins, setLetGoPlugins] = useState<string[]>([]);
   const [letGoAttempt, setLetGoAttempt] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: "Try again" asks once more.
   useEffect(() => {
     setLetGo(new Set());
     setLetGoUnknown(false);
+    setLetGoPlugins([]);
     if (tiedList.length === 0) {
       return;
     }
     let outdated = false;
     api
-      .objectAnchors(place, tiedList)
-      .then((answers) => {
+      .objectAnchorsAnswer(place, tiedList)
+      .then((answer) => {
         if (outdated) {
           return;
         }
+        const { anchors: answers, plugins } = readAnchorsAnswer(answer);
         if (answers === null) {
           setLetGoUnknown(true);
+          setLetGoPlugins(plugins);
         } else {
           setLetGo(
             new Set(
@@ -343,7 +350,9 @@ export function Spot(props: SpotProps & SpotFrameProps) {
   );
   // Where characters walk is asked or could not be read: nothing that
   // takes parts away is offered on the word of "nobody walks here".
-  const walksUnknown = walked === null;
+  const unknown = { walks: walked === null, ties: letGoUnknown };
+  const walksUnknown = hideHeldBack("side", unknown) !== null;
+  const aroundHeld = hideHeldBack("around", unknown);
   const unknownSay = actionTexts[lang].unknown;
   const { onHideBlocked } = props;
   useEffect(() => {
@@ -594,13 +603,11 @@ export function Spot(props: SpotProps & SpotFrameProps) {
               <button
                 type="button"
                 className="small"
-                disabled={objects.length === 0 || walksUnknown || letGoUnknown}
+                disabled={objects.length === 0 || aroundHeld !== null}
                 title={
-                  walksUnknown
-                    ? unknownSay.walks
-                    : letGoUnknown
-                      ? unknownSay.ties
-                      : `${own.aroundHideHere(objects.length, wandLevel)}. ${own.aroundHideHint}`
+                  aroundHeld !== null
+                    ? unknownSay[aroundHeld]
+                    : `${own.aroundHideHere(objects.length, wandLevel)}. ${own.aroundHideHint}`
                 }
                 onClick={() => {
                   setAroundPreview(null);
@@ -916,6 +923,7 @@ export function Spot(props: SpotProps & SpotFrameProps) {
               <LookupUnknown
                 what="ties"
                 lang={lang}
+                plugins={letGoPlugins}
                 onRetry={() => setLetGoAttempt((n) => n + 1)}
               />
             )}

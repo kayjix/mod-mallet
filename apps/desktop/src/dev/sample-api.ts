@@ -2293,6 +2293,7 @@ export const sampleApi: Api = {
   },
   areaTexture: (path) => (SAMPLE_HEAVY ? soon(heavyTexture(path)) : later(null)),
   objectAnchors: (_world, objects) => later(objects.map(sampleAnchors)),
+  objectAnchorsAnswer: (_world, objects) => later({ anchors: objects.map(sampleAnchors) }),
   // The paths around the point (made up): the game's, a band Water Mod
   // changed, a few pieces Mod Mallet repaired, and the planks of the dock.
   areaRoutes: (worldOrCell, x, y, _radius, hidden, _repaired, moves) =>

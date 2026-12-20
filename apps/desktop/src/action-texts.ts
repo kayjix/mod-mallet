@@ -17,6 +17,8 @@ export interface ActionTexts {
     walks: string;
     anchors: string;
     retry: string;
+    /** The plugins that could not be read, after the notice. */
+    unreadable: (plugins: string) => string;
   };
 }
 
@@ -31,6 +33,7 @@ const en: ActionTexts = {
     anchors:
       "What the game relies on here could not be read, so only the marks on the objects are used.",
     retry: "Try again",
+    unreadable: (plugins) => `Could not be read: ${plugins}`,
   },
 };
 
@@ -47,6 +50,7 @@ const de: ActionTexts = {
     anchors:
       "Worauf sich das Spiel hier verlässt, konnte nicht gelesen werden, darum gelten nur die Markierungen an den Objekten.",
     retry: "Erneut versuchen",
+    unreadable: (plugins) => `Nicht lesbar: ${plugins}`,
   },
 };
 

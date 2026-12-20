@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDecisions, useSession } from "./Actions";
 import { ActionFailure } from "./action-failure";
+import { readAnchorsAnswer } from "./anchor-lookup";
 import { AreaLayer, LOOK, objectKey } from "./area-layer";
 import { isCollision, stepOf } from "./arrange";
 import { AutomaticRun } from "./automatic-run";
@@ -555,6 +556,8 @@ export function CollisionsStep({
   } | null>(null);
   // Whether asking for the ties failed (nothing is then known, and nothing is hidden), and asking again.
   const [tiesFailed, setTiesFailed] = useState(false);
+  // The plugins that could not be read, when that is why the ties are not known.
+  const [tiesPlugins, setTiesPlugins] = useState<string[]>([]);
   const [tiesAttempt, setTiesAttempt] = useState(0);
   // The section whose other choices are open, if any.
   const [sectionChoices, setSectionChoices] = useState<number | null>(null);
@@ -623,14 +626,17 @@ export function CollisionsStep({
     let outdated = false;
     setAnchors(null);
     setTiesFailed(false);
+    setTiesPlugins([]);
     api
-      .objectAnchors(asking.place, asking.refs)
-      .then((found) => {
+      .objectAnchorsAnswer(asking.place, asking.refs)
+      .then((answer) => {
         if (outdated) {
           return;
         }
+        const { anchors: found, plugins } = readAnchorsAnswer(answer);
         if (found === null) {
           setTiesFailed(true);
+          setTiesPlugins(plugins);
           return;
         }
         setAnchors({
@@ -1335,7 +1341,12 @@ export function CollisionsStep({
     <div className="review-collision">
       {bar !== null ? createPortal(barTools, bar) : barTools}
       {tiesFailed && (
-        <LookupUnknown what="ties" lang={lang} onRetry={() => setTiesAttempt((n) => n + 1)} />
+        <LookupUnknown
+          what="ties"
+          lang={lang}
+          plugins={tiesPlugins}
+          onRetry={() => setTiesAttempt((n) => n + 1)}
+        />
       )}
       {walksFailed && <LookupUnknown what="walks" lang={lang} onRetry={retryWalks} />}
       <div className="review-collision-top">

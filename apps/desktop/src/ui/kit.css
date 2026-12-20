@@ -846,15 +846,6 @@
   padding: var(--space-1) 0 var(--space-2) calc(14px + var(--space-2));
 }
 
-.accordion {
-  display: grid;
-  border-top: 1px solid var(--border);
-}
-
-.accordion > .disclosure {
-  border-bottom: 1px solid var(--border);
-}
-
 /* A group of notices as one line (ADR 0121). */
 .notice-group {
   display: grid;

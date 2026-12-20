@@ -18,7 +18,6 @@ import {
   useNotFinePlaces,
 } from "./checked-marks";
 import { useCollisionStepTexts } from "./collision-step-texts";
-import { collisionsBarTexts } from "./collisions-bar-texts";
 import { useItems } from "./collisions-items";
 import { type Orphan, WorkList } from "./collisions-list";
 import {
@@ -37,8 +36,10 @@ import {
   type StageFrame,
 } from "./collisions-model";
 import { PairPanel } from "./collisions-pair";
+import { PassageHeadBlock, type PassageOutcomeNote } from "./collisions-passage-head";
 import { Spot } from "./collisions-spot";
 import { collisionsTexts } from "./collisions-texts";
+import { WorklistToolbar } from "./collisions-toolbar";
 import { type HiddenWithNotes, mergeDoors as mergeDoorChoices } from "./decisions";
 import { latestCheck } from "./game-check";
 import { latestMark, type NotFineMark } from "./game-check-tests";
@@ -55,7 +56,6 @@ import type {
 import { reportSpots } from "./health";
 import { pageKeyOf } from "./key-bindings";
 import { currentBindings } from "./key-settings";
-import { LookupUnknown } from "./lookup-unknown";
 import { CELL, KINDS_WORST_FIRST, type WorkKind, worldOrCell } from "./map-places";
 import type { ConflictTarget } from "./object-reason";
 import { chooseOriginalGame, isOriginalGame, releaseOriginalGame } from "./original-game";
@@ -69,14 +69,7 @@ import {
   staying,
   unnamedParts,
 } from "./passage-choices";
-import { usePassageTexts } from "./passage-texts";
-import {
-  PassageHead,
-  type PassageOutcome,
-  type PassageVersion,
-  tiedIn,
-  usePassageSegments,
-} from "./passage-view";
+import { type PassageVersion, tiedIn, usePassageSegments } from "./passage-view";
 import { passagePlace } from "./passages";
 import {
   chooseFinding,
@@ -92,7 +85,7 @@ import {
   spotKey,
   undecideSpot,
 } from "./patch";
-import { PinIcon, usePinTexts } from "./pins";
+
 import { hiddenWithoutConflict } from "./provenance";
 import {
   passageRestores,
@@ -119,17 +112,15 @@ import {
   TakenNote,
   takeEverySuggestion,
 } from "./take-suggestions-run";
-import { Select } from "./ui/controls";
 import { Disclosure } from "./ui/disclosure";
-import { FilterMenu } from "./ui/filter-menu";
 import { Icon } from "./ui/icon";
-import { EmptyState, SearchSort, Toolbar } from "./ui/kit";
+import { EmptyState } from "./ui/kit";
 import { Notice } from "./ui/notice";
 import { useGuarded } from "./use-guarded";
 import { useMarkings } from "./view-tools";
 import { useWalkedState, type WalkQuery, walkedOn } from "./walkways";
 import { WideAdvice, wideFindings } from "./wide-advice";
-import { ListFooter, ListProgress } from "./work-list-bits";
+import { ListFooter } from "./work-list-bits";
 import { isListed, type Listing } from "./work-rows";
 import "./work-panel.css";
 
@@ -164,10 +155,7 @@ export function Collisions({
   // What is hidden and decided, the same on every page (ADR 0081).
   const { decisions: shared } = useDecisions();
   const own = collisionsTexts[lang];
-  const bar = collisionsBarTexts[lang];
   const stepTexts = useCollisionStepTexts();
-  const p = usePassageTexts();
-  const pinText = usePinTexts();
   // Where a visit in the game found a spot fine, by its decision key.
   const checked = useCheckedInGame(report);
   const checkedPlaceDays = useCheckedPlaces(report);
@@ -657,10 +645,7 @@ export function Collisions({
   const passageSegments = usePassageSegments(openedPassage, passageLayer, passageArea);
   // What the last decision of a whole passage did, with the choices before
   // it for the undo, and whether one waits for what the game ties in.
-  const [outcome, setOutcome] = useState<{
-    done: PassageOutcome;
-    before: PatchChoices;
-  } | null>(null);
+  const [outcome, setOutcome] = useState<PassageOutcomeNote | null>(null);
   const [deciding, setDeciding] = useState(false);
   // What the last batch of suggestions taken did, with the choices before
   // it for the undo, and whether one is being taken.
@@ -935,7 +920,9 @@ export function Collisions({
   // decided now: named in its head, not left behind in silence.
   const passageStays = useMemo(() => {
     const passage = openedPassage?.passage?.passage;
-    if (passage === undefined) {
+    // While the walks or the ties are not known, nothing is said to stay or to go:
+    // the head says so (LookupUnknown) where they could not be read.
+    if (passage === undefined || passageWalked === null || tiesNow === null) {
       return [];
     }
     // Decided against one side: wholly, or with spots left open around
@@ -1264,111 +1251,34 @@ export function Collisions({
       {takenNote}
       <div className="work-bench">
         <div className="work-left">
-          <Toolbar stacked className="work-filters">
-            <div className="work-actions">
-              {takeSuggestions}
-              {toPatch}
-              <ListProgress
-                decided={decidedCount}
-                total={ordered.length}
-                asideCount={notShownCount}
-                aside={
-                  notShownCount > 0
-                    ? own.notShown(
-                        notShownCount,
-                        notShown
-                          .map((entry) => `${t.spotKinds[entry.kind]} ${entry.open}`)
-                          .join(", "),
-                      )
-                    : null
-                }
-              />
-            </div>
-            {wideBanners}
-            <div className="work-filter-row">
-              <FilterMenu
-                label={bar.filter}
-                active={activeFilters}
-                activeHint={bar.filterActive(activeFilters)}
-                groups={[
-                  KINDS_WORST_FIRST.map((kind) => ({
-                    id: kind,
-                    on: kinds.has(kind),
-                    colour: `var(--spot-${kind})`,
-                    label: t.spotKinds[kind],
-                    count: counts[kind],
-                    hint: t.spotKindHints[kind],
-                    onChange: (on: boolean) => {
-                      const next = new Set(kinds);
-                      if (on) {
-                        next.add(kind);
-                      } else {
-                        next.delete(kind);
-                      }
-                      setKinds(next);
-                      remember("mallet.workKinds3", [...next].join(","));
-                    },
-                  })),
-                  [
-                    {
-                      id: "hide-decided",
-                      on: hideDecided,
-                      label: t.workHideDecided,
-                      onChange: (on: boolean) => {
-                        setHideDecided(on);
-                        remember("mallet.workHideDecided", on ? "on" : "off");
-                      },
-                    },
-                    ...(pins.size > 0 || pinnedOnly
-                      ? [
-                          {
-                            id: "pinned",
-                            on: pinnedOnly,
-                            icon: <PinIcon />,
-                            label: pinText.filter(pins.size),
-                            onChange: (on: boolean) => {
-                              setPinnedOnly(on);
-                              remember("mallet.workPinned", on ? "on" : "off");
-                            },
-                          },
-                        ]
-                      : []),
-                  ],
-                ]}
-              />
-              <label className="work-group-by">
-                <span className="aside">{t.workGroupBy}</span>
-                <Select
-                  className="small"
-                  value={by}
-                  title={bar.groupHint[by]}
-                  onChange={(event) => changeBy(event.target.value as Grouping)}
-                >
-                  <option value="region" title={bar.groupHint.region}>
-                    {t.workByRegion}
-                  </option>
-                  <option value="mods" title={bar.groupHint.mods}>
-                    {t.workByMods}
-                  </option>
-                  <option value="passage" title={bar.groupHint.passage}>
-                    {p.groupBy}
-                  </option>
-                </Select>
-              </label>
-            </div>
-            <SearchSort
-              value={query}
-              onChange={setQuery}
-              placeholder={t.workSearch}
-              orders={SORTINGS.map((id) => ({
-                id,
-                label: own.orders[id],
-                up: id.endsWith("up"),
-              }))}
-              order={sort}
-              onOrder={changeSort}
-            />
-          </Toolbar>
+          <WorklistToolbar
+            actions={
+              <>
+                {takeSuggestions}
+                {toPatch}
+              </>
+            }
+            decided={decidedCount}
+            total={ordered.length}
+            notShown={notShown}
+            notShownCount={notShownCount}
+            banners={wideBanners}
+            kinds={kinds}
+            counts={counts}
+            setKinds={setKinds}
+            hideDecided={hideDecided}
+            setHideDecided={setHideDecided}
+            pinned={pins.size}
+            pinnedOnly={pinnedOnly}
+            setPinnedOnly={setPinnedOnly}
+            activeFilters={activeFilters}
+            by={by}
+            onBy={changeBy}
+            query={query}
+            onQuery={setQuery}
+            sort={sort}
+            onSort={changeSort}
+          />
           <WorkList
             groups={groups}
             by={by}
@@ -1413,93 +1323,46 @@ export function Collisions({
                   ? null
                   : {
                       head: (up) => (
-                        <>
-                          <PassageHead
-                            up={up}
-                            cluster={openedPassage}
-                            worlds={report.map.worlds}
-                            decided={
-                              openedPassage.passage === undefined
-                                ? { type: "open" }
-                                : shared.decisionOfPassage(openedPassage.passage.passage)
-                            }
-                            segments={passageSegments}
-                            outcome={
-                              outcome !== null && outcome.done.key === openedPassage.key
-                                ? outcome.done
-                                : null
-                            }
-                            pending={deciding}
-                            stays={passageStays}
-                            previewed={
-                              previewed === null || version === "now" || version === null
-                                ? null
-                                : {
-                                    side: version,
-                                    stays: previewed.stays,
-                                    restored: previewed.restored,
-                                  }
-                            }
-                            gameKept={
-                              openedPassage.passage !== undefined &&
-                              keptAsTheGame(openedPassage.passage.passage)
-                            }
-                            bringBack={bringBack}
-                            onBringBack={(on) => changeBringBack(openedPassage, on)}
-                            onHideAnyway={hideAnyway}
-                            onKeep={(side) => keepWhole(openedPassage, side)}
-                            onLook={setVersion}
-                            looks={{
-                              looked: lookedAway,
-                              isHidden: shared.isHidden,
-                              onLook: (objects, away) => {
-                                const next = new Set(lookedAway);
-                                for (const object of objects) {
-                                  if (away) {
-                                    next.add(matchKey(object));
-                                  } else {
-                                    next.delete(matchKey(object));
-                                  }
-                                }
-                                setLookedAway(next);
-                              },
-                              onShow: (objects) => setPatchChoices(shared.show(objects)),
-                            }}
-                            onUndecide={() => undecidePassage(openedPassage)}
-                            checkedDay={checkedOfSpots(
-                              openedPassage.spots.map((member) => member.key),
-                            )}
-                            notFine={markOfSpots(openedPassage.spots.map((member) => member.key))}
-                            onUndo={() => {
-                              if (outcome !== null) {
-                                setPatchChoices(outcome.before);
-                                setOutcome(null);
-                              }
-                            }}
-                            onHideAgain={() => {
-                              if (outcome === null) {
-                                return;
-                              }
-                              let next = choices;
-                              for (const object of outcome.done.byHand) {
-                                next = chooseObject(next, object, true);
-                              }
-                              setPatchChoices(next);
-                              setOutcome({ ...outcome, done: { ...outcome.done, byHand: [] } });
-                            }}
-                          />
-                          {(tiesFailed || passageWalksFailed || unknownAt !== null) && (
-                            <LookupUnknown
-                              what={tiesFailed || unknownAt === "ties" ? "ties" : "walks"}
-                              lang={lang}
-                              onRetry={() => {
-                                setUnknownAt(null);
-                                setTiesAttempt((n) => n + 1);
-                                retryPassageWalks();
-                              }}
-                            />
+                        <PassageHeadBlock
+                          up={up}
+                          cluster={openedPassage}
+                          worlds={report.map.worlds}
+                          segments={passageSegments}
+                          outcome={outcome}
+                          setOutcome={setOutcome}
+                          deciding={deciding}
+                          stays={passageStays}
+                          version={version}
+                          previewed={previewed}
+                          gameKept={
+                            openedPassage.passage !== undefined &&
+                            keptAsTheGame(openedPassage.passage.passage)
+                          }
+                          bringBack={bringBack}
+                          onBringBack={(on) => changeBringBack(openedPassage, on)}
+                          onHideAnyway={hideAnyway}
+                          onKeep={(side) => keepWhole(openedPassage, side)}
+                          onVersion={setVersion}
+                          lookedAway={lookedAway}
+                          setLookedAway={setLookedAway}
+                          onUndecide={() => undecidePassage(openedPassage)}
+                          checkedDay={checkedOfSpots(
+                            openedPassage.spots.map((member) => member.key),
                           )}
-                        </>
+                          notFine={markOfSpots(openedPassage.spots.map((member) => member.key))}
+                          unknown={
+                            tiesFailed || passageWalksFailed || unknownAt !== null
+                              ? {
+                                  what: tiesFailed || unknownAt === "ties" ? "ties" : "walks",
+                                  onRetry: () => {
+                                    setUnknownAt(null);
+                                    setTiesAttempt((n) => n + 1);
+                                    retryPassageWalks();
+                                  },
+                                }
+                              : null
+                          }
+                        />
                       ),
                       focus: openedPassage.passage?.keys ?? new Set(),
                       plain: version !== "now" || !marks,

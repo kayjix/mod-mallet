@@ -382,7 +382,9 @@ export function WorldModule({
         </div>
       )}
       {!running && changed !== null && changed > 0 && (
-        <p className="world-line">{w.changed(changed)}</p>
+        <p className="world-line">
+          {w.changed(changed)} <InfoTip text={w.changedHint} />
+        </p>
       )}
       {results.coverage !== undefined && results.coverage.cells > 0 && (
         <WorldCoverageStrip

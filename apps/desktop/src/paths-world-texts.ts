@@ -53,6 +53,8 @@ export interface PathsWorldTexts {
   skipped: (count: number) => string;
   nothingFound: string;
   changed: (count: number) => string;
+  /** Said beside it: why the first check after an upgrade lists places. */
+  changedHint: string;
   /** The groups. */
   groupLabel: string;
   group: Record<"repairable" | "intentional" | "not-judged" | "unrepairable", string>;
@@ -162,6 +164,8 @@ const en: PathsWorldTexts = {
   nothingFound: "Nothing found here.",
   changed: (count) =>
     `${count === 1 ? "1 place changed" : `${count} places changed`} since the last run`,
+  changedHint:
+    "After an update of Mod Mallet the first check reads the world once more, because the way places are judged may have changed. It can then list places although nothing in your setup changed.",
   groupLabel: "What was found",
   group: {
     repairable: "Can be repaired",
@@ -288,6 +292,8 @@ const de: PathsWorldTexts = {
     `${count === 1 ? "1 weiterer Ort wurde" : `${count} weitere Orte wurden`} ausgelassen: Ein Lauf prüft nur so viele.`,
   nothingFound: "Hier wurde nichts gefunden.",
   changed: (count) => `${count === 1 ? "1 Ort" : `${count} Orte`} seit dem letzten Lauf geändert`,
+  changedHint:
+    "Nach einem Update von Mod Mallet liest die erste Prüfung die Welt noch einmal, weil sich die Art, Orte zu beurteilen, geändert haben kann. Sie kann dann Orte nennen, obwohl sich an deiner Einrichtung nichts geändert hat.",
   groupLabel: "Was gefunden wurde",
   group: {
     repairable: "Reparierbar",

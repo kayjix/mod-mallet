@@ -14,11 +14,14 @@ export function LookupUnknown({
   lang,
   onRetry,
   row,
+  plugins,
 }: {
   what: UnknownWhat;
   lang: Lang;
   onRetry?: () => void;
   row?: boolean;
+  /** The plugins that could not be read, when that is why it is not known. */
+  plugins?: readonly string[];
 }) {
   const say = actionTexts[lang].unknown;
   return (
@@ -35,6 +38,7 @@ export function LookupUnknown({
       }
     >
       <p>{say[what]}</p>
+      {plugins !== undefined && plugins.length > 0 && <p>{say.unreadable(plugins.join(", "))}</p>}
     </Notice>
   );
 }

@@ -634,8 +634,8 @@ export function usePathsMode(input: {
             ? !input.interior &&
               build.location.world.toLowerCase() === world &&
               // Only the regions in what is shown: each is laid again for the ways.
-              Math.abs((build.location.x + 0.5) * 4096 - area.centre[0]) <= area.radius + 4096 &&
-              Math.abs((build.location.y + 0.5) * 4096 - area.centre[1]) <= area.radius + 4096
+              Math.abs((build.location.x + 0.5) * CELL - area.centre[0]) <= area.radius + CELL &&
+              Math.abs((build.location.y + 0.5) * CELL - area.centre[1]) <= area.radius + CELL
             : input.interior && build.location.cell.toLowerCase() === world),
       ),
     };
