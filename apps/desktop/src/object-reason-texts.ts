@@ -51,6 +51,8 @@ export interface ObjectReasonTexts {
   carefulShort: string;
   lockedShort: string;
   gameShort: string;
+  /** The origin of a game object a mod changed, as a chip next to its plugin. */
+  gameChangedShort: string;
   waitingShort: string;
   /** An object by its number, where its name is not known. */
   unnamed: (plugin: string, id: string) => string;
@@ -89,6 +91,7 @@ const en: ObjectReasonTexts = {
   carefulShort: "The game may miss it",
   lockedShort: "The game needs this object",
   gameShort: "Part of the game itself",
+  gameChangedShort: "Game object, changed by a mod",
   waitingShort: "Waits for a switched-off mod",
   unnamed: (plugin, id) => `${plugin} ${id}`,
 };
@@ -126,6 +129,7 @@ const de: ObjectReasonTexts = {
   carefulShort: "Das Spiel könnte es vermissen",
   lockedShort: "Das Spiel braucht dieses Objekt",
   gameShort: "Teil des Spiels selbst",
+  gameChangedShort: "Spielobjekt, von einer Mod geändert",
   waitingShort: "Wartet auf eine ausgeschaltete Mod",
   unnamed: (plugin, id) => `${plugin} ${id}`,
 };

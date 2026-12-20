@@ -15,8 +15,9 @@ import { MapView3D } from "./MapView3D";
 import { type Picked, worldOrCell } from "./map-places";
 import { MoveButtons, MovedNote } from "./move-controls";
 import { FreeObjectActions, PartsTogether, spotOf } from "./object-actions";
+import { hideKindOf } from "./object-card-rules.ts";
 import { ObjectReason, ObjectReasonProvider, whereaboutsOf } from "./object-reason";
-import { goesWithSide, isChangedGameObject } from "./patch";
+import { goesWithSide } from "./patch";
 import type { PathsOverlay } from "./paths-layer";
 import type { restoresOf } from "./restores";
 
@@ -190,6 +191,23 @@ export function Stage({
     const part = parts.find(
       (candidate) => objectKey(candidate.object.plugin, candidate.object.localId) === key,
     );
+    if (part !== undefined && hideKindOf(part) === "on-its-own") {
+      // A game object a mod changed, or a part the scan keeps from hiding with its side:
+      // hidden on its own, after what ties it, with the warnings of any object (3d-interaction book).
+      return (
+        <FreeObjectActions
+          object={object}
+          tools={tools}
+          place={worldOrCell(location)}
+          interior={location.type === "interior"}
+          against={parts
+            .filter((other) => other.plugin !== part.plugin)
+            .map((other) => other.object)}
+          conflicts={false}
+          scanHideable={part.hideable}
+        />
+      );
+    }
     if (part !== undefined) {
       // A door of stacked doors goes through the door decision (ADR 0067).
       const door = item.spot.doors !== null && item.spot.doors !== undefined;
@@ -213,19 +231,13 @@ export function Stage({
             extra={
               hidden ? undefined : (
                 <>
-                  {goesWithSide(part) ? (
-                    <button
-                      type="button"
-                      className="small primary"
-                      onClick={() => (door ? onDoor(part.object, true) : onDecide(part.plugin))}
-                    >
-                      {t.workHideObject}
-                    </button>
-                  ) : (
-                    <span className="aside">
-                      {isChangedGameObject(part) ? t.workGameObjectStays : t.workCannotHide}
-                    </span>
-                  )}
+                  <button
+                    type="button"
+                    className="small primary"
+                    onClick={() => (door ? onDoor(part.object, true) : onDecide(part.plugin))}
+                  >
+                    {t.workHideObject}
+                  </button>
                   <MoveButtons object={object} tools={tools} against={against} />
                 </>
               )

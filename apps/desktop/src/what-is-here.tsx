@@ -4,7 +4,7 @@
 // same file overrides to the mod manager as the catalogue does), the mods
 // competing for its mesh, the place file of where it stands and the other
 // places it is used. Bringing back the game's version, moving and hiding are
-// on the card itself; this only points to them.
+// on the card itself, above this.
 
 import { CircleHelp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -111,7 +111,6 @@ function Body({ object, place }: { object: AreaObject; place: PlaceRef }) {
         </button>
       </span>
       {object.model !== "" && <Elsewhere model={object.model} here={place} />}
-      <p className="aside">{w.below}</p>
     </div>
   );
 }

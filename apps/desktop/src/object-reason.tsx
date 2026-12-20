@@ -14,7 +14,7 @@ import { spotsOfPassage } from "./decisions";
 import { doorTexts } from "./door-texts";
 import type { AreaObject } from "./generated/area-objects";
 import type { MapPassage, MapSpot, ObjectRef, RenderedReport } from "./generated/rendered-report";
-import { MoreButton } from "./object-card";
+import { MoreButton, useCardRestore } from "./object-card";
 import { useObjectReasonTexts } from "./object-reason-texts";
 import { usePassageTitle } from "./passages";
 import { matchKey } from "./patch";
@@ -130,6 +130,7 @@ export function ObjectReason({
   const { t, lang, decideSpot, decidePassage } = useSession();
   const { decisions, setChoices } = useDecisions();
   const page = useContext(ReasonPage);
+  const restore = useCardRestore();
   const passageTitle = usePassageTitle();
   const why = provenanceOf(decisions, object, where);
   const spot = why.spot === null ? "" : spotName(why.spot);
@@ -239,7 +240,7 @@ export function ObjectReason({
           )}
         </span>
       </p>
-      {(hidden || extra !== undefined || note !== undefined) && (
+      {(hidden || extra !== undefined || note !== undefined || restore !== null) && (
         <div className="object-reason-actions">
           {hidden &&
             (why.wider ? (
@@ -261,6 +262,7 @@ export function ObjectReason({
               </button>
             ))}
           {extra}
+          {restore}
           {note !== undefined && (
             <span className="object-reason-info">
               <MoreButton

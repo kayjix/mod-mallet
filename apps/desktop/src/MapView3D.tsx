@@ -87,7 +87,7 @@ import {
 } from "./move-mode";
 import { type Move, moveKeysOf, moveOf } from "./moves";
 import { writesObjects, writesPlaces } from "./names-mode";
-import { ObjectCardHead } from "./object-card";
+import { CardExtras, ObjectCardHead } from "./object-card";
 import { objectOverOnPin } from "./object-over";
 import { useObjectTools } from "./object-tools";
 import { matchKey, pinsOf, spotKey } from "./patch";
@@ -2437,25 +2437,30 @@ export function MapView3D({
                 y: cellAt(pickedObject.position[1]),
               }}
             />
-            <WhatIsHere object={pickedObject} at={{ world: world.name }} />
             {move.recorded !== null && <RecordedNote recorded={move.recorded} />}
-            <RestoreObject
-              object={pickedObject}
-              view={{
-                layer: area.current,
+            <CardExtras
+              restore={
+                <RestoreObject
+                  object={pickedObject}
+                  view={{
+                    layer: area.current,
+                    selection: [pickedObject, ...selection.filter((part) => part !== pickedObject)],
+                    level,
+                    setLevel,
+                    pick: picking.pick,
+                    cell: null,
+                  }}
+                />
+              }
+            >
+              {objectExtra?.(pickedObject, {
                 selection: [pickedObject, ...selection.filter((part) => part !== pickedObject)],
                 level,
-                setLevel,
-                pick: picking.pick,
-                cell: null,
-              }}
-            />
-            {objectExtra?.(pickedObject, {
-              selection: [pickedObject, ...selection.filter((part) => part !== pickedObject)],
-              level,
-              layer: area.current ?? undefined,
-              startMove: move.start,
-            })}
+                layer: area.current ?? undefined,
+                startMove: move.start,
+              })}
+            </CardExtras>
+            <WhatIsHere object={pickedObject} at={{ world: world.name }} />
           </div>
         )}
       </div>
