@@ -94,7 +94,9 @@ impl Tin {
 
     /// Turns edges until the net has an edge from `a` to `b` and keeps
     /// it; where a point lies on the way, the edges to and from it. Whether
-    /// it worked.
+    /// it worked: `false` means the net does not have the edge, so what is
+    /// cut out along it does not follow it.
+    #[must_use]
     pub(crate) fn keep(&mut self, a: usize, b: usize) -> bool {
         let mut worked = true;
         let mut stack = vec![(a, b)];

@@ -19,7 +19,8 @@ const BODY: f64 = 64.0;
 
 /// The solids that the patch brings into the world of a place: the objects
 /// after the patch that stand elsewhere (or turned, or at another size) than
-/// before it. Objects the patch hides are not in the world after it, and
+/// before it, or whose base object or collision the patch swapped where they
+/// stand. Objects the patch hides are not in the world after it, and
 /// those it moves are no longer at their old place, which so frees what lay
 /// under it.
 pub(super) struct Changed {
@@ -29,11 +30,17 @@ pub(super) struct Changed {
 impl Changed {
     /// The solids of `after` in `place` that have no twin among `before`.
     pub(super) fn of(after: &[Hidden<'_>], before: &[Hidden<'_>], place: &Place) -> Self {
+        // The same solid: the same object, standing the same, and the same
+        // shape. A patch that swaps the base object of something where it
+        // stands brings another collision, which is to be tested like one
+        // it moved there.
         let same = |a: &Hidden<'_>, b: &Hidden<'_>| {
             a.object.id == b.object.id
+                && a.object.base == b.object.base
                 && a.object.position == b.object.position
                 && a.object.rotation == b.object.rotation
                 && a.object.scale == b.object.scale
+                && same_shape(a, b)
         };
         let surfaces = after
             .iter()
@@ -64,6 +71,20 @@ impl Changed {
                 })
         })
     }
+}
+
+/// Whether two objects have the same solid shape: the same collision (the
+/// model people see where it has none, as [`Surface::of_collision`] reads
+/// it) and the same box.
+fn same_shape(a: &Hidden<'_>, b: &Hidden<'_>) -> bool {
+    let same_mesh = match (a.mesh, b.mesh) {
+        (None, None) => true,
+        (Some(first), Some(second)) => {
+            std::ptr::eq(first, second) || first.collision == second.collision
+        }
+        _ => false,
+    };
+    same_mesh && a.bounds == b.bounds
 }
 
 /// The points of a triangle that are tried: the middle, the corners and the
@@ -101,4 +122,147 @@ fn samples(corners: [Point; 3]) -> Vec<Point> {
         }
     }
     points
+}
+
+#[cfg(test)]
+mod tests {
+    use mallet_core::facts::RecordId;
+    use mallet_core::facts::models::{CollisionMesh, ModelMesh};
+    use mallet_core::facts::objects::{Bounds, PlacedObject};
+
+    use super::*;
+
+    fn outside() -> Place {
+        Place::Exterior {
+            worldspace: RecordId::new("Skyrim.esm", 0x3C),
+        }
+    }
+
+    fn crate_at(base: u32) -> PlacedObject {
+        PlacedObject {
+            id: RecordId::new("Yard.esp", 0x800),
+            plugin: "Yard.esp".to_owned(),
+            base: RecordId::new("Yard.esp", base),
+            place: outside(),
+            position: [512, 512, 0],
+            rotation: [0, 0, 0],
+            scale: 1000,
+            persistent: false,
+            large: false,
+            moved: None,
+        }
+    }
+
+    /// A model whose collision is a block `side` wide and 100 high.
+    fn block(side: i32) -> ModelMesh {
+        let points = vec![
+            [0, 0, 0],
+            [side, 0, 0],
+            [side, side, 0],
+            [0, side, 0],
+            [0, 0, 100],
+            [side, 0, 100],
+            [side, side, 100],
+            [0, side, 100],
+        ];
+        let triangles = vec![
+            [4, 5, 6],
+            [4, 6, 7],
+            [0, 1, 5],
+            [0, 5, 4],
+            [1, 2, 6],
+            [1, 6, 5],
+            [2, 3, 7],
+            [2, 7, 6],
+            [3, 0, 4],
+            [3, 4, 7],
+        ];
+        ModelMesh {
+            points: Vec::new(),
+            triangles: Vec::new(),
+            collision: Some(CollisionMesh { points, triangles }),
+        }
+    }
+
+    fn hidden<'a>(
+        object: &'a PlacedObject,
+        mesh: Option<&'a ModelMesh>,
+        bounds: Option<&'a Bounds>,
+    ) -> Hidden<'a> {
+        Hidden {
+            object,
+            mesh,
+            bounds,
+            kind: None,
+        }
+    }
+
+    #[test]
+    fn what_stands_as_it_stood_with_the_same_shape_is_not_changed() {
+        let object = crate_at(0x801);
+        // Two readings of the same model, as two scans give them.
+        let (first, second) = (block(64), block(64));
+        let changed = Changed::of(
+            &[hidden(&object, Some(&second), None)],
+            &[hidden(&object, Some(&first), None)],
+            &outside(),
+        );
+        assert!(changed.surfaces.is_empty());
+    }
+
+    #[test]
+    fn a_base_object_swapped_where_it_stands_is_changed() {
+        let (before, after) = (crate_at(0x801), crate_at(0x802));
+        let model = block(64);
+        let changed = Changed::of(
+            &[hidden(&after, Some(&model), None)],
+            &[hidden(&before, Some(&model), None)],
+            &outside(),
+        );
+        assert_eq!(changed.surfaces.len(), 1);
+    }
+
+    #[test]
+    fn another_collision_where_the_object_stands_is_changed_and_is_tested() {
+        let object = crate_at(0x801);
+        let (small, large) = (block(64), block(400));
+        let changed = Changed::of(
+            &[hidden(&object, Some(&large), None)],
+            &[hidden(&object, Some(&small), None)],
+            &outside(),
+        );
+        assert_eq!(changed.surfaces.len(), 1);
+        // A triangle beside the small block, inside the large one.
+        let corners = [
+            [712.0, 612.0, 0.0],
+            [812.0, 612.0, 0.0],
+            [762.0, 712.0, 0.0],
+        ];
+        assert!(changed.blocks(corners));
+    }
+
+    #[test]
+    fn another_box_where_no_model_was_read_is_changed() {
+        let object = crate_at(0x801);
+        let small = Bounds {
+            min: [0, 0, 0],
+            max: [64, 64, 100],
+        };
+        let large = Bounds {
+            min: [0, 0, 0],
+            max: [400, 400, 100],
+        };
+        let same = Changed::of(
+            &[hidden(&object, None, Some(&small))],
+            &[hidden(&object, None, Some(&small))],
+            &outside(),
+        );
+        assert!(same.surfaces.is_empty());
+        let grown = Changed::of(
+            &[hidden(&object, None, Some(&large))],
+            &[hidden(&object, None, Some(&small))],
+            &outside(),
+        );
+        assert_eq!(grown.surfaces.len(), 1);
+    }
 }

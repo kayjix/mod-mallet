@@ -148,6 +148,15 @@ pub fn path_build(options: &ScanOptions, build: &PathBuild) -> PathBuildCheck {
         elapsed_ms = started.elapsed().as_millis(),
         "checked paths to build"
     );
+    if made.built.repair.unkept > 0 {
+        // Not a fault by itself (floors over each other cross seen from
+        // above), but where new paths do not join, this says where to look.
+        tracing::warn!(
+            location = ?build.location,
+            edges = made.built.repair.unkept,
+            "the nets of new paths could not keep every edge of an outline or of the paths around"
+        );
+    }
     // Only what was worked out is kept, not what could not be read.
     if let (Some(key), Ok(mut kept)) = (key, CHECKED.lock()) {
         kept.retain(|(known, _, _)| *known != key);
@@ -651,6 +660,7 @@ fn merged(mut fresh: Built, joined: Built) -> Built {
         .partition(|mesh| taken.contains(&mesh.navmesh));
     fresh.repair.navmeshes = own;
     let mut repair = joined.repair;
+    repair.unkept = repair.unkept.saturating_add(fresh.repair.unkept);
     for mesh in shared {
         let Some(target) = repair
             .navmeshes

@@ -271,6 +271,10 @@ pub enum PathEditRefusal {
     },
     /// The outline crosses itself or encloses nothing.
     BadOutline,
+    /// The outline cuts across an open edge of the paths it is to join, or
+    /// two such edges cross: the new triangles could not run along that
+    /// edge, so nothing would lead across it.
+    CutsAcrossEdge,
     /// The filled area joins no path: nobody would reach it.
     JoinsNothing,
     /// No mesh the game uses lies in the cell where triangles would be

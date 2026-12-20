@@ -378,7 +378,9 @@ fn look_at(
             counts |= !found.is_empty();
             blocked.extend(found.into_iter().map(|number| (index, number)));
         }
-        let area = unpathed_ground(&surface, &paths, &land);
+        // An object too large to look at was not measured: it adds no
+        // ground here, and still counts by the triangles it stands in.
+        let area = unpathed_ground(&surface, &paths, &land).unwrap_or(0.0);
         if area > 0.0 {
             raised += area;
             counts = true;

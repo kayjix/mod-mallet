@@ -120,6 +120,8 @@ const en: PathEditTexts = {
           : `${refusal.count} new triangles would lie on paths that are already there.`;
       case "bad-outline":
         return "The outline crosses itself or encloses nothing.";
+      case "cuts-across-edge":
+        return "The outline cuts across the edge of a path, so the new paths could not join it. Draw the outline along the edges of the paths, or around them.";
       case "joins-nothing":
         return "The area touches no path, so nobody could get there. Draw it up to the edge of a path.";
       case "no-mesh-there":
@@ -250,6 +252,8 @@ const de: PathEditTexts = {
           : `${refusal.count} neue Dreiecke lägen auf Wegen, die schon da sind.`;
       case "bad-outline":
         return "Der Umriss kreuzt sich selbst oder umschließt nichts.";
+      case "cuts-across-edge":
+        return "Der Umriss schneidet den Rand eines Wegs, die neuen Wege könnten dort nicht anschließen. Zeichne den Umriss an den Rändern der Wege entlang oder um sie herum.";
       case "joins-nothing":
         return "Die Fläche berührt keinen Weg, also käme niemand hin. Zeichne sie bis an den Rand eines Wegs.";
       case "no-mesh-there":

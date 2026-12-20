@@ -511,6 +511,55 @@ fn an_outline_that_joins_no_path_or_crosses_itself_is_refused() {
 }
 
 #[test]
+fn an_outline_that_cuts_across_an_open_edge_is_refused() {
+    let near = near();
+    let mut editor = Editor::new(&near, &[]);
+    // East of the first square, with a spike reaching west across the
+    // square's east edge (x 1200, y 1000 to 1200). Both ends of that edge
+    // lie within reach of the outline, so it is to be joined, but the net
+    // cannot run along it and along the spike that crosses it.
+    let refused = editor.apply(&edit(PathTool::Fill {
+        outline: vec![
+            [1240, 960, 0],
+            [1500, 960, 0],
+            [1500, 1240, 0],
+            [1240, 1240, 0],
+            [1240, 1110, 0],
+            [1100, 1100, 0],
+            [1240, 1090, 0],
+        ],
+    }));
+    assert_eq!(refused, Err(PathEditRefusal::CutsAcrossEdge));
+    // A refused edit changes nothing.
+    assert!(editor.edited().is_empty());
+}
+
+#[test]
+fn the_same_edits_lay_the_same_triangles_on_every_run() {
+    let near = near();
+    let run = || {
+        let mut editor = Editor::new(&near, &[]);
+        let filled = editor
+            .apply(&edit(PathTool::Fill {
+                outline: vec![
+                    [1200, 1000, 5],
+                    [1600, 1000, 5],
+                    [1600, 1200, 5],
+                    [1200, 1200, 5],
+                ],
+            }))
+            .unwrap();
+        (filled, editor.edited().clone())
+    };
+    // Every run starts its hash maps with other keys: an order taken from
+    // one would differ between two of these.
+    let first = run();
+    for _ in 0..16 {
+        assert_eq!(run(), first);
+    }
+}
+
+#[test]
 fn an_outline_on_a_deck_runs_between_its_points() {
     let mut near = near();
     // No land is known here: the outline was drawn on an object.

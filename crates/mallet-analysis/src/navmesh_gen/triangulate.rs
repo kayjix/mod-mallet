@@ -75,6 +75,31 @@ pub(crate) struct RegionMesh {
     pub(crate) sides: Vec<[Side; 3]>,
 }
 
+/// What making the triangles of every region came to.
+pub(crate) struct Triangulated {
+    /// The triangles of every region that got some.
+    pub(crate) meshes: Vec<RegionMesh>,
+    /// Whether a region in the asked-for cells was left out for having too
+    /// many points.
+    pub(crate) too_big: bool,
+    /// Whether a region in the asked-for cells was left out because no net
+    /// could be made through its points.
+    pub(crate) failed: bool,
+    /// How many edges the nets of the regions in the asked-for cells could
+    /// not be made to have: edges of an outline, where the triangles then
+    /// do not follow it, and open edges of the paths beside a region, where
+    /// they then do not join.
+    pub(crate) unkept: usize,
+}
+
+/// What went wrong with one region.
+#[derive(Default)]
+struct Trouble {
+    too_big: bool,
+    failed: bool,
+    unkept: usize,
+}
+
 /// The triangles of every region with an outline.
 pub(crate) fn triangulate(
     field: &Heightfield,
@@ -83,9 +108,9 @@ pub(crate) fn triangulate(
     settings: &Settings,
     seams: Option<&Seams<'_>>,
     wanted: &dyn Fn((i32, i32)) -> bool,
-) -> (Vec<RegionMesh>, bool) {
+) -> Triangulated {
     let mut meshes = Vec::new();
-    let mut too_big = false;
+    let (mut too_big, mut failed, mut unkept) = (false, false, 0usize);
     // The floors of each region, and the ends of open edges beside it.
     let mut members: Vec<Vec<usize>> = vec![Vec::new(); floors.regions.len()];
     for (number, floor) in floors.all.iter().enumerate() {
@@ -109,7 +134,7 @@ pub(crate) fn triangulate(
             .and_then(|beside| beside.get(index))
             .map_or(&[], Vec::as_slice);
         let floors_of = members.get(index).map_or(&[][..], Vec::as_slice);
-        let mut region_too_big = false;
+        let mut trouble = Trouble::default();
         let made = one(
             field,
             floors,
@@ -118,10 +143,14 @@ pub(crate) fn triangulate(
             loops,
             settings,
             seams.zip(Some(near)),
-            &mut region_too_big,
+            &mut trouble,
         );
         // A region outside the asked-for cells is dropped later anyway.
-        too_big |= region_too_big && wanted(region.cell);
+        if wanted(region.cell) {
+            too_big |= trouble.too_big;
+            failed |= trouble.failed;
+            unkept += trouble.unkept;
+        }
         if let Some(mesh) = made {
             meshes.push(RegionMesh {
                 cell: region.cell,
@@ -131,7 +160,12 @@ pub(crate) fn triangulate(
             });
         }
     }
-    (meshes, too_big)
+    Triangulated {
+        meshes,
+        too_big,
+        failed,
+        unkept,
+    }
 }
 
 type Xy = [f64; 2];
@@ -148,7 +182,7 @@ fn one(
     loops: &[Vec<Corner>],
     settings: &Settings,
     seams: Option<Beside<'_>>,
-    too_big: &mut bool,
+    trouble: &mut Trouble,
 ) -> Option<RegionMesh> {
     let cell = settings.cell;
     let mut points: Vec<[f64; 3]> = Vec::new();
@@ -267,7 +301,7 @@ fn one(
         }
     }
     if points.len() > MOST_POINTS {
-        *too_big = true;
+        trouble.too_big = true;
         return None;
     }
     if points.len() < 3 {
@@ -277,19 +311,34 @@ fn one(
     let mut kept: Vec<[usize; 3]>;
     let mut extra: Vec<[f64; 3]> = Vec::new();
     let mut round = 0;
+    // Of the net that is used, the last one made.
+    let mut unkept;
     loop {
         let mut all = points.clone();
         all.extend(extra.iter().copied());
         if all.len() > MOST_POINTS {
-            *too_big = true;
+            trouble.too_big = true;
             return None;
         }
-        tin = Tin::new(all)?;
+        // No net: the region is told as failed, not left out in silence.
+        let Some(net) = Tin::new(all) else {
+            trouble.failed = true;
+            return None;
+        };
+        tin = net;
+        // Outlines of floors over each other cross seen from above, and so
+        // can an open edge and an outline: the edge kept first stays, the
+        // other is counted.
+        unkept = 0;
         for (from, to) in &seam_edges {
-            let _ = tin.keep(*from, *to);
+            if !tin.keep(*from, *to) {
+                unkept += 1;
+            }
         }
         for (from, to, _) in &constraints {
-            let _ = tin.keep(*from, *to);
+            if !tin.keep(*from, *to) {
+                unkept += 1;
+            }
         }
         tin.even_out();
         kept = tin
@@ -345,6 +394,7 @@ fn one(
     if kept.is_empty() {
         return None;
     }
+    trouble.unkept = unkept;
     // Only the points the triangles use, renumbered.
     let mut renumber: HashMap<usize, usize> = HashMap::default();
     let mut vertices = Vec::new();

@@ -180,7 +180,7 @@ fn flag(flags: &[bool], node: usize) -> bool {
 struct Net<'a> {
     /// The meshes, by their place in `near`, with the number of their
     /// first triangle among the nodes.
-    base: HashMap<usize, usize>,
+    base: BTreeMap<usize, usize>,
     /// For each node, its mesh and its triangle.
     nodes: Vec<(&'a NavmeshShape, usize, u32)>,
     /// Pairs of nodes characters can step between.
@@ -193,7 +193,9 @@ struct Net<'a> {
 
 impl<'a> Net<'a> {
     fn new(near: &'a NearHidden) -> Self {
-        let mut base = HashMap::new();
+        // In the order read: the ways and the doors of a part are listed
+        // in the same order on every run.
+        let mut base = BTreeMap::new();
         let mut by_id: HashMap<&RecordId, usize> = HashMap::new();
         let mut nodes = Vec::new();
         for (index, shape) in near.navmeshes.iter().enumerate() {
@@ -653,6 +655,53 @@ mod tests {
         let gallery = repair.cut_off.first().unwrap();
         assert_eq!(gallery.doors, []);
         assert!((gallery.centre[0] - 900.0).abs() < 1e-6);
+    }
+
+    /// Lets triangle `triangle` of `shape` lead onto triangle 0 of the
+    /// mesh `to`, over its first edge that leads nowhere.
+    fn linked(mut shape: NavmeshShape, triangle: usize, to: u32) -> NavmeshShape {
+        let slot = shape.edges[triangle]
+            .iter_mut()
+            .find(|edge| **edge == Beyond::Nothing)
+            .unwrap();
+        *slot = Beyond::Link {
+            navmesh: id("Skyrim.esm", to),
+            triangle: 0,
+        };
+        shape
+    }
+
+    #[test]
+    fn the_doors_of_a_part_are_listed_in_the_order_of_the_meshes_on_every_run() {
+        // A bank that leads out, a bridge and a landing; beyond the landing
+        // a row of eight huts, each a mesh of its own with a door.
+        let bank = leads_out(grid(0x600, true, &[(0, 0), (1, 0), (2, 0)], SIDE), 0);
+        let mut navmeshes = vec![linked(bank, 5, 0x601)];
+        let mut doors = Vec::new();
+        for hut in 0..8u32 {
+            let mut shape = grid(
+                0x601 + hut,
+                true,
+                &[(3 + i32::try_from(hut).unwrap(), 0)],
+                SIDE,
+            );
+            let door = id("Huts.esp", 0x900 + hut);
+            shape.doors = vec![(0, door.clone())];
+            doors.push(door);
+            if hut < 7 {
+                shape = linked(shape, 1, 0x602 + hut);
+            }
+            navmeshes.push(shape);
+        }
+        let near = near(navmeshes);
+        // Every run starts its hash maps with other keys.
+        for _ in 0..16 {
+            let repair = repair_on(&near, &[1]);
+            assert_eq!(repair.cut_off.len(), 1);
+            let huts = repair.cut_off.first().unwrap();
+            assert_eq!(huts.navmeshes.len(), 9);
+            assert_eq!(huts.doors, doors);
+        }
     }
 
     #[test]

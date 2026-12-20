@@ -149,6 +149,13 @@ pub struct PathsRepair {
     /// The doors whose entries were taken out with their triangles and got
     /// a new triangle beside them, where paths were laid anew (package 2C).
     pub doors_reattached: Vec<RecordId>,
+    /// How many edges the nets of new triangles could not be made to have:
+    /// open edges of the paths around, where the new triangles then do not
+    /// join them, and edges of the outline of new ground, where they then
+    /// do not follow it. Not a count of faults: floors over each other
+    /// cross seen from above. A sign of where to look when new paths do
+    /// not join.
+    pub unkept: usize,
 }
 
 /// An object moved through the plugin of moves (ADR 0060), whose paths
@@ -514,6 +521,9 @@ struct Work<'a> {
     lost_doors: BTreeSet<RecordId>,
     /// Of the triangles taken out, those a moved object now stands on.
     blocked: BTreeMap<usize, BTreeSet<u32>>,
+    /// How many open edges the nets of new triangles could not be made to
+    /// have ([`PathsRepair::unkept`]).
+    unkept: usize,
 }
 
 impl<'a> Work<'a> {
@@ -533,6 +543,7 @@ impl<'a> Work<'a> {
             water: BTreeMap::new(),
             lost_doors: BTreeSet::new(),
             blocked: BTreeMap::new(),
+            unkept: 0,
         }
     }
 
@@ -690,8 +701,12 @@ impl<'a> Work<'a> {
         let Some(mut tin) = Tin::new(points) else {
             return Vec::new();
         };
+        // An open edge the net cannot have (it crosses one kept before)
+        // gets no new triangle beside it: counted, so that it is known.
         for (from, to) in &ends {
-            let _ = tin.keep(*from, *to);
+            if !tin.keep(*from, *to) {
+                self.unkept += 1;
+            }
         }
         tin.even_out();
 
@@ -1060,6 +1075,7 @@ impl<'a> Work<'a> {
             mut water,
             lost_doors,
             mut blocked,
+            unkept,
             ..
         } = self;
         let carry::Carry {
@@ -1090,6 +1106,7 @@ impl<'a> Work<'a> {
             doors_followed,
             doors_left,
             doors_reattached: Vec::new(),
+            unkept,
         }
     }
 }
