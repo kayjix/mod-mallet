@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lookAt, multiply, perspective } from "../src/gl.ts";
-import { normalsOf, Sight } from "../src/mesh-pool.ts";
+import { meshFits, normalsOf, Sight } from "../src/mesh-pool.ts";
 
 /** A camera at the origin looking along +y, 800 pixels wide. */
 const sight = () =>
@@ -47,4 +47,16 @@ test("a flat triangle's normals point up", () => {
 test("indices past the points are passed over", () => {
   const normals = normalsOf(new Float32Array([0, 0, 0]), new Uint32Array([0, 5, 9]));
   assert.deepEqual([...normals], [0, 0, 0]);
+});
+
+test("a mesh whose arrays disagree does not fit", () => {
+  const p = new Float32Array(9);
+  const n = new Float32Array(9);
+  const uv = new Float32Array(6);
+  assert.equal(meshFits(p, n, uv, new Uint32Array([0, 1, 2])), true);
+  assert.equal(meshFits(p, new Float32Array(6), uv, new Uint32Array([0, 1, 2])), false);
+  assert.equal(meshFits(p, n, new Float32Array(4), new Uint32Array([0, 1, 2])), false);
+  assert.equal(meshFits(p, n, uv, new Uint32Array([0, 1, 3])), false);
+  assert.equal(meshFits(p, n, uv, new Uint32Array([0, 1])), false);
+  assert.equal(meshFits(new Float32Array(4), new Float32Array(4), uv, new Uint32Array(0)), false);
 });

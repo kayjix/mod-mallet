@@ -52,6 +52,10 @@ export function pluginsInKey(key: string, plugins: Iterable<string>): string[] {
   const lower = key.toLowerCase();
   const found: string[] = [];
   for (const plugin of plugins) {
+    // An empty name is found everywhere and never advances the search.
+    if (plugin === "") {
+      continue;
+    }
     let from = 0;
     for (;;) {
       const at = lower.indexOf(plugin, from);

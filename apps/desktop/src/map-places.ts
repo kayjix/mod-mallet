@@ -91,13 +91,30 @@ export interface Land {
   kinds: Uint8Array;
 }
 
-/** The report's heights and water, read for drawing. */
+/** A base64 text as a string of bytes, or null when it is not base64. */
+function bytesText(base64: string): string | null {
+  try {
+    return atob(base64);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The report's heights and water, read for drawing. Null when either is
+ * missing or unreadable (a report without `water` gives no relief at all).
+ */
 export function readLand(terrain: MapTerrain): Land | null {
   const width = terrain.columns * terrain.samples;
   const height = terrain.rows * terrain.samples;
-  const values = atob(terrain.heights);
-  const water = atob(terrain.water ?? "");
-  if (values.length !== width * height * 2 || water.length !== width * height) {
+  const values = bytesText(terrain.heights);
+  const water = bytesText(terrain.water ?? "");
+  if (
+    values === null ||
+    water === null ||
+    values.length !== width * height * 2 ||
+    water.length !== width * height
+  ) {
     return null;
   }
   const span = Math.max(1, terrain.highest - terrain.lowest);

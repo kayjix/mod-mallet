@@ -11,6 +11,7 @@ import { type Mat4, program, type Vec3 } from "./gl";
 import { type GroundSide, TOP_ONLY, UNDERSIDE_ALPHA, UNDERSIDE_ONLY } from "./ground-sides";
 import { CELL } from "./map-places";
 import type { RealTopsView } from "./real-tops";
+import { unusedTextures } from "./texture-use";
 
 /** How close, in block sizes, the camera has to be for a block to split. */
 const SPLIT = 2.4;
@@ -163,6 +164,21 @@ function bytesOf(base64: string): ArrayBuffer {
     bytes[index] = text.charCodeAt(index);
   }
   return bytes.buffer;
+}
+
+/** The texture paths the surfaces of a loaded block name. */
+function texturesOf(entry: Loaded): string[] {
+  const found: string[] = [];
+  for (const surfaces of [entry.land, entry.objects]) {
+    if (Array.isArray(surfaces)) {
+      for (const surface of surfaces) {
+        if (surface.texture !== null) {
+          found.push(surface.texture);
+        }
+      }
+    }
+  }
+  return found;
 }
 
 /** Smooth normals, one per point, from the triangles around it. */
@@ -635,9 +651,22 @@ export class LodLayer {
       )
       .sort((a, b) => a[1].used - b[1].used)
       .slice(0, this.loaded.size - KEPT);
+    const freed: string[] = [];
     for (const [name, entry] of old) {
+      freed.push(...texturesOf(entry));
       this.free(entry);
       this.loaded.delete(name);
+    }
+    const kept: string[] = [];
+    for (const entry of this.loaded.values()) {
+      kept.push(...texturesOf(entry));
+    }
+    for (const path of unusedTextures(freed, kept)) {
+      const texture = this.textures.get(path);
+      if (texture !== undefined && texture !== "loading" && texture !== "missing") {
+        this.gl.deleteTexture(texture);
+        this.textures.delete(path);
+      }
     }
   }
 

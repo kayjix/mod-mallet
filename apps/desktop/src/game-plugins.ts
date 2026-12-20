@@ -1,11 +1,76 @@
 // The plugins of the games themselves, apart from any mod.
 
-const GAME_PLUGIN =
-  /^(skyrim|update|dawnguard|hearthfires|dragonborn|fallout4|dlc\w*|oblivion|fallout3|falloutnv)\.esm$|^cc\w*\.es[lm]$/i;
+/**
+ * The games' own plugins: the union of the names in the engine's lists
+ * (`Game::official_plugins`, every game, as this window has no game at hand).
+ * Keep it in step with `crates/mallet-game-bethesda/src/game.rs`.
+ */
+const GAME_PLUGIN = new Set([
+  "skyrim.esm",
+  "update.esm",
+  "dawnguard.esm",
+  "hearthfires.esm",
+  "dragonborn.esm",
+  "skyrimvr.esm",
+  "highrestexturepack01.esp",
+  "highrestexturepack02.esp",
+  "highrestexturepack03.esp",
+  "enderal - forgotten stories.esm",
+  "skyui_se.esp",
+  "fallout4.esm",
+  "fallout4_vr.esm",
+  "dlcrobot.esm",
+  "dlcworkshop01.esm",
+  "dlcworkshop02.esm",
+  "dlcworkshop03.esm",
+  "dlccoast.esm",
+  "dlcnukaworld.esm",
+  "dlcultrahighresolution.esm",
+  "falloutnv.esm",
+  "deadmoney.esm",
+  "honesthearts.esm",
+  "oldworldblues.esm",
+  "lonesomeroad.esm",
+  "gunrunnersarsenal.esm",
+  "caravanpack.esm",
+  "classicpack.esm",
+  "mercenarypack.esm",
+  "tribalpack.esm",
+  "fallout3.esm",
+  "anchorage.esm",
+  "thepitt.esm",
+  "brokensteel.esm",
+  "pointlookout.esm",
+  "zeta.esm",
+  "oblivion.esm",
+  "knights.esp",
+  "dlcshiveringisles.esp",
+  "dlcbattlehorncastle.esp",
+  "dlcfrostcrag.esp",
+  "dlchorses.esp",
+  "dlchorsearmor.esp",
+  "dlcmehrunesrazor.esp",
+  "dlcorrery.esp",
+  "dlcspelltomes.esp",
+  "dlcthievesden.esp",
+  "dlcvilelair.esp",
+  "altarespmain.esp",
+  "altardeluxe.esp",
+  "altargymnavigation.esp",
+  "tamrielleveledregion.esp",
+]);
+
+/**
+ * Creation Club content: `cc`, the author's letters, a three digit number
+ * and a dash, then any name (`ccABCSSE001-Name.esl`,
+ * `ccABCFO4001-Name(Black).esl`). A mod called `ccleaner.esp` or
+ * `cc-fixes.esm` is not one.
+ */
+const CREATION_CLUB = /^cc[a-z]+[a-z0-9]*\d{3}-[^\\/]*\.es[lm]$/i;
 
 /** Whether a plugin is one of the game's own. */
 export function isGamePlugin(plugin: string): boolean {
-  return GAME_PLUGIN.test(plugin);
+  return GAME_PLUGIN.has(plugin.toLowerCase()) || CREATION_CLUB.test(plugin);
 }
 
 /**

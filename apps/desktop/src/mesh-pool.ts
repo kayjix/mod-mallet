@@ -59,7 +59,8 @@ export class MeshPool {
   /**
    * Adds a mesh: its points' positions, normals and texture coordinates,
    * and its triangles by the indices of its own points. Returns where its
-   * indices start in the pool, counted in indices.
+   * indices start in the pool, counted in indices, or -1 when the arrays
+   * do not agree (see `meshFits`) and nothing was added.
    */
   add(
     positions: Float32Array,
@@ -67,6 +68,9 @@ export class MeshPool {
     uvs: Float32Array,
     triangles: Uint32Array,
   ): number {
+    if (!meshFits(positions, normals, uvs, triangles)) {
+      return -1;
+    }
     const { gl } = this;
     const count = positions.length / 3;
     this.makeRoom(this.points + count, this.indices + triangles.length);
@@ -258,4 +262,30 @@ export class Sight {
     }
     return true;
   }
+}
+
+/**
+ * Whether a mesh's arrays agree: three numbers a point, a normal for every
+ * point, two texture coordinates for every point, triangles of three
+ * indices that all name a point of the mesh.
+ */
+export function meshFits(
+  positions: Float32Array,
+  normals: Float32Array,
+  uvs: Float32Array,
+  triangles: Uint32Array,
+): boolean {
+  if (positions.length % 3 !== 0 || triangles.length % 3 !== 0) {
+    return false;
+  }
+  const points = positions.length / 3;
+  if (normals.length !== positions.length || uvs.length !== points * 2) {
+    return false;
+  }
+  for (const index of triangles) {
+    if (index >= points) {
+      return false;
+    }
+  }
+  return true;
 }

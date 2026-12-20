@@ -2,6 +2,7 @@ import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "
 import { useSession } from "./Actions";
 import type { MeshShape, MeshView } from "./generated/mesh-view";
 import { LoadingLine } from "./LoadingMallet";
+import { meshFits } from "./mesh-pool";
 import { Select } from "./ui/controls";
 
 /** One thing to show: a mesh of the setup, or a texture on a ball. */
@@ -494,12 +495,17 @@ function MeshCanvas({
   lighting: RefObject<Lighting>;
   onTouched: () => void;
 }) {
+  const { t } = useSession();
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    setFailed(false);
     const element = canvas.current;
     const gl = element?.getContext("webgl2", { antialias: true, premultipliedAlpha: false });
     if (element == null || gl == null) {
+      // No WebGL2 here: say so instead of a blank pane.
+      setFailed(true);
       return;
     }
     const compile = (type: number, source: string) => {
@@ -509,6 +515,10 @@ function MeshCanvas({
       }
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        gl.deleteShader(shader);
+        return null;
+      }
       return shader;
     };
     const link = (vertexSource: string, fragmentSource: string) => {
@@ -521,10 +531,17 @@ function MeshCanvas({
       gl.attachShader(linked, vertex);
       gl.attachShader(linked, fragment);
       gl.linkProgram(linked);
+      gl.deleteShader(vertex);
+      gl.deleteShader(fragment);
+      if (!gl.getProgramParameter(linked, gl.LINK_STATUS)) {
+        gl.deleteProgram(linked);
+        return null;
+      }
       return linked;
     };
     const program = link(VERTEX, FRAGMENT);
     if (program === null) {
+      setFailed(true);
       return;
     }
     // WebGL's "useProgram" is no React hook; the linter only sees the name.
@@ -567,12 +584,24 @@ function MeshCanvas({
     const high = [-Infinity, -Infinity, -Infinity];
     const drawn: Drawn[] = [];
     for (const shape of mesh.shapes) {
-      const positions = new Float32Array(bytesOf(shape.positions));
-      const indices = new Uint32Array(bytesOf(shape.indices));
-      const uvs =
-        shape.uvs === ""
-          ? new Float32Array((positions.length / 3) * 2)
-          : new Float32Array(bytesOf(shape.uvs));
+      // One shape that cannot be read is left out, not the whole view.
+      let positions: Float32Array;
+      let indices: Uint32Array;
+      let uvs: Float32Array;
+      try {
+        positions = new Float32Array(bytesOf(shape.positions));
+        indices = new Uint32Array(bytesOf(shape.indices));
+        uvs =
+          shape.uvs === ""
+            ? new Float32Array((positions.length / 3) * 2)
+            : new Float32Array(bytesOf(shape.uvs));
+      } catch {
+        continue;
+      }
+      // Normals are not read here; a zero stand-in keeps the check to the other arrays.
+      if (!meshFits(positions, new Float32Array(positions.length), uvs, indices)) {
+        continue;
+      }
       for (let index = 0; index < positions.length; index++) {
         const axis = index % 3;
         low[axis] = Math.min(low[axis] ?? 0, positions[index] ?? 0);
@@ -609,10 +638,19 @@ function MeshCanvas({
     }
 
     // A skeleton's bones, two points each, as lines with dots at the joints.
-    const bonePoints =
-      (mesh.bones ?? "") === "" ? new Float32Array(0) : new Float32Array(bytesOf(mesh.bones ?? ""));
+    let bonePoints = new Float32Array(0);
+    try {
+      if ((mesh.bones ?? "") !== "") {
+        bonePoints = new Float32Array(bytesOf(mesh.bones ?? ""));
+      }
+    } catch {
+      bonePoints = new Float32Array(0);
+    }
     const boneCount = Math.floor(bonePoints.length / 6) * 2;
     const boneProgram = boneCount > 0 ? link(BONE_VERTEX, BONE_FRAGMENT) : null;
+    if (mesh.shapes.length > 0 && drawn.length === 0 && boneProgram === null) {
+      setFailed(true);
+    }
     let boneVao: WebGLVertexArrayObject | null = null;
     if (boneProgram !== null) {
       for (let index = 0; index < boneCount * 3; index++) {
@@ -764,13 +802,17 @@ function MeshCanvas({
   }, [camera]);
 
   return (
-    <canvas
-      ref={canvas}
-      className="viewer-canvas"
-      onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={up}
-    />
+    <>
+      <canvas
+        ref={canvas}
+        className="viewer-canvas"
+        hidden={failed}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+      />
+      {failed && <p className="aside viewer-message">{t.viewerNothing}</p>}
+    </>
   );
 }
