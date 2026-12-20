@@ -165,7 +165,7 @@ pub struct Left {
     /// Slits near a place characters walk to or start from.
     pub anchor: u32,
     /// Slits where something solid stands, the floor is steep or far from
-    /// the land, or a triangle lies over it.
+    /// the land, a triangle lies over it, or the land under it was not read.
     pub blocked: u32,
 }
 
@@ -1118,7 +1118,7 @@ pub fn decide(shape: &NavmeshShape, mut candidates: Vec<Slit>, context: &Context
             found.left_at.push(slit.middle);
             continue;
         }
-        if !walkable(&slit, &ground, worldspace, &solid)
+        if !walkable(&slit, &ground, worldspace, &solid, &points)
             || slit
                 .laid
                 .iter()
@@ -1135,6 +1135,8 @@ pub fn decide(shape: &NavmeshShape, mut candidates: Vec<Slit>, context: &Context
 }
 
 /// Whether the slit lies where the land is under water, or the paths are.
+/// Land that was not read is not water: such a slit is left for that
+/// ([`walkable`]), not counted as one over water.
 fn wet(
     ground: &Ground<'_>,
     world: &mallet_core::facts::RecordId,
@@ -1157,7 +1159,7 @@ fn wet(
                     low < water
                         || ground
                             .height(world, point[0], point[1])
-                            .is_none_or(|land| land < water)
+                            .is_some_and(|land| land < water)
                 })
         })
 }
@@ -1177,13 +1179,22 @@ fn near_anchor(slit: &Slit, anchors: &[Anchor], of: impl Fn(AnchorKind) -> bool)
 }
 
 /// Whether the floor in the slit is one characters walk on: no steeper than
-/// paths are laid, near the land, with nothing solid on it.
+/// paths are laid, near the land, with nothing solid on it. Where the land
+/// was not read under one of `points` (the places the slit was tried at) or
+/// under a new triangle, it is not: nothing is laid over land nobody knows.
 fn walkable(
     slit: &Slit,
     ground: &Ground<'_>,
     world: &mallet_core::facts::RecordId,
     solid: &dyn Fn([Point; 3]) -> bool,
+    points: &[[f64; 2]],
 ) -> bool {
+    if points
+        .iter()
+        .any(|point| ground.height(world, point[0], point[1]).is_none())
+    {
+        return false;
+    }
     slit.laid.iter().all(|laying| {
         if upward(laying.corners) < MIN_UPWARD || solid(laying.corners) {
             return false;
@@ -1439,6 +1450,49 @@ mod tests {
                 ..Left::default()
             }
         );
+    }
+
+    #[test]
+    fn a_slit_over_land_that_was_not_read_is_left_and_not_called_water() {
+        // The cell has water far under the paths, and its land did not come
+        // out whole: nothing says the slit lies over water.
+        let mut ground = land(Some(-100));
+        ground[0].heights.clear();
+        let shape = two_blocks(100, 0);
+        let found = run(&shape, &road(), &ground, &[]);
+        assert!(found.closed.is_empty());
+        assert_eq!(
+            found.left,
+            Left {
+                blocked: 1,
+                ..Left::default()
+            }
+        );
+        // The same where no land was read at all.
+        let found = run(&shape, &road(), &[], &[]);
+        assert!(found.closed.is_empty());
+        assert_eq!(found.left.water, 0);
+        assert_eq!(found.left.blocked, 1);
+    }
+
+    #[test]
+    fn a_slit_is_left_where_the_land_is_known_under_only_a_part_of_it() {
+        // The slit runs north over the border of two cells; the land of the
+        // northern one was not read, where only its far end lies.
+        let shape = two_blocks(100, 3_650);
+        let mut roads = road();
+        roads.insert((0, 1), vec![255; POINTS * POINTS]);
+        let whole = {
+            let mut ground = land(None);
+            let mut north = ground[0].clone();
+            north.y = 1;
+            ground.push(north);
+            ground
+        };
+        assert_eq!(run(&shape, &roads, &whole, &[]).closed.len(), 1);
+        let found = run(&shape, &roads, &land(None), &[]);
+        assert!(found.closed.is_empty(), "{:?}", found.left);
+        assert_eq!(found.left.blocked, 1);
     }
 
     #[test]

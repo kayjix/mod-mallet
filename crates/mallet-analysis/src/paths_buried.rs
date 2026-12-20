@@ -325,19 +325,26 @@ pub fn groups(shape: &NavmeshShape, numbers: &[u32]) -> Vec<Vec<u32>> {
 
 /// The versions the game uses in `used`, with `numbers` of the mesh `id`
 /// taken out of the paths: they keep their numbers and nothing leads onto
-/// or away from them ([`crate::reachability::cut`]).
-pub fn dissolved(used: &[NavmeshShape], id: &RecordId, numbers: &[u32]) -> Vec<NavmeshShape> {
-    let Some(mesh) = used.iter().position(|shape| shape.id == *id && shape.used) else {
-        return used.to_vec();
-    };
-    crate::reachability::cut(
+/// or away from them ([`crate::reachability::cut`]). `None` where the mesh
+/// is not among `used`: nothing was cut then, and paths that look as they
+/// did before are no proof that a cut costs nothing.
+#[must_use]
+pub fn dissolved(
+    used: &[NavmeshShape],
+    id: &RecordId,
+    numbers: &[u32],
+) -> Option<Vec<NavmeshShape>> {
+    let mesh = used
+        .iter()
+        .position(|shape| shape.id == *id && shape.used)?;
+    Some(crate::reachability::cut(
         used,
         &[Carried {
             hidden: 0,
             navmesh: mesh,
             triangles: numbers.to_vec(),
         }],
-    )
+    ))
 }
 
 /// How many places characters reach with the paths `before` and no longer
@@ -360,7 +367,8 @@ pub fn lost_by_cut(
 /// together without characters losing a place they reach with `used`: the
 /// whole set where that costs nothing, else every group alone that costs
 /// nothing. Returns the triangles to dissolve and how many triangles were
-/// kept because the paths need them.
+/// kept: because the paths need them, or, where the mesh is not among `used`
+/// and nothing could be proved, all of them.
 pub fn dissolvable(
     used: &[NavmeshShape],
     id: &RecordId,
@@ -370,24 +378,29 @@ pub fn dissolvable(
     if candidates.is_empty() {
         return (Vec::new(), 0);
     }
-    let all = dissolved(used, id, candidates);
-    if lost_by_cut(used, &all, destinations) == 0 {
-        return (candidates.to_vec(), 0);
-    }
-    let Some(shape) = used.iter().find(|shape| shape.id == *id && shape.used) else {
-        return (Vec::new(), candidates.len());
+    // What a cut of `numbers` costs; `None` where it cannot be made.
+    let cost = |numbers: &[u32]| {
+        dissolved(used, id, numbers).map(|after| lost_by_cut(used, &after, destinations))
     };
+    let nothing = (Vec::new(), candidates.len());
+    let Some(shape) = used.iter().find(|shape| shape.id == *id && shape.used) else {
+        return nothing;
+    };
+    match cost(candidates) {
+        Some(0) => return (candidates.to_vec(), 0),
+        Some(_) => {}
+        None => return nothing,
+    }
     let mut taken: Vec<u32> = Vec::new();
     for group in groups(shape, candidates) {
-        let after = dissolved(used, id, &group);
-        if lost_by_cut(used, &after, destinations) == 0 {
+        if cost(&group) == Some(0) {
             taken.extend(group.iter().copied());
         }
     }
     taken.sort_unstable();
     // All the groups taken together may still cost a place.
-    if !taken.is_empty() && lost_by_cut(used, &dissolved(used, id, &taken), destinations) > 0 {
-        return (Vec::new(), candidates.len());
+    if !taken.is_empty() && cost(&taken) != Some(0) {
+        return nothing;
     }
     let needed = candidates.len().saturating_sub(taken.len());
     (taken, needed)
