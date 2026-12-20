@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
+import { type AnchorsByKey, anchorsByKey } from "./anchor-lookup";
 import type { Api } from "./api";
 import { type AreaLayer, isNature, overlapDepth, ownerOf, type PartTools } from "./area-layer";
 import { objectMoves } from "./carried-paths";
@@ -47,22 +48,35 @@ export function stepLabel(units: number): string {
 const AROUND = 2048;
 
 /** What is known of the ties of several objects, asked once per place and set. */
-const asked = new Map<string, Promise<ObjectAnchors[] | null>>();
+const asked = new Map<string, Promise<AnchorsByKey | null>>();
 
 function anchorsOf(api: Api, place: string, objects: ObjectRef[]) {
   const key = `${place}|${objects.map(matchKey).sort().join(",")}`;
   let found = asked.get(key);
   if (found === undefined) {
-    found = api.objectAnchors(place, objects).catch(() => null);
-    asked.set(key, found);
+    const asking: Promise<AnchorsByKey | null> = api
+      .objectAnchors(place, objects)
+      .then((all) => (all === null ? null : anchorsByKey(all)))
+      .catch(() => null);
+    found = asking;
+    asked.set(key, asking);
+    // Where the game could not be asked, it is asked again next time.
+    void asking.then((all) => {
+      if (all === null && asked.get(key) === asking) {
+        asked.delete(key);
+      }
+    });
   }
   return found;
 }
 
-/** Why the game may rely on each of `objects`: undefined while asking, null where it cannot be told. */
+/**
+ * Why the game may rely on each of `objects`, by object (never by its place
+ * in the list): undefined while asking, null where it cannot be told.
+ */
 export function useAnchorsOf(place: string | null, objects: AreaObject[]) {
   const { api } = useSession();
-  const [found, setFound] = useState<ObjectAnchors[] | null | undefined>(undefined);
+  const [found, setFound] = useState<AnchorsByKey | null | undefined>(undefined);
   const ids = useMemo(() => objects.map((object) => object.id), [objects]);
   const key = ids.map(matchKey).join(",");
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the objects.
@@ -110,7 +124,12 @@ export function useWalked(place: string | null, interior: boolean, objects: Area
           setPieces([...found.values()].reduce((sum, count) => sum + count, 0));
         }
       })
-      .catch(() => setPieces(0));
+      .catch(() => {
+        // Not known stays null: "nobody walks here" is only said where it is known.
+        if (!outdated) {
+          setPieces(null);
+        }
+      });
     return () => {
       outdated = true;
     };

@@ -160,6 +160,11 @@ export interface PlaceToTake {
   parts: [ObjectRef[], ObjectRef[]];
   /** What is known of the parts: the game's ties, the scan's word, and where characters walk. */
   facts: PartFacts;
+  /**
+   * The game's ties or where characters walk could not be read for it: the
+   * place stays open, since "nothing found" would hide what may be tied.
+   */
+  unknown?: boolean;
 }
 
 /** Why a place was left for the user. */
@@ -173,7 +178,9 @@ export type LeftWhy =
   /** Nothing of the side given up may go: the game needs it, or it is the game's own. */
   | "nothing"
   /** Stacked doors are open there: they are merged in the door panel (ADR 0067), not hidden. */
-  | "doors";
+  | "doors"
+  /** What the game ties in or where characters walk could not be read: nothing is hidden. */
+  | "unknown";
 
 /** A place left open, with why and the parts that made it so. */
 export interface LeftPlace {
@@ -265,6 +272,10 @@ export function takeSuggestions(input: {
     }
     if (place.keep === null) {
       left.push({ key: place.key, why: "no-suggestion", parts: [] });
+      continue;
+    }
+    if (place.unknown === true) {
+      left.push({ key: place.key, why: "unknown", parts: [] });
       continue;
     }
     if (open.some(({ spot }) => spot.doors != null)) {

@@ -103,19 +103,20 @@ export function usePassageSegments(
 /**
  * What the game ties in among `objects` in the world or cell `place` (ADR
  * 0046), by {@link matchKey}: the parts that are not free stay when a whole
- * passage is decided. Empty where the ties cannot be read.
+ * passage is decided. Null where the ties cannot be read: that is not "tied
+ * to nothing", and a caller must not hide parts on its word.
  */
 export async function tiedIn(
   api: Api,
   place: string,
   objects: ObjectRef[],
-): Promise<Map<string, ObjectAnchors>> {
+): Promise<Map<string, ObjectAnchors> | null> {
   const asked = objects.filter((object) => !isGamePlugin(object.plugin));
   if (asked.length === 0) {
     return new Map();
   }
   const found = await api.objectAnchors(place, asked).catch(() => null);
-  return new Map((found ?? []).map((one) => [matchKey(one.object), one] as const));
+  return found === null ? null : new Map(found.map((one) => [matchKey(one.object), one] as const));
 }
 
 /** What the last decision of a whole passage did, said right under its head. */

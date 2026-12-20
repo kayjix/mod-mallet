@@ -28,6 +28,7 @@ import {
 } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { actionPlaceOf } from "./action-places";
+import { isLocked } from "./anchor-lookup";
 import { generationGuard } from "./apart.ts";
 import { type ApartTexts, useApartTexts } from "./apart-texts";
 import { type AreaLayer, isGamePlugin, objectKey } from "./area-layer";
@@ -241,6 +242,8 @@ export interface RecordedMove {
   reach: { total: number; lost: number } | null;
   /** Whether the paths laid anew were taken by themselves. */
   taken: boolean;
+  /** Whether laying the paths anew failed: they stay as they were. */
+  relayFailed: boolean;
   undo: () => void;
 }
 
@@ -347,6 +350,7 @@ export function useMoveMode({
   // Stale once the move was undone or another was recorded.
   const laying = useRef(generationGuard());
   const [relaid, setRelaid] = useState<RelaidAfter | null>(null);
+  const [relayFailed, setRelayFailed] = useState(false);
   const [on, setOn] = useState(false);
   // While it is open, its keys are the only ones that work (ADR 0104).
   useEffect(() => (on ? markMoveModeOpen() : undefined), [on]);
@@ -363,12 +367,8 @@ export function useMoveMode({
   const anchors = useAnchorsOf(on ? place : null, selection);
   const walked = useWalked(on ? place : null, interior, selection);
   // Without an answer, the placed objects' own flags decide.
-  const locked = selection.filter((part, index) =>
-    anchors === null || anchors === undefined
-      ? part.anchored === true
-      : anchors[index]?.verdict === "locked",
-  ).length;
-  const careful = (anchors ?? []).filter((found) => found.verdict === "careful");
+  const locked = selection.filter((part) => isLocked(anchors, part)).length;
+  const careful = [...(anchors?.values() ?? [])].filter((found) => found.verdict === "careful");
   const draftNow = useRef(draft);
   draftNow.current = draft;
   const drag = useRef<{ from: [number, number]; height: number; start: GroupDraft } | null>(null);
@@ -542,6 +542,7 @@ export function useMoveMode({
       setChoices(next);
       setLast({ before, spots });
       setRelaid(null);
+      setRelayFailed(false);
       const ticket = laying.current.next();
       // On the land, the paths are laid anew around the move, as after
       // moving apart: by themselves where rated good, else offered.
@@ -577,7 +578,12 @@ export function useMoveMode({
             }
             setRelaid({ area: result.area, taken: result.good, reach: result.reach });
           })
-          .catch(() => undefined);
+          .catch(() => {
+            // The move stands; its paths are not laid anew, and the note says so.
+            if (laying.current.current(ticket)) {
+              setRelayFailed(true);
+            }
+          });
       }
     }
     leave();
@@ -605,6 +611,7 @@ export function useMoveMode({
             count: last.before.length,
             reach: relaid?.reach ?? null,
             taken: relaid?.taken ?? false,
+            relayFailed,
             undo: () => {
               laying.current.next();
               let next = { ...decisions.move(last.before) };
@@ -617,6 +624,7 @@ export function useMoveMode({
               setChoices(next);
               setLast(null);
               setRelaid(null);
+              setRelayFailed(false);
             },
           },
     onPointerDown: (event) => {
@@ -1266,6 +1274,11 @@ export function RecordedNote({ recorded }: { recorded: RecordedMove }) {
       <p className="aside move-recorded" role="status">
         {m.recorded(recorded.count)} <UndoButton label={m.undoRecorded} onClick={recorded.undo} />
       </p>
+      {recorded.relayFailed && (
+        <p className="aside move-recorded" role="status">
+          {a.relayFailed}
+        </p>
+      )}
       {reach !== null && reach.total > 0 && (
         <p className="aside move-recorded" role="status">
           {(recorded.taken ? a.reachLaid : a.reachOffered)(reach.total, reach.lost)}

@@ -115,29 +115,34 @@ export async function takeEverySuggestion(
     };
     const where = walkPlace(cluster, input.worlds);
     const location = cluster.spots[0]?.item.spot.location;
-    if (side !== null && where !== null && location !== undefined) {
+    if (side !== null && (where === null || location === undefined)) {
+      // Without a place to ask about, nothing is known of ties or walks.
+      place.unknown = true;
+    } else if (side !== null && where !== null && location !== undefined) {
       const losing = parts[side === 0 ? 1 : 0].filter((part) => !isTheGamesOwn(part.id));
       const anchors =
         losing.length === 0
           ? []
-          : ((await api
+          : await api
               .objectAnchors(
                 location.type === "interior" ? location.cell : location.world,
                 losing.map((part) => part.id),
               )
-              .catch(() => null)) ?? []);
-      const ties = new Map<string, ObjectAnchors>(
-        anchors.map((tie) => [matchKey(tie.object), tie]),
-      );
-      const walked = await walkedOn(api, where.place, where.centre, losing).catch(
-        () => new Map<string, number>(),
-      );
-      const hideable = scanHideable(cluster);
-      place.facts = {
-        tie: (object) => ties.get(matchKey(object)),
-        hideable: (object) => hideable.get(matchKey(object)),
-        walked: (object) => (walked.get(matchKey(object)) ?? 0) > 0,
-      };
+              .catch(() => null);
+      const walked = await walkedOn(api, where.place, where.centre, losing).catch(() => null);
+      if (anchors === null || walked === null) {
+        place.unknown = true;
+      } else {
+        const ties = new Map<string, ObjectAnchors>(
+          anchors.map((tie) => [matchKey(tie.object), tie]),
+        );
+        const hideable = scanHideable(cluster);
+        place.facts = {
+          tie: (object) => ties.get(matchKey(object)),
+          hideable: (object) => hideable.get(matchKey(object)),
+          walked: (object) => (walked.get(matchKey(object)) ?? 0) > 0,
+        };
+      }
     }
     places.push(place);
     done += 1;
@@ -155,6 +160,7 @@ export function leftCounts(result: TakeResult) {
     walked: count("walked"),
     nothing: count("nothing"),
     doors: count("doors"),
+    unknown: count("unknown"),
     held: result.taken.filter((place) => place.open.length > 0).length,
   };
 }

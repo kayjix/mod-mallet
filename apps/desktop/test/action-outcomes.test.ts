@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linkRepair, tallyOf, UNREACHABLE } from "../src/action-outcomes.ts";
+import { isHandedOn, linkRepair, tallyOf, UNREACHABLE } from "../src/action-outcomes.ts";
 
 test("a step Mod Organizer leaves to the user is neither failed nor handed on", () => {
   assert.equal(tallyOf("by-hand"), "by-hand");
@@ -28,4 +28,13 @@ test("an extension too old for a request is updated first, then Vortex restarted
   // Other outcomes have their own offers, or none.
   assert.equal(linkRepair("link-missing", { installed: false, restartNeeded: false }), null);
   assert.equal(linkRepair("started", { installed: true, restartNeeded: true }), null);
+});
+
+test("an outcome the manager has in hand counts as handed on, a failure does not", () => {
+  for (const status of ["started", "installing", "applied", "deploying"]) {
+    assert.equal(isHandedOn(status), true, status);
+  }
+  for (const status of ["by-hand", "no-answer", "failed"]) {
+    assert.equal(isHandedOn(status), false, status);
+  }
 });

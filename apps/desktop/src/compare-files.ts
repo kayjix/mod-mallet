@@ -309,7 +309,12 @@ export function diffLines(a: string, b: string): DiffRow[] {
       }
     }
   } else {
+    // Too big to align: lines are paired by place, and equal ones stay the same.
     for (let index = 0; index < Math.max(n, m); index += 1) {
+      if (index < n && index < m && middleA[index] === middleB[index]) {
+        steps.push({ both: true, a: start + index, b: start + index });
+        continue;
+      }
       steps.push({
         both: false,
         a: index < n ? start + index : null,

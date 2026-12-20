@@ -44,11 +44,18 @@ function anchorsOf(api: Api, place: string, object: ObjectRef): Promise<ObjectAn
   const key = `${place}|${object.plugin.toLowerCase()}|${object.localId}`;
   let found = asked.get(key);
   if (found === undefined) {
-    found = api
+    const asking: Promise<ObjectAnchors | null> = api
       .objectAnchors(place, [object])
       .then((all) => all?.[0] ?? null)
       .catch(() => null);
-    asked.set(key, found);
+    found = asking;
+    asked.set(key, asking);
+    // Where the game could not be asked, it is asked again next time.
+    void asking.then((answer) => {
+      if (answer === null && asked.get(key) === asking) {
+        asked.delete(key);
+      }
+    });
   }
   return found;
 }

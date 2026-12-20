@@ -77,9 +77,13 @@ function suggestionFrom(
   if (parts[0] === 0 || parts[1] === 0) {
     return null;
   }
+  // No room measured on either side is not "clearly keep side 0": nothing is known.
+  if (volumes[0] <= 0 && volumes[1] <= 0) {
+    return null;
+  }
   for (const side of [0, 1] as const) {
     const other = side === 0 ? 1 : 0;
-    const byRoom = volumes[side] >= VOLUME_RATIO * volumes[other];
+    const byRoom = volumes[other] > 0 && volumes[side] >= VOLUME_RATIO * volumes[other];
     const byParts =
       parts[side] >= PART_RATIO * parts[other] && volumes[side] >= SUPPORT_RATIO * volumes[other];
     if (byRoom || byParts) {

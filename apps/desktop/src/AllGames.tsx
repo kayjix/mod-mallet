@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
 import { duelsOnTasks, openTaskCount } from "./arrange";
 import { gameScoreOf, lastHealthOf } from "./game-health";
 import { type Games, isPlayable } from "./games";
@@ -12,6 +13,7 @@ import { useOverviewTexts } from "./overview-texts";
 import { storedReview } from "./Review";
 import { useReviewTexts } from "./review-texts";
 import { scanTexts } from "./scan-texts";
+import { useGuarded } from "./use-guarded";
 import "./charm.css";
 import "./journey.css";
 import "./overview.css";
@@ -68,6 +70,8 @@ export function AllGames({ games, report, health, scanning, onScan, onOpen }: Al
   const { t, lang, ignored, decisions } = useSession();
   const j = useJourneyTexts();
   const o = useOverviewTexts();
+  // A game that could not be switched to says so; the page stays as it is.
+  const switching = useGuarded();
   const art = useGameArt(t.games.map((game) => game.id));
   const activeId = games.choice?.active;
   const active = t.games.find((game) => game.id === activeId);
@@ -176,6 +180,7 @@ export function AllGames({ games, report, health, scanning, onScan, onOpen }: Al
           <h2>{j.allGamesTitle}</h2>
           <span className="aside">{j.allGamesNote}</span>
         </div>
+        <ActionFailure error={switching.error} lang={lang} />
         <ul className="game-grid">
           {t.games.map((game) => {
             const picture = art[game.id];
@@ -229,8 +234,9 @@ export function AllGames({ games, report, health, scanning, onScan, onOpen }: Al
                     <button
                       type="button"
                       className="game-open"
+                      disabled={switching.busy}
                       onClick={() => {
-                        games.select(game.id).catch(() => {});
+                        void switching.run(() => games.select(game.id));
                       }}
                     >
                       {j.switchTo}

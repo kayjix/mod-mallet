@@ -20,8 +20,14 @@ function linesOf(rendered: RenderedFinding, name: string): string[] {
 export function DependentLinks({ rendered }: { rendered: RenderedFinding }) {
   const { mods, showDependency } = useSession();
   const d = useDependencyTexts();
-  const plugins = linesOf(rendered, "dependentPlugins");
+  const named = linesOf(rendered, "dependentPlugins");
   const modIds = linesOf(rendered, "dependentModIds");
+  // The two lists are paired by line; where they do not line up, no mod is
+  // named, since a wrong mod would be worse than none.
+  const aligned = modIds.length === named.length;
+  const plugins = named
+    .map((plugin, index) => ({ plugin, modId: aligned ? (modIds[index] ?? "") : "", index }))
+    .filter((entry) => entry.plugin !== "");
   if (plugins.length === 0) {
     return null;
   }
@@ -30,10 +36,10 @@ export function DependentLinks({ rendered }: { rendered: RenderedFinding }) {
     <div className="dep-lose">
       <p>{d.wouldLose(plugins.length)}</p>
       <ul>
-        {plugins.slice(0, SHOWN).map((plugin, index) => {
-          const info = byId.get(modIds[index] ?? "");
+        {plugins.slice(0, SHOWN).map(({ plugin, modId, index }) => {
+          const info = byId.get(modId);
           return (
-            <li key={plugin} className="dep-lose-item">
+            <li key={`${index}:${plugin}`} className="dep-lose-item">
               {showDependency === undefined ? (
                 <span className="dep-name">{plugin}</span>
               ) : (

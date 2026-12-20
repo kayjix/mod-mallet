@@ -1,6 +1,6 @@
 // The shared shape of a UI action that can fail: busy while it runs, the
 // failure kept so the user sees it, and busy cleared in every case. The
-// pure part lives here so it can be tested; `use-action.ts` wraps it as a
+// pure part lives here so it can be tested; `use-guarded.ts` wraps it as a
 // hook.
 
 /** What the user sees of an action: whether it runs and how it failed. */
@@ -57,4 +57,41 @@ export async function runAction<T>(
   } finally {
     sink.end();
   }
+}
+
+/** What a guarded action keeps: how many runs are going and the last failure. */
+export interface RunCount {
+  /** Runs that have begun and not ended; overlapping runs count each. */
+  running: number;
+  error: string | null;
+}
+
+/** Nothing running, no failure. */
+export const NO_RUNS: RunCount = { running: 0, error: null };
+
+/** What happens to a guarded action. */
+export type RunEvent =
+  { type: "begin" } | { type: "fail"; reason: string } | { type: "end" } | { type: "clear" };
+
+/**
+ * The count after `event`: a run beginning forgets the last failure, a
+ * failure is kept after the run ends, and busy lasts until the last of
+ * several overlapping runs has ended.
+ */
+export function reduceRun(state: RunCount, event: RunEvent): RunCount {
+  switch (event.type) {
+    case "begin":
+      return { running: state.running + 1, error: null };
+    case "fail":
+      return { ...state, error: event.reason };
+    case "end":
+      return { ...state, running: Math.max(0, state.running - 1) };
+    case "clear":
+      return { ...state, error: null };
+  }
+}
+
+/** What the user sees of `count`. */
+export function stateOf(count: RunCount): RunState {
+  return { busy: count.running > 0, error: count.error };
 }

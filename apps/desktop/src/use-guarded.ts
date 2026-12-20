@@ -1,7 +1,7 @@
 // A UI action with a busy flag and a failure the window shows.
 
-import { useCallback, useMemo, useRef, useState } from "react";
-import { IDLE, type RunState, runAction } from "./action-run";
+import { useCallback, useMemo, useReducer } from "react";
+import { NO_RUNS, type RunState, reduceRun, runAction, stateOf } from "./action-run";
 
 /** An action's state and how to run it. */
 export interface Guarded extends RunState {
@@ -16,26 +16,20 @@ export interface Guarded extends RunState {
 
 /** One guarded action of a component: busy while it runs, its failure kept. */
 export function useGuarded(): Guarded {
-  const [state, setState] = useState<RunState>(IDLE);
-  const running = useRef(0);
+  const [count, dispatch] = useReducer(reduceRun, NO_RUNS);
   const run = useCallback(
     <T>(work: () => Promise<T>) =>
       runAction(
         {
-          begin: () => {
-            running.current += 1;
-            setState({ busy: true, error: null });
-          },
-          fail: (reason) => setState({ busy: true, error: reason }),
-          end: () => {
-            running.current -= 1;
-            setState((last) => ({ busy: running.current > 0, error: last.error }));
-          },
+          begin: () => dispatch({ type: "begin" }),
+          fail: (reason) => dispatch({ type: "fail", reason }),
+          end: () => dispatch({ type: "end" }),
         },
         work,
       ),
     [],
   );
-  const clear = useCallback(() => setState((last) => ({ ...last, error: null })), []);
-  return useMemo(() => ({ ...state, run, clear }), [state, run, clear]);
+  const clear = useCallback(() => dispatch({ type: "clear" }), []);
+  const { busy, error } = stateOf(count);
+  return useMemo(() => ({ busy, error, run, clear }), [busy, error, run, clear]);
 }

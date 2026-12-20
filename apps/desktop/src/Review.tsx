@@ -41,6 +41,7 @@ import type {
 } from "./generated/rendered-report";
 import { reportSpots } from "./health";
 import { InfoTip } from "./info-tip";
+import { LookupUnknown } from "./lookup-unknown";
 import { CELL, type WorkKind } from "./map-places";
 import { fileDuels } from "./Overview";
 import { AnchorReasons } from "./object-actions";
@@ -85,7 +86,7 @@ import { type MenuItem, OverflowMenu } from "./ui/overflow-menu";
 import { useGuarded } from "./use-guarded";
 import { useWizardTexts } from "./use-home-texts";
 import { Eye } from "./view-tools";
-import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
+import { PathIcon, useWalkedState, useWalkTexts, type WalkQuery } from "./walkways";
 import { BatchProgress, WizardBar } from "./wizard";
 import "./review.css";
 import { Chip, Notice, UndoButton } from "./ui/kit";
@@ -557,6 +558,9 @@ export function CollisionsStep({
     key: string;
     byPart: Map<string, ObjectAnchors>;
   } | null>(null);
+  // Whether asking for the ties failed (nothing is then known, and nothing is hidden), and asking again.
+  const [tiesFailed, setTiesFailed] = useState(false);
+  const [tiesAttempt, setTiesAttempt] = useState(0);
   // The section whose other choices are open, if any.
   const [sectionChoices, setSectionChoices] = useState<number | null>(null);
   // What the last click in the views did.
@@ -623,33 +627,43 @@ export function CollisionsStep({
     }
     let outdated = false;
     setAnchors(null);
+    setTiesFailed(false);
     api
       .objectAnchors(asking.place, asking.refs)
       .then((found) => {
-        if (!outdated) {
-          setAnchors({
-            key: askingKey,
-            byPart: new Map(
-              (found ?? []).map((one) => [objectKey(one.object.plugin, one.object.localId), one]),
-            ),
-          });
+        if (outdated) {
+          return;
         }
+        if (found === null) {
+          setTiesFailed(true);
+          return;
+        }
+        setAnchors({
+          key: askingKey,
+          byPart: new Map(
+            found.map((one) => [objectKey(one.object.plugin, one.object.localId), one]),
+          ),
+        });
       })
       .catch(() => {
         if (!outdated) {
-          setAnchors({ key: askingKey, byPart: new Map() });
+          setTiesFailed(true);
         }
       });
     return () => {
       outdated = true;
     };
-  }, [api, askingKey]);
+  }, [api, askingKey, tiesAttempt]);
   // The paths characters walk on over the same parts (ADR 0051), asked as
   // the stage reads the place: outside in the parent worldspace, near the
   // place's middle.
   const stagePlace =
     cluster?.spots[0] === undefined ? null : placeOf(cluster.spots[0].item.spot, report.map.worlds);
-  const walked = useWalkedOn(
+  const {
+    walked,
+    failed: walksFailed,
+    retry: retryWalks,
+  } = useWalkedState(
     askingKey,
     stagePlace === null
       ? null
@@ -1323,6 +1337,10 @@ export function CollisionsStep({
   return (
     <div className="review-collision">
       {bar !== null ? createPortal(barTools, bar) : barTools}
+      {tiesFailed && (
+        <LookupUnknown what="ties" lang={lang} onRetry={() => setTiesAttempt((n) => n + 1)} />
+      )}
+      {walksFailed && <LookupUnknown what="walks" lang={lang} onRetry={retryWalks} />}
       <div className="review-collision-top">
         <nav className="review-structures" aria-label={r.clusterOf(at + 1, clusters.length)}>
           <button

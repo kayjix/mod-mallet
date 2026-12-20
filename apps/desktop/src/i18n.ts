@@ -115,6 +115,8 @@ export interface Texts {
   duelOverridesStay: (mod: string) => string;
   /** Files of a duel left as a choice in Assets put them into the game (ADR 0115). */
   duelKeptChosen: (count: number) => string;
+  /** Files of a duel held back because the choices made in Assets could not be read. */
+  duelChosenUnknown: (count: number) => string;
   /** The heading of what each pick changes in the game. */
   duelWhatPicksDo: string;
   /** Before the steps that picking one side takes. */
@@ -460,6 +462,10 @@ export const texts: Record<Lang, Texts> = {
       count === 1
         ? "1 file stays as you chose it in Assets: a choice for a thing counts before a choice for the pair."
         : `${count} files stay as you chose them in Assets: a choice for a thing counts before a choice for the pair.`,
+    duelChosenUnknown: (count) =>
+      count === 1
+        ? "1 file replacement was held back: the files you chose in Assets could not be read. Pick again to retry."
+        : `${count} file replacements were held back: the files you chose in Assets could not be read. Pick again to retry.`,
     duelWhatPicksDo: "What each pick changes in the game",
     duelIfWins: (name) => `If ${name} wins:`,
     duelNoPictures: "There is nothing to show as a picture for these two.",
@@ -937,6 +943,10 @@ export const texts: Record<Lang, Texts> = {
       count === 1
         ? "1 Datei bleibt, wie du sie unter Assets gewählt hast: Eine Wahl für einen Gegenstand zählt vor einer Wahl für das Paar."
         : `${count} Dateien bleiben, wie du sie unter Assets gewählt hast: Eine Wahl für einen Gegenstand zählt vor einer Wahl für das Paar.`,
+    duelChosenUnknown: (count) =>
+      count === 1
+        ? "1 Dateiersetzung wurde zurückgehalten: Die unter Assets gewählten Dateien konnten nicht gelesen werden. Wähle noch einmal, um es erneut zu versuchen."
+        : `${count} Dateiersetzungen wurden zurückgehalten: Die unter Assets gewählten Dateien konnten nicht gelesen werden. Wähle noch einmal, um es erneut zu versuchen.`,
     duelWhatPicksDo: "Was jede Wahl im Spiel ändert",
     duelIfWins: (name) => `Wenn ${name} gewinnt:`,
     duelNoPictures: "Für diese beiden gibt es nichts als Bild zu zeigen.",

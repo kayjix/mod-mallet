@@ -4,7 +4,7 @@
 
 import type { Api } from "./api";
 import type { RenderedReport } from "./generated/rendered-report";
-import type { StageSegment } from "./segments";
+import { parseMeasured } from "./measured-shape";
 import { measuredPlaces } from "./take-suggestions-run";
 
 const NAMESPACE = "measured";
@@ -13,7 +13,10 @@ const KEY = "survey";
 /** Keeps every new measurement on disk. Returns what stops it. */
 export function keepMeasured(api: Api): () => void {
   measuredPlaces.onChange = (places) => {
-    api.keptPut(NAMESPACE, KEY, JSON.stringify([...places])).catch(() => {});
+    // Only a convenience: where it cannot be kept, the places are measured again next time.
+    api.keptPut(NAMESPACE, KEY, JSON.stringify([...places])).catch((error: unknown) => {
+      console.warn("what was measured could not be kept", error);
+    });
   };
   return () => {
     measuredPlaces.onChange = null;
@@ -24,8 +27,9 @@ export function keepMeasured(api: Api): () => void {
 export async function seedMeasured(api: Api, report: RenderedReport): Promise<void> {
   try {
     const text = await api.keptGet(NAMESPACE, KEY);
-    if (text !== null) {
-      measuredPlaces.seed(report, JSON.parse(text) as [string, StageSegment[]][]);
+    const kept = text === null ? null : parseMeasured(text);
+    if (kept !== null) {
+      measuredPlaces.seed(report, kept);
     }
   } catch {
     // What was kept is a convenience; without it the places are measured again.

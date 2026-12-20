@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collisionStepTexts, type TakeLeft } from "../src/collision-step-words.ts";
 
-const none: TakeLeft = { none: 0, tied: 0, walked: 0, nothing: 0, doors: 0, held: 0 };
+const none: TakeLeft = { none: 0, tied: 0, walked: 0, nothing: 0, doors: 0, unknown: 0, held: 0 };
 
 /** Every string a text yields: itself, or what a function of made-up arguments returns. */
 function samples(value: unknown): string[] {

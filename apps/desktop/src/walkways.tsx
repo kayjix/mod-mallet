@@ -4,7 +4,7 @@
 // the bulk hides objects, the window asks which of them carry paths the
 // game uses, once per place and object, and warns.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSession } from "./Actions";
 import type { Api } from "./api";
 import { objectKey } from "./area-layer";
@@ -94,15 +94,17 @@ export interface WalkQuery {
  */
 const SQUARE = 4096;
 
-/** What is known of each object, asked once per place and object. */
+/** What is known of each object, asked once per place and object; a failed asking is not kept. */
 const asked = new Map<string, Promise<number>>();
 
 /**
  * How many pieces of path the game uses lie on each of `objects`, by
  * `objectKey`, in the worldspace `place` (outside, `centre` for objects
  * without a position) or the interior cell `place` (`centre` null). Objects
- * without paths, or not found, count 0. Asked once per place and object for
- * the window's life, in as few calls as the objects' squares allow.
+ * without paths count 0. Asked once per place and object for the window's
+ * life, in as few calls as the objects' squares allow. Rejects where the
+ * setup could not be read for any of them: "nobody walks here" is only said
+ * where it is known.
  */
 export async function walkedOn(
   api: Api,
@@ -144,8 +146,11 @@ export async function walkedOn(
         these.map(({ id }) => ({ plugin: id.plugin, localId: id.localId })),
       )
       .then((found) => {
+        if (found === null) {
+          throw new Error("the setup could not be read");
+        }
         const triangles = new Map<string, number>();
-        for (const walkway of found?.walkways ?? []) {
+        for (const walkway of found.walkways) {
           // A version another plugin replaces does no harm.
           if (walkway.used) {
             const key = objectKey(walkway.object.plugin, walkway.object.localId);
@@ -160,36 +165,67 @@ export async function walkedOn(
         key,
         answer
           .then((triangles) => triangles.get(objectKey(object.id.plugin, object.id.localId)) ?? 0)
-          .catch(() => {
+          .catch((error: unknown) => {
             // Not known: asked again next time.
             asked.delete(key);
-            return 0;
+            throw error;
           }),
       );
     }
   }
+  const answers = await Promise.allSettled(
+    objects.map((object) => asked.get(keyOf(object)) ?? Promise.resolve(0)),
+  );
   const result = new Map<string, number>();
-  for (const object of objects) {
-    const triangles = await (asked.get(keyOf(object)) ?? Promise.resolve(0));
-    if (triangles > 0) {
-      result.set(objectKey(object.id.plugin, object.id.localId), triangles);
+  let failure: unknown = null;
+  for (const [index, answer] of answers.entries()) {
+    const object = objects[index];
+    if (object === undefined) {
+      continue;
     }
+    if (answer.status === "rejected") {
+      failure = answer.reason;
+    } else if (answer.value > 0) {
+      result.set(objectKey(object.id.plugin, object.id.localId), answer.value);
+    }
+  }
+  if (failure !== null) {
+    throw failure instanceof Error ? failure : new Error(String(failure));
   }
   return result;
 }
 
+/** What {@link useWalkedState} knows: the pieces of path, still asking, or not readable. */
+export interface WalkState {
+  /** The pieces of path on the objects by key; null while asking and where it failed. */
+  walked: Map<string, number> | null;
+  /** Whether the lookup failed: nothing is known, so nothing may be hidden on its word. */
+  failed: boolean;
+  /** Asks again. */
+  retry: () => void;
+}
+
 /**
  * The pieces of path on `objects` by key, for the parts named by `key`;
- * `null` while asking.
+ * `walked` is null while asking, and `failed` says where the setup could
+ * not be read (a failed lookup is never an empty map).
  */
-export function useWalkedOn(
+export function useWalkedState(
   key: string,
   place: string | null,
   centre: [number, number] | null,
   objects: WalkQuery[],
-): Map<string, number> | null {
+): WalkState {
   const { api } = useSession();
-  const [found, setFound] = useState<{ key: string; walked: Map<string, number> } | null>(null);
+  const [found, setFound] = useState<{
+    key: string;
+    walked: Map<string, number> | null;
+  } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setFound(null);
+    setAttempt((count) => count + 1);
+  }, []);
   const objectsNow = objects;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the objects are compared by `key`.
   useEffect(() => {
@@ -206,14 +242,28 @@ export function useWalkedOn(
       })
       .catch(() => {
         if (!outdated) {
-          setFound({ key, walked: new Map() });
+          setFound({ key, walked: null });
         }
       });
     return () => {
       outdated = true;
     };
-  }, [api, key, place]);
-  return found !== null && found.key === key ? found.walked : null;
+  }, [api, key, place, attempt]);
+  const mine = found !== null && found.key === key ? found : null;
+  return { walked: mine?.walked ?? null, failed: mine !== null && mine.walked === null, retry };
+}
+
+/**
+ * The pieces of path on `objects` by key, for the parts named by `key`;
+ * `null` while asking, and where the lookup failed (see {@link useWalkedState}).
+ */
+export function useWalkedOn(
+  key: string,
+  place: string | null,
+  centre: [number, number] | null,
+  objects: WalkQuery[],
+): Map<string, number> | null {
+  return useWalkedState(key, place, centre, objects).walked;
 }
 
 /** The outline of the path sign, in a box 24 units wide: a dashed path. */

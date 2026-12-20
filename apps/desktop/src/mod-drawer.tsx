@@ -10,7 +10,7 @@ import { useSession } from "./Actions";
 import { duelNames } from "./Duels";
 import type { RenderedReport } from "./generated/rendered-report";
 import { DependencyContext, ModDependencies } from "./ModDependencies";
-import type { WorkKind } from "./map-places";
+import { KINDS_WORST_FIRST } from "./map-step";
 import { useModDrawerTexts } from "./mod-drawer-texts";
 import { duelTopicIndexes, firstTab, type ModState, type ModTab, tabsOf } from "./mod-state";
 import { useOverviewTexts } from "./overview-texts";
@@ -23,9 +23,6 @@ import { Chip, Tabs } from "./ui/kit";
 import { CappedList } from "./ui/pager";
 import { COLLIDES_WIDELY, toneOf, WideAdvice } from "./wide-advice";
 import "./mod-drawer.css";
-
-/** The kinds of collision, the worst first. */
-const WORK_KINDS: WorkKind[] = ["duplicate", "overlap", "deep", "touch"];
 
 /** The suggestion that a mod collides widely, if there is one (ADR 0043). */
 export const wideOf = (state: ModState) =>
@@ -93,7 +90,7 @@ function CollisionsPanel({ state }: { state: ModState }) {
             <li key={collided.other} className="mod-collision">
               <strong>{collided.other}</strong>
               <span className="mod-collision-kinds">
-                {WORK_KINDS.filter((kind) => collided.kinds[kind] > 0).map((kind) => (
+                {KINDS_WORST_FIRST.filter((kind) => collided.kinds[kind] > 0).map((kind) => (
                   <Chip key={kind} colour={`var(--spot-${kind})`}>
                     {t.spotKinds[kind]} {collided.kinds[kind]}
                   </Chip>

@@ -319,15 +319,16 @@ export function DuelSameness({
   const decided = decisions[duel.id] !== undefined;
   // Settled as it stands: the side the game takes the files from now; where
   // the files' own topic has no winner (a pair of mods), the side that wins
-  // any other topic, as the game goes now.
+  // any other topic, as the game goes now. Where no winner is known there is
+  // no side to record, and the button is not offered.
   const now =
     duel.topics.find((topic) => topic.topic === "files")?.winning ??
     duel.topics.find((topic) => topic.winning !== null && topic.winning !== undefined)?.winning ??
-    0;
+    null;
   return (
     <div className="compare-sameness" data-same="true">
       <p>{decided ? c.markedNothing : c.allSame(found.count)}</p>
-      {!decided && (
+      {!decided && now !== null && (
         <button type="button" className="primary small" onClick={() => decide(duel.id, now)}>
           {c.nothingToDecide}
         </button>

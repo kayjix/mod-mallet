@@ -21,6 +21,8 @@ export interface TakeLeft {
   nothing: number;
   /** Where stacked doors are still open. */
   doors: number;
+  /** Where the game's ties or the walks could not be read. */
+  unknown: number;
   /** Decided, with spots left open around parts that stay. */
   held: number;
 }
@@ -138,6 +140,7 @@ const en: CollisionStepTexts = {
       left.tied > 0 ? `${left.tied} where only parts tied into the game could go` : null,
       left.nothing > 0 ? `${left.nothing} where nothing can go` : null,
       left.doors > 0 ? `${left.doors} with stacked doors to merge in the door panel` : null,
+      left.unknown > 0 ? `${left.unknown} where the game's ties could not be read` : null,
     ].filter((text) => text !== null);
     return `${taken} ${taken === 1 ? "place" : "places"} decided ${chosen === true ? "as you chose" : "as suggested"}${
       left.held > 0
@@ -284,6 +287,9 @@ const de: CollisionStepTexts = {
       left.nothing > 0 ? `${left.nothing}, in denen nichts weg kann` : null,
       left.doors > 0
         ? `${left.doors} mit gestapelten Türen, die im Türen-Feld zusammengelegt werden`
+        : null,
+      left.unknown > 0
+        ? `${left.unknown}, in denen die Verknüpfungen des Spiels nicht gelesen werden konnten`
         : null,
     ].filter((text) => text !== null);
     return `${taken} ${taken === 1 ? "Bereich" : "Bereiche"} ${chosen === true ? "nach deiner Wahl" : "nach Vorschlag"} entschieden${
