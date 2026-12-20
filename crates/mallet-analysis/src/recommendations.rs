@@ -213,7 +213,8 @@ fn is_clear(room: &HashMap<(String, u32), f64>, a: &ObjectRef, b: &ObjectRef) ->
     match (of(a), of(b)) {
         (Some(a), Some(b)) => {
             let (small, large) = if a <= b { (a, b) } else { (b, a) };
-            large >= CLEAR_RATIO * small
+            // Nothing is larger than "no room at all" by a ratio.
+            small > 0.0 && large >= CLEAR_RATIO * small
         }
         _ => false,
     }
@@ -1116,6 +1117,27 @@ mod tests {
             &object("Small.esp"),
             &object("Unknown.esp")
         ));
+    }
+
+    #[test]
+    fn objects_without_any_room_are_never_a_clear_decision() {
+        let object = |plugin: &str| ObjectRef {
+            plugin: plugin.to_owned(),
+            local_id: 0x800,
+        };
+        let room: HashMap<(String, u32), f64> = [
+            (("flat.esp".to_owned(), 0x800), 0.0),
+            (("flat too.esp".to_owned(), 0x800), 0.0),
+            (("house.esp".to_owned(), 0x800), 100.0),
+        ]
+        .into_iter()
+        .collect();
+        assert!(!is_clear(
+            &room,
+            &object("Flat.esp"),
+            &object("Flat Too.esp")
+        ));
+        assert!(!is_clear(&room, &object("Flat.esp"), &object("House.esp")));
     }
 
     #[test]

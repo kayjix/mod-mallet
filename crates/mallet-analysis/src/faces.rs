@@ -44,9 +44,27 @@ impl Analysis for NpcFaces {
 
     fn run(&self, context: &Context<'_>) -> Vec<Finding> {
         let plugins = &context.facts.plugins;
-        let providers: Vec<Option<ModRef>> = plugins
+        // Only where the mod manager deployed some plugin can a plugin
+        // without a mod be told from the game's own, and only where the
+        // game's plugins are known.
+        let managed = plugins
             .iter()
-            .map(|plugin| context.mods.provider_of(&plugin.path))
+            .any(|plugin| context.mods.provider_of(&plugin.path).is_some());
+        let tells_game_apart = managed && !context.facts.game_plugins.is_empty();
+        let providers: Vec<Origin> = plugins
+            .iter()
+            .map(|plugin| match context.mods.provider_of(&plugin.path) {
+                Some(mod_ref) => Origin::Mod(mod_ref),
+                None if tells_game_apart
+                    && !context
+                        .facts
+                        .game_plugins
+                        .contains(&plugin.name.to_lowercase()) =>
+                {
+                    Origin::Unmanaged
+                }
+                None => Origin::Game,
+            })
             .collect();
 
         // Every version of every character, in load order.
@@ -72,8 +90,8 @@ impl Analysis for NpcFaces {
             else {
                 continue;
             };
-            let provider_of = |index: usize| providers.get(index).and_then(Option::as_ref);
-            if provider_of(winner_index) == face_provider.as_ref() {
+            let provider_of = |index: usize| providers.get(index);
+            if provider_of(winner_index) == Some(&face_provider) {
                 continue;
             }
             // The version of the character that the face was made for: the
@@ -81,7 +99,7 @@ impl Analysis for NpcFaces {
             let face_version = versions
                 .iter()
                 .rev()
-                .find(|(index, _)| provider_of(*index) == face_provider.as_ref());
+                .find(|(index, _)| provider_of(*index) == Some(&face_provider));
             if let Some(&(face_index, face)) = face_version
                 && face.appearance != winner.appearance
             {
@@ -97,18 +115,33 @@ impl Analysis for NpcFaces {
             .filter_map(|((winner_index, face_index), npcs)| {
                 let winner = plugins.get(winner_index)?;
                 let face = plugins.get(face_index)?;
-                let face_mod = providers.get(face_index).and_then(Option::as_ref);
+                let face_mod = match providers.get(face_index)? {
+                    Origin::Mod(mod_ref) => Some(mod_ref),
+                    Origin::Game | Origin::Unmanaged => None,
+                };
                 Some(finding(winner, face, face_mod, &npcs))
             })
             .collect()
     }
 }
 
+/// Where a plugin or a face mesh comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Origin {
+    /// A mod the mod manager deployed.
+    Mod(ModRef),
+    /// The game itself, or, for a file, anything no mod manager put there.
+    Game,
+    /// A plugin that is neither the game's nor any mod's. It is never the
+    /// origin of a face mesh, so it never counts as the one the face was
+    /// made for.
+    Unmanaged,
+}
+
 /// The face mesh the game uses for a character.
 struct FaceFiles {
-    /// The mod that provides the mesh, or `None` for the game itself and
-    /// for files nobody manages.
-    provider: Option<ModRef>,
+    /// Where the mesh comes from.
+    provider: Origin,
 }
 
 /// The face mesh the game uses for the character `id`, or `None` if there
@@ -123,7 +156,10 @@ fn face_files(context: &Context<'_>, id: &RecordId) -> Option<FaceFiles> {
         AssetSource::Archive(index) => context.facts.archives.get(index)?.path.clone(),
     };
     Some(FaceFiles {
-        provider: context.mods.provider_of(&provided_by),
+        provider: context
+            .mods
+            .provider_of(&provided_by)
+            .map_or(Origin::Game, Origin::Mod),
     })
 }
 
@@ -361,5 +397,34 @@ mod tests {
         };
         assert_eq!(finding.args["count"], ArgValue::Number(2));
         assert_eq!(finding.args["examples"], ArgValue::from("Aela, Uthgerd"));
+    }
+
+    #[test]
+    fn a_plugin_nobody_manages_is_not_taken_for_the_game() {
+        let facts = Facts {
+            archives: vec![ArchiveFacts {
+                path: GamePath::new("data/skyrim - meshes0.bsa"),
+                files: vec![GamePath::new(UTHGERD_MESH)],
+            }],
+            plugins: vec![
+                plugin("Skyrim.esm", vec![npc(UTHGERD, "Uthgerd", b"vanilla")]),
+                plugin("Hand.esp", vec![npc(UTHGERD, "Uthgerd", b"by hand")]),
+                plugin("Managed.esp", Vec::new()),
+            ],
+            game_plugins: vec!["skyrim.esm".to_owned()],
+            ..Facts::default()
+        };
+        let mods = Mods(vec![("data/managed.esp", "Managed")]);
+        let findings: Vec<Finding> = run_all(&Context::new(&facts, &mods))
+            .into_iter()
+            .filter(|finding| finding.kind == "npcs.face-mismatch")
+            .collect();
+
+        let [finding] = findings.as_slice() else {
+            panic!("expected one finding, got {findings:?}");
+        };
+        assert_eq!(finding.args["winnerPlugin"], ArgValue::from("Hand.esp"));
+        assert_eq!(finding.args["facePlugin"], ArgValue::from("Skyrim.esm"));
+        assert_eq!(finding.args["faceOrigin"], ArgValue::from("game"));
     }
 }

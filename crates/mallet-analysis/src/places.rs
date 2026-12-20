@@ -57,10 +57,11 @@ pub(crate) fn origin(marker: &MapMarkerFact) -> Origin<'_> {
         };
     }
     let moved_from = moved(first, last).then_some(first.position);
-    let renamed_from = (first.name != last.name)
-        .then_some(first.name.as_deref())
-        .flatten();
-    if moved_from.is_none() && renamed_from.is_none() && first.kind == last.kind {
+    // A mod that names a marker the game left unnamed changes it too, even
+    // though there is no earlier name to show.
+    let renamed = first.name != last.name;
+    let renamed_from = renamed.then_some(first.name.as_deref()).flatten();
+    if moved_from.is_none() && !renamed && first.kind == last.kind {
         // A mod that repeats the game's version changes nothing.
         return game;
     }
@@ -178,5 +179,16 @@ mod tests {
             ..game.clone()
         };
         assert_eq!(origin(&marker(game, gone)).whose, PlaceOrigin::Removed);
+    }
+
+    #[test]
+    fn a_mod_that_names_a_place_the_game_left_unnamed_changes_it() {
+        let mut game = version("Skyrim.esm", [0, 0, 0], "");
+        game.name = None;
+        let named = version("Town.esp", [0, 0, 0], "Millbrook");
+        let changed = marker(game, named);
+        let found = origin(&changed);
+        assert_eq!(found.whose, PlaceOrigin::Changed);
+        assert_eq!(found.renamed_from, None);
     }
 }

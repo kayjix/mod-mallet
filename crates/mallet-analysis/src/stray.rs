@@ -54,9 +54,15 @@ impl Analysis for StrayPlugins {
                     .archives
                     .iter()
                     .filter(|archive| {
-                        archive.path.file_name().to_lowercase().starts_with(&stem)
+                        let name = archive.path.file_name().to_lowercase();
+                        // The game loads `stem.bsa` and `stem - Part.bsa`,
+                        // not every archive that begins with the same letters.
+                        let archive_stem = plugin_stem(&name);
+                        (archive_stem == stem || archive_stem.starts_with(&format!("{stem} - ")))
                             && context.mods.provider_of(&archive.path).is_none()
-                            && archive.path.file_name().to_lowercase().ends_with(".bsa")
+                            && name
+                                .rsplit_once('.')
+                                .is_some_and(|(_, extension)| extension == "bsa")
                     })
                     .map(|archive| archive.path.file_name().to_owned())
                     .collect();
@@ -160,5 +166,22 @@ mod tests {
         facts.game_plugins.clear();
         let mods = Mods(vec![("data/deployed.esp", "Deployed")]);
         assert_eq!(run(&facts, &mods), Vec::new());
+    }
+
+    #[test]
+    fn only_archives_of_the_plugins_name_belong_to_it() {
+        let mut facts = setup(&["Skyrim.esm", "Deployed.esp", "Dawn.esp"]);
+        for name in ["Dawn.bsa", "Dawn - Textures.bsa", "Dawnguard.bsa"] {
+            facts.archives.push(mallet_core::facts::ArchiveFacts {
+                path: GamePath::new("data").join(name),
+                files: Vec::new(),
+            });
+        }
+        let mods = Mods(vec![("data/deployed.esp", "Deployed")]);
+        let found = run(&facts, &mods);
+        let [finding] = found.as_slice() else {
+            panic!("expected one finding, got {found:?}");
+        };
+        assert_eq!(finding.args["fileCount"], ArgValue::Number(3));
     }
 }
