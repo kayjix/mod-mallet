@@ -18,7 +18,7 @@ const EXAMPLE_LIMIT: usize = 5;
 /// Reports loose meshes in the format of another game or edition.
 pub struct ForeignMeshes;
 
-/// The game a variant of the mesh format belongs to, by its name.
+/// The game a variant of the mesh format belongs to, by its version number.
 fn made_for(bethesda_version: u32) -> Option<&'static str> {
     match bethesda_version {
         34 => Some("Fallout 3 / New Vegas"),

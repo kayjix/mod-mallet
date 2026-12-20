@@ -1,5 +1,5 @@
-//! Finding objects and files by name, and the places where models are used
-//! (package 6): what the search over everything and the asset pages ask,
+//! Finding objects and files by name, and the places where models are used:
+//! what the search over everything and the asset pages ask,
 //! answered from an index of the whole setup that is read once and kept
 //! until the setup changes. Only reads.
 

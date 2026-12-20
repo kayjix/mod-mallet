@@ -546,8 +546,9 @@ export function latestCheck(
 
 /**
  * Whether the check list of `patch` is worth working out: never before a
- * scan has a report (or with a stand-in without mods), as there is nothing
- * to list it against.
+ * scan has a report, as there is nothing to list it against. With "installed"
+ * it also waits for the report to carry its mods and the patch to be in the
+ * game.
  */
 export function checksWanted(
   report: RenderedReport | null,

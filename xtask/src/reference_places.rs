@@ -47,7 +47,8 @@ struct Reference {
 }
 
 /// The reference places: where regressions of the 3D views showed on a
-/// real setup. The points are where the game's own plugins put them.
+/// real setup. Most points are where the game's own plugins put them; two are
+/// from a mod's plugin.
 const PLACES: [Reference; 10] = [
     Reference {
         name: "Windhelm, Candlehearth Hall",

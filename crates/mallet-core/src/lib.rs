@@ -10,7 +10,7 @@
 //!   tool that owns the change.
 //! * [`ModSource`] is the seam behind which a mod manager lives.
 //!
-//! This crate knows no game and no mod manager, and it performs no file,
+//! This crate holds no code that reads a game's files or a mod manager's data, and it performs no file,
 //! process or network access (ADR 0004 and ADR 0010). Keeping it that way
 //! is what lets adapters for further games and managers be added later
 //! without touching the analyses.

@@ -1340,7 +1340,7 @@ export interface ObjectRef7 {
 export interface WorldChoice {
   /**
    * The fingerprint of the place when the choice was made (see the
-   * engine's `world_fingerprint`): the repair is refused when the plugin
+   * engine's `path_world` module): the repair is refused when the plugin
    * is written if the place reads otherwise by then.
    */
   fingerprint: string;
@@ -3350,8 +3350,7 @@ export interface ModRef5 {
   source: string;
 }
 /**
- * The trouble each mod makes and the pairs that meet at many places
- * .
+ * The trouble each mod makes and the pairs that meet at many places.
  */
 export interface TroubleReport {
   /**

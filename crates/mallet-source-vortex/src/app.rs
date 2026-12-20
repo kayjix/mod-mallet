@@ -140,7 +140,8 @@ pub fn restart(timeout: Duration) -> Result<(), RestartError> {
     Ok(())
 }
 
-/// A command that opens no console window and prints nothing.
+/// A command that opens no console window and has no input or error output
+/// (its standard output is left as it is).
 fn quiet(command: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {

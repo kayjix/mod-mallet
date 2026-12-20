@@ -151,7 +151,6 @@ export interface PathsBetweenTexts {
   repairedHead: (foreignPatch: string | null) => string;
   /** The quiet link from a repaired card to its patch. */
   seePatch: string;
-  /** Opens and closes the rest of a long sentence. */
   /** The line that lists every lost thing of a place. */
   allProblems: (count: number) => string;
   /** The filter chips above the list. */

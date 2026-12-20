@@ -383,8 +383,9 @@ pub fn forget_setup_reads() {
 
 /// Examines the setup described by `options` and reports what is wrong.
 ///
-/// Nothing is remembered between calls, so everything is read again each
-/// time. [`scan_and_store`] is faster from the second scan on.
+/// Everything is read again each time. What the scan found out is kept in
+/// memory for [`recheck`] (see the `recheck` module); [`scan_and_store`] is
+/// faster from the second scan on.
 pub fn scan(options: &ScanOptions) -> Result<ScanReport, EngineError> {
     scan_with(options, None, &Progress::none())
 }

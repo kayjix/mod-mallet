@@ -64,7 +64,7 @@ fn use_record(record: &Record) {
 }
 
 /// A Skyrim or Fallout 4 archive, `.bsa`: its directory, its listing and
-/// every file it names, unpacked from where the archive says it is.
+/// the first 64 files it names, unpacked from where the archive says it is.
 pub fn bsa(data: &[u8]) {
     let _ = bsa::listing_len(data);
     let _ = bsa::parse_listing(data);

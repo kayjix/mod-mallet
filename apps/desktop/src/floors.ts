@@ -85,7 +85,8 @@ export function samplesOfPoints(runs: readonly ArrayLike<number>[]): HeightSampl
 /**
  * The floors of what the samples say: bands of height that hold a good
  * share of the ground, bands near each other counted as one floor. One
- * floor, or none, comes out as one level: there is nothing to cut.
+ * floor, or none, comes out as no floors at all (an empty list): there is
+ * nothing to cut.
  */
 export function floorLevels(samples: readonly HeightSample[]): FloorLevels {
   const bands = new Map<number, number>();

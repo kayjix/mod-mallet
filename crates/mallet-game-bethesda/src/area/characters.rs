@@ -1,6 +1,6 @@
 //! The characters placed in the world (`ACHR`): who they are and what
 //! they do, for showing them where they stand and carrying them along with
-//! what they stand on (package 16).
+//! what they stand on.
 //!
 //! A placed character is a reference to a base character (`NPC_`). The
 //! base has an internal name, often a name players see, and a list of

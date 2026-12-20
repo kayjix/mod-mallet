@@ -41,7 +41,7 @@ export function tilesOf(counts: Readonly<Partial<Record<TileId, number>>>): Tile
 
 /**
  * The tile to show: the one asked for if it is there, else the first that
- * holds something, else the last (the report).
+ * holds something, else the report.
  */
 export function chosenTile(wanted: TileId | null, tiles: readonly TileSpec[]): TileId {
   if (wanted !== null && tiles.some((tile) => tile.id === wanted)) {

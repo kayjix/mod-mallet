@@ -1920,7 +1920,7 @@
       "type": "object",
       "properties": {
         "fingerprint": {
-          "description": "The fingerprint of the place when the choice was made (see the\nengine's `world_fingerprint`): the repair is refused when the plugin\nis written if the place reads otherwise by then.",
+          "description": "The fingerprint of the place when the choice was made (see the\nengine's `path_world` module): the repair is refused when the plugin\nis written if the place reads otherwise by then.",
           "type": "string"
         },
         "location": {
@@ -2605,7 +2605,7 @@
           "const": "minimal"
         },
         {
-          "description": "Every step of the ladder. Not built yet: a run asked for it is\nrefused.",
+          "description": "Every step of the ladder, as built in the engine's `path_world`.",
           "type": "string",
           "const": "thorough"
         }

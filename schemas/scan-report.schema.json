@@ -164,7 +164,7 @@
       }
     },
     "trouble": {
-      "description": "The trouble each mod makes and the pairs that meet at many places\n.",
+      "description": "The trouble each mod makes and the pairs that meet at many places.",
       "$ref": "#/$defs/TroubleReport"
     },
     "unlaidPaths": {
@@ -4952,7 +4952,7 @@
       "type": "object",
       "properties": {
         "fingerprint": {
-          "description": "The fingerprint of the place when the choice was made (see the\nengine's `world_fingerprint`): the repair is refused when the plugin\nis written if the place reads otherwise by then.",
+          "description": "The fingerprint of the place when the choice was made (see the\nengine's `path_world` module): the repair is refused when the plugin\nis written if the place reads otherwise by then.",
           "type": "string"
         },
         "location": {

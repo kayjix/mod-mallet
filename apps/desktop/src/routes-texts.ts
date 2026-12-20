@@ -26,7 +26,6 @@ export interface RoutesTexts {
   moreChanged: (count: number) => string;
   /** Places left out past the most that are joined. */
   leftOut: (count: number) => string;
-  /** Where to see the triangles the ways run over. */
   /** Says how to see the triangles; `key` is the key that switches what clicks pick, " (P)". */
   meshHint: (key: string) => string;
   /** A place without a name. */

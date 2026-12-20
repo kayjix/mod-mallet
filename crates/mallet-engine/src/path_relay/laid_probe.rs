@@ -5,7 +5,13 @@
 //! finds (triangles in the air, in something solid, slivers, islands, seams
 //! not joined, walkable ground left bare), and, where `LAID_PICTURES` names a
 //! folder, a picture from above is written there. Nothing is written
-//! anywhere else.
+//! anywhere else, except by `taken_back_read_back`, which makes a plugin in a
+//! folder of its own in the temporary folder and removes it again.
+//!
+//! The things of the real setup that are probed (the plugins of mods, the
+//! form numbers and positions of what was moved) are not kept in the
+//! repository: they come from the environment (see [`probe_var`] and
+//! [`harbour_moves`]).
 //!
 //! - `cargo test -p mallet-engine --release --lib lost_places_of_the_scan --
 //!   --ignored --nocapture` runs the scan and prints, for the cells of
@@ -259,64 +265,77 @@ fn laid_places() {
     }
 }
 
-/// The moves the user's patch keeps at the Solitude harbour (2026-12-19):
-/// the moved boat's eight parts, a piece of its dock and the
-/// twelve things on its deck, then a crate pile and a barrel of the game's.
+/// A thing of the real setup that the probes look at, from the environment
+/// variable `name`; nothing of it is kept in the repository. `None` when it
+/// is not set (the probe then says so and goes on without it).
+fn probe_var(name: &str) -> Option<String> {
+    let value = std::env::var(name).ok()?;
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+/// The moves the harbour probe lays the region with: the file named by
+/// `MALLET_PROBE_HARBOUR_MOVES` holds one move per line, as
+/// `plugin;form number;x,y,z;dx,dy,dz` (the form number without the load
+/// order byte, where the thing stood and how far it was moved); empty lines
+/// and lines starting with `#` are skipped. Keep the file outside the
+/// repository. Without the variable there are no moves.
 fn harbour_moves() -> Vec<ObjectMove> {
-    let moved = |plugin: &str, local_id: u32, from: [i32; 3], offset: [i32; 3]| ObjectMove {
-        object: ObjectRef {
-            plugin: plugin.to_owned(),
-            local_id,
-        },
-        cell: None,
-        from,
-        offset,
-        turn: 0,
-        teleport: None,
-        restore: None,
+    let Some(path) = probe_var("MALLET_PROBE_HARBOUR_MOVES") else {
+        println!("MALLET_PROBE_HARBOUR_MOVES is not set: no moves");
+        return Vec::new();
     };
-    let boat = [973, 423, -4];
-    let mut moves: Vec<ObjectMove> = (1_713_811..=1_713_818)
-        .map(|id| moved("midwood isle.esp", id, [-64_436, 92_844, -14_109], boat))
-        .collect();
-    for (id, from) in [
-        (2_323_342, [-64_623, 93_403, -13_888]),
-        (2_323_344, [-64_526, 93_224, -13_888]),
-        (2_323_346, [-64_238, 92_833, -13_949]),
-        (2_323_347, [-63_947, 93_166, -13_904]),
-        (2_323_348, [-64_729, 92_687, -13_924]),
-        (2_323_355, [-64_449, 92_866, -13_951]),
-        (2_323_363, [-64_546, 92_792, -13_944]),
-        (2_323_364, [-64_511, 92_928, -13_954]),
-        (2_323_365, [-64_389, 92_712, -13_954]),
-        (2_323_366, [-64_034, 93_092, -13_919]),
-        (2_323_367, [-64_734, 93_565, -13_888]),
-        (2_323_370, [-64_706, 93_468, -13_880]),
-        (2_323_371, [-64_574, 93_373, -13_880]),
-    ] {
-        moves.push(moved("midwood isle.esp", id, from, boat));
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) => {
+            println!("the moves file {path} cannot be read: {error}");
+            return Vec::new();
+        }
+    };
+    let triple = |text: &str| -> Option<[i32; 3]> {
+        let mut parts = text.split(',').map(|part| part.trim().parse::<i32>());
+        Some([
+            parts.next()?.ok()?,
+            parts.next()?.ok()?,
+            parts.next()?.ok()?,
+        ])
+    };
+    let mut moves = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut fields = line.split(';').map(str::trim);
+        let (Some(plugin), Some(id), Some(from), Some(offset)) = (
+            fields.next(),
+            fields.next().and_then(|id| id.parse::<u32>().ok()),
+            fields.next().and_then(triple),
+            fields.next().and_then(triple),
+        ) else {
+            println!("a line of the moves file is skipped: {line}");
+            continue;
+        };
+        moves.push(ObjectMove {
+            object: ObjectRef {
+                plugin: plugin.to_owned(),
+                local_id: id,
+            },
+            cell: None,
+            from,
+            offset,
+            turn: 0,
+            teleport: None,
+            restore: None,
+        });
     }
-    for (id, from) in [
-        (1_020_717, [-63_810, 94_068, -13_888]),
-        (1_020_718, [-63_802, 94_067, -13_840]),
-        (1_020_719, [-63_811, 94_079, -13_837]),
-        (1_020_720, [-63_796, 94_070, -13_836]),
-    ] {
-        moves.push(moved("skyrim.esm", id, from, [-54, -78, 0]));
-    }
-    moves.push(moved(
-        "skyrim.esm",
-        721_176,
-        [-63_469, 94_079, -13_838],
-        [-168, -34, -5],
-    ));
     moves
 }
 
-/// The Solitude harbour laid anew as the window laid it on 2026-12-19: the
-/// region around the moved longboat with the moves the patch keeps. Says
+/// The Solitude harbour laid anew as the window laid it: the region around
+/// the moved longboat with the moves of `MALLET_PROBE_HARBOUR_MOVES`. Says
 /// what the new triangles stand on (the moved deck or not) and which places
-/// are reached. `LAID_STILL` (set to anything) lays it without the moves.
+/// are reached; the box laid is `MALLET_PROBE_HARBOUR_WITHIN` ("west,south,east,north").
+/// `LAID_STILL` (set to anything) lays it without the moves.
 /// `cargo test -p mallet-engine --release --lib the_moved_longboat_laid --
 /// --ignored --nocapture`.
 #[test]
@@ -336,7 +355,15 @@ fn the_moved_longboat_laid() {
         name: "harbour-moved-boat".to_owned(),
         world: "Tamriel".to_owned(),
         cell: [-16, 22],
-        within: [-65_241, 92_175, -62_956, 94_591],
+        within: probe_var("MALLET_PROBE_HARBOUR_WITHIN")
+            .and_then(|text| {
+                let numbers: Vec<i32> = text
+                    .split(',')
+                    .filter_map(|part| part.trim().parse().ok())
+                    .collect();
+                <[i32; 4]>::try_from(numbers).ok()
+            })
+            .unwrap_or([0, 0, 0, 0]),
     };
     let build = PathBuild {
         location: PathLocation::Exterior {
@@ -363,14 +390,13 @@ fn the_moved_longboat_laid() {
             [seen.region.max[0], seen.region.max[1]],
         );
         for (object, model) in seen.world.iter().zip(&seen.models) {
-            if object
-                .object
-                .id
-                .plugin
-                .eq_ignore_ascii_case("midwood isle.esp")
-                && (1_713_811..=1_713_818).contains(&object.object.id.local_id)
-                || object.object.id.local_id == 2_323_342
-            {
+            if moves.iter().any(|each| {
+                each.object.local_id == object.object.id.local_id
+                    && each
+                        .object
+                        .plugin
+                        .eq_ignore_ascii_case(&object.object.id.plugin)
+            }) {
                 println!(
                     "   boat part {} {:?} at {:?} collision {}",
                     object.object.id.local_id,
@@ -1220,20 +1246,25 @@ fn taken_back_places() {
     };
     let pictures = std::env::var_os("LAID_PICTURES").map(std::path::PathBuf::from);
     let all = cases();
-    for (name, case, local_id, loser) in [
+    for (name, case, local_id, loser_var) in [
         (
             "riften-stables-back",
             &all[0],
             0x0E_0BCB_u32,
-            "JK's Riften Outskirts.esp",
+            "MALLET_PROBE_LOSER_STABLES",
         ),
         (
             "rift-retreat-back",
             &all[1],
             0x0F_4C48,
-            "JK's Rift Retreat.esp",
+            "MALLET_PROBE_LOSER_RETREAT",
         ),
     ] {
+        let Some(loser) = probe_var(loser_var) else {
+            println!("{name}: {loser_var} (the plugin whose version is taken back) is not set");
+            continue;
+        };
+        let loser = loser.as_str();
         let build = PathBuild {
             location: PathLocation::Exterior {
                 world: case.world.clone(),
@@ -1451,6 +1482,13 @@ fn taken_back_read_back() {
     let Some(options) = options() else {
         return;
     };
+    let (Some(stables), Some(retreat)) = (
+        probe_var("MALLET_PROBE_LOSER_STABLES"),
+        probe_var("MALLET_PROBE_LOSER_RETREAT"),
+    ) else {
+        println!("MALLET_PROBE_LOSER_STABLES and MALLET_PROBE_LOSER_RETREAT are not set");
+        return;
+    };
     let choices = vec![
         PathFixChoice {
             navmesh: "skyrim.esm:0E0BCB".to_owned(),
@@ -1459,7 +1497,7 @@ fn taken_back_read_back() {
                 x: 42,
                 y: -23,
             },
-            loser: "JK's Riften Outskirts.esp".to_owned(),
+            loser: stables,
         },
         PathFixChoice {
             navmesh: "skyrim.esm:0F4C48".to_owned(),
@@ -1468,7 +1506,7 @@ fn taken_back_read_back() {
                 x: 19,
                 y: -18,
             },
-            loser: "JK's Rift Retreat.esp".to_owned(),
+            loser: retreat,
         },
     ];
     let repairs = mallet_core::walkway_repair::PathRepairs {

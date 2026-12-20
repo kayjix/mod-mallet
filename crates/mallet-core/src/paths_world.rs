@@ -41,7 +41,7 @@ pub struct WorldChoice {
     /// The cell.
     pub location: PathLocation,
     /// The fingerprint of the place when the choice was made (see the
-    /// engine's `world_fingerprint`): the repair is refused when the plugin
+    /// engine's `path_world` module): the repair is refused when the plugin
     /// is written if the place reads otherwise by then.
     pub fingerprint: String,
     /// The steps, in the order they are made.

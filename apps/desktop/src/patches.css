@@ -1,7 +1,8 @@
 /* The patch page (ADR 0070, package 14): a status card on top, the tiles on
    the left and the chosen tile's list on the right. The page fits the window;
-   only the tiles and the list scroll. All of its layout lives here, in the
-   one stylesheet, so that no other file's order decides which rule wins. */
+   only the tiles and the list scroll. Most of its layout lives here; the
+   compact notices and tile lists are in patch-compact.css, the sticky bar
+   and file note of the moves and paths panels in patch-page.css. */
 
 .patches {
   display: flex;

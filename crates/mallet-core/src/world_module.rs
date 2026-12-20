@@ -36,8 +36,7 @@ pub enum WorldStyle {
     /// overrode for no reason.
     #[default]
     Minimal,
-    /// Every step of the ladder. Not built yet: a run asked for it is
-    /// refused.
+    /// Every step of the ladder, as built in the engine's `path_world`.
     Thorough,
 }
 

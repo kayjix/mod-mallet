@@ -205,7 +205,7 @@ struct Pair<'a> {
     navmeshes: BTreeSet<String>,
     first: BTreeSet<(usize, u32)>,
     second: BTreeSet<(usize, u32)>,
-    /// The meshes and makers, to tell which side is which.
+    /// The two plugins' names, to tell which side is which.
     names: Option<(&'a str, &'a str)>,
 }
 

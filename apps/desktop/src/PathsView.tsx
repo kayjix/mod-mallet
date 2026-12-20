@@ -1155,7 +1155,7 @@ export function RepairChosen({
 /**
  * The patch a repair of `navmesh` is kept in: of the patches that count,
  * the last one that chooses it, with whether somebody else made it.
- * Undefined without a book.
+ * Undefined where no patch chooses it.
  */
 function keptIn(decisions: Decisions, navmesh: string): PatchRef | undefined {
   return decisions.patchesOf(pathFixKey(navmesh)).at(-1);
@@ -1285,7 +1285,7 @@ function PathsStage({
         ? instead.overlay
         : stack !== null
           ? stackOverlay(stack)
-          : // Accepted as it is: the repair offered is no longer drawn.
+          : // Left as it is, refused or missing: there is no repair to draw.
             check === null || fix === null || fix.type === "refused" || decision?.type === "leave"
             ? null
             : { removed: check.removed, added: check.added };

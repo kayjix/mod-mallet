@@ -1,6 +1,6 @@
 // The characters placed in the world (package 16), drawn over the 3D view
-// as a figure sign: a round head over a body, in the colour of what they
-// do, ringed where picked, with a dashed line from where they stood when a
+// as a figure sign: a round head over a body, in one colour for
+// every character, ringed where picked, with a dashed line from where they stood when a
 // move carries them. Pure canvas drawing; the view brings the projection.
 
 import type { AreaCharacter } from "./generated/area-objects";

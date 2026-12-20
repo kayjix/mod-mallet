@@ -514,9 +514,10 @@ fn planned_vortex(
 
 /// A short text that changes whenever one of the files a scan starts from
 /// changes: the list of active plugins, the mod manager's records, the
-/// script extender's log, the game's data directory. Comparing it costs a
-/// few file lookups, so it can be asked for every few seconds to notice
-/// that a new scan is due.
+/// script extender's log, the game's data directory. Making it reads
+/// a few files and asks the registry and the mod manager's data, so it is
+/// cheap but not free; it is asked for every few seconds to notice that a
+/// new scan is due.
 pub fn setup_fingerprint(options: &ScanOptions) -> String {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     // The mod manager's state is compared by what it says about the

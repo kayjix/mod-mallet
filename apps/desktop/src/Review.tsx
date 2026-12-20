@@ -92,8 +92,6 @@ import { BatchProgress, WizardBar } from "./wizard";
 import "./review.css";
 import { Chip, Notice, UndoButton } from "./ui/kit";
 
-/** The places measured, per scan, while the window is open. */
-
 /** The steps, in their order. */
 export const REVIEW_STEPS: ReviewStep[] = ["install", "assets", "map", "collisions", "report"];
 

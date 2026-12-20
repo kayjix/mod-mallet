@@ -1,10 +1,14 @@
 //! Gathers the findings about two mods into duels, and suggests a side.
 //!
-//! Two rules decide the suggestion, in this order:
+//! Three rules decide the suggestion, in this order (built on, technical
+//! files, specialist):
 //!
 //! 1. **Built on.** If a plugin of one side names a plugin of the other as
 //!    its master, it was made to change that mod: it wins.
-//! 2. **Specialist.** For the topic the pair disagrees about most, compare
+//! 2. **Technical files.** If the duel is about nothing but files that a
+//!    name-based rule covers (see `technical`), and every rule gives the
+//!    same side, that side wins.
+//! 3. **Specialist.** For the topic the pair disagrees about most, compare
 //!    how much of each side's disagreements, with any mod, are about that
 //!    topic. A mod whose disagreements are mostly faces is a face mod; a
 //!    mod whose disagreements spread over everything touches faces in
@@ -312,7 +316,8 @@ fn side_with_key(keys: &[String; 2], key: &str) -> Option<u8> {
         .map(|index| u8::from(index != 0))
 }
 
-/// The actions of `finding` that make one side win, with that side: 0 if
+/// The `LoadAfter` actions of `finding` (the only kind kept; others are
+/// left out) that make one side win, with that side: 0 if
 /// it is the side with the first of `keys`. An action of a plugin that
 /// belongs to neither side is left out.
 fn resolutions_of(

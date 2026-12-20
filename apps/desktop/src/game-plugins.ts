@@ -1,9 +1,10 @@
 // The plugins of the games themselves, apart from any mod.
 
 /**
- * The games' own plugins: the union of the names in the engine's lists
- * (`Game::official_plugins`, every game, as this window has no game at hand).
- * Keep it in step with `crates/mallet-game-bethesda/src/game.rs`.
+ * Skyrim's own plugins and nothing of the other games: a subset of the
+ * engine's lists (`Game::official_plugins` holds the plugins of every game,
+ * among them the DLCs of Fallout and Oblivion), as this window has no game
+ * at hand. For the other games it recognises only Creation Club files.
  */
 const GAME_PLUGIN = new Set([
   "skyrim.esm",

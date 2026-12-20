@@ -152,7 +152,8 @@ fn holds(holder: &Body, held: &Body) -> Option<Hold> {
         .then_some(Hold::Hangs)
 }
 
-/// Whether a body is ground: wide, flat and not a structure's part.
+/// Whether a body is ground: wide and flat. Whether it is part of a
+/// structure is not looked at here.
 pub(super) fn is_ground(body: &Body) -> bool {
     let width = body.length;
     let thick = body.high[2] - body.low[2];

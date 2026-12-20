@@ -1,4 +1,4 @@
-//! Whether a way leads somewhere only through water (2026-12-18): characters
+//! Whether a way leads somewhere only through water: characters
 //! swim, so a way through swimming triangles counts as reaching a place, but
 //! it is not the same as walking there, and the window says so. The paths
 //! are looked at again with every swimming triangle left out; a place that

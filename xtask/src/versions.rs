@@ -76,7 +76,8 @@ fn workspace_version(root: &Path) -> Result<String> {
 }
 
 /// Which commit a build is made from: its short hash, with `-modified` when
-/// the working tree has changes that are not committed, and the day it was
+/// a tracked file has changes that are not committed (untracked files do not
+/// count), and the day it was
 /// committed. `None` outside a git checkout.
 pub(crate) fn build_stamp(root: &Path) -> Option<(String, String)> {
     let git = |args: &[&str]| -> Option<String> {

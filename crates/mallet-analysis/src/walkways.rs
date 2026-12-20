@@ -83,8 +83,6 @@ fn steep([a, b, c]: &[Point; 3]) -> bool {
     length > EPSILON && normal[2].abs() / length < STEEP
 }
 
-/// Whether two triangles meet: a side of one passes through the other.
-/// Triangles that lie in one plane do not.
 /// The triangles given by point numbers, by their corners; those with a
 /// point that does not exist are left out.
 fn triangles_over(points: &[Point], triangles: &[[u32; 3]]) -> Vec<[Point; 3]> {
@@ -101,6 +99,8 @@ fn triangles_over(points: &[Point], triangles: &[[u32; 3]]) -> Vec<[Point; 3]> {
         .collect()
 }
 
+/// Whether two triangles meet: a side of one passes through the other.
+/// Triangles that lie in one plane do not.
 fn triangles_meet(first: &[Point; 3], second: &[Point; 3]) -> bool {
     let sides = |corners: &[Point; 3]| {
         let [a, b, c] = *corners;
@@ -1158,7 +1158,7 @@ impl<'a> Ground<'a> {
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn whole_index(value: f64) -> usize {
-    // Clamped to 0..=32 by the caller.
+    // Clamped to 0..=32 here.
     value.floor().clamp(0.0, 32.0) as usize
 }
 

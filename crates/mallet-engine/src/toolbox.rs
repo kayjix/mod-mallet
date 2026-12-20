@@ -340,7 +340,8 @@ fn vortex(options: &ManagerOptions) -> Vec<Tool> {
 /// Mod Mallet's link in Vortex. It shows the version that *lies in Vortex's
 /// plugin folder*, not the bundled one, and the version Vortex runs when
 /// that is another. It needs an update only when the files in the folder
-/// are not the bundled ones; the reason is in `reason`.
+/// are not the bundled ones, or when the files are current but Vortex
+/// still runs other code (it must be restarted); the reason is in `reason`.
 fn link_tool(options: &ManagerOptions) -> Tool {
     let data_dir = options.vortex_data_dir();
     let installed = data_dir.as_deref().map_or(

@@ -5,8 +5,8 @@
 // Loud for a mod whose places are hard decisions: think about removing it,
 // with what relies on it first and a button that switches it off in Vortex
 // on a click (ADR 0061). Quieter for a mod most of whose places are clear,
-// where one object is far larger than the other: take every clear
-// suggestion instead. Quietest for a mod with rooms of its own: keep it.
+// (half of its places or more are clear): take every clear suggestion
+// instead. Quietest for a mod with rooms of its own: keep it.
 
 import { useState } from "react";
 import { Disclosure } from "./ui/disclosure";

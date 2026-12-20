@@ -1706,7 +1706,7 @@ fn turned<T: Clone>(array: &[T; 3], edge: usize) -> [T; 3] {
     }
 }
 
-/// A number below [`MOST`] as the meshes store it.
+/// A number as the meshes store it; one too large for that is `u32::MAX`.
 fn count_u32(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }

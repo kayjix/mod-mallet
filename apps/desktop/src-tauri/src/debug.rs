@@ -1,6 +1,7 @@
 //! The commands of the debug page: what the logs say, and the few things
 //! it may do. Reading the logs, the versions and the link only reads; the
-//! one command that deletes something deletes Mod Mallet's own cache.
+//! commands that write or delete something touch Mod Mallet's own cache
+//! only (it is read afresh, or emptied).
 
 use mallet_engine::{Diagnostics, ManagerLink};
 

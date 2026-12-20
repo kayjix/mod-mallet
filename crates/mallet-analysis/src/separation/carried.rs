@@ -1,5 +1,5 @@
 //! What a moved group takes along: furniture, idle markers, X markers and
-//! placed characters that stand on it (package 16), by the rule of
+//! placed characters that stand on it, by the rule of
 //! [`crate::carry`].
 
 use std::collections::BTreeSet;

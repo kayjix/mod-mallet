@@ -13,12 +13,15 @@
 //! mesh.
 //!
 //! Every file is untrusted input (ADR 0013). The readers never panic, never
-//! trust a size field without checking it against the data, and stop at the
-//! first damaged spot while keeping what they read up to there.
+//! trust a size field without checking it against the data. Most stop at
+//! the first damaged spot and keep what they read up to there; the archive
+//! readers (BSA and BA2) refuse an archive whose file list is damaged
+//! whole.
 //!
 //! [`fixture`] builds small files in these formats for tests.
-//! [`plugin_write`] writes the one kind of file Mod Mallet makes: a small
-//! plugin of overrides, into its own folder (ADR 0060).
+//! [`plugin_write`] and [`navmesh_write`] write the files Mod Mallet makes:
+//! small plugins (of overrides, and of repaired paths), into their own
+//! folder (ADR 0060).
 
 pub mod ba2;
 pub mod bc7;

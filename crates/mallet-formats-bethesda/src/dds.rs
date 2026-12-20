@@ -6,7 +6,7 @@
 //! so a smaller level is decoded, and only that level has to be read from
 //! the file: [`locate_level`] says where it is, [`decode`] turns its bytes
 //! into colours. BC3 (`DXT5`) and BC7 textures are read for their colour
-//! as well; their alpha is ignored.
+//! as well, with their alpha.
 
 use thiserror::Error;
 

@@ -163,8 +163,8 @@ export function NoticeRow({ children }: { children: ReactNode }) {
 
 /**
  * Notices gathered into one line, "2 notices", that opens to them. One
- * notice alone is shown as it is. Where one is a warning or a problem the
- * group starts open, so that nothing to be careful about hides.
+ * notice alone is shown as it is. The group starts closed unless the caller sets
+ * `startOpen`, as it does where one notice is a warning or a problem.
  */
 export function NoticeGroup({
   count,

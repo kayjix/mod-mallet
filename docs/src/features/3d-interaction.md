@@ -85,7 +85,9 @@ slider has two thumbs (each a `role="slider"` of its own, inside
 the bottom the lower end is off. A press on the track takes the end nearer to
 it, a drag moves it, and arrows, Page up and down, Home, End and the wheel
 move the one focused or, for the wheel, the one nearer to the pointer, a metre
-a step. The ends keep half a metre apart. Both ends act on the paths layer's
+a step. The ends keep half a metre apart, so the upper end cannot go
+below half a metre either, with the lower end off (End on it stops there,
+not at the bottom); the lower end's own End takes it off. Both ends act on the paths layer's
 slice (`PathsLayer.setSlice`, a fragment outside it is discarded, also for the
 marks), together with the floor shown in an interior; only the upper end also
 cuts objects, and only in rooms. A double-click sets the level as before, 2.5
@@ -654,3 +656,4 @@ changed.
 - 2026-12-19: free flight (key L, the plane in the camera's group, `fly-camera.ts`, `flight.tsx`; group `fly` of the keys; mouse look with a button held, the wheel sets the speed, leaving orbits round the point in front), the camera below the horizon and below the water and the ground with the undersides drawn faintly (`ground-sides.ts`), and the height cut as a band with a lower end for the paths, also outdoors (`height-cut.ts`). Tried in the browser preview with sample data, not on the real setup nor in the real window.
 - 2026-12-20: the signs of the camera's group are as narrow as the other signs of the bar (30 px), and the page of paths takes the switch of the height cut into one panel with its other display switches (a view's `tools` may be a function that gets the switch, `BarTools`), so that the exterior bar fits in two rows at 1280×720; a room with several floors still takes three, as the floor tool is a row of its own there.
 - 2026-12-20 (P2): the verdict of what ties an object (locked or free) is looked up by the object, not by its place in the picked list, so a differently ordered pick no longer gets another object's verdict; where the game cannot be asked or gives none, the scan's flag stands in, and a failed asking is asked again next time. A failed check of walkers on a moved object leaves the badge unknown instead of zero. Where the paths around a hand move could not be laid anew, the note says so. The move panel says (with a retry) when where characters walk could not be read, and when what the game relies on could not be read.
+- **2026-12-20** (plan 3 package P13): the height cut's ends keep half a metre apart also with the lower end off, so the upper end does not go to the bottom.

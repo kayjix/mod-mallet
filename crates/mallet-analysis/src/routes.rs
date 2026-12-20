@@ -956,7 +956,8 @@ pub(crate) fn funnel(gates: &[([f64; 3], [f64; 3])]) -> Vec<[f64; 3]> {
 }
 
 /// The points `tight` laid on the triangles `run`: a point at most every
-/// [`STEP`], at the height of the triangle under it.
+/// [`STEP`] (a stretch of more than 256 steps is spaced wider), at the height
+/// of the triangle under it.
 fn lay(tight: &[[f64; 3]], run: &[[[f64; 3]; 3]]) -> Vec<[f64; 3]> {
     let mut laid: Vec<[f64; 3]> = Vec::new();
     // The triangles follow the way, so the search goes on from the last

@@ -18,7 +18,7 @@ export default defineConfig(() => ({
     __MALLET_COMMIT_DATE__: JSON.stringify(process.env.MALLET_COMMIT_DATE ?? null),
   },
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
+  // Vite options the Tauri app needs; they are returned for every run of the dev server
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,

@@ -20,7 +20,7 @@ const PACKAGE_EXTENSIONS: [&str; 4] = ["pak", "utoc", "ucas", "sig"];
 const MAX_DEPTH: usize = 6;
 
 /// The Unreal packages in the pak folders of `game` installed in
-/// `install`, sorted by path, each with the files that belong to it. A
+/// `install`, folder by folder and by package name within a folder, each with the files that belong to it. A
 /// folder that does not exist or cannot be listed is skipped. The mod
 /// each came from is left to the caller.
 pub fn paks(game: Game, install: &Path) -> Vec<UnrealPak> {
