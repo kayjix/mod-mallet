@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { actionTexts } from "./action-texts";
 // The window's styles, in the order they cascade (ADR 0077); pages add their own.
 import "./ui/tokens.css";
 import "./ui/base.css";
@@ -1046,6 +1047,11 @@ export default function App({ api, startLang }: AppProps) {
             {pinNote !== null && (
               <Notice tone="ok" role="status">
                 <p>{pinTexts[lang].cleared(pinNote)}</p>
+              </Notice>
+            )}
+            {games.error !== null && (
+              <Notice tone="danger" role="alert">
+                <p>{actionTexts[lang].gamesFailed(games.error)}</p>
               </Notice>
             )}
             {failure !== null && (

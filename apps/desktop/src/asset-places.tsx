@@ -91,6 +91,9 @@ function ReadSoFar({ models }: { models: string[] }) {
   const w = whatIsHereTexts[lang];
   useModelUses();
   const [reading, setReading] = useState(false);
+  // The places that could not be read: not tried again in this window, and
+  // never noted as read.
+  const [unreadable, setUnreadable] = useState<ReadonlySet<string>>(new Set());
   const known = useMemo(
     () =>
       knownPlaces({
@@ -111,18 +114,28 @@ function ReadSoFar({ models }: { models: string[] }) {
     }
   }
   const list = [...merged.values()].sort((a, b) => b.count - a.count);
-  const unread = known.filter((place) => !hasRead(place));
+  const unread = known.filter((place) => !hasRead(place) && !unreadable.has(placeId(place)));
   const readMore = async () => {
     setReading(true);
-    for (const place of unread.slice(0, BATCH)) {
-      // The session's api notes the models of what it reads.
-      await (place.type === "interior"
-        ? api.interiorObjects(place.cell)
-        : api.areaObjects(place.world, (place.x + 0.5) * 4096, (place.y + 0.5) * 4096, 2200)
-      ).catch(() => null);
-      markRead(place);
+    const failed: string[] = [];
+    try {
+      for (const place of unread.slice(0, BATCH)) {
+        try {
+          // The session's api notes the models of what it reads.
+          await (place.type === "interior"
+            ? api.interiorObjects(place.cell)
+            : api.areaObjects(place.world, (place.x + 0.5) * 4096, (place.y + 0.5) * 4096, 2200));
+          markRead(place);
+        } catch {
+          failed.push(placeId(place));
+        }
+      }
+    } finally {
+      if (failed.length > 0) {
+        setUnreadable((now) => new Set([...now, ...failed]));
+      }
+      setReading(false);
     }
-    setReading(false);
   };
   return (
     <>
@@ -131,6 +144,11 @@ function ReadSoFar({ models }: { models: string[] }) {
         <p className="aside">{w.usedAtNone}</p>
       ) : (
         <PlaceButtons places={list.slice(0, LISTED)} open={openPlace} />
+      )}
+      {unreadable.size > 0 && (
+        <p className="aside" role="status">
+          {w.readFailed(unreadable.size)}
+        </p>
       )}
       {unread.length > 0 ? (
         <button type="button" className="small" disabled={reading} onClick={readMore}>

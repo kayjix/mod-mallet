@@ -1502,19 +1502,19 @@ export function MapView3D({
     areaAt.current = null;
     // The game's own level of detail, where the setup has it.
     let gone = false;
+    // Without level of detail, a small world is drawn from its land.
+    const fromLand = () => {
+      const shown = worldNow.current;
+      if (shown.bounds && (shown.landCells ?? 0) <= WHOLE_LAND_CELLS) {
+        land.current?.loadWorld(shown.bounds, () => redraw());
+      }
+    };
     api
       .lodTiles(world.name)
       .then((found) => {
         if (gone) {
           return;
         }
-        // Without level of detail, a small world is drawn from its land.
-        const shown = worldNow.current;
-        const fromLand = () => {
-          if (shown.bounds && (shown.landCells ?? 0) <= WHOLE_LAND_CELLS) {
-            land.current?.loadWorld(shown.bounds, () => redraw());
-          }
-        };
         if (found.tiles.length === 0) {
           fromLand();
           return;
@@ -1534,7 +1534,13 @@ export function MapView3D({
           fromLand();
         }
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        // The level of detail could not be read: the land stands in for it.
+        if (!gone) {
+          console.warn("level of detail unavailable", error);
+          fromLand();
+        }
+      });
     return () => {
       gone = true;
       unwatch();

@@ -4,6 +4,7 @@
 
 import type { ReactNode } from "react";
 import { useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
 import { duelNames, usePick } from "./Duels";
 import type { FileComparison } from "./generated/file-comparison";
 import type { DuelFile, RenderedDuel, RenderedFinding } from "./generated/rendered-report";
@@ -55,9 +56,9 @@ export function TechnicalDuelNotice({
   files: readonly DuelFile[];
   comparisons: readonly FileComparison[] | null | undefined;
 }) {
-  const { decisions, mods } = useSession();
+  const { decisions, mods, lang } = useSession();
   const c = useTechnicalFilesTexts();
-  const { busy, pick } = usePick(rendered, byId);
+  const { busy, error, pick } = usePick(rendered, byId);
   const { duel } = rendered;
   const verdict = duelVerdict(duel, files, comparisons);
   if (verdict.kind !== "decided") {
@@ -76,21 +77,24 @@ export function TechnicalDuelNotice({
     return null;
   }
   return (
-    <Notice
-      tone="info"
-      className="technical-notice"
-      actions={
-        <button
-          type="button"
-          className="primary small"
-          disabled={busy}
-          onClick={() => pick(verdict.side)}
-        >
-          {c.take(winner)}
-        </button>
-      }
-    >
-      {c.duelNotice(winner, verdict.reasons)}
-    </Notice>
+    <>
+      <Notice
+        tone="info"
+        className="technical-notice"
+        actions={
+          <button
+            type="button"
+            className="primary small"
+            disabled={busy}
+            onClick={() => pick(verdict.side)}
+          >
+            {c.take(winner)}
+          </button>
+        }
+      >
+        {c.duelNotice(winner, verdict.reasons)}
+      </Notice>
+      <ActionFailure error={error} lang={lang} />
+    </>
   );
 }

@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Icon } from "./ui/icon";
 import "./doors.css";
 import { useDecisions, useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
 import { collisionsBarTexts } from "./collisions-bar-texts";
 import { DecisionBar, type DecisionChoice } from "./decision-bar";
 import { acrossOf, mergeDoors, mergedBy } from "./decisions";
@@ -30,6 +31,7 @@ import { decisionAt, keptBy, matchKey, type PatchChoices, spotKey } from "./patc
 import { ReachNote, useReach } from "./reach";
 import { spotNotesTexts } from "./spot-notes-texts";
 import { Notice, NoticeRow, useNotesInFull } from "./ui/notice";
+import { useGuarded } from "./use-guarded";
 
 /** Game units in a centimetre. */
 const UNITS_PER_CENTIMETRE = 0.7;
@@ -419,24 +421,42 @@ function ByHandNote({ group }: { group: DoorGroup }) {
   const { lang, api, rescan } = useSession();
   const d = doorTexts[lang];
   const { decisions, setChoices } = useDecisions();
-  const takeApart = async () => {
-    const doors = group.doors.map((door) => door.object);
-    const inGroup = (object: ObjectRef) => doors.some((door) => sameObject(door, object));
-    const pairs = await api.doorMerges();
-    for (const [a, b] of pairs.filter(([a, b]) => inGroup(a) && inGroup(b))) {
-      await api.setDoorMerge(a, b, false);
-    }
-    // Every door stands again, as before the merge.
-    setChoices(decisions.show(doors));
-    rescan();
-  };
+  const apart = useGuarded();
+  const takeApart = () =>
+    apart.run(async () => {
+      const doors = group.doors.map((door) => door.object);
+      const inGroup = (object: ObjectRef) => doors.some((door) => sameObject(door, object));
+      let removed = false;
+      try {
+        const pairs = await api.doorMerges();
+        for (const [a, b] of pairs.filter(([a, b]) => inGroup(a) && inGroup(b))) {
+          await api.setDoorMerge(a, b, false);
+        }
+        removed = true;
+      } finally {
+        // Every door stands again only where every merge is gone; the
+        // scan is read again either way, since some may be.
+        if (removed) {
+          setChoices(decisions.show(doors));
+        }
+        rescan();
+      }
+    });
   return (
-    <p className="door-apart">
-      {d.byHand}{" "}
-      <button type="button" className="small quiet" onClick={() => void takeApart()}>
-        {d.undoByHand}
-      </button>
-    </p>
+    <>
+      <p className="door-apart">
+        {d.byHand}{" "}
+        <button
+          type="button"
+          className="small quiet"
+          disabled={apart.busy}
+          onClick={() => void takeApart()}
+        >
+          {d.undoByHand}
+        </button>
+      </p>
+      <ActionFailure error={apart.error} lang={lang} />
+    </>
   );
 }
 

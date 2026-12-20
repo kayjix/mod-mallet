@@ -144,6 +144,7 @@ One entry in `Game` (every `match` in `game.rs` is exhaustive, so the compiler l
 - **2026-11-26** — The gaps that paid off most: LOOT's rules for Oblivion Remastered, the catalogue for Fallout 4, the older games' navigation meshes, OBSE64's log, and a start page that says per game what works ([0092](../adr/0092-closing-gaps-in-the-games-matrix.md)).
 - **2026-12-17** — Brought up to date with 0.7.x: the game table did not change since 0.4.0; the book now says what the writing features of 0.5.0 to 0.7.0 mean for other games and names the open points.
 - **2026-12-17**: books checked against the code after 0.7.1: the start page is reached by the name *Mod Mallet*, with its buttons and tiles.
+- **2026-12-20** (P1): where the list of games cannot be read the window says so (a notice with the reason) instead of staying empty as if it were loading.
 
 ### Where the decision records no longer hold
 
