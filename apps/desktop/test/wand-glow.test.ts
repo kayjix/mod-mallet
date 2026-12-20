@@ -18,7 +18,7 @@ test("a box has eight distinct corners at its half sizes", () => {
   assert.deepEqual(corners[7], [11, 22, 33]);
 });
 
-test("only the column whose knob was turned glows, never the other mod's", () => {
+test("R9 only the column whose knob was turned glows, never the other mod's", () => {
   const sides = [{ plugin: "A.esp" }, { plugin: "B.esp" }];
   const objects = (plugin: string) => (plugin === "a.esp" ? [1, 2] : [9]);
   assert.deepEqual(glowGroups(sides, objects, "a.esp"), [
@@ -35,7 +35,7 @@ test("only the column whose knob was turned glows, never the other mod's", () =>
   );
 });
 
-test("a level left over from elsewhere glows the first column that takes something", () => {
+test("R9 a level left over from elsewhere glows the first column that takes something", () => {
   const sides = [{ plugin: "A.esp" }, { plugin: "B.esp" }];
   const count = (plugin: string) => (plugin === "b.esp" ? 3 : 0);
   assert.equal(glowSide(null, sides, count), "b.esp");
