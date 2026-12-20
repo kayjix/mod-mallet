@@ -188,6 +188,23 @@ function brokenOf(report: RenderedReport): PathConflict[] {
   return (report.pathConflicts ?? []).filter((conflict) => conflict.state?.type === "broken");
 }
 
+/** Who wants to hear how far the check of the places has come. */
+const checkListeners = new Set<(done: number, total: number) => void>();
+
+/** Calls `listener` with `done` of `total` places while they are checked for proposals; returns the function that stops it. */
+export function onProposalsProgress(listener: (done: number, total: number) => void): () => void {
+  checkListeners.add(listener);
+  return () => {
+    checkListeners.delete(listener);
+  };
+}
+
+function tellChecked(done: number, total: number): void {
+  for (const listener of checkListeners) {
+    listener(done, total);
+  }
+}
+
 /**
  * The proposals for a scan: the safe repairs found, a regeneration for each
  * broken place that has none (where something regenerates), and a build
@@ -212,7 +229,14 @@ export async function proposalsFor(
       }
     }
   }
+  const places = (report.unlaidPaths ?? [])
+    .filter((place) => !ignored.has(place.finding))
+    .map((place) => ({ place, area: place.blockedSquareMetres + place.groundSquareMetres }))
+    .sort((a, b) => b.area - a.area || a.place.place.localeCompare(b.place.place))
+    .slice(0, LISTED_BUILDS);
   const regenerator = regionRegeneration.current;
+  let checked = 0;
+  let toCheck = places.length;
   if (regenerator !== undefined) {
     // One region per place: the broken meshes of a cell are laid anew together.
     const byPlace = new Map<string, PathConflict[]>();
@@ -224,7 +248,10 @@ export async function proposalsFor(
       const key = JSON.stringify(conflict.location).toLowerCase();
       byPlace.set(key, [...(byPlace.get(key) ?? []), conflict]);
     }
+    toCheck += byPlace.size;
     for (const conflicts of byPlace.values()) {
+      tellChecked(checked, toCheck);
+      checked += 1;
       const first = conflicts[0];
       if (first === undefined) {
         continue;
@@ -236,12 +263,9 @@ export async function proposalsFor(
       }
     }
   }
-  const places = (report.unlaidPaths ?? [])
-    .filter((place) => !ignored.has(place.finding))
-    .map((place) => ({ place, area: place.blockedSquareMetres + place.groundSquareMetres }))
-    .sort((a, b) => b.area - a.area || a.place.place.localeCompare(b.place.place))
-    .slice(0, LISTED_BUILDS);
   for (const { place } of places) {
+    tellChecked(checked, toCheck);
+    checked += 1;
     const check = await api.pathBuild(buildOfPlace(place)).catch(() => null);
     if (check?.refusal == null) {
       proposals.push(buildProposal(place, check));

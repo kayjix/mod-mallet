@@ -39,6 +39,7 @@ mod navmesh_benchmark;
 mod patch;
 mod patch_archive;
 mod patch_clashes;
+mod patch_progress;
 mod path_build;
 mod path_edits;
 mod path_relay;
@@ -112,6 +113,7 @@ pub use navmesh_benchmark::{
 };
 pub use patch_archive::load_patch;
 pub use patch_clashes::patch_clashes;
+pub use patch_progress::{PatchSink, set_patch_progress_sink};
 pub use path_build::path_build;
 pub use path_edits::{path_doors, path_edit};
 pub use path_world::{world_buried_around, world_check, world_check_in, world_provenance};

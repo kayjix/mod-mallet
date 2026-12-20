@@ -58,6 +58,7 @@ import {
   sampleLodTiles,
 } from "./sample-lod";
 import { manyFindings, SAMPLE_MANY } from "./sample-many";
+import { onSamplePatchProgress, simulateInstall, simulateWriting } from "./sample-patch";
 import { onSampleScanProgress, simulateScan } from "./sample-scan";
 import { sealedBook } from "./sample-seal";
 import {
@@ -2174,8 +2175,14 @@ export const sampleApi: Api = {
     return scanned;
   },
   onScanProgress: onSampleScanProgress,
+  onPatchProgress: onSamplePatchProgress,
   lastReport: () => later(null),
-  runAction: (action, lang) => later(sampleOutcome(action, lang)),
+  runAction: async (action, lang) => {
+    if (action.type === "hide-objects") {
+      await simulateInstall();
+    }
+    return later(sampleOutcome(action, lang));
+  },
   runActions: (actions, deploy, lang) =>
     later([
       ...actions.map((action) => sampleOutcome(action, lang)),
@@ -2235,13 +2242,15 @@ export const sampleApi: Api = {
   keptPut: () => later(undefined),
   setupChangedSince: () => later(false),
   openPage: async () => {},
-  createPatch: (patch) =>
-    later({
+  createPatch: async (patch) => {
+    await simulateWriting();
+    return later({
       path: "C:\\Users\\you\\AppData\\Local\\mod-mallet\\patches\\Mod Mallet Patch.zip",
       pathProofs: sampleProofs(patch),
       repairProofs: sampleRepairProofs(patch),
       clashes: sampleClashes(patch),
-    }),
+    });
+  },
   patchClashes: (patch) => later(sampleClashes(patch)),
   savePatchReport: () =>
     later("C:\\Users\\you\\AppData\\Local\\mod-mallet\\patches\\Mod Mallet Patch - report.txt"),

@@ -317,6 +317,20 @@ impl Link {
         switch_on: Option<&[&str]>,
         timeout: Duration,
     ) -> Result<Reply, LinkError> {
+        self.install_archive_observed(game, path, switch_on, timeout, &|| {})
+    }
+
+    /// As [`Link::install_archive`], and calls `on_sent` once the request lies
+    /// in the shared folder, from when on Vortex has it and the wait is for
+    /// its answer.
+    pub fn install_archive_observed(
+        &self,
+        game: &str,
+        path: &Path,
+        switch_on: Option<&[&str]>,
+        timeout: Duration,
+        on_sent: &dyn Fn(),
+    ) -> Result<Reply, LinkError> {
         let path = path.to_string_lossy();
         let subject = Subject {
             path: Some(&path),
@@ -324,7 +338,7 @@ impl Link {
             plugins: switch_on.unwrap_or_default(),
             ..Subject::default()
         };
-        self.ask("install-archive", game, &subject, timeout)
+        self.ask_observed("install-archive", game, &subject, timeout, on_sent)
     }
 
     /// Asks Vortex to keep Mod Mallet's own `plugins` after every other
@@ -505,6 +519,18 @@ impl Link {
         subject: &Subject<'_>,
         timeout: Duration,
     ) -> Result<Reply, LinkError> {
+        self.ask_observed(action, game, subject, timeout, &|| {})
+    }
+
+    /// [`Link::ask`], calling `on_sent` once the request is in the shared folder.
+    fn ask_observed(
+        &self,
+        action: &str,
+        game: &str,
+        subject: &Subject<'_>,
+        timeout: Duration,
+        on_sent: &dyn Fn(),
+    ) -> Result<Reply, LinkError> {
         if self.running_extension().is_none() {
             return Err(LinkError::NotRunning);
         }
@@ -542,6 +568,7 @@ impl Link {
         let temporary = request_file.with_extension("tmp");
         std::fs::write(&temporary, serde_json::to_vec(&request)?)?;
         std::fs::rename(&temporary, &request_file)?;
+        on_sent();
 
         let deadline = Instant::now() + timeout;
         let mut unreadable = None;
@@ -998,6 +1025,26 @@ mod tests {
             0
         );
         assert_eq!(fs::read_dir(dir.path().join("results")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn an_install_says_when_its_request_lies_in_the_shared_folder() {
+        let (dir, link) = shared_folder();
+        write_status(dir.path(), now_ms());
+        let extension = answer_next_request(
+            dir.path().to_path_buf(),
+            r#"{"id":"x","ok":true,"code":"installing"}"#,
+        );
+        let archive = dir.path().join("My Patch.zip");
+        let requests = dir.path().join("requests");
+        let seen = std::cell::Cell::new(false);
+        link.install_archive_observed("skyrimse", &archive, None, Duration::from_secs(5), &|| {
+            // Called once the request is there for the extension to take.
+            seen.set(requests.exists());
+        })
+        .unwrap();
+        extension.join().unwrap();
+        assert!(seen.get());
     }
 
     #[test]

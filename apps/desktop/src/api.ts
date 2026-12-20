@@ -46,6 +46,7 @@ import type { PatchClash, WrittenPatch } from "./generated/written-patch";
 type PathLocation = PathConflict["location"];
 
 import type { Diagnostics, LinkState } from "./debug-types";
+import type { PatchProgress } from "./generated/patch-progress";
 import type { PatchPreferences } from "./generated/preferences";
 import type { RenderedLink } from "./generated/rendered-link";
 import type { RenderedOutcome } from "./generated/rendered-outcome";
@@ -87,6 +88,12 @@ export interface Api {
    * is. Returns the function that stops listening.
    */
   onScanProgress(listener: (progress: ScanProgress) => void): () => void;
+  /**
+   * Calls `listener` while a patch is written and handed to the mod manager,
+   * with the phase it is in and how far, where that is counted. Returns the
+   * function that stops listening.
+   */
+  onPatchProgress(listener: (progress: PatchProgress) => void): () => void;
   /** The result of the last scan, or `null` if there is none yet. */
   lastReport(lang: Lang): Promise<RenderedReport | null>;
   /**
@@ -556,6 +563,12 @@ const tauriApi: Api = {
   scan: (lang) => invoke<RenderedReport>("scan", { lang }),
   onScanProgress: (listener) => {
     const stopped = listen<ScanProgress>("scan-progress", (event) => listener(event.payload));
+    return () => {
+      void stopped.then((stop) => stop());
+    };
+  },
+  onPatchProgress: (listener) => {
+    const stopped = listen<PatchProgress>("patch-progress", (event) => listener(event.payload));
     return () => {
       void stopped.then((stop) => stop());
     };

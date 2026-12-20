@@ -78,6 +78,38 @@ pub struct ScanProgress {
     pub of: u32,
 }
 
+/// The phases of writing a patch and handing it to the mod manager, in the
+/// order they are taken. Like a scan's step, a phase carries no prose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum PatchPhase {
+    /// Writing the plugin that moves objects.
+    Moves,
+    /// Writing the plugin of paths.
+    Paths,
+    /// Reading the written paths back, to see whether they are as planned.
+    ReadBack,
+    /// Packing the patch into its archive.
+    Archive,
+    /// Handing the archive to the mod manager.
+    Asking,
+    /// The mod manager has the request and installs the patch.
+    Installing,
+}
+
+/// Where the writing and installing of a patch stands: the phase, and how
+/// many of its items are done where they are counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PatchProgress {
+    /// The phase the work is in.
+    pub phase: PatchPhase,
+    /// How many items of the phase are done.
+    pub done: u32,
+    /// How many items the phase has; 0 if that is not known.
+    pub of: u32,
+}
+
 /// The least time between two reports of counts, so that reporting never
 /// slows a scan down.
 const MIN_INTERVAL: Duration = Duration::from_millis(200);

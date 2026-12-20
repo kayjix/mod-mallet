@@ -980,3 +980,60 @@
 .review-start .wizard-actions {
   padding-right: 56px;
 }
+
+/* What the working step does now: its phase with a count, and a thin bar. */
+.automatic-now {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.automatic-now-line {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.automatic-now-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.automatic-now-bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 14%);
+}
+
+.automatic-now-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.automatic-now-bar[data-counted="false"] .automatic-now-fill {
+  width: 35%;
+  animation: scan-progress-slide 1.4s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .automatic-now-bar[data-counted="false"] .automatic-now-fill {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+.automatic-control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.automatic-run .automatic-control p {
+  margin: 0;
+}

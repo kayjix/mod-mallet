@@ -128,3 +128,38 @@
 .shell-main:not(:has(.topbar)) {
   grid-template-rows: minmax(0, 1fr);
 }
+
+/* The sign that a run goes on in the background; it reopens the run. */
+.running-sign {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 3px var(--space-2);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.running-sign-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: running-sign-pulse 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes running-sign-pulse {
+  from {
+    opacity: 0.35;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .running-sign-dot {
+    animation: none;
+  }
+}

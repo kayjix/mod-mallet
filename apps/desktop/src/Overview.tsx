@@ -30,6 +30,8 @@ import { storedReview } from "./Review";
 import { collisionClusters } from "./review-clusters";
 import { askForAutomatic } from "./review-start";
 import { useReviewTexts } from "./review-texts";
+import { tileClickAction } from "./run-lifecycle";
+import { runPanel, useRunPanel } from "./run-panel";
 import { NextUp, OpenWork, TaskAside } from "./Tasks";
 import { useNextUpTexts } from "./use-home-texts";
 import { VersionChanges } from "./version-changes";
@@ -91,7 +93,22 @@ export function Overview({
   const name = t.games.find((game) => game.id === activeId)?.name ?? games.active?.id ?? "";
   const picture = activeId === undefined ? undefined : art[activeId];
   const [everything, setEverything] = useState(false);
-  const [fixing, setFixing] = useState<Tile | null>(null);
+  // The run of a tile and its panel live outside this page, so that the panel
+  // can be closed and found again (overview-and-tasks R2 and R3).
+  const run = useRunPanel();
+  const fixing = run.open ? run.tile : null;
+  const fixNow = (tile: Tile) => {
+    if (tileClickAction(run.phase, run.tile !== null) === "show") {
+      // The run that is there: its panel, or Step by step where it was started.
+      if (run.tile === null) {
+        onOpen("review");
+      } else {
+        runPanel.dispatch({ type: "open" });
+      }
+    } else {
+      runPanel.ask(tile);
+    }
+  };
   const openList = useRef<HTMLDivElement>(null);
   const pathChecks = usePathChecks(report);
   const checks = useActiveChecks(report, "installed");
@@ -221,7 +238,7 @@ export function Overview({
           health={health}
           forecast={forecast}
           canFixNow={book !== null && activePatch(book) !== undefined}
-          onFixNow={setFixing}
+          onFixNow={fixNow}
           onFixYourself={fixYourself}
         />
         <div className="home-right">
@@ -240,7 +257,7 @@ export function Overview({
           tile={fixing}
           report={report}
           input={forecastInput}
-          onClose={() => setFixing(null)}
+          onClose={() => runPanel.dispatch({ type: "close" })}
         />
       )}
       {everything && (

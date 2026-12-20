@@ -13,12 +13,15 @@ import "./home-sheet.css";
 export function HomeSheet({
   title,
   wide = false,
+  closeLabel,
   onClose,
   children,
 }: {
   title: string;
   /** The drawer for long lists, wider than a popover. */
   wide?: boolean;
+  /** What the close button says, where it does more or less than closing. */
+  closeLabel?: string;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -53,7 +56,7 @@ export function HomeSheet({
       >
         <div className="home-sheet-head">
           <h2>{title}</h2>
-          <IconButton icon={X} label={p.close} onClick={onClose} />
+          <IconButton icon={X} label={closeLabel ?? p.close} onClick={onClose} />
         </div>
         <div className="home-sheet-body">{children}</div>
       </div>

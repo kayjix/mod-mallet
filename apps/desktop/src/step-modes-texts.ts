@@ -64,7 +64,6 @@ export interface StepModesTexts {
   stepLeft: string;
   patchNotInstalled: string;
   patchFailed: (name: string) => string;
-  waitingForVortex: string;
   noLink: string;
   noSwapper: string;
   running: string;
@@ -190,7 +189,6 @@ const en: StepModesTexts = {
     "The patch was not installed: Mod Mallet is not connected to Vortex, or Base Object Swapper is missing. Install it by hand on the patch page.",
   patchFailed: (name) =>
     `“${name}” was not installed: Vortex did not take the request. Install it by hand on the patch page.`,
-  waitingForVortex: "Waiting for Vortex and the next scan…",
   noLink:
     "Mod Mallet is not connected to Vortex (the link is not running in the version this Mod Mallet needs). The run decides only what goes into the patch and lists the rest.",
   noSwapper:
@@ -349,7 +347,6 @@ const de: StepModesTexts = {
     "Der Patch wurde nicht installiert: Mod Mallet ist nicht mit Vortex verbunden, oder Base Object Swapper fehlt. Installiere ihn von Hand auf der Patch-Seite.",
   patchFailed: (name) =>
     `„${name}“ wurde nicht installiert: Vortex hat die Anfrage nicht angenommen. Installiere ihn von Hand auf der Patch-Seite.`,
-  waitingForVortex: "Warte auf Vortex und die nächste Prüfung…",
   noLink:
     "Mod Mallet ist nicht mit Vortex verbunden (die Verbindung läuft nicht in der Fassung, die dieses Mod Mallet braucht). Der Lauf entscheidet nur, was in den Patch kommt, und listet den Rest auf.",
   noSwapper:
