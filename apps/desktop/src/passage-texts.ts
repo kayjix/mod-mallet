@@ -91,9 +91,12 @@ export interface PassageTexts {
   keepGameHint: string;
   /** The passage kept as the game has it. */
   stateGame: string;
-  /** The tick: keeping one version brings back what it stands on. */
-  bringBack: string;
-  bringBackHint: string;
+  /** Takes the decision of the passage back, named after it (rule R8): "Undo: Keep X". */
+  undoOf: (what: string) => string;
+  /** Locates every object of a list in the view at once. */
+  highlightAll: string;
+  /** The fold that opens a list of entries, which never opens by itself. */
+  details: (count: number) => string;
   /** Of a version previewed or kept: the game's objects it brings back, named, and whose change goes. */
   bringsBack: (count: number, names: string, by: string) => string;
   /** The objects a decision brought back. */
@@ -151,8 +154,8 @@ const en: PassageTexts = {
       : `${count} parts stay: the game relies on them`,
   stays: (count, name) =>
     count === 1
-      ? `1 part of ${name} stays, as the game relies on it:`
-      : `${count} parts of ${name} stay, as the game relies on them:`,
+      ? `1 part of ${name} stays, as the game relies on it.`
+      : `${count} parts of ${name} stay, as the game relies on them.`,
   wouldStay: (count, name) =>
     count === 1
       ? `Keeping this version leaves 1 part of ${name} standing, as the game relies on it:`
@@ -188,9 +191,9 @@ const en: PassageTexts = {
   keepGameHint:
     "Puts the place back as the game had it: both mods' parts here hidden, and the game's own objects either mod changed or switched off brought back.",
   stateGame: "the game's version",
-  bringBack: "Restore the game's objects too",
-  bringBackHint:
-    "Keeping one version also puts back the game's own objects that the other mod changed or switched off here, as the game had them: the stone bridge the towers of the kept version stand on, the wall its shields hang on. Untick to leave them as the other mod has them.",
+  undoOf: (what) => `Undo: ${what}`,
+  highlightAll: "Highlight all",
+  details: (count) => `Details (${count})`,
   bringsBack: (_count, names, by) => `Brings back the game's ${names}, which ${by} had changed.`,
   broughtBack: (count) =>
     count === 1
@@ -248,8 +251,8 @@ const de: PassageTexts = {
       : `${count} Teile bleiben: Das Spiel stützt sich darauf`,
   stays: (count, name) =>
     count === 1
-      ? `1 Teil von ${name} bleibt, weil sich das Spiel darauf stützt:`
-      : `${count} Teile von ${name} bleiben, weil sich das Spiel darauf stützt:`,
+      ? `1 Teil von ${name} bleibt, weil sich das Spiel darauf stützt.`
+      : `${count} Teile von ${name} bleiben, weil sich das Spiel darauf stützt.`,
   wouldStay: (count, name) =>
     count === 1
       ? `Diese Fassung zu behalten lässt 1 Teil von ${name} stehen, weil sich das Spiel darauf stützt:`
@@ -285,9 +288,9 @@ const de: PassageTexts = {
   keepGameHint:
     "Setzt den Ort zurück, wie das Spiel ihn hatte: Die Teile beider Mods hier werden ausgeblendet, und die eigenen Objekte des Spiels, die eine der Mods verändert oder abgeschaltet hat, kommen zurück.",
   stateGame: "Fassung des Spiels",
-  bringBack: "Objekte des Spiels mit zurückholen",
-  bringBackHint:
-    "Wer eine Fassung behält, holt auch die eigenen Objekte des Spiels zurück, die die andere Mod hier verändert oder abgeschaltet hat, so wie das Spiel sie hatte: die Steinbrücke, auf der die Türme der behaltenen Fassung stehen, die Mauer, an der die Schilde hängen. Abwählen lässt sie, wie die andere Mod sie hat.",
+  undoOf: (what) => `Rückgängig: ${what}`,
+  highlightAll: "Alle hervorheben",
+  details: (count) => `Einzelheiten (${count})`,
   bringsBack: (count, names, by) =>
     count === 1
       ? `Holt das Objekt ${names} des Spiels zurück, das ${by} verändert hatte.`

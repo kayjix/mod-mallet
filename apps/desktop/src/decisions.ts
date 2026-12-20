@@ -40,6 +40,7 @@ import type {
 import { type Move, moveOf, withMoves } from "./moves.ts";
 import { stillColliding } from "./part-groups.ts";
 import {
+  choiceAt,
   choicesOf,
   chooseObject,
   chooseSpot,
@@ -257,11 +258,18 @@ export function decidedOf(
     // A spot that keeps one door counts by the plugin of the doors it hides.
     return keptBy(value) === null ? value : (hiddenAt(parts, value ?? null)[0]?.plugin ?? null);
   });
-  const open = values.filter((value) => value === undefined).length;
+  // A spot whose own choice hiding by hand has made untrue is neither
+  // open nor decided: it is custom (rule R6), told as an exception.
+  const custom = spots.filter(
+    ({ spot, finding }, at) =>
+      values[at] === undefined &&
+      choiceAt(choices, finding, spotKey(spot), spot.parts ?? []) !== undefined,
+  ).length;
+  const open = values.filter((value) => value === undefined).length - custom;
   if (open === values.length) {
     return { type: "open" };
   }
-  if (open > 0) {
+  if (open > 0 || custom > 0) {
     return { type: "mixed", open };
   }
   const plugins = new Set(
@@ -450,7 +458,7 @@ export function decisionsOf(input: DecisionInput): Decisions {
     for (const spot of list) {
       const key = spotKey(spot);
       const parts = spot.parts ?? [];
-      const decided = decisionAt(choices, finding, key, parts);
+      const decided = choiceAt(choices, finding, key, parts);
       if (key === null || typeof decided !== "string") {
         continue;
       }
@@ -498,7 +506,7 @@ export function decisionsOf(input: DecisionInput): Decisions {
     let against = false;
     for (const spot of entry.spots) {
       const parts = spot.parts ?? [];
-      const decided = decisionAt(choices, spot.finding, spotKey(spot), parts);
+      const decided = choiceAt(choices, spot.finding, spotKey(spot), parts);
       if (decided === undefined) {
         return null;
       }

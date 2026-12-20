@@ -312,7 +312,8 @@ test("doors merged in the panel, a hidden door shown again from the map: the oth
   window.change((d) => d.show([doorB.object]));
   assert.deepEqual(window.look(doorB.object), shown);
   assert.deepEqual(window.look(doorC.object), hiddenBy("own"));
-  assert.equal(window.decisions.decisionOf(doorway as never), null);
+  // The spot no longer reads "both kept": the third mod's door is gone (rule R6).
+  assert.equal(window.decisions.decisionOf(doorway as never), "Third Mod.esp");
 });
 
 test("switching the patch being edited changes what every page shows, and where a change goes", () => {

@@ -24,11 +24,13 @@ import {
   type PatchChoices,
   revealObjects,
   spotKey,
+  standingKeysOf,
 } from "./patch.ts";
 import {
   type PassageKeep,
   passageRestores,
   type Restore,
+  takesBack,
   withoutPassageRestores,
   withRestores,
 } from "./restores.ts";
@@ -87,9 +89,9 @@ export function sideParts(
  * 0051), by {@link matchKey}: they are decided one by one, and a spot whose
  * choice would hide one of them is left as it was.
  *
- * Keeping one side's version also brings back the objects of the game the
- * other side changed, as the game would have them without it, unless
- * `bringBack` is false; keeping the game's version (`"game"`) hides both
+ * Keeping one side's version also brings back every object of the game
+ * the other side changed in the passage, as the game would have it without
+ * that side (rule R7); keeping the game's version (`"game"`) hides both
  * sides' parts and brings back every object of the game either changed
  * (ADR 0117). Keeping both takes nothing back.
  */
@@ -100,7 +102,6 @@ export function keepPassage(
   segments: StageSegment[] | null,
   side: PassageSide,
   held: Set<string> = new Set(),
-  bringBack = true,
 ): PatchChoices {
   const passage = cluster.passage?.passage;
   if (passage === undefined) {
@@ -159,7 +160,7 @@ export function keepPassage(
     }
   }
   next = decideSpots(next, spots, cluster, loser, held);
-  return bringBack ? withRestores(next, passageRestores(passage, side)) : next;
+  return withRestores(next, passageRestores(passage, side));
 }
 
 /**
@@ -353,11 +354,8 @@ export function keptVersion(input: {
   side: PassageSide;
   facts: PartFacts;
   hiddenOf?: (choices: PatchChoices) => Set<string>;
-  /** Whether keeping one side brings back what it stands on (ADR 0117); yes where not given. */
-  bringBack?: boolean;
 }): KeptVersion {
   const { choices, spots, cluster, segments, area, side, facts } = input;
-  const bringBack = input.bringBack ?? true;
   const hiddenOf = input.hiddenOf ?? ((next: PatchChoices) => hiddenKeysOf(spots, next));
   const passage = cluster.passage?.passage;
   if (passage === undefined) {
@@ -378,13 +376,13 @@ export function keptVersion(input: {
     side === "game"
       ? [...sideParts(passage, segments, 0), ...sideParts(passage, segments, 1)]
       : sideParts(passage, segments, side === 0 ? 1 : 0);
-  const restored = side === "game" || bringBack ? passageRestores(passage, side) : [];
+  const restored = passageRestores(passage, side);
   const held = new Set(
     losing.filter((object) => fateOf(object, facts) !== "go").map((object) => matchKey(object)),
   );
   const byHand = side === "game" ? [] : hiddenByHand(choices, passage, segments, area, side);
   const next = revealObjects(
-    keepPassage(choices, spots, cluster, segments, side, held, bringBack),
+    keepPassage(choices, spots, cluster, segments, side, held),
     spots,
     byHand,
   );
@@ -419,4 +417,32 @@ export function staying(
         reasons: (facts.tie(object)?.reasons ?? []).map((reason) => reason.kind),
       };
     });
+}
+
+/**
+ * Whether a passage reads as "the game's version" (rule R6): every part of
+ * both sides that the patch may hide and that nothing keeps standing (the
+ * game ties it in, characters walk on it, or it was shown again on purpose)
+ * is hidden, at least one part is, and the objects of the game the game's
+ * version brings back are back. Hiding half of each side by hand does not
+ * read so. `facts` null while the ties or walks are not known: then every
+ * part that may go must be hidden.
+ */
+export function keptAsTheGame(
+  passage: MapPassage,
+  choices: PatchChoices,
+  isHidden: (object: ObjectRef) => boolean,
+  facts: PartFacts | null,
+): boolean {
+  const standing = standingKeysOf(choices);
+  const going = passage.parts
+    .flat()
+    .filter(
+      (part) =>
+        goesWithSide(part) &&
+        !standing.has(matchKey(part.object)) &&
+        (facts === null || fateOf(part.object, facts) === "go"),
+    );
+  const back = passageRestores(passage, "game").length === 0 || takesBack(choices, passage, "game");
+  return going.length > 0 && going.every((part) => isHidden(part.object)) && back;
 }

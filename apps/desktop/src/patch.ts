@@ -279,12 +279,66 @@ function freeKeysOf(choices: PatchChoices): Set<string> {
 }
 
 /**
- * What is decided for a spot: the plugin whose objects go, null to keep
- * both, undefined while nothing is decided. Where neither the spot nor
- * its finding has a choice, a part of it hidden on its own (with the parts
- * it hangs together with, say) decides it for that part's plugin.
+ * What is decided for a spot, read the way a person looks at the screen
+ * (rule R6 of the map collisions book): the choice of the spot, unless
+ * hiding by hand has made it untrue. A spot decided "keep both" with one
+ * side's parts hidden since reads as that side going (when every part of
+ * it that may go is hidden), else as undefined, "custom": not one decision
+ * any more, with what differs shown in its parts. A spot decided against
+ * one plugin, with the other side's parts hidden by hand in part, reads
+ * the same way; both sides gone entirely stays the decision (the game's
+ * version of a passage is made so). {@link choiceAt} stays what the patch
+ * does: hiding follows it, never this.
  */
 export function decisionAt(
+  choices: PatchChoices,
+  finding: string,
+  key: string | null,
+  parts: SpotPart[] = [],
+): string | null | undefined {
+  const chosen = choiceAt(choices, finding, key, parts);
+  if (chosen === undefined || parts.length === 0 || keptBy(chosen) !== null) {
+    return chosen;
+  }
+  const free = freeKeysOf(choices);
+  const standing = standingKeysOf(choices);
+  const effect = new Set(hiddenAt(parts, chosen, standing).map(matchKey));
+  const sides = new Map<string, { plugin: string; candidates: number; hidden: number }>();
+  for (const part of parts) {
+    const match = matchKey(part.object);
+    if (!goesWithSide(part) || standing.has(match)) {
+      continue;
+    }
+    const plugin = part.plugin.toLowerCase();
+    const side = sides.get(plugin) ?? { plugin: part.plugin, candidates: 0, hidden: 0 };
+    side.candidates += 1;
+    side.hidden += free.has(match) || effect.has(match) ? 1 : 0;
+    sides.set(plugin, side);
+  }
+  const gone = (side: { candidates: number; hidden: number }) =>
+    side.candidates > 0 && side.hidden === side.candidates;
+  const against = chosen === null ? null : chosen.toLowerCase();
+  const touched = [...sides.entries()].filter(([, side]) => side.hidden > 0);
+  const untrue =
+    against === null
+      ? touched.length > 0
+      : touched.some(([plugin, side]) => plugin !== against && !gone(side));
+  if (!untrue) {
+    return chosen;
+  }
+  const [only] = touched;
+  return touched.length === 1 && only !== undefined && gone(only[1]) ? only[1].plugin : undefined;
+}
+
+/**
+ * What the choices of a spot (or its finding) say, and what hiding on its
+ * own makes of it where they say nothing: the plugin whose objects go,
+ * null to keep both, undefined while nothing is decided. This is what the
+ * patch DOES at the spot, what is hidden follows it; what a person is told
+ * of the spot is {@link decisionAt}, which reads it against what is
+ * hidden in fact (rule R6).
+ */
+export function choiceAt(
   choices: PatchChoices,
   finding: string,
   key: string | null,
@@ -621,7 +675,7 @@ export function hiddenKeysOf(spots: Map<string, MapSpot[]>, choices: PatchChoice
   for (const [finding, list] of spots) {
     for (const spot of list) {
       const parts = spot.parts ?? [];
-      const decided = decisionAt(choices, finding, spotKey(spot), parts);
+      const decided = choiceAt(choices, finding, spotKey(spot), parts);
       if (typeof decided === "string") {
         for (const object of hiddenAt(parts, decided, standing)) {
           found.add(matchKey(object));
@@ -653,7 +707,7 @@ export function revealObjects(
     for (const spot of list) {
       const key = spotKey(spot);
       const parts = spot.parts ?? [];
-      const decided = key === null ? undefined : decisionAt(next, finding, key, parts);
+      const decided = key === null ? undefined : choiceAt(next, finding, key, parts);
       if (key === null || typeof decided !== "string") {
         continue;
       }
