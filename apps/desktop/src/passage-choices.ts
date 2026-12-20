@@ -282,6 +282,7 @@ export function fateOf(object: ObjectRef, facts: PartFacts): PartFate {
 export function passageFacts(
   passage: MapPassage,
   ties: ReadonlyMap<string, ObjectAnchors> | null,
+  /** Left out: walks were not asked, every part counts as free. `null`: asked and unknown, every part counts as walked on. */
   walked?: ReadonlyMap<string, number> | null,
 ): PartFacts {
   const hideable = new Map(

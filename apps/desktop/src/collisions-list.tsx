@@ -3,7 +3,7 @@
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
-import { type Group, type Grouping, groupOf, type Item, WORK_KINDS } from "./collisions-model";
+import { type Group, type Grouping, groupOf, type Item } from "./collisions-model";
 import { doorTexts } from "./door-texts";
 import { keptLabel } from "./doors";
 import type { NotFineMark } from "./game-check-tests";
@@ -12,6 +12,7 @@ import type { DoorGroup, ObjectRef } from "./generated/rendered-report";
 import { LocateButton, locate } from "./locate";
 import { framing } from "./locate-frame";
 import { PlaceIcon } from "./MapView";
+import { KINDS_WORST_FIRST } from "./map-places";
 import { NotFineSign } from "./not-fine-mark";
 import { useObjectReasonTexts } from "./object-reason-texts";
 import { matchKey } from "./patch";
@@ -179,7 +180,7 @@ export function WorkList({
         }
         const isOpen = searching || open.has(group.key) || group.key === currentGroup;
         const decided = items.filter((item) => decision(item) !== undefined).length;
-        const kinds = WORK_KINDS.map((kind) => ({
+        const kinds = KINDS_WORST_FIRST.map((kind) => ({
           kind,
           count: items.filter((item) => item.kind === kind).length,
         })).filter((entry) => entry.count > 0);

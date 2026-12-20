@@ -3,7 +3,14 @@
 
 import type { MapSpot, RenderedReport, SpotPart } from "./generated/rendered-report";
 import type { Texts } from "./i18n";
-import { kindOf, nearest, spotPosition, type WorkKind, worldShowing } from "./map-places";
+import {
+  KINDS_WORST_FIRST,
+  kindOf,
+  nearest,
+  spotPosition,
+  type WorkKind,
+  worldShowing,
+} from "./map-places";
 import { goesWithSide, type Pair } from "./patch";
 
 /** One plugin's objects at a spot. */
@@ -80,16 +87,10 @@ export function sidesOfMods(pairs: Pair[]): { plugin: string; objects: number }[
 /** How many spots some findings have together. */
 export const spotsOf = (pairs: Pair[]) => pairs.reduce((sum, pair) => sum + pair.spots.length, 0);
 
-/** The kinds of the worklist, the worst first. */
-export const WORK_KINDS: WorkKind[] = ["duplicate", "door", "overlap", "deep", "touch"];
-
-export const RANK: Record<WorkKind, number> = {
-  duplicate: 0,
-  door: 1,
-  overlap: 2,
-  deep: 3,
-  touch: 4,
-};
+/** How bad a kind is, 0 the worst: its place in {@link KINDS_WORST_FIRST}. */
+export const RANK = Object.fromEntries(
+  KINDS_WORST_FIRST.map((kind, index) => [kind, index]),
+) as Record<WorkKind, number>;
 
 /** Game units in a metre, for the depth of a collision. */
 export const UNITS_PER_METRE = 70;

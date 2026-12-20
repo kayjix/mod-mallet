@@ -35,7 +35,6 @@ import {
   SORTINGS,
   type Sorting,
   type StageFrame,
-  WORK_KINDS,
 } from "./collisions-model";
 import { PairPanel } from "./collisions-pair";
 import { Spot } from "./collisions-spot";
@@ -57,7 +56,7 @@ import { reportSpots } from "./health";
 import { pageKeyOf } from "./key-bindings";
 import { currentBindings } from "./key-settings";
 import { LookupUnknown } from "./lookup-unknown";
-import { CELL, type WorkKind, worldOrCell } from "./map-places";
+import { CELL, KINDS_WORST_FIRST, type WorkKind, worldOrCell } from "./map-places";
 import type { ConflictTarget } from "./object-reason";
 import { chooseOriginalGame, isOriginalGame, releaseOriginalGame } from "./original-game";
 import {
@@ -211,7 +210,7 @@ export function Collisions({
         new Set(
           value
             .split(",")
-            .filter((kind): kind is WorkKind => WORK_KINDS.includes(kind as WorkKind)),
+            .filter((kind): kind is WorkKind => KINDS_WORST_FIRST.includes(kind as WorkKind)),
         ),
     ),
   );
@@ -290,7 +289,7 @@ export function Collisions({
   const ordered = useMemo(() => groups.flatMap((entry) => entry.items), [groups]);
   const decidedCount = ordered.filter((item) => decision(item) !== undefined).length;
   // The open spots of the kinds switched off: the sidebar counts them, the head says so.
-  const notShown = WORK_KINDS.filter((kind) => !kinds.has(kind))
+  const notShown = KINDS_WORST_FIRST.filter((kind) => !kinds.has(kind))
     .map((kind) => ({
       kind,
       open: items.filter((item) => item.kind === kind && decision(item) === undefined).length,
@@ -592,7 +591,10 @@ export function Collisions({
   // Keys, as bound in the settings (ADR 0104): arrows go through the
   // spots, digits decide, V switches the markings, F fast forward. None
   // while a move mode is open, whose arrows move objects.
-  // Hiding waits while where characters walk at the spot is not known.
+  // Hiding waits while where characters walk at the spot is not known: the
+  // spot panel (collisions-spot.tsx) sets this flag through onHideBlocked
+  // and clears it when it goes. Only the walks gate the keys; the ties gate
+  // the wand's hide-near button alone.
   const hideBlocked = useRef(false);
   const setHideBlocked = useCallback((blocked: boolean) => {
     hideBlocked.current = blocked;
@@ -946,7 +948,7 @@ export function Collisions({
       }),
     );
     const [only] = [...against];
-    const facts = passageFacts(passage, tiesNow, passageWalked ?? undefined);
+    const facts = passageFacts(passage, tiesNow, passageWalked);
     // Every spot still open holds a part of that side that stays.
     const held = (plugin: string) =>
       (openedPassage?.spots ?? [])
@@ -1221,7 +1223,7 @@ export function Collisions({
 
   // What narrows the list: kinds switched off, decided spots left out, only the pinned.
   const activeFilters =
-    WORK_KINDS.filter((kind) => !kinds.has(kind)).length +
+    KINDS_WORST_FIRST.filter((kind) => !kinds.has(kind)).length +
     (hideDecided ? 1 : 0) +
     (pinnedOnly ? 1 : 0);
 
@@ -1289,7 +1291,7 @@ export function Collisions({
                 active={activeFilters}
                 activeHint={bar.filterActive(activeFilters)}
                 groups={[
-                  WORK_KINDS.map((kind) => ({
+                  KINDS_WORST_FIRST.map((kind) => ({
                     id: kind,
                     on: kinds.has(kind),
                     colour: `var(--spot-${kind})`,
