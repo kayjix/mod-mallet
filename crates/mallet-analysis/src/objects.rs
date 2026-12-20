@@ -408,8 +408,10 @@ impl<'a> GameVersion<'a> {
 }
 
 /// Whether two objects, at least one of them an object of the game that a
-/// mod moved or swapped, already touch as the game has them: then the
-/// touch is not the mods' doing.
+/// mod moved, already touch as the game has them: then the touch is not
+/// the mods' doing. A swapped base never counts as the game's: what was
+/// built against the game's model touches another one now (the rule of
+/// [`caused_by_moving`]).
 fn touched_as_placed_by_the_game(
     a: &Solid<'_>,
     b: &Solid<'_>,
@@ -420,7 +422,9 @@ fn touched_as_placed_by_the_game(
     if matches!(
         (&first, &second),
         (GameVersion::AsItStands, GameVersion::AsItStands)
-    ) {
+    ) || matches!(first, GameVersion::Placed(_, _, true))
+        || matches!(second, GameVersion::Placed(_, _, true))
+    {
         return false;
     }
     let (Some(a), Some(b)) = (first.solid(a), second.solid(b)) else {
@@ -2110,6 +2114,35 @@ mod tests {
         }
         assert_eq!(drawn(&facts), 0);
     }
+
+    #[test]
+    fn a_touch_with_a_swapped_object_counts_although_the_games_model_touched_too() {
+        // The game's house touched Hamlet's tower already, as Hamlet built
+        // it against the game. Village swaps the house's base for another
+        // one (as Lux Via swapped the stone bridge under JK's towers): the
+        // touch is with Village's model now, so it is Village's doing.
+        const OTHER_HOUSE: u32 = 0x13;
+        let mut facts = facts_with_models(vec![
+            swapped(HOUSE, OTHER_HOUSE, [0, 0, 0]),
+            placed("Hamlet.esp", 1, TOWER, [-500, 0, 0], 0),
+        ]);
+        let mut other = base(OTHER_HOUSE, "OtherHouse", [-400, -300, 0], [400, 300, 600]);
+        other.model = Some(format!("meshes/{HOUSE}.nif"));
+        facts.objects.bases.push(other);
+        let context = Context::new(&facts, &NoModSource);
+        let collisions = context.collisions();
+        let [spot] = collisions.spots.as_slice() else {
+            panic!("expected one spot, got {:?}", collisions.spots);
+        };
+        assert_eq!(spot.kind, SpotKind::Touch);
+        assert!(
+            spot.parts
+                .iter()
+                .any(|part| part.object.plugin == "Skyrim.esm" && part.plugin == "Village.esp"),
+            "{spot:?}"
+        );
+    }
+
     #[test]
     fn touches_are_only_reported_where_the_models_tell() {
         let facts = facts(
