@@ -21,6 +21,7 @@ import {
 import { useSession } from "./Actions";
 import type { RenderedReport } from "./generated/rendered-report";
 import { clickMal } from "./hammer-game-store";
+import { IncompleteChip } from "./incomplete-chip";
 import { InfoTip } from "./info-tip";
 import { Hammer } from "./Mallet";
 import { MalHide, MalNudges, useNudges } from "./mal";
@@ -299,7 +300,9 @@ export function PreferenceOffer({ report }: { report: RenderedReport | null }) {
   const offers = preferences?.offers ?? [];
   const working =
     preferences !== null && (preferences.progress !== null || preferences.batch !== null);
-  const saying = offers.length + nudges.shown.length;
+  // A failed read of the stored rules is said here too, where they would be offered.
+  const unread = preferences?.unread === true;
+  const saying = offers.length + nudges.shown.length + (unread ? 1 : 0);
   const shown = open || working;
 
   // Opened by a click on the mallet: the panel takes the focus.
@@ -440,6 +443,11 @@ export function PreferenceOffer({ report }: { report: RenderedReport | null }) {
         ) : (
           <>
             <MalNudges nudges={nudges} onGo={minimise} />
+            {unread && (
+              <p role="status">
+                <IncompleteChip text={p.unreadChip} info={p.unread} />
+              </p>
+            )}
             {favourite}
             {saying === 0 && <p className="mal-empty aside">{m.nothing}</p>}
           </>

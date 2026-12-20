@@ -4,6 +4,7 @@
 // user's rules answer, the clear suggestions, and the game's version where
 // the kept mod stands on a swapped object of the game; and the paths.
 
+import { isHandedOn } from "./action-outcomes.ts";
 import type { Api } from "./api";
 import { automaticHooks } from "./automatic-hooks.ts";
 import { markWritten } from "./book.ts";
@@ -120,9 +121,6 @@ export async function decidePlaces(
   };
 }
 
-/** The statuses of a request the mod manager took. */
-export const HANDED_ON: readonly string[] = ["installing", "started", "applied"];
-
 /**
  * The book once a patch's install had the status `status`: the patch is
  * marked written only where the mod manager took the install, otherwise the
@@ -134,5 +132,5 @@ export function bookAfterInstall(
   written: PatchWritten,
   status: string,
 ): PatchBook | null {
-  return HANDED_ON.includes(status) ? markWritten(book, id, written) : null;
+  return isHandedOn(status) ? markWritten(book, id, written) : null;
 }

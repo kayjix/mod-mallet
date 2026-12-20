@@ -90,6 +90,8 @@ export interface StepModesTexts {
   undoRunHint: string;
   undone: (kept: number, without: number) => string;
   undoNotBack: (count: number) => string;
+  /** What the page says when a run was asked for but there is no patch to write to. */
+  noPatchToRun: string;
   writeAgainAfterUndo: string;
   lastRun: (when: string) => string;
   failed: (count: number) => string;
@@ -239,6 +241,8 @@ const en: StepModesTexts = {
     `The run was taken back.${kept > 0 ? ` ${kept} decisions you changed since were kept.` : ""}${
       without > 0 ? ` ${without} requests have no way back (a sort, a deployment).` : ""
     }`,
+  noPatchToRun:
+    "The run did not start: there is no patch to write to yet. Scan the setup first, then try again.",
   undoNotBack: (count) =>
     count === 1
       ? "1 request could not be taken back and is still in place."
@@ -404,6 +408,8 @@ const de: StepModesTexts = {
         ? ` ${without} Anfragen lassen sich nicht zurücknehmen (ein Sortieren, ein Bereitstellen).`
         : ""
     }`,
+  noPatchToRun:
+    "Der Durchlauf hat nicht begonnen: Es gibt noch keinen Patch, in den geschrieben werden kann. Prüfe zuerst das Setup und versuche es dann noch einmal.",
   undoNotBack: (count) =>
     count === 1
       ? "1 Anfrage konnte nicht zurückgenommen werden und gilt weiter."

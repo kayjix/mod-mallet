@@ -18,6 +18,7 @@ import { type Mat4, program } from "./gl";
 import { landHeightAt } from "./ground-follow.ts";
 import { type GroundSide, UNDERSIDE_ALPHA } from "./ground-sides";
 import { CELL } from "./map-places";
+import type { ViewGap } from "./view-gaps";
 
 /** Points per side of a cell's grid. */
 const GRID = 33;
@@ -320,6 +321,8 @@ export class LandLayer {
     private readonly api: Api,
     private readonly world: string,
     private readonly changed: () => void,
+    /** Told what could not be read or loaded, for the view's chip. */
+    private readonly gap: (gap: ViewGap) => void = () => {},
   ) {
     this.program = program(gl, VERTEX, FRAGMENT);
     this.indices = gl.createBuffer();
@@ -370,6 +373,9 @@ export class LandLayer {
         if (asked !== this.asked || this.disposed) {
           return;
         }
+        if (land !== null) {
+          this.gap({ kind: "unreadable", names: land.unreadable });
+        }
         const found = land !== null && land.cells.length > 0;
         if (found) {
           this.wholeWorld = true;
@@ -377,7 +383,13 @@ export class LandLayer {
         }
         done(found);
       })
-      .catch(() => done(false));
+      .catch((error: unknown) => {
+        console.warn("land of the world unavailable", error);
+        if (asked === this.asked && !this.disposed) {
+          this.gap({ kind: "failed", layer: "land" });
+        }
+        done(false);
+      });
   }
 
   /** The height of the land at a point, in game units; null where it is not shown. */
@@ -400,11 +412,15 @@ export class LandLayer {
       .areaLand(this.world, x, y, radius)
       .then((land) => {
         if (land !== null && asked === this.asked && !this.disposed) {
+          this.gap({ kind: "unreadable", names: land.unreadable });
           this.show(land);
         }
       })
       .catch((error: unknown) => {
         console.warn("land of the area unavailable", error);
+        if (asked === this.asked && !this.disposed) {
+          this.gap({ kind: "failed", layer: "land" });
+        }
       });
   }
 

@@ -40,6 +40,7 @@ import type { MovedPaths } from "./generated/moved-paths";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { ObjectRef } from "./generated/rendered-report";
 import { followGround, lowestOf, withGround } from "./ground-follow";
+import { MovePathsGaps } from "./incomplete-chip";
 import { InfoTip } from "./info-tip";
 import {
   flightOpen,
@@ -1086,7 +1087,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
             >
               {STEPS.map((units) => (
                 <option key={units} value={units}>
-                  {stepLabel(units)}
+                  {stepLabel(units, lang)}
                 </option>
               ))}
             </Select>
@@ -1190,6 +1191,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
         )}
         {!still && <CollisionBadge collision={collision} />}
       </BadgeRow>
+      {carried !== undefined && carried !== null && <MovePathsGaps paths={carried} />}
       {walkedFailed && <LookupUnknown what="walks" lang={lang} onRetry={retryWalked} />}
       {anchorsFailed && <LookupUnknown what="anchors" lang={lang} />}
       {opened === "locked" && locked > 0 && (

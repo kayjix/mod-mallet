@@ -8,6 +8,7 @@
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type Session, useSession } from "./Actions";
+import { isHandedOn } from "./action-outcomes";
 import { listApartQuestions } from "./apart";
 import { automaticHooks } from "./automatic-hooks";
 import {
@@ -30,7 +31,7 @@ import {
 } from "./automatic-questions";
 import { AutomaticQuestions } from "./automatic-questions.tsx";
 import { useAutomaticQuestionTexts } from "./automatic-questions-texts";
-import { bookAfterInstall, decidePlaces, HANDED_ON } from "./automatic-steps";
+import { bookAfterInstall, decidePlaces } from "./automatic-steps";
 import { bytePicks } from "./automatic-technical.ts";
 import { activePatch, tickedOf } from "./book";
 import { resolveDuel } from "./Duels";
@@ -332,7 +333,10 @@ export function AutomaticRun({
     const book = first.book;
     const patch = book === null ? undefined : activePatch(book);
     if (book === null || patch === undefined) {
+      // Nothing to write to: the run says so instead of ending without a word.
+      setProgress(null);
       setRunning(false);
+      setUndone(s.noPatchToRun);
       return;
     }
     const bookBefore = book;
@@ -800,8 +804,7 @@ export function AutomaticRun({
       // `runActions` answers one outcome per action, in the order asked; an
       // outcome that is missing counts as not taken (fail closed).
       notBack += resolved.filter(
-        (_, at) =>
-          outcomes === null || !HANDED_ON.includes(outcomes[at]?.outcome.status ?? "failed"),
+        (_, at) => outcomes === null || !isHandedOn(outcomes[at]?.outcome.status ?? "failed"),
       ).length;
       current.rescan();
     }
@@ -1053,7 +1056,8 @@ function RunReport({
   for (const item of progress.left) {
     byWhy.set(item.why, [...(byWhy.get(item.why) ?? []), item]);
   }
-  const total = progress.left.length + (progress.placesLeft > 0 ? 1 : 0) + notFine.length;
+  // Each open place is one thing left for the user, not the whole list of them.
+  const total = progress.left.length + progress.placesLeft + notFine.length;
   const groups: ReactNode[] = [...byWhy.entries()].map(([why, items]) => (
     <li key={why}>
       <strong>{s.leftWhy[why as LeftItem["why"]]}</strong>
