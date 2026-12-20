@@ -66,3 +66,19 @@ export function paintGlowBox(
   context.stroke();
   context.restore();
 }
+
+/**
+ * What glows for each side of a spot: only the column whose knob was turned
+ * last (`active`, its plugin in lower case), so that the other mod's column,
+ * which shares the one level, never lights up with it.
+ */
+export function glowGroups<T>(
+  sides: readonly { plugin: string }[],
+  objectsOf: (plugin: string) => readonly T[],
+  active: string | null,
+): { at: number; objects: readonly T[] }[] {
+  return sides.map((side, at) => ({
+    at,
+    objects: side.plugin.toLowerCase() === active ? objectsOf(side.plugin.toLowerCase()) : [],
+  }));
+}

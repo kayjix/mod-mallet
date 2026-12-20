@@ -1541,7 +1541,7 @@ export function MapView3D({
           return;
         }
         try {
-          const layer = new LodLayer(gl, api, world.name, found.tiles, redraw);
+          const layer = new LodLayer(gl, api, world.name, found.tiles, redraw, noteGap);
           if (layer.usable) {
             lod.current = layer;
             coveredKey.current = null;

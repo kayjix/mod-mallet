@@ -18,6 +18,7 @@ import type { LodMesh } from "./generated/lod-mesh";
 import { type Mat4, program } from "./gl";
 import { landHeightAt } from "./ground-follow.ts";
 import { type GroundSide, UNDERSIDE_ALPHA } from "./ground-sides";
+import { completeRect } from "./land-cover";
 import { CELL } from "./map-places";
 import type { ViewGap } from "./view-gaps";
 
@@ -32,7 +33,7 @@ const TEXTURE_SIDE = 1024;
 /** The side of every ground texture in the array. */
 const GROUND_SIDE = 512;
 /** How many ground textures the array holds. */
-const GROUND_SLOTS = 32;
+const GROUND_SLOTS = 64;
 /** The most layers drawn over the base of one quarter. */
 const MAX_LAYERS = 8;
 /** How often a ground texture repeats along the side of a cell. */
@@ -304,6 +305,9 @@ export class LandLayer {
   private readonly ground: WebGLTexture;
   /** Where each ground texture is: its slot, or being fetched, or not to be had. */
   private readonly slots = new Map<string, number | "loading" | "missing">();
+  /** What the ground went without, told to the view's chip once each. */
+  private readonly lacking = new Set<string>();
+  private told = 0;
   private asked = 0;
   private wholeWorld = false;
   private disposed = false;
@@ -429,6 +433,9 @@ export class LandLayer {
       const values = new Float32Array(bytesOf(cell.heights));
       if (values.length === GRID * GRID) {
         heights.set(`${cell.x}.${cell.y}`, values);
+      } else {
+        // Not a silent hole: the view says the cell has no ground.
+        this.lack(`land of cell ${cell.x},${cell.y}`);
       }
     }
     // A height anywhere in the area, by point of the whole grid.
@@ -446,10 +453,14 @@ export class LandLayer {
     }
     const xs = this.drawn.map((cell) => cell.x);
     const ys = this.drawn.map((cell) => cell.y);
+    // Up close the coarser land is left out only over cells that are all
+    // there; a world drawn whole from its land keeps its whole box.
     this.rect =
       this.drawn.length === 0
         ? null
-        : [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1];
+        : this.wholeWorld
+          ? [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1]
+          : completeRect(this.drawn);
     // The ground textures, the most used first, so that the array holds
     // those that matter most.
     const uses = new Map<string, number>();
@@ -533,6 +544,15 @@ export class LandLayer {
     return { x: cell.x, y: cell.y, vao, buffers, quarters };
   }
 
+  /** Notes that the ground went without `name`, and tells the view once. */
+  private lack(name: string) {
+    this.lacking.add(name);
+    if (this.lacking.size !== this.told && !this.disposed) {
+      this.told = this.lacking.size;
+      this.gap({ kind: "unreadable", names: [...this.lacking] });
+    }
+  }
+
   /** Frees the slots of ground textures that are not `wanted`. */
   private release(wanted: Set<string>) {
     for (const [path, slot] of [...this.slots]) {
@@ -554,7 +574,8 @@ export class LandLayer {
     const taken = new Set([...this.slots.values()].filter((slot) => typeof slot === "number"));
     const loading = [...this.slots.values()].filter((slot) => slot === "loading").length;
     if (taken.size + loading >= GROUND_SLOTS) {
-      // The array is full: drawn with its quarter's base or without.
+      // The array is full: drawn with its quarter's base or without, and said so.
+      this.lack(path);
       return null;
     }
     this.slots.set(path, "loading");
@@ -563,6 +584,7 @@ export class LandLayer {
       .then((url) => {
         if (url === null || this.disposed) {
           this.slots.set(path, "missing");
+          this.lack(path);
           return;
         }
         const image = new Image();
@@ -604,10 +626,16 @@ export class LandLayer {
           this.slots.set(path, free);
           this.changed();
         };
-        image.onerror = () => this.slots.set(path, "missing");
+        image.onerror = () => {
+          this.slots.set(path, "missing");
+          this.lack(path);
+        };
         image.src = url;
       })
-      .catch(() => this.slots.set(path, "missing"));
+      .catch(() => {
+        this.slots.set(path, "missing");
+        this.lack(path);
+      });
     return null;
   }
 
@@ -622,7 +650,12 @@ export class LandLayer {
             .map(({ level, x, y }) => ({ level, x, y }))
             .sort((a, b) => a.level - b.level),
         )
-        .catch(() => []);
+        .catch(() => {
+          // Asked again with the next cells, not remembered as "no blocks".
+          this.blocks = null;
+          this.lack("ground texture mapping of the level of detail");
+          return [];
+        });
     }
     return this.blocks.then(
       (blocks) =>
@@ -652,13 +685,16 @@ export class LandLayer {
         this.texture(found.texture);
       }
     } catch {
-      this.mappings.set(name, "missing");
+      // Not final: the next cells ask again.
+      this.mappings.delete(name);
+      this.lack(`ground texture of block ${name}`);
     }
   }
 
   /** A texture that could not be had: the ground goes without, and the view is drawn again. */
   private failed(path: string) {
     this.textures.set(path, "missing");
+    this.lack(path);
     if (!this.disposed) {
       this.changed();
     }

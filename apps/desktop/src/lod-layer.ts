@@ -13,11 +13,15 @@ import { type GroundSide, TOP_ONLY, UNDERSIDE_ALPHA, UNDERSIDE_ONLY } from "./gr
 import { CELL } from "./map-places";
 import type { RealTopsView } from "./real-tops";
 import { texturesToDelete } from "./texture-use";
+import type { ViewGap } from "./view-gaps";
 
 /** How close, in block sizes, the camera has to be for a block to split. */
 const SPLIT = 2.4;
 /** How many blocks are fetched at once. */
 const PARALLEL = 4;
+/** How often a block that failed to load is asked for again, and the pause before, per try. */
+const RETRIES = 3;
+const RETRY_MS = 1500;
 /** How many blocks are kept in graphics memory. */
 const KEPT = 360;
 /** The largest side of a block's own land texture, and of shared ones. */
@@ -151,6 +155,8 @@ interface Loaded {
   land: Surface[] | "loading" | "missing";
   objects: Surface[] | "loading" | "missing" | "none";
   used: number;
+  /** Whether the block failed to load and is to be asked for again. */
+  retry?: boolean;
 }
 
 /** A shared texture: being fetched, there, or not to be had. */
@@ -218,6 +224,8 @@ export class LodLayer {
   private readonly textures = new Map<string, Shared>();
   private readonly queue: { key: string; tile: LodTile; distance: number }[] = [];
   private running = 0;
+  /** How often each block was asked for again after a failure. */
+  private readonly tries = new Map<string, number>();
   private frame = 0;
   private disposed = false;
   /** The blocks drawn last, and a name for that set. */
@@ -235,6 +243,8 @@ export class LodLayer {
     private readonly world: string,
     tiles: LodTile[],
     private readonly changed: () => void,
+    /** Told what could not be loaded, for the view's chip. */
+    private readonly gap: (gap: ViewGap) => void = () => {},
   ) {
     this.program = program(gl, VERTEX, FRAGMENT);
     for (const tile of tiles) {
@@ -487,9 +497,14 @@ export class LodLayer {
         .lodMesh(this.world, level, x, y, false)
         .then((mesh) => {
           entry.land = mesh === null ? "missing" : this.upload(mesh);
+          if (mesh === null) {
+            // The index has the block, the file is not there: said, not a silent hole.
+            this.gap({ kind: "failed", layer: "land" });
+          }
         })
         .catch(() => {
           entry.land = "missing";
+          entry.retry = true;
         });
       const objects = next.tile.objects
         ? this.api
@@ -499,15 +514,40 @@ export class LodLayer {
             })
             .catch(() => {
               entry.objects = "missing";
+              entry.retry = true;
             })
         : Promise.resolve();
       Promise.all([land, objects]).finally(() => {
         this.running -= 1;
+        if (entry.retry === true) {
+          this.retryLater(next.key, entry);
+        }
         if (!this.disposed) {
           this.changed();
         }
       });
     }
+  }
+
+  /**
+   * A block that failed to load is asked for again after a pause, a few
+   * times, rather than staying a hole for good; after that the view says so.
+   */
+  private retryLater(name: string, entry: Loaded) {
+    const tries = (this.tries.get(name) ?? 0) + 1;
+    this.tries.set(name, tries);
+    if (tries > RETRIES) {
+      this.gap({ kind: "failed", layer: "land" });
+      return;
+    }
+    setTimeout(() => {
+      if (this.disposed || this.loaded.get(name) !== entry) {
+        return;
+      }
+      this.free(entry);
+      this.loaded.delete(name);
+      this.changed();
+    }, RETRY_MS * tries);
   }
 
   /** Puts a block's surfaces into graphics memory. */
@@ -624,7 +664,10 @@ export class LodLayer {
     const old = [...this.loaded.entries()]
       .filter(
         ([name, entry]) =>
-          !drawn.has(name) && entry.land !== "loading" && entry.objects !== "loading",
+          !drawn.has(name) &&
+          !this.roots.some((root) => key(root.level, root.x, root.y) === name) &&
+          entry.land !== "loading" &&
+          entry.objects !== "loading",
       )
       .sort((a, b) => a[1].used - b[1].used)
       .slice(0, this.loaded.size - KEPT);
