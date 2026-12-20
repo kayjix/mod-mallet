@@ -1509,9 +1509,10 @@ export function MapView3D({
         land.current?.loadWorld(shown.bounds, () => redraw());
       }
     };
-    api
-      .lodTiles(world.name)
-      .then((found) => {
+    // Only a failed call falls back to the land; what happens with a
+    // found answer is handled in its own place.
+    api.lodTiles(world.name).then(
+      (found) => {
         if (gone) {
           return;
         }
@@ -1533,14 +1534,15 @@ export function MapView3D({
           // The relief of the height samples stays.
           fromLand();
         }
-      })
-      .catch((error: unknown) => {
+      },
+      (error: unknown) => {
         // The level of detail could not be read: the land stands in for it.
         if (!gone) {
           console.warn("level of detail unavailable", error);
           fromLand();
         }
-      });
+      },
+    );
     return () => {
       gone = true;
       unwatch();

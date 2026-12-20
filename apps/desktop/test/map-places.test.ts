@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MapSpot } from "../src/generated/rendered-report";
-import { spotsNear, worldShowing } from "../src/map-places.ts";
+import { readLand, spotsNear, worldShowing } from "../src/map-places.ts";
 
 test("a spot in a city inside its walls takes the places of the world it is drawn on", () => {
   // The land with a walled city drawn on it, and an island of a mod.
@@ -44,4 +44,13 @@ test("a world without cities lists only its own", () => {
     (each) => each.spot.finding,
   );
   assert.deepEqual(found, ["elsewhere"]);
+});
+
+test("land that cannot be read is null, not a throw", () => {
+  const base = { columns: 1, rows: 1, samples: 1, lowest: 0, highest: 10 };
+  assert.equal(readLand({ ...base, heights: "!!not base64!!", water: "AA==" } as never), null);
+  assert.equal(readLand({ ...base, heights: "AAA=", water: "!!" } as never), null);
+  assert.equal(readLand({ ...base, heights: "AAA=" } as never), null);
+  const land = readLand({ ...base, heights: "AAA=", water: "AA==" } as never);
+  assert.equal(land?.width, 1);
 });

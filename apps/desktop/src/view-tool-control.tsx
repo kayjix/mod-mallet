@@ -292,6 +292,10 @@ export function useToolControl({
 
   /** Sets a dial to its value at `to` and says it in the words the bar and the ring use (ADR 0104). */
   const turnDial = (tool: ViewToolSpec, dial: ToolDial, to: number) => {
+    // A tool that is switched off keeps its dials where they are.
+    if (tool.disabled === true) {
+      return;
+    }
     const index = Math.min(dial.values.length - 1, Math.max(0, to));
     const value = dial.values[index] ?? dialValue(tool, dial);
     if (value !== dialValue(tool, dial)) {
@@ -364,6 +368,7 @@ export function useToolControl({
       if (
         event.button !== 0 ||
         tool === null ||
+        tool.disabled === true ||
         level === undefined ||
         !holds(event, modifierOf(currentBindings(), "tool.drag"))
       ) {
@@ -385,7 +390,7 @@ export function useToolControl({
       const started = drag.current;
       const tool = now.current.current;
       const level = tool?.level ?? tool?.strength;
-      if (started === null || tool === null || level === undefined) {
+      if (started === null || tool === null || tool.disabled === true || level === undefined) {
         return false;
       }
       const dy = started.y - event.clientY;
@@ -411,6 +416,7 @@ export function useToolControl({
       const dial = tool === null ? undefined : dialOf(tool, "level");
       if (
         tool === null ||
+        tool.disabled === true ||
         dial === undefined ||
         !holds(event, modifierOf(currentBindings(), "tool.drag"))
       ) {

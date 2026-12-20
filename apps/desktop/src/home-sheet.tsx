@@ -24,17 +24,22 @@ export function HomeSheet({
 }) {
   const p = usePromiseTexts();
   const root = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  // Focus the panel once when it opens, not again whenever the parent renders.
   useEffect(() => {
     root.current?.focus();
+  }, []);
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
-        onClose();
+        close.current();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, []);
   return (
     <>
       <div className="home-sheet-backdrop" aria-hidden="true" onMouseDown={onClose} />

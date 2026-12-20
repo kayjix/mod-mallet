@@ -403,7 +403,9 @@ export class LandLayer {
           this.show(land);
         }
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        console.warn("land of the area unavailable", error);
+      });
   }
 
   private show(land: AreaLand) {

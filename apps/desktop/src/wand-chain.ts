@@ -134,7 +134,7 @@ const WAND_LARGER = 4;
 /** A link may always be this long, in game units (about 7 m). */
 const WAND_LARGE = 512;
 
-/** How close two parts of a building must come to be built together, in game units (about 11 cm). */
+/** How close two parts of a building must come to be built together, in game units: they must touch. */
 const BUILT_MARGIN = 0;
 
 /** How close the underside of a part must come to what it rests on, in game units (about 23 cm). */
@@ -627,6 +627,9 @@ export function restoreChain(parts: readonly WandPart[], start: number, level: n
     while (grew && chain.length < WAND_MOST) {
       grew = false;
       for (const index of own) {
+        if (chain.length >= WAND_MOST) {
+          break;
+        }
         if (!known.has(index) && chain.some((holder) => standsOnOrIn(parts, index, holder))) {
           known.add(index);
           chain.push(index);
@@ -651,6 +654,9 @@ export function restoreChain(parts: readonly WandPart[], start: number, level: n
       );
     });
     for (const index of ring) {
+      if (chain.length >= WAND_MOST) {
+        break;
+      }
       known.add(index);
       chain.push(index);
     }

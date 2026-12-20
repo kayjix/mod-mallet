@@ -50,6 +50,14 @@ export function pathEditKey(id: string): string {
   return `${PATHEDIT}${id}`;
 }
 
+/** The kinds of edit this window knows; a stored one of another kind is not read. */
+const PATH_TOOL_TYPES: ReadonlySet<string> = new Set<PathTool["type"]>([
+  "connect",
+  "block",
+  "fill",
+  "attach-door",
+]);
+
 /** Reads a choice's value as an edit; null for one that is not. */
 export function readPathEdit(value: string | null | undefined): PathEdit | null {
   if (typeof value !== "string") {
@@ -67,7 +75,10 @@ export function readPathEdit(value: string | null | undefined): PathEdit | null 
       typeof parsed.id === "string" &&
       typeof parsed.order === "number" &&
       typeof parsed.tool === "object" &&
-      parsed.tool !== null
+      parsed.tool !== null &&
+      "type" in parsed.tool &&
+      typeof parsed.tool.type === "string" &&
+      PATH_TOOL_TYPES.has(parsed.tool.type)
     ) {
       return parsed as PathEdit;
     }

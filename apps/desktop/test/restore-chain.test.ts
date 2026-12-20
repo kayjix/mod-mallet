@@ -73,3 +73,19 @@ test("the check names what another mod stood on what goes back", () => {
   const others = scene.map((_, index) => index).filter((index) => !chain.includes(index));
   assert.deepEqual(names(standingOn(scene, chain, others)), ["Lantern"]);
 });
+
+test("the chain never grows past its cap, even when everything lies inside the first part", () => {
+  const crowd: Named[] = [part("Hall", [0, 0, 200], [900, 900, 200])];
+  for (let index = 0; index < 400; index++) {
+    crowd.push(
+      part(
+        `Crate${index}`,
+        [(index % 20) * 40 - 400, Math.floor(index / 20) * 40 - 400, 60],
+        [10, 10, 10],
+      ),
+    );
+  }
+  const chain = restoreChain(crowd, 0, RESTORE_LEVELS.standing);
+  assert.ok(chain.length <= 300, `${chain.length}`);
+  assert.ok(chain.length > 1);
+});

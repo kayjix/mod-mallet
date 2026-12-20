@@ -1676,6 +1676,9 @@ export class AreaLayer {
           ? uvs
           : new Float32Array((positions.length / 3) * 2);
       const first = this.pool.add(positions, normalsOf(positions, indices), fitting, indices);
+      if (first < 0) {
+        continue;
+      }
       const texture = shape.texture ?? null;
       const last = surfaces[surfaces.length - 1];
       if (
@@ -1747,7 +1750,13 @@ export class AreaLayer {
             this.changed();
           });
         })
-        .catch(() => this.textures.set(path, "missing"));
+        .catch(() => {
+          this.textures.set(path, "missing");
+          if (!this.disposed) {
+            this.changes += 1;
+            this.changed();
+          }
+        });
     }
     return "pending";
   }

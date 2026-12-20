@@ -109,3 +109,11 @@ test("every refusal is told in every language", () => {
     assert.ok(texts.refused({ type: "overlaps", count: 2 }).includes("2"));
   }
 });
+
+test("an edit of an unknown kind is not read", () => {
+  const stored = (type: string) =>
+    JSON.stringify({ id: "a", order: 1, location: {}, tool: { type } });
+  assert.notEqual(readPathEdit(stored("block")), null);
+  assert.equal(readPathEdit(stored("teleport")), null);
+  assert.equal(readPathEdit(JSON.stringify({ id: "a", order: 1, location: {}, tool: {} })), null);
+});
