@@ -9,6 +9,7 @@
 import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSession } from "./Actions";
+import { ANCHORS_FAILED, readAnchorsAnswer } from "./anchor-lookup";
 import type { Api } from "./api";
 import { type AreaLayer, isGamePlugin } from "./area-layer";
 import { collisionsBarTexts } from "./collisions-bar-texts";
@@ -104,17 +105,28 @@ export function usePassageSegments(
  * passage is decided. Null where the ties cannot be read: that is not "tied
  * to nothing", and a caller must not hide parts on its word.
  */
-export async function tiedIn(
-  api: Api,
-  place: string,
-  objects: ObjectRef[],
-): Promise<Map<string, ObjectAnchors> | null> {
+export async function tiedIn(api: Api, place: string, objects: ObjectRef[]): Promise<TiedIn> {
   const asked = objects.filter((object) => !isGamePlugin(object.plugin));
   if (asked.length === 0) {
-    return new Map();
+    return { tied: new Map(), plugins: [] };
   }
-  const found = await api.objectAnchors(place, asked).catch(() => null);
-  return found === null ? null : new Map(found.map((one) => [matchKey(one.object), one] as const));
+  const read = await api
+    .objectAnchorsAnswer(place, asked)
+    .then(readAnchorsAnswer)
+    .catch(() => ANCHORS_FAILED);
+  return {
+    tied:
+      read.anchors === null
+        ? null
+        : new Map(read.anchors.map((one) => [matchKey(one.object), one] as const)),
+    plugins: read.plugins,
+  };
+}
+
+/** What {@link tiedIn} came to: the ties by object, or null and the plugins that could not be read. */
+export interface TiedIn {
+  tied: Map<string, ObjectAnchors> | null;
+  plugins: string[];
 }
 
 /** What the last decision of a whole passage did, said right under its head. */
@@ -269,6 +281,7 @@ export function PassageHead({
   outcome,
   pending,
   stays,
+  checking = false,
   previewed,
   gameKept,
   bringBack,
@@ -294,6 +307,8 @@ export function PassageHead({
   pending: boolean;
   /** What of the side given up stays, as the passage is decided now. */
   stays: StayingPart[];
+  /** Whether what stays is still being worked out: then nothing is said to stay or to go. */
+  checking?: boolean;
   /** While a choice of the bar is pointed at: what keeping it would leave of the other side, and bring back. */
   previewed: { side: PassageKeep; stays: StayingPart[]; restored: RestoredObject[] } | null;
   /** Whether the passage is kept as the game has it (ADR 0117). */
@@ -461,23 +476,24 @@ export function PassageHead({
         </div>
         <PassageSideColumn side={1} passage={passage} looks={looks} />
         <div className="passage-notes">
-          {pending && (
+          {(pending || checking) && (
             <Notice tone="neutral" role="status" row>
               <p>{p.deciding}</p>
             </Notice>
           )}
-          {!pending && previewed !== null && previewed.restored.length > 0 && (
+          {!pending && !checking && previewed !== null && previewed.restored.length > 0 && (
             <Notice tone="neutral" role="status" row>
               <p>{bringsBackLine(p, previewed.restored)}</p>
             </Notice>
           )}
-          {!pending && previewed !== null && previewed.stays.length > 0 && (
+          {!pending && !checking && previewed !== null && previewed.stays.length > 0 && (
             <Notice tone="neutral" role="status" row>
               <p>{p.wouldStay(previewed.stays.length, other(previewed.side))}</p>
               <StayList stays={previewed.stays} passage={passage} segments={segments} />
             </Notice>
           )}
           {!pending &&
+            !checking &&
             previewed === null &&
             stays.length > 0 &&
             kept !== undefined &&

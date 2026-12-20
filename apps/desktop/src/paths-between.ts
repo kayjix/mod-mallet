@@ -6,6 +6,7 @@
 
 import type { PathFixChoice } from "./generated/loaded-patch";
 import type { LostPlace, PathConflict, RenderedReport } from "./generated/rendered-report";
+import { CELL } from "./map-places.ts";
 import type { PatchChoices } from "./patch";
 
 /** The prefix of the choices about meshes between mods. */
@@ -206,9 +207,6 @@ export function lostCounts(lost: LostPlace[]): LostCounts {
   return counts;
 }
 
-/** Game units per cell side. */
-const CELL_UNITS = 4096;
-
 /**
  * Where a mesh lies, for people: outside the nearest place of the map with
  * a name (a city's worldspace shares the coordinates of the land it lies
@@ -229,8 +227,8 @@ export function readablePlace(
       candidate.name === location.world || (candidate.children ?? []).includes(location.world),
   );
   const at = lostOf(conflict)[0]?.destination.position ?? [
-    (location.x + 0.5) * CELL_UNITS,
-    (location.y + 0.5) * CELL_UNITS,
+    (location.x + 0.5) * CELL,
+    (location.y + 0.5) * CELL,
     0,
   ];
   let best: { name: string; distance: number } | null = null;
@@ -244,7 +242,7 @@ export function readablePlace(
     }
   }
   // Farther than about two cells, a place's name says little.
-  if (best === null || best.distance > CELL_UNITS * 2.5) {
+  if (best === null || best.distance > CELL * 2.5) {
     return { name: spellOut(location.world), near: false, aside: conflict.place };
   }
   return { name: best.name, near: true, aside: conflict.place };

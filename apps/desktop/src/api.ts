@@ -7,6 +7,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { AnchorsAnswer } from "./generated/anchors-answer";
 import type { AreaLand } from "./generated/area-land";
 import type { AreaObjects } from "./generated/area-objects";
 import type { AreaPaths } from "./generated/area-paths";
@@ -261,6 +262,11 @@ export interface Api {
    * the setup cannot be read.
    */
   objectAnchors(worldOrCell: string, objects: ObjectRef[]): Promise<ObjectAnchors[] | null>;
+  /**
+   * As `objectAnchors`, and where the ties are not known it says why: which
+   * plugins could not be read. Read it with `readAnchorsAnswer`.
+   */
+  objectAnchorsAnswer(worldOrCell: string, objects: ObjectRef[]): Promise<AnchorsAnswer>;
   /**
    * The paths characters walk on that run over `objects`, which are about to
    * be hidden: in the worldspace `worldOrCell` near the point `x`, `y`, or,
@@ -628,6 +634,8 @@ const tauriApi: Api = {
   gameIcon: () => invoke<string | null>("game_icon"),
   objectAnchors: (worldOrCell, objects) =>
     invoke<ObjectAnchors[] | null>("object_anchors", { worldOrCell, objects }),
+  objectAnchorsAnswer: (worldOrCell, objects) =>
+    invoke<AnchorsAnswer>("object_anchors_answer", { worldOrCell, objects }),
   hiddenWalkways: (worldOrCell, x, y, objects) =>
     invoke<HiddenWalkways | null>("hidden_walkways", { worldOrCell, x, y, objects }),
   walkwayReach: (worldOrCell, x, y, objects) =>

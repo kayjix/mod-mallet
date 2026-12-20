@@ -73,7 +73,7 @@ import {
   STEPS,
   stepLabel,
   TURNS,
-  useAnchorsOf,
+  useAnchorsLookup,
   useCarriedPaths,
   useCollisionAfter,
   useWalked,
@@ -297,6 +297,8 @@ export interface MovePanelState {
   retryWalked: () => void;
   /** Whether what the game relies on could not be read. */
   anchorsFailed: boolean;
+  /** The plugins that could not be read, when that is why the ties are not known. */
+  anchorsPlugins: string[];
   /** What the move does to the paths (ADR 0096); undefined while asking or still. */
   carried: MovedPaths | null | undefined;
   /** The choices as they would be with the move, to check what it touches. */
@@ -372,7 +374,8 @@ export function useMoveMode({
     before: { object: ObjectRef; move: Move | null }[];
     spots: string[];
   } | null>(null);
-  const anchors = useAnchorsOf(on ? place : null, selection);
+  const anchorsLookup = useAnchorsLookup(on ? place : null, selection);
+  const anchors = anchorsLookup?.anchors;
   const {
     pieces: walked,
     failed: walkedFailed,
@@ -750,6 +753,7 @@ export function useMoveMode({
       walkedFailed,
       retryWalked,
       anchorsFailed,
+      anchorsPlugins: anchorsLookup?.plugins ?? [],
       carried,
       whatIf,
       moving,
@@ -951,7 +955,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
   const c = useViewControlTexts();
   const { lang } = useSession();
   const { selection, draft, locked, careful, walked, carried } = state;
-  const { walkedFailed, retryWalked, anchorsFailed } = state;
+  const { walkedFailed, retryWalked, anchorsFailed, anchorsPlugins } = state;
   const carriedLine =
     carried === undefined || carried === null ? { lost: 0, longer: 0 } : reachLost(carried);
   const [opened, setOpened] = useState<Opened>(null);
@@ -1193,7 +1197,7 @@ export function MovePanel({ state }: { state: MovePanelState }) {
       </BadgeRow>
       {carried !== undefined && carried !== null && <MovePathsGaps paths={carried} />}
       {walkedFailed && <LookupUnknown what="walks" lang={lang} onRetry={retryWalked} />}
-      {anchorsFailed && <LookupUnknown what="anchors" lang={lang} />}
+      {anchorsFailed && <LookupUnknown what="anchors" lang={lang} plugins={anchorsPlugins} />}
       {opened === "locked" && locked > 0 && (
         <p className="aside relief-object-warning">{m.lockedTakeOut(locked)}</p>
       )}

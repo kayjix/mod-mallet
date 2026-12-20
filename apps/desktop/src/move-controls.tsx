@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
-import { type AnchorsByKey, anchorsByKey } from "./anchor-lookup";
+import { type AnchorsByKey, anchorsByKey, readAnchorsAnswer } from "./anchor-lookup";
 import type { Api } from "./api";
 import { type AreaLayer, isNature, overlapDepth, ownerOf, type PartTools } from "./area-layer";
 import { objectMoves } from "./carried-paths";
@@ -46,21 +46,36 @@ export { stepLabel };
 const AROUND = 2048;
 
 /** What is known of the ties of several objects, asked once per place and set. */
-const asked = new Map<string, Promise<AnchorsByKey | null>>();
+const asked = new Map<string, Promise<AnchorsLookup>>();
+
+/** The ties are not known and no reason can be given. */
+const LOOKUP_FAILED: AnchorsLookup = { anchors: null, plugins: [] };
+
+/** What asking for the ties of some objects came to: by object, or not known and why. */
+export interface AnchorsLookup {
+  anchors: AnchorsByKey | null;
+  plugins: string[];
+}
 
 function anchorsOf(api: Api, place: string, objects: ObjectRef[]) {
   const key = `${place}|${objects.map(matchKey).sort().join(",")}`;
   let found = asked.get(key);
   if (found === undefined) {
-    const asking: Promise<AnchorsByKey | null> = api
-      .objectAnchors(place, objects)
-      .then((all) => (all === null ? null : anchorsByKey(all)))
-      .catch(() => null);
+    const asking: Promise<AnchorsLookup> = api
+      .objectAnchorsAnswer(place, objects)
+      .then((answer) => {
+        const read = readAnchorsAnswer(answer);
+        return {
+          anchors: read.anchors === null ? null : anchorsByKey(read.anchors),
+          plugins: read.plugins,
+        };
+      })
+      .catch(() => LOOKUP_FAILED);
     found = asking;
     asked.set(key, asking);
     // Where the game could not be asked, it is asked again next time.
     void asking.then((all) => {
-      if (all === null && asked.get(key) === asking) {
+      if (all.anchors === null && asked.get(key) === asking) {
         asked.delete(key);
       }
     });
@@ -73,14 +88,25 @@ function anchorsOf(api: Api, place: string, objects: ObjectRef[]) {
  * in the list): undefined while asking, null where it cannot be told.
  */
 export function useAnchorsOf(place: string | null, objects: AreaObject[]) {
+  return useAnchorsLookup(place, objects)?.anchors;
+}
+
+/**
+ * As {@link useAnchorsOf}, and where the ties are not known, the plugins that
+ * could not be read, when that is why.
+ */
+export function useAnchorsLookup(
+  place: string | null,
+  objects: AreaObject[],
+): AnchorsLookup | undefined {
   const { api } = useSession();
-  const [found, setFound] = useState<AnchorsByKey | null | undefined>(undefined);
+  const [found, setFound] = useState<AnchorsLookup | undefined>(undefined);
   const ids = useMemo(() => objects.map((object) => object.id), [objects]);
   const key = ids.map(matchKey).join(",");
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the objects.
   useEffect(() => {
     if (place === null || ids.length === 0) {
-      setFound(null);
+      setFound(LOOKUP_FAILED);
       return;
     }
     let outdated = false;

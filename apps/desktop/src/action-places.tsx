@@ -9,12 +9,14 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { actionPlaceTexts } from "./action-places-texts";
+import { ANCHORS_FAILED, type AnchorsRead, readAnchorsAnswer } from "./anchor-lookup";
 import type { Api } from "./api";
 import type { ActionPlace, AreaObject, AreaObjects } from "./generated/area-objects";
 import type { Anchor, ObjectAnchors } from "./generated/object-anchors";
 import type { ObjectRef } from "./generated/rendered-report";
 import type { SpotReach, SpotsReach } from "./generated/spots-reach";
 import type { Destination } from "./generated/walkway-reach";
+import { LookupUnknown } from "./lookup-unknown";
 import { type Move, moveOf, withMoves } from "./moves";
 import { useMovesTexts } from "./moves-texts";
 import { useAnchors } from "./object-actions";
@@ -605,7 +607,8 @@ export function FollowHiding({
     gone.map((destination) => ({ object: destination.object, at: destination.position })),
     hidden,
   );
-  const anchors = useAnchorsOfAll(gone.length === 0 ? null : place, gone);
+  const asked = useAnchorsOfAll(gone.length === 0 ? null : place, gone);
+  const anchors = asked?.anchors;
   const hiddenKeys = useDecisions().decisions.hiddenKeys;
   if (gone.length === 0) {
     return null;
@@ -613,6 +616,8 @@ export function FollowHiding({
   const interior = centre === null;
   const groundOf = (destination: Destination) =>
     reach?.find((spot) => matchKey(spot.object) === matchKey(destination.object))?.ground ?? null;
+  // The game could not say what it relies on: nothing is moved or hidden meanwhile.
+  const tiesUnknown = asked !== undefined && anchors === null;
   const locked = (destination: Destination) =>
     anchors?.find((found) => matchKey(found.object) === matchKey(destination.object))?.verdict ===
     "locked";
@@ -626,13 +631,15 @@ export function FollowHiding({
   });
   const movable = gone.filter(
     (destination) =>
+      !tiesUnknown &&
       !locked(destination) &&
       groundOf(destination) !== null &&
       moveOf(patchChoices, destination.object) === null &&
       !hiddenKeys.has(matchKey(destination.object)),
   );
   const hideable = gone.filter(
-    (destination) => !locked(destination) && !hiddenKeys.has(matchKey(destination.object)),
+    (destination) =>
+      !tiesUnknown && !locked(destination) && !hiddenKeys.has(matchKey(destination.object)),
   );
   const moveAll = () =>
     setPatchChoices(
@@ -662,6 +669,7 @@ export function FollowHiding({
       <p>
         <strong>{a.followTitle(gone.length)}</strong> <span className="aside">{a.followHint}</span>
       </p>
+      {tiesUnknown && <LookupUnknown what="ties" lang={lang} plugins={asked.plugins} />}
       <ul>
         {gone.map((destination) => {
           const ground = groundOf(destination);
@@ -689,7 +697,7 @@ export function FollowHiding({
               {destination.name ??
                 `${destination.object.plugin} ${destination.object.localId.toString(16)}`}
               {state !== null && <span className="aside"> · {state}</span>}
-              {!locked(destination) && !isHidden && move === null && (
+              {!tiesUnknown && !locked(destination) && !isHidden && move === null && (
                 <span className="relief-object-buttons">
                   <button
                     type="button"
@@ -769,10 +777,10 @@ export function FollowHiding({
 function useAnchorsOfAll(
   place: string | null,
   destinations: Destination[],
-): ObjectAnchors[] | null | undefined {
+): AnchorsRead | undefined {
   const { api } = useSession();
   const key = destinations.map((destination) => matchKey(destination.object)).join(",");
-  const [found, setFound] = useState<{ key: string; anchors: ObjectAnchors[] | null } | null>(null);
+  const [found, setFound] = useState<({ key: string } & AnchorsRead) | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the objects.
   useEffect(() => {
     if (place === null || key === "") {
@@ -780,15 +788,15 @@ function useAnchorsOfAll(
     }
     let outdated = false;
     api
-      .objectAnchors(
+      .objectAnchorsAnswer(
         place,
         destinations.map((destination) => destination.object),
       )
-      .then((anchors) => !outdated && setFound({ key, anchors }))
-      .catch(() => !outdated && setFound({ key, anchors: null }));
+      .then((answer) => !outdated && setFound({ key, ...readAnchorsAnswer(answer) }))
+      .catch(() => !outdated && setFound({ key, ...ANCHORS_FAILED }));
     return () => {
       outdated = true;
     };
   }, [api, place, key]);
-  return found !== null && found.key === key ? found.anchors : undefined;
+  return found !== null && found.key === key ? found : undefined;
 }

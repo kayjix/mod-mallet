@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { errorText } from "./action-run";
 import { actionTexts } from "./action-texts";
+import { readAnchorsAnswer } from "./anchor-lookup";
 import { doorMergeTexts } from "./door-merge-texts";
 import { DoorPanel } from "./doors";
 import type { AreaObject } from "./generated/area-objects";
@@ -124,6 +125,7 @@ function MergePreview({
   const { decisions, setChoices } = useDecisions();
   const [preview, setPreview] = useState<DoorPreview | null | undefined>(undefined);
   const [anchors, setAnchors] = useState<Map<string, ObjectAnchors>>(new Map());
+  const [anchorsUnknown, setAnchorsUnknown] = useState<string[] | null>(null);
   const [refusedPlan, setRefusedPlan] = useState<string | null>(null);
   const a = first.object;
   const b = second.id;
@@ -140,9 +142,14 @@ function MergePreview({
         setPreview(found);
         // Which of the doors quests name, so that they are not hidden.
         const doors = found?.spot?.doors?.doors.map((door) => door.object) ?? [];
-        const ties = doors.length === 0 ? null : await api.objectAnchors(place, doors);
+        const read =
+          doors.length === 0
+            ? { anchors: [] as ObjectAnchors[], plugins: [] as string[] }
+            : readAnchorsAnswer(await api.objectAnchorsAnswer(place, doors));
         if (!outdated) {
-          setAnchors(new Map((ties ?? []).map((tie) => [matchKey(tie.object), tie])));
+          // Where the ties are not known, no door is merged: a quest may name one.
+          setAnchorsUnknown(read.anchors === null ? read.plugins : null);
+          setAnchors(new Map((read.anchors ?? []).map((tie) => [matchKey(tie.object), tie])));
         }
       })
       .catch(() => {
@@ -190,6 +197,15 @@ function MergePreview({
     );
   }
   const keep = async (plan: DoorMerge) => {
+    if (anchorsUnknown !== null) {
+      const said = actionTexts[lang].unknown;
+      setRefusedPlan(
+        anchorsUnknown.length === 0
+          ? said.ties
+          : `${said.ties} ${said.unreadable(anchorsUnknown.join(", "))}`,
+      );
+      return;
+    }
     const quest = plan.hide.find((door) => questDoor(anchors.get(matchKey(door))));
     if (quest !== undefined) {
       setRefusedPlan(m.questDoor(`${quest.plugin} ${objectHex(quest)}`));

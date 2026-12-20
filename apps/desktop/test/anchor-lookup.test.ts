@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { anchorsByKey, isLocked } from "../src/anchor-lookup.ts";
+import { anchorsByKey, isLocked, readAnchorsAnswer } from "../src/anchor-lookup.ts";
 
 const anchor = (plugin: string, localId: number, verdict: "locked" | "free" | "careful") => ({
   object: { plugin, localId },
@@ -26,4 +26,12 @@ test("without an answer for an object, the scan's own flag stands in", () => {
   assert.equal(isLocked(found, object("C.esp", 3, false)), false);
   assert.equal(isLocked(null, object("A.esp", 1, true)), true);
   assert.equal(isLocked(undefined, object("A.esp", 1)), false);
+});
+
+test("an answer without ties says which plugins could not be read", () => {
+  const none = readAnchorsAnswer({ unknown: { why: "plugins-unreadable", plugins: ["A.esp"] } });
+  assert.equal(none.anchors, null);
+  assert.deepEqual(none.plugins, ["A.esp"]);
+  assert.equal(readAnchorsAnswer(null).anchors, null);
+  assert.deepEqual(readAnchorsAnswer({ anchors: [] }), { anchors: [], plugins: [] });
 });
