@@ -6,6 +6,34 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-20
+
+Plan 3, wave 2: what Mod Mallet could not find out is now "unknown"
+instead of "nothing", the automatic run and the patch list say what really
+happened, and the engine and the plugin writer report what they leave out.
+Nothing of what Mod Mallet writes has been tried in the game yet.
+
+### Changed
+
+- Where the game's ties, the walks of characters or what the game relies
+  on could not be read, nothing is hidden or kept on that basis; the page
+  says so and offers Try again (passages, the review, taking every
+  suggestion, moves).
+- Asset duels hold back file overrides while the files you chose in Assets
+  cannot be read; a duel whose actions failed can be picked again.
+- A failed patch install is no longer marked as done, and Undo says what is
+  still in place; an answer Mod Mallet cannot read is not turned into a
+  rule.
+- The patch list shows decisions whose record was not found, and a keep-both
+  is no longer shown as a win for the first side.
+- Preferences are never saved over after they could not be read.
+- A path build with a door or object it cannot shape is refused instead of
+  quietly leaving it out; the plugin writer refuses text it cannot encode.
+- Plugins that cannot be read for furniture and land textures, objects left
+  out of a build and moves not found are carried in the results.
+- The 3D views free their textures, check their shaders and stored inputs,
+  and only plugins named like the games' own count as the game's.
+
 ## [0.21.0] - 2026-12-20
 
 Plan 3, wave 1, from a read-only assessment of the whole code: failures
@@ -1159,7 +1187,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/kayjix/mod-mallet/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/kayjix/mod-mallet/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/kayjix/mod-mallet/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/kayjix/mod-mallet/compare/v0.18.0...v0.19.0
