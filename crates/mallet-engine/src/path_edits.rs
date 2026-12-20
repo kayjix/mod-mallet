@@ -132,7 +132,6 @@ pub fn path_edit(
         Err(reason) => refused(edit.clone(), reason),
         Ok(applied) => described(&read, &editor, &before, &applied),
     };
-    check.earlier_refused = earlier_refused;
     if check.refused.is_none() {
         if !writes {
             check = refused(check.edit, PathEditRefusal::UnsupportedGame);
@@ -140,6 +139,9 @@ pub fn path_edit(
             check = refused(check.edit, reason);
         }
     }
+    // After the refusals above: `refused` starts from an empty check, and
+    // the earlier edits left out stay part of the answer.
+    check.earlier_refused = earlier_refused;
     tracing::info!(
         id = edit.id,
         refused = ?check.refused,

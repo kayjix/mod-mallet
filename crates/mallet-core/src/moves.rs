@@ -153,6 +153,15 @@ pub struct MovedPaths {
     pub navmeshes: Vec<crate::walkway_repair::RepairedPaths>,
     /// Where characters still go, compared with the paths before the move.
     pub reach: crate::reach::WalkwayReach,
+    /// How many objects that stay near the moved ones were left out of what
+    /// the new paths must not run into, because more than the most that is
+    /// read stand there. Not zero: the paths laid may run into them.
+    #[serde(default)]
+    pub standing_left_out: u32,
+    /// Moved objects whose place or model could not be found, so that their
+    /// paths are not carried along.
+    #[serde(default)]
+    pub moves_not_found: u32,
 }
 
 impl MovedPaths {

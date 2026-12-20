@@ -23,17 +23,28 @@ pub(crate) fn forget() {
 
 pub(crate) fn reader(options: &ScanOptions) -> Option<Arc<Mutex<AnchorReader>>> {
     let (game, game_dir) = options.known_game()?;
-    let key = format!("{}|{}", game.id(), game_dir.display());
+    let key = format!(
+        "{}|{}|{}",
+        game.id(),
+        game_dir.display(),
+        options
+            .local_dir
+            .as_deref()
+            .map_or_else(String::new, |dir| dir.display().to_string())
+    );
     let mut kept = READER.lock().ok()?;
     if let Some((known, reader)) = kept.as_ref()
         && *known == key
     {
         return Some(Arc::clone(reader));
     }
-    let reader = Arc::new(Mutex::new(AnchorReader::open(
+    let view = crate::managers::GameView::of(options);
+    let local_dir = view.local_dir(options);
+    let reader = Arc::new(Mutex::new(AnchorReader::open_in(
         game,
         &game_dir,
-        options.local_dir.as_deref(),
+        local_dir.as_deref(),
+        &view.virtual_data,
     )));
     *kept = Some((key, Arc::clone(&reader)));
     Some(reader)
@@ -67,9 +78,19 @@ pub fn object_anchors(
         );
         return None;
     };
+    // One answer per object, in order: a short list is no answer, and an
+    // object without one must not read as free.
+    if found.len() != objects.len() {
+        tracing::warn!(
+            asked = objects.len(),
+            answered = found.len(),
+            "what ties objects to the game is unknown: the answers do not match the objects"
+        );
+        return None;
+    }
     let answers: Vec<ObjectAnchors> = objects
         .iter()
-        .zip(found.into_iter().chain(std::iter::repeat_with(Vec::new)))
+        .zip(found)
         .map(|(object, reasons)| ObjectAnchors {
             object: object.clone(),
             verdict: AnchorVerdict::of(&reasons),

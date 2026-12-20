@@ -81,6 +81,11 @@ pub(crate) fn forget() {
     if let Ok(mut kept) = CHECKED.lock() {
         kept.clear();
     }
+    // The region last laid was read from the setup as it was: it must not
+    // answer a reach check after the setup changed.
+    if let Ok(mut last) = LAST_RELAY.lock() {
+        *last = None;
+    }
 }
 
 /// What names a region laid anew and the setup it was read from.
@@ -339,7 +344,7 @@ pub(crate) fn records(
     if found.len() < repaired.len() {
         return Err(PathBuildRefusal::NotCopied);
     }
-    add_doors(&mut found, &repaired);
+    add_doors(&mut found, &repaired)?;
     let created: Vec<Created<'_>> = made
         .built
         .created
@@ -360,8 +365,12 @@ pub(crate) fn records(
 
 /// Writes the door entries a repair gave to new triangles (a door re-attached
 /// to the ground laid beside it) into the records: until here they only lived
-/// in the planned shapes, and a written copy lost the door.
-fn add_doors(found: &mut [NavmeshRecord], repaired: &[Repaired<'_>]) {
+/// in the planned shapes, and a written copy lost the door. A door on a
+/// triangle the record cannot number is refused, not left out.
+fn add_doors(
+    found: &mut [NavmeshRecord],
+    repaired: &[Repaired<'_>],
+) -> Result<(), PathBuildRefusal> {
     for record in found {
         let Some(mesh) = repaired
             .iter()
@@ -377,7 +386,7 @@ fn add_doors(found: &mut [NavmeshRecord], repaired: &[Repaired<'_>]) {
                 continue;
             }
             let Ok(triangle) = u16::try_from(*triangle) else {
-                continue;
+                return Err(PathBuildRefusal::NotCopied);
             };
             let added = AddedDoor {
                 triangle,
@@ -389,6 +398,7 @@ fn add_doors(found: &mut [NavmeshRecord], repaired: &[Repaired<'_>]) {
             }
         }
     }
+    Ok(())
 }
 
 /// Reads the place of `build` and builds its paths: new meshes for the cells
@@ -536,9 +546,17 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
         }
         let shape = ObjectShape::of(&mut reader, object);
         if shape.model.is_none() && shape.bounds.is_none() {
+            // An object asked for that has no shape could not be given
+            // ground to stand on: refuse, do not drop it quietly.
+            if mine {
+                return Err(PathBuildRefusal::NotRead);
+            }
             continue;
         }
         let Some(found) = placed_object(object, cell.as_ref()) else {
+            if mine {
+                return Err(PathBuildRefusal::NotRead);
+            }
             continue;
         };
         if mine {
@@ -1249,10 +1267,45 @@ mod tests {
             doors_in: Vec::new(),
             kept_flags: Vec::new(),
         }];
-        add_doors(&mut found, &[mesh]);
+        add_doors(&mut found, &[mesh]).unwrap();
         assert_eq!(found[0].doors_in.len(), 1);
         assert_eq!(found[0].doors_in[0].triangle, 2);
         assert_eq!(found[0].doors_in[0].door, door);
+    }
+
+    #[test]
+    fn a_door_on_a_triangle_too_high_to_number_is_refused() {
+        let before = square(1);
+        let mut after = square(1);
+        after
+            .doors
+            .push((70_000, RecordId::new("house.esp", 0x800)));
+        let none = BTreeSet::new();
+        let mesh = Repaired {
+            before: &before,
+            after: &after,
+            removed: &none,
+            water: &none,
+        };
+        let mut found = vec![NavmeshRecord {
+            navmesh: id(1),
+            plugin: "Skyrim.esm".to_owned(),
+            masters: Vec::new(),
+            flags: 0,
+            form_version: 44,
+            place: before.place.clone(),
+            cell: id(0x20),
+            grid: None,
+            fields: Vec::new(),
+            relinked: Vec::new(),
+            doors_out: Vec::new(),
+            doors_in: Vec::new(),
+            kept_flags: Vec::new(),
+        }];
+        assert_eq!(
+            add_doors(&mut found, &[mesh]),
+            Err(PathBuildRefusal::NotCopied)
+        );
     }
 
     fn marker(name: &str, position: [i32; 3]) -> PlacedDestination {

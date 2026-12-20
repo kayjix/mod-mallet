@@ -55,7 +55,15 @@ struct Pictures {
 /// A key for the setup `options` describe.
 pub(crate) fn setup_key(options: &ScanOptions) -> Option<String> {
     let (game, game_dir) = options.known_game()?;
-    Some(format!("{}|{}", game.id(), game_dir.display()))
+    Some(format!(
+        "{}|{}|{}",
+        game.id(),
+        game_dir.display(),
+        options
+            .local_dir
+            .as_deref()
+            .map_or_else(String::new, |dir| dir.display().to_string())
+    ))
 }
 
 /// Forgets the plugins, files and landscape textures read for the 3D views,
@@ -144,6 +152,7 @@ pub fn area_objects(
     let actions = action_places(&mut reader, &placed);
     let markers = markers_of(&mut reader, &placed);
     let characters = characters_of(&mut reader, world, centre, radius);
+    let unreadable = unreadable_of(options, &reader);
     let objects = drawable(&mut reader, placed);
     tracing::info!(
         world,
@@ -159,6 +168,7 @@ pub fn area_objects(
         actions,
         characters,
         markers,
+        unreadable,
     })
 }
 
@@ -176,6 +186,7 @@ pub fn interior_objects(options: &ScanOptions, cell: &str) -> Option<AreaObjects
         return None;
     }
     let actions = action_places(&mut reader, &placed);
+    let unreadable = unreadable_of(options, &reader);
     let objects = drawable(&mut reader, placed);
     let (centre, radius) = frame(&objects);
     tracing::info!(
@@ -192,7 +203,18 @@ pub fn interior_objects(options: &ScanOptions, cell: &str) -> Option<AreaObjects
         actions,
         characters: Vec::new(),
         markers: Vec::new(),
+        unreadable,
     })
+}
+
+/// What could not be read for a place: the plugins whose furniture was not
+/// read whole, and the archives or load order of the meshes and textures.
+fn unreadable_of(options: &ScanOptions, reader: &AreaReader) -> Vec<String> {
+    let mut found: Vec<String> = reader.actions_unreadable().to_vec();
+    if let Some(library) = library(options) {
+        found.extend(library.unreadable().iter().cloned());
+    }
+    found
 }
 
 /// The editor IDs of the interior cells of the setup, sorted, for finding a
@@ -443,9 +465,13 @@ fn land_within(
         elapsed_ms = started.elapsed().as_millis(),
         "read the land of a place up close"
     );
+    let unreadable = textures
+        .as_deref()
+        .map_or_else(Vec::new, |textures| textures.unreadable().to_vec());
     Some(AreaLand {
         world: world.to_owned(),
         cells,
+        unreadable,
     })
 }
 

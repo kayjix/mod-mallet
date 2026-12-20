@@ -6,6 +6,11 @@
  */
 export interface AreaRoutes {
   /**
+   * How many regions of paths to build could not be worked out here: the
+   * ways are drawn as if those were not built.
+   */
+  buildsFailed?: number;
+  /**
    * Whether the current choices change the paths here at all; without,
    * every way is as it is.
    */

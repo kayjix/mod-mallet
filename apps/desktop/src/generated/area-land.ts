@@ -10,6 +10,11 @@ export interface AreaLand {
    */
   cells: LandCell[];
   /**
+   * The plugins that could not be read whole: landscape textures they
+   * define are missing, so the ground may be painted wrong.
+   */
+  unreadable?: string[];
+  /**
    * The worldspace, by its internal name.
    */
   world: string;

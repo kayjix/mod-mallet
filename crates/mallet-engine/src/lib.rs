@@ -581,6 +581,23 @@ fn scan_with(
         "read the models of objects that may collide"
     );
     let (read, took) = paths;
+    // The readings come back one per reading asked, in order; anything else
+    // cannot be matched to its place and is not used, and is reported.
+    let read = if read.len() == readings.len() {
+        read
+    } else {
+        tracing::error!(
+            asked = readings.len(),
+            answered = read.len(),
+            "the paths around places came back in another number than asked for: not used"
+        );
+        facts.unreadable.push(mallet_core::facts::UnreadableFile {
+            path: mallet_core::GamePath::new("navmeshes"),
+            reason: "the paths around some places could not be matched to what was asked for"
+                .to_owned(),
+        });
+        Vec::new()
+    };
     let mut read = read.into_iter();
     (facts.navmeshes.near_hidden, facts.navmeshes.destinations) = match hidden_around {
         Some(_) => {

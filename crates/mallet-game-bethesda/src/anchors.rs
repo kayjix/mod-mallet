@@ -819,7 +819,18 @@ impl AnchorReader {
     /// The active plugins of `game` in `game_dir`; `local_dir` holds
     /// `plugins.txt`, as for [`ingest::read_setup`].
     pub fn open(game: Game, game_dir: &Path, local_dir: Option<&Path>) -> Self {
-        let plugins = ingest::active_plugin_files(game, game_dir, local_dir);
+        Self::open_in(game, game_dir, local_dir, &ingest::VirtualData::default())
+    }
+
+    /// [`Self::open`] for a setup whose data directory a mod manager extends
+    /// with the folders of `virtual_data` (ADR 0064).
+    pub fn open_in(
+        game: Game,
+        game_dir: &Path,
+        local_dir: Option<&Path>,
+        virtual_data: &ingest::VirtualData,
+    ) -> Self {
+        let plugins = ingest::active_plugin_files_in(game, game_dir, local_dir, virtual_data);
         Self {
             plugins,
             index: None,

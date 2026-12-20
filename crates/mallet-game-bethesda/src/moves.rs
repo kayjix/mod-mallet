@@ -1176,7 +1176,9 @@ pub(crate) fn copied(
                 };
                 fields.push(Subrecord {
                     signature: field.signature,
-                    data: zstring(&text),
+                    // A name the code page cannot hold is refused, not written
+                    // with other letters.
+                    data: zstring(&text).ok_or(MoveRefusal::NameNotFound)?,
                 });
                 continue;
             }
@@ -1185,9 +1187,9 @@ pub(crate) fn copied(
         let offsets = form_id_offsets(&layout, &field.data).ok_or_else(unknown)?;
         let mut data = field.data.clone();
         for offset in offsets {
-            let Some(old) = read_u32(&data, offset) else {
-                continue;
-            };
+            // A reference that cannot be read cannot be remapped: refused,
+            // not copied as it is into another plugin's numbering.
+            let old = read_u32(&data, offset).ok_or_else(unknown)?;
             let new = remap(old).ok_or(MoveRefusal::NotFound)?;
             if let Some(slot) = data.get_mut(offset..offset + 4) {
                 slot.copy_from_slice(&new.to_le_bytes());
@@ -1207,15 +1209,16 @@ pub(crate) fn copied(
     })
 }
 
-/// Text in the game's code page, ended by a NUL byte; characters beyond
-/// it become `?`.
-fn zstring(text: &str) -> Vec<u8> {
+/// Text in the game's code page, as the readers take it (one byte for each
+/// character up to U+00FF), ended by a NUL byte; `None` if a character is
+/// beyond it.
+fn zstring(text: &str) -> Option<Vec<u8>> {
     let mut bytes: Vec<u8> = text
         .chars()
-        .map(|character| u8::try_from(u32::from(character)).unwrap_or(b'?'))
-        .collect();
+        .map(|character| u8::try_from(u32::from(character)).ok())
+        .collect::<Option<_>>()?;
     bytes.push(0);
-    bytes
+    Some(bytes)
 }
 
 #[cfg(test)]

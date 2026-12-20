@@ -46,6 +46,11 @@ export interface MovedPaths {
    */
   lostDoors: string[];
   /**
+   * Moved objects whose place or model could not be found, so that their
+   * paths are not carried along.
+   */
+  movesNotFound?: number;
+  /**
    * Each navigation mesh that changes: what is taken out, laid and
    * carried along, to draw.
    */
@@ -59,6 +64,12 @@ export interface MovedPaths {
    */
   place: string;
   reach: WalkwayReach;
+  /**
+   * How many objects that stay near the moved ones were left out of what
+   * the new paths must not run into, because more than the most that is
+   * read stand there. Not zero: the paths laid may run into them.
+   */
+  standingLeftOut?: number;
 }
 /**
  * One navigation mesh as the repair changes it.

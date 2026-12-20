@@ -4,6 +4,13 @@
   "description": "The ways in the cells around a point of a worldspace, or in an interior\ncell.",
   "type": "object",
   "properties": {
+    "buildsFailed": {
+      "description": "How many regions of paths to build could not be worked out here: the\nways are drawn as if those were not built.",
+      "type": "integer",
+      "format": "uint32",
+      "default": 0,
+      "minimum": 0
+    },
     "changed": {
       "description": "Whether the current choices change the paths here at all; without,\nevery way is as it is.",
       "type": "boolean"

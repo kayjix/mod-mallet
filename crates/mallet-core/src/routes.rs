@@ -28,6 +28,10 @@ pub struct AreaRoutes {
     /// Whether the current choices change the paths here at all; without,
     /// every way is as it is.
     pub changed: bool,
+    /// How many regions of paths to build could not be worked out here: the
+    /// ways are drawn as if those were not built.
+    #[serde(default)]
+    pub builds_failed: u32,
 }
 
 /// A place a way starts or ends at.
