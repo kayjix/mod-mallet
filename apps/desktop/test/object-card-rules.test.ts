@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SpotPart } from "../src/generated/rendered-report";
-import { hideKindOf } from "../src/object-card-rules.ts";
+import { hideKindOf, hideOfferOf } from "../src/object-card-rules.ts";
 
 function part(over: Partial<SpotPart>): SpotPart {
   return {
@@ -28,4 +28,20 @@ test("a changed object of the game is hidden on its own, not left without a butt
 test("a part the scan marks not hideable is hidden on its own after the ties, not withheld", () => {
   const large = part({ hideable: false, object: { plugin: "Made Up Mod.esp", localId: 0x800 } });
   assert.equal(hideKindOf(large), "on-its-own");
+});
+
+test("the ties still being asked hold the button, they do not offer it", () => {
+  assert.equal(hideOfferOf(undefined, { hideable: true }), "asking");
+});
+
+test("ties that cannot be read withhold hiding for a part the scan marks not hideable", () => {
+  assert.equal(hideOfferOf(null, { hideable: false }), "locked");
+  assert.equal(hideOfferOf(null, { anchored: true, hideable: true }), "locked");
+  assert.equal(hideOfferOf(null, { hideable: true }), "free");
+});
+
+test("a read answer decides over the scan's flags", () => {
+  assert.equal(hideOfferOf({ verdict: "free" }, { hideable: false }), "free");
+  assert.equal(hideOfferOf({ verdict: "locked" }, { hideable: true }), "locked");
+  assert.equal(hideOfferOf({ verdict: "careful" }, { hideable: true }), "careful");
 });

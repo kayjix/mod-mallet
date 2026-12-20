@@ -15,6 +15,7 @@ import { MapView3D } from "./MapView3D";
 import { type Picked, worldOrCell } from "./map-places";
 import { MoveButtons, MovedNote } from "./move-controls";
 import { FreeObjectActions, PartsTogether, spotOf } from "./object-actions";
+import { hideKindOf } from "./object-card-rules.ts";
 import { ObjectReason, ObjectReasonProvider, whereaboutsOf } from "./object-reason";
 import { goesWithSide } from "./patch";
 import type { PathsOverlay } from "./paths-layer";
@@ -190,7 +191,7 @@ export function Stage({
     const part = parts.find(
       (candidate) => objectKey(candidate.object.plugin, candidate.object.localId) === key,
     );
-    if (part !== undefined && !goesWithSide(part)) {
+    if (part !== undefined && hideKindOf(part) === "on-its-own") {
       // A game object a mod changed, or a part the scan keeps from hiding with its side:
       // hidden on its own, after what ties it, with the warnings of any object (3d-interaction book).
       return (
@@ -203,6 +204,7 @@ export function Stage({
             .filter((other) => other.plugin !== part.plugin)
             .map((other) => other.object)}
           conflicts={false}
+          scanHideable={part.hideable}
         />
       );
     }

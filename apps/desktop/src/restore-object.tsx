@@ -18,6 +18,7 @@ import { GameIcon } from "./game-icon";
 import { isGamePlugin } from "./game-plugins";
 import type { AreaObject } from "./generated/area-objects";
 import type { ObjectRef } from "./generated/rendered-report";
+import { InfoTip } from "./info-tip";
 import { modelFile } from "./object-card";
 import { chooseObject, matchKey } from "./patch";
 import { useRestoreTexts } from "./restore-texts";
@@ -281,8 +282,10 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
           </button>
         ))}
       </fieldset>
-      <p className="aside">{s.summary(plan.back.length, plan.hide.length, object.plugin)}</p>
-      <p className="aside">{s.clickHint}</p>
+      <p className="aside">
+        {s.summary(plan.back.length, plan.hide.length, object.plugin)}
+        <InfoTip text={`${s.clickHint} ${s.pathsTold}`} />
+      </p>
       {check.floating.length > 0 && (
         <Notice
           tone="warning"
@@ -313,7 +316,6 @@ export function RestoreObject({ object, view }: { object: AreaObject; view: Rest
       {!check.waiting && check.floating.length === 0 && check.inside.length === 0 && (
         <p className="aside">{s.checked}</p>
       )}
-      <p className="aside">{s.pathsTold}</p>
       <div className="restore-actions">
         <label className="restore-after">
           <input

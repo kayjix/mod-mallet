@@ -15,3 +15,25 @@ import { goesWithSide } from "./patch.ts";
 export function hideKindOf(part: SpotPart): "with-side" | "on-its-own" {
   return goesWithSide(part) ? "with-side" : "on-its-own";
 }
+
+/** What the card offers for hiding an object once its ties are asked. */
+export type HideOffer = "asking" | "locked" | "careful" | "free";
+
+/**
+ * The offer of the hide button: `anchors` is `undefined` while asking, `null`
+ * where the ties cannot be told. Where they cannot be told the scan's own
+ * flags decide, and an object the scan marked as not hideable or anchored is
+ * withheld (fail closed): an unreadable answer never turns into "free".
+ */
+export function hideOfferOf(
+  anchors: { verdict: "free" | "careful" | "locked" } | null | undefined,
+  scan: { anchored?: boolean | null; hideable?: boolean | null },
+): HideOffer {
+  if (anchors === undefined) {
+    return "asking";
+  }
+  if (anchors === null) {
+    return scan.anchored === true || scan.hideable === false ? "locked" : "free";
+  }
+  return anchors.verdict;
+}

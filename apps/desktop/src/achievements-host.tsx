@@ -74,6 +74,8 @@ function useSnapshot(report: RenderedReport, input: AchievementsInput): Snapshot
     }
     const own = book.patches.filter((patch) => Object.keys(patch.decisions).length > 0);
     const spots = reportSpots(report, ignored, patchChoices);
+    // Every broken path, decided or not: the achievements measure how many were decided,
+    // so unlike the open counts they keep the decided ones in the total.
     const broken = (pathConflicts ?? report.pathConflicts ?? []).filter(
       (conflict) => isBroken(conflict) && !isSetAside(conflict, ignored),
     );

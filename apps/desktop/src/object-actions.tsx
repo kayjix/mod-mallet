@@ -21,6 +21,7 @@ import { LocateButton } from "./locate";
 import { MoveButtons, MovedNote } from "./move-controls";
 import { useMovesTexts } from "./moves-texts";
 import { CardChip, CardLine } from "./object-card";
+import { hideOfferOf } from "./object-card-rules.ts";
 import { ObjectConflicts } from "./object-conflicts";
 import { ObjectReason, whereaboutsOf } from "./object-reason";
 import { useObjectReasonTexts } from "./object-reason-texts";
@@ -265,8 +266,11 @@ export function FreeObjectActions({
   interior = false,
   against,
   conflicts: showConflicts = true,
+  scanHideable,
 }: {
   object: AreaObject;
+  /** What the scan says of the part: false withholds hiding where the ties cannot be read. */
+  scanHideable?: boolean;
   /** The worldspace or interior cell it is in. */
   place: string | null;
   tools?: PartTools;
@@ -283,8 +287,9 @@ export function FreeObjectActions({
   const r = useObjectReasonTexts();
   const anchors = useAnchors(place, object.id);
   // Without an answer, the two flags of the placed object decide as before.
-  const locked = anchors === null ? object.anchored : anchors?.verdict === "locked";
-  const careful = anchors?.verdict === "careful";
+  const offer = hideOfferOf(anchors, { anchored: object.anchored, hideable: scanHideable });
+  const locked = offer === "locked";
+  const careful = offer === "careful";
   const hiding = decisions.hiding(object.id);
   // Why the patch hides, moves or keeps it, first; its actions in the row below,
   // always in the same places: hide or show, move, and the ⓘ at the end (ADR 0102, 0105).
