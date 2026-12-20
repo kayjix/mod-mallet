@@ -44,8 +44,7 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
    sign with the count in its corner and ✕ "Pick nothing (Esc)"). The badge
    keeps its place while empty. With paths: the picked triangles and edges
    and one button per path tool instead.
-4. The page's own tools, such as *Paths* (the overlay, with *Sit, lean,
-   sleep, work* while it is on). On Map collisions a passage has no tool
+4. The page's own tools, such as *Paths* (the overlay; with it on, the menu of the nets, see [Paths](paths.md)). On Map collisions a passage has no tool
    here: pointing at a choice in its decision bar shows the place exactly as
    keeping that choice would leave it (the decision's own rule,
    `keptVersion`), what the game relies on of the other side included.
@@ -67,6 +66,54 @@ for screen readers. Left to right in `MapView3D` and `InteriorView`:
 In `MapView3D` the trees, places and the picking tools show only while the
 view draws the objects near the place.
 
+### Tools each view keeps (2026-12-20, package G1)
+
+A bar loses a tool when a page adds its own copy of it, moves it into a menu
+or drops it while rearranging; the user then sees the view get poorer
+without a word. So the tools of each bar are a pure function of the view's
+state (`bar-tools.ts`: `reliefBarTools`, `compareBarTools`, `pathsPageTools`), the
+views draw their bars from that list, and `test/bar-tools.test.ts` asserts
+the list of each view. A tool is removed or doubled only by changing the
+function, the test and this table together.
+
+**The rules.**
+
+- **T1** Every bar draws exactly the tools of its list, each once, in its order.
+- **T2** The height cut has a button of its own in the bar wherever there is
+  something to cut. A page never takes it into a menu (the menu of the nets
+  holds the nets and what a repair takes out, nothing else).
+- **T3** One switch for the places where characters sit, lean, sleep or
+  work, in every bar (`ActionsTool`, one sign, one tooltip). It governs the
+  icons over the objects and the marks of the paths mode alike. A page adds
+  no second one.
+- **T4** The floor switch (down, up, all floors) is in the bar of every room
+  with two or more floors, whatever net, display mode or edit target is on.
+  The floors are counted from every net of the place together (the
+  game's, the mods', the repair's, a repair's taken-out triangles, the pieces
+  being edited), never from the one net a display leaves, and where the place
+  has no paths at all from the heights the objects stand at (`floorsOfPlace`).
+- **T5** Wand and picked badge belong to the objects target, the path tools to
+  the paths target, never both.
+- **T6** The ring button is first and the markings are last.
+
+**The table.** `ring` is the ring button, `target` the Objects | Paths switch,
+`wand` the magic wand, `pick` the picked badge and move button, `paths` the path
+tools, `floors` the floor switch, `page` what the page adds, `cut` the height cut,
+`trees`, `names`, `sit` the one switch of T3, `marks` the markings.
+
+| View | Tools, in order | When |
+|---|---|---|
+| Map 3D relief (Map page) | ring, wand, pick, page (*Paths* mode), cut, trees, names, sit, marks | trees, pick and sit only while the objects near are drawn; the cut only where paths are drawn (it cuts only them outside) |
+| Paths outside (`MapView3D`) | ring, target, wand, pick (objects) or paths (paths), page (*Paths* mode, with it on the menu of the nets), cut, trees, names, sit, marks | target where the page shows paths; the cut once the paths have heights |
+| Room view (`InteriorView`, Map page, place file) | ring, wand, pick, cut, trees, names, sit, marks | the cut always; floors never in a room with one floor |
+| Paths in a room | ring, target, wand, pick or paths, **floors**, page (*Paths* mode and menu of the nets), cut, trees, names, sit, marks | floors in a room with two or more floors, in every mode |
+| Map collisions stage (`collisions-stage.tsx` over either view) | the view's list above, with the page's pin and undo as `page` | as for the view it stands over |
+| Compare stage (`CompareStage3D`) | wand, pick, trees, names, sit, marks, page | no ring, no cut, no floors, no edit target |
+
+The tests: `T1 map 3D relief`, `T1 room view`, `T1 Paths outside`, `T1 Paths in a
+room`, `T1 Map collisions stage`, `T1 Compare stage`, `T2`, `T3`, `T4`, `T5`, `T6`;
+the floors' own rules are tested in `test/floors.test.ts` (`T4 …`).
+
 ### The height cut and the height band
 
 In the interior view (Map collisions, the Paths page and the other pages
@@ -76,6 +123,8 @@ a chosen height like a section view, so that a roof or a floor stacked above
 does not hide the room below. It is off at first and kept per kind of view
 (`mallet.heightCut.interior`). The rules are in `height-cut.ts`, the switch and
 the slider in `height-cut-controls.tsx`.
+
+**Faded instead of cut** (2026-12-20). In a room the objects above the line are not cut away at first but faded: the higher above the line, the fewer of their pixels are drawn (an ordered dither, no sorting, from whole to 15 % over 3 m, `FADE_RAMP`, `FADE_LEAST`) and what is left is tinted light, so that the paths below stay readable and the room is still there. A small button (a ghost) at the top of the slider switches to cutting away, kept as `mallet.heightFade.interior`. Picking ignores what is above the line in both ways, so a click reaches what is below. With *All floors* on, the paths of the floor looked at are drawn whole and those of the others dimmed (`PathsLayer.setFocus`).
 
 **The band** (2026-12-19). The same control has a second end: a lower one,
 below which the paths are left out, so that a net buried deep under what is
@@ -95,7 +144,7 @@ metres above the point, and where the lower end is on, also a metre below it
 (`pickBand`); with the lower end off a pick leaves it off. In the open world the
 same switch (scissors, "Show paths only between two heights", kept as
 `mallet.heightCut.exterior`) stands in the bar of `MapView3D` wherever paths are
-drawn (on the Paths page with the paths on it is the third switch of the panel behind the bar's one sign for how the nets are drawn, handed over by the view as `BarTools`, see [Paths](paths.md)); there the slider spans the heights of the paths drawn (the land would
+drawn (on the Paths page too: the cut is the view's own button, never in the panel of the nets, rule T2); there the slider spans the heights of the paths drawn (the land would
 make it too coarse for a harbour), both ends act on the paths only, it starts
 open at both ends, and a double-click sets the level over the ground under the
 pointer (the ray met with the relief or the fine land, `hitAlongRay`). The slider
@@ -726,6 +775,7 @@ changed.
 - 2026-12-18: after *Done* in the move mode the paths of the place are laid anew around the moved group and the reach of the places that went along is told (`relay-after.ts`, shared with *Move apart*); the two rules of what goes along are kept side by side on purpose. Not tried in the window.
 - 2026-12-19: what stands on a moved object and has no move of its own goes with it in every view and in the patch (the engine finds it; at the Solitude harbour of the reference setup the nine moves of the Midwood Isle longboat, recorded on 2026-12-01, had left 12 things behind: 6 places, 2 markers and 4 characters); the sign of a place or a character can be dragged in the move mode. Not tried in the game.
 - 2026-12-19: free flight (key L, the plane in the camera's group, `fly-camera.ts`, `flight.tsx`; group `fly` of the keys; mouse look with a button held, the wheel sets the speed, leaving orbits round the point in front), the camera below the horizon and below the water and the ground with the undersides drawn faintly (`ground-sides.ts`), and the height cut as a band with a lower end for the paths, also outdoors (`height-cut.ts`). Tried in the browser preview with sample data, not on the real setup nor in the real window.
+- 2026-12-20 (G1): the regressions of the room views. The floor switch was counted from the paths the display left (with *Repair* only, a repair that lies on one floor made it vanish): it is counted from all nets and, without paths, from the objects (T4). The cut is a button of the bar again, not a row in the menu of the nets (T2; `BarTools` is no longer a function), the paths mode lost its second sit switch (T3), objects above the line can be faded instead of cut, and "Tools each view keeps" with its tests guards all of it.
 - 2026-12-20: the signs of the camera's group are as narrow as the other signs of the bar (30 px), and the page of paths takes the switch of the height cut into one panel with its other display switches (a view's `tools` may be a function that gets the switch, `BarTools`), so that the exterior bar fits in two rows at 1280×720; a room with several floors still takes three, as the floor tool is a row of its own there.
 - 2026-12-20 (P2): the verdict of what ties an object (locked or free) is looked up by the object, not by its place in the picked list, so a differently ordered pick no longer gets another object's verdict; where the game cannot be asked or gives none, the scan's flag stands in, and a failed asking is asked again next time. A failed check of walkers on a moved object leaves the badge unknown instead of zero. Where the paths around a hand move could not be laid anew, the note says so. The move panel says (with a retry) when where characters walk could not be read, and when what the game relies on could not be read.
 - 2026-12-20 (P15): the ties of the move pane, the follow-hiding list of an action place and the spot's wand ask `object_anchors_answer` and name the plugins that could not be read in the notice of unknown ties; the follow-hiding list moves or hides nothing while the ties are unknown.

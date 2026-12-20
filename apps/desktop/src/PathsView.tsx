@@ -7,9 +7,19 @@
 // are folded away below.
 
 import { Check, Hammer } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useDecisions, useSession } from "./Actions";
 import { objectKey } from "./area-layer";
+import { pathsPageTools } from "./bar-tools";
 import { activePatch } from "./book";
 import {
   useCheckedInGame,
@@ -36,7 +46,6 @@ import type { SpotsReach } from "./generated/spots-reach";
 import type { WorldCheck } from "./generated/world-check";
 import type { WorldPlace } from "./generated/world-module";
 import type { PathProof } from "./generated/written-patch";
-import { BarToolsAndCut, type HeightCutSwitch } from "./height-cut-controls";
 import { InteriorView } from "./InteriorView";
 import { InfoTip } from "./info-tip";
 import { lostAsk, lostAskKey, lostNow } from "./lost-now";
@@ -1522,16 +1531,32 @@ function PathsStage({
         {extra}
       </LegendBox>
     ));
-  // With the mode on, the nets and the height band share one menu in the bar.
-  const tools = (cut: HeightCutSwitch) =>
-    pathsMode.on ? (
-      <>
-        {pathsMode.tool}
-        <PathsDisplayMenu cut={cut} />
-      </>
-    ) : (
-      <BarToolsAndCut tools={pathsMode.tool} cut={cut} />
-    );
+  // With the mode on, the nets have a menu in the bar. The height cut and the
+  // switch of the places where characters sit are the view's own buttons, never in it (rules T2, T3).
+  const tools = (
+    <>
+      {pathsPageTools(pathsMode.on).map((id) =>
+        id === "paths-mode" ? (
+          <Fragment key={id}>{pathsMode.tool}</Fragment>
+        ) : (
+          <PathsDisplayMenu key={id} />
+        ),
+      )}
+    </>
+  );
+  // Every net of the place, whatever the display shows: the floors of a room are counted from these.
+  const floorPaths = useMemo<PathsOverlay | null>(() => {
+    const base = withPaths(pathsMode.overlay, null);
+    const look: RepairLook = { glow: 0, proposed: !chosen, lit: null };
+    const every = (shown: typeof view) =>
+      drawnGroups(base?.groups ?? [], repair, shown, look, false);
+    return {
+      removed: [],
+      added: [],
+      groups: [...every("repair"), ...every("game")],
+      marks: base?.marks ?? [],
+    };
+  }, [pathsMode.overlay, repair, chosen]);
   // The eye at the right of the bar: the repair drawn, or the place as the game has it today.
   const eye = useMemo(
     () => ({
@@ -1560,6 +1585,7 @@ function PathsStage({
               onArea={onArea}
               tools={tools}
               paths={paths}
+              floorPaths={floorPaths}
               previewMoves={previewMoves}
             >
               {legendShown}

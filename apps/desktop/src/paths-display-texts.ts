@@ -17,13 +17,11 @@ export interface PathsDisplayTexts {
   hideTakenOut: string;
   /** The same, in its tooltip. */
   hideTakenOutTip: string;
-  /** The switch of the height band, short; its tooltip is the cut's own. */
-  band: string;
 }
 
 export const pathsDisplayTexts: Record<Lang, PathsDisplayTexts> = {
   en: {
-    menu: "How the paths are drawn: the nets lying over each other, what a repair takes out, a height band",
+    menu: "How the paths are drawn: the nets lying over each other, what a repair takes out",
     netsName: "Paths lying over each other",
     modes: { all: "All", repair: "Repair", game: "Game" },
     modeTips: {
@@ -33,10 +31,9 @@ export const pathsDisplayTexts: Record<Lang, PathsDisplayTexts> = {
     },
     hideTakenOut: "Leave out what the repair takes out",
     hideTakenOutTip: "Leave out the paths the repair takes out, so that only the new ones show",
-    band: "Only between two heights",
   },
   de: {
-    menu: "Wie die Wege gezeichnet werden: übereinanderliegende Netze, was eine Reparatur herausnimmt, ein Höhenband",
+    menu: "Wie die Wege gezeichnet werden: übereinanderliegende Netze, was eine Reparatur herausnimmt",
     netsName: "Übereinanderliegende Wege",
     modes: { all: "Alle", repair: "Reparatur", game: "Spiel" },
     modeTips: {
@@ -47,6 +44,5 @@ export const pathsDisplayTexts: Record<Lang, PathsDisplayTexts> = {
     hideTakenOut: "Herausgenommene weglassen",
     hideTakenOutTip:
       "Die Wege weglassen, die die Reparatur herausnimmt, damit nur die neuen zu sehen sind",
-    band: "Nur zwischen zwei Höhen",
   },
 };

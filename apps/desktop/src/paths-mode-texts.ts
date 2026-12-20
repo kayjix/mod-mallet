@@ -6,8 +6,6 @@ export interface PathsModeTexts {
   /** The switch in the bar over the view. */
   toggle: string;
   toggleHint: string;
-  /** The switch for the places where characters sit, lean, sleep or work. */
-  actions: string;
   title: string;
   /** The tooltips of the legend's button: to open it, to close it. */
   legendShow: string;
@@ -46,7 +44,6 @@ export const pathsModeTexts: Record<Lang, PathsModeTexts> = {
     toggle: "Paths",
     toggleHint:
       "Shows where characters walk: the game's paths, those of mods, the repairs of Mod Mallet, and where your choices leave paths over nothing.",
-    actions: "Sit, lean, sleep, work",
     title: "Where characters walk",
     legendShow: "Show the legend",
     legendHide: "Hide the legend",
@@ -86,7 +83,6 @@ export const pathsModeTexts: Record<Lang, PathsModeTexts> = {
     toggle: "Wege",
     toggleHint:
       "Zeigt, wo Figuren laufen: die Wege des Spiels, die von Mods, die Reparaturen von Mod Mallet und wo deine Entscheidungen Wege über dem Nichts lassen.",
-    actions: "Sitzen, lehnen, schlafen, arbeiten",
     title: "Wo Figuren laufen",
     legendShow: "Legende zeigen",
     legendHide: "Legende ausblenden",

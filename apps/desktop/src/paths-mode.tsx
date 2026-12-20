@@ -8,6 +8,7 @@
 import { Footprints } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useSession } from "./Actions";
+import { useActionIconsShown } from "./action-places";
 import { movesForWays } from "./carried-moves";
 import { useEditTarget } from "./edit-target";
 import { useGameLack } from "./game-lacks";
@@ -43,7 +44,6 @@ import { viewControlTexts } from "./view-control-texts";
 import type { ViewToolSpec } from "./view-tool-control";
 import "./paths-mode.css";
 import { IconToggle } from "./ui/icon-badge";
-import { SitIcon } from "./ui/view-icons";
 
 type Colour = [number, number, number, number];
 
@@ -595,7 +595,8 @@ export function usePathsMode(input: {
     input.remember?.name ?? "mod-mallet.paths-mode",
     input.remember?.on ?? false,
   );
-  const [actions, setActions] = useSwitch("mod-mallet.paths-mode.actions");
+  // One switch for the places where characters sit, lean, sleep or work: the bar's (rule T3), for the icons and the marks alike.
+  const actions = useActionIconsShown();
   const [pointed, setPointed] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
   const [litStyle, setLitStyle] = useState<RouteStyle | null>(null);
@@ -739,7 +740,6 @@ export function usePathsMode(input: {
         icon={<PathsIcon />}
         label={`${p.toggle}: ${meshShown ? p.toggleHint : w.toggleHint}`}
       />
-      {on && <IconToggle on={actions} onChange={setActions} icon={<SitIcon />} label={p.actions} />}
     </span>
   );
 

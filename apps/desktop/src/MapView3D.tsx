@@ -1,4 +1,5 @@
 import {
+  Fragment,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -17,6 +18,7 @@ import {
   useActionIconsShown,
 } from "./action-places";
 import { AreaLayer, isFlora, LOOK, type Look, objectKey, type PartTools } from "./area-layer";
+import { reliefBarTools } from "./bar-tools";
 import { withCarried } from "./carried-paths";
 import { characterObject } from "./carry-things.ts";
 import { type CharacterHit, characterUnder, paintCharacters } from "./character-signs";
@@ -51,8 +53,8 @@ import {
 import { bandSlice, clampLower, clampMetres, cutSpan, heightRangeOf, pickBand } from "./height-cut";
 import {
   type BarTools,
-  BarToolsAndCut,
   HeightCutSlider,
+  HeightCutTool,
   useHeightCutOn,
 } from "./height-cut-controls";
 import { IncompleteChip } from "./incomplete-chip";
@@ -735,6 +737,16 @@ export function MapView3D({
       : null;
   const bandNow = useRef(bandShown);
   bandNow.current = bandShown;
+  // The tools of the bar, by the rules of "Tools each view keeps" (bar-tools.ts).
+  const bar = reliefBarTools({
+    room: false,
+    editTargetAvailable: editing.available,
+    target: editing.target,
+    withObjects,
+    floors: 0,
+    cutAvailable: pathsHeights !== null,
+    pageTools: tools !== undefined && tools !== null,
+  });
   const bandKey = bandShown === null ? "" : bandShown.join(",");
   const bandFrame = useRef({ low: 0, span: 1, on: false, lower: 0 });
   bandFrame.current = {
@@ -2399,40 +2411,49 @@ export function MapView3D({
       {tip.node}
       <div className="view-top">
         <ViewToolbar
-          tools={
-            <>
-              {control.button}
-              {editing.available && <EditTargetSwitch editing={editing} />}
-              {editing.target === "objects" ? (
-                <>
+          tools={bar.map((id) => {
+            switch (id) {
+              case "ring":
+                return <Fragment key={id}>{control.button}</Fragment>;
+              case "edit-target":
+                return <EditTargetSwitch key={id} editing={editing} />;
+              case "wand":
+                return (
                   <WandTool
+                    key={id}
                     level={level}
                     onLevel={setLevel}
                     preview={preview}
                     onPreview={setPreviewLevel}
                   />
-                  {withObjects && (
-                    <SelectionTools selection={selection} onClear={picking.clear} move={move} />
-                  )}
-                </>
-              ) : (
-                editing.bar(control)
-              )}
-              <BarToolsAndCut
-                tools={tools}
-                cut={{
-                  on: bandOn,
-                  onChange: setBandOn,
-                  outside: true,
-                  available: pathsHeights !== null,
-                }}
-              />
-              {withObjects && <TreesTool />}
-              <NamesTool />
-              {withObjects && <ActionsTool />}
-              <MarkingsTool legend={markingsLegend} />
-            </>
-          }
+                );
+              case "selection":
+                return (
+                  <SelectionTools
+                    key={id}
+                    selection={selection}
+                    onClear={picking.clear}
+                    move={move}
+                  />
+                );
+              case "path-tools":
+                return <Fragment key={id}>{editing.bar(control)}</Fragment>;
+              case "page":
+                return <Fragment key={id}>{tools}</Fragment>;
+              case "cut":
+                return <HeightCutTool key={id} outside on={bandOn} onChange={setBandOn} />;
+              case "trees":
+                return <TreesTool key={id} />;
+              case "names":
+                return <NamesTool key={id} />;
+              case "actions":
+                return <ActionsTool key={id} />;
+              case "markings":
+                return <MarkingsTool key={id} legend={markingsLegend} />;
+              default:
+                return null;
+            }
+          })}
           camera={
             <CameraTools
               onZoom={zoom}

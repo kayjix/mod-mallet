@@ -31,7 +31,7 @@ import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { LodMesh } from "./generated/lod-mesh";
 import type { ObjectRef } from "./generated/rendered-report";
 import type { Mat4, Vec3 } from "./gl";
-import { shaderCut } from "./height-cut";
+import { FADE_LEAST, FADE_RAMP, shaderCut } from "./height-cut";
 import { LOCATE_MS } from "./locate-frame";
 import { CELL } from "./map-places";
 import { MeshPool, meshIndicesFit, normalsOf, POOL_LOCATIONS, Sight } from "./mesh-pool";
@@ -151,6 +151,7 @@ in vec3 v_normal;
 in float v_z;
 flat in float v_look;
 uniform float u_cut;
+uniform float u_fade;
 uniform sampler2D u_texture;
 uniform bool u_hasTexture;
 uniform bool u_alphaTest;
@@ -160,9 +161,22 @@ uniform vec3 u_ghost;
 uniform float u_pulse;
 out vec4 colour;
 void main() {
+  bool faded = false;
   if (v_z > u_cut) {
-    // Above the height cut: cut away like a section.
-    discard;
+    if (u_fade < 0.5) {
+      // Above the height cut: cut away like a section.
+      discard;
+    }
+    // Above the line, faded instead: the higher, the fewer pixels are left
+    // (an ordered dither over 4 by 4 pixels, no sorting needed), down to a
+    // sixth of them, so that the paths below stay readable.
+    float keep = mix(1.0, ${FADE_LEAST}, clamp((v_z - u_cut) / ${FADE_RAMP}.0, 0.0, 1.0));
+    vec2 cellAt = mod(floor(gl_FragCoord.xy), 4.0);
+    float order = mod(cellAt.x * 5.0 + cellAt.y * 3.0 + cellAt.x * cellAt.y, 16.0) / 16.0;
+    if (order >= keep) {
+      discard;
+    }
+    faded = true;
   }
   vec4 sampled = u_hasTexture ? texture(u_texture, v_uv) : vec4(0.7, 0.7, 0.7, 1.0);
   if (u_alphaTest && sampled.a < 0.5) {
@@ -207,6 +221,10 @@ void main() {
   } else if (v_look > 0.5) {
     // Part of a collision.
     shaded = mix(shaded, u_mark, 0.55);
+  }
+  if (faded) {
+    // What is left of it is light.
+    shaded = mix(shaded, vec3(0.86, 0.92, 1.0), 0.45);
   }
   colour = vec4(shaded, 1.0);
 }`;
@@ -603,6 +621,8 @@ export class AreaLayer {
   private instances: Instance[] = [];
   /** The height above which nothing is drawn or picked, see {@link setCut}. */
   private cut: number | null = null;
+  /** Whether what lies above the cut is faded rather than cut away, see {@link setCut}. */
+  private fade = false;
   private selected = new Set<string>();
   /** The chain of the picked object, lit faintly (ADR 0055). */
   private chained = new Set<string>();
@@ -1946,6 +1966,7 @@ export class AreaLayer {
     gl.uniform3f(at("u_focus"), ...colours.focus);
     gl.uniform3f(at("u_ghost"), ...colours.ghost);
     gl.uniform1f(at("u_cut"), shaderCut(this.cut));
+    gl.uniform1f(at("u_fade"), this.fade ? 1 : 0);
     // Two glows a second, from the moment the pulse began; steady where
     // the system asks for reduced motion.
     gl.uniform1f(at("u_pulse"), glowPhase(performance.now() - this.pulseStart, reducedMotion()));
@@ -2069,8 +2090,9 @@ export class AreaLayer {
    * Cuts away everything above this height (game units) from what is drawn
    * and picked; none shows all. The caller draws again.
    */
-  setCut(height: number | null) {
+  setCut(height: number | null, fade = false) {
     this.cut = height;
+    this.fade = fade;
   }
 
   /**

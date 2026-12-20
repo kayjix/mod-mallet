@@ -101,3 +101,25 @@
   right: 66px;
   max-width: calc(100% - 76px);
 }
+
+/* The switch of fading what lies above the line, beside the top of the slider. */
+.height-cut-fade {
+  position: absolute;
+  top: 0;
+  right: 34px;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-muted, inherit);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.height-cut-fade[aria-pressed="true"] {
+  border-color: var(--brand);
+  color: var(--brand);
+}

@@ -13,6 +13,7 @@ import {
   useActionIconsShown,
 } from "./action-places";
 import { AreaLayer, isFlora, LOOK, type Look, objectKey } from "./area-layer";
+import { compareBarTools } from "./bar-tools";
 import { useCollisionStepTexts } from "./collision-step-texts";
 import type { AreaObject, AreaObjects, ObjectRef } from "./generated/area-objects";
 import { colour, lookAt, type Mat4, multiply, perspective, project, type Vec3 } from "./gl";
@@ -908,22 +909,38 @@ export function CompareStage3D({
   return (
     <div className="stage3">
       <ViewToolbar
-        tools={
-          <>
-            <WandTool
-              level={picking.level}
-              onLevel={picking.setLevel}
-              preview={picking.preview}
-              onPreview={picking.setPreviewLevel}
-            />
-            <SelectionTools selection={selection} onClear={picking.clear} />
-            <TreesTool />
-            <NamesTool places={false} />
-            <ActionsTool />
-            <MarkingsTool legend={null} />
-            {tools !== null && <span className="view-tool stage3-own-tools">{tools}</span>}
-          </>
-        }
+        tools={compareBarTools({ pageTools: tools !== null }).map((id) => {
+          switch (id) {
+            case "wand":
+              return (
+                <WandTool
+                  key={id}
+                  level={picking.level}
+                  onLevel={picking.setLevel}
+                  preview={picking.preview}
+                  onPreview={picking.setPreviewLevel}
+                />
+              );
+            case "selection":
+              return <SelectionTools key={id} selection={selection} onClear={picking.clear} />;
+            case "trees":
+              return <TreesTool key={id} />;
+            case "names":
+              return <NamesTool key={id} places={false} />;
+            case "actions":
+              return <ActionsTool key={id} />;
+            case "markings":
+              return <MarkingsTool key={id} legend={null} />;
+            case "page":
+              return (
+                <span key={id} className="view-tool stage3-own-tools">
+                  {tools}
+                </span>
+              );
+            default:
+              return null;
+          }
+        })}
         camera={
           <CameraTools
             onZoom={(factor) => {
