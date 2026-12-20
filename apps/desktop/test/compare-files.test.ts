@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sameness, sideVersionIndex, type VersionOrigin } from "../src/compare-files.ts";
+import { diffLines, sameness, sideVersionIndex, type VersionOrigin } from "../src/compare-files.ts";
 import type { FileComparison } from "../src/generated/file-comparison.ts";
 import type { ModDuel } from "../src/generated/rendered-report.ts";
 
@@ -64,4 +64,16 @@ test("nothing to decide only when every file the two disagree about was compared
     compared: 3,
   });
   assert.deepEqual(sameness(duel, [], 2), { kind: "unknown" });
+});
+
+test("lines too many to align are paired by place and equal ones stay the same", () => {
+  const lines = Array.from({ length: 2100 }, (_, index) => `line ${index}`);
+  // The first and last lines differ, so nothing is trimmed and the middle
+  // (2102 x 2102 cells) is beyond the cell limit.
+  const a = ["head", ...lines, "end a"].join("\n");
+  const b = ["tail", ...lines, "end b"].join("\n");
+  const rows = diffLines(a, b);
+  const changed = rows.filter((row) => row.kind === "changed");
+  assert.equal(changed.length, 2, "only the two lines that differ are changed");
+  assert.ok(rows.some((row) => row.kind === "same" && row.text === "line 0"));
 });

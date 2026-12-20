@@ -21,6 +21,7 @@ import "./work-panel.css";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { ActionFailure } from "./action-failure";
 import { ActionPlaceInfo } from "./action-places";
+import { actionTexts } from "./action-texts";
 import { MoveApartChoice, MoveApartPanel, useMoveApart } from "./apart-panel";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
 import { isCollision } from "./arrange";
@@ -63,6 +64,7 @@ import { currentBindings, firstKey, spotKeysHint, useKeyBindings } from "./key-s
 import { useKeyTexts } from "./key-texts";
 import { LocateButton, locate } from "./locate";
 import { framing } from "./locate-frame";
+import { LookupUnknown } from "./lookup-unknown";
 import { PlaceIcon, useWorldPicture } from "./MapView";
 import { MapView3D } from "./MapView3D";
 import {
@@ -166,7 +168,7 @@ import { OverflowMenu } from "./ui/overflow-menu";
 import { useGuarded } from "./use-guarded";
 import { ExtraViewTools, type ViewToolSpec } from "./view-tool-control";
 import { Eye, useMarkings } from "./view-tools";
-import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery, walkedOn } from "./walkways";
+import { PathIcon, useWalkedState, useWalkTexts, type WalkQuery, walkedOn } from "./walkways";
 import { useLayerArrivals, useWandLevel, useWandTexts, wandLevelSay } from "./wand";
 import { WAND_TOP } from "./wand-chain";
 import { paintGlowBox } from "./wand-glow";
@@ -1065,12 +1067,16 @@ export function Collisions({
   // passage is open, so that deciding it answers at once.
   const tiesKey =
     openedPassage === null ? null : `${openedPassage.key}|${passageSegments?.length ?? "scan"}`;
+  // `tied` is null where the game could not be asked: that is not cached as
+  // "nothing is tied" and nothing is hidden on its word.
   const [ties, setTies] = useState<{
     key: string;
-    tied: Map<string, ObjectAnchors>;
+    tied: Map<string, ObjectAnchors> | null;
   } | null>(null);
+  const [tiesAttempt, setTiesAttempt] = useState(0);
+  const [unknownAt, setUnknownAt] = useState<"ties" | "walks" | null>(null);
   const tiesAsked = useRef<string | null>(null);
-  const tiedFor = (cluster: Cluster, item: Item): Promise<Map<string, ObjectAnchors>> => {
+  const tiedFor = (cluster: Cluster, item: Item): Promise<Map<string, ObjectAnchors> | null> => {
     const passage = cluster.passage?.passage;
     if (passage === undefined) {
       return Promise.resolve(new Map());
@@ -1084,6 +1090,7 @@ export function Collisions({
   };
   const tiedForNow = useRef(tiedFor);
   tiedForNow.current = tiedFor;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: "Try again" asks once more.
   useEffect(() => {
     if (tiesKey === null || openedPassage === null || passageItem === undefined) {
       return;
@@ -1093,10 +1100,15 @@ export function Collisions({
     }
     tiesAsked.current = tiesKey;
     void tiedForNow.current(openedPassage, passageItem).then((tied) => {
+      if (tied === null) {
+        // Not known: asked again by "Try again", not remembered for this passage.
+        tiesAsked.current = null;
+      }
       setTies({ key: tiesKey, tied });
     });
-  }, [tiesKey, openedPassage, passageItem]);
+  }, [tiesKey, openedPassage, passageItem, tiesAttempt]);
   const tiesNow = ties !== null && ties.key === tiesKey ? ties.tied : null;
+  const tiesFailed = ties !== null && ties.key === tiesKey && ties.tied === null;
   // Where characters walk on the passage's parts (ADR 0051), asked as soon
   // as it is open: a part they walk on stays when a version is kept, as in
   // Step by step, and is offered with "Hide them anyway".
@@ -1121,7 +1133,11 @@ export function Collisions({
     ].map((id) => ({ id }));
     return { place, centre, queries };
   }, [openedPassage, passageItem, passageSegments, report.map.worlds]);
-  const passageWalked = useWalkedOn(
+  const {
+    walked: passageWalked,
+    failed: passageWalksFailed,
+    retry: retryPassageWalks,
+  } = useWalkedState(
     tiesKey ?? "",
     passageWalk?.place ?? null,
     passageWalk?.centre ?? null,
@@ -1131,6 +1147,7 @@ export function Collisions({
   useEffect(() => {
     setOutcome(null);
     setDeciding(false);
+    setUnknownAt(null);
   }, [passageAt]);
   /** One side's version of a passage kept, or both: the preview's and the decision's one rule. */
   const versionOf = (
@@ -1208,6 +1225,7 @@ export function Collisions({
         },
       });
     };
+    setUnknownAt(null);
     if (side === null) {
       apply(new Map(), new Map());
     } else if (tiesNow !== null && passageWalked !== null) {
@@ -1220,12 +1238,17 @@ export function Collisions({
         passageWalked ??
           (walk === null
             ? Promise.resolve(new Map<string, number>())
-            : walkedOn(api, walk.place, walk.centre, walk.queries).catch(
-                () => new Map<string, number>(),
-              )),
+            : walkedOn(api, walk.place, walk.centre, walk.queries).catch(() => null)),
       ]).then(([tied, walked]) => {
         setDeciding(false);
-        apply(tied, walked);
+        // What is not known keeps its parts: nothing is hidden, and the user is told.
+        if (tied === null) {
+          setUnknownAt("ties");
+        } else if (walked === null) {
+          setUnknownAt("walks");
+        } else {
+          apply(tied, walked);
+        }
       });
     }
   };
@@ -1784,80 +1807,93 @@ export function Collisions({
                   ? null
                   : {
                       head: (up) => (
-                        <PassageHead
-                          up={up}
-                          cluster={openedPassage}
-                          worlds={report.map.worlds}
-                          decided={
-                            openedPassage.passage === undefined
-                              ? { type: "open" }
-                              : shared.decisionOfPassage(openedPassage.passage.passage)
-                          }
-                          segments={passageSegments}
-                          outcome={
-                            outcome !== null && outcome.done.key === openedPassage.key
-                              ? outcome.done
-                              : null
-                          }
-                          pending={deciding}
-                          stays={passageStays}
-                          previewed={
-                            previewed === null || version === "now" || version === null
-                              ? null
-                              : {
-                                  side: version,
-                                  stays: previewed.stays,
-                                  restored: previewed.restored,
+                        <>
+                          <PassageHead
+                            up={up}
+                            cluster={openedPassage}
+                            worlds={report.map.worlds}
+                            decided={
+                              openedPassage.passage === undefined
+                                ? { type: "open" }
+                                : shared.decisionOfPassage(openedPassage.passage.passage)
+                            }
+                            segments={passageSegments}
+                            outcome={
+                              outcome !== null && outcome.done.key === openedPassage.key
+                                ? outcome.done
+                                : null
+                            }
+                            pending={deciding}
+                            stays={passageStays}
+                            previewed={
+                              previewed === null || version === "now" || version === null
+                                ? null
+                                : {
+                                    side: version,
+                                    stays: previewed.stays,
+                                    restored: previewed.restored,
+                                  }
+                            }
+                            gameKept={
+                              openedPassage.passage !== undefined &&
+                              keptAsTheGame(openedPassage.passage.passage)
+                            }
+                            bringBack={bringBack}
+                            onBringBack={(on) => changeBringBack(openedPassage, on)}
+                            onHideAnyway={hideAnyway}
+                            onKeep={(side) => keepWhole(openedPassage, side)}
+                            onLook={setVersion}
+                            looks={{
+                              looked: lookedAway,
+                              isHidden: shared.isHidden,
+                              onLook: (objects, away) => {
+                                const next = new Set(lookedAway);
+                                for (const object of objects) {
+                                  if (away) {
+                                    next.add(matchKey(object));
+                                  } else {
+                                    next.delete(matchKey(object));
+                                  }
                                 }
-                          }
-                          gameKept={
-                            openedPassage.passage !== undefined &&
-                            keptAsTheGame(openedPassage.passage.passage)
-                          }
-                          bringBack={bringBack}
-                          onBringBack={(on) => changeBringBack(openedPassage, on)}
-                          onHideAnyway={hideAnyway}
-                          onKeep={(side) => keepWhole(openedPassage, side)}
-                          onLook={setVersion}
-                          looks={{
-                            looked: lookedAway,
-                            isHidden: shared.isHidden,
-                            onLook: (objects, away) => {
-                              const next = new Set(lookedAway);
-                              for (const object of objects) {
-                                if (away) {
-                                  next.add(matchKey(object));
-                                } else {
-                                  next.delete(matchKey(object));
-                                }
+                                setLookedAway(next);
+                              },
+                              onShow: (objects) => setPatchChoices(shared.show(objects)),
+                            }}
+                            onUndecide={() => undecidePassage(openedPassage)}
+                            checkedDay={checkedOfSpots(
+                              openedPassage.spots.map((member) => member.key),
+                            )}
+                            notFine={markOfSpots(openedPassage.spots.map((member) => member.key))}
+                            onUndo={() => {
+                              if (outcome !== null) {
+                                setPatchChoices(outcome.before);
+                                setOutcome(null);
                               }
-                              setLookedAway(next);
-                            },
-                            onShow: (objects) => setPatchChoices(shared.show(objects)),
-                          }}
-                          onUndecide={() => undecidePassage(openedPassage)}
-                          checkedDay={checkedOfSpots(
-                            openedPassage.spots.map((member) => member.key),
+                            }}
+                            onHideAgain={() => {
+                              if (outcome === null) {
+                                return;
+                              }
+                              let next = choices;
+                              for (const object of outcome.done.byHand) {
+                                next = chooseObject(next, object, true);
+                              }
+                              setPatchChoices(next);
+                              setOutcome({ ...outcome, done: { ...outcome.done, byHand: [] } });
+                            }}
+                          />
+                          {(tiesFailed || passageWalksFailed || unknownAt !== null) && (
+                            <LookupUnknown
+                              what={tiesFailed || unknownAt === "ties" ? "ties" : "walks"}
+                              lang={lang}
+                              onRetry={() => {
+                                setUnknownAt(null);
+                                setTiesAttempt((n) => n + 1);
+                                retryPassageWalks();
+                              }}
+                            />
                           )}
-                          notFine={markOfSpots(openedPassage.spots.map((member) => member.key))}
-                          onUndo={() => {
-                            if (outcome !== null) {
-                              setPatchChoices(outcome.before);
-                              setOutcome(null);
-                            }
-                          }}
-                          onHideAgain={() => {
-                            if (outcome === null) {
-                              return;
-                            }
-                            let next = choices;
-                            for (const object of outcome.done.byHand) {
-                              next = chooseObject(next, object, true);
-                            }
-                            setPatchChoices(next);
-                            setOutcome({ ...outcome, done: { ...outcome.done, byHand: [] } });
-                          }}
-                        />
+                        </>
                       ),
                       focus: openedPassage.passage?.keys ?? new Set(),
                       plain: version !== "now" || !marks,
@@ -2422,8 +2458,13 @@ function Spot(props: SpotProps & SpotFrameProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the list.
   const tiedList = useMemo(() => tiedAll, [tiedKey]);
   const [letGo, setLetGo] = useState<Set<string>>(new Set());
+  // Whether the game could not be asked: the tied objects then stay out of what the wand takes.
+  const [letGoUnknown, setLetGoUnknown] = useState(false);
+  const [letGoAttempt, setLetGoAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: "Try again" asks once more.
   useEffect(() => {
     setLetGo(new Set());
+    setLetGoUnknown(false);
     if (tiedList.length === 0) {
       return;
     }
@@ -2431,7 +2472,12 @@ function Spot(props: SpotProps & SpotFrameProps) {
     api
       .objectAnchors(place, tiedList)
       .then((answers) => {
-        if (!outdated && answers !== null) {
+        if (outdated) {
+          return;
+        }
+        if (answers === null) {
+          setLetGoUnknown(true);
+        } else {
           setLetGo(
             new Set(
               answers
@@ -2441,11 +2487,15 @@ function Spot(props: SpotProps & SpotFrameProps) {
           );
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!outdated) {
+          setLetGoUnknown(true);
+        }
+      });
     return () => {
       outdated = true;
     };
-  }, [api, place, tiedList]);
+  }, [api, place, tiedList, letGoAttempt]);
   const around = useMemo(() => {
     const all = new Map<string, { objects: ObjectRef[]; careful: number } | null>();
     for (const [plugin, found] of nearby) {
@@ -2528,12 +2578,20 @@ function Spot(props: SpotProps & SpotFrameProps) {
   // The repair of the paths over what a choice would hide, shown in the
   // view (ADR 0058).
   const [repairShown, setRepairShown] = useState<PathsOverlay | null>(null);
-  const walked = useWalkedOn(
+  const {
+    walked,
+    failed: walksFailed,
+    retry: retryWalks,
+  } = useWalkedState(
     item.key,
     walkPlace,
     location.type === "interior" || at === null ? null : [at[0], at[1]],
     walkQueries,
   );
+  // Where characters walk is asked or could not be read: nothing that
+  // takes parts away is offered on the word of "nobody walks here".
+  const walksUnknown = walked === null;
+  const unknownSay = actionTexts[lang].unknown;
   /** The parts of a side characters walk on, and how many pieces of path lie on them. */
   const walkedOf = (side: Pick<Side, "parts">) => {
     const parts = side.parts.filter(
@@ -2777,7 +2835,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
               <button
                 type="button"
                 className="small"
-                disabled={objects.length === 0}
+                disabled={objects.length === 0 || walksUnknown}
                 title={`${own.aroundHideHere(objects.length, wandLevel)}. ${own.aroundHideHint}`}
                 onClick={() => {
                   setAroundPreview(null);
@@ -2900,11 +2958,13 @@ function Spot(props: SpotProps & SpotFrameProps) {
             const keep = (kept: Side, gone: Side, key: string): DecisionChoice => ({
               id: `keep:${kept.plugin}`,
               label: bar.keep(shortName(kept.plugin)),
-              hint: gone.hideable
-                ? withKey(bar.keepTip(shortName(kept.plugin), shortName(gone.plugin)), key)
-                : t.workCannotHide,
+              hint: !gone.hideable
+                ? t.workCannotHide
+                : walksUnknown
+                  ? unknownSay.walks
+                  : withKey(bar.keepTip(shortName(kept.plugin), shortName(gone.plugin)), key),
               pressed: decided === gone.plugin && !props.keptAsGame,
-              disabled: !gone.hideable,
+              disabled: !gone.hideable || walksUnknown,
               mark: gone.suggested ? t.patchSuggested : undefined,
               onPick: () => props.onDecide(gone.plugin),
             });
@@ -2923,10 +2983,10 @@ function Spot(props: SpotProps & SpotFrameProps) {
               {
                 id: "game",
                 label: bar.originalGame,
-                hint: bar.originalGameTip,
+                hint: walksUnknown ? unknownSay.walks : bar.originalGameTip,
                 icon: <GameIcon />,
                 pressed: props.keptAsGame,
-                disabled: !barFirst.hideable || !barSecond.hideable,
+                disabled: !barFirst.hideable || !barSecond.hideable || walksUnknown,
                 onPick: props.onGame,
               },
               keep(barSecond, barFirst, keycap("spots.hideFirst")),
@@ -2937,9 +2997,13 @@ function Spot(props: SpotProps & SpotFrameProps) {
               (side, at): DecisionChoice => ({
                 id: `hide:${side.plugin}`,
                 label: `${t.workHideVerb} ${shortName(side.plugin)}`,
-                hint: side.hideable ? undefined : t.workCannotHide,
+                hint: !side.hideable
+                  ? t.workCannotHide
+                  : walksUnknown
+                    ? unknownSay.walks
+                    : undefined,
                 pressed: decided === side.plugin,
-                disabled: !side.hideable,
+                disabled: !side.hideable || walksUnknown,
                 keycap:
                   at === 0 ? keycap("spots.hideFirst") : at === 1 ? keycap("spots.hideSecond") : "",
                 mark: side.suggested ? t.patchSuggested : undefined,
@@ -3081,6 +3145,14 @@ function Spot(props: SpotProps & SpotFrameProps) {
                   }}
                 />
               </div>
+            )}
+            {walksFailed && <LookupUnknown what="walks" lang={lang} onRetry={retryWalks} />}
+            {letGoUnknown && (
+              <LookupUnknown
+                what="ties"
+                lang={lang}
+                onRetry={() => setLetGoAttempt((n) => n + 1)}
+              />
             )}
             {(apart.offered && apart.open) || waysOpen || props.pairPanel ? (
               <div className="spot-popover">

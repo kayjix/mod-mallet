@@ -38,6 +38,11 @@ export function tallyOf(status: string): Tally {
   return status === BY_HAND ? "by-hand" : "failed";
 }
 
+/** Whether the mod manager has the change in hand after an outcome with status `status`. */
+export function isHandedOn(status: string): boolean {
+  return tallyOf(status) === "handed-on";
+}
+
 /** What brings the Vortex extension up to date, as the window offers it. */
 export type LinkRepair = "update" | "restart";
 

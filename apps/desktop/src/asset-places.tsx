@@ -7,6 +7,7 @@
 
 import { useMemo, useState } from "react";
 import { useSession } from "./Actions";
+import { actionTexts } from "./action-texts";
 import { placesToList } from "./model-places";
 import {
   hasRead,
@@ -153,6 +154,11 @@ function ReadSoFar({ models }: { models: string[] }) {
       {unread.length > 0 ? (
         <button type="button" className="small" disabled={reading} onClick={readMore}>
           {reading ? w.reading : w.readMore}
+        </button>
+      ) : unreadable.size > 0 ? (
+        // Not "every place was read": the failed ones can be asked again.
+        <button type="button" className="small" onClick={() => setUnreadable(new Set())}>
+          {actionTexts[lang].unknown.retry}
         </button>
       ) : (
         <p className="aside">{w.readAll}</p>

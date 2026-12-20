@@ -7,6 +7,7 @@
 import { useDecisions, useSession } from "./Actions";
 import { setActionIconsShown, useActionIconsShown } from "./action-places";
 import { actionPlaceTexts } from "./action-places-texts";
+import { isLocked } from "./anchor-lookup";
 import { STEPS, stepLabel, TURNS, useAnchorsOf } from "./move-controls";
 import type { MoveMode, ViewSelection } from "./move-mode";
 import { useMovesTexts } from "./moves-texts";
@@ -118,11 +119,7 @@ export function useObjectTools({
           return c.shown(ids.length);
         }
         // What the game relies on staying stays: its card says why.
-        const free = picked.filter((object, index) =>
-          anchors === null || anchors === undefined
-            ? object.anchored !== true
-            : anchors[index]?.verdict !== "locked",
-        );
+        const free = picked.filter((object) => !isLocked(anchors, object));
         const [first] = picked;
         // Each says it went with the first object picked (ADR 0102).
         setChoices(

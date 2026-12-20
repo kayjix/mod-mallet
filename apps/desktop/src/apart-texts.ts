@@ -39,6 +39,8 @@ export interface ApartTexts {
   reachLaid: (total: number, lost: number) => string;
   /** The same where the paths laid anew are only offered, not taken yet. */
   reachOffered: (total: number, lost: number) => string;
+  /** Said where the paths could not be laid anew after a move: they stay as they were. */
+  relayFailed: string;
   /** Said once the paths of the place were laid anew after a move, rated good. */
   pathsLaid: string;
 }
@@ -110,6 +112,7 @@ const en: ApartTexts = {
         ? "The place that went along would be reached on the paths laid anew."
         : `All ${total} places that went along would be reached on the paths laid anew.`
       : `${lost} of ${total} places that went along would be out of reach on the paths laid anew.`,
+  relayFailed: "The paths around the move could not be checked and stay as they were.",
   pathsLaid: "The paths of this place were laid anew; the result was rated good.",
 };
 
@@ -182,6 +185,8 @@ const de: ApartTexts = {
         ? "Der Platz, der mitgegangen ist, wäre auf den neu gelegten Wegen erreichbar."
         : `Alle ${total} Plätze, die mitgegangen sind, wären auf den neu gelegten Wegen erreichbar.`
       : `${lost} von ${total} Plätzen, die mitgegangen sind, wären auf den neu gelegten Wegen nicht erreichbar.`,
+  relayFailed:
+    "Die Wege um die Verschiebung konnten nicht geprüft werden und bleiben, wie sie waren.",
   pathsLaid: "Die Wege dieses Ortes wurden neu gelegt; das Ergebnis wurde als gut bewertet.",
 };
 

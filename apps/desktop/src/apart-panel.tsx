@@ -78,6 +78,8 @@ export interface MoveApart {
    * paths were taken (else they are offered); null before it is known.
    */
   reachAfter: { total: number; lost: number; laid: boolean } | null;
+  /** Whether laying the paths anew after accepting failed: they stay as they were. */
+  relayFailed: boolean;
   /** The moves the view draws while a variant is shown; null where none. */
   preview: Map<string, Move> | null;
   /** The objects of the variant shown, to light up in the view; null where none. */
@@ -109,6 +111,7 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
   const [layArea, setLayArea] = useState<RelayArea | null>(null);
   const [laid, setLaid] = useState<string | null>(null);
   const [reachAfter, setReachAfter] = useState<MoveApart["reachAfter"]>(null);
+  const [relayFailed, setRelayFailed] = useState(false);
   // Stale once the moves were put back or another collision is shown.
   const laying = useRef(generationGuard());
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new collision starts closed.
@@ -203,6 +206,7 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
         });
         setLaid(null);
         setReachAfter(null);
+        setRelayFailed(false);
         const ticket = laying.current.next();
         // The paths conflicts along the moved group, where it stood and where
         // it stands, are taken into the region by the engine, so that the two
@@ -233,7 +237,12 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
               setReachAfter({ ...result.reach, laid: result.good });
             }
           })
-          .catch(() => undefined);
+          .catch(() => {
+            // The move stands; its paths are not laid anew, and the panel says so.
+            if (laying.current.current(ticket)) {
+              setRelayFailed(true);
+            }
+          });
       }
     },
     putBack: () => {
@@ -254,10 +263,12 @@ export function useMoveApart(args: MoveApartArgs): MoveApart {
       setLayArea(null);
       setLaid(null);
       setReachAfter(null);
+      setRelayFailed(false);
     },
     layArea,
     pathsLaid: laid !== null,
     reachAfter,
+    relayFailed,
     preview,
     focus,
     sides,
@@ -404,6 +415,11 @@ function Variants({
           <p>{a.notes[note]}</p>
         </Notice>
       ))}
+      {apart.accepted !== null && apart.relayFailed && (
+        <Notice row tone="warning" role="status">
+          <p>{a.relayFailed}</p>
+        </Notice>
+      )}
       {apart.accepted !== null
         ? apart.reachAfter !== null &&
           apart.reachAfter.total > 0 && (

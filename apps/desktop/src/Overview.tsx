@@ -24,7 +24,7 @@ import { usePromiseTexts } from "./overview-promise-texts";
 import { TileRunSheet } from "./overview-tile-run";
 import type { Tile } from "./overview-tiles";
 import { usePathChecks } from "./path-repairs";
-import { isBroken, pathDecisionOf } from "./paths-between";
+import { openPathConflicts } from "./paths-between";
 import { PinnedSection } from "./pinned-list";
 import { storedReview } from "./Review";
 import { collisionClusters } from "./review-clusters";
@@ -164,10 +164,8 @@ export function Overview({
   }
 
   const openDuels = openFileDuels(report, decisions);
-  const openPaths = (report.pathConflicts ?? []).filter(
-    (conflict) =>
-      isBroken(conflict) && pathDecisionOf(patchChoices, conflict.navmesh) === undefined,
-  ).length;
+  // The same list as the sidebar's badge and the open items: set-aside meshes do not wait.
+  const openPaths = openPathConflicts(report, patchChoices, ignored).length;
   const toCheck = checks === null ? 0 : summaryOf(checks.rows, checks.patch).open;
   const waits: Wait[] = [
     { id: "spots", count: health.spots.open, onOpen: () => onOpen("collisions") },

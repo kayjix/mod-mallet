@@ -350,3 +350,10 @@ test("a batch keeps what was decided while it ran", () => {
   assert.deepEqual(withBatch(before, before, after), after);
   assert.deepEqual(withBatch({ a: "x", b: "y" }, { a: "x", b: "y" }, { a: "x" }), { a: "x" });
 });
+
+test("a place whose ties or walks could not be read stays open and nothing is hidden", () => {
+  const result = takeSuggestions({ choices: {}, places: [bunkhouse({ unknown: true })] });
+  assert.deepEqual(result.choices, {});
+  assert.deepEqual(result.left, [{ key: "bunkhouse", why: "unknown", parts: [] }]);
+  assert.equal(result.taken.length, 0);
+});

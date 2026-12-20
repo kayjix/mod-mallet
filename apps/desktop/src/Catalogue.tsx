@@ -6,6 +6,7 @@ import { Check, Pencil } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionResult, type ActionState, useAction, useSession } from "./Actions";
 import { ActionFailure } from "./action-failure";
+import { isHandedOn } from "./action-outcomes";
 import { errorText } from "./action-run";
 import { AssetPlaces } from "./asset-places";
 import { useRowScale, WindowedList } from "./CatalogueWindow";
@@ -698,7 +699,8 @@ function ItemPage({
     if (pending === undefined || action.busy || action.outcome === null) {
       return;
     }
-    if (action.outcome.outcome.status === "applied") {
+    // As the automatic run counts it: once the manager has it in hand, the choice is recorded.
+    if (isHandedOn(action.outcome.outcome.status)) {
       onChoice(item.id, pending.version, pending.files);
       setRefreshFor({ version: pending.version });
     }

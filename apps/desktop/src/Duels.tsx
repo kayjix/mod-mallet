@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { type Session, useSession } from "./Actions";
 import { tallyOf, UNREACHABLE } from "./action-outcomes";
+import { sideActions } from "./duel-actions";
 import type { RenderedOutcome } from "./generated/rendered-outcome";
 import type {
   Action,
@@ -94,9 +95,10 @@ export interface ResolveOptions {
   deploy?: boolean;
   /**
    * Files that a choice of a version in Assets put into the game, in lower
-   * case: the duel leaves them as chosen (ADR 0115).
+   * case: the duel leaves them as chosen (ADR 0115). Null: they could not be
+   * read, and no file override is sent.
    */
-  chosen?: ReadonlySet<string>;
+  chosen?: ReadonlySet<string> | null;
 }
 
 /** The words a finding of `duel` gives `action`, for doing it by hand. */
@@ -119,9 +121,11 @@ function describedAction(
 
 /**
  * The files every choice of a version in Assets put into the game, in
- * lower case, for a duel to leave as chosen (ADR 0115).
+ * lower case, for a duel to leave as chosen (ADR 0115). Null where they
+ * could not be read: file overrides are then held back, since they might
+ * replace a file the user chose.
  */
-export async function chosenFiles(api: Session["api"]): Promise<ReadonlySet<string>> {
+export async function chosenFiles(api: Session["api"]): Promise<ReadonlySet<string> | null> {
   try {
     const byThing = await api.assetChoiceFiles();
     return new Set(
@@ -130,39 +134,11 @@ export async function chosenFiles(api: Session["api"]): Promise<ReadonlySet<stri
         .map((file) => file.toLowerCase()),
     );
   } catch {
-    return new Set();
+    return null;
   }
 }
 
-/**
- * The actions that make `side` win, as the mod manager is to get them:
- * file overrides without the files a choice in Assets decided, which are
- * counted in `kept`. `index` is the resolution's place in the duel.
- */
-export function sideActions(
-  duel: ModDuel,
-  side: 0 | 1,
-  chosen: ReadonlySet<string> = new Set(),
-): { actions: { action: Action; index: number }[]; kept: number } {
-  const actions: { action: Action; index: number }[] = [];
-  let kept = 0;
-  for (const [index, resolution] of duel.resolutions.entries()) {
-    if (resolution.side !== side) {
-      continue;
-    }
-    const { action } = resolution;
-    if (action.type !== "file-overrides" || chosen.size === 0) {
-      actions.push({ action, index });
-      continue;
-    }
-    const files = action.files.filter((file) => !chosen.has(file.toLowerCase()));
-    kept += action.files.length - files.length;
-    if (files.length > 0) {
-      actions.push({ action: { ...action, files }, index });
-    }
-  }
-  return { actions, kept };
-}
+export { sideActions };
 
 /**
  * Makes one side of a duel win: the other side's objects go into the
@@ -210,9 +186,14 @@ export async function resolveDuel(
     messages.push(t.duelPatchChosen(hidden));
   }
   const chosen = options.chosen ?? (await chosenFiles(api));
-  const { actions, kept } = sideActions(duel, side, chosen);
+  const { actions, kept, unknown } = sideActions(duel, side, chosen);
   if (kept > 0) {
     messages.push(t.duelKeptChosen(kept));
+  }
+  if (unknown > 0) {
+    // Not known which files the user chose: none is replaced, and the duel is not settled.
+    messages.push(t.duelChosenUnknown(unknown));
+    failed += unknown;
   }
   if (actions.length > 0) {
     try {
@@ -286,7 +267,10 @@ export function usePick(
         session.setPatchChoices(result.choices);
       }
       onDecided?.();
-      session.decide(duel.id, side);
+      // A duel not carried out (a failed action, files held back) can be picked again.
+      if (result.failed === 0) {
+        session.decide(duel.id, side);
+      }
       setApplied(result);
     });
   };

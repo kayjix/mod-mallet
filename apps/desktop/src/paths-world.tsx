@@ -10,6 +10,8 @@
 import { Hammer as HammerIcon, Pause, Play, Square } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
+import { errorText } from "./action-run";
 import type { PathStack, RenderedReport } from "./generated/rendered-report";
 import type { SlitCount, WorldCheck, WorldChoice } from "./generated/world-check";
 import type {
@@ -89,14 +91,19 @@ function knownLocations(report: RenderedReport): PathLocation[] {
  * again whenever it says it moved on, so that leaving the page and coming
  * back loses nothing.
  */
-function useWorldRun(): { results: WorldResults; refresh: () => void } {
+function useWorldRun(): { results: WorldResults; refresh: () => void; readError: string | null } {
   const { api } = useSession();
   const [results, setResults] = useState<WorldResults>(IDLE);
+  // Why the places could not be read, so that the page does not show an empty run as a fact.
+  const [readError, setReadError] = useState<string | null>(null);
   const refresh = useCallback(() => {
     void api
       .worldResults()
-      .then(setResults)
-      .catch(() => {});
+      .then((found) => {
+        setResults(found);
+        setReadError(null);
+      })
+      .catch((error: unknown) => setReadError(errorText(error)));
   }, [api]);
   useEffect(() => {
     refresh();
@@ -120,7 +127,7 @@ function useWorldRun(): { results: WorldResults; refresh: () => void } {
     });
     return stop;
   }, [api, refresh]);
-  return { results, refresh };
+  return { results, refresh, readError };
 }
 
 /** The module, in the left column of the Paths page. */
@@ -150,7 +157,7 @@ export function WorldModule({
   const w = pathsWorldTexts[lang];
   const t = pathsBetweenTexts[lang];
   const [memory, setMemory] = useMalMemory(game);
-  const { results, refresh } = useWorldRun();
+  const { results, refresh, readError } = useWorldRun();
   const { progress } = results;
   const running = isRunning(progress);
   const [scope, setScope] = useState<Scope>("touched");
@@ -161,6 +168,11 @@ export function WorldModule({
   const [estimate, setEstimate] = useState<WorldEstimate | null>(null);
   const [changed, setChanged] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // Pause, resume and stop: a refused one is said, and the state is read again.
+  const runControl = (control: Promise<unknown>) => {
+    setFailure(null);
+    control.then(refresh).catch((error: unknown) => setFailure(errorText(error)));
+  };
 
   const request = useMemo<WorldRunRequest>(
     () => ({
@@ -210,7 +222,7 @@ export function WorldModule({
     void api
       .worldStart(request)
       .then(refresh)
-      .catch((error: unknown) => setFailure(String(error)));
+      .catch((error: unknown) => setFailure(errorText(error)));
   };
   const onStart = () => {
     if (needsQuestion(estimate, scope === "whole")) {
@@ -340,29 +352,17 @@ export function WorldModule({
         {running && (
           <div className="world-controls-run">
             {progress.paused ? (
-              <button
-                type="button"
-                className="small"
-                onClick={() => void api.worldResume().then(refresh)}
-              >
+              <button type="button" className="small" onClick={() => runControl(api.worldResume())}>
                 <Icon of={Play} />
                 {w.resume}
               </button>
             ) : (
-              <button
-                type="button"
-                className="small"
-                onClick={() => void api.worldPause().then(refresh)}
-              >
+              <button type="button" className="small" onClick={() => runControl(api.worldPause())}>
                 <Icon of={Pause} />
                 {w.pause}
               </button>
             )}
-            <button
-              type="button"
-              className="small"
-              onClick={() => void api.worldCancel().then(refresh)}
-            >
+            <button type="button" className="small" onClick={() => runControl(api.worldCancel())}>
               <Icon of={Square} />
               {w.stop}
             </button>
@@ -374,7 +374,7 @@ export function WorldModule({
           </span>
         )}
       </div>
-      {failure !== null && <p className="world-line">{failure}</p>}
+      <ActionFailure error={failure ?? readError} lang={lang} row />
       {(running || status !== null) && (
         <div className="world-progress" role="status">
           {running && <progress max={1} value={fractionOf(progress)} aria-label={status ?? ""} />}

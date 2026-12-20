@@ -11,6 +11,13 @@ export interface ActionTexts {
   copyFailed: string;
   /** Said where a choice was refused because the stored patches are not read (yet). */
   bookUnread: string;
+  /** Said where a lookup a decision needs could not be read: nothing is hidden or kept meanwhile. */
+  unknown: {
+    ties: string;
+    walks: string;
+    anchors: string;
+    retry: string;
+  };
 }
 
 const en: ActionTexts = {
@@ -18,6 +25,13 @@ const en: ActionTexts = {
   gamesFailed: (reason) => `The games could not be read: ${reason}`,
   copyFailed: "The path could not be copied.",
   bookUnread: "The patches are not read yet, so this choice was not kept. Reading them again.",
+  unknown: {
+    ties: "What the game ties in here could not be read, so nothing is hidden for now.",
+    walks: "Where characters walk here could not be read, so nothing is hidden for now.",
+    anchors:
+      "What the game relies on here could not be read, so only the marks on the objects are used.",
+    retry: "Try again",
+  },
 };
 
 const de: ActionTexts = {
@@ -26,6 +40,14 @@ const de: ActionTexts = {
   copyFailed: "Der Pfad konnte nicht kopiert werden.",
   bookUnread:
     "Die Patches sind noch nicht gelesen, deshalb wurde diese Auswahl nicht behalten. Sie werden erneut gelesen.",
+  unknown: {
+    ties: "Was das Spiel hier verknüpft, konnte nicht gelesen werden, darum wird vorerst nichts ausgeblendet.",
+    walks:
+      "Wo hier Figuren laufen, konnte nicht gelesen werden, darum wird vorerst nichts ausgeblendet.",
+    anchors:
+      "Worauf sich das Spiel hier verlässt, konnte nicht gelesen werden, darum gelten nur die Markierungen an den Objekten.",
+    retry: "Erneut versuchen",
+  },
 };
 
 export const actionTexts: Record<Lang, ActionTexts> = { en, de };
