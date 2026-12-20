@@ -4,6 +4,7 @@
 
 import { useMemo, useState } from "react";
 import { useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
 import { PreferencePreview } from "./preference-offer";
 import { usePreferenceTexts } from "./preference-texts";
 import { isTopic, MIN_DECISIONS, type Rule, TOPICS } from "./preferences";
@@ -45,7 +46,7 @@ function RuleApply({ rule, preferences }: { rule: Rule; preferences: Preferences
 /** The section of the settings about preferences between mods. */
 export function PreferencesSection() {
   const preferences = usePreferences();
-  const { mods } = useSession();
+  const { mods, lang } = useSession();
   const p = usePreferenceTexts();
   const [mod, setMod] = useState("");
   const [topic, setTopic] = useState("");
@@ -60,7 +61,7 @@ export function PreferencesSection() {
   if (preferences === null) {
     return null;
   }
-  const { kept, learned, rules } = preferences;
+  const { kept, learned, rules, problem } = preferences;
   const learning = kept.learningOff !== true;
   const own = kept.rules ?? [];
   const add = () => {
@@ -84,6 +85,7 @@ export function PreferencesSection() {
           <h2>{p.title}</h2>
         </div>
         <div className="panel-body">
+          <ActionFailure error={problem} lang={lang} />
           <p>{p.intro}</p>
           <p>{p.applyNote}</p>
           <ToggleChip on={learning} onChange={preferences.setLearning} label={p.learningLabel} />

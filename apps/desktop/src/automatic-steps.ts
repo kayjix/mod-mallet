@@ -6,13 +6,15 @@
 
 import type { Api } from "./api";
 import { automaticHooks } from "./automatic-hooks.ts";
+import { markWritten } from "./book.ts";
 import { withGameVersion } from "./game-version.ts";
-import type { PairRule } from "./generated/patch-book";
+import type { PairRule, PatchBook, PatchWritten } from "./generated/patch-book";
 import type { RenderedReport } from "./generated/rendered-report";
 import { pairAreas } from "./pair-areas.ts";
 import { hitsOf } from "./pair-rules.ts";
 import { applyPairRules } from "./pair-rules-run.ts";
 import type { PatchChoices } from "./patch.ts";
+import { mayKeepWithoutAsking } from "./restores.ts";
 import type { Cluster } from "./review-clusters";
 import type { StageSegment } from "./segments";
 import type { TakeResult } from "./take-suggestions.ts";
@@ -92,6 +94,10 @@ export async function decidePlaces(
   const gameVersion = automaticHooks.gameVersion;
   if (gameVersion !== undefined) {
     for (const place of result.taken) {
+      // The game's version is never brought back without the user (ADR 0117).
+      if (!mayKeepWithoutAsking(place.keep)) {
+        continue;
+      }
       const passage = clusters.find((cluster) => cluster.key === place.key)?.passage?.passage;
       if (passage !== undefined) {
         const back = gameVersion(passage, place.keep);
@@ -112,4 +118,21 @@ export async function decidePlaces(
     left: open,
     restored,
   };
+}
+
+/** The statuses of a request the mod manager took. */
+export const HANDED_ON: readonly string[] = ["installing", "started", "applied"];
+
+/**
+ * The book once a patch's install had the status `status`: the patch is
+ * marked written only where the mod manager took the install, otherwise the
+ * book is returned as it was (null for "not taken", so the caller can say so).
+ */
+export function bookAfterInstall(
+  book: PatchBook,
+  id: string,
+  written: PatchWritten,
+  status: string,
+): PatchBook | null {
+  return HANDED_ON.includes(status) ? markWritten(book, id, written) : null;
 }

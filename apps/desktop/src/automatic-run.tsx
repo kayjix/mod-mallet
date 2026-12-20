@@ -30,9 +30,9 @@ import {
 } from "./automatic-questions";
 import { AutomaticQuestions } from "./automatic-questions.tsx";
 import { useAutomaticQuestionTexts } from "./automatic-questions-texts";
-import { decidePlaces } from "./automatic-steps";
+import { bookAfterInstall, decidePlaces, HANDED_ON } from "./automatic-steps";
 import { bytePicks } from "./automatic-technical.ts";
-import { activePatch, tickedOf, withPatch } from "./book";
+import { activePatch, tickedOf } from "./book";
 import { resolveDuel } from "./Duels";
 import { forecastOf, forecastOfRun, rememberForecast, storedForecast } from "./forecast";
 import { checkListOf, stateOfRow } from "./game-check";
@@ -790,14 +790,29 @@ export function AutomaticRun({
       }
       return [action];
     });
+    // What could not be asked at all (its mod is not found any more) or was
+    // not taken by the mod manager is still in place.
+    let notBack = actions.length - resolved.length;
     if (resolved.length > 0) {
-      await current.api.runActions(resolved, false, current.lang).catch(() => []);
+      const outcomes = await current.api
+        .runActions(resolved, false, current.lang)
+        .catch(() => null);
+      // `runActions` answers one outcome per action, in the order asked; an
+      // outcome that is missing counts as not taken (fail closed).
+      notBack += resolved.filter(
+        (_, at) =>
+          outcomes === null || !HANDED_ON.includes(outcomes[at]?.outcome.status ?? "failed"),
+      ).length;
       current.rescan();
     }
     const installed = (journal.requests ?? []).some(
       (request) => request.action.type === "hide-objects",
     );
-    setUndone(`${s.undone(kept, without)}${installed ? ` ${s.writeAgainAfterUndo}` : ""}`);
+    setUndone(
+      `${s.undone(kept, without)}${notBack > 0 ? ` ${s.undoNotBack(notBack)}` : ""}${
+        installed ? ` ${s.writeAgainAfterUndo}` : ""
+      }`,
+    );
     // The result is no longer in effect: it is not shown as if it were.
     setProgress(null);
   };
@@ -1170,8 +1185,6 @@ async function installPatch({
   }
   const before = stateOf(report, patch);
   const written = writtenAgainst(report, toWrite.manifest?.mods ?? [], plugins, Date.now());
-  session.setBook(withPatch(book, patch.id, (each) => ({ ...each, written })));
-  await sleep(60);
   // Taken back by switching the patch's mod off, where it was not installed before;
   // its id is known only once Vortex installed it, so it is found by name then.
   const undo: Action | null =
@@ -1198,10 +1211,14 @@ async function installPatch({
     request.undo = undo;
   }
   keep(request);
-  if (!["installing", "started", "applied"].includes(status)) {
-    mark("patch", "done", ...lines);
+  const marked = bookAfterInstall(book, patch.id, written, status);
+  if (marked === null) {
+    // Vortex did not take the install: the patch is not in the game, so it is not said written.
+    mark("patch", "left", s.patchFailed(patch.name));
     return;
   }
+  session.setBook(marked);
+  await sleep(60);
   await waitForScan();
   const after = latest.current.report;
   const now = latest.current.session.book?.patches.find((each) => each.id === patchId) ?? patch;

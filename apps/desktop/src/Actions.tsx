@@ -72,6 +72,8 @@ export interface Session {
   run?: RunControl;
   /** Tells the window that the state of the link may have changed. */
   linkChanged: () => void;
+  /** Says in the window that something could not be done; absent where there is no window note. */
+  reportFailure?: (reason: string) => void;
   /** The findings the user has set aside, by identity. */
   ignored: Set<string>;
   /** Sets a finding aside or brings it back. */

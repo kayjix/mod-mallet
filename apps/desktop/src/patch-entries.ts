@@ -241,6 +241,12 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
       const object = objectOfKey(key, "move:");
       const move = object === null ? undefined : moves.get(matchKey(object))?.move;
       if (object === null || move === undefined) {
+        // Not found by the last scan: it stays in the list, where it can be unticked.
+        entries.push({
+          ...base,
+          group: "other",
+          text: p.lostChange(object === null ? null : modOf(object.plugin)),
+        });
         continue;
       }
       const known = parts.get(matchKey(object));
@@ -260,6 +266,11 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
       const object = objectOfKey(key, "restore:");
       const restore = object === null ? null : restoreOf(patch.decisions, object);
       if (object === null || restore === null) {
+        entries.push({
+          ...base,
+          group: "other",
+          text: p.lostChange(object === null ? null : modOf(object.plugin)),
+        });
         continue;
       }
       const known = parts.get(matchKey(object));
@@ -354,14 +365,21 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
     if (key.startsWith(DUEL)) {
       const id = key.slice(DUEL.length);
       const duel = duels.get(id);
-      const side = Number(value);
-      const winner = duel?.duel.sides[side === 1 ? 1 : 0]?.name;
-      const loser = duel?.duel.sides[side === 1 ? 0 : 1]?.name;
+      // No choice (null) keeps both; only 0 or 1 is a win, anything else is unreadable.
+      const side = value === "0" ? 0 : value === "1" ? 1 : null;
+      const winner = side === null ? undefined : duel?.duel.sides[side]?.name;
+      const loser = side === null ? undefined : duel?.duel.sides[side === 1 ? 0 : 1]?.name;
+      const nameA = duel?.duel.sides[0]?.name;
+      const nameB = duel?.duel.sides[1]?.name;
       entries.push({
         ...base,
         group: "files",
         text:
-          winner === undefined || loser === undefined ? p.unknownDuel : p.fileChoice(winner, loser),
+          value === null && nameA !== undefined && nameB !== undefined
+            ? p.bothKept(nameA, nameB)
+            : winner === undefined || loser === undefined
+              ? p.unknownDuel
+              : p.fileChoice(winner, loser),
         target: duel === undefined ? null : { kind: "duel", id },
       });
       continue;

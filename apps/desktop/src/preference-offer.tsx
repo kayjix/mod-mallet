@@ -97,6 +97,7 @@ export function PreferenceBatch() {
   const lines = [
     p.applied(batch.decided),
     ...(batch.walked > 0 ? [p.walked(batch.walked)] : []),
+    ...(batch.unchecked > 0 ? [p.unchecked(batch.unchecked)] : []),
     ...(batch.failed > 0 ? [p.failed(batch.failed)] : []),
     ...(batch.stopped !== null ? [p.stopped(batch.stopped)] : []),
   ];

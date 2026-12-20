@@ -44,6 +44,9 @@ export interface PreferenceTexts {
   checking: (done: number, total: number) => string;
   applied: (count: number) => string;
   walked: (count: number) => string;
+  unchecked: (count: number) => string;
+  /** Said when a save or apply is refused because the stored preferences are unread. */
+  unread: string;
   stopped: (message: string) => string;
   failed: (count: number) => string;
   undoAll: string;
@@ -143,6 +146,11 @@ const en: PreferenceTexts = {
     count === 1
       ? "1 left open: characters walk on parts that would go."
       : `${count} left open: characters walk on parts that would go.`,
+  unread: "Your stored preferences could not be read, so nothing was saved or applied.",
+  unchecked: (count) =>
+    count === 1
+      ? "1 left open: it could not be checked whether characters walk there."
+      : `${count} left open: it could not be checked whether characters walk there.`,
   stopped: (message) => `Stopped, the mod manager cannot be reached: ${message}`,
   failed: (count) =>
     count === 1
@@ -247,6 +255,12 @@ const de: PreferenceTexts = {
     count === 1
       ? "1 bleibt offen: Figuren laufen über Teile, die wegkämen."
       : `${count} bleiben offen: Figuren laufen über Teile, die wegkämen.`,
+  unread:
+    "Deine gespeicherten Vorlieben konnten nicht gelesen werden, deshalb wurde nichts gespeichert oder angewendet.",
+  unchecked: (count) =>
+    count === 1
+      ? "1 bleibt offen: es ließ sich nicht prüfen, ob Figuren dort laufen."
+      : `${count} bleiben offen: es ließ sich nicht prüfen, ob Figuren dort laufen.`,
   stopped: (message) => `Angehalten, der Mod-Manager ist nicht erreichbar: ${message}`,
   failed: (count) =>
     count === 1
