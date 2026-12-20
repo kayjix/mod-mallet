@@ -41,6 +41,11 @@ const EXTENSION_INFO: &str = include_str!("../../../integrations/vortex-extensio
 /// reports every five seconds.
 const ALIVE_WITHIN: Duration = Duration::from_secs(15);
 
+/// A reply that has lain in `results/` this long is nobody's any more
+/// (the request that asked for it gave up long ago) and is removed when
+/// the next request is made.
+const STALE_REPLY: Duration = Duration::from_secs(600);
+
 /// How often the reply is looked for while waiting.
 const POLL_EVERY: Duration = Duration::from_millis(100);
 
@@ -64,6 +69,14 @@ pub enum LinkError {
     /// The reply was not understood.
     #[error("Vortex's answer could not be read: {0}")]
     InvalidReply(#[from] serde_json::Error),
+    /// The extension running in Vortex is too old for the request. Nothing
+    /// was sent.
+    #[error("the Mod Mallet link running in Vortex is too old for this request")]
+    ExtensionTooOld,
+    /// The request names more files than one request may. Nothing was
+    /// sent.
+    #[error("the request names too many files for one request")]
+    TooManyFiles,
 }
 
 /// What the extension said about a request.
@@ -251,6 +264,32 @@ impl Link {
         self.ask("reinstall-mod", game, &subject, timeout)
     }
 
+    /// Removes replies in `results/` that nobody waits for any more: those
+    /// of requests that gave up before the extension answered. Only old
+    /// ones are touched, so a request being waited for on another thread
+    /// keeps its reply.
+    fn remove_stale_replies(&self) {
+        let Ok(entries) = std::fs::read_dir(self.dir.join("results")) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let old = entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age >= STALE_REPLY);
+            if old
+                && path
+                    .extension()
+                    .is_some_and(|extension| extension == "json")
+            {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+
     /// The folder in which Mod Mallet puts the archives it asks Vortex to
     /// install. The extension installs nothing from anywhere else.
     pub fn patches_dir(&self) -> PathBuf {
@@ -412,8 +451,10 @@ impl Link {
     /// mods `leave_out` and to deploy them again from the mods `provide`,
     /// through its file overrides, and then, if `deploy`, to deploy. Mods
     /// are named by their folder in the staging directory. At most
-    /// [`MAX_OVERRIDE_FILES`] files; an extension older than 0.11.0 takes
-    /// at most 200 and always deploys.
+    /// [`MAX_OVERRIDE_FILES`] files. An extension older than 0.11.0 would
+    /// take at most 200 and always deploy, so nothing is sent to one
+    /// ([`LinkError::ExtensionTooOld`]); more files than the maximum are
+    /// refused as well ([`LinkError::TooManyFiles`]).
     pub fn file_overrides(
         &self,
         game: &str,
@@ -423,6 +464,16 @@ impl Link {
         deploy: bool,
         timeout: Duration,
     ) -> Result<Reply, LinkError> {
+        if files.len() > MAX_OVERRIDE_FILES {
+            return Err(LinkError::TooManyFiles);
+        }
+        match self.running_extension() {
+            None => return Err(LinkError::NotRunning),
+            Some(running) if !at_least(&running, FILE_OVERRIDES_SINCE) => {
+                return Err(LinkError::ExtensionTooOld);
+            }
+            Some(_) => {}
+        }
         let subject = Subject {
             files,
             leave_out,
@@ -452,6 +503,7 @@ impl Link {
             return Err(LinkError::NotRunning);
         }
 
+        self.remove_stale_replies();
         let id = request_id();
         let file_name = format!("{id}.json");
         let request_file = self.dir.join("requests").join(&file_name);
@@ -485,17 +537,32 @@ impl Link {
         std::fs::rename(&temporary, &request_file)?;
 
         let deadline = Instant::now() + timeout;
+        let mut unreadable = None;
         loop {
             if let Ok(text) = std::fs::read_to_string(&reply_file) {
-                // The reply has been read; it is of no further use.
-                let _ = std::fs::remove_file(&reply_file);
-                return Ok(serde_json::from_str(&text)?);
+                // The reply is deleted only once it has been understood: a
+                // half-written one is read again on the next round.
+                match serde_json::from_str::<Reply>(&text) {
+                    Ok(reply) => {
+                        let _ = std::fs::remove_file(&reply_file);
+                        return Ok(reply);
+                    }
+                    Err(error) => unreadable = Some(error),
+                }
             }
             if Instant::now() >= deadline {
-                // Withdrawn, so that it is not carried out later when
-                // nobody expects it any more.
+                // Withdrawn, so that a request the extension has not yet
+                // taken is not carried out when nobody expects it any
+                // more. One it has taken already may still be carried out;
+                // its late reply is removed by a later request.
                 let _ = std::fs::remove_file(&request_file);
-                return Err(LinkError::NoAnswer);
+                return Err(match unreadable {
+                    Some(error) => {
+                        let _ = std::fs::remove_file(&reply_file);
+                        LinkError::InvalidReply(error)
+                    }
+                    None => LinkError::NoAnswer,
+                });
             }
             std::thread::sleep(POLL_EVERY);
         }
@@ -671,6 +738,11 @@ const TICKS_SINCE: [u64; 3] = [0, 6, 0];
 /// of a reinstall (`untick`).
 const LEAVES_OUT_SINCE: [u64; 3] = [0, 10, 0];
 
+/// The first version of the extension that takes file overrides, up to
+/// [`MAX_OVERRIDE_FILES`] files at a time, and deploys only when asked
+/// (ADR 0115).
+const FILE_OVERRIDES_SINCE: [u64; 3] = [0, 11, 0];
+
 /// The first version of the extension that switches an installed patch
 /// on, keeps plugins last, takes rules back and sorts (ADR 0116).
 pub const HOUSEKEEPING_SINCE: [u64; 3] = [0, 12, 0];
@@ -773,10 +845,14 @@ mod tests {
     }
 
     fn write_status(dir: &Path, heartbeat_at: u64) {
+        write_status_as(dir, "0.1.0", heartbeat_at);
+    }
+
+    fn write_status_as(dir: &Path, version: &str, heartbeat_at: u64) {
         fs::write(
             dir.join("status.json"),
             format!(
-                r#"{{"protocol":1,"extensionVersion":"0.1.0","startedAt":1,"heartbeatAt":{heartbeat_at}}}"#
+                r#"{{"protocol":1,"extensionVersion":"{version}","startedAt":1,"heartbeatAt":{heartbeat_at}}}"#
             ),
         )
         .unwrap();
@@ -995,7 +1071,7 @@ mod tests {
     #[test]
     fn file_overrides_say_when_the_deployment_is_left_for_later() {
         let (dir, link) = shared_folder();
-        write_status(dir.path(), now_ms());
+        write_status_as(dir.path(), "0.11.0", now_ms());
         for (deploy, sent) in [(false, Some(false)), (true, None)] {
             let extension = answer_next_request(
                 dir.path().to_path_buf(),
@@ -1019,6 +1095,103 @@ mod tests {
                 sent
             );
         }
+    }
+
+    #[test]
+    fn file_overrides_are_not_sent_to_an_old_extension_or_with_too_many_files() {
+        let (dir, link) = shared_folder();
+        let ask = |link: &Link, count: usize| {
+            let files = vec!["textures/a.dds"; count];
+            link.file_overrides(
+                "skyrimse",
+                &files,
+                &["Loose Mod"],
+                &[],
+                true,
+                Duration::from_millis(300),
+            )
+        };
+        assert!(matches!(ask(&link, 1), Err(LinkError::NotRunning)));
+        write_status_as(dir.path(), "0.10.0", now_ms());
+        assert!(matches!(ask(&link, 1), Err(LinkError::ExtensionTooOld)));
+        write_status_as(dir.path(), "new", now_ms());
+        assert!(matches!(ask(&link, 1), Err(LinkError::ExtensionTooOld)));
+        write_status_as(dir.path(), "0.11.0", now_ms());
+        assert!(matches!(
+            ask(&link, MAX_OVERRIDE_FILES + 1),
+            Err(LinkError::TooManyFiles)
+        ));
+        // Nothing was written for any of them.
+        assert_eq!(
+            fs::read_dir(dir.path().join("requests")).unwrap().count(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_half_written_reply_is_read_again_and_not_thrown_away() {
+        let (dir, link) = shared_folder();
+        write_status(dir.path(), now_ms());
+        let results = dir.path().join("results");
+        let requests = dir.path().join("requests");
+        let extension = std::thread::spawn(move || {
+            loop {
+                let request = fs::read_dir(&requests)
+                    .unwrap()
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .find(|path| path.extension().is_some_and(|ext| ext == "json"));
+                if let Some(request) = request {
+                    let name = request.file_name().unwrap().to_owned();
+                    fs::remove_file(&request).unwrap();
+                    fs::write(results.join(&name), r#"{"ok":tr"#).unwrap();
+                    std::thread::sleep(Duration::from_millis(400));
+                    fs::write(
+                        results.join(&name),
+                        r#"{"id":"x","ok":true,"code":"applied"}"#,
+                    )
+                    .unwrap();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
+        let reply = link
+            .sort_plugins("skyrimse", Duration::from_secs(10))
+            .unwrap();
+        extension.join().unwrap();
+        assert_eq!(reply.code, "applied");
+    }
+
+    #[test]
+    fn a_reply_that_stays_unreadable_is_reported_and_removed() {
+        let (dir, link) = shared_folder();
+        write_status(dir.path(), now_ms());
+        let extension = answer_next_request(dir.path().to_path_buf(), "not json");
+        let result = link.sort_plugins("skyrimse", Duration::from_millis(500));
+        extension.join().unwrap();
+        assert!(matches!(result, Err(LinkError::InvalidReply(_))));
+        assert_eq!(fs::read_dir(dir.path().join("results")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn only_old_replies_nobody_waits_for_are_cleared_before_a_request() {
+        let (dir, link) = shared_folder();
+        write_status(dir.path(), now_ms());
+        let old = dir.path().join("results").join("old.json");
+        let fresh = dir.path().join("results").join("fresh.json");
+        fs::write(&old, "{}").unwrap();
+        fs::write(&fresh, "{}").unwrap();
+        let long_ago = SystemTime::now() - STALE_REPLY - Duration::from_secs(60);
+        fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(long_ago)
+            .unwrap();
+        let _ = link.sort_plugins("skyrimse", Duration::from_millis(200));
+        assert!(!old.exists());
+        assert!(fresh.exists());
     }
 
     #[test]

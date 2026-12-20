@@ -408,6 +408,12 @@ fn read(
         );
         return None;
     }
+    for file in &setup.profile().unreadable {
+        tracing::warn!(
+            file = %file.display(),
+            "a file of the Mod Organizer profile could not be read; it counts as empty"
+        );
+    }
     // The profile's list of plugins is noted where the load order is read.
     locations.push(ScanLocation {
         role: LocationRole::ManagerMods,

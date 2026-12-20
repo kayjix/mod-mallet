@@ -93,6 +93,9 @@ pub struct Mo2Profile {
     pub load_order: Vec<String>,
     /// What the profile keeps for itself.
     pub settings: ProfileSettings,
+    /// The files of the profile that are there but could not be read. Their
+    /// facts above are empty, which is not the same as the file being empty.
+    pub unreadable: Vec<PathBuf>,
 }
 
 /// The mods of one profile of a Mod Organizer instance, the files each
@@ -218,13 +221,35 @@ impl Mo2Setup {
             });
         }
         let modlist = profile::parse_modlist(&read_text(&profile_dir.join(profile::MODLIST_FILE))?);
-        let optional = |file: &str| read_text(&profile_dir.join(file)).unwrap_or_default();
+        // A file that is not there is an empty list; one that is there and
+        // cannot be read is noted, so that it is not taken for an empty one.
+        let mut unreadable = Vec::new();
+        let mut optional = |file: &str| {
+            let path = profile_dir.join(file);
+            match read_text(&path) {
+                Ok(text) => text,
+                Err(Mo2Error::Read { source, .. })
+                    if source.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    String::new()
+                }
+                Err(_) => {
+                    unreadable.push(path);
+                    String::new()
+                }
+            }
+        };
+        let plugins_text = optional(profile::PLUGINS_FILE);
+        let load_order_text = optional(profile::LOAD_ORDER_FILE);
+        let settings_text = optional(profile::SETTINGS_FILE);
+        let format = profile::PluginsFormat::of_game(settings.game_id());
         let profile_facts = Mo2Profile {
-            plugins: profile::parse_plugins(&optional(profile::PLUGINS_FILE)),
-            load_order: profile::parse_load_order(&optional(profile::LOAD_ORDER_FILE)),
-            settings: ProfileSettings::parse(&optional(profile::SETTINGS_FILE)),
+            plugins: profile::parse_plugins(&plugins_text, format),
+            load_order: profile::parse_load_order(&load_order_text),
+            settings: ProfileSettings::parse(&settings_text),
             dir: profile_dir.clone(),
             name,
+            unreadable,
         };
 
         let mut metas = HashMap::new();

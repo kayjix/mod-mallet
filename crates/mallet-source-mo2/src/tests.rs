@@ -416,3 +416,19 @@ proptest! {
         let _ = setup.data_folders();
     }
 }
+
+#[test]
+fn a_profile_file_that_cannot_be_read_is_noted_and_a_missing_one_is_not() {
+    let dir = portable_instance();
+    let profile = dir.path().join("profiles/Default");
+    let _ = std::fs::remove_file(profile.join("plugins.txt"));
+    let _ = std::fs::remove_file(profile.join("loadorder.txt"));
+    let _ = std::fs::remove_file(profile.join("settings.ini"));
+    assert_eq!(read(dir.path()).profile().unreadable.len(), 0);
+
+    // A folder where the file should be cannot be read as one.
+    std::fs::create_dir_all(profile.join("plugins.txt")).unwrap();
+    let setup = read(dir.path());
+    assert_eq!(setup.profile().unreadable, [profile.join("plugins.txt")]);
+    assert_eq!(setup.profile().plugins.len(), 0);
+}
