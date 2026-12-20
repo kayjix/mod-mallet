@@ -6,6 +6,27 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-20
+
+Plan 3, wave 4: comments and books say what the code does, tests that
+could not fail now can, and the last desktop gaps of wave 3 are closed.
+Nothing of what Mod Mallet writes has been tried in the game yet.
+
+### Changed
+
+- Where the game's ties could not be read, the notice names the plugins
+  that could not be read.
+- Mesh pictures that could not be read are marked.
+- The world module says when the first check after an update reads the
+  world once more.
+- Slits over roads are looked for by the area of a triangle instead of
+  along every side, so large triangles are checked as closely at a fraction
+  of the cost; open edges that were not looked at are counted and said on
+  the place's card.
+- Every corner the joining of paths leaves open has a reason and a count.
+- The feature books state the limits that remain and describe stray and
+  switched-off plugins, whole-mod suggestions and removal.
+
 ## [0.23.0] - 2026-12-20
 
 Plan 3, wave 3: the silent caps in the path checks are gone, reach and
@@ -1217,7 +1238,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/kayjix/mod-mallet/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/kayjix/mod-mallet/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/kayjix/mod-mallet/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/kayjix/mod-mallet/compare/v0.20.0...v0.21.0

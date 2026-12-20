@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "mallet-core"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "schemars",
  "serde",
@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "mallet-format-fomod"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "mallet-core",
  "roxmltree",
@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "mallet-formats-bethesda"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "flate2",
  "lz4_flex",
@@ -359,7 +359,7 @@ dependencies = [
 
 [[package]]
 name = "mallet-game-bethesda"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "dirs 7.0.0",
  "libloadorder",
