@@ -428,7 +428,7 @@ mod tests {
                 .read("meshes/terrain/tamriel/tamriel.4.4.0.btr")
                 .is_some()
         );
-        // Without the folders, the mod'"'"'s file is not seen.
+        // Without the folders, the mod's file is not seen.
         let plain = LodLibrary::open(Game::SkyrimSe, game.path(), None, "Tamriel");
         assert_eq!(plain.blocks().0.len(), 1);
     }

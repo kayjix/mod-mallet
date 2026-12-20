@@ -874,11 +874,9 @@ fn compressed_mesh(block: &[u8]) -> Option<Mesh> {
         return None;
     }
     for _ in 0..chunks {
-        // A chunk that cannot be read ends the reading; what was read before
-        // it stays.
-        if chunk(&mut bytes, &transforms, &mut points, &mut triangles).is_none() {
-            break;
-        }
+        // A chunk that cannot be read makes the whole mesh unknown: a part
+        // of it would look complete.
+        chunk(&mut bytes, &transforms, &mut points, &mut triangles)?;
     }
     (!triangles.is_empty()).then_some((points, triangles))
 }
@@ -1255,11 +1253,11 @@ mod tests {
     }
 
     #[test]
-    fn a_chunk_that_cannot_be_read_keeps_what_came_before() {
-        // Two chunks are announced, the second is not there.
+    fn a_chunk_that_cannot_be_read_makes_the_mesh_unknown() {
+        // Two chunks are announced, the second is not there: a part of the
+        // mesh would look complete.
         let mesh = compressed_mesh_of(compressed_data(2));
-        let found = collision(&mesh).unwrap();
-        assert_eq!(found.indices.len() / 3, 3);
+        assert!(collision(&mesh).unwrap().indices.is_empty());
     }
 
     #[test]

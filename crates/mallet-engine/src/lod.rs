@@ -67,12 +67,18 @@ pub(crate) fn library(options: &ScanOptions, world: &str) -> Option<Arc<LodLibra
         return Some(library);
     }
     let started = std::time::Instant::now();
-    let library = Arc::new(LodLibrary::open(
+    let view = crate::managers::GameView::of(options);
+    let local_dir = view.local_dir(options);
+    let library = Arc::new(LodLibrary::open_in(
         game,
         &game_dir,
-        options.local_dir.as_deref(),
+        local_dir.as_deref(),
+        &view.virtual_data,
         world,
     ));
+    if !library.unreadable().is_empty() {
+        tracing::warn!(unreadable = ?library.unreadable(), "level-of-detail files: some archives or the load order not read");
+    }
     tracing::info!(
         world,
         elapsed_ms = started.elapsed().as_millis(),

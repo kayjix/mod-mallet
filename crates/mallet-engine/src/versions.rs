@@ -61,8 +61,15 @@ pub(crate) fn sources(options: &ScanOptions) -> Option<Arc<Sources>> {
     }
     let started = std::time::Instant::now();
     let prefixes: Vec<String> = PREFIXES.iter().map(|&prefix| prefix.to_owned()).collect();
-    let library =
-        LodLibrary::with_prefixes(game, &game_dir, options.local_dir.as_deref(), &prefixes);
+    let view = crate::managers::GameView::of(options);
+    let local_dir = view.local_dir(options);
+    let library = LodLibrary::with_prefixes_in(
+        game,
+        &game_dir,
+        local_dir.as_deref(),
+        &view.virtual_data,
+        &prefixes,
+    );
     let deployment = deployment(options, &game_dir);
     let staging = deployment.as_ref().and_then(|deployment| {
         options
