@@ -199,7 +199,7 @@ export interface TakenPlace {
   loser: string;
   /** Its parts hidden now. */
   gone: ObjectRef[];
-  /** Its parts that stay, and why: tied in, needed or the game's own. */
+  /** Its parts that stay, and why: tied in or needed. The game's own objects are never listed. */
   stays: StayingPart[];
   /**
    * The spots left open because a part there stays: deciding the spot

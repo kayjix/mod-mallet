@@ -17,6 +17,7 @@
 //
 // Pure and local: nothing leaves the window.
 
+import { DUEL } from "./book.ts";
 import { spotsOfPassage } from "./decisions.ts";
 import type { PatchPreferences, PreferenceRule } from "./generated/preferences";
 import type { DuelSide, MapPassage, MapSpot, ModDuel, Topic } from "./generated/rendered-report";
@@ -48,9 +49,6 @@ export const SUGGESTED_WEIGHT = 0.25;
  * against one mod only, it is a preference of that pair.
  */
 export const MIN_OPPONENTS = 2;
-
-/** The prefix of a duel's pick among the choices (ADR 0081). */
-const DUEL = "duel:";
 
 /** A mod's name as preferences compare it. */
 export const modKey = (name: string) => name.trim().toLowerCase();

@@ -82,7 +82,8 @@ export function pluginsOf(decisions: PatchChoices): Map<string, string> {
     // A version taken back is about the mod whose change it takes back
     // (ADR 0117), not the game's plugin that names the object.
     if (isRestoreKey(key)) {
-      const by = restoreOf({ [key]: value }, objectOfRestoreKey(key))?.by ?? "";
+      const object = objectOfRestoreKey(key);
+      const by = object === null ? "" : (restoreOf({ [key]: value }, object)?.by ?? "");
       if (by !== "" && !found.has(by.toLowerCase())) {
         found.set(by.toLowerCase(), by);
       }

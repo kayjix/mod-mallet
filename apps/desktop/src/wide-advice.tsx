@@ -17,47 +17,14 @@ import { DependentLinks } from "./dependent-links";
 import type { Action, RenderedFinding } from "./generated/rendered-report";
 import { ChainPreview, useChain } from "./removal-panel";
 import { wideTexts } from "./switched-off-texts";
-
-/** How the suggestion is put. */
-export type WideTone = "remove" | "bulk" | "keep";
-
-/** The kind of the suggestion. */
-export const COLLIDES_WIDELY = "mods.collides-widely";
-
-const numberOf = (rendered: RenderedFinding, name: string) => {
-  const value = rendered.finding.args[name];
-  return typeof value === "number" ? value : 0;
-};
+import { numberOf, toneOf } from "./wide-tone.ts";
 
 const textOf = (rendered: RenderedFinding, name: string) => {
   const value = rendered.finding.args[name];
   return typeof value === "string" ? value : "";
 };
 
-/**
- * How loud the suggestion is: a mod with rooms of its own is kept; one at
- * least half of whose places are clear is decided in bulk; the rest are
- * candidates to remove.
- */
-export function toneOf(rendered: RenderedFinding): WideTone {
-  if (numberOf(rendered, "interiors") > 0) {
-    return "keep";
-  }
-  const places = numberOf(rendered, "count");
-  return places > 0 && 2 * numberOf(rendered, "clearCount") >= places ? "bulk" : "remove";
-}
-
-/** The suggestions about mods that collide widely, the loud ones first. */
-export function wideFindings(findings: RenderedFinding[], ignored: Set<string>): RenderedFinding[] {
-  const rank: Record<WideTone, number> = { remove: 0, bulk: 1, keep: 2 };
-  return findings
-    .filter(
-      (rendered) => rendered.finding.kind === COLLIDES_WIDELY && !ignored.has(rendered.finding.id),
-    )
-    .sort(
-      (a, b) => rank[toneOf(a)] - rank[toneOf(b)] || numberOf(b, "count") - numberOf(a, "count"),
-    );
-}
+export { COLLIDES_WIDELY, toneOf, type WideTone, wideFindings } from "./wide-tone.ts";
 
 /** The switch-off action a suggestion offers, if any. */
 function switchOffOf(rendered: RenderedFinding): Action | undefined {
@@ -81,7 +48,8 @@ export function SwitchOffButton({ rendered }: { rendered: RenderedFinding }) {
   }
   const mod = textOf(rendered, "mod");
   const dependents = textOf(rendered, "dependents");
-  const needed = numberOf(rendered, "dependentCount") > 0;
+  // The question comes also where only the chain preview has something to show.
+  const needed = numberOf(rendered, "dependentCount") > 0 || chain.length > 0;
   return (
     <div className="wide-switch">
       {asking ? (

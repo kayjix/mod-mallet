@@ -667,7 +667,9 @@ export function AutomaticRun({
           const repaired = await repair(api, scanned, current.patchChoices, current.ignored).catch(
             () => null,
           );
-          if (repaired !== null) {
+          if (repaired === null) {
+            lines.push(s.pathsRepairFailed);
+          } else {
             current.setPatchChoices(repaired.choices);
             await settle();
             repairedCount = repaired.kept.length;

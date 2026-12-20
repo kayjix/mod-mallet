@@ -9,6 +9,7 @@ import { hiddenKeysOf, matchKey, type PatchChoices, spotKey } from "../src/patch
 import {
   areaWithRestores,
   mayKeepWithoutAsking,
+  objectOfRestoreKey,
   passageRestores,
   type Restore,
   restoreOf,
@@ -244,4 +245,13 @@ test("keeping one side leaves a nearby game object nothing of it needs; the game
   assert.equal(passageRestores(lone as never, "game").length, 1);
   assert.ok(mayKeepWithoutAsking(1));
   assert.ok(!mayKeepWithoutAsking("game"));
+});
+
+test("a malformed restore key names no object", () => {
+  assert.equal(objectOfRestoreKey("restore:Skyrim.esm|zzz"), null);
+  assert.equal(objectOfRestoreKey("restore:nobar"), null);
+  assert.deepEqual(objectOfRestoreKey("restore:Skyrim.esm|7"), {
+    plugin: "Skyrim.esm",
+    localId: 7,
+  });
 });

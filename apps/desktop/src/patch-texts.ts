@@ -96,6 +96,8 @@ export interface PatchTexts {
 
   conflict: (first: string, second: string, places: number) => string;
   conflictNote: string;
+  /** A place of a conflict that the scan no longer shows. */
+  conflictPlaceGone: string;
   keep: (name: string) => string;
   keepHint: (other: string) => string;
   foreignConflict: (name: string) => string;
@@ -268,6 +270,7 @@ const en: PatchTexts = {
     `“${first}” and “${second}” decide ${plural(places, "place", "places")} differently.`,
   conflictNote:
     "In the game both patches apply: where one hides an object and the other keeps it, it stays hidden; where each hides the other’s object, both are gone.",
+  conflictPlaceGone: "A place the scan no longer shows",
   keep: (name) => `Keep “${name}”`,
   keepHint: (other) => `Unticks these decisions in “${other}”.`,
   foreignConflict: (name) =>
@@ -453,6 +456,7 @@ const de: PatchTexts = {
     `„${first}“ und „${second}“ entscheiden ${places === 1 ? "1 Stelle" : `${places} Stellen`} verschieden.`,
   conflictNote:
     "Im Spiel gelten beide Patches: Wo der eine ein Objekt ausblendet und der andere es behält, bleibt es ausgeblendet; wo jeder das Objekt des anderen ausblendet, sind beide weg.",
+  conflictPlaceGone: "Eine Stelle, die der Scan nicht mehr zeigt",
   keep: (name) => `„${name}“ behalten`,
   keepHint: (other) => `Hakt diese Entscheidungen in „${other}“ ab.`,
   foreignConflict: (name) =>

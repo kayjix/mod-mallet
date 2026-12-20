@@ -334,8 +334,10 @@ interface StepPlace {
   decided: boolean;
   /** The two mods, plugin names without their ending. */
   mods: [string, string];
-  /** The world's name where it lies in one the map has, else null. */
+  /** The world's name where it lies in one the map has, else null (an interior, or a world the map lacks). */
   world: string | null;
+  /** Whether it lies in an interior cell. */
+  interior: boolean;
   /** What to call it: the interior's name to read, else the world's. */
   name: string;
 }
@@ -388,6 +390,7 @@ export function MapStep({
         spot,
         kind: cluster.kind,
         decided: openIn(cluster) === 0,
+        interior: location.type === "interior",
         mods: [pluginName(cluster.plugins[0]), pluginName(cluster.plugins[1])],
         world: worlds.some((candidate) => candidate.name === named) ? named : null,
         name: readableCell(worldOrCell(location)),
@@ -537,7 +540,8 @@ export function MapStep({
       {inside.length > 0 && (
         <section className="review-map-world">
           <h4>
-            {s.interiors} <span className="count">{openInside}</span>
+            {inside.every((place) => place.interior) ? s.interiors : s.otherPlaces}{" "}
+            <span className="count">{openInside}</span>
           </h4>
           <ul className="review-inside">
             {listed.map((place) => (

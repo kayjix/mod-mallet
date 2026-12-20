@@ -43,6 +43,8 @@ export interface ReviewStepTexts {
   showFewer: string;
   legendDecided: string;
   interiors: string;
+  /** The heading of the list when it holds places outside the worlds the map shows. */
+  otherPlaces: string;
   noPlaces: string;
   placeTitle: (pair: string, kind: string, decided: boolean) => string;
   toMap: string;
@@ -115,6 +117,7 @@ const en: ReviewStepTexts = {
   showFewer: "Show fewer",
   legendDecided: "decided",
   interiors: "Inside",
+  otherPlaces: "Other places",
   noPlaces: "No collisions with a place to show.",
   placeTitle: (pair, kind, decided) => `${pair} · ${kind}${decided ? " · decided" : ""}`,
   toMap: "Open the big map",
@@ -189,6 +192,7 @@ const de: ReviewStepTexts = {
   showFewer: "Weniger zeigen",
   legendDecided: "entschieden",
   interiors: "Innen",
+  otherPlaces: "Weitere Orte",
   noPlaces: "Keine Kollisionen mit einem Ort zum Zeigen.",
   placeTitle: (pair, kind, decided) => `${pair} · ${kind}${decided ? " · entschieden" : ""}`,
   toMap: "Die große Karte öffnen",

@@ -74,6 +74,8 @@ export interface StepModesTexts {
   placesLeft: (count: number) => string;
   pathsOwn: string;
   pathsLeft: (count: number) => string;
+  /** The paths could not be repaired by the run; they stay for the Paths page. */
+  pathsRepairFailed: string;
   pathsRepaired: (count: number) => string;
   patchWritten: (name: string) => string;
   patchNothing: string;
@@ -202,6 +204,7 @@ const en: StepModesTexts = {
       : `${count} pairs of mods decided about files.`,
   placesDecided: (count) => (count === 1 ? "1 place decided." : `${count} places decided.`),
   placesLeft: (count) => (count === 1 ? "1 place left for you." : `${count} places left for you.`),
+  pathsRepairFailed: "The paths could not be repaired just now.",
   pathsOwn: "The patch repairs the paths over what it hides by itself.",
   pathsLeft: (count) =>
     count === 1
@@ -362,6 +365,7 @@ const de: StepModesTexts = {
     count === 1 ? "1 Bereich entschieden." : `${count} Bereiche entschieden.`,
   placesLeft: (count) =>
     count === 1 ? "1 Bereich bleibt für dich." : `${count} Bereiche bleiben für dich.`,
+  pathsRepairFailed: "Die Wege konnten gerade nicht repariert werden.",
   pathsOwn: "Der Patch repariert die Wege über dem, was er ausblendet, selbst.",
   pathsLeft: (count) =>
     count === 1

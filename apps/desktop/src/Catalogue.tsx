@@ -9,6 +9,7 @@ import { ActionFailure } from "./action-failure";
 import { isHandedOn } from "./action-outcomes";
 import { errorText } from "./action-run";
 import { AssetPlaces } from "./asset-places";
+import { duelIdOf } from "./book";
 import { useRowScale, WindowedList } from "./CatalogueWindow";
 import { setInGroup } from "./catalogue-groups";
 import { refreshAfterChoice } from "./catalogue-refresh";
@@ -1126,7 +1127,7 @@ function duelsAgainst(
     const ownKey = `mod:${other.source}:${own?.id ?? folder}`;
     const otherKey = `mod:${other.source}:${other.id}`;
     const keys = [ownKey, otherKey].sort();
-    const decided = decisions[`duel:${keys[0]}|${keys[1]}`];
+    const decided = decisions[duelIdOf(ownKey, otherKey)];
     if (decided !== undefined && keys[decided] === otherKey) {
       found.push({ winner: other.name, chosen: own?.name ?? folder });
     }

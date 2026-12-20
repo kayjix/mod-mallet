@@ -20,6 +20,7 @@ import {
   countedChoices,
   countedPatches,
   DUEL,
+  duelKey,
   isForeign,
   tickedOf,
   withChange,
@@ -966,7 +967,7 @@ export function choicesAtStart(
  */
 export function withLegacyDuels(book: PatchBook, legacy: Record<string, number>): PatchBook {
   const known = new Set(book.patches.flatMap((patch) => Object.keys(patch.decisions)));
-  const missing = Object.entries(legacy).filter(([id]) => !known.has(`${DUEL}${id}`));
+  const missing = Object.entries(legacy).filter(([id]) => !known.has(duelKey(id)));
   const first = book.patches.find((patch) => !isForeign(patch));
   if (missing.length === 0 || first === undefined) {
     return book;
@@ -979,7 +980,7 @@ export function withLegacyDuels(book: PatchBook, legacy: Record<string, number>)
             ...patch,
             decisions: {
               ...patch.decisions,
-              ...Object.fromEntries(missing.map(([id, side]) => [`${DUEL}${id}`, String(side)])),
+              ...Object.fromEntries(missing.map(([id, side]) => [duelKey(id), String(side)])),
             },
           }
         : patch,
@@ -1024,9 +1025,9 @@ export function withHiddenWith(
 export function chooseDuel(choices: PatchChoices, id: string, side: number | null): PatchChoices {
   const next = { ...choices };
   if (side === null) {
-    delete next[`${DUEL}${id}`];
+    delete next[duelKey(id)];
   } else {
-    next[`${DUEL}${id}`] = String(side);
+    next[duelKey(id)] = String(side);
   }
   return next;
 }
