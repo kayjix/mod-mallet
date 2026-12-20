@@ -330,11 +330,11 @@ Many mods come with an installer that offers patches for other mods and ticks th
 
 - Severity: Warning
 - Confidence: likely
-- Message arguments: `mod`, `count`, `examples`, `needs`, `needCount`, `plugins`, `pluginCount`, `gone`
+- Message arguments: `mod`, `count`, `examples`, `needs`, `needCount`, `plugins`, `pluginCount`, `gone`, `stuckCount`, `reinstall`
 
 Many mods bring patches for other mods in their installer, as options you tick or as files it puts in by itself when the other mod is there. When the other mod is removed or switched off later, those patches stay. A patch whose master is gone stops the game while it starts; one that only expected the other mod does nothing useful. Mod Mallet replays the installer's own rules against the current setup and names the chosen options that no longer fit: those made for a plugin that is no longer active, and those that put in a plugin whose master is gone. Each is given as step › group › option.
 
-**What to do:** Reinstall the mod from here: Vortex opens its installer with your earlier choices, the options named above unticked. Go through the pages and finish. In another mod manager, or without the Mod Mallet link, reinstall the mod there and untick these options yourself.
+**What to do:** Where this finding offers a reinstall: Vortex opens the installer with your earlier choices, the options named above unticked. Go through the pages and finish. In another mod manager, or without the Mod Mallet link, reinstall the mod there and untick these options yourself. Options that cannot be left out stay ticked: a reinstall cannot help with them, and there is nothing to do about them unless the game misbehaves.
 
 ## plugins.contained
 

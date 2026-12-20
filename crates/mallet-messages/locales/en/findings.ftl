@@ -260,9 +260,19 @@ installer-options-no-longer-fit = Installer options no longer fit
             [0] {""}
             [one] The patch it put in, { $plugins }, lost its master: the game does not start with it.
            *[other] The patches it put in, { $plugins }, lost their masters: the game does not start with them.
-        } Reinstalling { $mod } leaves them out and keeps your other choices.
+        } { $reinstall ->
+            [1] { $stuckCount ->
+                [0] Reinstalling { $mod } leaves them out and keeps your other choices.
+               *[other] Reinstalling { $mod } leaves out the others and keeps your other choices.
+            }
+           *[other] {""}
+        } { $stuckCount ->
+            [0] {""}
+            [one] One of them cannot be left out: its group needs an option and no other one fits.
+           *[other] { $stuckCount } of them cannot be left out: their groups need an option and no other one fits.
+        }
     .explanation = Many mods bring patches for other mods in their installer, as options you tick or as files it puts in by itself when the other mod is there. When the other mod is removed or switched off later, those patches stay. A patch whose master is gone stops the game while it starts; one that only expected the other mod does nothing useful. Mod Mallet replays the installer's own rules against the current setup and names the chosen options that no longer fit: those made for a plugin that is no longer active, and those that put in a plugin whose master is gone. Each is given as step › group › option.
-    .remedy = Reinstall the mod from here: Vortex opens its installer with your earlier choices, the options named above unticked. Go through the pages and finish. In another mod manager, or without the Mod Mallet link, reinstall the mod there and untick these options yourself.
+    .remedy = Where this finding offers a reinstall: Vortex opens the installer with your earlier choices, the options named above unticked. Go through the pages and finish. In another mod manager, or without the Mod Mallet link, reinstall the mod there and untick these options yourself. Options that cannot be left out stay ticked: a reinstall cannot help with them, and there is nothing to do about them unless the game misbehaves.
 
 plugins-contained = A mod is already part of another
     .headline = { $plugin } is already part of { $container }

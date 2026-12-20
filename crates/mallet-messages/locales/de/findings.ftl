@@ -254,9 +254,19 @@ installer-options-no-longer-fit = Installer-Optionen passen nicht mehr
             [0] {""}
             [one] Der Patch, den er eingebracht hat, { $plugins }, hat seinen Master verloren: Mit ihm startet das Spiel nicht.
            *[other] Die Patches, die er eingebracht hat, { $plugins }, haben ihre Master verloren: Mit ihnen startet das Spiel nicht.
-        } Eine Neuinstallation von { $mod } lässt sie weg und behält deine übrigen Entscheidungen.
+        } { $reinstall ->
+            [1] { $stuckCount ->
+                [0] Eine Neuinstallation von { $mod } lässt sie weg und behält deine übrigen Entscheidungen.
+               *[other] Eine Neuinstallation von { $mod } lässt die anderen weg und behält deine übrigen Entscheidungen.
+            }
+           *[other] {""}
+        } { $stuckCount ->
+            [0] {""}
+            [one] Eine davon lässt sich nicht weglassen: Ihre Gruppe braucht eine Option, und keine andere passt.
+           *[other] { $stuckCount } davon lassen sich nicht weglassen: Ihre Gruppen brauchen eine Option, und keine andere passt.
+        }
     .explanation = Viele Mods bringen in ihrem Installer Patches für andere Mods mit, als Optionen zum Ankreuzen oder als Dateien, die er von sich aus einbringt, wenn die andere Mod da ist. Wird die andere Mod später entfernt oder abgeschaltet, bleiben diese Patches. Ein Patch, dessen Master fehlt, hält das Spiel beim Start an; einer, der nur die andere Mod erwartet hat, nützt nichts mehr. Mod Mallet spielt die Regeln des Installers gegen das aktuelle Setup durch und nennt die gewählten Optionen, die nicht mehr passen: solche für ein Plugin, das nicht mehr aktiv ist, und solche, die ein Plugin eingebracht haben, dessen Master fehlt. Angegeben ist jeweils Schritt › Gruppe › Option.
-    .remedy = Installiere die Mod von hier aus neu: Vortex öffnet ihren Installer mit deinen früheren Entscheidungen, die oben genannten Optionen abgewählt. Gehe die Seiten durch und schließe ab. In einem anderen Mod-Manager oder ohne die Verbindung von Mod Mallet installiere die Mod dort neu und wähle diese Optionen selbst ab.
+    .remedy = Wo diese Meldung eine Neuinstallation anbietet: Vortex öffnet den Installer mit deinen früheren Entscheidungen, die oben genannten Optionen abgewählt. Gehe die Seiten durch und schließe ab. In einem anderen Mod-Manager oder ohne die Verbindung von Mod Mallet installiere die Mod dort neu und wähle diese Optionen selbst ab. Optionen, die sich nicht weglassen lassen, bleiben angekreuzt: Eine Neuinstallation hilft bei ihnen nicht, und du musst nichts tun, solange das Spiel sich normal verhält.
 
 plugins-contained = Eine Mod steckt schon in einer anderen
     .headline = { $plugin } steckt schon in { $container }

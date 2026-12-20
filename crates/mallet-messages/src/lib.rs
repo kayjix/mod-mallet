@@ -1256,6 +1256,45 @@ mod tests {
         }
     }
 
+    /// A group that needs an option and has no other to choose: the texts
+    /// must not promise a reinstall that cannot leave it out.
+    #[test]
+    fn stuck_installer_options_do_not_promise_a_reinstall() {
+        let text = |locale, part: &str, reinstall: i64, stuck: i64| {
+            let messages = Messages::new(locale);
+            let values = [
+                ("mod", ArgValue::from("Hub")),
+                ("count", ArgValue::Number(1)),
+                ("examples", ArgValue::from("A › B › C")),
+                ("needs", ArgValue::from("")),
+                ("needCount", ArgValue::Number(0)),
+                ("plugins", ArgValue::from("")),
+                ("pluginCount", ArgValue::Number(0)),
+                ("gone", ArgValue::from("")),
+                ("stuckCount", ArgValue::Number(stuck)),
+                ("reinstall", ArgValue::Number(reinstall)),
+            ];
+            let args: Vec<_> = values.iter().map(|(name, value)| (*name, value)).collect();
+            let (text, problems) = messages.format(
+                &message_id(kinds::INSTALLER_OPTIONS_NO_LONGER_FIT.id),
+                Some(part),
+                &args,
+            );
+            assert!(problems.is_empty(), "{problems:?}");
+            text
+        };
+        for (locale, promise) in [(Locale::En, "Reinstall"), (Locale::De, "Neuinstallation")] {
+            let stuck = text(locale, "summary", 0, 1);
+            assert!(!stuck.contains(promise), "{}: {stuck}", locale.code());
+            // Where a reinstall does help, the text still says so.
+            let fine = text(locale, "summary", 1, 0);
+            assert!(fine.contains(promise), "{fine}");
+            // Part of the options can be left out: it is said, and so is the rest.
+            let partly = text(locale, "summary", 1, 1);
+            assert!(partly.contains(promise), "{partly}");
+        }
+    }
+
     #[test]
     fn a_finding_is_put_into_words() {
         let rendered = Messages::new(Locale::En).render(&sample_finding());

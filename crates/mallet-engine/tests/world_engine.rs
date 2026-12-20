@@ -891,6 +891,35 @@ fn plugins_that_changed_nothing_here_are_noticed_once() {
 }
 
 #[test]
+fn a_check_does_not_stamp_a_place_a_stopped_run_left_partial() {
+    let dir = tempfile::tempdir().unwrap();
+    let control = Arc::new(Control::new());
+    let mut stopping = Counting::new("d1");
+    stopping.stop_after = Some((10, Arc::clone(&control)));
+    let stopping: Arc<dyn CellDetector> = Arc::new(stopping);
+    let stopped = run_world(
+        services(world(4), stopping, Some(dir.path())),
+        &request(1),
+        &control,
+        None,
+    );
+    assert_eq!(stopped.summary.state, RunState::Stopped);
+    let cache = WorldCache::new(dir.path(), "skyrimse");
+    assert!(!cache.load_store(&tamriel()).unwrap().complete);
+
+    // Plugins that changed nothing here: the stored cells all agree, but only
+    // they were compared, so the place is not said to be looked at whole.
+    let mut touched = world(4);
+    touched.stamp = "stamp-9".to_owned();
+    let found = changed_since(&mut FixedReader::new(touched.clone()), "d1", &cache);
+    assert!(found.changed.is_empty());
+    let store = cache.load_store(&tamriel()).unwrap();
+    assert!(store.stamp.is_empty(), "{:?}", store.stamp);
+    let mut reader = FixedReader::new(touched);
+    assert!(!changed_since(&mut reader, "d1", &cache).without_reading);
+}
+
+#[test]
 fn without_any_results_there_is_nothing_to_have_changed() {
     let dir = tempfile::tempdir().unwrap();
     let cache = WorldCache::new(dir.path(), "skyrimse");
