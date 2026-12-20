@@ -253,6 +253,8 @@ pub enum PathEditRefusal {
     /// The two edges are the same, or do not face each other: a strip
     /// between them would twist or cross itself.
     EdgesDoNotFace,
+    /// No triangle was named to take out of the paths.
+    NothingSelected,
     /// The strip, the outline or the number of triangles is larger than a
     /// small repair; such work is the Creation Kit's.
     TooLarge {
@@ -282,6 +284,10 @@ pub enum PathEditRefusal {
     NoMeshThere,
     /// The door was not found among the doors of the cells read.
     DoorNotFound,
+    /// The door stands in another place than the paths it is to be joined
+    /// to: another interior cell, another worldspace, or inside where the
+    /// paths are outside.
+    DoorElsewhere,
     /// Characters already step through the door on the paths.
     DoorAttached,
     /// No triangle on which one can stand lies near enough to the door.

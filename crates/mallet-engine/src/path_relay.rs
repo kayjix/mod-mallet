@@ -137,12 +137,14 @@ pub(crate) fn made_seen(
         .filter(|object| conflict.contains(&object.id))
     {
         let shape = ObjectShape::of(&mut reader, object);
-        if shape.model.is_none() && shape.bounds.is_none() {
+        if shape.is_shapeless() {
+            // The rule of the paths built: an object asked for that has no
+            // shape refuses the work, it is not dropped quietly.
+            ObjectShape::without_shape(true)?;
             continue;
         }
-        if let Some(found) = placed_object(object, cell.as_ref()) {
-            mine.push((found, shape));
-        }
+        let found = placed_object(object, cell.as_ref()).ok_or(PathBuildRefusal::NotRead)?;
+        mine.push((found, shape));
     }
     let within = build.relay.as_ref().and_then(|relay| relay.within);
     if mine.is_empty() && within.is_none() {
@@ -340,10 +342,17 @@ pub(crate) fn made_seen(
             continue;
         }
         let shape = ObjectShape::of(&mut reader, object);
-        if shape.passable || (shape.model.is_none() && shape.bounds.is_none()) {
+        if shape.is_shapeless() {
+            ObjectShape::without_shape(is_mine)?;
+            continue;
+        }
+        if shape.passable {
             continue;
         }
         let Some(found) = placed_object(object, cell.as_ref()) else {
+            if is_mine {
+                return Err(PathBuildRefusal::NotRead);
+            }
             continue;
         };
         // Only what is kept counts: what characters walk through and what

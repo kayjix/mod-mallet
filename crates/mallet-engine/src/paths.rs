@@ -55,6 +55,7 @@ pub(crate) fn paths_plugin(
     let carried = carried_records(scan, repairs, moved, &mut records, &mut origins);
     let mut refused: Vec<RefusedPath> = Vec::new();
     let mut not_relinked: Vec<DoorRelink> = Vec::new();
+    let mut unread: Vec<String> = Vec::new();
     for place in repairs.places.iter().filter(|place| place.wanted()) {
         let centre = place.centre.map(|[x, y]| [as_f32(x), as_f32(y)]);
         // A place repaired by itself takes every mesh that needs it there.
@@ -67,7 +68,17 @@ pub(crate) fn paths_plugin(
             (!place.every).then_some(&chosen),
             &place.doors,
         ) else {
+            // Not read is not "nothing to repair": the place is refused
+            // with that reason and told as a repair that is not proven.
+            tracing::warn!(
+                place = place.place,
+                "place could not be read: its paths over hidden objects are not repaired"
+            );
             not_relinked.extend(place.doors.iter().cloned());
+            refused.extend(place.not_read());
+            if !unread.contains(&place.place) {
+                unread.push(place.place.clone());
+            }
             continue;
         };
         not_relinked.extend(missed);
@@ -234,6 +245,7 @@ pub(crate) fn paths_plugin(
         planned,
         origins,
         records: written,
+        unread,
     })
 }
 
@@ -539,6 +551,10 @@ pub(crate) struct BuiltPaths {
     /// Every record the plugin is built from, to tell what each mesh is
     /// planned to be.
     pub(crate) records: Vec<NavmeshRecord>,
+    /// The places whose paths over hidden objects were asked for and could
+    /// not be read: nothing of them is in the plugin, and the read-back
+    /// says so ([`crate::paths_proof::unread_place`]).
+    pub(crate) unread: Vec<String>,
 }
 
 /// One repair of a kind other than between mods, as the plugin carries it.

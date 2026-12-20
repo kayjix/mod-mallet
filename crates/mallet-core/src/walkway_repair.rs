@@ -89,6 +89,23 @@ impl RepairPlace {
     pub fn wanted(&self) -> bool {
         self.every || !self.navmeshes.is_empty() || !self.doors.is_empty()
     }
+
+    /// What is refused when the place cannot be read: each mesh chosen
+    /// there, and the place itself where every mesh was to be repaired or
+    /// none is named, each as [`PathRefusal::NotRead`].
+    pub fn not_read(&self) -> Vec<RefusedPath> {
+        let mut names: Vec<&String> = self.navmeshes.iter().collect();
+        if self.every || names.is_empty() {
+            names.push(&self.place);
+        }
+        names
+            .into_iter()
+            .map(|name| RefusedPath {
+                navmesh: name.clone(),
+                reason: PathRefusal::NotRead,
+            })
+            .collect()
+    }
 }
 
 /// A door triangle of a navigation mesh that is to name another door: a
@@ -111,7 +128,8 @@ pub struct DoorRelink {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RefusedPath {
-    /// The mesh, as in [`RepairedPaths::navmesh`].
+    /// The mesh, as in [`RepairedPaths::navmesh`]; where a whole place is
+    /// refused and no mesh of it is known, the place.
     pub navmesh: String,
     /// Why.
     pub reason: PathRefusal,
@@ -124,6 +142,10 @@ pub enum PathRefusal {
     /// Nothing over hidden objects runs on it any more, or it was not
     /// found where the repair was asked for.
     NothingToRepair,
+    /// The place it lies in could not be read, so nothing is known about
+    /// the paths there: neither that they need a repair nor that they do
+    /// not.
+    NotRead,
     /// Its cell or worldspace has a field Mod Mallet does not know how to
     /// copy.
     UnknownField {
@@ -165,6 +187,38 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+
+    #[test]
+    fn a_place_that_cannot_be_read_refuses_its_meshes_and_itself() {
+        let mut place = RepairPlace {
+            place: "MadeUpWorld".to_owned(),
+            centre: Some([0, 0]),
+            navmeshes: vec!["made.esp:000800".to_owned()],
+            every: false,
+            doors: Vec::new(),
+        };
+        let names = |place: &RepairPlace| -> Vec<String> {
+            place
+                .not_read()
+                .into_iter()
+                .map(|refused| {
+                    assert_eq!(refused.reason, PathRefusal::NotRead);
+                    refused.navmesh
+                })
+                .collect()
+        };
+        assert_eq!(names(&place), vec!["made.esp:000800".to_owned()]);
+        // Every mesh there: the place is named too, no mesh being known.
+        place.every = true;
+        assert_eq!(
+            names(&place),
+            vec!["made.esp:000800".to_owned(), "MadeUpWorld".to_owned()]
+        );
+        // Only doors to re-attach.
+        place.every = false;
+        place.navmeshes.clear();
+        assert_eq!(names(&place), vec!["MadeUpWorld".to_owned()]);
+    }
 
     #[test]
     fn only_repair_choices_with_a_value_count() {

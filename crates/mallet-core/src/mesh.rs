@@ -319,6 +319,15 @@ pub struct HiddenWalkways {
     /// What taking the paths over them out of the versions the game uses
     /// would leave (ADR 0052).
     pub repair: PathRepair,
+    /// How many paths over the objects were found but are not in
+    /// [`Self::walkways`], because their object or mesh could not be
+    /// named: the list is then not complete.
+    #[serde(default)]
+    pub not_told: u32,
+    /// The objects found that reach further than the cells read for them:
+    /// the paths over the rest of each were not looked at.
+    #[serde(default)]
+    pub cut_short: Vec<crate::ObjectRef>,
 }
 
 /// What taking the paths over hidden objects out of the navigation meshes

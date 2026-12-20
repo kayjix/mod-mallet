@@ -4,12 +4,27 @@
   "description": "The paths characters walk on that run over objects about to be hidden\n(ADR 0051): hiding an object through Base Object Swapper takes away\nwhat characters stand on, but not the paths they follow over it.",
   "type": "object",
   "properties": {
+    "cutShort": {
+      "description": "The objects found that reach further than the cells read for them:\nthe paths over the rest of each were not looked at.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ObjectRef"
+      }
+    },
     "found": {
       "description": "The objects asked about that were found there.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/ObjectRef"
       }
+    },
+    "notTold": {
+      "description": "How many paths over the objects were found but are not in\n[`Self::walkways`], because their object or mesh could not be\nnamed: the list is then not complete.",
+      "type": "integer",
+      "format": "uint32",
+      "default": 0,
+      "minimum": 0
     },
     "place": {
       "description": "The worldspace or interior cell asked about, as in\n[`AreaObjects::world`].",

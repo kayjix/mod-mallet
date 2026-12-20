@@ -34,11 +34,9 @@ use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
 use mallet_core::paths_between::PathFixRefusal;
 
+use crate::geometry::{TriangleKey as Key, triangle_key};
 use crate::paths_graft::{self, Graft, GraftRefusal};
 use crate::walkways::Hidden;
-
-/// A triangle by its three corners, in a fixed order.
-type Key = [[i32; 3]; 3];
 
 /// What can be done for one mesh.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1286,11 +1284,7 @@ fn door_set(shape: &NavmeshShape) -> BTreeSet<RecordId> {
 
 /// The corners of a triangle in a fixed order, if it has them all.
 fn key_of(shape: &NavmeshShape, triangle: u32) -> Option<Key> {
-    let corners = shape.triangles.get(usize::try_from(triangle).ok()?)?;
-    let at = |vertex: u32| shape.vertices.get(usize::try_from(vertex).ok()?).copied();
-    let mut key = [at(corners[0])?, at(corners[1])?, at(corners[2])?];
-    key.sort_unstable();
-    Some(key)
+    triangle_key(shape, usize::try_from(triangle).ok()?)
 }
 
 /// Each triangle by its corners, with its number.

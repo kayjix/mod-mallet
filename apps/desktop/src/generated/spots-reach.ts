@@ -6,6 +6,12 @@
  */
 export interface SpotsReach {
   /**
+   * How many regions of paths to build could not be worked out: the
+   * spots are judged as if those were not built, so one that only the
+   * new paths would reach is told as not reached.
+   */
+  buildsFailed?: number;
+  /**
    * The worldspace or interior cell asked about.
    */
   place: string;

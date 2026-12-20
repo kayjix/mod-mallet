@@ -932,8 +932,9 @@ fn draw(made: &Made, kept: &Kept) -> Vec<u8> {
         .map(|(position, (index, _))| (index, position))
         .collect();
     for triangle in &kept.measured.triangles {
-        let island = position
-            .get(&triangle.navmesh)
+        let island = triangle
+            .navmesh
+            .and_then(|mesh| position.get(&mesh))
             .is_some_and(|mesh| !largest.contains(&(*mesh, triangle.number)));
         let colour = if triangle.floating {
             [255, 30, 30]

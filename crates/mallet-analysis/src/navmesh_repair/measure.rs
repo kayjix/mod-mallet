@@ -59,8 +59,10 @@ const MOST_COLUMNS: f64 = 600.0;
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct MeasuredTriangle {
-    /// The mesh it was laid into, by its place in [`NearHidden::navmeshes`].
-    pub navmesh: usize,
+    /// The mesh it was laid into, by its place in [`NearHidden::navmeshes`];
+    /// `None` for a triangle of a mesh the repair makes new, which has no
+    /// place there.
+    pub navmesh: Option<usize>,
     /// Its number in the mesh after the repair.
     pub number: u32,
     /// Its corners.
@@ -508,7 +510,7 @@ pub fn measure(
             #[allow(clippy::cast_precision_loss)]
             let floating = in_the_air as f64 > points.len() as f64 * IN_THE_AIR;
             measured.triangles.push(MeasuredTriangle {
-                navmesh: index.unwrap_or(usize::MAX),
+                navmesh: *index,
                 number,
                 corners,
                 area,

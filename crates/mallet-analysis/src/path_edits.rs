@@ -465,10 +465,7 @@ impl Work<'_, '_> {
 
     fn block(&mut self, triangles: &[PathTriangle]) -> Result<(), PathEditRefusal> {
         if triangles.is_empty() {
-            return Err(PathEditRefusal::TooLarge {
-                size: 0,
-                most: count(MAX_TRIANGLES),
-            });
+            return Err(PathEditRefusal::NothingSelected);
         }
         if triangles.len() > MAX_TRIANGLES {
             return Err(PathEditRefusal::TooLarge {
@@ -556,13 +553,22 @@ impl Work<'_, '_> {
     // ----- Attach a door -----
 
     /// The door `id` among the places characters walk to, if characters do
-    /// not step through it yet.
-    fn free_door(&self, id: &RecordId) -> Result<&PlacedDestination, PathEditRefusal> {
+    /// not step through it yet. With `place`, the door must stand there:
+    /// the paths of one place never lead to a door of another, however near
+    /// their coordinates are.
+    fn free_door(
+        &self,
+        id: &RecordId,
+        place: Option<&Place>,
+    ) -> Result<&PlacedDestination, PathEditRefusal> {
         let door = self
             .destinations
             .iter()
             .find(|destination| destination.id == *id && destination.kind == DestinationKind::Door)
             .ok_or(PathEditRefusal::DoorNotFound)?;
+        if place.is_some_and(|place| *place != door.place) {
+            return Err(PathEditRefusal::DoorElsewhere);
+        }
         for index in self.used_meshes() {
             let Some(shape) = self.shape(index) else {
                 continue;
@@ -583,12 +589,15 @@ impl Work<'_, '_> {
         id: &RecordId,
         triangle: Option<&PathTriangle>,
     ) -> Result<(), PathEditRefusal> {
-        let door = self.free_door(id)?;
+        let door = self.free_door(id, None)?;
         let at = door.position.map(f64::from);
         let place = door.place.clone();
         let (index, number) = if let Some(wanted) = triangle {
             let mut wanted = wanted.clone();
             let (index, number) = self.find_triangle(&mut wanted)?;
+            if self.shape(index).is_some_and(|shape| shape.place != place) {
+                return Err(PathEditRefusal::DoorElsewhere);
+            }
             let near = self
                 .shape(index)
                 .and_then(|shape| points_of(shape, *shape.triangles.get(as_index(number)?)?))
@@ -647,8 +656,6 @@ impl Work<'_, '_> {
         let (r0, l0) = (points.add(a1), points.add(a0));
         sides.insert((r0, l0), from_side);
         let mut door = None;
-        // Whether the door is so near that one triangle reaches it.
-        let mut single = false;
         let (far_left, far_right, far_side) = match to {
             ConnectTo::Edge { edge } => {
                 let mut edge = edge.clone();
@@ -667,7 +674,7 @@ impl Work<'_, '_> {
             }
             ConnectTo::Door { door: wanted } => {
                 let id = object_id(wanted);
-                let placed = self.free_door(&id)?;
+                let placed = self.free_door(&id, Some(&place))?;
                 let mut at = placed.position.map(f64::from);
                 if let Some(height) = self.land(world, at)
                     && (at[2] - height).abs() <= AT_THE_BASE
@@ -685,7 +692,7 @@ impl Work<'_, '_> {
                 }
                 let middle = midpoint(a0, a1);
                 if flat_distance(middle, at) < DOOR_NEAR {
-                    single = true;
+                    // So near that one triangle reaches it.
                     (at, at, None)
                 } else {
                     let (left, right) = door_ends(a0, a1, at);
@@ -728,6 +735,9 @@ impl Work<'_, '_> {
             sides.insert((last_left, last_right), side);
         }
         let mut triangles: Vec<[usize; 3]> = Vec::new();
+        // How many triangles the row laid last has: one where it runs to a
+        // point, else two.
+        let mut last_row = 0;
         for ((left, right), (next_left, next_right)) in lefts
             .iter()
             .zip(&rights)
@@ -735,6 +745,7 @@ impl Work<'_, '_> {
         {
             let quad = quad_triangles(&points.points, *right, *left, *next_left, *next_right)
                 .ok_or(PathEditRefusal::EdgesDoNotFace)?;
+            last_row = quad.len();
             triangles.extend(quad);
         }
         if triangles.is_empty() {
@@ -743,9 +754,9 @@ impl Work<'_, '_> {
         let owners = self.owners(&place, &points.points, &triangles, &sides, from_mesh)?;
         let laid = self.lay(&points.points, &triangles, &sides, &owners)?;
         if let Some(id) = door {
-            // Characters step through the door on the strip's last row.
-            let rows_triangles = laid.len().min(if single { 1 } else { 2 });
-            let last: Vec<(usize, u32)> = laid.iter().rev().take(rows_triangles).copied().collect();
+            // Characters step through the door on the strip's last row:
+            // the triangles are laid row by row, so its are the last.
+            let last: Vec<(usize, u32)> = laid.iter().rev().take(last_row).copied().collect();
             for (index, number) in last {
                 self.add_door(index, number, &id);
             }
@@ -1391,8 +1402,10 @@ fn quad_triangles(
     let good = |triangle: [usize; 3]| -> Option<bool> {
         Some(orient(at(triangle[0])?, at(triangle[1])?, at(triangle[2])?) > 2.0 * MIN_AREA)
     };
-    if a == d || b == c {
-        let triangle = if a == d { [a, b, c] } else { [a, b, d] };
+    // Two corners in one spot: the piece runs to a point there, as a strip
+    // does at a door close by (`c` and `d`).
+    if a == d || b == c || c == d {
+        let triangle = if b == c { [a, b, d] } else { [a, b, c] };
         return good(triangle)?.then(|| vec![triangle]);
     }
     let first = [[a, b, c], [a, c, d]];

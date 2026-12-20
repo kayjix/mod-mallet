@@ -248,16 +248,51 @@ fn a_choice_made_for_one_side_is_refused_when_the_other_side_changed() {
     let control = mallet_engine::create_patch(&patch, &manager_for(root.path(), &options))
         .expect("the choice is written against its own world");
     assert!(control.repaired > 0, "{control:?}");
-    // Written against the changed world, the old choice is refused: nothing
-    // is repaired with it, and no repair is proved.
+    // Written against the changed world, the old choice is refused as made
+    // for another setup, and it was all the patch had: the patch is not
+    // written, for that reason and no other (a setup that cannot be read or
+    // a plugin that cannot be made would be another error and must not
+    // pass for it). The refusal is only logged, so the log is read.
     mallet_engine::forget_setup_reads();
-    match mallet_engine::create_patch(&patch, &manager_for(other_root.path(), &other)) {
-        Err(_) => {}
-        Ok(created) => {
-            assert_eq!(created.repaired, 0, "{created:?}");
-            assert!(created.repair_proofs.is_empty(), "{created:?}");
+    let (stale, log) =
+        logged(|| mallet_engine::create_patch(&patch, &manager_for(other_root.path(), &other)));
+    assert!(
+        matches!(stale, Err(mallet_engine::EngineError::NothingToHide)),
+        "{stale:?}"
+    );
+    let refusals: Vec<&str> = log
+        .lines()
+        .filter(|line| line.contains("path not repaired"))
+        .collect();
+    assert_eq!(refusals.len(), 1, "{log}");
+    assert!(refusals[0].contains("SetupChanged"), "{log}");
+    assert!(refusals[0].contains("|5,3"), "{log}");
+}
+
+/// What `run` returns, with what it logged on this thread.
+fn logged<T>(run: impl FnOnce() -> T) -> (T, String) {
+    use std::sync::{Arc, Mutex};
+    #[derive(Clone, Default)]
+    struct Log(Arc<Mutex<Vec<u8>>>);
+    impl std::io::Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
         }
     }
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::INFO)
+        .with_writer(move || writer.clone())
+        .finish();
+    let value = tracing::subscriber::with_default(subscriber, run);
+    let text = String::from_utf8_lossy(&log.0.lock().unwrap()).into_owned();
+    (value, text)
 }
 
 #[test]

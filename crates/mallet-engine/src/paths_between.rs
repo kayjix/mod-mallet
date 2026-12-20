@@ -6,8 +6,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use mallet_analysis::paths_between::{self, Checks, Fix, Plan, Plugins};
+use mallet_analysis::paths_graft::Graft;
 use mallet_analysis::paths_lost::{self, Proof};
-use mallet_analysis::paths_provenance;
+use mallet_analysis::paths_provenance::{self, Violation};
 use mallet_analysis::reachability;
 use mallet_analysis::walkways::Hidden;
 use mallet_core::ObjectRef;
@@ -551,10 +552,11 @@ const TIGHTEN_ROUNDS: usize = 4;
 /// the winner made (what the versions it was made with had and it took out):
 /// the triangles of the loser's that run through one are left out and the
 /// graft is made again, until none does. A triangle laid in a gap between
-/// the two borders that does, or a graft that is still not clean after
-/// [`TIGHTEN_ROUNDS`] rounds, fails: the plan is refused as blocked.
+/// the two borders that does, or a graft that is still not clean after it
+/// was made again [`TIGHTEN_ROUNDS`] times, fails: the plan is refused as
+/// blocked.
 fn tighten(
-    mut plan: Plan,
+    plan: Plan,
     shapes: &[&NavmeshShape],
     neighbours: &[&NavmeshShape],
     connected: &dyn Fn(&RecordId) -> bool,
@@ -573,14 +575,8 @@ fn tighten(
         })
         .collect();
     let holes = paths_provenance::holes_of(winner, &known);
-    let mut exclude: Vec<u32> = Vec::new();
-    for _ in 0..TIGHTEN_ROUNDS {
-        let Fix::Graft { loser, graft } = &plan.fix else {
-            return plan;
-        };
-        let Some(loser_shape) = shapes.get(*loser) else {
-            return plan;
-        };
+    let violations = |loser: usize, graft: &Graft| {
+        let loser_shape = shapes.get(loser)?;
         let made_with = |plugin: &str| {
             plugin.eq_ignore_ascii_case(&loser_shape.plugin)
                 || (plugins.builds_on)(&loser_shape.plugin, plugin)
@@ -599,23 +595,16 @@ fn tighten(
                 others.push(copy);
             }
         }
-        let violations = paths_provenance::obstacle_violations(
+        Some(paths_provenance::obstacle_violations(
             graft,
             winner.triangles.len(),
             &others,
             &own,
             &holes,
-        );
-        if violations.is_empty() {
-            return plan;
-        }
-        if violations.iter().any(|each| each.from_loser.is_none()) {
-            break;
-        }
-        exclude.extend(violations.iter().filter_map(|each| each.from_loser));
-        exclude.sort_unstable();
-        exclude.dedup();
-        plan = paths_between::plan_with(
+        ))
+    };
+    let again = |exclude: &[u32]| {
+        paths_between::plan_with(
             shapes,
             neighbours,
             connected,
@@ -623,9 +612,44 @@ fn tighten(
             Checks {
                 graft: true,
                 objects: obstacles,
-                exclude: &exclude,
+                exclude,
             },
-        );
+        )
+    };
+    tighten_rounds(plan, &violations, &again)
+}
+
+/// The rounds of [`tighten`]: while the graft of `plan` has `violations`
+/// (`None` where they cannot be told: the plan stands as it is), the
+/// loser's triangles they name are added to those left out and the plan is
+/// made `again` without them, at most [`TIGHTEN_ROUNDS`] times. The plan
+/// made last is looked at too, so that a graft clean after the last round
+/// stands.
+fn tighten_rounds(
+    mut plan: Plan,
+    violations: &dyn Fn(usize, &Graft) -> Option<Vec<Violation>>,
+    again: &dyn Fn(&[u32]) -> Plan,
+) -> Plan {
+    let mut exclude: Vec<u32> = Vec::new();
+    for round in 0..=TIGHTEN_ROUNDS {
+        let Fix::Graft { loser, graft } = &plan.fix else {
+            return plan;
+        };
+        let Some(found) = violations(*loser, graft) else {
+            return plan;
+        };
+        if found.is_empty() {
+            return plan;
+        }
+        // A triangle laid in the gap is no loser's: there is nothing to
+        // leave out for it.
+        if round == TIGHTEN_ROUNDS || found.iter().any(|each| each.from_loser.is_none()) {
+            break;
+        }
+        exclude.extend(found.iter().filter_map(|each| each.from_loser));
+        exclude.sort_unstable();
+        exclude.dedup();
+        plan = again(&exclude);
     }
     Plan::refused(plan.winner, PathFixRefusal::Blocked, plan.lost_doors)
 }
@@ -1512,6 +1536,149 @@ mod tests {
         assert!(matches!(plan.fix, Fix::Doors { .. }));
         assert!(plan.after.is_some());
         assert_eq!(plan.refused_before, Some(PathFixRefusal::ObjectsNotRead));
+    }
+
+    /// A plan that grafts the loser at 0 into the winner at 1, its graft
+    /// told apart by `blocked`.
+    fn graft_plan(blocked: usize) -> Plan {
+        let graft = Graft {
+            after: square(0x100, 0, 0),
+            neighbours: Vec::new(),
+            grafted: Vec::new(),
+            cut: Vec::new(),
+            filled: Vec::new(),
+            doors: Vec::new(),
+            counts: mallet_analysis::paths_graft::GraftCounts {
+                blocked,
+                ..mallet_analysis::paths_graft::GraftCounts::default()
+            },
+            joints: mallet_analysis::navmesh_repair::Joints::default(),
+        };
+        Plan {
+            fix: Fix::Graft {
+                loser: 0,
+                graft: Box::new(graft),
+            },
+            after: Some(square(0x100, 0, 0)),
+            ..Plan::refused(Some(1), PathFixRefusal::NothingLost, Vec::new())
+        }
+    }
+
+    /// The `blocked` count of the graft `plan` makes, `None` if it makes
+    /// none.
+    fn graft_of(plan: &Plan) -> Option<usize> {
+        match &plan.fix {
+            Fix::Graft { graft, .. } => Some(graft.counts.blocked),
+            _ => None,
+        }
+    }
+
+    fn violation(number: u32, from_loser: Option<u32>) -> Violation {
+        Violation {
+            number,
+            from_loser,
+            obstacle: paths_provenance::Obstacle::Object,
+        }
+    }
+
+    #[test]
+    fn a_clean_graft_stands_as_it_is() {
+        let made_again = std::cell::Cell::new(0);
+        let plan = tighten_rounds(graft_plan(0), &|_, _| Some(Vec::new()), &|_| {
+            made_again.set(made_again.get() + 1);
+            graft_plan(9)
+        });
+        assert_eq!(graft_of(&plan), Some(0));
+        assert_eq!(made_again.get(), 0);
+        // Where what runs through what cannot be told, the plan stands too.
+        let plan = tighten_rounds(graft_plan(0), &|_, _| None, &|_| graft_plan(9));
+        assert_eq!(graft_of(&plan), Some(0));
+    }
+
+    #[test]
+    fn a_graft_is_made_again_without_the_loser_s_triangles_that_run_through_something() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        // The first graft has the loser's triangle 7 run through a wall;
+        // the one made without it is clean.
+        let plan = tighten_rounds(
+            graft_plan(0),
+            &|loser, graft| {
+                assert_eq!(loser, 0);
+                Some(if graft.counts.blocked == 0 {
+                    vec![violation(3, Some(7)), violation(4, Some(7))]
+                } else {
+                    Vec::new()
+                })
+            },
+            &|exclude| {
+                asked.borrow_mut().push(exclude.to_vec());
+                graft_plan(1)
+            },
+        );
+        assert_eq!(graft_of(&plan), Some(1));
+        assert_eq!(*asked.borrow(), vec![vec![7]]);
+        // Made again into no graft at all: that plan is the answer.
+        let plan = tighten_rounds(
+            graft_plan(0),
+            &|_, _| Some(vec![violation(3, Some(7))]),
+            &|_| Plan::refused(Some(1), PathFixRefusal::NotCopied, Vec::new()),
+        );
+        assert!(matches!(plan.fix, Fix::Refused(PathFixRefusal::NotCopied)));
+    }
+
+    #[test]
+    fn a_triangle_laid_in_the_gap_that_runs_through_something_blocks_the_graft() {
+        let made_again = std::cell::Cell::new(0);
+        let plan = tighten_rounds(
+            graft_plan(0),
+            &|_, _| Some(vec![violation(3, Some(7)), violation(9, None)]),
+            &|_| {
+                made_again.set(made_again.get() + 1);
+                graft_plan(1)
+            },
+        );
+        assert!(matches!(plan.fix, Fix::Refused(PathFixRefusal::Blocked)));
+        assert_eq!(plan.winner, Some(1));
+        assert!(plan.after.is_none());
+        assert_eq!(made_again.get(), 0);
+    }
+
+    #[test]
+    fn a_graft_never_clean_is_blocked_after_the_last_round_and_one_clean_then_stands() {
+        // Each graft has one more of the loser's triangles in the way; what
+        // was left out stays left out.
+        let asked = std::cell::RefCell::new(Vec::new());
+        let never = |_: usize, graft: &Graft| {
+            Some(vec![violation(
+                0,
+                Some(u32::try_from(graft.counts.blocked).unwrap()),
+            )])
+        };
+        let plan = tighten_rounds(graft_plan(0), &never, &|exclude| {
+            asked.borrow_mut().push(exclude.to_vec());
+            graft_plan(exclude.len())
+        });
+        assert!(matches!(plan.fix, Fix::Refused(PathFixRefusal::Blocked)));
+        let asked = asked.into_inner();
+        assert_eq!(asked.len(), TIGHTEN_ROUNDS);
+        let last: Vec<u32> = (0..u32::try_from(TIGHTEN_ROUNDS).unwrap()).collect();
+        assert_eq!(asked.last(), Some(&last));
+        // Clean only once made again the last time: it stands.
+        let plan = tighten_rounds(
+            graft_plan(0),
+            &|_, graft| {
+                Some(if graft.counts.blocked < TIGHTEN_ROUNDS {
+                    vec![violation(
+                        0,
+                        Some(u32::try_from(graft.counts.blocked).unwrap()),
+                    )]
+                } else {
+                    Vec::new()
+                })
+            },
+            &|exclude| graft_plan(exclude.len()),
+        );
+        assert_eq!(graft_of(&plan), Some(TIGHTEN_ROUNDS));
     }
 
     /// A square of two triangles from 0,0 to 100,100 at `z`, a mesh of its
