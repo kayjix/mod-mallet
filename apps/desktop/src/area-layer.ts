@@ -31,6 +31,7 @@ import { CELL } from "./map-places";
 import { MeshPool, normalsOf, POOL_LOCATIONS, Sight } from "./mesh-pool";
 import { glowPhase, reducedMotion } from "./motion";
 import { type Move, movedMatrix } from "./moves";
+import { objectKey } from "./object-key";
 import { noteMeshes } from "./render-stats";
 import { areaWithRestores, type Restore } from "./restores";
 import {
@@ -389,8 +390,7 @@ interface Instance {
   looks: Look[];
 }
 
-/** The key by which collisions name an object. */
-export const objectKey = (plugin: string, localId: number) => `${plugin.toLowerCase()}:${localId}`;
+export { objectKey };
 
 /**
  * A picture given by its address, decoded away from the page's own

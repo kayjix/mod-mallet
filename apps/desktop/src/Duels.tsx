@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { type Session, useSession } from "./Actions";
 import { tallyOf, UNREACHABLE } from "./action-outcomes";
-import { sideActions } from "./duel-actions";
+import { settlePick, sideActions } from "./duel-actions";
 import type { RenderedOutcome } from "./generated/rendered-outcome";
 import type {
   Action,
@@ -260,17 +260,18 @@ export function usePick(
   const pick = async (side: 0 | 1) => {
     // A failure leaves the duel undecided and says why; busy ends either way.
     await action.run(async () => {
-      const result = await resolveDuel(session, duel, byId, side, session.patchChoices, {
-        steps: rendered.resolutionSteps,
-      });
-      if (result.hidden > 0) {
-        session.setPatchChoices(result.choices);
-      }
-      onDecided?.();
       // A duel not carried out (a failed action, files held back) can be picked again.
-      if (result.failed === 0) {
-        session.decide(duel.id, side);
-      }
+      const result = await settlePick(
+        () =>
+          resolveDuel(session, duel, byId, side, session.patchChoices, {
+            steps: rendered.resolutionSteps,
+          }),
+        {
+          setChoices: (choices) => session.setPatchChoices(choices),
+          decide: () => session.decide(duel.id, side),
+          onDecided,
+        },
+      );
       setApplied(result);
     });
   };

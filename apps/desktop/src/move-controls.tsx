@@ -18,13 +18,13 @@ import type { AreaObject } from "./generated/area-objects";
 import type { MovedPaths } from "./generated/moved-paths";
 import type { ObjectAnchors } from "./generated/object-anchors";
 import type { ObjectRef, SpotPart } from "./generated/rendered-report";
-import type { Lang } from "./i18n";
 import { CM_PER_UNIT, type Move, moveOf, movesOf, objectMovesOf, withMoves } from "./moves";
 import { useMovesTexts } from "./moves-texts";
 import { AnchorReasons } from "./object-actions";
 import { keyOf, matchKey, type PatchChoices } from "./patch";
 import { objectHex } from "./plugin-names";
 import { SharedValue } from "./shared-value";
+import { stepLabel } from "./step-label";
 import { Disclosure } from "./ui/disclosure";
 import { CappedList } from "./ui/pager";
 import { walkedOn } from "./walkways";
@@ -40,15 +40,7 @@ export const TURNS = [1, 5, 15, 90];
 export const moveStep = new SharedValue<number>(STEPS[1] ?? 35);
 /** How far a turn of the move mode goes, shared like {@link moveStep}. */
 export const moveTurn = new SharedValue<number>(TURNS[1] ?? 5);
-/** A step's length for people, rounded to ten centimetres; German writes the comma. */
-export function stepLabel(units: number, lang: Lang = "en"): string {
-  const cm = Math.round((units * CM_PER_UNIT) / 10) * 10;
-  if (cm < 100) {
-    return `${cm} cm`;
-  }
-  const metres = String(cm / 100);
-  return `${lang === "de" ? metres.replace(".", ",") : metres} m`;
-}
+export { stepLabel };
 
 /** How far around each moved object others are checked, in game units (about 30 m). */
 const AROUND = 2048;
