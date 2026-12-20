@@ -8,7 +8,15 @@
 import { ADVICE_KINDS, isCollision, stepOf } from "./arrange.ts";
 import type { MapSpot, RenderedFinding, RenderedReport } from "./generated/rendered-report";
 import { kindOf, type WorkKind } from "./map-places.ts";
-import { decisionAt, hiddenAt, installedKeys, keyOf, type PatchChoices, spotKey } from "./patch.ts";
+import {
+  decisionAt,
+  hiddenAt,
+  installedKeys,
+  keyOf,
+  type PatchChoices,
+  spotKey,
+  standingKeysOf,
+} from "./patch.ts";
 import { pathFindingState } from "./paths-between.ts";
 
 /** What a kind of finding does to the game, the worst first. */
@@ -251,7 +259,7 @@ export function collisionSpots(
     } else if (decided === null) {
       state = "kept";
     } else {
-      const hidden = hiddenAt(spot.parts ?? [], decided);
+      const hidden = hiddenAt(spot.parts ?? [], decided, standingKeysOf(choices));
       // A decision that hides nothing has nothing for the patch to do: it
       // stands as it is, like keeping both.
       state =

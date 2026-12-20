@@ -322,7 +322,7 @@ test("keeping a passage's version leaves a part characters walk on standing", ()
   assert.ok(hidden(next).has(matchKey(townWall.object)));
   assert.ok(hidden(next).has(matchKey(lamp.object)));
   assert.equal(decided(next, walls), TOWN);
-  assert.equal(decided(next, crossing), undefined, "the bridge's spot is left to the user");
+  assert.equal(decided(next, crossing), TOWN, "the bridge's spot is decided, the bridge stands");
 });
 
 test("a place with stacked doors still open is left to the door panel", () => {

@@ -1215,6 +1215,35 @@ function sampleMap(): RenderedReport["map"] {
       },
     ],
   });
+  const pierSpot = (
+    x: number,
+    y: number,
+    old: number,
+    water: number,
+    objects: string,
+  ): MapSpot => ({
+    finding: "objects.duplicated:Old Town+Water Mod",
+    kind: "duplicate",
+    location: { type: "exterior", world: "Tamriel", x, y },
+    objects,
+    console: `cow Tamriel ${x} ${y}`,
+    parts: [
+      {
+        object: { plugin: "Old Town.esp", localId: old },
+        plugin: "Old Town.esp",
+        name: "Plank",
+        hideable: true,
+        suggested: false,
+      },
+      {
+        object: { plugin: "Water Mod.esp", localId: water },
+        plugin: "Water Mod.esp",
+        name: water === 0x6103 ? "Pier" : "Plank",
+        hideable: true,
+        suggested: true,
+      },
+    ],
+  });
   // Two doors on top of each other (ADR 0067): the mod's door 6 cm in
   // front of the town's, leading into the same house but not back.
   const doors = (x: number, y: number): MapSpot => {
@@ -1427,6 +1456,11 @@ function sampleMap(): RenderedReport["map"] {
       placed([3, 3, 0.8, 0.5], spot(3, 3, "Tree / Roof")),
       placed([6, 1, 0.4, 0.4], duplicate(6, 1, "Dock / Dock", 0xa10)),
       placed([6, 1, 0.6, 0.7], duplicate(6, 1, "Boat / Boat", 0xa20)),
+      // A third spot of the dock passage: the water mod's long pier, which the game
+      // ties in (a careful part), against an old plank, and a spot of its cart that
+      // the user may hide by hand (package C1, rules R1 to R3).
+      placed([6, 1, 0.8, 0.3], pierSpot(6, 1, 0x5001, 0x6103, "Plank / Pier")),
+      placed([6, 1, 0.2, 0.8], pierSpot(6, 1, 0x5002, 0x6003, "Plank / Plank")),
       placed([7, 2, 0.5, 0.5], duplicate(7, 2, "Bridge / Lantern post", 0xb12)),
       placed([8, 2, 0.5, 0.5], duplicate(8, 2, "UpperShelf02 / Divider", 0xb20)),
       placed([5, 3, 0.5, 0.5], doors(5, 3)),
@@ -1486,9 +1520,9 @@ function samplePassage(centre: [number, number, number]): MapPassage {
     max: [x + 400, y + 80, z + 120],
     parts: [
       dock("Old Town.esp", 0xa10, 0xa20, 0x5000),
-      [...dock("Water Mod.esp", 0xa11, 0xa21, 0x6000), part("Water Mod.esp", 0x6101, "Pier")],
+      [...dock("Water Mod.esp", 0xa11, 0xa21, 0x6000), part("Water Mod.esp", 0x6103, "Pier")],
     ],
-    spots: 2,
+    spots: 4,
     duplicates: 12,
     inside: [870, 820],
     volumes: [4200, 4500],
@@ -3253,6 +3287,15 @@ function sampleArea(world: string, cx: number, cy: number, radius: number): Area
   );
   if (docks) {
     bridge("Water Mod.esp", 0xa11, 0x6000, 0.08, 1, 0xa21);
+    // The water mod's pier, which the game ties in (the passage keeps it standing).
+    place(
+      "Water Mod.esp",
+      0x6103,
+      "sample\\pillar.nif",
+      [cx + 200, cy + 90, ground + 40],
+      0,
+      "Pier",
+    );
     // A third mod built on the docks too: two crates and a pillar of Patch Hub.
     place(
       "Patch Hub.esp",

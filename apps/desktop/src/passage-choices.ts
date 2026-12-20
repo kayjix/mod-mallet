@@ -18,11 +18,12 @@ import {
   forgetObjects,
   freeObjects,
   goesWithSide,
+  hiddenAt,
   hiddenKeysOf,
   matchKey,
   type PatchChoices,
   revealObjects,
-  spotsHiding,
+  spotKey,
 } from "./patch.ts";
 import {
   type PassageKeep,
@@ -139,25 +140,7 @@ export function keepPassage(
         next = chooseObject(next, object, true);
       }
     }
-    const holding = new Set([
-      ...spotsHiding(
-        spots,
-        cluster.spots.map(({ key }) => key),
-        cluster.plugins[0],
-        held,
-      ),
-      ...spotsHiding(
-        spots,
-        cluster.spots.map(({ key }) => key),
-        cluster.plugins[1],
-        held,
-      ),
-    ]);
-    for (const { key } of cluster.spots) {
-      if (!holding.has(key)) {
-        next = chooseSpot(next, key, cluster.plugins[1]);
-      }
-    }
+    next = decideSpots(next, spots, cluster, cluster.plugins[1], held);
     return withRestores(next, passageRestores(passage, "game"));
   }
   const other = side === 0 ? 1 : 0;
@@ -175,19 +158,43 @@ export function keepPassage(
       next = chooseObject(next, object, true);
     }
   }
-  // A spot whose choice would hide a part held stays as it was.
-  const holding = spotsHiding(
-    spots,
-    cluster.spots.map(({ key }) => key),
-    loser,
-    held,
-  );
-  for (const { key } of cluster.spots) {
-    if (!holding.has(key)) {
-      next = chooseSpot(next, key, loser);
+  next = decideSpots(next, spots, cluster, loser, held);
+  return bringBack ? withRestores(next, passageRestores(passage, side)) : next;
+}
+
+/**
+ * Every spot of the passage decided against `loser` (rule R1). A part of
+ * `loser` at one of them that stays (`held`: the game ties it in, or
+ * characters walk on it) is marked as standing on purpose, which no spot's
+ * choice hides (rule R3); it is listed under the passage's head.
+ */
+function decideSpots(
+  choices: PatchChoices,
+  spots: Map<string, MapSpot[]>,
+  cluster: PassageToDecide,
+  loser: string,
+  held: ReadonlySet<string>,
+): PatchChoices {
+  const keys = cluster.spots.map(({ key }) => key);
+  let next = choices;
+  for (const key of keys) {
+    next = chooseSpot(next, key, loser);
+  }
+  const wanted = new Set(keys);
+  for (const list of spots.values()) {
+    for (const spot of list) {
+      const key = spotKey(spot);
+      if (key === null || !wanted.has(key)) {
+        continue;
+      }
+      for (const object of hiddenAt(spot.parts ?? [], loser)) {
+        if (held.has(matchKey(object))) {
+          next = chooseObject(next, object, false);
+        }
+      }
     }
   }
-  return bringBack ? withRestores(next, passageRestores(passage, side)) : next;
+  return next;
 }
 
 /**

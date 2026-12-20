@@ -481,49 +481,33 @@ export function PassageHead({
               <p>{p.deciding}</p>
             </Notice>
           )}
-          {!pending && !checking && previewed !== null && previewed.restored.length > 0 && (
-            <Notice tone="neutral" role="status" row>
-              <p>{bringsBackLine(p, previewed.restored)}</p>
+          {!pending && !checking && stays.length > 0 && kept !== undefined && kept !== null && (
+            <Notice
+              tone="warning"
+              row
+              actions={
+                stays.some((part) => part.fate === "careful" || part.fate === "walked") && (
+                  <button
+                    type="button"
+                    className="small"
+                    title={p.hideAnywayHint}
+                    onClick={() =>
+                      onHideAnyway(
+                        stays
+                          .filter((part) => part.fate === "careful" || part.fate === "walked")
+                          .map((part) => part.object),
+                      )
+                    }
+                  >
+                    {p.hideAnyway}
+                  </button>
+                )
+              }
+            >
+              <p>{p.stays(stays.length, other(kept))}</p>
+              <StayList stays={stays} passage={passage} segments={segments} />
             </Notice>
           )}
-          {!pending && !checking && previewed !== null && previewed.stays.length > 0 && (
-            <Notice tone="neutral" role="status" row>
-              <p>{p.wouldStay(previewed.stays.length, other(previewed.side))}</p>
-              <StayList stays={previewed.stays} passage={passage} segments={segments} />
-            </Notice>
-          )}
-          {!pending &&
-            !checking &&
-            previewed === null &&
-            stays.length > 0 &&
-            kept !== undefined &&
-            kept !== null && (
-              <Notice
-                tone="warning"
-                row
-                actions={
-                  stays.some((part) => part.fate === "careful" || part.fate === "walked") && (
-                    <button
-                      type="button"
-                      className="small"
-                      title={p.hideAnywayHint}
-                      onClick={() =>
-                        onHideAnyway(
-                          stays
-                            .filter((part) => part.fate === "careful" || part.fate === "walked")
-                            .map((part) => part.object),
-                        )
-                      }
-                    >
-                      {p.hideAnyway}
-                    </button>
-                  )
-                }
-              >
-                <p>{p.stays(stays.length, other(kept))}</p>
-                <StayList stays={stays} passage={passage} segments={segments} />
-              </Notice>
-            )}
           {!pending && outcome !== null && (
             <Notice
               tone="ok"
@@ -559,6 +543,17 @@ export function PassageHead({
             </Notice>
           )}
         </div>
+        {!pending && !checking && previewed !== null && (
+          <div className="passage-preview" role="status">
+            {previewed.restored.length > 0 && <p>{bringsBackLine(p, previewed.restored)}</p>}
+            {previewed.stays.length > 0 && (
+              <>
+                <p>{p.wouldStay(previewed.stays.length, other(previewed.side))}</p>
+                <StayList stays={previewed.stays} passage={passage} segments={segments} />
+              </>
+            )}
+          </div>
+        )}
         {sectionsOpen && segments !== null && (
           <div className="spot-popover">
             <ul className="passage-sections">

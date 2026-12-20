@@ -75,13 +75,14 @@ import {
   chooseFinding,
   chooseObject,
   chooseSpot,
-  decisionAt,
+  chooseSpotHiding,
   forgetObjects,
   goesWithSide,
   matchKey,
   type Pair,
   type PatchChoices,
   pinsOf,
+  resolvedAt,
   spotKey,
   undecideSpot,
 } from "./patch";
@@ -246,7 +247,7 @@ export function Collisions({
 
   const decision = useCallback(
     (item: Item, from: PatchChoices = choices) =>
-      decisionAt(from, item.spot.finding, item.key, item.spot.parts ?? []),
+      resolvedAt(from, item.spot.finding, item.key, item.spot.parts ?? []),
     [choices],
   );
   const counts = useMemo(() => {
@@ -488,7 +489,8 @@ export function Collisions({
     const first = item.sides[0];
     const base =
       first !== undefined && keptAsGame(item) ? releaseOriginalGame(choices, first.parts) : choices;
-    const next = chooseSpot(base, item.key, plugin);
+    // Saying hide here takes in a part of that mod that stood on purpose (R3).
+    const next = chooseSpotHiding(base, item.key, item.spot.parts ?? [], plugin);
     setPatchChoices(next);
     setPreview(new Set());
     if (item === current) {
