@@ -78,14 +78,24 @@ export function withAlong(
 
 const NONE: Map<string, Move> = new Map();
 
-/** What the engine answered, by world and moves, so that every view of a place asks once. */
-const answers = new Map<string, Promise<ObjectMove[]>>();
+/**
+ * What the engine answered, by world and moves, so that every view of a
+ * place asks once. A failed call is not kept: the next ask tries again.
+ */
+const answers = new Map<string, Promise<ObjectMove[] | null>>();
 
-function ask(api: Api, world: string, moves: ObjectMove[]): Promise<ObjectMove[]> {
+/** The engine's moves, or null when it could not be asked (unknown, not "nothing goes along"). */
+function ask(api: Api, world: string, moves: ObjectMove[]): Promise<ObjectMove[] | null> {
   const key = `${world}|${JSON.stringify(moves)}`;
   let found = answers.get(key);
   if (found === undefined) {
-    found = api.carriedMoves(world, moves).catch(() => []);
+    const asked: Promise<ObjectMove[] | null> = api.carriedMoves(world, moves).catch(() => {
+      if (answers.get(key) === asked) {
+        answers.delete(key);
+      }
+      return null;
+    });
+    found = asked;
     answers.set(key, found);
     // A few answers are enough: the moves change with every step of the user.
     if (answers.size > 24) {
@@ -149,7 +159,7 @@ export function useCarriedAlong(
     }
     let current = true;
     void ask(api, area.world, near).then((moves) => {
-      if (current) {
+      if (current && moves !== null) {
         setFound({ key, moves: alongMoves(moves) });
       }
     });

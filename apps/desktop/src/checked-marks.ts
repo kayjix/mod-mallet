@@ -33,6 +33,29 @@ export interface ActiveChecks {
   rows: CheckRow[];
 }
 
+/** The list last made for a report, by the inputs it was made from, so that every hook of a render shares one. */
+const made = new WeakMap<
+  RenderedReport,
+  { ignored: unknown; patch: BookPatch; value: ActiveChecks }
+>();
+
+/** The check list for `patch`, made once for the same report, ignored set and patch. */
+function activeChecksOf(
+  report: RenderedReport,
+  ignored: Parameters<typeof pairsOf>[1],
+  patch: BookPatch,
+): ActiveChecks {
+  const before = made.get(report);
+  if (before !== undefined && before.ignored === ignored && before.patch === patch) {
+    return before.value;
+  }
+  const modOf = modNamer(report);
+  const written = writtenPatch(report, pairsOf(report, ignored), patch, (plugin) => modOf(plugin));
+  const value = { patch, rows: checkListOf(report, written, tickedOf(patch), modOf) };
+  made.set(report, { ignored, patch, value });
+  return value;
+}
+
 /**
  * The check list of the patch being edited. With `only` set to "checked" it is
  * worked out only where the patch has a result at all, as the list of every
@@ -50,11 +73,7 @@ export function useActiveChecks(
     if (report === null || patch === undefined || !wanted) {
       return null;
     }
-    const modOf = modNamer(report);
-    const written = writtenPatch(report, pairsOf(report, ignored), patch, (plugin) =>
-      modOf(plugin),
-    );
-    return { patch, rows: checkListOf(report, written, tickedOf(patch), modOf) };
+    return activeChecksOf(report, ignored, patch);
   }, [report, ignored, patch, wanted]);
 }
 

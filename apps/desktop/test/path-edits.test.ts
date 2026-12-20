@@ -112,8 +112,22 @@ test("every refusal is told in every language", () => {
 
 test("an edit of an unknown kind is not read", () => {
   const stored = (type: string) =>
-    JSON.stringify({ id: "a", order: 1, location: {}, tool: { type } });
+    JSON.stringify({
+      id: "a",
+      order: 1,
+      location: { type: "interior", cell: "Hall" },
+      tool: { type },
+    });
   assert.notEqual(readPathEdit(stored("block")), null);
   assert.equal(readPathEdit(stored("teleport")), null);
   assert.equal(readPathEdit(JSON.stringify({ id: "a", order: 1, location: {}, tool: {} })), null);
+});
+
+test("an edit without a real place is not read, so the patch list cannot trip over it", () => {
+  const stored = (location: unknown) =>
+    JSON.stringify({ id: "a", order: 1, location, tool: { type: "block" } });
+  assert.equal(readPathEdit(stored(null)), null);
+  assert.equal(readPathEdit(stored({})), null);
+  assert.equal(readPathEdit(stored({ type: "exterior", world: "W", x: "1", y: 2 })), null);
+  assert.notEqual(readPathEdit(stored({ type: "exterior", world: "W", x: 1, y: 2 })), null);
 });

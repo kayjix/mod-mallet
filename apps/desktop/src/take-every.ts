@@ -2,6 +2,7 @@
 // parts asked first, then the one rule of `take-suggestions.ts`. Kept free
 // of the window so that it can be tested with an api handed in.
 
+import { ANCHORS_FAILED, type AnchorsRead, readAnchorsAnswer } from "./anchor-lookup.ts";
 import type { Api } from "./api";
 import { isTheGamesOwn } from "./game-plugins.ts";
 import type { ObjectAnchors } from "./generated/object-anchors";
@@ -87,18 +88,24 @@ export async function takeEverySuggestion(
       place.unknown = true;
     } else if (side !== null && where !== null && location !== undefined) {
       const losing = parts[side === 0 ? 1 : 0].filter((part) => !isTheGamesOwn(part.id));
-      const anchors =
+      // The answer says why the ties are not known, where it can: which plugins could not be read.
+      const read: AnchorsRead =
         losing.length === 0
-          ? []
+          ? { anchors: [], plugins: [] }
           : await api
-              .objectAnchors(
+              .objectAnchorsAnswer(
                 worldOrCell(location),
                 losing.map((part) => part.id),
               )
-              .catch(() => null);
+              .then(readAnchorsAnswer)
+              .catch(() => ANCHORS_FAILED);
+      const anchors = read.anchors;
       const walked = await walkedOn(api, where.place, where.centre, losing).catch(() => null);
       if (anchors === null || walked === null) {
         place.unknown = true;
+        if (read.plugins.length > 0) {
+          place.unknownPlugins = read.plugins;
+        }
       } else {
         const ties = new Map<string, ObjectAnchors>(
           anchors.map((tie) => [matchKey(tie.object), tie]),

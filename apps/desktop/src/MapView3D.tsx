@@ -1527,8 +1527,9 @@ export function MapView3D({
         land.current?.loadWorld(shown.bounds, () => redraw());
       }
     };
-    // Only a failed call falls back to the land; what happens with a
-    // found answer is handled in its own place.
+    // A failed call, an answer without tiles and a layer that cannot be used
+    // all fall back to the land (where the world is small enough); a failed
+    // call also notes the gap, as does a found answer's unreadable tiles.
     api.lodTiles(world.name).then(
       (found) => {
         if (gone) {

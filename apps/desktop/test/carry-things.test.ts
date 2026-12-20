@@ -91,3 +91,12 @@ test("a nameless character is shown by its base's name", () => {
   const object = characterObject({ ...character, who: null });
   assert.equal(object.name, "DockWorker");
 });
+
+test("the things of an earlier area are forgotten when another is shown", async () => {
+  const { rememberThings, thingOf, forgetThings } = await import("../src/carry-things.ts");
+  rememberThings(area as unknown as AreaObjects);
+  assert.equal(thingOf(ref("a.esp", 1))?.kind, "action");
+  rememberThings({ ...(area as unknown as AreaObjects), actions: [], objects: [] });
+  assert.equal(thingOf(ref("a.esp", 1)), null);
+  forgetThings();
+});

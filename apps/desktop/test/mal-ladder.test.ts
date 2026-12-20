@@ -171,3 +171,12 @@ test("paths laid anew with nothing to cut are a rung of their own", () => {
   // Turned down, nothing else is offered here.
   assert.equal(nextRung(rungs, ["relay"]), null);
 });
+
+test("a rung of cells beside the place stands after the paths laid anew, as the order has it", () => {
+  const here = check(stables, [{ type: "relay", within: [0, 0, 100, 100] }, graft("A.esp")]);
+  const rungs = rungsWithAround(rungsOf(here), [buriedAt(beside, 6)]);
+  assert.deepEqual(
+    rungs.map((rung) => rung.finding),
+    ["relay", "buried", "displaced"],
+  );
+});

@@ -208,9 +208,9 @@ export function occupancy(
   const sizeZ = size[2] ?? 1;
   const cellOf = (value: number, from: number, side: number) =>
     Math.min(CELLS - 1, Math.max(0, Math.floor(((value - from) / side) * CELLS)));
-  // Triangles are sampled at half a cell's length, so that none slips
-  // through a cell unmarked.
-  const step = Math.max(...size) / CELLS / 2;
+  // Triangles are sampled at half a cell's width along every axis (each
+  // axis by its own cell), so that none slips through a cell unmarked, however
+  // thin or long the box or the triangle is.
   // Plain numbers all through: a model's triangles are many, and each is
   // sampled at up to a couple of thousand points.
   for (const { positions, indices } of shapes) {
@@ -227,12 +227,14 @@ export function occupancy(
       const cx = positions[third] ?? 0;
       const cy = positions[third + 1] ?? 0;
       const cz = positions[third + 2] ?? 0;
-      const longest = Math.max(
-        Math.hypot(ax - bx, ay - by, az - bz),
-        Math.hypot(bx - cx, by - cy, bz - cz),
-        Math.hypot(cx - ax, cy - ay, cz - az),
+      const reach = (a: number, b: number, c: number, side: number) =>
+        Math.ceil(((Math.max(a, b, c) - Math.min(a, b, c)) / side) * CELLS * 2);
+      // A triangle inside the box needs at most 2 * CELLS steps per axis; the bound
+      // only keeps a corner far outside the box from making it endless.
+      const steps = Math.min(
+        CELLS * 4,
+        Math.max(1, reach(ax, bx, cx, sizeX), reach(ay, by, cy, sizeY), reach(az, bz, cz, sizeZ)),
       );
-      const steps = Math.min(64, Math.max(1, Math.ceil(longest / step)));
       for (let i = 0; i <= steps; i += 1) {
         for (let j = 0; j <= steps - i; j += 1) {
           const u = i / steps;

@@ -8,6 +8,7 @@ import type { PathFixChoice } from "./generated/loaded-patch";
 import type { LostPlace, PathConflict, RenderedReport } from "./generated/rendered-report";
 import { CELL } from "./map-places.ts";
 import type { PatchChoices } from "./patch";
+import { isPathLocation } from "./path-location.ts";
 
 /** The prefix of the choices about meshes between mods. */
 export const PATHFIX = "pathfix:";
@@ -39,6 +40,7 @@ export function readPathDecision(value: string | null | undefined): PathDecision
       "navmesh" in parsed &&
       "loser" in parsed &&
       "location" in parsed &&
+      isPathLocation(parsed.location) &&
       typeof parsed.navmesh === "string" &&
       typeof parsed.loser === "string"
     ) {

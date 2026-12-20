@@ -117,15 +117,20 @@ const placeOfSpot = (location: MapSpot["location"]): CheckPlace =>
 /** The cell a point outside lies in. */
 const cellAt = (value: number) => Math.floor(value / CELL);
 
-/** The world used where none of the scan's data places a cell: the main one, else the first. */
-function defaultWorld(report: RenderedReport): string {
+/** The main world of a scan: the one marked so, else Tamriel, else the first; null where the scan knows no world. */
+export function mainWorldOf(report: RenderedReport): string | null {
   const worlds = report.map?.worlds ?? [];
   return (
     worlds.find((world) => world.main === true)?.name ??
     worlds.find((world) => world.name === "Tamriel")?.name ??
     worlds[0]?.name ??
-    "Tamriel"
+    null
   );
+}
+
+/** The world used where none of the scan's data places a cell: the main one; Tamriel only where the scan lists no world at all. */
+function defaultWorld(report: RenderedReport): string {
+  return mainWorldOf(report) ?? "Tamriel";
 }
 
 /** Names the mod of a plugin; the plugin itself where none is known. */

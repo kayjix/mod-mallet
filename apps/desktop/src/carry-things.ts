@@ -105,11 +105,21 @@ export function carryablesOf(
 
 const known = new Map<string, CarryThing>();
 
-/** Keeps the things of an area read, so that a card or a badge can tell what an object is. */
+/**
+ * Keeps the things of the area shown, so that a card or a badge can tell
+ * what an object is. What an earlier area (or an earlier scan) had is
+ * forgotten: the things of the area now shown are the only ones asked about.
+ */
 export function rememberThings(area: AreaObjects) {
+  known.clear();
   for (const thing of carryThings(area)) {
     known.set(thingKey(thing.object.id), thing);
   }
+}
+
+/** Forgets every thing kept, when the layer that showed them is gone. */
+export function forgetThings() {
+  known.clear();
 }
 
 /** The thing that goes with what it stands on that `object` is, if it is one. */

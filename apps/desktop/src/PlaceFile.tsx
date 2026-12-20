@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { DuelDecision } from "./Compare";
 import { duelNames, useFindings } from "./Duels";
+import { mainWorldOf } from "./game-check";
 import { testPlaceTexts } from "./game-check-tests-texts";
 import { dayOf } from "./game-check-texts";
 import type { AreaObject } from "./generated/area-objects";
@@ -180,10 +181,7 @@ function Here({
   const show = useShowOnMap();
   const pins = useMemo(() => pinsOf(patchChoices), [patchChoices]);
   const p = placeFileTexts[lang];
-  const mainWorld =
-    report.map.worlds.find((world) => world.name === "Tamriel")?.name ??
-    report.map.worlds[0]?.name ??
-    "Tamriel";
+  const mainWorld = mainWorldOf(report);
   const file = useMemo(
     () => placeFileOf({ ...input, place, book, mainWorld, pins }),
     [input, place, book, mainWorld, pins],

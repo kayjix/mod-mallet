@@ -14,6 +14,15 @@ export const PIN = "pin:";
 /** The prefix of a file choice of Asset collisions among a patch's decisions. */
 export const DUEL = "duel:";
 
+/**
+ * The key of the choice about the duel of two mod versions, as the pair is
+ * named by the findings: the two ids in order, whichever way round they come.
+ */
+export function duelKey(first: string, second: string): string {
+  const [low, high] = [first, second].sort();
+  return `${DUEL}${low}|${high}`;
+}
+
 /** The decisions of a patch that are about a duel's file choice. */
 export function duelsOf(decisions: PatchChoices): { id: string; side: number }[] {
   return Object.entries(decisions).flatMap(([key, value]) => {

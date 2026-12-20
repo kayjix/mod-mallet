@@ -63,7 +63,7 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
           "with this structure",
           "with the whole building",
           "with everything joined to it",
-        ][level] ?? "";
+        ][Math.min(6, Math.max(0, Math.trunc(level) || 0))] ?? "";
       return count === 1 ? `Hide it ${what}: 1 object` : `Hide it ${what}: ${count} objects`;
     },
     aroundHideHint:
@@ -107,7 +107,7 @@ export const collisionsTexts: Record<Lang, CollisionsTexts> = {
           "mit diesem Bauwerk",
           "mit dem ganzen Gebäude",
           "mit allem, was daran hängt",
-        ][level] ?? "";
+        ][Math.min(6, Math.max(0, Math.trunc(level) || 0))] ?? "";
       return count === 1 ? `Ausblenden ${what}: 1 Objekt` : `Ausblenden ${what}: ${count} Objekte`;
     },
     aroundHideHint:

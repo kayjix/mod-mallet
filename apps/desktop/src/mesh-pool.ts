@@ -156,6 +156,24 @@ export class MeshPool {
 }
 
 /**
+ * Whether a shape's indices make whole triangles over its own corners:
+ * the point count is whole, the index count is a multiple of three and
+ * every index lies below the corner count.
+ */
+export function meshIndicesFit(positions: Float32Array, indices: Uint32Array): boolean {
+  if (positions.length % 3 !== 0 || indices.length % 3 !== 0) {
+    return false;
+  }
+  const corners = positions.length / 3;
+  for (const index of indices) {
+    if (index >= corners) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
  * The normals of a mesh's points: the sum of the faces' normals around
  * each point, of unit length.
  */

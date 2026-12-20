@@ -101,3 +101,9 @@ test("a loaded patch by somebody else is never the one being edited", () => {
   });
   assert.equal(activePatch(loaded)?.id, newId);
 });
+
+test("the key of a duel names the pair in order, whichever way round it is given", async () => {
+  const { duelKey } = await import("../src/book.ts");
+  assert.equal(duelKey("mod:a:2", "mod:a:1"), "duel:mod:a:1|mod:a:2");
+  assert.equal(duelKey("mod:a:1", "mod:a:2"), duelKey("mod:a:2", "mod:a:1"));
+});

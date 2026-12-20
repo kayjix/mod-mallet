@@ -276,6 +276,11 @@ describe("showing an object of a place on the map", () => {
     assert.equal(spot?.finding, "");
   });
 
+  test("a position that is not three finite numbers makes no spot", () => {
+    assert.equal(spotAtObject(outside, { name: "Cart", position: [100, 200] }), null);
+    assert.equal(spotAtObject(outside, { name: "Cart", position: [100, Number.NaN, 3] }), null);
+  });
+
   test("an interior is not on the map, so no spot is made", () => {
     assert.equal(
       spotAtObject(

@@ -408,13 +408,8 @@ function HammerGame({ onClose }: { onClose: () => void }) {
           <InfoTip text={t.how} />
           <IconButton icon={X} label={t.close} keys="Esc" onClick={onClose} />
         </div>
-        <div
-          className="hg-stage"
-          role="img"
-          aria-label={t.stageLabel}
-          onPointerDown={(event) => event.button === 0 && act()}
-        >
-          <canvas ref={canvas} />
+        <div className="hg-stage" onPointerDown={(event) => event.button === 0 && act()}>
+          <canvas ref={canvas} role="img" aria-label={t.stageLabel} />
           {result !== null && (
             <div className="hg-result" onPointerDown={(event) => event.stopPropagation()}>
               <div className="hg-card">

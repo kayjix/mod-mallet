@@ -19,7 +19,13 @@ import {
   placedTriangles,
   Surfaces,
 } from "./carry.ts";
-import { carryablesOf, carryThings, rememberThings, thingKey } from "./carry-things.ts";
+import {
+  carryablesOf,
+  carryThings,
+  forgetThings,
+  rememberThings,
+  thingKey,
+} from "./carry-things.ts";
 import { isGamePlugin } from "./game-plugins";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
 import type { LodMesh } from "./generated/lod-mesh";
@@ -28,7 +34,7 @@ import type { Mat4, Vec3 } from "./gl";
 import { shaderCut } from "./height-cut";
 import { LOCATE_MS } from "./locate-frame";
 import { CELL } from "./map-places";
-import { MeshPool, normalsOf, POOL_LOCATIONS, Sight } from "./mesh-pool";
+import { MeshPool, meshIndicesFit, normalsOf, POOL_LOCATIONS, Sight } from "./mesh-pool";
 import { glowPhase, reducedMotion } from "./motion";
 import { type Move, movedMatrix } from "./moves";
 import { objectKey } from "./object-key";
@@ -1645,6 +1651,10 @@ export class AreaLayer {
       if (positions.length === 0 || indices.length === 0) {
         continue;
       }
+      if (!meshIndicesFit(positions, indices)) {
+        // A shape that points past its own corners is skipped, not drawn with corner 0.
+        continue;
+      }
       read.push({ positions, indices });
       for (let index = 0; index + 2 < positions.length; index += 3) {
         sum = [
@@ -2096,6 +2106,7 @@ export class AreaLayer {
   /** Frees everything; the layer is not used again. */
   dispose() {
     this.disposed = true;
+    forgetThings();
     this.watchers.clear();
     this.stopPulse();
     const { gl } = this;
