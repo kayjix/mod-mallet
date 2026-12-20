@@ -6,6 +6,41 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-20
+
+Round 16, second part: free flight through the 3D views, paths on what a
+patch moves, a world module that says what it has not judged, and a faster
+Paths page. Nothing of what Mod Mallet writes has been tried in the game
+yet.
+
+### Added
+
+- Free flight in the 3D views: switch it on in the view's bar, then WASD
+  moves, Q/E go down and up, the mouse looks around, Shift is faster and
+  the wheel sets the speed. The camera can go under water and under the
+  land; the water and the land can be seen through from below.
+- A height band for paths: only the paths between a lower and an upper
+  height are drawn, outside and in rooms, so nets buried deep under a
+  harbour drop out of sight.
+- Display modes in the Paths view: all nets, only the repair or only the
+  game's, and a switch to hide what a repair takes out, in one menu.
+- What a patch moves gets paths on its top, with the step from the paths
+  beside it where a character can step across (the moved longboat at the
+  Solitude harbour).
+- Mallet your world finds paths hanging in the air that a mod made, and
+  shows under the run what was judged, repaired, not judged and cannot be
+  repaired yet.
+
+### Changed
+
+- A lost place that a move takes along is judged and drawn where it then
+  stands, and is not lost where characters reach it there.
+- The generator's outlines lose the stairs along rims: a tenth to a third
+  fewer triangles and far fewer slivers on the reference places.
+- Nets near the sea floor are never cut, since something may swim there
+  (Castle Volkihar); nets parked far under the sea floor still are.
+- A place on the Paths page opens faster, with the same result.
+
 ## [0.19.0] - 2026-12-19
 
 Round 16, from the user's hand test of 0.18.0: Mallet your world cuts
@@ -1088,7 +1123,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/kayjix/mod-mallet/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/kayjix/mod-mallet/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/kayjix/mod-mallet/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/kayjix/mod-mallet/compare/v0.16.0...v0.17.0
