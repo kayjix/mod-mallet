@@ -206,9 +206,9 @@ export interface TakenPlace {
   /** Its parts that stay, and why: tied in or needed. The game's own objects are never listed. */
   stays: StayingPart[];
   /**
-   * The spots left open because a part there stays: deciding the spot
-   * would hide every part of the side given up there. The user decides
-   * them, or hides those parts anyway.
+   * The spots holding a part that stays: the spot is decided, the part is
+   * marked as standing on purpose (rule R3) and listed; the user may hide
+   * it anyway.
    */
   open: string[];
 }
@@ -326,7 +326,8 @@ export function takeSuggestions(input: {
       );
       continue;
     }
-    // What stays and could be hidden by a spot's decision keeps its spot open.
+    // What stays and a spot's decision would hide is marked as standing on
+    // purpose; the spot is decided all the same (rules R1 and R3).
     const held = new Set(
       fates
         .filter((entry) => entry.fate === "careful" || entry.fate === "locked")
@@ -340,8 +341,15 @@ export function takeSuggestions(input: {
     }
     for (const entry of open) {
       const key = spotKey(entry.spot);
-      if (key !== null && !holding.includes(entry)) {
+      if (key !== null) {
         next = chooseSpot(next, key, loser);
+      }
+    }
+    for (const entry of holding) {
+      for (const object of hiddenAt(entry.spot.parts ?? [], loser)) {
+        if (held.has(matchKey(object))) {
+          next = chooseObject(next, object, false);
+        }
       }
     }
     taken.push({

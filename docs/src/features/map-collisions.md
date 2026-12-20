@@ -373,10 +373,10 @@ and installed on the patch page.
   with no tie known), not walked on (`walked`: the paths over the
   passage's parts are asked with `useWalkedOn` as soon as it is open, and
   deciding waits for them as for the ties) and not tied in (`careful`);
-  every spot of the passage gets the losing plugin as its choice, except a
-  spot whose choice would hide a part that stays (`spotsHiding` in
-  `patch.ts`: a spot's choice hides every hideable part of that plugin
-  there), which is left as it was, open for the user. Objects of the kept side
+  every spot of the passage gets the losing plugin as its choice (rule R1);
+  a part of it that stays and that such a choice would hide is marked as
+  standing on purpose (R3), so no choice hides it. Before 2026-12-20 such a
+  spot was left open, and a passage kept stayed "partly decided". Objects of the kept side
   that the user had hidden by hand within the passage's box plus 210 units
   (3 m) are shown again, with an offer to hide them again. What of the
   other side stays is listed with its fate and ties (`staying`), from the
@@ -763,6 +763,41 @@ follow the filters; next open ignores the search and the pinned filter.
 touches grey and smaller, doors violet, pinned spots carry a pushpin; a
 collision on the map opens here.
 
+## Rules a passage and a spot keep
+
+These hold whichever way a part is hidden and whichever list, head or view
+asks; tests carry the number (`test/map-collision-rules.test.ts`).
+
+- **R1. Keeping a side of a passage decides every spot of it.** The spots
+  of the passage all get the other side as their choice, also a spot that
+  holds a part which stays (R3). The list, the passage's head and the 3D view
+  then agree: no spot of a decided passage reads "open".
+- **R2. An object hidden by any means counts for the spots it is in, at
+  once.** A keep, the wand, *Hide anyway*, a passage or a hand-made choice
+  all end in the same state of the objects; a spot reads as decided for a
+  mod when every part of that mod there that the patch may hide is hidden
+  (`decisionAt`, the one reading the list, the health count, the passage's
+  head, the decisions snapshot, the patch book and the suggestions all use;
+  plugin names compared without regard to case, parts standing on purpose
+  not counting against it). Reading is never later than the hiding and
+  needs no click on *Keep*. *Take every suggestion* follows R1 and R3 too.
+- **R3. What the game relies on stays, and is listed.** A part of the side
+  given up that the game ties in, or characters walk on, is marked as
+  standing on purpose (shown again, `standingKeysOf`): no spot's or pair's
+  choice hides it (`hiddenAt` takes the set), it is no exception to the
+  passage's decision, and the head lists it with *Hide them anyway*. *Hide
+  anyway*, *Hide it here* (`chooseSpotHiding`) and keeping the other side
+  take the mark off again. What the scan says may not go, and the game's own
+  objects, are never hidden by a side's choice.
+- **R4. Pointing never changes the layout.** What a pointed-at choice would
+  do (the game's objects it brings back, what would stay) is drawn in an
+  overlay over the view (`.passage-preview`), not in the flow under the bar;
+  the notes that stay (what stays now, the outcome) are not hidden while
+  pointing. The same holds for the door panel's lines (history 2026-11-28).
+- **R5. Looking and deciding follow one rule.** The preview of a version
+  and the decision are the same function (`keptVersion`), so what the view
+  leaves out is what the patch hides.
+
 ## Rules and limits
 
 - A box is not a model. Where a model cannot be read (missing, over 200,000
@@ -801,9 +836,8 @@ collision on the map opens here.
   the game, whether or not a mod moved it (`isTheGamesOwn`). Keeping a
   passage's version leaves careful and walked-on parts standing and names
   them, with *Hide them anyway*; hiding with the wand lets careful parts go
-  (counted "with care"). A spot holding such a part is not decided with
-  the passage (its choice would hide the part), so the passage then shows
-  as partly decided until the user decides that spot or hides the part.
+  (counted "with care"). A spot holding such a part is decided with the
+  passage all the same: the part is marked as standing (R3).
 - **Objects of the game brought back** (ADR 0117): a passage names only the
   objects of the game that one of its two sides, or a plugin naming it as
   master, changed; one a third mod changed is left as it is. Keeping a side
@@ -828,6 +862,10 @@ collision on the map opens here.
 Nothing in this book has been tried in the game: every number comes from
 read-only runs on the user's setup and from the app with sample data. What is
 not known to be right, or not built yet:
+
+- **Regressions seen in screenshots, not reproduced** (2026-12-20): at Honningbrew "buildings not recognised" and bridge parts not taken away properly (the passage left 7 parts standing, drawn from afar or part of the game; they are marked and listed now, tested with that shape, but whether buildings are recognised was not examined), and at Markarth Stables a cart hidden by hand reading open (cart parts in several spots each read decided once that spot's parts of the mod are hidden; the one part of a cart in a spot with another part of the same mod still shown reads open; only a plugin spelt in another case and parts left standing were found to read wrong, and are fixed). To be checked with the user's setup.
+- **Bringing back the game's object** is said in the hover text of *Keep A/B*; the wish is that it belongs with *Original game*. Not done yet; needs a decision.
+- **The hover preview** is `pointer-events: none` (so it cannot move the pointer off the bar): its locate marks cannot be clicked; the same list is under the head once decided. Layout stability is checked in source and by hand in the browser preview, not measured by a test.
 
 - **Moving one side apart** was probed read-only on the user's setup, never in the game: 20 collisions of kind *inside each other* outside, taken from the last scan (Markarth, Whiterun, Windhelm, Sky Haven, Solitude, the Bards College), gave variants for 13, no free place for 5 (an arch or a bridge in Markarth, a wall of Markarth's, a scaffold in Whiterun: the places around are steep, or full of other objects, or doors and roads) and nothing to move for 2 (an object whose model or place is not read); none was moved in the game. A search takes 7 to 12 seconds, most of it reading the plugins the first time. Nothing of what it moves is tilted, only lifted; ground checks use the land every 128 units. The search stops at what is read around the collision (3,072 units), and a place is tried against the models of the objects there, not against the navigation meshes. The Solitude harbour of the plan has no two boats inside each other in the setup it was probed on (the mods' longboat and rowboat stand apart), so its reference case is a dock of Midwood Isle against one of JK's Solitude Outskirts (it proposes setting the Midwood dock 1.8 m aside, turned 45 degrees, the paths of 3 pieces going along and one edge opening) and the scene tests (two boats in each other on water, a house on a slope, a door and a pier kept free).
 - **The Solitude harbour** (package 16): read-only on the user's setup, `cargo xtask reference-places` has the place (Tamriel -16,22) and says what the rule carries: of 36 things that can go along there (10 places for characters, 4 placed characters, 22 markers), the longboat of Midwood Isle (`meshes/ships/animated/mishiplongboat01.nif`) carries 4 places, 3 characters and 1 marker, all 19 ship parts together 5, 3 and 1; the rowboat, the stairs, anchor chains and doors of the JK ships nothing. The rule counts what lies on collision or drawn surfaces; a deck that has neither under the foot (a mesh the library cannot read) carries nothing but what is linked to it. A placed character is moved by a move of its reference like an object; the plugin of moves copies an `ACHR` with the fields it knows from placed objects (`XHRS` added) and refuses one with a field it does not know, listed as refused. That has been tested on made-up plugins only: not read back from a real plugin, not tried in the game, and the characters of interior cells are not read at all. The characters' names come from the base character's own `FULL` where the plugin spells it out, else its internal name; what it does is the internal name of its first package (`PKID`).
@@ -1022,3 +1060,4 @@ not known to be right, or not built yet:
 - 2026-12-20 (P12a): `Collisions.tsx` is split into the modules above without a change in what it does. At a spot the hold-back while where characters walk is not known now also covers the *hide in this passage* entry of a side's menu and the keys that hide a side (they cannot go round the disabled buttons), and the wand's *hide near* button is held back, with the reason in its tip, while the ties of the objects it takes could not be read. The preview of a passage's version is not drawn from ties or walks that are not known, and a walks answer that could not be read counts every part as walked on instead of none. The preview of what stays at a passage no longer turns an unknown walks answer into "not asked". One list of the kinds, worst first (the ranking is derived from it), one cell size and one set of name helpers are shared by the pages.
 - 2026-12-20 (P15): the head of an opened passage (`collisions-passage-head.tsx`) and the worklist toolbar (`collisions-toolbar.tsx`) are modules of their own, without a change of behaviour; the rule of when the hide keys, the menu entry, the decision bar and the hide-near button hold back is one pure function (`hide-gate.ts`, tested): walks unknown holds back all of them, ties unknown also the hide-near button. While the walks or the ties of an opened passage are not known, the list of what stays is empty (the head says which could not be read) instead of counting every part as walked on. The notice of unknown ties names the plugins that could not be read (`AnchorsAnswer`) at the spot, the wand, the move pane, Review and the passage head (`tiedIn` returns them). While they are only being asked, the head shows the checking line instead of an empty list. Keeping one door of a merge is refused, with the notice, where the ties of its doors could not be read (they were read as "no quest names a door"). Take every suggestion and the single-object lookup of the object card still count an unknown lookup without naming plugins.
 - 2026-12-20 (P16): the moves of what goes along with a moved object are not remembered where the call failed (the next view asks again; nothing is drawn as carried meanwhile); the things of an earlier area or scan are forgotten when another area is shown or the view goes. A model shape whose indices point past its own corners, or are not whole triangles, is skipped and not drawn with corner 0; the occupancy grid of a model samples each triangle at half a cell per axis, so thin or long triangles in flat boxes are no longer missed. The check lists of the checked marks are made once per report, ignored set and patch. The notice of unreadable ties after *Take every suggestion* names the plugins that could not be read (`take-every.ts` uses the anchors answer), and the object card of a place to sit or work says so instead of "found by its kind". The tab of dependencies of a mod is offered only where the mod has a plugin in the load order. The key of a duel is built in one place (`duelKey`).
+- 2026-12-20 (C1): the rules a passage and a spot keep are written down (R1 to R5) and tested. Keeping a side of a passage decides every spot of it, also those holding a part the game relies on (it used to leave them open, so a passage of ten spots read 2 of 10 decided after *Keep*): such a part is marked as standing on purpose and no choice hides it. A spot reads as decided from its parts hidden by any means (`decisionAt`, one reading for every page: list, health, head, patch book), with plugin names compared without regard to case. The notes of what a pointed-at choice would do are an overlay over the view, not lines under the bar, so pointing no longer moves the view. The sample has a passage of four spots, one with a part the game ties in (`dev/sample-api.ts`). The hover preview lists at most six entries and counts the rest. *Take every suggestion* decides spots holding a part that stays too (it left them open). Not reproduced: the Honningbrew buildings not recognised and the hand-hidden cart at Markarth Stables (see open points).

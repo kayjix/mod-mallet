@@ -75,6 +75,7 @@ import {
   chooseFinding,
   chooseObject,
   chooseSpot,
+  chooseSpotHiding,
   decisionAt,
   forgetObjects,
   goesWithSide,
@@ -488,7 +489,8 @@ export function Collisions({
     const first = item.sides[0];
     const base =
       first !== undefined && keptAsGame(item) ? releaseOriginalGame(choices, first.parts) : choices;
-    const next = chooseSpot(base, item.key, plugin);
+    // Saying hide here takes in a part of that mod that stood on purpose (R3).
+    const next = chooseSpotHiding(base, item.key, item.spot.parts ?? [], plugin);
     setPatchChoices(next);
     setPreview(new Set());
     if (item === current) {

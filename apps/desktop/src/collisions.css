@@ -864,6 +864,31 @@
   border-top: 1px solid var(--border);
 }
 
+/* What a pointed-at choice would do: over the view, never in the flow, so pointing
+   at the bar's choices moves nothing (R4). */
+.passage-preview {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 4px;
+  max-height: 30vh;
+  padding: 6px 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  font-size: 0.85rem;
+}
+
+.passage-preview p {
+  margin: 0;
+}
+
 .passage-notes:empty {
   display: none;
 }

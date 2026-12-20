@@ -132,7 +132,7 @@ test("where characters walk on what would go, the whole place is left to the use
   assert.deepEqual(result.left, [{ key: "bunkhouse", why: "walked", parts: [bridge.object] }]);
 });
 
-test("a tied-in part stays, its spot stays open, and it is listed", () => {
+test("a tied-in part stays, its spot is decided, and it is listed", () => {
   const tie = {
     object: post.object,
     verdict: "careful" as const,
@@ -148,7 +148,7 @@ test("a tied-in part stays, its spot stays open, and it is listed", () => {
   assert.ok(!hidden(result.choices).has(matchKey(post.object)), "the post stays");
   assert.ok(hidden(result.choices).has(matchKey(townWall.object)));
   assert.equal(decided(result.choices, walls), TOWN);
-  assert.equal(decided(result.choices, top), undefined, "the post's spot is open");
+  assert.equal(decided(result.choices, top), TOWN, "the post's spot is decided, the post stands");
   const [taken] = result.taken;
   assert.deepEqual(taken?.open, [keyOf(top)]);
   assert.deepEqual(
@@ -322,7 +322,7 @@ test("keeping a passage's version leaves a part characters walk on standing", ()
   assert.ok(hidden(next).has(matchKey(townWall.object)));
   assert.ok(hidden(next).has(matchKey(lamp.object)));
   assert.equal(decided(next, walls), TOWN);
-  assert.equal(decided(next, crossing), undefined, "the bridge's spot is left to the user");
+  assert.equal(decided(next, crossing), TOWN, "the bridge's spot is decided, the bridge stands");
 });
 
 test("a place with stacked doors still open is left to the door panel", () => {

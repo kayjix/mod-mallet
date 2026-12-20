@@ -58,6 +58,7 @@ import {
   revealObjects,
   spotKey,
   spotsHiding,
+  standingKeysOf,
   withoutMisspelt,
 } from "./patch.ts";
 import { type PathEdit, pathEditsOf, withoutPathEdit, withPathEdit } from "./path-edits.ts";
@@ -236,17 +237,7 @@ export function spotsOfPassage(passage: MapPassage, spots: Iterable<MapSpot>): M
 
 /** The objects whose choice says they were shown again on purpose, by {@link matchKey}. */
 export function shownAgainKeys(choices: PatchChoices): Set<string> {
-  const found = new Set<string>();
-  for (const [key, value] of Object.entries(choices)) {
-    if (value === null && key.startsWith("object:")) {
-      const bar = key.lastIndexOf("|");
-      const localId = Number(key.slice(bar + 1));
-      if (bar > 0 && Number.isInteger(localId)) {
-        found.add(matchKey({ plugin: key.slice("object:".length, bar), localId }));
-      }
-    }
-  }
-  return found;
+  return standingKeysOf(choices);
 }
 
 /**
@@ -290,10 +281,15 @@ export function decidedOf(
   const going = decided.type === "hidden" ? decided.plugin.toLowerCase() : null;
   const again = shownAgainKeys(choices);
   const free = new Set(freeObjects(choices).map(matchKey));
+  // A part a spot names that stands on purpose is what the game relies on (R3):
+  // the decision leaves it, it is no exception to it.
+  const named = new Set(
+    spots.flatMap(({ spot }) => (spot.parts ?? []).map((part) => matchKey(part.object))),
+  );
   const exception = passage.parts.flat().some((part) => {
     const key = matchKey(part.object);
     const goes = going !== null && part.plugin.toLowerCase() === going;
-    return goes ? again.has(key) : free.has(key);
+    return goes ? again.has(key) && !named.has(key) : free.has(key);
   });
   return exception ? { type: "mixed", open: 0 } : decided;
 }
@@ -448,6 +444,7 @@ export function decisionsOf(input: DecisionInput): Decisions {
   // Every object hidden, and the first spot decision that hides it.
   const free = new Map(freeObjects(choices).map((object) => [matchKey(object), object]));
   const bySpot = new Map<string, SpotHiding>();
+  const standing = standingKeysOf(choices);
   const hiddenObjects = new Map<string, ObjectRef>(free);
   for (const [finding, list] of spots) {
     for (const spot of list) {
@@ -458,7 +455,7 @@ export function decisionsOf(input: DecisionInput): Decisions {
         continue;
       }
       const source = key in choices ? key : finding in choices ? finding : null;
-      for (const object of hiddenAt(parts, decided)) {
+      for (const object of hiddenAt(parts, decided, standing)) {
         const match = matchKey(object);
         hiddenObjects.set(match, hiddenObjects.get(match) ?? object);
         if (!bySpot.has(match)) {
@@ -505,7 +502,9 @@ export function decisionsOf(input: DecisionInput): Decisions {
       if (decided === undefined) {
         return null;
       }
-      against ||= hiddenAt(parts, decided).some((hidden) => hidden.plugin.toLowerCase() === plugin);
+      against ||= hiddenAt(parts, decided, standing).some(
+        (hidden) => hidden.plugin.toLowerCase() === plugin,
+      );
     }
     return against ? entry : null;
   };

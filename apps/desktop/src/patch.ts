@@ -298,16 +298,26 @@ export function decisionAt(
   }
   if (parts.length > 0) {
     const free = freeKeysOf(choices);
+    const standing = standingKeysOf(choices);
     const hidden = parts.filter((part) => free.has(matchKey(part.object)));
     const shown = parts.filter((part) => !free.has(matchKey(part.object)));
     const [first] = hidden;
-    // All parts of one plugin hidden: that plugin goes here.
-    if (
-      first !== undefined &&
-      hidden.every((part) => part.plugin === first.plugin) &&
-      shown.every((part) => part.plugin !== first.plugin || !goesWithSide(part))
-    ) {
-      return first.plugin;
+    // All parts of one plugin (names compared without regard to case) that
+    // the patch may hide are hidden or stand on purpose: that plugin goes
+    // here (rule R2 of the map collisions book).
+    if (first !== undefined) {
+      const plugin = first.plugin.toLowerCase();
+      if (
+        hidden.every((part) => part.plugin.toLowerCase() === plugin) &&
+        shown.every(
+          (part) =>
+            part.plugin.toLowerCase() !== plugin ||
+            !goesWithSide(part) ||
+            standing.has(matchKey(part.object)),
+        )
+      ) {
+        return first.plugin;
+      }
     }
     // All parts but one hidden, of whichever plugins: that one is kept.
     const [kept] = shown;
@@ -316,6 +326,29 @@ export function decisionAt(
     }
   }
   return undefined;
+}
+
+const standingKeys = new WeakMap<PatchChoices, Set<string>>();
+
+/**
+ * The objects shown again on purpose (their own choice is null), by
+ * {@link matchKey}. A passage's decision marks this way the parts of the
+ * side given up that the game relies on and that therefore stay.
+ */
+export function standingKeysOf(choices: PatchChoices): Set<string> {
+  const cached = standingKeys.get(choices);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const found = new Set<string>();
+  standingKeys.set(choices, found);
+  for (const [key, value] of Object.entries(choices)) {
+    const object = value === null ? objectOfKey(key) : undefined;
+    if (object !== undefined) {
+      found.add(matchKey(object));
+    }
+  }
+  return found;
 }
 
 /** The choices with `plugin` chosen for a whole finding, its spots' own choices dropped. */
@@ -338,6 +371,25 @@ export function chooseSpot(
   plugin: string | null,
 ): PatchChoices {
   return { ...choices, [key]: plugin };
+}
+
+/**
+ * The choices with `plugin` chosen for one spot by the user: the parts of
+ * that mod that stood on purpose there (a passage's, rule R3) are hidden
+ * with it, as a mark of standing would keep them shown otherwise.
+ */
+export function chooseSpotHiding(
+  choices: PatchChoices,
+  key: string,
+  parts: SpotPart[],
+  plugin: string | null,
+): PatchChoices {
+  const standing = standingKeysOf(choices);
+  const hiding =
+    plugin === null
+      ? []
+      : hiddenAt(parts, plugin).filter((object) => standing.has(matchKey(object)));
+  return chooseSpot(withoutObjectKeys(choices, new Set(hiding.map(matchKey))), key, plugin);
 }
 
 /** The choices without a spot's own choice: it follows its finding again. */
@@ -380,17 +432,27 @@ export function spotsHiding(
 }
 
 /** The objects of a spot that hiding `plugin` there takes away. */
-export function hiddenAt(parts: SpotPart[], plugin: string | null): ObjectRef[] {
+export function hiddenAt(
+  parts: SpotPart[],
+  plugin: string | null,
+  /** Objects that stand on purpose ({@link standingKeysOf}): a choice never hides them. */
+  standing: ReadonlySet<string> = NOTHING,
+): ObjectRef[] {
   const kept = keptBy(plugin);
+  const stays = (part: SpotPart) => standing.has(matchKey(part.object));
   if (kept !== null) {
     return parts
-      .filter((part) => part.hideable && matchKey(part.object) !== matchKey(kept))
+      .filter((part) => part.hideable && matchKey(part.object) !== matchKey(kept) && !stays(part))
       .map((part) => part.object);
   }
   return parts
-    .filter((part) => goesWithSide(part) && plugin !== null && part.plugin === plugin)
+    .filter(
+      (part) => goesWithSide(part) && plugin !== null && part.plugin === plugin && !stays(part),
+    )
     .map((part) => part.object);
 }
+
+const NOTHING: ReadonlySet<string> = new Set();
 
 /**
  * Whether a part is an object of the game that counts as a mod's because
@@ -471,6 +533,7 @@ function eachHidden(
   choices: PatchChoices,
   visit: (plugin: string, against: string | null, objects: ObjectRef[]) => void,
 ) {
+  const standing = standingKeysOf(choices);
   for (const pair of pairs) {
     const whole = choices[pair.id] ?? null;
     const against = (plugin: string) =>
@@ -487,14 +550,14 @@ function eachHidden(
       const kept = keptBy(plugin);
       if (kept !== null) {
         const byPlugin = new Map<string, ObjectRef[]>();
-        for (const object of hiddenAt(spot.parts, plugin)) {
+        for (const object of hiddenAt(spot.parts, plugin, standing)) {
           byPlugin.set(object.plugin, [...(byPlugin.get(object.plugin) ?? []), object]);
         }
         for (const [loser, objects] of byPlugin) {
           visit(loser, loser === kept.plugin ? null : kept.plugin, objects);
         }
       } else if (plugin !== null) {
-        visit(plugin, against(plugin), hiddenAt(spot.parts, plugin));
+        visit(plugin, against(plugin), hiddenAt(spot.parts, plugin, standing));
       }
     }
   }
@@ -554,12 +617,13 @@ export function hiddenKeysOf(spots: Map<string, MapSpot[]>, choices: PatchChoice
     return known;
   }
   const found = new Set(freeObjects(choices).map(matchKey));
+  const standing = standingKeysOf(choices);
   for (const [finding, list] of spots) {
     for (const spot of list) {
       const parts = spot.parts ?? [];
       const decided = decisionAt(choices, finding, spotKey(spot), parts);
       if (typeof decided === "string") {
-        for (const object of hiddenAt(parts, decided)) {
+        for (const object of hiddenAt(parts, decided, standing)) {
           found.add(matchKey(object));
         }
       }
