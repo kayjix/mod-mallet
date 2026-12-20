@@ -100,3 +100,15 @@ test("the things of an earlier area are forgotten when another is shown", async 
   assert.equal(thingOf(ref("a.esp", 1)), null);
   forgetThings();
 });
+
+test("only the layer that remembered the things may forget them", async () => {
+  const { rememberThings, thingOf, forgetThings } = await import("../src/carry-things.ts");
+  const first = {};
+  const second = {};
+  rememberThings(area as unknown as AreaObjects, first);
+  rememberThings(area as unknown as AreaObjects, second);
+  forgetThings(first);
+  assert.equal(thingOf(ref("a.esp", 1))?.kind, "action");
+  forgetThings(second);
+  assert.equal(thingOf(ref("a.esp", 1)), null);
+});

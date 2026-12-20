@@ -3,7 +3,7 @@
 // Vortex is closed the way its window's close button does it and started
 // again, only on the user's click.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useSession } from "./Actions";
 import { actionTexts } from "./action-texts";
 import { toolboxTexts } from "./toolbox-texts";
@@ -11,29 +11,27 @@ import { toolboxTexts } from "./toolbox-texts";
 /** How long Vortex takes before its link answers again after a restart, in milliseconds. */
 const LINK_WAIT_MS = 8000;
 
+/** The one wait for the link to answer again; it outlives the page that asked. */
+let linkTimer: number | null = null;
+
 /**
- * Restarts Vortex; `later` runs once its link may answer again, and not at
- * all if the page was left meanwhile. Rejects where the restart failed.
+ * Restarts Vortex; `later` runs once its link may answer again, also when
+ * the page was left meanwhile (the link state is the session's, not the
+ * page's). Rejects where the restart failed.
  */
 export function useVortexRestart(later: () => void): () => Promise<void> {
   const { api } = useSession();
-  const timer = useRef<number | null>(null);
   const then = useRef(later);
   then.current = later;
-  useEffect(
-    () => () => {
-      if (timer.current !== null) {
-        window.clearTimeout(timer.current);
-      }
-    },
-    [],
-  );
   return useCallback(async () => {
     await api.restartManager();
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
+    if (linkTimer !== null) {
+      window.clearTimeout(linkTimer);
     }
-    timer.current = window.setTimeout(() => then.current(), LINK_WAIT_MS);
+    linkTimer = window.setTimeout(() => {
+      linkTimer = null;
+      then.current();
+    }, LINK_WAIT_MS);
   }, [api]);
 }
 

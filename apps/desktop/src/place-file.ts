@@ -206,7 +206,8 @@ export function placeFileOf(input: PlaceFileInput): PlaceFile {
       place.type === "interior"
         ? move.cell !== null && move.cell.toLowerCase() === place.cell.toLowerCase()
         : move.cell === null &&
-          input.mainWorld?.toLowerCase() === place.world.toLowerCase() &&
+          (input.mainWorld == null ||
+            input.mainWorld.toLowerCase() === place.world.toLowerCase()) &&
           inCell(place, move.at);
     if (at) {
       moves.push({ object, move });

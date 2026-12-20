@@ -742,7 +742,7 @@ export class AreaLayer {
     const area = areaWithRestores(read, this.restores);
     this.area = area;
     rememberActions(area);
-    rememberThings(area);
+    rememberThings(area, this);
     this.instances = area.objects.map((object) => {
       const key = objectKey(object.id.plugin, object.id.localId);
       const shown = look(key);
@@ -2106,7 +2106,7 @@ export class AreaLayer {
   /** Frees everything; the layer is not used again. */
   dispose() {
     this.disposed = true;
-    forgetThings();
+    forgetThings(this);
     this.watchers.clear();
     this.stopPulse();
     const { gl } = this;

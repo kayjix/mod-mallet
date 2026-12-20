@@ -152,20 +152,30 @@ export function useCarriedAlong(
   );
   const key = area === null || near.length === 0 ? "" : `${area.world}|${JSON.stringify(near)}`;
   const [found, setFound] = useState<{ key: string; moves: Map<string, Move> } | null>(null);
+  // A failed question is asked again a few times; until it answers nothing is drawn as carried.
+  const [attempt, setAttempt] = useState({ key: "", n: 0 });
   // biome-ignore lint/correctness/useExhaustiveDependencies: the world and the moves are compared by `key`.
   useEffect(() => {
     if (key === "" || area === null) {
       return;
     }
     let current = true;
+    let retry: number | undefined;
+    const tried = attempt.key === key ? attempt.n : 0;
     void ask(api, area.world, near).then((moves) => {
-      if (current && moves !== null) {
+      if (!current) {
+        return;
+      }
+      if (moves !== null) {
         setFound({ key, moves: alongMoves(moves) });
+      } else if (tried < 3) {
+        retry = window.setTimeout(() => setAttempt({ key, n: tried + 1 }), 2000 * (tried + 1));
       }
     });
     return () => {
       current = false;
+      window.clearTimeout(retry);
     };
-  }, [api, key]);
+  }, [api, key, attempt]);
   return key !== "" && found?.key === key ? found.moves : NONE;
 }

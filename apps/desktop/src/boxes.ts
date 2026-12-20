@@ -230,9 +230,9 @@ export function occupancy(
       const reach = (a: number, b: number, c: number, side: number) =>
         Math.ceil(((Math.max(a, b, c) - Math.min(a, b, c)) / side) * CELLS * 2);
       // A triangle inside the box needs at most 2 * CELLS steps per axis; the bound
-      // only keeps a corner far outside the box from making it endless.
+      // only keeps a corner far outside the box from making it endless (a larger triangle is sampled up to 16 steps per cell side).
       const steps = Math.min(
-        CELLS * 4,
+        CELLS * 16,
         Math.max(1, reach(ax, bx, cx, sizeX), reach(ay, by, cy, sizeY), reach(az, bz, cz, sizeZ)),
       );
       for (let i = 0; i <= steps; i += 1) {
