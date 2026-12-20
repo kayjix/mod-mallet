@@ -8,7 +8,9 @@
 // down on purpose (UPDATE_SNAPSHOTS=1 npm test).
 
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
@@ -29,6 +31,8 @@ let server: ViteDevServer;
 let render: Render;
 let renderTop: Render;
 
+const cacheDir = mkdtempSync(join(tmpdir(), "mallet-vite-"));
+
 before(async () => {
   server = await createServer({
     root,
@@ -37,6 +41,10 @@ before(async () => {
     logLevel: "silent",
     server: { middlewareMode: true },
     optimizeDeps: { noDiscovery: true, include: [] },
+    // A cache of its own: two test files start a server at once, and on
+    // Windows renaming the shared `node_modules/.vite` folder fails
+    // (EPERM) while the other holds it.
+    cacheDir,
   });
   const module = await server.ssrLoadModule("/test/support/render-sidebar.tsx");
   render = module.renderSidebar as Render;
@@ -44,7 +52,8 @@ before(async () => {
 });
 
 after(async () => {
-  await server.close();
+  await server?.close();
+  rmSync(cacheDir, { recursive: true, force: true });
 });
 
 const usual: Setup = { askFirst: false, book: true, manager: true };

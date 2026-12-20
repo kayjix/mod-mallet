@@ -7,6 +7,9 @@
 // real through Vite's server-side loader, in both languages.
 
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
@@ -20,6 +23,8 @@ let server: ViteDevServer;
 let doorList: (lang: Lang, setup: DoorListSetup) => string;
 let repairChosen: (lang: Lang, book: boolean, foreign?: boolean) => string;
 
+const cacheDir = mkdtempSync(join(tmpdir(), "mallet-vite-"));
+
 before(async () => {
   server = await createServer({
     root,
@@ -28,6 +33,10 @@ before(async () => {
     logLevel: "silent",
     server: { middlewareMode: true },
     optimizeDeps: { noDiscovery: true, include: [] },
+    // A cache of its own: two test files start a server at once, and on
+    // Windows renaming the shared `node_modules/.vite` folder fails
+    // (EPERM) while the other holds it.
+    cacheDir,
   });
   const module = await server.ssrLoadModule("/test/support/render-path-panels.tsx");
   doorList = module.renderDoorList;
@@ -35,7 +44,8 @@ before(async () => {
 });
 
 after(async () => {
-  await server.close();
+  await server?.close();
+  rmSync(cacheDir, { recursive: true, force: true });
 });
 
 /** The words of markup, without its tags. */
