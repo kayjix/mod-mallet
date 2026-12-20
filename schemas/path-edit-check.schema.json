@@ -547,6 +547,19 @@
           ]
         },
         {
+          "description": "The outline cuts across an open edge of the paths it is to join, or\ntwo such edges cross: the new triangles could not run along that\nedge, so nothing would lead across it.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "cuts-across-edge"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
           "description": "The filled area joins no path: nobody would reach it.",
           "type": "object",
           "properties": {

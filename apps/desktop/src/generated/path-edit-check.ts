@@ -64,6 +64,9 @@ export type PathEditRefusal =
       type: "bad-outline";
     }
   | {
+      type: "cuts-across-edge";
+    }
+  | {
       type: "joins-nothing";
     }
   | {
@@ -253,6 +256,9 @@ export interface RefusedEdit {
       }
     | {
         type: "bad-outline";
+      }
+    | {
+        type: "cuts-across-edge";
       }
     | {
         type: "joins-nothing";

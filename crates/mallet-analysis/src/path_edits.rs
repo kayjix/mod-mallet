@@ -641,7 +641,7 @@ impl Work<'_, '_> {
         let (a0, a1) = self.ends(from_mesh, from_triangle, from_edge)?;
 
         let mut points = Points::default();
-        let mut sides: HashMap<(usize, usize), Side> = HashMap::new();
+        let mut sides: BTreeMap<(usize, usize), Side> = BTreeMap::new();
         // The new triangles' edge along `from` runs from a1 to a0.
         let (r0, l0) = (points.add(a1), points.add(a0));
         sides.insert((r0, l0), from_side);
@@ -908,11 +908,24 @@ impl Work<'_, '_> {
             }
         }
         let mut points = Points::default();
-        let ring: Vec<usize> = polygon.iter().map(|point| points.add(*point)).collect();
-        let mut sides: HashMap<(usize, usize), Side> = HashMap::new();
+        // Two points of the outline that moved onto the same corner are
+        // one point of the ring.
+        let mut ring: Vec<usize> = polygon.iter().map(|point| points.add(*point)).collect();
+        ring.dedup();
+        if ring.len() > 1 && ring.first() == ring.last() {
+            ring.pop();
+        }
+        if ring.len() < 3 {
+            return Err(PathEditRefusal::BadOutline);
+        }
+        let mut sides: BTreeMap<(usize, usize), Side> = BTreeMap::new();
         for (side, from, to) in &open {
             let (a, b) = (points.add(*from), points.add(*to));
-            sides.insert((a, b), *side);
+            // An open edge whose ends are one point is nothing to run
+            // along: it is left out, not taken for an edge that is cut.
+            if a != b {
+                sides.insert((a, b), *side);
+            }
         }
         if on_ground {
             for point in land_points(&polygon, &|point| self.land(world, point)) {
@@ -931,11 +944,19 @@ impl Work<'_, '_> {
             }
         }
         let mut tin = Tin::new(points.points.clone()).ok_or(PathEditRefusal::BadOutline)?;
+        // The net must run along the outline and along every open edge it
+        // is to join: where it cannot, what is cut out of it is not the
+        // area asked for, or leaves a seam nobody crosses. The sides are
+        // kept in the order of their corners, the same on every run.
         for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
-            let _ = tin.keep(*a, *b);
+            if !tin.keep(*a, *b) {
+                return Err(PathEditRefusal::BadOutline);
+            }
         }
         for (a, b) in sides.keys() {
-            let _ = tin.keep(*a, *b);
+            if !tin.keep(*a, *b) {
+                return Err(PathEditRefusal::CutsAcrossEdge);
+            }
         }
         tin.even_out();
 
@@ -963,10 +984,11 @@ impl Work<'_, '_> {
                 most: count(MAX_TRIANGLES),
             });
         }
+        // The mesh read first among those of the sides, on every run.
         let fallback = sides
             .values()
             .map(|side| side.mesh)
-            .next()
+            .min()
             .ok_or(PathEditRefusal::JoinsNothing)?;
         let owners = self.owners(&place, &tin.points, &joined, &sides, fallback)?;
         self.lay(&tin.points, &joined, &sides, &owners)?;
@@ -993,14 +1015,15 @@ impl Work<'_, '_> {
 
     /// Which mesh each new triangle goes into. Outside, a mesh of the cell
     /// its middle lies in, the one with most of the `sides`, else
-    /// `preferred` if it lies there, else the largest; inside, the mesh
-    /// with most sides, else `preferred`.
+    /// `preferred` if it lies there, else the largest, else the one read
+    /// last; inside, the mesh with most sides (of equals the one read
+    /// first), else `preferred`.
     fn owners(
         &self,
         place: &Place,
         points: &[Point],
         triangles: &[[usize; 3]],
-        sides: &HashMap<(usize, usize), Side>,
+        sides: &BTreeMap<(usize, usize), Side>,
         preferred: usize,
     ) -> Result<Vec<usize>, PathEditRefusal> {
         let mut counts: BTreeMap<usize, usize> = BTreeMap::new();
@@ -1038,6 +1061,8 @@ impl Work<'_, '_> {
                             counts.get(*index).copied().unwrap_or_default(),
                             **index == preferred,
                             self.shape(**index).map_or(0, |shape| shape.triangles.len()),
+                            // Of equals, the mesh read last.
+                            **index,
                         )
                     })
                     .copied()
@@ -1055,7 +1080,7 @@ impl Work<'_, '_> {
         &mut self,
         points: &[Point],
         triangles: &[[usize; 3]],
-        sides: &HashMap<(usize, usize), Side>,
+        sides: &BTreeMap<(usize, usize), Side>,
         owners: &[usize],
     ) -> Result<Vec<(usize, u32)>, PathEditRefusal> {
         // Numbers of the new triangles.
@@ -1077,9 +1102,7 @@ impl Work<'_, '_> {
         }
         // The vertices the meshes have at the sides' corners.
         let mut vertices: HashMap<(usize, usize), u32> = HashMap::new();
-        let mut ordered: Vec<(&(usize, usize), &Side)> = sides.iter().collect();
-        ordered.sort_by_key(|(ends, _)| **ends);
-        for (&(from, to), side) in ordered {
+        for (&(from, to), side) in sides {
             vertices.insert((side.mesh, from), side.from);
             vertices.insert((side.mesh, to), side.to);
         }
@@ -1513,7 +1536,7 @@ fn overlap(first: [Point; 3], second: [Point; 3]) -> bool {
 /// The new triangles that hang together with at least one of the `sides`.
 fn joined_parts(
     triangles: &[[usize; 3]],
-    sides: &HashMap<(usize, usize), Side>,
+    sides: &BTreeMap<(usize, usize), Side>,
 ) -> Vec<[usize; 3]> {
     let mut by_edge: HashMap<(usize, usize), usize> = HashMap::new();
     for (index, triangle) in triangles.iter().enumerate() {

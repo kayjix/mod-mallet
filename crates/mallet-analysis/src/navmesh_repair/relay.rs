@@ -1904,6 +1904,10 @@ mod thorough_tests {
         let built = lay(&near, &region, &[], true);
         assert!(built.repair.added() > 0);
         assert_eq!(laid_in_the_hole(&built), 0, "the hole stays a hole");
+        // Around the hole the generator's net cannot keep one edge (the
+        // outline of the new ground and an open edge of the hole cross):
+        // the count of the pass that is used reaches the repair.
+        assert_eq!(built.repair.unkept, 1);
         // The rest is laid as before: nothing bare but the hole there was.
         let measured = measure(&near, &outside(), &built, &[], (region.min, region.max));
         assert_eq!(

@@ -147,6 +147,11 @@ function Result({ check }: { check: PathBuildCheck }) {
           {s.apart(check.apart ?? 0)}
         </Chip>
       )}
+      {(check.unkeptEdges ?? 0) > 0 && (
+        <Chip tone="neutral" title={s.unkeptHint}>
+          {s.unkept(check.unkeptEdges ?? 0)}
+        </Chip>
+      )}
     </>
   );
 }

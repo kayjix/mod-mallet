@@ -170,6 +170,7 @@ fn a_wall_a_mod_placed_on_the_games_paths_is_told() {
     assert!(place.blocked > 0);
     assert!(place.blocked_square_metres > 2);
     assert_eq!(place.ground_square_metres, 0);
+    assert_eq!(place.unmeasured, 0);
     assert_eq!(
         place.triangles.len(),
         usize::try_from(place.blocked).unwrap()
@@ -215,6 +216,34 @@ fn a_raised_stage_without_paths_is_ground_without_paths() {
     assert_eq!(places.len(), 1);
     // Outside the floor's paths the stage's top is ground without paths.
     assert!(places[0].ground_square_metres > 2);
+}
+
+#[test]
+fn a_thing_too_large_to_measure_is_told_as_not_measured() {
+    // 14,000 units square (more points than are looked at), far from the
+    // floor's paths: it stands in no triangle, and what ground it carries
+    // is not known.
+    let deck = placed(0x820, 0x821, [40_000, 40_000, 0]);
+    let deck_base = base(
+        0x821,
+        BaseKind::Static,
+        Bounds {
+            min: [-7000, -7000, 0],
+            max: [7000, 7000, 32],
+        },
+    );
+    let facts = facts(vec![deck], vec![deck_base]);
+    let context = Context::new(&facts, &NoModSource);
+
+    let places = unlaid(&context);
+
+    // Told, though nothing of it could be counted: not measured is not none.
+    assert_eq!(places.len(), 1);
+    let place = &places[0];
+    assert_eq!(place.unmeasured, 1);
+    assert_eq!(place.blocked, 0);
+    assert_eq!(place.ground_square_metres, 0);
+    assert_eq!(place.objects.len(), 1);
 }
 
 #[test]

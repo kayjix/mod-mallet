@@ -511,6 +511,127 @@ fn an_outline_that_joins_no_path_or_crosses_itself_is_refused() {
 }
 
 #[test]
+fn an_outline_that_cuts_across_an_open_edge_is_refused() {
+    let near = near();
+    let mut editor = Editor::new(&near, &[]);
+    // East of the first square, with a spike reaching west across the
+    // square's east edge (x 1200, y 1000 to 1200). Both ends of that edge
+    // lie within reach of the outline, so it is to be joined, but the net
+    // cannot run along it and along the spike that crosses it.
+    let refused = editor.apply(&edit(PathTool::Fill {
+        outline: vec![
+            [1240, 960, 0],
+            [1500, 960, 0],
+            [1500, 1240, 0],
+            [1240, 1240, 0],
+            [1240, 1110, 0],
+            [1100, 1100, 0],
+            [1240, 1090, 0],
+        ],
+    }));
+    assert_eq!(refused, Err(PathEditRefusal::CutsAcrossEdge));
+    // A refused edit changes nothing.
+    assert!(editor.edited().is_empty());
+}
+
+#[test]
+fn two_points_of_an_outline_that_move_onto_one_corner_are_one_point() {
+    let near = near();
+    let mut editor = Editor::new(&near, &[]);
+    // The last two points both lie within reach of the first square's
+    // corner at 1200, 1200 and move onto it: the ring has that corner
+    // once, not an edge from it to itself that no net can have.
+    let applied = editor
+        .apply(&edit(PathTool::Fill {
+            outline: vec![
+                [1200, 1000, 0],
+                [1600, 1000, 0],
+                [1600, 1200, 0],
+                [1210, 1205, 0],
+                [1195, 1190, 0],
+            ],
+        }))
+        .unwrap();
+    assert_ne!(applied.added, Vec::new());
+    assert!(holds_together(&editor, &near));
+    // Three points on two corners enclose nothing.
+    let mut editor = Editor::new(&near, &[]);
+    assert_eq!(
+        editor.apply(&edit(PathTool::Fill {
+            outline: vec![[1200, 1000, 0], [1205, 1195, 0], [1195, 1205, 0]],
+        })),
+        Err(PathEditRefusal::BadOutline)
+    );
+}
+
+#[test]
+fn of_two_meshes_of_a_cell_that_join_alike_the_one_read_last_gets_the_triangles() {
+    // A square at the east border of cell 0,0; in cell 1,0 a square east of
+    // the gap and one north of it, the same size, each with one edge along
+    // the outline. The mesh preferred (the first read) lies in the other
+    // cell, so nothing tells the two apart but their order.
+    let mut north = square(0x300, 4196, 0);
+    for vertex in &mut north.vertices {
+        vertex[1] += 200;
+    }
+    let near = NearHidden {
+        navmeshes: vec![square(0x100, 3896, 0), square(0x200, 4496, 0), north],
+        ground: Vec::new(),
+    };
+    let run = || {
+        let mut editor = Editor::new(&near, &[]);
+        let applied = editor
+            .apply(&edit(PathTool::Fill {
+                outline: vec![
+                    [4096, 1000, 0],
+                    [4496, 1000, 0],
+                    [4496, 1200, 0],
+                    [4096, 1200, 0],
+                ],
+            }))
+            .unwrap();
+        assert!(holds_together(&editor, &near));
+        (applied, editor.edited().clone())
+    };
+    let first = run();
+    assert_ne!(first.0.added, Vec::new());
+    assert!(
+        first.0.added.iter().all(|(mesh, _)| *mesh == 2),
+        "{:?}",
+        first.0.added
+    );
+    // Every run starts its hash maps with other keys.
+    for _ in 0..16 {
+        assert_eq!(run(), first);
+    }
+}
+
+#[test]
+fn the_same_edits_lay_the_same_triangles_on_every_run() {
+    let near = near();
+    let run = || {
+        let mut editor = Editor::new(&near, &[]);
+        let filled = editor
+            .apply(&edit(PathTool::Fill {
+                outline: vec![
+                    [1200, 1000, 5],
+                    [1600, 1000, 5],
+                    [1600, 1200, 5],
+                    [1200, 1200, 5],
+                ],
+            }))
+            .unwrap();
+        (filled, editor.edited().clone())
+    };
+    // Every run starts its hash maps with other keys: an order taken from
+    // one would differ between two of these.
+    let first = run();
+    for _ in 0..16 {
+        assert_eq!(run(), first);
+    }
+}
+
+#[test]
 fn an_outline_on_a_deck_runs_between_its_points() {
     let mut near = near();
     // No land is known here: the outline was drawn on an object.

@@ -422,8 +422,12 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
     timings.regions = lap.lap();
     let outlines = contour::outlines(&field, &floors, settings);
     timings.contours = lap.lap();
-    let (mut meshes, too_big) =
-        triangulate::triangulate(&field, &floors, &outlines, settings, input.seams, &target);
+    let triangulate::Triangulated {
+        mut meshes,
+        too_big,
+        failed,
+        unkept,
+    } = triangulate::triangulate(&field, &floors, &outlines, settings, input.seams, &target);
     if cells.is_some() {
         meshes.retain(|mesh| target(mesh.cell));
     }
@@ -434,6 +438,8 @@ pub(crate) fn generate(settings: &Settings, input: &Input<'_>) -> Option<Generat
         meshes,
         stats,
         too_big,
+        failed,
+        unkept,
         timings,
     })
 }
@@ -447,6 +453,13 @@ pub(crate) struct Generated {
     /// Whether a region was left out for having too many points: the ground
     /// there is missing from `meshes`.
     pub(crate) too_big: bool,
+    /// Whether a region was left out because no net could be made through
+    /// its points: the ground there is missing from `meshes`.
+    pub(crate) failed: bool,
+    /// How many edges of outlines, and of the paths beside the regions, the
+    /// nets could not be made to have: there the triangles do not follow
+    /// the outline, or do not join the paths.
+    pub(crate) unkept: usize,
     /// Where the time went.
     pub(crate) timings: Timings,
 }

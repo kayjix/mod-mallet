@@ -3645,6 +3645,12 @@ export interface UnlaidPaths {
    * most a few hundred).
    */
   triangles: [[number, number, number], [number, number, number], [number, number, number]][];
+  /**
+   * How many of its objects there were too large to look at for ground
+   * without paths: what they carry is not known, which is not the same
+   * as carrying none. They are among `objects`.
+   */
+  unmeasured?: number;
 }
 /**
  * One Unreal package a mod brought: the `.pak` file and the files that

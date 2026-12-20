@@ -45,6 +45,11 @@ pub struct UnlaidPaths {
     /// How much ground on its objects characters could walk on and no
     /// path covers, joined to the paths around, in square metres.
     pub ground_square_metres: u32,
+    /// How many of its objects there were too large to look at for ground
+    /// without paths: what they carry is not known, which is not the same
+    /// as carrying none. They are among `objects`.
+    #[serde(default)]
+    pub unmeasured: u32,
     /// The triangles its objects stand in, by their corners, to draw (at
     /// most a few hundred).
     pub triangles: Vec<[[i32; 3]; 3]>,
@@ -178,6 +183,14 @@ pub struct PathBuildCheck {
     /// between a pier and the deck beside it.
     #[serde(default)]
     pub steps_across: u32,
+    /// How many edges the nets of new triangles could not be made to have:
+    /// open edges of the paths around, where the new triangles then do not
+    /// join them, and edges of the outline of new ground, where they then
+    /// do not follow it. Not a count of faults (floors over each other
+    /// cross seen from above), but where new paths do not join, this is a
+    /// likely cause.
+    #[serde(default)]
+    pub unkept_edges: u32,
 }
 
 /// The corners where new paths and the paths around them, or two stretches

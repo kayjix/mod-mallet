@@ -50,8 +50,8 @@ pub struct Built {
     /// How many columns of the heightfield characters could stand in (0: the
     /// generator has no columns to count).
     pub columns: usize,
-    /// Whether the place was too large to look at:
-    /// nothing was changed.
+    /// Whether the place was too large to look at, or a stretch of its ground
+    /// could not be made into triangles: nothing was changed.
     pub too_large: bool,
     /// The meshes made new, for cells that had none (ADR 0119); the
     /// meshes of the game that they link to change by those links in
@@ -219,17 +219,23 @@ const GROUND_STEP: f64 = 64.0;
 /// height and still join, [`GROUND_STEP`] apart: a stair.
 const GROUND_CLIMB: f64 = 64.0;
 
+/// The most points [`unpathed_ground`] looks at on one object: 200 by 200,
+/// an object three cells wide. Nothing a mod places to walk on is larger.
+const MOST_SAMPLES: i64 = 40_000;
+
 /// How much ground on `surface` characters could walk on and no path of
 /// `paths` covers, that they could get onto from the land or from those
 /// paths, in square game units (ADR 0118): a deck, a platform, the floor
 /// and stairs of a building without paths. Outside, only ground raised
 /// above the land counts; the land beside the object is the cut's matter.
-/// Looked at every [`GROUND_STEP`] units.
+/// Looked at every [`GROUND_STEP`] units. `None` for an object too large to
+/// look at (more than [`MOST_SAMPLES`] points): its ground was not measured,
+/// which is not the same as having none.
 pub(crate) fn unpathed_ground(
     surface: &Surface,
     paths: &[[Point; 3]],
     land: &dyn Fn(f64, f64) -> Option<f64>,
-) -> f64 {
+) -> Option<f64> {
     let (low, high) = surface.bounds();
     let index = |value: f64| {
         #[allow(clippy::cast_possible_truncation)]
@@ -240,8 +246,12 @@ pub(crate) fn unpathed_ground(
         (index(low[0]), index(low[1])),
         (index(high[0]), index(high[1])),
     );
-    if (last.0 - first.0).saturating_mul(last.1 - first.1) > 40_000 {
-        return 0.0;
+    // The points looked at, not the spans between them: a wall no thicker
+    // than one point is as many points as it is long.
+    let across = (last.0 - first.0).saturating_add(1);
+    let along = (last.1 - first.1).saturating_add(1);
+    if across.saturating_mul(along) > MOST_SAMPLES {
+        return None;
     }
     // Every height one could stand at on the object, by sample.
     let mut found: Vec<((i64, i64), f64, Option<f64>)> = Vec::new();
@@ -329,5 +339,59 @@ pub(crate) fn unpathed_ground(
         .count();
     #[allow(clippy::cast_precision_loss)]
     let area = counted as f64 * GROUND_STEP * GROUND_STEP;
-    area
+    Some(area)
+}
+
+#[cfg(test)]
+mod tests {
+    use mallet_core::facts::RecordId;
+    use mallet_core::facts::objects::{Bounds, Place, PlacedObject};
+
+    use super::*;
+    use crate::walkways::Hidden;
+
+    fn boxed(max: [i32; 3]) -> Surface {
+        let object = PlacedObject {
+            id: RecordId::new("Yard.esp", 0x800),
+            plugin: "Yard.esp".to_owned(),
+            base: RecordId::new("Yard.esp", 0x801),
+            place: Place::Interior {
+                cell: RecordId::new("Yard.esp", 0x700),
+            },
+            position: [0, 0, 0],
+            rotation: [0, 0, 0],
+            scale: 1000,
+            persistent: false,
+            large: false,
+            moved: None,
+        };
+        let bounds = Bounds {
+            min: [0, 0, 0],
+            max,
+        };
+        Surface::of(&Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&bounds),
+            kind: None,
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn a_platform_is_measured() {
+        let area = unpathed_ground(&boxed([512, 512, 32]), &[], &|_, _| None);
+        assert!(area.is_some());
+    }
+
+    #[test]
+    fn an_object_of_too_many_points_is_not_measured_however_thin() {
+        // Wider than 200 by 200 points.
+        let wide = boxed([64 * 250, 64 * 250, 32]);
+        assert_eq!(unpathed_ground(&wide, &[], &|_, _| None), None);
+        // One point thick and 50,000 long: its spans multiply to nothing,
+        // its points do not.
+        let thin = boxed([0, 64 * 50_000, 32]);
+        assert_eq!(unpathed_ground(&thin, &[], &|_, _| None), None);
+    }
 }

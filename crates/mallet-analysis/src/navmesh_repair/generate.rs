@@ -185,9 +185,10 @@ pub fn generate(generation: &Generation<'_>) -> Built {
             ..Built::default()
         };
     };
-    // A region too large for the generator is a hole in the paths, not a
-    // place without any: refuse rather than write the hole.
-    if generated.too_big {
+    // A region too large for the generator, or one it could make no net
+    // for, is a hole in the paths, not a place without any: refuse rather
+    // than write the hole.
+    if generated.too_big || generated.failed {
         return Built {
             too_large: true,
             ..Built::default()
@@ -204,7 +205,8 @@ pub fn generate(generation: &Generation<'_>) -> Built {
             ..Built::default()
         };
     }
-    let repair = link_borders(generation, &mut created);
+    let mut repair = link_borders(generation, &mut created);
+    repair.unkept = generated.unkept;
     add_doors(generation, &mut created);
     mark_water(generation, &mut created);
     let links = lap.lap();
@@ -1114,9 +1116,10 @@ pub(super) fn lay_over(
             ..Built::default()
         };
     };
-    // A region too large for the generator is a hole in the paths, not a
-    // place without any: refuse rather than write the hole.
-    if generated.too_big {
+    // A region too large for the generator, or one it could make no net
+    // for, is a hole in the paths, not a place without any: refuse rather
+    // than write the hole.
+    if generated.too_big || generated.failed {
         return Built {
             too_large: true,
             ..Built::default()
@@ -1225,6 +1228,7 @@ pub(super) fn lay_over(
     let reattached = reattach_doors(&mut work, place, doors);
     let mut repair = work.finish(laid, 0, Vec::new(), super::carry::Carry::default());
     repair.doors_reattached = reattached;
+    repair.unkept += generated.unkept;
     Built {
         repair,
         columns: 0,

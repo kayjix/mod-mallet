@@ -330,7 +330,8 @@ pub(crate) fn compute(context: &Context<'_>) -> Unlaid {
 }
 
 /// What a mod's objects in one place do to the paths the game uses there,
-/// `shapes`; `None` where they concern less than [`MIN_AREA`].
+/// `shapes`; `None` where they concern less than [`MIN_AREA`] and every one
+/// of them could be measured.
 fn look_at(
     facts: &Facts,
     ground: &Ground<'_>,
@@ -354,6 +355,7 @@ fn look_at(
     let mut objects: Vec<ObjectRef> = Vec::new();
     let mut blocked: BTreeSet<(usize, u32)> = BTreeSet::new();
     let mut raised = 0.0;
+    let mut unmeasured = 0u32;
     for (object, base) in &candidates.objects {
         let hidden = Hidden {
             object,
@@ -378,10 +380,18 @@ fn look_at(
             counts |= !found.is_empty();
             blocked.extend(found.into_iter().map(|number| (index, number)));
         }
-        let area = unpathed_ground(&surface, &paths, &land);
-        if area > 0.0 {
-            raised += area;
-            counts = true;
+        match unpathed_ground(&surface, &paths, &land) {
+            Some(area) if area > 0.0 => {
+                raised += area;
+                counts = true;
+            }
+            Some(_) => {}
+            // Too large to look at: what ground it carries is not known.
+            // It is told as not measured, not taken for carrying none.
+            None => {
+                unmeasured = unmeasured.saturating_add(1);
+                counts = true;
+            }
         }
         if counts {
             objects.push(ObjectRef {
@@ -398,7 +408,8 @@ fn look_at(
         })
         .collect();
     let blocked_area: f64 = blocked_triangles.iter().map(flat_area).sum();
-    if blocked_area + raised < MIN_AREA {
+    // What was not measured cannot be said to be too little to tell.
+    if blocked_area + raised < MIN_AREA && unmeasured == 0 {
         return None;
     }
     objects.sort();
@@ -414,6 +425,7 @@ fn look_at(
         blocked: u32::try_from(blocked.len()).unwrap_or(u32::MAX),
         blocked_square_metres: square_metres(blocked_area),
         ground_square_metres: square_metres(raised),
+        unmeasured,
         triangles: blocked_triangles
             .iter()
             .take(DRAWN)

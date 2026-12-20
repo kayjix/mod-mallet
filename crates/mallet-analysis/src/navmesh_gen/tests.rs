@@ -593,6 +593,68 @@ fn spiral_stair(rooted: bool) {
     }
 }
 
+/// The hall of [`interior_stair`]: a floor above part of it and a flight
+/// of steps up to it.
+fn hall_with_a_stair() -> Vec<Tri> {
+    let mut solids = floor([0.0, 0.0], [1536.0, 1024.0], 0.0);
+    solids.extend(block([1024.0, 0.0, 248.0], [1536.0, 1024.0, 256.0]));
+    solids.extend(stairs(512.0, 128.0, 192.0, 0.0, 256.0, 16.0, 32.0));
+    solids
+}
+
+fn generated(solids: &[Tri], max: [f64; 2], rooted: bool) -> Generated {
+    generate(
+        &Settings::skyrim(16.0),
+        &Input {
+            solids,
+            min: [0.0, 0.0],
+            max,
+            cell_side: None,
+            seeds: &[],
+            rooted,
+            seams: None,
+        },
+    )
+    .unwrap()
+}
+
+/// A guard against an order taken from somewhere that differs between two
+/// calls. It cannot catch an order taken from a hash map: the generator's
+/// maps (`crate::stable`) start with the same keys on every run, and all
+/// calls here are in one process. The tests that can are those of the hand
+/// edits and of what a cut leaves (`path_edits_tests.rs`, `path_repair.rs`),
+/// whose maps start with other keys each time.
+#[test]
+fn the_same_ground_gives_the_same_paths_on_every_run() {
+    let solids = hall_with_a_stair();
+    for rooted in [false, true] {
+        let first = generated(&solids, [1536.0, 1024.0], rooted);
+        for _ in 0..3 {
+            let again = generated(&solids, [1536.0, 1024.0], rooted);
+            assert_eq!(again.meshes, first.meshes);
+            assert_eq!(again.unkept, first.unkept);
+            assert_eq!(again.stats, first.stats);
+        }
+    }
+}
+
+#[test]
+fn an_outline_the_net_cannot_follow_is_counted_and_open_ground_has_none() {
+    // One floor: every edge of its outline is in the net.
+    let open = generated(
+        &floor([0.0, 0.0], [1024.0, 1024.0], 0.0),
+        [1024.0, 1024.0],
+        false,
+    );
+    assert!(!open.failed);
+    assert_eq!(open.unkept, 0);
+    // A floor over another: seen from above their outlines cross, and the
+    // net of a region that runs under itself cannot have both edges.
+    let stair = generated(&hall_with_a_stair(), [1536.0, 1024.0], false);
+    assert!(!stair.failed);
+    assert!(stair.unkept > 0, "the edges that were not kept are told");
+}
+
 #[test]
 fn an_interior_stair_joins_the_floors_of_two_levels() {
     interior_stair(false);

@@ -900,6 +900,15 @@ export interface PathBuildCheck {
    * stand in them.
    */
   takenOut: number;
+  /**
+   * How many edges the nets of new triangles could not be made to have:
+   * open edges of the paths around, where the new triangles then do not
+   * join them, and edges of the outline of new ground, where they then
+   * do not follow it. Not a count of faults (floors over each other
+   * cross seen from above), but where new paths do not join, this is a
+   * likely cause.
+   */
+  unkeptEdges?: number;
 }
 /**
  * The build checked.
