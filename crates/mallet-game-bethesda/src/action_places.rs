@@ -49,17 +49,31 @@ struct Read {
 
 /// The furniture and idle markers of `plugins` (name and file, in load
 /// order), in the versions the game uses. A plugin that cannot be read is
-/// skipped.
+/// skipped; [`read_with_failures`] says which.
 pub fn read(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, ActionBase> {
+    read_with_failures(plugins).0
+}
+
+/// [`read`], and the names of the plugins that could not be read, or only in
+/// part: what they hold is missing from the answer.
+pub fn read_with_failures(
+    plugins: &[(String, PathBuf)],
+) -> (HashMap<RecordId, ActionBase>, Vec<String>) {
+    let mut unreadable = Vec::new();
     let mut bases: HashMap<RecordId, Option<Read>> = HashMap::new();
     let mut keywords: HashMap<RecordId, String> = HashMap::new();
     for (name, path) in plugins {
         let Ok(file) = File::open(path) else {
+            unreadable.push(name.clone());
             continue;
         };
         let Ok(found) = plugin::read(&mut BufReader::new(file), &TYPES) else {
+            unreadable.push(name.clone());
             continue;
         };
+        if found.damaged > 0 {
+            unreadable.push(name.clone());
+        }
         let masters = &found.header.masters;
         let localized = found.header.is_localized;
         for record in &found.records {
@@ -79,7 +93,7 @@ pub fn read(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, ActionBase> {
             }
         }
     }
-    bases
+    let bases = bases
         .into_iter()
         .filter_map(|(id, read)| {
             let read = read?;
@@ -106,7 +120,8 @@ pub fn read(plugins: &[(String, PathBuf)]) -> HashMap<RecordId, ActionBase> {
                 },
             ))
         })
-        .collect()
+        .collect();
+    (bases, unreadable)
 }
 
 /// A furniture or idle marker record as this version writes it.
@@ -182,17 +197,49 @@ const WORDS: [(ActionKind, &[&str]); 10] = [
     ),
 ];
 
+/// The words in a name, in lower case: split at anything but letters and
+/// digits and where the case changes (`WallLeanMarker` is `wall`, `lean`,
+/// `marker`). A telling word has to start one of them, so that `lean` is not
+/// found in `Clean`, nor `sit` in `Visit`.
+fn tokens(word: &str) -> Vec<String> {
+    let chars: Vec<char> = word.chars().collect();
+    let mut found = Vec::new();
+    let mut current = String::new();
+    for (index, &c) in chars.iter().enumerate() {
+        if !c.is_ascii_alphanumeric() {
+            if !current.is_empty() {
+                found.push(std::mem::take(&mut current));
+            }
+            continue;
+        }
+        let before = index.checked_sub(1).and_then(|at| chars.get(at)).copied();
+        let after = chars.get(index.saturating_add(1)).copied();
+        let starts = c.is_ascii_uppercase()
+            && (before.is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                || (before.is_some_and(|b| b.is_ascii_uppercase())
+                    && after.is_some_and(|a| a.is_ascii_lowercase())));
+        if starts && !current.is_empty() {
+            found.push(std::mem::take(&mut current));
+        }
+        current.push(c.to_ascii_lowercase());
+    }
+    if !current.is_empty() {
+        found.push(current);
+    }
+    found
+}
+
 /// What characters do at a place whose internal names and model file are
 /// `words`. Without a telling word, an idle marker is a spot to stand and
 /// furniture is other furniture.
 pub fn kind_of(words: &[&str], idle_marker: bool) -> ActionKind {
-    let lower: Vec<String> = words.iter().map(|word| word.to_ascii_lowercase()).collect();
+    let tokens: Vec<String> = words.iter().flat_map(|word| tokens(word)).collect();
     WORDS
         .iter()
         .find(|(_, parts)| {
-            lower
+            tokens
                 .iter()
-                .any(|word| parts.iter().any(|part| word.contains(part)))
+                .any(|token| parts.iter().any(|part| token.starts_with(part)))
         })
         .map_or(
             if idle_marker {
@@ -213,7 +260,7 @@ mod tests {
 
     #[test]
     fn places_are_sorted_by_their_words() {
-        let cases: [(&[&str], bool, ActionKind); 12] = [
+        let cases: [(&[&str], bool, ActionKind); 15] = [
             (&["WallLeanMarker"], false, ActionKind::Lean),
             (&["ChairMarker"], false, ActionKind::Sit),
             (&["SitGroundMarker"], false, ActionKind::Sit),
@@ -234,6 +281,9 @@ mod tests {
             (&["PickaxeMiningFloorMarker"], false, ActionKind::Mine),
             (&["ICAI_Marker01"], true, ActionKind::Stand),
             (&["ICAI_Furniture01"], false, ActionKind::Other),
+            (&["CleanSpot"], false, ActionKind::Other),
+            (&["VisitorMarker"], true, ActionKind::Stand),
+            (&["EmbeddedThing"], false, ActionKind::Other),
         ];
         for (words, idle, kind) in cases {
             assert_eq!(kind_of(words, idle), kind, "{words:?}");

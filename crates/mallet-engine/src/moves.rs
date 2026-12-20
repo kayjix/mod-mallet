@@ -37,10 +37,11 @@ pub(crate) fn moves_plugin(
         local_dir.as_deref(),
         &view.virtual_data,
     );
-    let tables = LodLibrary::with_prefixes(
+    let tables = LodLibrary::with_prefixes_in(
         game,
         &game_dir,
         local_dir.as_deref(),
+        &view.virtual_data,
         &["strings/".to_owned()],
     );
     let read: RefCell<HashMap<String, HashMap<u32, String>>> = RefCell::new(HashMap::new());

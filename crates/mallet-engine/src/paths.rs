@@ -140,10 +140,13 @@ pub(crate) fn paths_plugin(
     let plugins = reader(scan)
         .and_then(|reader| Some(reader.lock().ok()?.without_own()))
         .ok_or(EngineError::GameNotFound)?;
-    let tables = LodLibrary::with_prefixes(
+    let view = crate::managers::GameView::of(scan);
+    let local_dir = view.local_dir(scan);
+    let tables = LodLibrary::with_prefixes_in(
         game,
         &game_dir,
-        scan.local_dir.as_deref(),
+        local_dir.as_deref(),
+        &view.virtual_data,
         &["strings/".to_owned()],
     );
     let read: RefCell<HashMap<String, HashMap<u32, String>>> = RefCell::new(HashMap::new());

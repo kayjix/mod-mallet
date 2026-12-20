@@ -99,7 +99,8 @@ impl Collision {
 ///
 /// # Errors
 ///
-/// If the data is not a mesh of a supported version.
+/// If the data is not a mesh. A mesh of a version this reader does not support
+/// gives no collision, not an error.
 pub fn collision(data: &[u8]) -> Result<Collision, NifError> {
     if crate::nif_oblivion::has_oblivion_version(data) {
         return Ok(Collision::default());
@@ -263,7 +264,10 @@ impl<'a> Reader<'a> {
                 let Some(count) = bytes.u32() else {
                     return;
                 };
-                for _ in 0..count.min(MOST_PARTS) {
+                if count > MOST_PARTS {
+                    return;
+                }
+                for _ in 0..count {
                     let Some(child) = bytes.u32().and_then(reference) else {
                         return;
                     };
@@ -613,14 +617,22 @@ fn convex_vertices(block: &[u8]) -> Option<Mesh> {
     bytes.skip(4 + 4 + 12 + 12)?; // material, radius, two properties
     let count = usize::try_from(bytes.u32()?).ok()?;
     let mut points = Vec::new();
-    for _ in 0..count.min(65_536) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if count > 65_536 {
+        return None;
+    }
+    for _ in 0..count {
         let point = [bytes.f32()?, bytes.f32()?, bytes.f32()?];
         bytes.f32()?;
         points.push(point);
     }
     let mut normals = Vec::new();
     if let Some(count) = bytes.u32().and_then(|count| usize::try_from(count).ok()) {
-        for _ in 0..count.min(65_536) {
+        // More than the cap is damage: reading on would start at the wrong place.
+        if count > 65_536 {
+            return None;
+        }
+        for _ in 0..count {
             let (Some(x), Some(y), Some(z), Some(_)) =
                 (bytes.f32(), bytes.f32(), bytes.f32(), bytes.f32())
             else {
@@ -811,7 +823,11 @@ fn compressed_mesh(block: &[u8]) -> Option<Mesh> {
     }
     let count = usize::try_from(bytes.u32()?).ok()?;
     let mut transforms = Vec::new();
-    for _ in 0..count.min(65_536) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if count > 65_536 {
+        return None;
+    }
+    for _ in 0..count {
         let translation = [bytes.f32()?, bytes.f32()?, bytes.f32()?];
         bytes.f32()?;
         let rotation = quaternion([bytes.f32()?, bytes.f32()?, bytes.f32()?, bytes.f32()?]);
@@ -825,14 +841,22 @@ fn compressed_mesh(block: &[u8]) -> Option<Mesh> {
     let mut triangles: Vec<[u32; 3]> = Vec::new();
 
     let count = usize::try_from(bytes.u32()?).ok()?;
-    for _ in 0..count.min(4_000_000) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if count > 4_000_000 {
+        return None;
+    }
+    for _ in 0..count {
         let point = [bytes.f32()?, bytes.f32()?, bytes.f32()?];
         bytes.f32()?;
         points.push(point);
     }
     let big_points = u32::try_from(points.len()).ok()?;
     let count = usize::try_from(bytes.u32()?).ok()?;
-    for _ in 0..count.min(4_000_000) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if count > 4_000_000 {
+        return None;
+    }
+    for _ in 0..count {
         let corners = [
             u32::from(bytes.u16()?),
             u32::from(bytes.u16()?),
@@ -845,12 +869,14 @@ fn compressed_mesh(block: &[u8]) -> Option<Mesh> {
     }
 
     let chunks = usize::try_from(bytes.u32()?).ok()?;
-    for _ in 0..chunks.min(1_000_000) {
-        // A chunk that cannot be read ends the reading; what was read before
-        // it stays.
-        if chunk(&mut bytes, &transforms, &mut points, &mut triangles).is_none() {
-            break;
-        }
+    // More than the cap is damage: reading on would start at the wrong place.
+    if chunks > 1_000_000 {
+        return None;
+    }
+    for _ in 0..chunks {
+        // A chunk that cannot be read makes the whole mesh unknown: a part
+        // of it would look complete.
+        chunk(&mut bytes, &transforms, &mut points, &mut triangles)?;
     }
     (!triangles.is_empty()).then_some((points, triangles))
 }
@@ -868,23 +894,39 @@ fn chunk(
     let transform = usize::from(bytes.u16()?);
     let values = usize::try_from(bytes.u32()?).ok()?;
     let mut stored = Vec::new();
-    for _ in 0..values.min(1 << 22) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if values > 1 << 22 {
+        return None;
+    }
+    for _ in 0..values {
         stored.push(f32::from(bytes.u16()?) / 1000.0);
     }
     let count = usize::try_from(bytes.u32()?).ok()?;
     let mut indices = Vec::new();
-    for _ in 0..count.min(1 << 22) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if count > 1 << 22 {
+        return None;
+    }
+    for _ in 0..count {
         indices.push(u32::from(bytes.u16()?));
     }
     let count = usize::try_from(bytes.u32()?).ok()?;
     let mut strips = Vec::new();
-    for _ in 0..count.min(1 << 20) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if count > 1 << 20 {
+        return None;
+    }
+    for _ in 0..count {
         strips.push(usize::from(bytes.u16()?));
     }
     let count = usize::try_from(bytes.u32()?).ok()?;
     bytes.skip(count.checked_mul(2)?)?; // welding
 
-    let placed = transforms.get(transform);
+    // A chunk without its transform would land in the wrong place: leave it
+    // out, the next one starts after its data.
+    let Some(placed) = transforms.get(transform) else {
+        return Some(());
+    };
     let base = u32::try_from(points.len()).ok()?;
     let mut chunk_points = 0u32;
     for corner in stored.as_chunks::<3>().0 {
@@ -893,14 +935,12 @@ fn chunk(
             corner[1] + origin[1],
             corner[2] + origin[2],
         ];
-        if let Some(placed) = placed {
-            let [first, second, third] = placed.rotation;
-            point = [
-                dot(first, point) + placed.translation[0],
-                dot(second, point) + placed.translation[1],
-                dot(third, point) + placed.translation[2],
-            ];
-        }
+        let [first, second, third] = placed.rotation;
+        point = [
+            dot(first, point) + placed.translation[0],
+            dot(second, point) + placed.translation[1],
+            dot(third, point) + placed.translation[2],
+        ];
         points.push(point);
         chunk_points += 1;
     }
@@ -936,7 +976,11 @@ fn packed_strips(block: &[u8]) -> Option<Mesh> {
     let mut bytes = Bytes::new(block);
     let count = usize::try_from(bytes.u32()?).ok()?;
     let mut triangles = Vec::new();
-    for _ in 0..count.min(4_000_000) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if count > 4_000_000 {
+        return None;
+    }
+    for _ in 0..count {
         triangles.push([
             u32::from(bytes.u16()?),
             u32::from(bytes.u16()?),
@@ -948,7 +992,11 @@ fn packed_strips(block: &[u8]) -> Option<Mesh> {
     // Skyrim's data says whether the points are stored as half floats.
     let compressed = bytes.u8()? != 0;
     let mut points = Vec::new();
-    for _ in 0..count.min(4_000_000) {
+    // More than the cap is damage: reading on would start at the wrong place.
+    if count > 4_000_000 {
+        return None;
+    }
+    for _ in 0..count {
         points.push(if compressed {
             [half(bytes.u16()?), half(bytes.u16()?), half(bytes.u16()?)]
         } else {
@@ -1160,7 +1208,8 @@ mod tests {
         data.extend(f(&[0.0; 8]));
         data.extend([0u8; 2]);
         data.extend(u(&[0, 0, 0, 0, 0])); // materials of 32, 16, 8; chunk; named
-        data.extend(u(&[0])); // transforms
+        data.extend(u(&[1])); // transforms: one, the identity
+        data.extend(f(&[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]));
         data.extend(u(&[3])); // big points
         data.extend(f(&[
             0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
@@ -1204,11 +1253,22 @@ mod tests {
     }
 
     #[test]
-    fn a_chunk_that_cannot_be_read_keeps_what_came_before() {
-        // Two chunks are announced, the second is not there.
+    fn a_chunk_that_cannot_be_read_makes_the_mesh_unknown() {
+        // Two chunks are announced, the second is not there: a part of the
+        // mesh would look complete.
         let mesh = compressed_mesh_of(compressed_data(2));
-        let found = collision(&mesh).unwrap();
-        assert_eq!(found.indices.len() / 3, 3);
+        assert!(collision(&mesh).unwrap().indices.is_empty());
+    }
+
+    #[test]
+    fn a_chunk_without_its_transform_is_left_out() {
+        let mut data = compressed_data(1);
+        // The one transform is announced as none: 4 + 32 bytes of it go.
+        let at = 4 * 4 + 4 + 32 + 2 + 4 * 5;
+        data.splice(at..at + 4 + 32, u(&[0]));
+        let found = collision(&compressed_mesh_of(data)).unwrap();
+        // Only the big triangle.
+        assert_eq!(found.indices.len() / 3, 1);
     }
 
     #[test]

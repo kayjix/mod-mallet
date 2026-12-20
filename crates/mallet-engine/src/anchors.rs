@@ -59,7 +59,14 @@ pub fn object_anchors(
             local_id: object.local_id,
         })
         .collect();
-    let found = reader.anchors(world_or_cell, &ids);
+    let Some(found) = reader.anchors(world_or_cell, &ids) else {
+        // Nothing is said about any object while a plugin cannot be read.
+        tracing::warn!(
+            plugins = ?reader.unreadable(),
+            "what ties objects to the game is unknown: plugins not read whole"
+        );
+        return None;
+    };
     let answers: Vec<ObjectAnchors> = objects
         .iter()
         .zip(found.into_iter().chain(std::iter::repeat_with(Vec::new)))

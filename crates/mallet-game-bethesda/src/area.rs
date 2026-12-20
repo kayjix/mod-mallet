@@ -201,6 +201,8 @@ pub struct AreaReader {
     interiors: Option<HashMap<String, interior::Interior>>,
     /// The furniture and idle markers of every plugin, once read (ADR 0069).
     actions: Option<HashMap<RecordId, crate::action_places::ActionBase>>,
+    /// The plugins whose furniture could not be read, once it was read.
+    actions_unreadable: Vec<String>,
     /// Every plugin each active plugin builds on, once read (ADR 0093).
     ancestry: Option<Ancestry>,
 }
@@ -253,7 +255,18 @@ impl AreaReader {
     /// The active plugins of `game` in `game_dir`; `local_dir` holds
     /// `plugins.txt`, as for [`ingest::read_setup`].
     pub fn open(game: Game, game_dir: &Path, local_dir: Option<&Path>) -> Self {
-        let plugins = ingest::active_plugin_files(game, game_dir, local_dir);
+        Self::open_in(game, game_dir, local_dir, &ingest::VirtualData::default())
+    }
+
+    /// [`Self::open`] for a setup whose data directory a mod manager extends
+    /// with the folders of `virtual_data` (ADR 0064).
+    pub fn open_in(
+        game: Game,
+        game_dir: &Path,
+        local_dir: Option<&Path>,
+        virtual_data: &ingest::VirtualData,
+    ) -> Self {
+        let plugins = ingest::active_plugin_files_in(game, game_dir, local_dir, virtual_data);
         Self {
             game,
             plugins,
@@ -263,6 +276,7 @@ impl AreaReader {
             last: None,
             interiors: None,
             actions: None,
+            actions_unreadable: Vec::new(),
             ancestry: None,
         }
     }
@@ -326,11 +340,19 @@ impl AreaReader {
         }
     }
 
+    /// The plugins whose furniture and idle markers could not be read, or
+    /// only in part, as far as [`Self::action_base`] has read them.
+    pub fn actions_unreadable(&self) -> &[String] {
+        &self.actions_unreadable
+    }
+
     /// What characters do at a base object, if it is furniture or an idle
     /// marker (ADR 0069). The first call reads those of every plugin.
     pub fn action_base(&mut self, id: &RecordId) -> Option<&crate::action_places::ActionBase> {
         if self.actions.is_none() {
-            self.actions = Some(crate::action_places::read(&self.plugins));
+            let (actions, unreadable) = crate::action_places::read_with_failures(&self.plugins);
+            self.actions = Some(actions);
+            self.actions_unreadable = unreadable;
         }
         self.actions.as_ref()?.get(id)
     }
@@ -1139,7 +1161,9 @@ impl Switches {
         let mut flipped = false;
         for _ in 0..MAX_PARENTS {
             let Some(switch) = self.0.get(current) else {
-                return true;
+                // Not read: it counts as switched on, so an opposite link
+                // below it is switched off.
+                return !flipped;
             };
             if switch.off {
                 return flipped;
@@ -1285,11 +1309,16 @@ fn read_models(plugins: &[(String, PathBuf)]) -> (HashMap<RecordId, BaseModel>, 
             let masters = &read.header.masters;
             for record in &read.records {
                 let id = record_id(record.form_id, masters, name);
+                if record.flags & FLAG_DELETED != 0 {
+                    // A deleted base draws nothing, whatever an earlier plugin
+                    // gave it.
+                    models.remove(&id);
+                    markers.remove(&id);
+                    continue;
+                }
                 // What the game does not show: the base of an X marker or a
                 // spawn point is placed, but has nothing to draw.
-                if record.flags & FLAG_DELETED == 0
-                    && model_path(record).is_some_and(|model| model.contains("marker"))
-                {
+                if model_path(record).is_some_and(|model| model.contains("marker")) {
                     markers.insert(id.clone());
                 } else {
                     markers.remove(&id);
@@ -1686,6 +1715,31 @@ mod tests {
         }
 
         #[test]
+        fn an_opposite_child_of_an_unread_parent_is_switched_off() {
+            let mut switches = Switches::default();
+            let record = |opposite: bool| {
+                let mut field = 0x0000_0C00u32.to_le_bytes().to_vec();
+                field.extend(u32::from(opposite).to_le_bytes());
+                Record {
+                    signature: *b"REFR",
+                    form_id: 0,
+                    flags: 0,
+                    subrecords: vec![plugin::Subrecord {
+                        signature: *b"XESP",
+                        data: field,
+                    }],
+                    groups: Vec::new(),
+                }
+            };
+            let same = RecordId::new("a.esp", 1);
+            let opposite = RecordId::new("a.esp", 2);
+            switches.note(&record(false), &[], "a.esp", &same);
+            switches.note(&record(true), &[], "a.esp", &opposite);
+            assert!(switches.starts_on(&same));
+            assert!(!switches.starts_on(&opposite));
+        }
+
+        #[test]
         fn a_circle_of_parents_counts_as_switched_on() {
             let mut switches = Switches::default();
             let parent = |id: u32| {
@@ -1840,6 +1894,39 @@ mod tests {
             flags in proptest::prelude::any::<u32>(),
         ) {
             let _ = cell_land(&land(vec![(b"VHGT", vhgt), (b"VCLR", vclr)], flags), (0, 0));
+        }
+
+        #[test]
+        fn placed_objects_never_panic_on_arbitrary_fields(
+            name in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..8),
+            data in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..32),
+            xesp in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..12),
+            xlkr in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..16),
+            flags in proptest::prelude::any::<u32>(),
+        ) {
+            let field = |signature: &[u8; 4], data: Vec<u8>| plugin::Subrecord {
+                signature: *signature,
+                data,
+            };
+            let record = Record {
+                signature: *b"REFR",
+                form_id: 0x0100_0800,
+                flags,
+                subrecords: vec![
+                    field(b"NAME", name),
+                    field(b"DATA", data),
+                    field(b"XESP", xesp),
+                    field(b"XLKR", xlkr),
+                ],
+                groups: Vec::new(),
+            };
+            let masters = ["Skyrim.esm".to_owned()];
+            let id = RecordId::new("mod.esp", 0x800);
+            let _ = area_object(&record, &masters, "Mod.esp", id.clone());
+            let _ = links_of(&record, &masters, "Mod.esp");
+            let mut switches = Switches::default();
+            switches.note(&record, &masters, "Mod.esp", &id);
+            let _ = switches.starts_on(&id);
         }
     }
 }

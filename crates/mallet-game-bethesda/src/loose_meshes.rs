@@ -26,7 +26,7 @@ use crate::game::Game;
 use crate::meshes::{file_state, game_paths};
 
 /// Under which name what a loose mesh says is kept in the cache.
-const CACHE_NAMESPACE: &str = "loose-meshes";
+const CACHE_NAMESPACE: &str = "loose-meshes-2";
 
 /// Where the game looks for meshes, as the game sees the path.
 const MESHES_FOLDER: &str = "data/meshes/";
@@ -163,7 +163,12 @@ impl Entry {
             |variant| format!("{} {}", variant.bethesda_version, u8::from(variant.skinned)),
         );
         std::iter::once(variant.as_str())
-            .chain(self.textures.iter().map(GamePath::as_str))
+            .chain(
+                self.textures
+                    .iter()
+                    .map(GamePath::as_str)
+                    .filter(|text| !text.contains('\n')),
+            )
             .collect::<Vec<_>>()
             .join("\n")
     }

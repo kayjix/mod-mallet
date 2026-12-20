@@ -178,6 +178,7 @@ The game version for these lines is taken from the game's program first, else fr
 - **2026-12-17** — the Toolbox fits the window (R4): one line per tool, its purpose in a tooltip, the list scrolls inside; Settings, the place file and the pinned list scroll inside their tab or sections instead of the page.
 - **2026-12-17** — The link's line shows what lies in Vortex's plugin folder, not the bundled version, with the reason it needs an update (older, newer or other files, or a restart because Vortex runs older code, also when an update kept the version string), and the running version where it differs (`Tool::reason`, `Tool::running_version`), worded in the tooltip of the state.
 - **2026-12-17** — the names behind the "since your last scan" line moved from its (i) into the drawer *Everything that is open*; the line keeps counts (`version-change-lines.ts`, tested).
+- **2026-12-20**: the toolbox's line for the Address Library reads the file names as the version facts do, so a file with a further number after the version (`versionlib-1-6-1170-0-1.bin`) counts as present for 1.6.1170 and the line no longer says *outdated* where the facts say the file is there.
 
 ### Where the decision records no longer hold
 

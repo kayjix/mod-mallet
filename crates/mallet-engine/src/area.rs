@@ -85,10 +85,13 @@ pub(crate) fn reader(options: &ScanOptions) -> Option<Arc<Mutex<AreaReader>>> {
         return Some(Arc::clone(reader));
     }
     let (game, game_dir) = options.known_game()?;
-    let reader = Arc::new(Mutex::new(AreaReader::open(
+    let view = crate::managers::GameView::of(options);
+    let local_dir = view.local_dir(options);
+    let reader = Arc::new(Mutex::new(AreaReader::open_in(
         game,
         &game_dir,
-        options.local_dir.as_deref(),
+        local_dir.as_deref(),
+        &view.virtual_data,
     )));
     *kept = Some((key, Arc::clone(&reader)));
     Some(reader)
@@ -104,12 +107,18 @@ pub(crate) fn library(options: &ScanOptions) -> Option<Arc<LodLibrary>> {
     }
     let (game, game_dir) = options.known_game()?;
     let started = std::time::Instant::now();
-    let library = Arc::new(LodLibrary::with_prefixes(
+    let view = crate::managers::GameView::of(options);
+    let local_dir = view.local_dir(options);
+    let library = Arc::new(LodLibrary::with_prefixes_in(
         game,
         &game_dir,
-        options.local_dir.as_deref(),
+        local_dir.as_deref(),
+        &view.virtual_data,
         &["meshes/".to_owned(), "textures/".to_owned()],
     ));
+    if !library.unreadable().is_empty() {
+        tracing::warn!(unreadable = ?library.unreadable(), "meshes and textures: some archives or the load order not read");
+    }
     tracing::info!(
         elapsed_ms = started.elapsed().as_millis(),
         "meshes and textures found"
@@ -474,11 +483,17 @@ pub(crate) fn land_textures(options: &ScanOptions) -> Option<Arc<LandTextures>> 
     }
     let (game, game_dir) = options.known_game()?;
     let started = std::time::Instant::now();
-    let textures = Arc::new(LandTextures::open(
+    let view = crate::managers::GameView::of(options);
+    let local_dir = view.local_dir(options);
+    let textures = Arc::new(LandTextures::open_in(
         game,
         &game_dir,
-        options.local_dir.as_deref(),
+        local_dir.as_deref(),
+        &view.virtual_data,
     ));
+    if !textures.unreadable().is_empty() {
+        tracing::warn!(unreadable = ?textures.unreadable(), "landscape textures: some plugins not read whole");
+    }
     tracing::info!(
         elapsed_ms = started.elapsed().as_millis(),
         "landscape textures read"

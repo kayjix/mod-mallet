@@ -199,12 +199,7 @@ fn group(node: Node<'_, '_>) -> InstallerGroup {
 fn option(node: Node<'_, '_>) -> InstallerOption {
     let sets_flags = children(node, "conditionFlags")
         .flat_map(|flags| children(flags, "flag"))
-        .map(|flag| {
-            (
-                attribute(flag, "name"),
-                flag.text().unwrap_or_default().trim().to_owned(),
-            )
-        })
+        .map(|flag| (attribute(flag, "name"), text_of(flag)))
         .collect();
 
     let descriptor = children(node, "typeDescriptor").next();
@@ -234,15 +229,23 @@ fn option(node: Node<'_, '_>) -> InstallerOption {
         name: attribute(node, "name"),
         description: children(node, "description")
             .next()
-            .and_then(|description| description.text())
-            .unwrap_or_default()
-            .trim()
-            .to_owned(),
+            .map_or_else(String::new, text_of),
         sets_flags,
         default_status,
         rules,
         installs: files(node),
     }
+}
+
+/// The text of an element, trimmed: all of it, also where a comment or an inner
+/// element splits it (`Node::text` gives only the first piece).
+fn text_of(node: Node<'_, '_>) -> String {
+    node.descendants()
+        .filter(Node::is_text)
+        .filter_map(|text| text.text())
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 fn status(node: Node<'_, '_>) -> OptionStatus {
@@ -459,6 +462,19 @@ mod tests {
         let bare = &steps[1].groups[0].options[1];
         assert_eq!(bare.default_status, OptionStatus::Optional);
         assert_eq!(bare.rules, Vec::new());
+    }
+
+    #[test]
+    fn a_description_split_by_a_comment_or_markup_is_read_whole() {
+        let xml = r#"<config><installSteps><installStep name="s">
+          <optionalFileGroups><group name="g" type="SelectAny"><plugins>
+            <plugin name="p"><description>First<!-- note --> second <b>third</b></description></plugin>
+          </plugins></group></optionalFileGroups></installStep></installSteps></config>"#;
+        let steps = parse(xml).unwrap();
+        assert_eq!(
+            steps[0].groups[0].options[0].description,
+            "First second third"
+        );
     }
 
     #[test]

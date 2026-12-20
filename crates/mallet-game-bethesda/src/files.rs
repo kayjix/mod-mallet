@@ -45,6 +45,17 @@ pub fn normalize(path: &str) -> String {
     trimmed.strip_prefix("data/").unwrap_or(trimmed).to_owned()
 }
 
+/// Whether a normalized path names something below the data directory: not
+/// empty, no `..`, no `.` part, no drive prefix and no part that is itself
+/// a drive or stream (`c:`), which Windows would take as leaving it.
+fn stays_in_data(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('/')
+        && path
+            .split('/')
+            .all(|part| part != ".." && part != "." && !part.contains(':'))
+}
+
 /// Every version of `path` (below the data directory) in the setup of
 /// `game` in `game_dir`, the one the game uses last. `local_dir` holds `plugins.txt`,
 /// as for [`ingest::read_setup`]. Archives and files that cannot be read are
@@ -98,7 +109,7 @@ pub fn versions_of_each_in(
         .iter()
         .map(|path| {
             let wanted = normalize(path);
-            (!wanted.is_empty() && !wanted.split('/').any(|part| part == "..")).then_some(wanted)
+            stays_in_data(&wanted).then_some(wanted)
         })
         .collect();
     let mut found: Vec<Vec<FileVersion>> = paths.iter().map(|_| Vec::new()).collect();
@@ -265,6 +276,16 @@ fn from_archive(archive: &Path, wanted: &[Option<String>]) -> Vec<(usize, Vec<u8
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_cannot_leave_the_data_directory() {
+        for path in ["../x", "a/../../x", "c:/x", "C:\\x", "a/c:/x"] {
+            let wanted = normalize(path);
+            assert!(!stays_in_data(&wanted), "{path}");
+        }
+        assert!(stays_in_data(&normalize("Data\\Textures\\A.DDS")));
+        assert!(!stays_in_data(""));
+    }
 
     #[test]
     fn paths_are_compared_as_the_game_does() {

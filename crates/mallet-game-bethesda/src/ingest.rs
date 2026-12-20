@@ -412,16 +412,8 @@ pub(crate) fn archives_in(game: Game, data_dir: &Path) -> io::Result<Vec<String>
         .collect())
 }
 
-fn active_plugins(
-    game: Game,
-    game_dir: &Path,
-    local_dir: Option<&Path>,
-) -> Result<(Vec<String>, PathBuf), IngestError> {
-    active_plugins_in(game, game_dir, local_dir, &[])
-}
-
-/// [`active_plugins`], with plugins also in `folders`, the folder whose
-/// copy wins first.
+/// The active plugins in load order and the file that lists them, with
+/// plugins also in `folders`, the folder whose copy wins first.
 fn active_plugins_in(
     game: Game,
     game_dir: &Path,
@@ -615,16 +607,6 @@ fn merged_loose_files(
         .collect()
 }
 
-/// The names of the active plugins in load order, as `plugins.txt` in
-/// `local_dir` (or its standard place) has them.
-pub(crate) fn active_plugin_names(
-    game: Game,
-    game_dir: &Path,
-    local_dir: Option<&Path>,
-) -> Result<Vec<String>, IngestError> {
-    active_plugins(game, game_dir, local_dir).map(|(names, _)| names)
-}
-
 /// The loose files of the data directory (and the folders of `virtual_data`)
 /// and the archives the game loads from it, as a scan reads them now, or
 /// `None` if the data directory or load order cannot be listed.
@@ -765,7 +747,7 @@ fn fingerprint(path: &Path) -> Option<String> {
         .ok()?
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
-        .as_secs();
+        .as_nanos();
     Some(format!("{}:{modified}", metadata.len()))
 }
 

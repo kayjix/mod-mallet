@@ -16,7 +16,7 @@ use crate::loose_meshes::{Entry, LooseMeshes, native_version};
 use crate::meshes::{LoadedArchive, file_state};
 
 /// Under which name what the meshes of an archive say is kept in the cache.
-const CACHE_NAMESPACE: &str = "archive-meshes";
+const CACHE_NAMESPACE: &str = "archive-meshes-2";
 
 /// Separates the meshes of an archive in its cache entry. No line of an
 /// [`Entry`] is empty.
@@ -42,7 +42,11 @@ pub(crate) fn read(
         let entries = if let Some(entries) = cached {
             entries
         } else {
-            let entries = read_archive(archive);
+            // An archive that could not be opened is not remembered as empty:
+            // it is tried again next time.
+            let Some(entries) = read_archive(archive) else {
+                continue;
+            };
             if let Some(state) = &state {
                 cache.put(
                     CACHE_NAMESPACE,
@@ -76,13 +80,12 @@ fn is_games_own(game: Game, path: &GamePath) -> bool {
 }
 
 /// Unpacks the meshes of `archive`, by the path the game sees them under.
-/// Meshes that cannot be read are left out.
-fn read_archive(archive: &LoadedArchive) -> Vec<(GamePath, Entry)> {
-    let Ok(mut file) = File::open(&archive.file) else {
-        return Vec::new();
-    };
+/// Meshes that cannot be read are left out; `None` if the archive itself
+/// cannot be opened.
+fn read_archive(archive: &LoadedArchive) -> Option<Vec<(GamePath, Entry)>> {
+    let mut file = File::open(&archive.file).ok()?;
     let data = GamePath::new(DATA_DIR);
-    archive
+    let entries = archive
         .directory
         .paths()
         .into_iter()
@@ -98,7 +101,8 @@ fn read_archive(archive: &LoadedArchive) -> Vec<(GamePath, Entry)> {
             let bytes = archive.directory.read(&mut file, index)?;
             Some((path, Entry::from_bytes(&bytes)?))
         })
-        .collect()
+        .collect();
+    Some(entries)
 }
 
 /// The meshes of an archive as kept in the cache: each mesh's path on a

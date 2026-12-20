@@ -5,8 +5,9 @@
 //! question reads every placed object, quest, location and AI package of
 //! every plugin once and keeps only the pointers between them; later
 //! questions are answered from that. Records are looked at one by one as
-//! they are read, so even the main game file is never held in memory at
-//! once. Nothing is written.
+//! they are read; only one top-level group of a plugin is held in memory at a
+//! time. A plugin that cannot be read whole makes the answer unknown rather
+//! than free. Nothing is written.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -124,6 +125,8 @@ struct Index {
     large: HashMap<Key, HashSet<Key>>,
     /// Who points at each object.
     pointers: HashMap<Key, Vec<Pointer>>,
+    /// The plugins that could not be read whole.
+    unreadable: Vec<String>,
 }
 
 impl Index {
@@ -147,6 +150,7 @@ impl Index {
     /// versions.
     fn add(&mut self, name: &str, path: &Path) {
         let Ok(file) = File::open(path) else {
+            self.unreadable.push(name.to_owned());
             return;
         };
         let mut flat: Vec<Signature> = NAMED.to_vec();
@@ -160,7 +164,7 @@ impl Index {
             nested_overrides: &[],
         };
         let mut table: Option<Vec<u16>> = None;
-        let _ = plugin::read_request_each(
+        let read = plugin::read_request_each(
             &mut BufReader::new(file),
             &request,
             &|_| true,
@@ -173,6 +177,10 @@ impl Index {
                 }
             },
         );
+        // What could not be read cannot be told apart from what is not there.
+        if !matches!(read, Ok((_, 0))) {
+            self.unreadable.push(name.to_owned());
+        }
     }
 
     /// The plugin keys a plugin's form IDs refer to: its masters, then
@@ -410,7 +418,8 @@ impl Index {
 /// Whether a placed object is still in the game. Switched off for good
 /// are objects buried by a cleaning tool, objects shown only while the
 /// player is not, and objects nothing can switch on: without an enable
-/// parent and not persistent, so no script can reach them.
+/// parent and not persistent, so no placed record points at them to do it
+/// (what scripts do with them is not read).
 fn state_of(placed: &Placed) -> OtherState {
     if placed.flags & FLAG_DELETED != 0 {
         return OtherState::Gone;
@@ -839,23 +848,38 @@ impl AnchorReader {
         self.index = Some(index);
     }
 
+    /// The plugins that could not be read whole: what points at an object
+    /// may be in them, so nothing is said about any object while there are
+    /// some.
+    pub fn unreadable(&mut self) -> &[String] {
+        self.prepare();
+        self.index
+            .as_ref()
+            .map_or(&[], |index| index.unreadable.as_slice())
+    }
+
     /// What ties each of `objects` to the game, in the same order. `place`
     /// is the worldspace the objects are in, by internal name, or an
-    /// interior cell, whose objects are never large ones.
-    pub fn anchors(&mut self, place: &str, objects: &[RecordId]) -> Vec<Vec<Anchor>> {
+    /// interior cell, whose objects are never large ones. `None` if a plugin
+    /// could not be read whole (see [`Self::unreadable`]): an object whose
+    /// pointers are in it would wrongly look free.
+    pub fn anchors(&mut self, place: &str, objects: &[RecordId]) -> Option<Vec<Vec<Anchor>>> {
         self.prepare();
-        let Some(index) = self.index.as_ref() else {
-            return Vec::new();
-        };
+        let index = self.index.as_ref()?;
+        if !index.unreadable.is_empty() {
+            return None;
+        }
         let world = index.worlds.get(&place.to_lowercase()).copied();
-        objects
-            .iter()
-            .map(|object| {
-                index
-                    .find(object)
-                    .map_or_default(|key| index.anchors(key, world))
-            })
-            .collect()
+        Some(
+            objects
+                .iter()
+                .map(|object| {
+                    index
+                        .find(object)
+                        .map_or_default(|key| index.anchors(key, world))
+                })
+                .collect(),
+        )
     }
 
     /// The objects each of `objects` names as its linked references
@@ -873,6 +897,7 @@ impl AnchorReader {
                 index
                     .find(object)
                     .and_then(|key| index.placed.get(&key))
+                    .filter(|placed| placed.flags & FLAG_DELETED == 0)
                     .map_or_default(|placed| {
                         placed
                             .out
@@ -1036,19 +1061,37 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_that_cannot_be_read_makes_the_answer_unknown() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut reader = setup(dir.path());
+        assert_eq!(reader.unreadable(), [] as [String; 0]);
+        let mut plugins = vec![write(dir.path(), "Broken.esp", b"not a plugin")];
+        plugins.push((MOD.to_owned(), dir.path().join("Missing.esp")));
+        let mut reader = AnchorReader::with_plugins(plugins);
+        assert_eq!(reader.unreadable().len(), 2);
+        assert!(
+            reader
+                .anchors("tamriel", &[RecordId::new(MAIN, 0x800)])
+                .is_none()
+        );
+    }
+
+    #[test]
     fn what_points_at_objects_is_found_in_the_winning_versions() {
         let dir = tempfile::tempdir().unwrap();
         let mut reader = setup(dir.path());
-        let found = reader.anchors(
-            "tamriel",
-            &[
-                RecordId::new(MAIN, 0x800),
-                RecordId::new(MAIN, 0x802),
-                RecordId::new(MAIN, 0x803),
-                RecordId::new(MAIN, 0x900),
-                RecordId::new(MOD, 0x800),
-            ],
-        );
+        let found = reader
+            .anchors(
+                "tamriel",
+                &[
+                    RecordId::new(MAIN, 0x800),
+                    RecordId::new(MAIN, 0x802),
+                    RecordId::new(MAIN, 0x803),
+                    RecordId::new(MAIN, 0x900),
+                    RecordId::new(MOD, 0x800),
+                ],
+            )
+            .unwrap();
         let [stone, lever, door, tower, well] = found.as_slice() else {
             panic!("one answer per object: {found:?}");
         };

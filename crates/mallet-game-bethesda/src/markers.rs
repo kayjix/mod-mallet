@@ -44,6 +44,45 @@ pub fn may_hold_markers(group: GroupLabel) -> bool {
 /// the game was released in.
 const PREFERRED_LANGUAGES: [&str; 2] = ["english", "en"];
 
+/// The languages the games spell in the names of string tables, so that the
+/// tables of a plugin are told from those of one whose name only starts
+/// the same (`Plug_Patch` next to `Plug`).
+const LANGUAGES: [&str; 33] = [
+    "english",
+    "german",
+    "french",
+    "italian",
+    "spanish",
+    "russian",
+    "polish",
+    "japanese",
+    "czech",
+    "chinese",
+    "korean",
+    "portuguese",
+    "turkish",
+    "hungarian",
+    "brazilian",
+    "en",
+    "de",
+    "fr",
+    "it",
+    "es",
+    "ru",
+    "pl",
+    "ja",
+    "cs",
+    "cn",
+    "zh",
+    "ko",
+    "pt",
+    "tr",
+    "hu",
+    "es_mx",
+    "pt_br",
+    "zh_hans",
+];
+
 /// One entry of what a plugin says about markers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Entry {
@@ -374,7 +413,10 @@ impl<'a> StringIndex<'a> {
             let Some(rest) = path.strip_prefix(&prefix) else {
                 break;
             };
-            let Some(language) = rest.strip_suffix(TABLE_SUFFIX) else {
+            let Some(language) = rest
+                .strip_suffix(TABLE_SUFFIX)
+                .filter(|language| is_language(language))
+            else {
                 continue;
             };
             match *source {
@@ -419,6 +461,13 @@ impl<'a> StringIndex<'a> {
             .and_then(|archive| read_packed(archive, index))
             .map_or_else(HashMap::new, |data| strings::parse_strings(&data))
     }
+}
+
+/// Whether `name` can be the language of a table: one of the known names, or
+/// a single word of letters (the newer games write `esmx` and `ptbr`). A
+/// name with an underscore is the rest of another plugin's name.
+fn is_language(name: &str) -> bool {
+    LANGUAGES.contains(&name) || (!name.is_empty() && name.chars().all(|c| c.is_ascii_alphabetic()))
 }
 
 /// The folder every string table lies in, as a game path.
@@ -666,6 +715,20 @@ mod tests {
         let names = string_table("Skyrim.esm", &loose, &[]);
         assert_eq!(names.get(&7).map(String::as_str), Some("Millbrook"));
         assert!(string_table("Unknown.esp", &loose, &[]).is_empty());
+        // The tables of a plugin whose name only starts like another's are
+        // not that plugin's.
+        assert!(string_table("Skyrim_Patch.esp", &loose, &[]).is_empty());
+        let sibling = vec![(
+            GamePath::new("data/strings/skyrim_patch_english.strings"),
+            loose[0].1.clone(),
+        )];
+        assert!(string_table("Skyrim.esm", &sibling, &[]).is_empty());
+        // A language written as one word, as the newer games do, is found.
+        let one_word = vec![(
+            GamePath::new("data/strings/skyrim_esmx.strings"),
+            loose[0].1.clone(),
+        )];
+        assert!(!string_table("Skyrim.esm", &one_word, &[]).is_empty());
 
         // Fallout 4 packs every language into one archive, named by codes;
         // the Chinese table comes first in it. A German table lying loose
@@ -746,6 +809,7 @@ mod tests {
         let language = |path: &str| -> Option<String> {
             path.strip_prefix(&prefix)?
                 .strip_suffix(".strings")
+                .filter(|language| is_language(language))
                 .map(str::to_owned)
         };
         let rank = |language: &str| {
@@ -826,7 +890,7 @@ mod tests {
                 GamePath::new("data/strings/solo_french.strings"),
                 loose_file.clone(),
             ),
-            (GamePath::new("data/strings/plug_a.strings"), loose_file),
+            (GamePath::new("data/strings/plug_de.strings"), loose_file),
         ];
         let archives = [first, second];
         let index = StringIndex::new(&loose, &archives);
@@ -846,7 +910,7 @@ mod tests {
             );
         }
         // A loose table of an equal language beats the archives' (here
-        // "a" ranks before "dlc_english"); English wins where it is there.
+        // "de" ranks before "french"); English wins where it is there.
         assert_eq!(
             index.table("Plug.esp").get(&7).map(String::as_str),
             Some("Lose")

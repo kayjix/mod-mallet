@@ -369,3 +369,44 @@ mod tests {
         assert!(!npcs[0].inherits_appearance);
     }
 }
+
+#[cfg(test)]
+mod never_panics {
+    use mallet_formats_bethesda::plugin::{Record, Subrecord};
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        #[test]
+        fn on_arbitrary_face_fields(
+            acbs in proptest::collection::vec(any::<u8>(), 0..40),
+            tplt in proptest::collection::vec(any::<u8>(), 0..8),
+            tpta in proptest::collection::vec(any::<u8>(), 0..16),
+            other in proptest::collection::vec(any::<u8>(), 0..16),
+        ) {
+            let record = Record {
+                signature: NPC,
+                form_id: 0x0100_0800,
+                flags: 0,
+                subrecords: vec![
+                    Subrecord { signature: *b"ACBS", data: acbs },
+                    Subrecord { signature: *b"TPLT", data: tplt },
+                    Subrecord { signature: *b"TPTA", data: tpta },
+                    Subrecord { signature: *b"PNAM", data: other.clone() },
+                    Subrecord { signature: *b"HCLF", data: other },
+                ],
+                groups: Vec::new(),
+            };
+            for game in [Game::Skyrim, Game::SkyrimSe, Game::Fallout4, Game::Oblivion, Game::FalloutNv] {
+                let _ = inherits_appearance_of(game, &record);
+                let _ = appearance(
+                    &record,
+                    face_fields(game),
+                    &["Main.esm".to_owned()],
+                    "Mod.esp",
+                );
+            }
+        }
+    }
+}

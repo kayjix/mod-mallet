@@ -147,7 +147,10 @@ pub fn read_script(data: &[u8]) -> Result<PexScript, PexError> {
     if has_debug_info {
         reader.skip(8).ok_or_else(damaged)?; // modification time
         let count = usize::from(reader.u16().ok_or_else(damaged)?);
-        for _ in 0..count.min(MAX_FUNCTIONS) {
+        if count > MAX_FUNCTIONS {
+            return Err(damaged());
+        }
+        for _ in 0..count {
             reader.u16().ok_or_else(damaged)?; // object
             let state = reader.u16().ok_or_else(damaged)?;
             let name = reader.u16().ok_or_else(damaged)?;

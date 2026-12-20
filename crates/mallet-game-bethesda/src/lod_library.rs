@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::archive::{self, Directory};
 use crate::game::Game;
+use crate::ingest::VirtualData;
 use crate::{archives, files, ingest};
 
 /// The levels of detail the game uses, coarsest first: how many cells a
@@ -23,8 +24,13 @@ const MAX_LOOSE: u64 = 64 * 1024 * 1024;
 /// Where a file is read from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
-    Loose,
-    Archive { archive: usize, index: usize },
+    /// A loose file below the folder with this number in the library's
+    /// folders.
+    Loose(usize),
+    Archive {
+        archive: usize,
+        index: usize,
+    },
 }
 
 /// One block of level of detail, as the files name it.
@@ -41,8 +47,13 @@ pub struct Block {
 /// The level-of-detail files of one worldspace.
 #[derive(Debug, Default)]
 pub struct LodLibrary {
-    data_dir: PathBuf,
+    /// Every folder loose files are read from, lowest precedence first: the
+    /// data directory, then the folders of a mod manager.
+    folders: Vec<PathBuf>,
     world: String,
+    /// What could not be read: the load order, or archives. The files in
+    /// them are missing from the library.
+    unreadable: Vec<String>,
     archives: Vec<(PathBuf, Directory)>,
     /// Every place each file is found, lowest precedence first.
     files: HashMap<String, Vec<Source>>,
@@ -53,12 +64,25 @@ impl LodLibrary {
     /// as `Tamriel`) in the setup of `game` in `game_dir`. `local_dir`
     /// holds `plugins.txt`, as for [`ingest::read_setup`].
     pub fn open(game: Game, game_dir: &Path, local_dir: Option<&Path>, world: &str) -> Self {
+        Self::open_in(game, game_dir, local_dir, &VirtualData::default(), world)
+    }
+
+    /// [`Self::open`] for a setup whose data directory a mod manager extends
+    /// with the folders of `virtual_data` (ADR 0064).
+    pub fn open_in(
+        game: Game,
+        game_dir: &Path,
+        local_dir: Option<&Path>,
+        virtual_data: &VirtualData,
+        world: &str,
+    ) -> Self {
         let world = world.to_ascii_lowercase();
         let prefixes = [
             format!("meshes/terrain/{world}/"),
             format!("textures/terrain/{world}/"),
         ];
-        let mut library = Self::with_prefixes(game, game_dir, local_dir, &prefixes);
+        let mut library =
+            Self::with_prefixes_in(game, game_dir, local_dir, virtual_data, &prefixes);
         library.world = world;
         library
     }
@@ -71,18 +95,46 @@ impl LodLibrary {
         local_dir: Option<&Path>,
         prefixes: &[String],
     ) -> Self {
+        Self::with_prefixes_in(game, game_dir, local_dir, &VirtualData::default(), prefixes)
+    }
+
+    /// [`Self::with_prefixes`] through the folders of `virtual_data`, as
+    /// [`files::versions_in`] reads them.
+    pub fn with_prefixes_in(
+        game: Game,
+        game_dir: &Path,
+        local_dir: Option<&Path>,
+        virtual_data: &VirtualData,
+        prefixes: &[String],
+    ) -> Self {
         let data_dir = crate::locate::data_dir(game_dir);
         let wanted = |path: &str| prefixes.iter().any(|prefix| path.starts_with(prefix));
         let mut library = Self {
-            data_dir: data_dir.clone(),
+            folders: std::iter::once(data_dir.clone())
+                .chain(virtual_data.folders.iter().rev().cloned())
+                .collect(),
             ..Self::default()
         };
 
-        let active = ingest::active_plugin_names(game, game_dir, local_dir).unwrap_or_default();
-        let on_disk = ingest::archives_in(game, &data_dir).unwrap_or_default();
+        let active = ingest::active_plugin_files_in(game, game_dir, local_dir, virtual_data)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        if active.is_empty() {
+            // No load order, or none that could be read: the archives are
+            // then taken in the order their names give.
+            library.unreadable.push("plugins.txt".to_owned());
+        }
+        let on_disk = virtual_data
+            .archive_names(game, &data_dir)
+            .unwrap_or_else(|_| {
+                library.unreadable.push("data".to_owned());
+                Vec::new()
+            });
         for name in archives::load_order(game, &on_disk, &active) {
-            let path = data_dir.join(&name);
+            let path = virtual_data.resolve(&data_dir, &name);
             let Ok(directory) = archive::read_directory(&path) else {
+                library.unreadable.push(name);
                 continue;
             };
             let archive = library.archives.len();
@@ -102,9 +154,15 @@ impl LodLibrary {
                 library.archives.push((path, directory));
             }
         }
-        for prefix in prefixes {
-            for file in loose_files(&data_dir, prefix) {
-                library.files.entry(file).or_default().push(Source::Loose);
+        for (layer, folder) in library.folders.clone().iter().enumerate() {
+            for prefix in prefixes {
+                for file in loose_files(folder, prefix) {
+                    library
+                        .files
+                        .entry(file)
+                        .or_default()
+                        .push(Source::Loose(layer));
+                }
             }
         }
         library
@@ -182,16 +240,27 @@ impl LodLibrary {
                     .get(*archive)
                     .and_then(|(file, _)| file.file_name())
                     .map(|name| name.to_string_lossy().into_owned()),
-                Source::Loose => None,
+                Source::Loose(_) => None,
             })
             .collect()
+    }
+
+    /// What could not be read while the files were found: the load order
+    /// (`plugins.txt`), the data directory, or archives by file name. Their
+    /// files are not in the library, so what is not found may be there.
+    pub fn unreadable(&self) -> &[String] {
+        &self.unreadable
     }
 
     /// Whether `path` lies as a loose file in the data directory.
     pub fn has_loose(&self, path: &str) -> bool {
         self.files
             .get(&files::normalize(path))
-            .is_some_and(|sources| sources.contains(&Source::Loose))
+            .is_some_and(|sources| {
+                sources
+                    .iter()
+                    .any(|source| matches!(source, Source::Loose(_)))
+            })
     }
 
     /// The file at `path` from the archive named `archive`, if it has it.
@@ -217,8 +286,14 @@ impl LodLibrary {
     /// The loose file at `path` in the data directory, if there is one.
     pub fn read_loose(&self, path: &str) -> Option<Vec<u8>> {
         let path = files::normalize(path);
-        self.read_from(&path, Source::Loose)
-            .filter(|_| self.has_loose(&path))
+        self.files
+            .get(&path)?
+            .iter()
+            .rev()
+            .find_map(|source| match source {
+                Source::Loose(_) => self.read_from(&path, *source),
+                Source::Archive { .. } => None,
+            })
     }
 
     /// The file at `path` below the data directory, if this library has
@@ -236,14 +311,15 @@ impl LodLibrary {
 
     fn read_from(&self, path: &str, source: Source) -> Option<Vec<u8>> {
         match source {
-            Source::Loose => {
+            Source::Loose(layer) => {
+                let folder = self.folders.get(layer)?;
                 // Paths are kept in lower case; a file system that tells
                 // case apart is asked for the file as it is spelt.
-                let exact = self.data_dir.join(path);
+                let exact = folder.join(path);
                 let file = if exact.is_file() {
                     exact
                 } else {
-                    crate::locate::on_disk(&self.data_dir, path)
+                    crate::locate::on_disk(folder, path)
                 };
                 let small = std::fs::metadata(&file).is_ok_and(|meta| meta.len() <= MAX_LOOSE);
                 small.then(|| std::fs::read(&file).ok()).flatten()
@@ -321,6 +397,40 @@ mod tests {
         assert_eq!(block_of("3.0.0.btr", ".btr"), None);
         assert_eq!(block_of("4.0.0.btr", ".bto"), None);
         assert_eq!(block_of("4.0.0.1.btr", ".btr"), None);
+    }
+
+    #[test]
+    fn the_folders_of_a_mod_manager_are_read_and_win_over_the_data_directory() {
+        let game = tempfile::tempdir().unwrap();
+        let mods = tempfile::tempdir().unwrap();
+        let data = game.path().join("Data/Meshes/Terrain/Tamriel");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("Tamriel.4.0.0.btr"), b"game").unwrap();
+        let folder = mods.path().join("Meshes/Terrain/Tamriel");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Tamriel.4.0.0.btr"), b"mod").unwrap();
+        std::fs::write(folder.join("Tamriel.4.4.0.btr"), b"only in the mod").unwrap();
+        let virtual_data = VirtualData {
+            folders: vec![mods.path().to_path_buf()],
+        };
+        let library =
+            LodLibrary::open_in(Game::SkyrimSe, game.path(), None, &virtual_data, "Tamriel");
+        let (land, _) = library.blocks();
+        assert_eq!(land.len(), 2);
+        assert_eq!(
+            library
+                .read("meshes/terrain/tamriel/tamriel.4.0.0.btr")
+                .unwrap(),
+            b"mod"
+        );
+        assert!(
+            library
+                .read("meshes/terrain/tamriel/tamriel.4.4.0.btr")
+                .is_some()
+        );
+        // Without the folders, the mod's file is not seen.
+        let plain = LodLibrary::open(Game::SkyrimSe, game.path(), None, "Tamriel");
+        assert_eq!(plain.blocks().0.len(), 1);
     }
 
     #[test]
