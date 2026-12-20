@@ -65,7 +65,7 @@ import {
   untickedDiff,
   withRun,
 } from "./run-journal";
-import { createRunStore, useRunStore } from "./run-state";
+import { createRunStore, mayStartRun, useRunStore } from "./run-state";
 import type { StageSegment } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
 import { takeEverySuggestion } from "./take-suggestions-run";
@@ -97,7 +97,8 @@ interface Progress {
   taking: { done: number; total: number; rules: boolean } | null;
 }
 
-const runStore = createRunStore<Progress>();
+/** What the automatic run shows and whether it goes on; read by the tile that opens it, too. */
+export const runStore = createRunStore<Progress>();
 
 const fresh = (): Progress => ({
   states: Object.fromEntries(AUTO_STEPS.map((step) => [step, "waiting"])) as Record<
@@ -211,7 +212,11 @@ export function AutomaticRun({
     if (start && !started.current) {
       started.current = true;
       onStarted();
-      void prepare();
+      // The window of a run may be closed and opened again while it goes
+      // on: the click then shows that run, it does not start another.
+      if (mayStartRun(runStore.get())) {
+        void prepare();
+      }
     }
   }, [start]);
 
@@ -323,6 +328,12 @@ export function AutomaticRun({
   };
 
   const run = async (questions: readonly AutoQuestion[], given: Record<string, Answer>) => {
+    if (!mayStartRun(runStore.get())) {
+      // Another click started a run while this one was still asking.
+      setAsking(null);
+      setPreparing(false);
+      return;
+    }
     setAsking(null);
     setRunning(true);
     setUndone(null);

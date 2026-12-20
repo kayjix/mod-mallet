@@ -378,3 +378,51 @@ fn the_thorough_style_looks_at_laying_anew_where_a_mod_put_paths_under_the_groun
         "{proposal:?}"
     );
 }
+
+#[test]
+fn the_same_patch_over_the_same_setup_is_built_once() {
+    let root = tempfile::tempdir().unwrap();
+    let options = setup(root.path(), -1_000.0, -1_000.0);
+    let mut choices = Vec::new();
+    for column in [5, 6] {
+        let check = mallet_engine::world_check(&options, &cell(column), &[]).unwrap();
+        choices.push(check.choice.unwrap());
+    }
+    let patch = mallet_core::Patch {
+        name: "Built Once Test".to_owned(),
+        repairs: Some(PathRepairs {
+            world: choices,
+            ..PathRepairs::default()
+        }),
+        ..mallet_core::Patch::default()
+    };
+    let manager = mallet_engine::ManagerOptions {
+        link_dir: Some(root.path().join("link")),
+        setup: Some(options.clone()),
+        ..mallet_engine::ManagerOptions::default()
+    };
+    // A run writes a patch to read what it proves and then installs it:
+    // the second request is the same patch over the same setup.
+    let (first, first_log) = logged(|| mallet_engine::create_patch(&patch, &manager));
+    let (second, second_log) = logged(|| mallet_engine::create_patch(&patch, &manager));
+    let (first, second) = (first.unwrap(), second.unwrap());
+    assert!(
+        first_log.contains("patch built and read back"),
+        "{first_log}"
+    );
+    assert!(!first_log.contains("reused"), "{first_log}");
+    assert!(
+        second_log.contains("patch built before reused"),
+        "{second_log}"
+    );
+    assert!(!second_log.contains("read back"), "{second_log}");
+    // Nothing differs but where the archive was written: the same place.
+    assert_eq!(first, second);
+    // Another patch is built anew.
+    let other = mallet_core::Patch {
+        name: "Built Once Other".to_owned(),
+        ..patch.clone()
+    };
+    let (_, other_log) = logged(|| mallet_engine::create_patch(&other, &manager));
+    assert!(!other_log.contains("reused"), "{other_log}");
+}

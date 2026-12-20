@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { AutomaticRun } from "./automatic-run";
+import { AutomaticRun, runStore } from "./automatic-run";
 import { type Forecast, type ForecastInput, forecastOf } from "./forecast";
 import type { RenderedReport } from "./generated/rendered-report";
 import { HomeSheet } from "./home-sheet";
 import { InfoTip } from "./info-tip";
 import type { Tile } from "./overview-tiles";
 import { useTileTexts } from "./overview-tiles-texts";
+import { useRunStore } from "./run-state";
 import { measuredPlaces } from "./take-suggestions-run";
 
 /**
@@ -27,7 +28,9 @@ export function TileRunSheet({
   onClose: () => void;
 }) {
   const t = useTileTexts();
-  const [stage, setStage] = useState<"ask" | "run">("ask");
+  // A run that still goes on is shown, not asked for again.
+  const going = useRunStore(runStore).running;
+  const [stage, setStage] = useState<"ask" | "run">(going ? "run" : "ask");
   const [starting, setStarting] = useState(true);
   const scope = tile.scope ?? "patch";
   const scoped: Forecast = useMemo(() => forecastOf({ ...input, scope }), [input, scope]);

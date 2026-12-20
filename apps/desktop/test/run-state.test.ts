@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createRunStore } from "../src/run-state.ts";
+import { createRunStore, mayStartRun } from "../src/run-state.ts";
 
 test("the run state is kept and announced to every reader", () => {
   const store = createRunStore<{ n: number }>();
@@ -16,4 +16,13 @@ test("the run state is kept and announced to every reader", () => {
   store.setUndone("x");
   assert.equal(heard, 2);
   assert.equal(store.get().undone, "x");
+});
+
+test("a click does not start a run while one goes on", () => {
+  const store = createRunStore<{ n: number }>();
+  assert.equal(mayStartRun(store.get()), true);
+  store.setRunning(true);
+  assert.equal(mayStartRun(store.get()), false);
+  store.setRunning(false);
+  assert.equal(mayStartRun(store.get()), true);
 });
