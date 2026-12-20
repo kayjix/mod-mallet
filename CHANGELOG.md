@@ -6,6 +6,42 @@ in [Releases](docs/src/contributing/releases.md).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-20
+
+Plan 3, wave 1, from a read-only assessment of the whole code: failures
+are said as failures instead of looking like success or like "nothing",
+the readers report damage they used to clamp, and paths are laid the same
+way every time. Nothing of what Mod Mallet writes has been tried in the
+game yet.
+
+### Changed
+
+- A button whose action fails says so next to it and is usable again
+  (asset duels, the ranking, taking every suggestion, doors, tasks, trouble
+  panel, pair questions, the catalogue); "Path copied" only when it was.
+- Places of assets that could not be read are counted and shown, not
+  marked as read.
+- The diagnostics copy keeps only Mod Mallet's own file names and replaces
+  every other name; a user folder with spaces is hidden whole.
+- Plugins cut off or with fields running past their record count as
+  damaged; caps in mesh, collision and script readers count as damage
+  instead of quietly stopping; a base object a later plugin deletes is no
+  longer drawn.
+- The level-of-detail and land-texture readers look through the folders a
+  mod manager lays over the data directory.
+- Mod Organizer profiles and mod folders that cannot be read are reported;
+  one game table for both mod managers; a reply from the Vortex extension is
+  read before it is removed.
+- Installer rules that cannot be read no longer count as met; crash keys
+  ignore case; archives are matched by their whole name.
+- Sea-floor nets are never cut, also where a dead part reaches them; an
+  unknown mesh is never approved for a cut.
+- Paths are laid and repaired in the same order every time; an outline that
+  cannot be kept refuses the region instead of losing it, and the Paths
+  page says how many edges could not be kept.
+- The world run stamps a place only when every cell of it was examined; a
+  stop is no longer counted as a failure.
+
 ## [0.20.0] - 2026-12-20
 
 Round 16, second part: free flight through the 3D views, paths on what a
@@ -1123,7 +1159,8 @@ Edition with Vortex.
   to do about it. Updating the link shows that it landed and asks for
   Vortex's restart.
 
-[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/kayjix/mod-mallet/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/kayjix/mod-mallet/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/kayjix/mod-mallet/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/kayjix/mod-mallet/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/kayjix/mod-mallet/compare/v0.17.0...v0.18.0
