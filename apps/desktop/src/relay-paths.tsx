@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
+import { unlaidFloors } from "./floors";
 import type { PathBuild, PathBuildCheck } from "./generated/path-build-check";
 import { pairsOf } from "./patch";
 import { isRelayKept, mergedRelay, withPathBuild } from "./path-builds";
@@ -116,6 +117,11 @@ function Result({ check }: { check: PathBuildCheck }) {
   const { lang } = useSession();
   const s = pathsRelayTexts[lang];
   const tier = check.quality?.tier ?? "experimental";
+  // Floors the old paths lay on that the new ones leave bare: said, never left to be found.
+  const bare =
+    check.build.location.type === "interior"
+      ? unlaidFloors(check.removedTriangles, check.addedTriangles)
+      : [];
   return (
     <>
       <Chip
@@ -140,6 +146,11 @@ function Result({ check }: { check: PathBuildCheck }) {
       {check.lost.length > 0 && (
         <Chip tone="warning" title={s.lostHint(check.lost.join(", "))}>
           {s.lost(check.lost.length)}
+        </Chip>
+      )}
+      {bare.length > 0 && (
+        <Chip tone="warning" title={s.unlaidFloorsHint}>
+          {s.unlaidFloors(bare.length)}
         </Chip>
       )}
       {(check.apart ?? 0) > 0 && (

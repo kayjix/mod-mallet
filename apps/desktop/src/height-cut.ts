@@ -115,6 +115,15 @@ export function isCutAway(z: number, cut: number | null): boolean {
  */
 export const NO_CUT = 1e9;
 
+/**
+ * How far above the line, in game units (3 m), what is faded instead of cut
+ * away goes from whole to its faintest.
+ */
+export const FADE_RAMP = 210;
+
+/** The share of an object that is left of it, at the faintest, above the line. */
+export const FADE_LEAST = 0.15;
+
 /** The height to give the shaders for a cut (or none). */
 export function shaderCut(cut: number | null): number {
   return cut === null ? NO_CUT : cut;

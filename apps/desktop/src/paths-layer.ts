@@ -119,6 +119,7 @@ precision mediump float;
 uniform vec4 u_colour;
 uniform int u_pattern;
 uniform vec2 u_slice;
+uniform vec2 u_focus;
 in vec2 v_world;
 in float v_height;
 out vec4 colour;
@@ -126,6 +127,8 @@ void main() {
   if (v_height < u_slice.x || v_height >= u_slice.y) {
     discard;
   }
+  // Outside the floor in focus (where all floors are shown) the paths are dimmed.
+  float dim = (v_height < u_focus.x || v_height >= u_focus.y) ? 0.3 : 1.0;
   vec2 p = v_world / ${PERIOD}.0;
   float strength = 1.0;
   if (u_pattern == 1) {
@@ -135,7 +138,7 @@ void main() {
   } else if (u_pattern == 3) {
     strength = (fract(p.x + p.y) < 0.35 || fract(p.x - p.y) < 0.35) ? 1.0 : 0.2;
   }
-  colour = vec4(u_colour.rgb, u_colour.a * strength);
+  colour = vec4(u_colour.rgb, u_colour.a * strength * dim);
 }`;
 
 const MARK_FRAGMENT = `#version 300 es
@@ -143,12 +146,14 @@ precision mediump float;
 uniform vec4 u_colour;
 uniform int u_shape;
 uniform vec2 u_slice;
+uniform vec2 u_focus;
 in float v_height;
 out vec4 colour;
 void main() {
   if (v_height < u_slice.x || v_height >= u_slice.y) {
     discard;
   }
+  float dim = (v_height < u_focus.x || v_height >= u_focus.y) ? 0.3 : 1.0;
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float d;
   if (u_shape == 1) {
@@ -173,9 +178,11 @@ void main() {
       discard;
     }
     colour = d > 0.88 || d < 0.62 ? dark : u_colour;
+    colour.a *= dim;
     return;
   }
   colour = d > 0.72 ? dark : u_colour;
+  colour.a *= dim;
 }`;
 
 /** Draws a {@link PathsOverlay} with the matrices of the views. */
@@ -200,6 +207,8 @@ export class PathsLayer {
   private repairStart = 0;
   /** The heights shown, in game units: the floor looked at, or everything. */
   private slice: [number, number] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
+  /** The heights drawn at full strength where more are shown; the rest is dimmed. */
+  private focus: [number, number] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
   private marks: { marks: PathMarks; start: number; count: number }[] = [];
 
   constructor(gl: WebGL2RenderingContext) {
@@ -308,6 +317,14 @@ export class PathsLayer {
     this.slice = slice ?? [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
   }
 
+  /**
+   * Draws what lies outside these heights (a floor of an interior, with all
+   * floors shown) dimmed; null draws everything at full strength.
+   */
+  setFocus(focus: [number, number] | null) {
+    this.focus = focus ?? [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
+  }
+
   /** Draws with `matrix` (cells, heights as drawn, raised by `exaggeration`). */
   draw(matrix: Mat4, exaggeration: number) {
     if (this.removedCount + this.addedCount === 0 && this.groups.length + this.marks.length === 0) {
@@ -322,6 +339,8 @@ export class PathsLayer {
     // Infinity is no uniform: a height far beyond any cell stands for it.
     const [low, high] = this.slice.map((height) => Math.max(-1e9, Math.min(1e9, height)));
     gl.uniform2f(gl.getUniformLocation(this.shader, "u_slice"), low ?? -1e9, high ?? 1e9);
+    const [focusLow, focusHigh] = this.focus.map((height) => Math.max(-1e9, Math.min(1e9, height)));
+    gl.uniform2f(gl.getUniformLocation(this.shader, "u_focus"), focusLow ?? -1e9, focusHigh ?? 1e9);
     const colour = gl.getUniformLocation(this.shader, "u_colour");
     const pattern = gl.getUniformLocation(this.shader, "u_pattern");
     gl.enable(gl.BLEND);
@@ -357,6 +376,7 @@ export class PathsLayer {
       gl.uniformMatrix4fv(uniform("u_matrix"), false, matrix);
       gl.uniform1f(uniform("u_exaggeration"), exaggeration);
       gl.uniform2f(uniform("u_slice"), low ?? -1e9, high ?? 1e9);
+      gl.uniform2f(uniform("u_focus"), focusLow ?? -1e9, focusHigh ?? 1e9);
       const ratio = window.devicePixelRatio || 1;
       gl.bindVertexArray(this.markVao);
       for (const { marks, start, count } of this.marks) {

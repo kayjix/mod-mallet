@@ -3,6 +3,7 @@
 // and no level of detail: an interior has neither.
 
 import {
+  Fragment,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -21,17 +22,20 @@ import {
   useActionIconsShown,
 } from "./action-places";
 import { AreaLayer, isFlora, LOOK, type Look, objectKey, type PartTools } from "./area-layer";
+import { reliefBarTools } from "./bar-tools";
 import { withCarried } from "./carried-paths";
 import { EditTargetSwitch, usePathEditing, withPieces } from "./edit-target";
 import { useFlight, useFlightButton } from "./flight";
 import { FloorTool } from "./floor-tool";
 import {
+  type FloorSource,
   floorAt,
   floorCount,
   floorFocus,
-  floorLevels,
   floorSlice,
+  floorsOfPlace,
   neighbour,
+  samplesOfHeights,
   samplesOfOverlay,
 } from "./floors";
 import type { AreaObject, AreaObjects } from "./generated/area-objects";
@@ -50,8 +54,9 @@ import {
 } from "./height-cut";
 import {
   type BarTools,
-  BarToolsAndCut,
   HeightCutSlider,
+  HeightCutTool,
+  useFadeAbove,
   useHeightCutOn,
 } from "./height-cut-controls";
 import { InfoTip } from "./info-tip";
@@ -140,6 +145,11 @@ export interface InteriorViewProps {
   tools?: BarTools;
   /** The repair of paths to show over the view (ADR 0058), if any. */
   paths?: PathsOverlay | null;
+  /**
+   * What says where the floors are, when the paths drawn are only some of the
+   * nets (a display mode leaves some out): every net of the place, whatever is shown.
+   */
+  floorPaths?: FloorSource | null;
   /** Draws more over the view after everything else; see `MapView3D`. */
   paint?: (
     context: CanvasRenderingContext2D,
@@ -196,6 +206,7 @@ export function InteriorView({
   children,
   tools,
   paths = null,
+  floorPaths = null,
   paint,
 }: InteriorViewProps) {
   const footRef = useViewFoot();
@@ -258,8 +269,29 @@ export function InteriorView({
   pathsNow.current = shownPaths;
   // The paths are drawn over everything, so those of every floor would show
   // through a ceiling: one floor's are shown, the one looked at, unless all are wanted.
-  const levels = useMemo(() => floorLevels(samplesOfOverlay(shownPaths)), [shownPaths]);
+  // The floors are counted from all nets, whichever is drawn, and from the objects where there are no paths.
+  const levels = useMemo(
+    () =>
+      floorsOfPlace(
+        [...samplesOfOverlay(shownPaths), ...samplesOfOverlay(floorPaths)],
+        samplesOfHeights(
+          (area?.objects ?? [])
+            .filter((object) => !isFlora(object.model))
+            .map((object) => object.position[2]),
+        ),
+      ),
+    [shownPaths, floorPaths, area],
+  );
   const floorsCount = floorCount(levels);
+  // The tools of the bar, by the rules of "Tools each view keeps" (bar-tools.ts).
+  const bar = reliefBarTools({
+    room: true,
+    editTargetAvailable: editing.available,
+    target: editing.target,
+    withObjects: true,
+    floors: floorsCount,
+    pageTools: tools !== undefined && tools !== null,
+  });
   const [floorPick, setFloorPick] = useState<number | "all" | null>(null);
   // Another place to look at: the floor it is on.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new place resets the choice.
@@ -275,6 +307,10 @@ export function InteriorView({
   floorNow.current = { floor, levels, autoFloor, count: floorsCount };
   // The height cut (a section view of the room): above it nothing is drawn or picked.
   const [cutOn, setCutOn] = useHeightCutOn("interior");
+  // Above the line the objects are faded (light, see-through) unless the user wants them cut away.
+  const [fadeAbove, setFadeAbove] = useFadeAbove("interior");
+  const fadeNow = useRef(fadeAbove);
+  fadeNow.current = fadeAbove;
   const [heights, setHeights] = useState<[number, number] | null>(null);
   const [cutMetres, setCutMetres] = useState<number | null>(null);
   /** The band's lower end, in metres above the lowest point; at the bottom there is none (it leaves out paths below it). */
@@ -297,6 +333,9 @@ export function InteriorView({
   sliceNow.current = floor === null ? null : floorSlice(levels, floor);
   /** The slice of the paths: the floor, and between the ends of the band where it is on. */
   const pathsSlice = (): [number, number] | null => intersect(sliceNow.current, bandNow.current);
+  /** With all floors shown, the floor looked at stands out and the others are dimmed. */
+  const focusNow = useRef<[number, number] | null>(null);
+  focusNow.current = floorsCount > 1 && floor === null ? floorSlice(levels, autoFloor) : null;
   const pending = useRef<number | null>(null);
   const told = useRef(onArea);
   told.current = onArea;
@@ -469,7 +508,7 @@ export function InteriorView({
     }
     gl.enable(gl.DEPTH_TEST);
     cull(gl, seeInsideNow.current);
-    current.setCut(cutNow.current);
+    current.setCut(cutNow.current, fadeNow.current);
     const seen = `${current.version}:${current.progress.done}`;
     if (seen !== heightsSeen.current) {
       heightsSeen.current = seen;
@@ -518,8 +557,9 @@ export function InteriorView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `floor` and `levels` stand for the slice.
   useEffect(() => {
     pathsLayer.current?.setSlice(pathsSlice());
+    pathsLayer.current?.setFocus(focusNow.current);
     redraw();
-  }, [floor, levels, cut, lowerHeight, redraw]);
+  }, [floor, levels, autoFloor, cut, lowerHeight, redraw]);
   const goToFloor = (next: number) => {
     const now = floorNow.current;
     setFloorPick(next);
@@ -626,6 +666,7 @@ export function InteriorView({
       pathsLayer.current = new PathsLayer(gl);
       pathsLayer.current.set(pathsNow.current);
       pathsLayer.current.setSlice(pathsSlice());
+      pathsLayer.current.setFocus(focusNow.current);
     } catch {
       pathsLayer.current = null;
     }
@@ -1104,42 +1145,60 @@ export function InteriorView({
       {control.overlay}
       <div className="view-top">
         <ViewToolbar
-          tools={
-            <>
-              {control.button}
-              {editing.available && <EditTargetSwitch editing={editing} />}
-              {editing.target === "objects" ? (
-                <>
+          tools={bar.map((id) => {
+            switch (id) {
+              case "ring":
+                return <Fragment key={id}>{control.button}</Fragment>;
+              case "edit-target":
+                return <EditTargetSwitch key={id} editing={editing} />;
+              case "wand":
+                return (
                   <WandTool
+                    key={id}
                     level={level}
                     onLevel={setLevel}
                     preview={preview}
                     onPreview={setPreviewLevel}
                   />
-                  <SelectionTools selection={selection} onClear={picking.clear} move={move} />
-                </>
-              ) : (
-                editing.bar(control)
-              )}
-              {floorsCount > 1 && (
-                <FloorTool
-                  floor={floor ?? autoFloor}
-                  count={floorsCount}
-                  all={floorPick === "all"}
-                  onStep={stepFloor}
-                  onAll={(all) => setFloorPick(all ? "all" : null)}
-                />
-              )}
-              <BarToolsAndCut
-                tools={tools}
-                cut={{ on: cutOn, onChange: setCutOn, outside: false, available: true }}
-              />
-              <TreesTool />
-              <NamesTool places={false} />
-              <ActionsTool />
-              <MarkingsTool legend={markingsLegend} />
-            </>
-          }
+                );
+              case "selection":
+                return (
+                  <SelectionTools
+                    key={id}
+                    selection={selection}
+                    onClear={picking.clear}
+                    move={move}
+                  />
+                );
+              case "path-tools":
+                return <Fragment key={id}>{editing.bar(control)}</Fragment>;
+              case "floors":
+                return (
+                  <FloorTool
+                    key={id}
+                    floor={floor ?? autoFloor}
+                    count={floorsCount}
+                    all={floorPick === "all"}
+                    onStep={stepFloor}
+                    onAll={(all) => setFloorPick(all ? "all" : null)}
+                  />
+                );
+              case "page":
+                return <Fragment key={id}>{tools}</Fragment>;
+              case "cut":
+                return <HeightCutTool key={id} on={cutOn} onChange={setCutOn} />;
+              case "trees":
+                return <TreesTool key={id} />;
+              case "names":
+                return <NamesTool key={id} places={false} />;
+              case "actions":
+                return <ActionsTool key={id} />;
+              case "markings":
+                return <MarkingsTool key={id} legend={markingsLegend} />;
+              default:
+                return null;
+            }
+          })}
           camera={
             <CameraTools
               onZoom={zoom}
@@ -1201,6 +1260,8 @@ export function InteriorView({
           onChange={setCutMetres}
           lower={lower}
           onLower={setLowerMetres}
+          fade={fadeAbove}
+          onFade={setFadeAbove}
         />
       )}
       {children}

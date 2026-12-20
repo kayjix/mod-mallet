@@ -88,7 +88,11 @@ export function samplesOfPoints(runs: readonly ArrayLike<number>[]): HeightSampl
  * floor, or none, comes out as no floors at all (an empty list): there is
  * nothing to cut.
  */
-export function floorLevels(samples: readonly HeightSample[]): FloorLevels {
+export function floorLevels(
+  samples: readonly HeightSample[],
+  share: number = FLOOR_SHARE,
+  landings = true,
+): FloorLevels {
   const bands = new Map<number, number>();
   for (const { z, weight } of samples) {
     const band = Math.floor(z / BAND);
@@ -96,7 +100,10 @@ export function floorLevels(samples: readonly HeightSample[]): FloorLevels {
   }
   const most = Math.max(0, ...bands.values());
   const strong = [...bands.entries()]
-    .filter(([, weight]) => weight >= most * FLOOR_SHARE)
+    .filter(
+      ([band, weight]) =>
+        weight >= most * share || (landings && isLanding(bands, band, weight, most)),
+    )
     .map(([band]) => band)
     .sort((a, b) => a - b);
   const from: number[] = [];
@@ -108,6 +115,106 @@ export function floorLevels(samples: readonly HeightSample[]): FloorLevels {
     last = band;
   }
   return { from: from.length > 1 ? from : [] };
+}
+
+/** How many bands to each side a landing is compared with. */
+const LANDING_REACH = 3;
+
+/** The least share of the ground of the strongest band that a small landing holds. */
+const LANDING_SHARE = 0.03;
+
+/** How many times more ground a landing holds than the bands around it, on average. */
+const LANDING_PEAK = 2.5;
+
+/**
+ * Whether a band that holds little ground next to the strongest is still a
+ * floor: a landing, a gallery, a small upper room. It stands out from the
+ * bands around it, as a stairway does not (its ground is spread evenly over
+ * its heights). This keeps a small floor above a big one from being lost.
+ */
+function isLanding(
+  bands: ReadonlyMap<number, number>,
+  band: number,
+  weight: number,
+  most: number,
+): boolean {
+  if (weight < most * LANDING_SHARE) {
+    return false;
+  }
+  let around = 0;
+  for (let step = -LANDING_REACH; step <= LANDING_REACH; step++) {
+    if (step !== 0) {
+      around += bands.get(band + step) ?? 0;
+    }
+  }
+  return weight >= (around / (2 * LANDING_REACH)) * LANDING_PEAK;
+}
+
+/**
+ * The floors of a place from whatever says where its ground is, all nets
+ * and marks together, never one net that a display mode leaves: the paths
+ * of every plugin and of a repair, and where they show fewer than two floors the
+ * heights the objects stand at (a stricter share, for ceilings and chandeliers hang
+ * among them).
+ */
+export function floorsOfPlace(
+  paths: readonly HeightSample[],
+  objects: readonly HeightSample[],
+): FloorLevels {
+  const fromPaths = floorLevels(paths);
+  if (floorCount(fromPaths) > 0) {
+    return fromPaths;
+  }
+  // Paths on one floor, or none: a room whose objects stand on several
+  // floors still has them (a repair net below, nothing above).
+  const fromObjects = floorLevels(objects, OBJECT_SHARE, false);
+  return floorCount(fromObjects) > 0 ? fromObjects : fromPaths;
+}
+
+/** The share of objects a height needs to count as a floor, where objects are all there is. */
+const OBJECT_SHARE = 0.2;
+
+/** The samples of objects, by their heights: one each. */
+export function samplesOfHeights(heights: Iterable<number>): HeightSample[] {
+  const samples: HeightSample[] = [];
+  for (const z of heights) {
+    if (Number.isFinite(z)) {
+      samples.push({ z, weight: 1 });
+    }
+  }
+  return samples;
+}
+
+/**
+ * The floors of the old paths of a place that a new net leaves bare, from
+ * 0: floors where triangles were taken out and none was laid. Triangles are
+ * three corners of three numbers. Where the old paths lay on one floor: floor 0 if nothing at all was laid, else none.
+ */
+export function unlaidFloors(
+  removed: readonly (readonly (readonly number[])[])[],
+  added: readonly (readonly (readonly number[])[])[],
+): number[] {
+  const flat = (triangles: readonly (readonly (readonly number[])[])[]) =>
+    triangles.map((triangle) =>
+      triangle.slice(0, 3).flatMap((corner) => [corner[0] ?? 0, corner[1] ?? 0, corner[2] ?? 0]),
+    );
+  const old = samplesOfTriangles(flat(removed));
+  const levels = floorLevels(old);
+  const count = floorCount(levels);
+  if (count < 2) {
+    // One floor: bare only where the relay laid nothing at all.
+    return removed.length > 0 && added.length === 0 ? [0] : [];
+  }
+  const fresh = samplesOfTriangles(flat(added));
+  const bare: number[] = [];
+  for (let floor = 0; floor < count; floor++) {
+    const [low, high] = floorSlice(levels, floor);
+    const within = (sample: HeightSample) => sample.z >= low && sample.z < high;
+    if (old.some(within) && !fresh.some(within)) {
+      bare.push(floor);
+    }
+  }
+  return bare;
 }
 
 /** How many floors there are to look at; 0 where there is nothing to choose from. */

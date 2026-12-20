@@ -47,6 +47,9 @@ export interface PathsRelayTexts {
   reachedHint: (names: string) => string;
   lost: (count: number) => string;
   lostHint: (names: string) => string;
+  /** A floor of a room where paths were taken out and none were laid, and what to do about it. */
+  unlaidFloors: (count: number) => string;
+  unlaidFloorsHint: string;
   /** New paths on something moved that no way leads onto, and why. */
   apart: (count: number) => string;
   apartHint: string;
@@ -115,6 +118,9 @@ const en: PathsRelayTexts = {
   unkept: (count) => (count === 1 ? "1 edge not followed" : `${count} edges not followed`),
   unkeptHint:
     "At this many edges the new paths could not be laid exactly along the edge of the paths around them, or along the edge of the new ground. That is normal where floors lie above each other, such as a stair under a gallery. Where new paths do not join the ones around them, look there first in the view.",
+  unlaidFloors: (count) => (count === 1 ? "1 floor not laid" : `${count} floors not laid`),
+  unlaidFloorsHint:
+    "The old paths of this place lay on several floors. Paths were taken out on this floor and none were laid there: characters on it have no paths in the patch. Look at each floor in the view; if the generator could not lay it, mend it with the path tools.",
   keep: "Keep in the patch",
   discard: "Discard",
   kept: "Laid anew in the patch",
@@ -177,6 +183,10 @@ const de: PathsRelayTexts = {
     count === 1 ? "1 Kante nicht eingehalten" : `${count} Kanten nicht eingehalten`,
   unkeptHint:
     "An so vielen Kanten ließen sich die neuen Wege nicht genau am Rand der Wege ringsum oder am Rand des neuen Bodens entlang legen. Wo Böden übereinander liegen, etwa eine Treppe unter einer Galerie, ist das normal. Schließen neue Wege nicht an die Wege ringsum an, sieh dort in der Ansicht zuerst nach.",
+  unlaidFloors: (count) =>
+    count === 1 ? "1 Stockwerk nicht verlegt" : `${count} Stockwerke nicht verlegt`,
+  unlaidFloorsHint:
+    "Die alten Wege dieses Ortes lagen auf mehreren Stockwerken. Auf diesem Stockwerk wurden Wege herausgenommen und keine neu gelegt: Figuren dort haben im Patch keine Wege. Sieh dir jedes Stockwerk in der Ansicht an; wenn der Generator es nicht legen konnte, bessere es mit den Wege-Werkzeugen aus.",
   keep: "Im Patch behalten",
   discard: "Verwerfen",
   kept: "Im Patch neu verlegt",

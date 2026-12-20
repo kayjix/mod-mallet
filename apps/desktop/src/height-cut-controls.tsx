@@ -1,7 +1,7 @@
 // The height cut of the room views: a switch for the bar and a slim slider
 // along the right edge. The rules are in `height-cut.ts`.
 
-import { ScissorsLineDashed } from "lucide-react";
+import { Ghost, ScissorsLineDashed } from "lucide-react";
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -45,11 +45,14 @@ export function HeightCutTool({
   on,
   onChange,
   outside = false,
+  unavailable = false,
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
   /** In the open world, where only the paths are cut. */
   outside?: boolean;
+  /** There are no paths with heights to cut: the button stays, switched off. */
+  unavailable?: boolean;
 }) {
   const { lang } = useSession();
   return (
@@ -58,40 +61,43 @@ export function HeightCutTool({
         on={on}
         onChange={onChange}
         icon={<Icon of={ScissorsLineDashed} />}
-        label={outside ? heightCutTexts[lang].toggleOutside : heightCutTexts[lang].toggle}
+        disabled={unavailable}
+        label={
+          unavailable
+            ? heightCutTexts[lang].unavailable
+            : outside
+              ? heightCutTexts[lang].toggleOutside
+              : heightCutTexts[lang].toggle
+        }
       />
     </span>
   );
 }
 
-/** The switch of the cut as a view hands it to a bar that wants to place it itself. */
-export interface HeightCutSwitch {
-  on: boolean;
-  onChange: (on: boolean) => void;
-  /** In the open world, where only the paths are cut. */
-  outside: boolean;
-  /** Whether the view has anything to cut now. */
-  available: boolean;
-}
+/** What a page adds to the bar of a view: its own tools; the cut is the view's, never the page's. */
+export type BarTools = ReactNode;
 
-/**
- * The tools a page adds to the bar of a view: nodes, which the view follows
- * with its own switch of the cut, or a function that gets the switch and
- * places it (in a menu, say) instead.
- */
-export type BarTools = ReactNode | ((cut: HeightCutSwitch) => ReactNode);
-
-/** The tools of a page, and the cut's own switch unless the page placed it. */
-export function BarToolsAndCut({ tools, cut }: { tools: BarTools; cut: HeightCutSwitch }) {
-  if (typeof tools === "function") {
-    return <>{tools(cut)}</>;
-  }
-  return (
-    <>
-      {tools}
-      {cut.available && <HeightCutTool outside={cut.outside} on={cut.on} onChange={cut.onChange} />}
-    </>
-  );
+/** Whether what lies above the line is faded (the default) rather than cut away, remembered across starts. */
+export function useFadeAbove(kind: string): [boolean, (on: boolean) => void] {
+  const key = `mallet.heightFade.${kind}`;
+  const [on, setOn] = useState(() => {
+    try {
+      return window.localStorage.getItem(key) !== "off";
+    } catch {
+      return true;
+    }
+  });
+  return [
+    on,
+    (value) => {
+      setOn(value);
+      try {
+        window.localStorage.setItem(key, value ? "on" : "off");
+      } catch {
+        // Kept for this run only.
+      }
+    },
+  ];
 }
 
 /** The end of the band a value is nearer to: the lower one only where there is one. */
@@ -120,12 +126,17 @@ export function HeightCutSlider({
   onChange,
   lower,
   onLower,
+  fade,
+  onFade,
 }: {
   metres: number;
   span: number;
   onChange: (metres: number) => void;
   lower?: number;
   onLower?: (metres: number) => void;
+  /** Whether what lies above the line is faded rather than cut away; with `onFade` the slider offers the switch. */
+  fade?: boolean;
+  onFade?: (fade: boolean) => void;
 }) {
   const { lang } = useSession();
   const t = heightCutTexts[lang];
@@ -255,6 +266,18 @@ export function HeightCutSlider({
         {thumb("upper", metres)}
         {banded && thumb("lower", lower)}
       </div>
+      {onFade !== undefined && (
+        <button
+          type="button"
+          className="height-cut-fade"
+          aria-pressed={fade === true}
+          title={fade === true ? t.fadeOnHint : t.fadeOffHint}
+          aria-label={t.fade}
+          onClick={() => onFade(fade !== true)}
+        >
+          <Icon of={Ghost} />
+        </button>
+      )}
     </div>
   );
 }

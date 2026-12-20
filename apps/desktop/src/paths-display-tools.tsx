@@ -1,15 +1,13 @@
 // The one button of the bar for how the page of paths draws its nets: it
 // opens a small panel with the nets that lie over each other (all of them,
 // only the repair's, only the game's), the switch for what a repair takes
-// out, and the switch of the height band. They sit behind one sign so that
+// out. They sit behind one sign so that
 // the bar of a view stays short (see `paths-display.ts`). Words are short
 // here and fuller in the tooltips.
 
-import { Eraser, Gamepad2, Layers, ScissorsLineDashed, Wrench } from "lucide-react";
+import { Eraser, Gamepad2, Layers, Wrench } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useSession } from "./Actions";
-import type { HeightCutSwitch } from "./height-cut-controls";
-import { heightCutTexts } from "./height-cut-texts";
 import { NETS_MODES, type NetsMode, narrowed, pathsDisplay } from "./paths-display";
 import { pathsDisplayTexts } from "./paths-display-texts";
 import { Icon } from "./ui/icon";
@@ -20,10 +18,10 @@ import "./paths-display-tools.css";
 const SIGN: Record<NetsMode, typeof Layers> = { all: Layers, repair: Wrench, game: Gamepad2 };
 
 /**
- * The button and panel of the bar. `cut` is the switch of the height band
- * the view hands over; where the view has nothing to cut it is left out.
+ * The button and panel of the bar. The height cut is not in it: it has a
+ * button of its own in the bar of every view (rule T2).
  */
-export function PathsDisplayMenu({ cut }: { cut: HeightCutSwitch }) {
+export function PathsDisplayMenu() {
   const { lang } = useSession();
   const t = pathsDisplayTexts[lang];
   const [display, setDisplay] = useShared(pathsDisplay);
@@ -50,8 +48,7 @@ export function PathsDisplayMenu({ cut }: { cut: HeightCutSwitch }) {
       button.current?.focus();
     }
   };
-  const bandOn = cut.available && cut.on;
-  const changed = narrowed(display) || bandOn;
+  const changed = narrowed(display);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only catches Escape for the panel inside
     <span className="view-tool paths-display" ref={root} onKeyDown={keys}>
@@ -98,18 +95,6 @@ export function PathsDisplayMenu({ cut }: { cut: HeightCutSwitch }) {
             <Icon of={Eraser} />
             {t.hideTakenOut}
           </button>
-          {cut.available && (
-            <button
-              type="button"
-              className="paths-display-switch"
-              aria-pressed={cut.on}
-              title={cut.outside ? heightCutTexts[lang].toggleOutside : heightCutTexts[lang].toggle}
-              onClick={() => cut.onChange(!cut.on)}
-            >
-              <Icon of={ScissorsLineDashed} />
-              {t.band}
-            </button>
-          )}
         </div>
       )}
     </span>
