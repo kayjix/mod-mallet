@@ -247,10 +247,8 @@ fn page(attributes: &RawAttributes) -> Option<String> {
         return Some(homepage);
     }
     let from_nexus = attributes.source.as_deref() == Some("nexus");
-    let domain = match attributes.download_game.as_deref() {
-        Some("skyrimse") => "skyrimspecialedition",
-        _ => return None,
-    };
+    let domain =
+        mallet_core::games::nexus_domain_of_short_name(attributes.download_game.as_deref()?)?;
     let mod_id = match attributes.mod_id.as_ref()? {
         serde_json::Value::Number(number) => number.as_u64()?,
         serde_json::Value::String(text) => text.trim().parse().ok()?,

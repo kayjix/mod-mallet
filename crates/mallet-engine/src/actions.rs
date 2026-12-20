@@ -994,6 +994,7 @@ fn outcome_of(reply: Result<link::Reply, LinkError>) -> ActionOutcome {
         },
         Err(LinkError::NotRunning) => ActionOutcome::new(ActionStatus::ManagerNotRunning),
         Err(LinkError::NoAnswer) => ActionOutcome::new(ActionStatus::NoAnswer),
+        Err(LinkError::ExtensionTooOld) => ActionOutcome::new(ActionStatus::Unsupported),
         Err(error) => ActionOutcome {
             status: ActionStatus::Failed,
             detail: Some(error.to_string()),

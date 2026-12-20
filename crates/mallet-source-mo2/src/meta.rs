@@ -89,26 +89,7 @@ impl ModMeta {
 /// The part of a Nexus Mods address that names the game, for a game name
 /// as Mod Organizer writes it into `meta.ini`.
 fn nexus_domain(game_name: &str) -> Option<&'static str> {
-    const DOMAINS: &[(&str, &str)] = &[
-        ("skyrimse", "skyrimspecialedition"),
-        ("skyrimspecialedition", "skyrimspecialedition"),
-        ("skyrimvr", "skyrimspecialedition"),
-        ("skyrim", "skyrim"),
-        ("fallout4", "fallout4"),
-        ("fallout4vr", "fallout4"),
-        ("falloutnv", "newvegas"),
-        ("newvegas", "newvegas"),
-        ("fallout3", "fallout3"),
-        ("oblivion", "oblivion"),
-        ("enderal", "enderal"),
-        ("enderalse", "enderalspecialedition"),
-        ("enderalspecialedition", "enderalspecialedition"),
-    ];
-    let wanted = game_name.trim().to_ascii_lowercase();
-    DOMAINS
-        .iter()
-        .find(|(name, _)| *name == wanted)
-        .map(|(_, domain)| *domain)
+    mallet_core::games::nexus_domain_of_short_name(game_name)
 }
 
 #[cfg(test)]

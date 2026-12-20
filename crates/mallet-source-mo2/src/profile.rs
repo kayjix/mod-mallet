@@ -91,12 +91,41 @@ pub struct PluginEntry {
     pub active: bool,
 }
 
-/// The plugins of `plugins.txt` in the order of the file. The games since
-/// Skyrim Special Edition list every plugin and mark the active ones with
-/// `*`; the older ones list only the active plugins.
-pub fn parse_plugins(text: &str) -> Vec<PluginEntry> {
+/// How the `plugins.txt` of a game says which plugins are active.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginsFormat {
+    /// Every plugin is listed and the active ones are marked with `*` (the
+    /// games since Skyrim Special Edition). A plugin without the mark is
+    /// switched off, also if no plugin has it.
+    Starred,
+    /// Only the active plugins are listed (the older games).
+    ActiveOnly,
+    /// The game is not known. The file counts as starred if any line has a
+    /// `*`; a file with none cannot be told from one that lists only active
+    /// plugins, and reads like it.
+    Unknown,
+}
+
+impl PluginsFormat {
+    /// The format of the game with Mod Mallet's identifier `game`.
+    pub fn of_game(game: Option<&str>) -> Self {
+        match game.and_then(mallet_core::games::plugins_txt_is_starred) {
+            Some(true) => Self::Starred,
+            Some(false) => Self::ActiveOnly,
+            None => Self::Unknown,
+        }
+    }
+}
+
+/// The plugins of `plugins.txt` in the order of the file, read in the
+/// `format` the game writes it in.
+pub fn parse_plugins(text: &str, format: PluginsFormat) -> Vec<PluginEntry> {
     let lines: Vec<&str> = plain_lines(text).collect();
-    let marked = lines.iter().any(|line| line.starts_with('*'));
+    let marked = match format {
+        PluginsFormat::Starred => true,
+        PluginsFormat::ActiveOnly => false,
+        PluginsFormat::Unknown => lines.iter().any(|line| line.starts_with('*')),
+    };
     lines
         .into_iter()
         .filter_map(|line| {
@@ -189,7 +218,10 @@ mod tests {
 
     #[test]
     fn plugins_marked_with_a_star_are_active() {
-        let plugins = parse_plugins("# comment\n*Patch Hub.esp\nOld Town.esp\n*Base.esm\n");
+        let plugins = parse_plugins(
+            "# comment\n*Patch Hub.esp\nOld Town.esp\n*Base.esm\n",
+            PluginsFormat::Unknown,
+        );
         assert_eq!(
             plugins,
             [
@@ -211,9 +243,33 @@ mod tests {
 
     #[test]
     fn in_older_games_every_listed_plugin_is_active() {
-        let plugins = parse_plugins("Base.esm\r\nPatch Hub.esp\r\n");
+        let plugins = parse_plugins("Base.esm\r\nPatch Hub.esp\r\n", PluginsFormat::ActiveOnly);
         assert!(plugins.iter().all(|plugin| plugin.active));
         assert_eq!(plugins.len(), 2);
+        // A mark that an older game's file has anyway does not switch the
+        // others off.
+        let plugins = parse_plugins("*Base.esm\nPatch Hub.esp\n", PluginsFormat::ActiveOnly);
+        assert!(plugins.iter().all(|plugin| plugin.active));
+    }
+
+    #[test]
+    fn in_newer_games_a_list_without_a_mark_switches_everything_off() {
+        let plugins = parse_plugins("Base.esm\r\nPatch Hub.esp\r\n", PluginsFormat::Starred);
+        assert_eq!(plugins.len(), 2);
+        assert!(plugins.iter().all(|plugin| !plugin.active));
+        assert_eq!(
+            PluginsFormat::of_game(Some("skyrimse")),
+            PluginsFormat::Starred
+        );
+        assert_eq!(
+            PluginsFormat::of_game(Some("oblivion")),
+            PluginsFormat::ActiveOnly
+        );
+        assert_eq!(
+            PluginsFormat::of_game(Some("starfield")),
+            PluginsFormat::Unknown
+        );
+        assert_eq!(PluginsFormat::of_game(None), PluginsFormat::Unknown);
     }
 
     #[test]
@@ -243,7 +299,9 @@ mod tests {
         #[test]
         fn never_panics_on_arbitrary_input(text in ".*") {
             let _ = parse_modlist(&text);
-            let _ = parse_plugins(&text);
+            for format in [PluginsFormat::Starred, PluginsFormat::ActiveOnly, PluginsFormat::Unknown] {
+                let _ = parse_plugins(&text, format);
+            }
             let _ = parse_load_order(&text);
             let _ = ProfileSettings::parse(&text);
         }

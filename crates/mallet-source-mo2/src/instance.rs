@@ -164,24 +164,7 @@ impl InstanceSettings {
 /// such as the first Enderal, which runs on Skyrim (2011) but is a game
 /// of its own.
 pub fn game_id(game_name: &str) -> Option<&'static str> {
-    const GAMES: &[(&str, &str)] = &[
-        ("skyrim special edition", "skyrimse"),
-        ("skyrim vr", "skyrimvr"),
-        ("skyrim", "skyrim"),
-        ("fallout 4", "fallout4"),
-        ("fallout 4 vr", "fallout4vr"),
-        ("new vegas", "falloutnv"),
-        ("fallout nv", "falloutnv"),
-        ("ttw", "falloutnv"),
-        ("fallout 3", "fallout3"),
-        ("oblivion", "oblivion"),
-        ("enderal special edition", "enderalspecialedition"),
-    ];
-    let wanted = game_name.trim().to_lowercase();
-    GAMES
-        .iter()
-        .find(|(name, _)| *name == wanted)
-        .map(|(_, id)| *id)
+    mallet_core::games::id_of_instance_name(game_name)
 }
 
 /// A path of the settings with `%BASE_DIR%` put in.

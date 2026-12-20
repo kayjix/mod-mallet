@@ -844,6 +844,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_games_agree_with_the_table_of_the_mod_managers_names() {
+        for game in Game::ALL {
+            assert_eq!(
+                mallet_core::games::nexus_domain_of_id(game.id()),
+                Some(game.nexus_domain()),
+                "{}",
+                game.id()
+            );
+        }
+        for id in mallet_core::games::known_ids() {
+            assert!(Game::from_id(id).is_some(), "{id}");
+        }
+    }
+
+    #[test]
     fn identifiers_are_unique_and_found_again() {
         for game in Game::ALL {
             assert_eq!(Game::from_id(game.id()), Some(game));

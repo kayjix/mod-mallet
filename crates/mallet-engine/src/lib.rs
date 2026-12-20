@@ -453,6 +453,7 @@ fn scan_with(
         door_merges::keep(store, &facts);
     }
     progress.step(ScanStep::Mods);
+    facts.unreadable.extend(manager.unreadable());
     let (mods, installers, mod_infos) =
         manager.into_parts(options, &game_dir, store, &mut locations)?;
     apply_manager_facts(

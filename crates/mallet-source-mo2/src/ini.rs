@@ -14,10 +14,13 @@
 //! mod_directory=%BASE_DIR%/mods
 //! ```
 //!
-//! A backslash starts an escape (`\\`, `\"`, `\n`, `\x263a`), double quotes
-//! enclose text that is taken as it is, and a value can be wrapped as
-//! `@ByteArray(...)`. Only what Mod Mallet needs is understood; anything
-//! else is kept as written.
+//! A backslash starts an escape (`\\`, `\"`, `\n`, `\t`, `\r`, `\0`, `\x263a`)
+//! which is resolved; the other letter escapes (`\a`, `\b`, `\f`, `\v`) are
+//! dropped, as control characters have no place in a path or a name. Double
+//! quotes are dropped and what they enclose is read like the rest. A value
+//! can be wrapped as `@ByteArray(...)`, which is removed; any other `@` type
+//! (`@Variant`, `@Invalid`) holds binary data and reads as an empty value.
+//! Only what Mod Mallet needs is understood.
 
 use std::collections::HashMap;
 
@@ -81,9 +84,10 @@ impl Ini {
     }
 }
 
-/// A value as Qt wrote it, with its escapes resolved, its quotes taken off
+/// A value as Qt wrote it, with its escapes resolved (the control
+/// characters `\a`, `\b`, `\f` and `\v` are dropped), its quotes taken off
 /// and a `@ByteArray(...)` wrapper removed. Other `@` types, which hold
-/// binary data, are read as nothing.
+/// binary data, are read as an empty value.
 pub fn unescape(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut chars = raw.chars().peekable();

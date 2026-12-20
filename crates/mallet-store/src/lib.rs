@@ -15,7 +15,7 @@ use mallet_core::{Finding, ScanReport, TextCache};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// Version of the table layout. Raise it with every change to [`SCHEMA`].
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 
 const SCHEMA: &str = "
     CREATE TABLE scan (
@@ -25,7 +25,9 @@ const SCHEMA: &str = "
     );
     CREATE TABLE finding (
         position INTEGER PRIMARY KEY,
-        id       TEXT NOT NULL UNIQUE,
+        -- Not unique: two findings with one id must not make the whole
+        -- scan unsavable. Nothing looks a finding up by it.
+        id       TEXT NOT NULL,
         kind     TEXT NOT NULL,
         json     TEXT NOT NULL
     );
@@ -125,7 +127,12 @@ impl Store {
     pub fn batched<T>(&self, work: impl FnOnce() -> T) -> Result<T, StoreError> {
         self.connection.execute_batch("BEGIN")?;
         let result = work();
-        self.connection.execute_batch("COMMIT")?;
+        if let Err(error) = self.connection.execute_batch("COMMIT") {
+            // A failed commit leaves the transaction open; the next write
+            // would otherwise run inside it.
+            let _ = self.connection.execute_batch("ROLLBACK");
+            return Err(error.into());
+        }
         Ok(result)
     }
 
@@ -286,6 +293,18 @@ mod tests {
     #[test]
     fn a_saved_scan_is_loaded_unchanged_and_in_order() {
         let report = sample_report(&["Zeta.dll", "Alpha.dll", "Mid.dll"]);
+        let mut store = Store::open_in_memory().unwrap();
+        store.save_scan(&report).unwrap();
+        assert_eq!(store.load_scan().unwrap(), Some(report));
+    }
+
+    #[test]
+    fn two_findings_with_one_id_do_not_make_the_scan_unsavable() {
+        let report = sample_report(&["Same.dll", "Same.dll", "Other.dll"]);
+        assert_eq!(
+            report.findings.first().map(|f| &f.id),
+            report.findings.get(1).map(|f| &f.id)
+        );
         let mut store = Store::open_in_memory().unwrap();
         store.save_scan(&report).unwrap();
         assert_eq!(store.load_scan().unwrap(), Some(report));

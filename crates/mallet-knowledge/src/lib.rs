@@ -400,6 +400,13 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn loot_knows_every_game_of_the_table_of_the_mod_managers_names() {
+        for id in mallet_core::games::known_ids() {
+            assert!(loot_game(id).is_some(), "{id}");
+        }
+    }
+
     /// A game folder with the given plugins in `Data` and a plugin list
     /// that activates them, and a local folder holding that list.
     struct Setup {

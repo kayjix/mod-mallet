@@ -223,6 +223,24 @@ impl ScanManager {
         }
     }
 
+    /// The files and folders of the manager's instance that could not be
+    /// read, so that the scan reports them instead of taking them for empty.
+    pub(crate) fn unreadable(&self) -> Vec<mallet_core::facts::UnreadableFile> {
+        match self {
+            Self::ModOrganizer(Some(reading)) => reading
+                .setup
+                .profile()
+                .unreadable
+                .iter()
+                .map(|found| mallet_core::facts::UnreadableFile {
+                    path: mallet_core::GamePath::new(&found.path.to_string_lossy()),
+                    reason: found.reason.clone(),
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// The folders the game sees over its data directory.
     pub(crate) fn virtual_data(&self) -> VirtualData {
         match self {
@@ -407,6 +425,12 @@ fn read(
             "the Mod Organizer instance manages another game; it is not used"
         );
         return None;
+    }
+    for file in &setup.profile().unreadable {
+        tracing::warn!(
+            file = %file.path.display(),
+            "a file of the Mod Organizer profile could not be read; it counts as empty"
+        );
     }
     // The profile's list of plugins is noted where the load order is read.
     locations.push(ScanLocation {

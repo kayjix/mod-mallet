@@ -115,7 +115,7 @@ Also kept for as long as the setup looks the same (the content fingerprint of th
 - the last report (without findings) in one row, each finding in a row of its own;
 - a `text_cache` table, `(namespace, key) → (fingerprint, value)`.
 
-The layout has a version (`SCHEMA_VERSION = 3` of the store, not of the report). A file with another number is emptied on the next open; there are no migrations. A report that this version cannot parse counts as no report (`last_report`). `synchronous` is off: the file holds nothing that cannot be recreated.
+The layout has a version (`SCHEMA_VERSION = 4` of the store, not of the report; the finding's id is not unique in it, so two findings with one id cannot make a scan unsavable). A file with another number is emptied on the next open; there are no migrations. A report that this version cannot parse counts as no report (`last_report`). `synchronous` is off: the file holds nothing that cannot be recreated.
 
 Adapters never see the store. They get the `TextCache` trait of `mallet-core`: a text under a namespace and a key, with a fingerprint of the files it came from. Asking with another fingerprint finds nothing. The namespaces in use today are `fomod` (installer descriptions, by archive size and modification time), `fomod-plugins` (the plugins in an installer's archive, one path per line, under the same fingerprint as `fomod`), `staged-files-2` (a mod's folder listing, by what its folders hold and their times), `loose-meshes`, `archive-meshes` and `mesh-textures` (what meshes name), `lod-texture`, `mesh-thumbnail`, `last-doors` (the stacked doors of the last scan, for merges), the re-check's `kept-<namespace>` entries (measures kept between partial re-checks), and the per-plugin caches of the game's own plugins (land, markers, doors). Reading the setup writes thousands of small entries, so it runs inside one transaction (`Store::batched`).
 
@@ -309,6 +309,7 @@ A finding can name files worth looking at (`Finding::previews`): face textures o
 - **2026-12-18** (W9): a weekly Linux workflow runs every fuzz target for 60 seconds with nightly Rust (ADR 0013); `cargo deny` also checks `fuzz/Cargo.toml`, with the license NCSA of libFuzzer's runtime allowed.
 - **2026-12-18** (scan speed): a scan takes 35.5 s instead of 74.6 s on the reference setup: the string table of a localized plugin is read once and found by an index of archive paths, the pairs of mods that duplicate each other are worked out once, and `mimalloc` is the allocator of the two shells ([0125](../adr/0125-mimalloc-is-the-allocator-of-the-shells.md)); the terrain of a world no longer depends on the order of a hash map.
 - **2026-12-18** (scan speed 2): the analyses run side by side on all cores (`Context` is `Send + Sync`, `ModSource: Send + Sync`), the plugins are read once for the three readings of paths in the models step (on several threads, taken in in order) and the plans of that step are worked out side by side; a scan of the reference setup takes 31.9 s instead of 54.0 s in one loaded session (old and new binaries alternating), the report is byte for byte the same.
+- **2026-12-20**: the cache's finding table no longer requires a unique id (store `SCHEMA_VERSION` 4, so an older cache is emptied once), and a failed `COMMIT` of a batch is rolled back.
 
 ### Where the decision records no longer hold
 
