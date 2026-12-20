@@ -150,6 +150,11 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
   const { api, game, book, decided, ranking, setPatchChoices } = session;
   const p = usePreferenceTexts();
   const [kept, setKept] = useState<PatchPreferences>(NO_PREFERENCES);
+  // The window's way to say that something was refused or failed.
+  const reportRef = useRef(session.reportFailure);
+  reportRef.current = session.reportFailure;
+  const textRef = useRef(p);
+  textRef.current = p;
   const [problem, setProblem] = useState<string | null>(null);
   // Whether the stored preferences were read: until they were, nothing is
   // saved, or the empty state would overwrite what the user said.
@@ -174,6 +179,7 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
       .catch((error: unknown) => {
         if (!outdated) {
           setProblem(errorText(error));
+          reportRef.current?.(p.unread);
         }
       });
     return () => {
@@ -185,13 +191,17 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
   const save = useCallback(
     (next: PatchPreferences) => {
       if (!readRef.current) {
+        reportRef.current?.(textRef.current.unread);
         return;
       }
       keptRef.current = next;
       setKept(next);
       api.setPreferences(next).then(
         () => setProblem(null),
-        (error: unknown) => setProblem(errorText(error)),
+        (error: unknown) => {
+          setProblem(errorText(error));
+          reportRef.current?.(errorText(error));
+        },
       );
     },
     [api],
@@ -369,12 +379,14 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
   const apply = useCallback(
     async (rule: Rule, items: PlanItem[]) => {
       if (!readRef.current) {
+        reportRef.current?.(textRef.current.unread);
         return;
       }
       try {
         await applyItems(rule, items);
       } catch (error: unknown) {
         setProblem(errorText(error));
+        reportRef.current?.(errorText(error));
       } finally {
         setProgress(null);
       }

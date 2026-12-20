@@ -3,7 +3,7 @@
 // Only what the book itself holds; what the patches do in the game is in
 // `patch-book.ts`, which also offers everything here.
 
-import type { BookPatch, PatchBook } from "./generated/patch-book";
+import type { BookPatch, PatchBook, PatchWritten } from "./generated/patch-book";
 
 /** The choices of the pages: per finding, spot, object and so on. */
 type PatchChoices = Record<string, string | null>;
@@ -13,6 +13,17 @@ export const PIN = "pin:";
 
 /** The prefix of a file choice of Asset collisions among a patch's decisions. */
 export const DUEL = "duel:";
+
+/** The decisions of a patch that are about a duel's file choice. */
+export function duelsOf(decisions: PatchChoices): { id: string; side: number }[] {
+  return Object.entries(decisions).flatMap(([key, value]) => {
+    // `Number(null)` is 0: no choice is not a win for the first side.
+    const side = value === null || value === "" ? Number.NaN : Number(value);
+    return key.startsWith(DUEL) && Number.isInteger(side)
+      ? [{ id: key.slice(DUEL.length), side }]
+      : [];
+  });
+}
 
 /** The name the first patch gets, as patches had before there were several. */
 export const FIRST_PATCH_NAME = "Mod Mallet Patch";
@@ -245,6 +256,14 @@ export function withPatch(
     ...book,
     patches: book.patches.map((patch) => (patch.id === id ? change(copyOf(patch)) : patch)),
   };
+}
+
+/**
+ * The book with a patch marked written. Called only once the install was
+ * handed on, so that a refused install leaves the patch unwritten.
+ */
+export function markWritten(book: PatchBook, id: string, written: PatchWritten): PatchBook {
+  return withPatch(book, id, (each) => ({ ...each, written }));
 }
 
 /** The book with a new empty patch of the user's own, which becomes the active one. */

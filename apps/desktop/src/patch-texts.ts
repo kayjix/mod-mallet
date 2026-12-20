@@ -85,6 +85,8 @@ export interface PatchTexts {
   pathEdited: (tool: PathTool["type"], place: string) => string;
   fileChoice: (winner: string, loser: string) => string;
   unknownDuel: string;
+  /** A move or restore of an object the last scan did not find; the mod is shown where it is known. */
+  lostChange: (mod: string | null) => string;
   notScanned: string;
   numbered: (number: string) => string;
   notFound: string;
@@ -263,6 +265,10 @@ const en: PatchTexts = {
   pathEdited: (tool, place) => `Paths edited by hand in ${place}: ${pathEditTexts.en.tools[tool]}`,
   fileChoice: (winner, loser) => `${winner}’s files used where ${loser} brings the same ones`,
   unknownDuel: "A file choice the last scan did not find",
+  lostChange: (mod) =>
+    mod === null
+      ? "A change to an object the last scan did not find"
+      : `A change to an object of ${mod} that the last scan did not find`,
   notScanned: "not in the last scan",
   numbered: (number) => `object ${number}`,
   notFound: "the last scan did not find this place",
@@ -457,6 +463,10 @@ const de: PatchTexts = {
     `Wege von Hand geändert in ${place}: ${pathEditTexts.de.tools[tool]}`,
   fileChoice: (winner, loser) => `Dateien von ${winner} genommen, wo ${loser} dieselben mitbringt`,
   unknownDuel: "Eine Dateientscheidung, die der letzte Scan nicht gefunden hat",
+  lostChange: (mod) =>
+    mod === null
+      ? "Eine Änderung an einem Objekt, das der letzte Scan nicht gefunden hat"
+      : `Eine Änderung an einem Objekt von ${mod}, das der letzte Scan nicht gefunden hat`,
   notScanned: "nicht im letzten Scan",
   numbered: (number) => `Objekt ${number}`,
   notFound: "diese Stelle hat der letzte Scan nicht gefunden",

@@ -242,7 +242,11 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
       const move = object === null ? undefined : moves.get(matchKey(object))?.move;
       if (object === null || move === undefined) {
         // Not found by the last scan: it stays in the list, where it can be unticked.
-        entries.push({ ...base, group: "other", text: key });
+        entries.push({
+          ...base,
+          group: "other",
+          text: p.lostChange(object === null ? null : modOf(object.plugin)),
+        });
         continue;
       }
       const known = parts.get(matchKey(object));
@@ -262,7 +266,11 @@ export function entriesOf(patch: BookPatch, context: EntryContext): Entry[] {
       const object = objectOfKey(key, "restore:");
       const restore = object === null ? null : restoreOf(patch.decisions, object);
       if (object === null || restore === null) {
-        entries.push({ ...base, group: "other", text: key });
+        entries.push({
+          ...base,
+          group: "other",
+          text: p.lostChange(object === null ? null : modOf(object.plugin)),
+        });
         continue;
       }
       const known = parts.get(matchKey(object));

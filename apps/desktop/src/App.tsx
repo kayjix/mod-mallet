@@ -182,6 +182,7 @@ export default function App({ api, startLang }: AppProps) {
     (what: Failed) => (error: unknown) => setFailureOf({ what, error: String(error) }),
     [],
   );
+  const refuseWith = useCallback((reason: string) => setFailure("save")(reason), [setFailure]);
   const [toolbox, setToolbox] = useState<RenderedToolbox | null>(null);
   const [recheckMode, setRecheckMode] = useState<RecheckMode>(initialRecheck);
   // A part of the report is being read again, not the whole setup (ADR 0120).
@@ -204,12 +205,20 @@ export default function App({ api, startLang }: AppProps) {
   // What the settings keep: undefined until read, null if nothing.
   const [storedBook, setStoredBook] = useState<PatchBook | null | undefined>(undefined);
   const [storedChoices, setStoredChoices] = useState<PatchChoices | null | undefined>(undefined);
-  useEffect(() => {
-    // A failed read leaves them unread: a book made from nothing would
-    // overwrite the stored one when it is saved.
+  // A failed read leaves them unread: a book made from nothing would
+  // overwrite the stored one when it is saved.
+  const readStored = useCallback(() => {
     api.patchBook().then(setStoredBook).catch(setFailure("load"));
     api.patchChoices().then(setStoredChoices).catch(setFailure("load"));
   }, [api, setFailure]);
+  useEffect(() => readStored(), [readStored]);
+  // A choice made while the book is not there is refused in words, and the read tried again.
+  const refuseUnread = useCallback(() => {
+    setFailure("save")(actionTexts[lang].bookUnread);
+    if (storedBook === undefined || storedChoices === undefined) {
+      readStored();
+    }
+  }, [lang, setFailure, storedBook, storedChoices, readStored]);
   // Saving waits until the patches rest a moment, and saves go out one
   // after the other, so that the last change is the one kept.
   const saveTimer = useRef<number | undefined>(undefined);
@@ -239,16 +248,19 @@ export default function App({ api, startLang }: AppProps) {
   const changeBook = useCallback(
     (change: (now: PatchBook) => PatchBook) => {
       const now = bookRef.current;
-      if (now !== null) {
-        setBook(change(now));
+      if (now === null) {
+        refuseUnread();
+        return;
       }
+      setBook(change(now));
     },
-    [setBook],
+    [setBook, refuseUnread],
   );
   const setPatchChoices = useCallback(
     (wanted: PatchChoices, notes?: HiddenWithNotes) => {
       const now = bookRef.current;
       if (now === null) {
+        refuseUnread();
         return;
       }
       // A pin marks a spot to solve later; once the spot is decided, the
@@ -262,7 +274,7 @@ export default function App({ api, startLang }: AppProps) {
       const before = countedChoices(now);
       setBook(withHiddenWith(withChange(now, before, next), before, next, notes));
     },
-    [setBook],
+    [setBook, refuseUnread],
   );
   // What every page reads (ADR 0081): one snapshot of the decisions of the
   // patches that count, made once per change of the book or the report.
@@ -312,12 +324,14 @@ export default function App({ api, startLang }: AppProps) {
   const decide = useCallback(
     (id: string, side: number | null) => {
       const now = bookRef.current;
-      if (now !== null) {
-        const before = countedChoices(now);
-        setBook(withChange(now, before, chooseDuel(before, id, side)));
+      if (now === null) {
+        refuseUnread();
+        return;
       }
+      const before = countedChoices(now);
+      setBook(withChange(now, before, chooseDuel(before, id, side)));
     },
-    [setBook],
+    [setBook, refuseUnread],
   );
   const [ranking, setRankingList] = useState<string[]>([]);
   useEffect(() => {
@@ -814,6 +828,7 @@ export default function App({ api, startLang }: AppProps) {
       rescan: scan,
       run: runControl,
       linkChanged: refreshLink,
+      reportFailure: refuseWith,
       ignored,
       setIgnored,
       mods: modsByName(report?.mods ?? []),
@@ -866,6 +881,7 @@ export default function App({ api, startLang }: AppProps) {
       t,
       scan,
       refreshLink,
+      refuseWith,
       ignored,
       setIgnored,
       report,

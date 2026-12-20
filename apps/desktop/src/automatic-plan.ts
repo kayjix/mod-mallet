@@ -106,6 +106,8 @@ export type LeftWhy =
   | "whole-mod"
   /** Switching it off would take several plugins with it. */
   | "several-plugins"
+  /** Two doors were to be merged and the merge was refused: the user looks at it. */
+  | "merge-refused"
   /** Two mods both make it look good: a matter of taste. */
   | "taste"
   /** Vortex is to be asked, and it cannot be: the link is not running. */
@@ -247,7 +249,7 @@ export function findingsPlan(
       left.push(item("whole-mod", "mods"));
     } else if (kind === "doors.merge-refused") {
       // A refused merge is no spot: no step counts it, so it is listed here.
-      left.push(item("by-page", "places"));
+      left.push(item("merge-refused", "places"));
     } else if (isPlaceOrPath(kind) || DUEL_KINDS.has(kind)) {
       // The places', paths' and files' steps count these themselves.
     } else {
