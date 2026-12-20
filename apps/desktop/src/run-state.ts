@@ -39,3 +39,13 @@ export function createRunStore<P>() {
 export function useRunStore<P>(store: ReturnType<typeof createRunStore<P>>): RunState<P> {
   return useSyncExternalStore(store.subscribe, store.get);
 }
+
+/**
+ * Whether a click may start a run: not while one goes on. Closing the
+ * window of a run does not stop it, so the next click on the same button
+ * finds it still working and shows it instead of starting a second one that
+ * would build the same patch again beside it.
+ */
+export function mayStartRun(state: Pick<RunState<unknown>, "running">): boolean {
+  return !state.running;
+}

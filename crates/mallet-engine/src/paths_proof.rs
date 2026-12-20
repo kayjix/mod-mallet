@@ -83,6 +83,23 @@ pub(crate) fn read_back(
     proofs
 }
 
+/// The proofs when reading the plugin back failed altogether: every repair
+/// it carries as not read back, those asked for and not planned as not
+/// written.
+pub(crate) fn unread_all(
+    planned: &[(PathFixChoice, Vec<NavmeshShape>)],
+    asked: &[PathFixChoice],
+) -> Vec<PathProof> {
+    let mut proofs: Vec<PathProof> = planned.iter().map(|(choice, _)| unread(choice)).collect();
+    proofs.extend(
+        asked
+            .iter()
+            .filter(|choice| !planned.iter().any(|(known, _)| known == *choice))
+            .map(blank),
+    );
+    proofs
+}
+
 /// What is told of a repair the plugin carries when the plugin could not
 /// be read back: it did not read back as planned, and nothing was compared.
 /// The caller leaves such a repair out, as one that reads back otherwise.

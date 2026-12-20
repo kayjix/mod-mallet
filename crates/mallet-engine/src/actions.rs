@@ -535,6 +535,156 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
         return Err(EngineError::NothingToHide);
     }
     let objects = patch.objects();
+    let built = built_patch(&patch, options)?;
+    let BuiltPatch {
+        patch,
+        plugins,
+        moved,
+        repaired,
+        relinked,
+        edited,
+        carried,
+        path_proofs,
+        repair_proofs,
+    } = built.as_ref().clone();
+    if objects.is_empty() && plugins.is_empty() {
+        return Err(EngineError::NothingToHide);
+    }
+    let archive = patch_file_named(&patch.name, options).ok_or(EngineError::ManagerNotFound)?;
+    crate::create_folder_of(&archive)?;
+    let clashes = crate::patch_clashes::clashes_beside(&patch, &archive);
+    for clash in &clashes {
+        tracing::info!(other = clash.patch, kind = ?clash.kind, record = clash.record, "patch clashes with another");
+    }
+    crate::patch::write_zip(&archive, &crate::patch::patch_files(&patch, &plugins))
+        .map_err(EngineError::not_written(&archive))?;
+    tracing::info!(
+        path = %archive.display(),
+        parts = patch.parts.len(),
+        objects = objects.len(),
+        moved,
+        repaired,
+        relinked,
+        edited,
+        carried,
+        "patch written"
+    );
+    Ok(CreatedPatch {
+        path: archive,
+        objects: objects.len(),
+        moved,
+        repaired,
+        relinked,
+        edited,
+        carried,
+        path_proofs,
+        repair_proofs,
+        clashes,
+        plugins: plugins.iter().map(|(name, _)| name.clone()).collect(),
+    })
+}
+
+/// What building the plugins of a patch gave: the patch as it was built
+/// (what stands on a moved object goes along with it), its plugins, how
+/// much they carry and what reading them back showed.
+#[derive(Debug, Clone)]
+struct BuiltPatch {
+    patch: Patch,
+    plugins: Vec<(String, Vec<u8>)>,
+    moved: usize,
+    repaired: usize,
+    relinked: usize,
+    edited: usize,
+    carried: usize,
+    path_proofs: Vec<mallet_core::paths_between::PathProof>,
+    repair_proofs: Vec<mallet_core::repair_proof::RepairProof>,
+}
+
+/// The last patch built, with what it was built from: the same patch over
+/// the same setup is not built again within [`BUILT_KEPT_FOR`].
+struct KeptBuild {
+    patch: Patch,
+    scan: crate::ScanOptions,
+    fingerprint: String,
+    at: std::time::Instant,
+    built: std::sync::Arc<BuiltPatch>,
+}
+
+/// How long a patch built is reused for the same patch and setup. A run
+/// that writes a patch and then installs it asks for it twice within
+/// minutes; what Mod Mallet reads cannot change unnoticed for much longer
+/// than that.
+const BUILT_KEPT_FOR: Duration = Duration::from_mins(10);
+
+/// One patch is built at a time: a second request for the same patch waits
+/// for the first and then reuses it, instead of building it beside it.
+static BUILDING: std::sync::Mutex<Vec<KeptBuild>> = std::sync::Mutex::new(Vec::new());
+
+/// How many builds are kept: the patch the user works on and a few others.
+const BUILDS_KEPT: usize = 4;
+
+/// The plugins of `patch`, built and read back, or the last such build if
+/// it was made from the same patch over the same setup (what
+/// [`crate::recheck::paths_fingerprint`] looks at) a short while ago. Only
+/// a patch that moves or repairs paths takes long; one that only hides
+/// objects is made at once and not kept. A failure is never kept.
+fn built_patch(
+    patch: &Patch,
+    options: &ManagerOptions,
+) -> Result<std::sync::Arc<BuiltPatch>, EngineError> {
+    let heavy = patch
+        .moves
+        .as_ref()
+        .is_some_and(|moves| !moves.moves.is_empty())
+        || patch
+            .repairs
+            .as_ref()
+            .is_some_and(mallet_core::walkway_repair::PathRepairs::wanted);
+    if !heavy {
+        return build_plugins(patch.clone(), options).map(std::sync::Arc::new);
+    }
+    let scan = options.setup.as_ref().ok_or(EngineError::SetupUnknown)?;
+    // A request waits its turn; a build that panicked left nothing kept.
+    let mut kept = BUILDING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let fingerprint = crate::recheck::paths_fingerprint(scan);
+    if let Some(known) = kept.iter().find(|known| {
+        known.at.elapsed() < BUILT_KEPT_FOR
+            && known.fingerprint == fingerprint
+            && known.patch == *patch
+            && known.scan == *scan
+    }) {
+        tracing::info!(
+            age_ms = known.at.elapsed().as_millis(),
+            "patch built before reused: same patch over the same setup"
+        );
+        return Ok(known.built.clone());
+    }
+    let started = std::time::Instant::now();
+    let built = std::sync::Arc::new(build_plugins(patch.clone(), options)?);
+    tracing::info!(
+        elapsed_ms = started.elapsed().as_millis(),
+        "patch built and read back"
+    );
+    kept.retain(|known| known.at.elapsed() < BUILT_KEPT_FOR);
+    if kept.len() >= BUILDS_KEPT {
+        kept.remove(0);
+    }
+    kept.push(KeptBuild {
+        patch: patch.clone(),
+        scan: scan.clone(),
+        fingerprint,
+        at: std::time::Instant::now(),
+        built: built.clone(),
+    });
+    Ok(built)
+}
+
+/// Builds the plugins of moves and paths of `patch` and reads the paths
+/// back.
+#[allow(clippy::too_many_lines)]
+fn build_plugins(mut patch: Patch, options: &ManagerOptions) -> Result<BuiltPatch, EngineError> {
     let mut plugins = Vec::new();
     let mut moved = 0;
     // The moves the plugin of moves makes, with where they lie: their
@@ -611,31 +761,9 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
             plugins.push((own, bytes));
         }
     }
-    if objects.is_empty() && plugins.is_empty() {
-        return Err(EngineError::NothingToHide);
-    }
-    let archive = patch_file_named(&patch.name, options).ok_or(EngineError::ManagerNotFound)?;
-    crate::create_folder_of(&archive)?;
-    let clashes = crate::patch_clashes::clashes_beside(&patch, &archive);
-    for clash in &clashes {
-        tracing::info!(other = clash.patch, kind = ?clash.kind, record = clash.record, "patch clashes with another");
-    }
-    crate::patch::write_zip(&archive, &crate::patch::patch_files(&patch, &plugins))
-        .map_err(EngineError::not_written(&archive))?;
-    tracing::info!(
-        path = %archive.display(),
-        parts = patch.parts.len(),
-        objects = objects.len(),
-        moved,
-        repaired,
-        relinked,
-        edited,
-        carried,
-        "patch written"
-    );
-    Ok(CreatedPatch {
-        path: archive,
-        objects: objects.len(),
+    Ok(BuiltPatch {
+        patch,
+        plugins,
         moved,
         repaired,
         relinked,
@@ -643,8 +771,6 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
         carried,
         path_proofs,
         repair_proofs,
-        clashes,
-        plugins: plugins.iter().map(|(name, _)| name.clone()).collect(),
     })
 }
 
@@ -678,14 +804,23 @@ fn proved_paths(
     loop {
         let mut built = crate::paths::paths_plugin(scan, repairs, own, moved)?;
         let (proofs, mut others) = match &built.plugin.bytes {
-            Some(bytes) => (
-                if asked.is_empty() {
-                    Vec::new()
-                } else {
-                    crate::paths_proof::read_back(scan, own, bytes, &built.planned, &asked)
-                },
-                crate::paths_proof::read_back_repairs(scan, own, bytes, &built),
-            ),
+            // The two read-backs read the same plugin on their own and
+            // share nothing: side by side they take as long as the longer.
+            Some(bytes) => std::thread::scope(|scope| {
+                let between = scope.spawn(|| {
+                    if asked.is_empty() {
+                        Vec::new()
+                    } else {
+                        crate::paths_proof::read_back(scan, own, bytes, &built.planned, &asked)
+                    }
+                });
+                let others = crate::paths_proof::read_back_repairs(scan, own, bytes, &built);
+                // A read-back that ended in a panic proved nothing.
+                let between = between
+                    .join()
+                    .unwrap_or_else(|_| crate::paths_proof::unread_all(&built.planned, &asked));
+                (between, others)
+            }),
             None => (Vec::new(), Vec::new()),
         };
         // A place that could not be read is told, never passed over.

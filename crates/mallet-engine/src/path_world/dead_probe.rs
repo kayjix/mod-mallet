@@ -532,6 +532,15 @@ fn thorough_patch_at_cells() {
             }
         }
     }
+    // The same patch asked for again, as a run does when it installs what it
+    // wrote to read: reused, not built again.
+    let again = std::time::Instant::now();
+    let second = crate::create_patch(&patch, &manager);
+    println!(
+        "asked again: {:?}, written: {}",
+        again.elapsed(),
+        second.is_ok()
+    );
 }
 
 /// What stands near the triangles of a place that lie under the land: which
