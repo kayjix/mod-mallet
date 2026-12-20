@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
 import { ActionResult, type ActionState, CopyButton, useAction, useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
 import { HANDED_ON } from "./action-outcomes";
 import {
   duelsOnTasks,
@@ -46,6 +47,7 @@ import { ToolHint } from "./tool-hint";
 import { EmptyState, Notice, UndoButton } from "./ui/kit";
 import { ModLine, SeverityMark, TaskGroup, TaskPart, TaskRow } from "./ui/rows";
 import { type Tile, TileTabs } from "./ui/tiles";
+import { useGuarded } from "./use-guarded";
 import { useNextUpTexts } from "./use-home-texts";
 import { COLLIDES_WIDELY, toneOf, WideAdvice } from "./wide-advice";
 import "./overview.css";
@@ -274,7 +276,7 @@ export function FindingRow({
     const info = mods.get(name);
     return info === undefined ? [] : [info];
   });
-  const ways = useWays(rendered, known);
+  const { ways, failure } = useWays(rendered, known);
   const impact = calm ? "note" : impactOf(rendered);
   const status = action.outcome?.outcome.status;
   const handed = status !== undefined && HANDED_ON.has(status);
@@ -294,7 +296,7 @@ export function FindingRow({
   // A note asks for nothing: its button is a quiet one.
   const primary = chosen !== null && calm ? { ...chosen, strong: false } : chosen;
   // What an action answers is shown at once; once handed on, only on the line.
-  const showBody = open || (action.touched && !handed);
+  const showBody = open || (action.touched && !handed) || failure !== null;
 
   return (
     <TaskRow
@@ -344,6 +346,7 @@ export function FindingRow({
         rendered={rendered}
         action={action}
         ways={ways}
+        failure={failure}
         primary={primary}
         known={known}
         asking={asking}
@@ -398,6 +401,7 @@ function FindingBody({
   rendered,
   action,
   ways,
+  failure,
   primary,
   known,
   asking,
@@ -408,6 +412,8 @@ function FindingBody({
   rendered: RenderedFinding;
   action: ActionState;
   ways: Way[];
+  /** Why a way out did not work, once one failed. */
+  failure: string | null;
   primary: Primary | null;
   known: ModInfo[];
   /** The switch-off that waits for the user's yes, after the chain it would leave. */
@@ -416,7 +422,7 @@ function FindingBody({
   ask: ((available: RenderedAction) => void) | null;
   chain: ChainEntry[];
 }) {
-  const { t, spots } = useSession();
+  const { t, spots, lang } = useSession();
   const r = useTaskRowTexts();
   const rt = useRemovalTexts();
   const { finding } = rendered;
@@ -456,6 +462,7 @@ function FindingBody({
         <StillLoadedHelp rendered={rendered} />
       )}
       <Ways rendered={rendered} action={action} ways={ways} skip={primary?.key} ask={ask} />
+      <ActionFailure error={failure} lang={lang} />
       <ToolHint kind={finding.kind} />
       {(finding.previews?.length ?? 0) > 0 && <Previews paths={finding.previews ?? []} />}
       {rendered.actions.map((available) => (
@@ -570,7 +577,10 @@ interface Way {
  * collision is decided, the tool that repairs it, the mod's page, the
  * place on the map.
  */
-function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
+function useWays(
+  rendered: RenderedFinding,
+  known: ModInfo[],
+): { ways: Way[]; failure: string | null } {
   const {
     t,
     api,
@@ -594,6 +604,7 @@ function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
   const collision = isCollision(rendered);
   const where = spots.get(finding.id) ?? [];
   const ways: Way[] = [];
+  const apart = useGuarded();
 
   if (collision) {
     // The first spot to open, or the pair of mods where no spot names its objects.
@@ -657,18 +668,27 @@ function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
       key: "merge-apart",
       label: r.takeMergeApart,
       run: () =>
-        void (async () => {
-          for (const { doors } of refused) {
-            await api.setDoorMerge(doors[0], doors[1], false);
+        void apart.run(async () => {
+          let removed = false;
+          try {
+            for (const { doors } of refused) {
+              await api.setDoorMerge(doors[0], doors[1], false);
+            }
+            removed = true;
+          } finally {
+            // Doors are shown again only where every merge is gone; the
+            // scan is read again either way, since some may be.
+            if (removed) {
+              const hidden = refused
+                .flatMap(({ doors }) => doors)
+                .filter((door) => decided.isHidden(door));
+              if (hidden.length > 0) {
+                setPatchChoices(decided.show(hidden));
+              }
+            }
+            rescan();
           }
-          const hidden = refused
-            .flatMap(({ doors }) => doors)
-            .filter((door) => decided.isHidden(door));
-          if (hidden.length > 0) {
-            setPatchChoices(decided.show(hidden));
-          }
-          rescan();
-        })(),
+        }),
       primary: true,
     });
   }
@@ -732,7 +752,7 @@ function useWays(rendered: RenderedFinding, known: ModInfo[]): Way[] {
   if (rendered.actions.length === 0 && first !== undefined && !ways.some((way) => way.primary)) {
     first.primary = true;
   }
-  return ways;
+  return { ways, failure: apart.error };
 }
 
 /**

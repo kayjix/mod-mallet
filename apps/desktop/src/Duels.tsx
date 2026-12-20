@@ -12,6 +12,7 @@ import type {
 import "./assets.css";
 import { chooseFinding, type PatchChoices, pairFor } from "./patch";
 import { needsRestart } from "./restart-vortex";
+import { useGuarded } from "./use-guarded";
 
 /** Where the mods the user did not place stand in the ranking. */
 export const OTHERS = "*";
@@ -272,23 +273,24 @@ export function usePick(
   onDecided?: () => void,
 ) {
   const session = useSession();
-  const [busy, setBusy] = useState(false);
+  const action = useGuarded();
   const [applied, setApplied] = useState<Applied | null>(null);
   const { duel } = rendered;
   const pick = async (side: 0 | 1) => {
-    setBusy(true);
-    const result = await resolveDuel(session, duel, byId, side, session.patchChoices, {
-      steps: rendered.resolutionSteps,
+    // A failure leaves the duel undecided and says why; busy ends either way.
+    await action.run(async () => {
+      const result = await resolveDuel(session, duel, byId, side, session.patchChoices, {
+        steps: rendered.resolutionSteps,
+      });
+      if (result.hidden > 0) {
+        session.setPatchChoices(result.choices);
+      }
+      onDecided?.();
+      session.decide(duel.id, side);
+      setApplied(result);
     });
-    if (result.hidden > 0) {
-      session.setPatchChoices(result.choices);
-    }
-    onDecided?.();
-    session.decide(duel.id, side);
-    setApplied(result);
-    setBusy(false);
   };
-  return { busy, applied, pick };
+  return { busy: action.busy, applied, error: action.error, pick };
 }
 
 /** The findings of a report by identity. */

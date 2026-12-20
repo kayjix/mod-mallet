@@ -8,6 +8,7 @@
 import { ArrowLeftRight } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
 import type { PairRule } from "./generated/patch-book";
 import type { RenderedReport } from "./generated/rendered-report";
 import { InfoTip } from "./info-tip";
@@ -27,6 +28,7 @@ import { troubleOf } from "./trouble";
 import { GradeChip } from "./trouble-panel";
 import { Icon } from "./ui/icon";
 import { UndoButton } from "./ui/kit";
+import { useGuarded } from "./use-guarded";
 import { useWizardTexts } from "./use-home-texts";
 import { BatchProgress } from "./wizard";
 
@@ -53,7 +55,8 @@ export function PairQuestions({
   const s = useStepModesTexts();
   const r = usePairRuleTexts();
   const w = useWizardTexts();
-  const { api, patchChoices, setPatchChoices, book, changeBook } = useSession();
+  const { api, lang, patchChoices, setPatchChoices, book, changeBook } = useSession();
+  const guard = useGuarded();
   const modOf = useMemo(() => modNamer(report), [report]);
   const everyGroup = useMemo(
     () => pairAreas(clusters, report.map.worlds, modOf),
@@ -109,59 +112,61 @@ export function PairQuestions({
   };
   // Your rules, applied to the open places of this scan in one batch: the
   // same careful function as an answer, one undo for all of it.
-  const applyRules = async (wanted: readonly RuleHit[]) => {
-    setBusy("rules");
-    try {
-      const before = patchChoices;
-      const applied = await applyPairRules(api, takeEverySuggestion, {
-        choices: before,
-        hits: wanted,
-        survey,
-        worlds: report.map.worlds,
-        modOf,
-        onProgress: (done, total) => setProgress({ done, total, rules: true }),
-      });
-      const after =
-        applied.choices === before ? before : withBatch(latest.current, before, applied.choices);
-      setPatchChoices(after);
-      setRuled(r.applied(applied.places, applied.kept));
-      const result: TakeResult | null =
-        applied.results.length === 0
-          ? null
-          : {
-              choices: after,
-              taken: applied.results.flatMap((each) => each.taken),
-              left: applied.results.flatMap((each) => each.left),
-            };
-      setLast({ result, kept: applied.kept, before, after });
-    } finally {
-      setBusy(null);
-      setProgress(null);
-    }
-  };
-  const prefer = async (group: PairArea, mod: string) => {
-    setBusy(group.key);
-    try {
-      const before = patchChoices;
-      const result = await takeEverySuggestion(api, {
-        choices: before,
-        clusters: group.places,
-        survey,
-        worlds: report.map.worlds,
-        keep: (cluster) => sideOfMod(cluster, mod, modOf),
-        onProgress: (done, total) => setProgress({ done, total, rules: false }),
-      });
-      const after =
-        result.choices === before ? before : withBatch(latest.current, before, result.choices);
-      setPatchChoices(after);
-      const rule = keepRule(group, mod);
-      setRuled(null);
-      setLast({ result: { ...result, choices: after }, kept: 0, before, after, rule });
-    } finally {
-      setBusy(null);
-      setProgress(null);
-    }
-  };
+  const applyRules = (wanted: readonly RuleHit[]) =>
+    guard.run(async () => {
+      setBusy("rules");
+      try {
+        const before = patchChoices;
+        const applied = await applyPairRules(api, takeEverySuggestion, {
+          choices: before,
+          hits: wanted,
+          survey,
+          worlds: report.map.worlds,
+          modOf,
+          onProgress: (done, total) => setProgress({ done, total, rules: true }),
+        });
+        const after =
+          applied.choices === before ? before : withBatch(latest.current, before, applied.choices);
+        setPatchChoices(after);
+        setRuled(r.applied(applied.places, applied.kept));
+        const result: TakeResult | null =
+          applied.results.length === 0
+            ? null
+            : {
+                choices: after,
+                taken: applied.results.flatMap((each) => each.taken),
+                left: applied.results.flatMap((each) => each.left),
+              };
+        setLast({ result, kept: applied.kept, before, after });
+      } finally {
+        setBusy(null);
+        setProgress(null);
+      }
+    });
+  const prefer = (group: PairArea, mod: string) =>
+    guard.run(async () => {
+      setBusy(group.key);
+      try {
+        const before = patchChoices;
+        const result = await takeEverySuggestion(api, {
+          choices: before,
+          clusters: group.places,
+          survey,
+          worlds: report.map.worlds,
+          keep: (cluster) => sideOfMod(cluster, mod, modOf),
+          onProgress: (done, total) => setProgress({ done, total, rules: false }),
+        });
+        const after =
+          result.choices === before ? before : withBatch(latest.current, before, result.choices);
+        setPatchChoices(after);
+        const rule = keepRule(group, mod);
+        setRuled(null);
+        setLast({ result: { ...result, choices: after }, kept: 0, before, after, rule });
+      } finally {
+        setBusy(null);
+        setProgress(null);
+      }
+    });
   const keepBoth = (group: PairArea) => {
     const before = patchChoices;
     const after = keepBothAt(before, group.places);
@@ -216,6 +221,7 @@ export function PairQuestions({
           </ul>
         </section>
       )}
+      <ActionFailure error={guard.error} lang={lang} />
       {ruled !== null && <p role="status">{ruled}</p>}
       {groups.length > 0 && (
         <label className="pair-remember" title={r.rememberHint}>

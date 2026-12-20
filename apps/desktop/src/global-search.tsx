@@ -7,6 +7,7 @@ import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Session, useSession } from "./Actions";
+import { actionTexts } from "./action-texts";
 import type { Catalogue } from "./generated/catalogue";
 import type { FileHit } from "./generated/file-hit";
 import type { ObjectHit } from "./generated/object-hit";
@@ -27,6 +28,16 @@ import {
 } from "./search-index";
 import { Icon } from "./ui/icon";
 import "./global-search.css";
+
+/** Puts `text` on the clipboard; whether it got there. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Takes the window to where a result leads. */
 export function openResult(session: Session, entry: SearchEntry): void {
@@ -50,9 +61,8 @@ export function openResult(session: Session, entry: SearchEntry): void {
     case "file":
       if (target.mod !== null) {
         session.showDependency?.({ mod: target.mod });
-      } else {
-        void navigator.clipboard?.writeText(target.path).catch(() => undefined);
       }
+      // A file of no mod is copied by the palette itself, which says whether it worked.
       break;
     case "asset":
       session.openAsset?.(target.id);
@@ -235,6 +245,7 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(0);
   // The path of a file without a mod, copied; the palette stays open to say so.
   const [copied, setCopied] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
@@ -271,6 +282,7 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     setActive(0);
     setCopied(null);
+    setCopyFailed(false);
   }, [query]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list is looked at again when its results change
   useEffect(() => {
@@ -281,8 +293,13 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
   const open = (entry: SearchEntry | undefined) => {
     if (entry !== undefined) {
       if (entry.target.type === "file" && entry.target.mod === null) {
-        openResult(session, entry);
-        setCopied(entry.target.path);
+        const path = entry.target.path;
+        setCopyFailed(false);
+        setCopied(null);
+        void copyText(path).then((ok) => {
+          setCopied(ok ? path : null);
+          setCopyFailed(!ok);
+        });
         return;
       }
       onClose();
@@ -396,19 +413,21 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
           })}
         </div>
         <p className="search-foot aside">
-          {copied !== null
-            ? w.copied(copied)
-            : trimmed.length < 2
-              ? w.hint
-              : secret
-                ? w.keys
-                : things.loading
-                  ? w.thingsLoading
-                  : setup.busy
-                    ? w.setupLoading
-                    : found.length === 0
-                      ? w.none(trimmed)
-                      : w.keys}
+          {copyFailed
+            ? actionTexts[lang].copyFailed
+            : copied !== null
+              ? w.copied(copied)
+              : trimmed.length < 2
+                ? w.hint
+                : secret
+                  ? w.keys
+                  : things.loading
+                    ? w.thingsLoading
+                    : setup.busy
+                      ? w.setupLoading
+                      : found.length === 0
+                        ? w.none(trimmed)
+                        : w.keys}
         </p>
       </div>
     </div>

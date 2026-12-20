@@ -4,6 +4,7 @@
 // it win, each with a preview of what it does before it is taken.
 
 import { useMemo, useRef, useState } from "react";
+import { ActionFailure } from "./action-failure";
 import "./trouble.css";
 import { ActionResult, useAction, useSession } from "./Actions";
 import { activePatch } from "./book";
@@ -24,6 +25,7 @@ import { takeWay, type WayResult } from "./trouble-run";
 import { useTroubleTexts } from "./trouble-texts";
 import type { Tone } from "./ui/kit";
 import { Chip, UndoButton } from "./ui/kit";
+import { useGuarded } from "./use-guarded";
 
 /** The tone of a grade's chip. */
 export const GRADE_TONE: Record<ModTrouble["grade"], Tone> = {
@@ -221,7 +223,7 @@ function PatchWay({
   clusters: readonly Cluster[];
 }) {
   const x = useTroubleTexts();
-  const { api, patchChoices, setPatchChoices, book } = useSession();
+  const { api, lang, patchChoices, setPatchChoices, book } = useSession();
   const latest = useRef(patchChoices);
   latest.current = patchChoices;
   const modOf = useMemo(() => pluginMods(report), [report]);
@@ -235,7 +237,8 @@ function PatchWay({
     [way, report, trouble.plugins],
   );
   const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const guard = useGuarded();
+  const busy = guard.busy;
   const [done, setDone] = useState<{
     result: WayResult;
     before: typeof patchChoices;
@@ -243,9 +246,8 @@ function PatchWay({
   } | null>(null);
   const patch = (book === null ? undefined : activePatch(book))?.name ?? "";
   const text = x[way];
-  const take = async () => {
-    setBusy(true);
-    try {
+  const take = () =>
+    guard.run(async () => {
       const before = patchChoices;
       const result = await takeWay(
         api,
@@ -264,10 +266,7 @@ function PatchWay({
       setPatchChoices(after);
       setDone({ result: { ...result, choices: after }, before, after });
       setAsking(false);
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
   return (
     <section className="trouble-way" data-way={way}>
       <h4>{text.title}</h4>
@@ -306,6 +305,7 @@ function PatchWay({
           {text.button}
         </button>
       )}
+      <ActionFailure error={guard.error} lang={lang} />
       {done !== null && (
         <div role="status" className="trouble-done">
           {done.result.result.taken.length === 0 ? (

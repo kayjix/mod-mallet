@@ -1,7 +1,10 @@
 import { ArrowDown, ArrowUp, Check, Swords, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
 import { tallyOf } from "./action-outcomes";
+import { errorText } from "./action-run";
+import { actionTexts } from "./action-texts";
 import { AssetPlaces } from "./asset-places";
 import { useAssetsTexts } from "./assets-texts";
 import { DuelSameness, OtherFileStage } from "./CompareOtherFile";
@@ -780,9 +783,9 @@ export function DuelDecision({
   rendered: RenderedDuel;
   byId: Map<string, RenderedFinding>;
 }) {
-  const { t, decisions, decide, showPatch, mods, ranking } = useSession();
+  const { t, lang, decisions, decide, showPatch, mods, ranking } = useSession();
   const { duel } = rendered;
-  const { busy, applied, pick } = usePick(rendered, byId);
+  const { busy, applied, error, pick } = usePick(rendered, byId);
   const names = duelNames(duel, mods);
   const decided = decisions[duel.id];
   const suggested = duel.suggestion?.side;
@@ -882,6 +885,7 @@ export function DuelDecision({
             {applied.restart && <RestartVortexButton />}
           </Notice>
         )}
+      <ActionFailure error={error} lang={lang} />
     </div>
   );
 }
@@ -965,75 +969,86 @@ function RankingPanel({
     setSteps([]);
     setRestart(false);
     let choices = session.patchChoices;
-    // Files chosen in Assets stay as chosen; read once for every pair.
-    const chosen = await chosenFiles(session.api);
-    // Vortex deploys once, after the last pair, not after each.
-    let toDeploy = false;
-    let kept = 0;
     let hidden = 0;
-    let failed = 0;
-    let decidedNow = 0;
-    const byHand: string[] = [];
-    let stopped: string | null = null;
-    setProgress({ done: 0, total: deciding.length });
-    for (const [index, rendered] of deciding.entries()) {
-      const { duel } = rendered;
-      const side = rankedSide(duel, list);
-      if (side === null) {
-        continue;
+    try {
+      // Files chosen in Assets stay as chosen; read once for every pair.
+      const chosen = await chosenFiles(session.api);
+      // Vortex deploys once, after the last pair, not after each.
+      let toDeploy = false;
+      let kept = 0;
+      let failed = 0;
+      let decidedNow = 0;
+      const byHand: string[] = [];
+      let stopped: string | null = null;
+      setProgress({ done: 0, total: deciding.length });
+      for (const [index, rendered] of deciding.entries()) {
+        const { duel } = rendered;
+        const side = rankedSide(duel, list);
+        if (side === null) {
+          continue;
+        }
+        const applied = await resolveDuel(session, duel, byId, side, choices, {
+          steps: rendered.resolutionSteps,
+          deploy: false,
+          chosen,
+        });
+        failed += applied.failed;
+        byHand.push(...applied.byHand);
+        toDeploy ||= applied.toDeploy;
+        kept += sideActions(duel, side, chosen).kept;
+        if (applied.restart) {
+          setRestart(true);
+        }
+        if (applied.unreachable) {
+          // Without the mod manager nothing more can happen; what was
+          // decided so far stays decided.
+          stopped = applied.messages[applied.messages.length - 1] ?? null;
+          break;
+        }
+        choices = applied.choices;
+        hidden += applied.hidden;
+        decide(duel.id, side);
+        decidedNow += 1;
+        setProgress({ done: index + 1, total: deciding.length });
       }
-      const applied = await resolveDuel(session, duel, byId, side, choices, {
-        steps: rendered.resolutionSteps,
-        deploy: false,
-        chosen,
-      });
-      failed += applied.failed;
-      byHand.push(...applied.byHand);
-      toDeploy ||= applied.toDeploy;
-      kept += sideActions(duel, side, chosen).kept;
-      if (applied.restart) {
-        setRestart(true);
-      }
-      if (applied.unreachable) {
-        // Without the mod manager nothing more can happen; what was
-        // decided so far stays decided.
-        stopped = applied.messages[applied.messages.length - 1] ?? null;
-        break;
-      }
-      choices = applied.choices;
-      hidden += applied.hidden;
-      decide(duel.id, side);
-      decidedNow += 1;
-      setProgress({ done: index + 1, total: deciding.length });
-    }
-    let deployed: string | null = null;
-    if (toDeploy) {
-      try {
-        const outcome = await session.api.runAction({ type: "deploy" }, session.lang);
-        deployed = outcome.message;
-        if (tallyOf(outcome.outcome.status) === "failed") {
+      let deployed: string | null = null;
+      if (toDeploy) {
+        try {
+          const outcome = await session.api.runAction({ type: "deploy" }, session.lang);
+          deployed = outcome.message;
+          if (tallyOf(outcome.outcome.status) === "failed") {
+            failed += 1;
+          }
+        } catch (error: unknown) {
+          deployed = String(error);
           failed += 1;
         }
-      } catch (error: unknown) {
-        deployed = String(error);
-        failed += 1;
       }
+      if (hidden > 0) {
+        setPatchChoices(choices);
+      }
+      setSteps([...new Set(byHand)]);
+      setProgress(null);
+      setResult(
+        [
+          t.rankingDone(decidedNow, hidden, failed),
+          kept > 0 ? t.duelKeptChosen(kept) : null,
+          deployed,
+          stopped,
+        ]
+          .filter((part) => part !== null)
+          .join(" "),
+      );
+    } catch (error: unknown) {
+      // What was decided before the failure stays decided; its hidden
+      // findings are kept, and the user is told where it stopped.
+      if (hidden > 0) {
+        setPatchChoices(choices);
+      }
+      setResult(actionTexts[session.lang].failed(errorText(error)));
+    } finally {
+      setProgress(null);
     }
-    if (hidden > 0) {
-      setPatchChoices(choices);
-    }
-    setSteps([...new Set(byHand)]);
-    setProgress(null);
-    setResult(
-      [
-        t.rankingDone(decidedNow, hidden, failed),
-        kept > 0 ? t.duelKeptChosen(kept) : null,
-        deployed,
-        stopped,
-      ]
-        .filter((part) => part !== null)
-        .join(" "),
-    );
   };
 
   return (

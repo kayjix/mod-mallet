@@ -45,6 +45,8 @@ export interface WhatIsHereTexts {
   readMore: string;
   reading: string;
   readAll: string;
+  /** Said where some places could not be read, so they are left out of the next round. */
+  readFailed: (count: number) => string;
 }
 
 const en: WhatIsHereTexts = {
@@ -91,6 +93,8 @@ const en: WhatIsHereTexts = {
   readMore: "Look in more places",
   reading: "Reading places...",
   readAll: "Every place with something to decide was read.",
+  readFailed: (count) =>
+    count === 1 ? "1 place could not be read." : `${count} places could not be read.`,
 };
 
 const de: WhatIsHereTexts = {
@@ -139,6 +143,10 @@ const de: WhatIsHereTexts = {
   readMore: "In weiteren Orten nachsehen",
   reading: "Lese Orte...",
   readAll: "Jeder Ort mit etwas zu entscheiden wurde gelesen.",
+  readFailed: (count) =>
+    count === 1
+      ? "1 Ort konnte nicht gelesen werden."
+      : `${count} Orte konnten nicht gelesen werden.`,
 };
 
 export const whatIsHereTexts: Record<Lang, WhatIsHereTexts> = { en, de };

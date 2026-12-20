@@ -6,6 +6,7 @@ import { ArrowLeftRight, ArrowUpRight } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDecisions, useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
 import { AreaLayer, LOOK, objectKey } from "./area-layer";
 import { isCollision, stepOf } from "./arrange";
 import { AutomaticRun } from "./automatic-run";
@@ -81,6 +82,7 @@ import {
 import { Disclosure, DisclosureMark } from "./ui/disclosure";
 import { Icon } from "./ui/icon";
 import { type MenuItem, OverflowMenu } from "./ui/overflow-menu";
+import { useGuarded } from "./use-guarded";
 import { useWizardTexts } from "./use-home-texts";
 import { Eye } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery } from "./walkways";
@@ -538,6 +540,7 @@ export function CollisionsStep({
   latestChoices.current = patchChoices;
   // What the last batch of suggestions taken did, with the choices before it.
   const [taken, setTaken] = useState<{ result: TakeResult; before: PatchChoices } | null>(null);
+  const takeGuard = useGuarded();
   // How far "Take suggestions" has come: it asks the game about each place in turn.
   const [taking, setTaking] = useState<{ done: number; total: number } | null>(null);
   const wz = useWizardTexts();
@@ -1262,11 +1265,12 @@ export function CollisionsStep({
         title={c.takeTip}
         disabled={clear.length === 0 || measuring !== null || taking !== null}
         onClick={() => {
-          takeAll().catch(() => {});
+          void takeGuard.run(takeAll);
         }}
       >
         {c.take(clear.length)}
       </button>
+      <ActionFailure error={takeGuard.error} lang={lang} row />
       {taking !== null && (
         <BatchProgress
           done={taking.done}

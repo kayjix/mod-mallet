@@ -19,6 +19,7 @@ import { IconButton, Select } from "./ui/controls";
 import { Icon } from "./ui/icon";
 import "./work-panel.css";
 import { CopyButton, useDecisions, useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
 import { ActionPlaceInfo } from "./action-places";
 import { MoveApartChoice, MoveApartPanel, useMoveApart } from "./apart-panel";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
@@ -162,6 +163,7 @@ import { IconBadge, SignButton } from "./ui/icon-badge";
 import { Chip, EmptyState, SearchSort, Toolbar } from "./ui/kit";
 import { NotesInFull, Notice, NoticeRow } from "./ui/notice";
 import { OverflowMenu } from "./ui/overflow-menu";
+import { useGuarded } from "./use-guarded";
 import { ExtraViewTools, type ViewToolSpec } from "./view-tool-control";
 import { Eye, useMarkings } from "./view-tools";
 import { PathIcon, useWalkedOn, useWalkTexts, type WalkQuery, walkedOn } from "./walkways";
@@ -1055,7 +1057,8 @@ export function Collisions({
   // What the last batch of suggestions taken did, with the choices before
   // it for the undo, and whether one is being taken.
   const [taken, setTaken] = useState<{ result: TakeResult; before: PatchChoices } | null>(null);
-  const [taking, setTaking] = useState(false);
+  const take = useGuarded();
+  const taking = take.busy;
   const choicesNow = useRef(choices);
   choicesNow.current = choices;
   // What the game ties in among the passage's parts, asked as soon as the
@@ -1416,9 +1419,8 @@ export function Collisions({
   // (`take-suggestions.ts`), with what Step by step measured.
   const survey = measuredPlaces.of(report);
   const suggested = suggestedPlaces(places, survey);
-  const takeAll = async () => {
-    setTaking(true);
-    try {
+  const takeAll = () =>
+    take.run(async () => {
       const before = choicesNow.current;
       const result = await takeEverySuggestion(api, {
         choices: before,
@@ -1432,10 +1434,7 @@ export function Collisions({
         setPatchChoices(after);
       }
       setTaken({ result: { ...result, choices: after }, before });
-    } finally {
-      setTaking(false);
-    }
-  };
+    });
   const takeSuggestions = (suggested.length > 0 || taking) && (
     <button
       type="button"
@@ -1444,7 +1443,7 @@ export function Collisions({
       aria-label={stepTexts.take(suggested.length)}
       disabled={taking}
       onClick={() => {
-        takeAll().catch(() => setTaking(false));
+        void takeAll();
       }}
     >
       <Icon of={Sparkles} />
@@ -1480,6 +1479,7 @@ export function Collisions({
       go(item);
     }
   };
+  const takeFailure = <ActionFailure error={take.error} lang={lang} />;
   const takenNote = taken !== null && (
     <TakenNote
       result={taken.result}
@@ -1631,6 +1631,7 @@ export function Collisions({
 
   return (
     <section className="work work-spots">
+      {takeFailure}
       {takenNote}
       <div className="work-bench">
         <div className="work-left">

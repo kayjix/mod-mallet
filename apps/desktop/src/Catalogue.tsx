@@ -5,6 +5,8 @@
 import { Check, Pencil } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionResult, type ActionState, useAction, useSession } from "./Actions";
+import { ActionFailure } from "./action-failure";
+import { errorText } from "./action-run";
 import { AssetPlaces } from "./asset-places";
 import { useRowScale, WindowedList } from "./CatalogueWindow";
 import { setInGroup } from "./catalogue-groups";
@@ -185,12 +187,26 @@ export function CatalogueView({
   const [selected, setSelected] = useState<Selection | null>(null);
   // The versions of things the user put into the game, by thing.
   const [choices, setChoices] = useState<Record<string, string>>({});
+  // Why the choices could not be read or written; shown, never taken for "nothing chosen".
+  const [choiceError, setChoiceError] = useState<string | null>(null);
   useEffect(() => {
-    api.assetChoices().then(setChoices, () => setChoices({}));
+    api.assetChoices().then(
+      (found) => {
+        setChoices(found);
+        setChoiceError(null);
+      },
+      (reason: unknown) => setChoiceError(errorText(reason)),
+    );
   }, [api]);
   const choose = useCallback(
     (id: string, version: string | null, files?: string[]) => {
-      api.setAssetChoice(id, version, files).then(setChoices, () => undefined);
+      api.setAssetChoice(id, version, files).then(
+        (found) => {
+          setChoices(found);
+          setChoiceError(null);
+        },
+        (reason: unknown) => setChoiceError(errorText(reason)),
+      );
     },
     [api],
   );
@@ -263,6 +279,7 @@ export function CatalogueView({
           />
         }
       />
+      <ActionFailure error={choiceError} lang={lang} />
       <div className="catalogue">
         <aside className="catalogue-left">
           <Toolbar stacked className="catalogue-filters">
@@ -277,7 +294,7 @@ export function CatalogueView({
                 <option value="mods">{c.originMods}</option>
                 <option value="changed">{c.originChanged}</option>
                 {index.mods.length > 0 && (
-                  <optgroup label="Mods">
+                  <optgroup label={c.originMods}>
                     {index.mods.map(([mod, count]) => (
                       <option key={mod} value={`mod:${mod}`}>
                         {c.originMod(mod)} ({count})

@@ -8,6 +8,8 @@
 
 import { useEffect, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
+import { errorText } from "./action-run";
+import { actionTexts } from "./action-texts";
 import { doorMergeTexts } from "./door-merge-texts";
 import { DoorPanel } from "./doors";
 import type { AreaObject } from "./generated/area-objects";
@@ -194,7 +196,13 @@ function MergePreview({
       return;
     }
     setRefusedPlan(null);
-    await api.setDoorMerge(a, b, true);
+    try {
+      await api.setDoorMerge(a, b, true);
+    } catch (error: unknown) {
+      // Nothing was stored, so nothing is hidden and nothing is scanned again.
+      setRefusedPlan(actionTexts[lang].failed(errorText(error)));
+      return;
+    }
     // Until the next scan groups them, the others are hidden on their own:
     // the group then reads that as keeping this door, with its plan.
     const shown = decisions.whatIf(decisions.show([plan.keep]));

@@ -1,13 +1,16 @@
 // The games Mod Mallet knows and the one the user looks at.
 
 import { useCallback, useEffect, useState } from "react";
+import { errorText } from "./action-run";
 import type { Api } from "./api";
 import type { GameChoice, KnownGame } from "./generated/game-choice";
 
 /** What the window knows about the games, and how to switch between them. */
 export interface Games {
-  /** `null` until the Rust side has answered. */
+  /** `null` until the Rust side has answered, or where it could not. */
   choice: GameChoice | null;
+  /** Why the games could not be read, so that this is not mistaken for loading. */
+  error: string | null;
   /** The game looked at, once known. */
   active: KnownGame | null;
   /** Makes `id` the game to look at and starts the window over for it. */
@@ -21,6 +24,7 @@ export interface Games {
  */
 export function useGames(api: Api): Games {
   const [choice, setChoice] = useState<GameChoice | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let outdated = false;
     api
@@ -28,9 +32,14 @@ export function useGames(api: Api): Games {
       .then((games) => {
         if (!outdated) {
           setChoice(games);
+          setError(null);
         }
       })
-      .catch(() => {});
+      .catch((reason: unknown) => {
+        if (!outdated) {
+          setError(errorText(reason));
+        }
+      });
     return () => {
       outdated = true;
     };
@@ -48,7 +57,7 @@ export function useGames(api: Api): Games {
   );
 
   const active = choice?.games.find((game) => game.id === choice.active) ?? null;
-  return { choice, active, select };
+  return { choice, error, active, select };
 }
 
 /** Whether a game can be looked at: Mod Mallet reads it and it is here. */
