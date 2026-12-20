@@ -6,7 +6,7 @@ import type { Lang } from "./i18n";
 import { Notice } from "./ui/kit";
 
 /** The lookups a decision can wait for. */
-export type UnknownWhat = "ties" | "walks" | "chosenFiles" | "volumes" | "places";
+export type UnknownWhat = "ties" | "walks" | "anchors";
 
 /** The notice that `what` is not known, with a button to ask again. */
 export function LookupUnknown({

@@ -21,6 +21,7 @@ import "./work-panel.css";
 import { CopyButton, useDecisions, useSession } from "./Actions";
 import { ActionFailure } from "./action-failure";
 import { ActionPlaceInfo } from "./action-places";
+import { actionTexts } from "./action-texts";
 import { MoveApartChoice, MoveApartPanel, useMoveApart } from "./apart-panel";
 import { type AreaLayer, objectKey, type PartTools } from "./area-layer";
 import { isCollision } from "./arrange";
@@ -2587,6 +2588,10 @@ function Spot(props: SpotProps & SpotFrameProps) {
     location.type === "interior" || at === null ? null : [at[0], at[1]],
     walkQueries,
   );
+  // Where characters walk is asked or could not be read: nothing that
+  // takes parts away is offered on the word of "nobody walks here".
+  const walksUnknown = walked === null;
+  const unknownSay = actionTexts[lang].unknown;
   /** The parts of a side characters walk on, and how many pieces of path lie on them. */
   const walkedOf = (side: Pick<Side, "parts">) => {
     const parts = side.parts.filter(
@@ -2830,7 +2835,7 @@ function Spot(props: SpotProps & SpotFrameProps) {
               <button
                 type="button"
                 className="small"
-                disabled={objects.length === 0}
+                disabled={objects.length === 0 || walksUnknown}
                 title={`${own.aroundHideHere(objects.length, wandLevel)}. ${own.aroundHideHint}`}
                 onClick={() => {
                   setAroundPreview(null);
@@ -2953,11 +2958,13 @@ function Spot(props: SpotProps & SpotFrameProps) {
             const keep = (kept: Side, gone: Side, key: string): DecisionChoice => ({
               id: `keep:${kept.plugin}`,
               label: bar.keep(shortName(kept.plugin)),
-              hint: gone.hideable
-                ? withKey(bar.keepTip(shortName(kept.plugin), shortName(gone.plugin)), key)
-                : t.workCannotHide,
+              hint: !gone.hideable
+                ? t.workCannotHide
+                : walksUnknown
+                  ? unknownSay.walks
+                  : withKey(bar.keepTip(shortName(kept.plugin), shortName(gone.plugin)), key),
               pressed: decided === gone.plugin && !props.keptAsGame,
-              disabled: !gone.hideable,
+              disabled: !gone.hideable || walksUnknown,
               mark: gone.suggested ? t.patchSuggested : undefined,
               onPick: () => props.onDecide(gone.plugin),
             });
@@ -2976,10 +2983,10 @@ function Spot(props: SpotProps & SpotFrameProps) {
               {
                 id: "game",
                 label: bar.originalGame,
-                hint: bar.originalGameTip,
+                hint: walksUnknown ? unknownSay.walks : bar.originalGameTip,
                 icon: <GameIcon />,
                 pressed: props.keptAsGame,
-                disabled: !barFirst.hideable || !barSecond.hideable,
+                disabled: !barFirst.hideable || !barSecond.hideable || walksUnknown,
                 onPick: props.onGame,
               },
               keep(barSecond, barFirst, keycap("spots.hideFirst")),
@@ -2990,9 +2997,13 @@ function Spot(props: SpotProps & SpotFrameProps) {
               (side, at): DecisionChoice => ({
                 id: `hide:${side.plugin}`,
                 label: `${t.workHideVerb} ${shortName(side.plugin)}`,
-                hint: side.hideable ? undefined : t.workCannotHide,
+                hint: !side.hideable
+                  ? t.workCannotHide
+                  : walksUnknown
+                    ? unknownSay.walks
+                    : undefined,
                 pressed: decided === side.plugin,
-                disabled: !side.hideable,
+                disabled: !side.hideable || walksUnknown,
                 keycap:
                   at === 0 ? keycap("spots.hideFirst") : at === 1 ? keycap("spots.hideSecond") : "",
                 mark: side.suggested ? t.patchSuggested : undefined,

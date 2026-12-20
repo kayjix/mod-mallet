@@ -67,14 +67,13 @@ test("nothing to decide only when every file the two disagree about was compared
 });
 
 test("lines too many to align are paired by place and equal ones stay the same", () => {
-  const lines = (count: number, odd: number) =>
-    Array.from({ length: count }, (_, index) => (index === odd ? "changed" : `line ${index}`));
-  // 2100 x 2100 lines is beyond the cell limit; one line differs and the first lines differ in length.
-  const a = ["head", ...lines(2100, 1000)].join("\n");
-  const b = [
-    "tail",
-    ...lines(2100, 1000).map((line) => (line === "changed" ? "other" : line)),
-  ].join("\n");
-  const rows = diffLines(a, b).filter((row) => row.kind === "changed");
-  assert.ok(rows.length <= 2, `only the lines that differ are changed, got ${rows.length}`);
+  const lines = Array.from({ length: 2100 }, (_, index) => `line ${index}`);
+  // The first and last lines differ, so nothing is trimmed and the middle
+  // (2102 x 2102 cells) is beyond the cell limit.
+  const a = ["head", ...lines, "end a"].join("\n");
+  const b = ["tail", ...lines, "end b"].join("\n");
+  const rows = diffLines(a, b);
+  const changed = rows.filter((row) => row.kind === "changed");
+  assert.equal(changed.length, 2, "only the two lines that differ are changed");
+  assert.ok(rows.some((row) => row.kind === "same" && row.text === "line 0"));
 });

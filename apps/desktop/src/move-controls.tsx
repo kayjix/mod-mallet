@@ -6,7 +6,7 @@
 // place, whether characters walk on it); a line in the collisions' spot
 // panel; and the plugin of moves on the patch page.
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDecisions, useSession } from "./Actions";
 import { type AnchorsByKey, anchorsByKey } from "./anchor-lookup";
 import type { Api } from "./api";
@@ -99,20 +99,29 @@ export function useAnchorsOf(place: string | null, objects: AreaObject[]) {
   return found;
 }
 
-/** How many pieces of path the game uses lie on `objects`; null while asking. */
+/**
+ * How many pieces of path the game uses lie on `objects`: `pieces` is null
+ * while asking and where the lookup `failed` (never read as none), and
+ * `retry` asks again.
+ */
 export function useWalked(place: string | null, interior: boolean, objects: AreaObject[]) {
   const { api } = useSession();
   const [pieces, setPieces] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((count) => count + 1), []);
   const key = objects.map((object) => matchKey(object.id)).join(",");
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the objects.
   useEffect(() => {
     const first = objects[0];
     if (place === null || first === undefined) {
       setPieces(0);
+      setFailed(false);
       return;
     }
     let outdated = false;
     setPieces(null);
+    setFailed(false);
     walkedOn(
       api,
       place,
@@ -128,13 +137,14 @@ export function useWalked(place: string | null, interior: boolean, objects: Area
         // Not known stays null: "nobody walks here" is only said where it is known.
         if (!outdated) {
           setPieces(null);
+          setFailed(true);
         }
       });
     return () => {
       outdated = true;
     };
-  }, [api, place, interior, key]);
-  return pieces;
+  }, [api, place, interior, key, attempt]);
+  return { pieces, failed, retry };
 }
 
 /** An object's name for people. */
