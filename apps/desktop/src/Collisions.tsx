@@ -69,7 +69,7 @@ import {
   staying,
   unnamedParts,
 } from "./passage-choices";
-import { type PassageVersion, tiedIn, usePassageSegments } from "./passage-view";
+import { type PassageVersion, type TiedIn, tiedIn, usePassageSegments } from "./passage-view";
 import { passagePlace } from "./passages";
 import {
   chooseFinding,
@@ -85,7 +85,6 @@ import {
   spotKey,
   undecideSpot,
 } from "./patch";
-
 import { hiddenWithoutConflict } from "./provenance";
 import {
   passageRestores,
@@ -663,14 +662,16 @@ export function Collisions({
   const [ties, setTies] = useState<{
     key: string;
     tied: Map<string, ObjectAnchors> | null;
+    plugins: string[];
   } | null>(null);
   const [tiesAttempt, setTiesAttempt] = useState(0);
   const [unknownAt, setUnknownAt] = useState<"ties" | "walks" | null>(null);
+  const [unknownPlugins, setUnknownPlugins] = useState<string[]>([]);
   const tiesAsked = useRef<string | null>(null);
-  const tiedFor = (cluster: Cluster, item: Item): Promise<Map<string, ObjectAnchors> | null> => {
+  const tiedFor = (cluster: Cluster, item: Item): Promise<TiedIn> => {
     const passage = cluster.passage?.passage;
     if (passage === undefined) {
-      return Promise.resolve(new Map());
+      return Promise.resolve({ tied: new Map(), plugins: [] });
     }
     const { location } = item.spot;
     const place = worldOrCell(location);
@@ -690,15 +691,16 @@ export function Collisions({
       return;
     }
     tiesAsked.current = tiesKey;
-    void tiedForNow.current(openedPassage, passageItem).then((tied) => {
+    void tiedForNow.current(openedPassage, passageItem).then(({ tied, plugins }) => {
       if (tied === null) {
         // Not known: asked again by "Try again", not remembered for this passage.
         tiesAsked.current = null;
       }
-      setTies({ key: tiesKey, tied });
+      setTies({ key: tiesKey, tied, plugins });
     });
   }, [tiesKey, openedPassage, passageItem, tiesAttempt]);
   const tiesNow = ties !== null && ties.key === tiesKey ? ties.tied : null;
+  const tiesPlugins = ties !== null && ties.key === tiesKey ? ties.plugins : [];
   const tiesFailed = ties !== null && ties.key === tiesKey && ties.tied === null;
   // Where characters walk on the passage's parts (ADR 0051), asked as soon
   // as it is open: a part they walk on stays when a version is kept, as in
@@ -825,13 +827,16 @@ export function Collisions({
       setDeciding(true);
       const walk = passageWalk;
       void Promise.all([
-        tiesNow ?? tiedFor(cluster, passageItem),
+        tiesNow !== null
+          ? Promise.resolve({ tied: tiesNow, plugins: [] as string[] })
+          : tiedFor(cluster, passageItem),
         passageWalked ??
           (walk === null
             ? Promise.resolve(new Map<string, number>())
             : walkedOn(api, walk.place, walk.centre, walk.queries).catch(() => null)),
-      ]).then(([tied, walked]) => {
+      ]).then(([{ tied, plugins }, walked]) => {
         setDeciding(false);
+        setUnknownPlugins(plugins);
         // What is not known keeps its parts: nothing is hidden, and the user is told.
         if (tied === null) {
           setUnknownAt("ties");
@@ -922,8 +927,11 @@ export function Collisions({
     const passage = openedPassage?.passage?.passage;
     // While the walks or the ties are not known, nothing is said to stay or to go:
     // the head says so (LookupUnknown) where they could not be read.
-    if (passage === undefined || passageWalked === null || tiesNow === null) {
+    if (passage === undefined) {
       return [];
+    }
+    if (passageWalked === null || tiesNow === null) {
+      return null;
     }
     // Decided against one side: wholly, or with spots left open around
     // parts that stay (what they walk on, or what the game ties in).
@@ -1354,6 +1362,10 @@ export function Collisions({
                             tiesFailed || passageWalksFailed || unknownAt !== null
                               ? {
                                   what: tiesFailed || unknownAt === "ties" ? "ties" : "walks",
+                                  plugins:
+                                    tiesFailed || unknownAt === "ties"
+                                      ? [...new Set([...tiesPlugins, ...unknownPlugins])]
+                                      : [],
                                   onRetry: () => {
                                     setUnknownAt(null);
                                     setTiesAttempt((n) => n + 1);

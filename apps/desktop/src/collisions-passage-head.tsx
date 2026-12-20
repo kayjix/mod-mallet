@@ -35,8 +35,8 @@ export interface PassageHeadBlockProps {
   setOutcome: Dispatch<SetStateAction<PassageOutcomeNote | null>>;
   /** Whether a decision waits for what the game ties in. */
   deciding: boolean;
-  /** What of the side given up stays, as the passage is decided now. */
-  stays: StayingPart[];
+  /** What of the side given up stays, as the passage is decided now; null while that is not known. */
+  stays: StayingPart[] | null;
   /** The version pointed at, and what keeping it would do; null while none is. */
   version: PassageVersion;
   previewed: PassagePreview | null;
@@ -54,7 +54,7 @@ export interface PassageHeadBlockProps {
   checkedDay: number | null;
   notFine: NotFineMark | null;
   /** What could not be read, with how to ask again; null when nothing failed. */
-  unknown: { what: UnknownWhat; onRetry: () => void } | null;
+  unknown: { what: UnknownWhat; plugins?: readonly string[]; onRetry: () => void } | null;
 }
 
 /** The passage panel with the notice of what could not be read under it. */
@@ -76,7 +76,8 @@ export function PassageHeadBlock(props: PassageHeadBlockProps) {
         segments={props.segments}
         outcome={outcome !== null && outcome.done.key === cluster.key ? outcome.done : null}
         pending={props.deciding}
-        stays={props.stays}
+        stays={props.stays ?? []}
+        checking={props.stays === null && props.unknown === null}
         previewed={
           props.previewed === null || props.version === "now" || props.version === null
             ? null
@@ -130,7 +131,12 @@ export function PassageHeadBlock(props: PassageHeadBlockProps) {
         }}
       />
       {props.unknown !== null && (
-        <LookupUnknown what={props.unknown.what} lang={lang} onRetry={props.unknown.onRetry} />
+        <LookupUnknown
+          what={props.unknown.what}
+          lang={lang}
+          plugins={props.unknown.plugins}
+          onRetry={props.unknown.onRetry}
+        />
       )}
     </>
   );
