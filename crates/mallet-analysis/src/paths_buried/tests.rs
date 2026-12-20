@@ -309,9 +309,25 @@ fn groups_follow_the_edges() {
 }
 
 #[test]
+fn a_mesh_that_is_not_among_the_paths_read_is_never_approved() {
+    let used = vec![strip(0x10, 0, 3, 0)];
+    let unknown = id("made-up.esp", 0x77);
+    // Nothing can be cut out of a mesh that is not there, and paths left as
+    // they were prove nothing.
+    assert_eq!(dissolved(&used, &unknown, &[0, 1]), None);
+    assert_eq!(dissolvable(&used, &unknown, &[0, 1], &[]), (Vec::new(), 2));
+    // The same for a version the game does not use.
+    let mut unused = used.clone();
+    unused[0].used = false;
+    let known = unused[0].id.clone();
+    assert_eq!(dissolved(&unused, &known, &[0, 1]), None);
+    assert_eq!(dissolvable(&unused, &known, &[0, 1], &[]), (Vec::new(), 2));
+}
+
+#[test]
 fn dissolving_keeps_every_number() {
     let used = vec![strip(0x10, 0, 3, 0)];
-    let after = dissolved(&used, &used[0].id, &[2, 3]);
+    let after = dissolved(&used, &used[0].id, &[2, 3]).unwrap();
     assert_eq!(after[0].triangles, used[0].triangles);
     assert!(
         after[0].edges[2]

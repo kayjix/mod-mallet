@@ -371,33 +371,47 @@ pub(super) fn step_across<'a>(
                 continue;
             }
             // The corners of the step among the corners; an edge of new
-            // triangles is cut where the step begins and ends.
+            // triangles is cut where the step begins and ends. A way that is
+            // given up after a cut takes the cut back, and an open edge is
+            // joined only once the step is laid: nothing is left of a step
+            // that was not.
+            let mut tried = Tried::of(triangles);
             let Some((a, b)) = cut_edge(
                 triangles,
                 corners,
                 corner_at,
                 candidate.edge,
                 (step.a, step.b),
+                &mut tried,
             ) else {
+                tried.take_back(triangles);
                 continue;
             };
             let ends = match target.of {
-                Of::New(from, to) => {
-                    cut_edge(triangles, corners, corner_at, (from, to), (step.c, step.d))
-                }
+                Of::New(from, to) => cut_edge(
+                    triangles,
+                    corners,
+                    corner_at,
+                    (from, to),
+                    (step.c, step.d),
+                    &mut tried,
+                )
+                .map(|ends| (ends, None)),
                 Of::Old(number) => sides.get(number).and_then(|side| {
                     let (to, from) = (corner_at(side.to, corners), corner_at(side.from, corners));
-                    (to != from).then(|| {
-                        side_map.insert((from, to), side);
-                        (to, from)
-                    })
+                    (to != from).then_some(((to, from), Some(((from, to), side))))
                 }),
             };
-            let Some((c, d)) = ends else {
+            let Some(((c, d), join)) = ends else {
+                tried.take_back(triangles);
                 continue;
             };
             if [a, b].contains(&c) || [a, b].contains(&d) {
+                tried.take_back(triangles);
                 continue;
+            }
+            if let Some((edge, side)) = join {
+                side_map.insert(edge, side);
             }
             triangles.push([b, a, d]);
             triangles.push([d, c, b]);
@@ -416,12 +430,14 @@ pub(super) fn step_across<'a>(
 /// edge is an edge of its own, and gives the corners of that stretch. Where
 /// `from` and `to` are the ends of the edge nothing is cut. `None` where no
 /// triangle has the edge or the cut would leave a triangle without area.
+/// What it changes is noted in `tried`, to take it back.
 fn cut_edge(
     triangles: &mut Vec<[usize; 3]>,
     corners: &mut Vec<Point>,
     corner_at: &mut dyn FnMut(Point, &mut Vec<Point>) -> usize,
     edge: (usize, usize),
     (from, to): (Point, Point),
+    tried: &mut Tried,
 ) -> Option<(usize, usize)> {
     let (start, end) = (*corners.get(edge.0)?, *corners.get(edge.1)?);
     let same = |one: Point, other: Point| (one[0] - other[0]).hypot(one[1] - other[1]) < 0.5;
@@ -464,9 +480,41 @@ fn cut_edge(
         .iter()
         .zip(chain.iter().skip(1))
         .map(|(u, v)| [*u, *v, third]);
-    *triangles.get_mut(number)? = pieces.next()?;
+    let (place, piece) = (triangles.get_mut(number)?, pieces.next()?);
+    tried.replaced.push((number, *place));
+    *place = piece;
     triangles.extend(pieces);
     Some((first, second))
+}
+
+/// What laying one step has changed among the triangles so far: a step that
+/// is given up half way takes it back, so that no cut is left of it. The
+/// corners a cut added stay (they are found by their place, and no triangle
+/// names them).
+struct Tried {
+    /// How many triangles there were before.
+    length: usize,
+    /// The triangles that were cut, with what each was, in the order cut.
+    replaced: Vec<(usize, [usize; 3])>,
+}
+
+impl Tried {
+    fn of(triangles: &[[usize; 3]]) -> Self {
+        Self {
+            length: triangles.len(),
+            replaced: Vec::new(),
+        }
+    }
+
+    /// Puts `triangles` back as they were.
+    fn take_back(self, triangles: &mut Vec<[usize; 3]>) {
+        for (number, was) in self.replaced.into_iter().rev() {
+            if let Some(place) = triangles.get_mut(number) {
+                *place = was;
+            }
+        }
+        triangles.truncate(self.length);
+    }
 }
 
 /// A point between `from` and `to`, `share` of the way.
@@ -788,6 +836,7 @@ mod tests {
             &mut add,
             (0, 1),
             ([100.0, 0.0, 0.0], [200.0, 0.0, 0.0]),
+            &mut Tried::of(&[]),
         );
         assert_eq!(found, Some((3, 4)));
         assert_eq!(triangles, vec![[0, 3, 2], [3, 4, 2], [4, 1, 2]]);
@@ -799,8 +848,119 @@ mod tests {
             &mut add,
             (0, 1),
             ([0.0, 0.0, 0.0], [300.0, 0.0, 0.0]),
+            &mut Tried::of(&[]),
         );
         assert_eq!(found, Some((0, 1)));
         assert_eq!(whole, vec![[0, 1, 2]]);
+    }
+
+    #[test]
+    fn a_cut_that_is_taken_back_leaves_the_triangles_as_they_were() {
+        let mut corners: Vec<Point> = vec![[0.0, 0.0, 0.0], [300.0, 0.0, 0.0], [0.0, 300.0, 0.0]];
+        let before = vec![[0, 1, 2]];
+        let mut triangles = before.clone();
+        let mut add = |at: Point, corners: &mut Vec<Point>| {
+            corners.push(at);
+            corners.len() - 1
+        };
+        let mut tried = Tried::of(&triangles);
+        // Two cuts, the second in a piece the first one made.
+        let first = cut_edge(
+            &mut triangles,
+            &mut corners,
+            &mut add,
+            (0, 1),
+            ([100.0, 0.0, 0.0], [200.0, 0.0, 0.0]),
+            &mut tried,
+        );
+        assert_eq!(first, Some((3, 4)));
+        let second = cut_edge(
+            &mut triangles,
+            &mut corners,
+            &mut add,
+            (3, 4),
+            ([120.0, 0.0, 0.0], [180.0, 0.0, 0.0]),
+            &mut tried,
+        );
+        assert_eq!(second, Some((5, 6)));
+        assert_eq!(triangles.len(), 5);
+        tried.take_back(&mut triangles);
+        assert_eq!(triangles, before);
+    }
+
+    /// A deck of one large triangle whose north edge (700 long) faces the
+    /// open edge of a pier end 60 wide, 50 units north of it.
+    fn deck_and_pier() -> (Vec<Point>, Vec<[usize; 3]>, Vec<OpenEdge>) {
+        let corners = vec![[700.0, 0.0, 0.0], [0.0, 0.0, 0.0], [350.0, -400.0, 0.0]];
+        let sides = vec![OpenEdge {
+            navmesh: 0,
+            triangle: 0,
+            edge: 0,
+            from: [380.0, 50.0, 0.0],
+            to: [320.0, 50.0, 0.0],
+            from_vertex: 0,
+            to_vertex: 1,
+        }];
+        (corners, vec![[0, 1, 2]], sides)
+    }
+
+    /// Lays the steps of [`deck_and_pier`] with `corner_at` and gives what is
+    /// left: the triangles, the joined open edges and how many steps.
+    fn stepped_with(
+        corner_at: &mut dyn FnMut(Point, &mut Vec<Point>) -> usize,
+    ) -> (Vec<[usize; 3]>, usize, usize) {
+        let (mut corners, mut triangles, sides) = deck_and_pier();
+        let mut side_map: HashMap<(usize, usize), &OpenEdge> = HashMap::default();
+        let place = Place::Interior {
+            cell: mallet_core::facts::RecordId::new("made-up.esp", 0x800),
+        };
+        let stepped = step_across(
+            &mut corners,
+            &mut triangles,
+            &mut side_map,
+            &sides,
+            &[],
+            &place,
+            &[],
+            &world(&|_| true, &|_| false),
+            corner_at,
+        );
+        (triangles, side_map.len(), stepped.steps)
+    }
+
+    #[test]
+    fn a_step_onto_an_edge_of_the_paths_that_stay_is_laid_and_joined() {
+        let mut add = |at: Point, corners: &mut Vec<Point>| {
+            corners.push(at);
+            corners.len() - 1
+        };
+        let (triangles, joined, steps) = stepped_with(&mut add);
+        assert_eq!(steps, 1);
+        // The deck cut in three, and the two triangles of the step.
+        assert_eq!(triangles.len(), 5);
+        assert_eq!(joined, 1);
+    }
+
+    #[test]
+    fn a_step_that_is_given_up_leaves_no_cut_and_no_join() {
+        // The two ends of the pier's edge come out as one corner: the step
+        // cannot be laid after the deck's edge was cut for it.
+        let mut pier: Option<usize> = None;
+        let mut add = |at: Point, corners: &mut Vec<Point>| {
+            if at[1] > 25.0
+                && let Some(known) = pier
+            {
+                return known;
+            }
+            corners.push(at);
+            if at[1] > 25.0 {
+                pier = Some(corners.len() - 1);
+            }
+            corners.len() - 1
+        };
+        let (triangles, joined, steps) = stepped_with(&mut add);
+        assert_eq!(steps, 0);
+        assert_eq!(triangles, vec![[0, 1, 2]]);
+        assert_eq!(joined, 0);
     }
 }

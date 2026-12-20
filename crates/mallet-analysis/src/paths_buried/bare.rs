@@ -1,11 +1,17 @@
 //! Ground a cut leaves bare ("Mallet your world", the thorough style).
 //!
 //! Where a mod raised the land over the game's paths, the paths lie buried
-//! and are cut out; the new land above is dry ground characters can walk on,
-//! and no path lies on it. That is what the thorough style lays paths anew
-//! for. Ground over the water is no such place (the deep sea floor of a
-//! harbour has paths of its own where the game wants them), and neither is
-//! ground that is too steep to walk, or that other paths cover already.
+//! and are cut out; the new land above is ground characters can walk on, and
+//! no path lies on it. That is what the thorough style lays paths anew for.
+//! Ground under water deeper than characters wade is no such place (the deep
+//! sea floor of a harbour has paths of its own where the game wants them),
+//! and neither is ground that is too steep to walk, or that other paths cover
+//! already.
+//!
+//! Whether ground is bare is one rule ([`Cover::bare`]), asked twice: of all
+//! the paths the game uses, to tell which buried paths lead whoever walks
+//! above them ([`super::buried`]), and of the paths that stay after a cut, to
+//! tell where the cut leaves ground without any ([`bare_ground`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,30 +27,19 @@ use crate::walkways::Ground;
 /// square of 128 units: about 50 degrees, the steepest characters walk.
 pub const MOST_RELIEF: f64 = 150.0;
 
-/// How far from the land, in game units, paths that stay count as covering
-/// it: a step and a little more.
+/// How far over the land, in game units, paths count as lying on it: a step
+/// and a little more. Under the land they do down to [`super::BURIED_BY`];
+/// deeper ones are buried themselves and cover nothing.
 pub const COVERS_WITHIN: f64 = 192.0;
 
 /// The middles, with the height of the land above each, of the triangles in
-/// `cut` (by mesh) whose land above is dry, walkable and has no paths that
-/// stay on it. The meshes are those of `near` that the game uses.
+/// `cut` (by mesh) whose land above is ground characters can walk on with no
+/// paths that stay on it ([`Cover::bare`], asked of the paths that are not
+/// cut). The meshes are those of `near` that the game uses.
 #[must_use]
 pub fn bare_ground(near: &NearHidden, cut: &BTreeMap<RecordId, BTreeSet<u32>>) -> Vec<Point> {
     let ground = Ground::new(near);
-    // The triangles that stay, seen from above: their boxes and corners.
-    let mut staying: Vec<([f64; 2], [f64; 2], [Point; 3])> = Vec::new();
-    for shape in near.navmeshes.iter().filter(|shape| shape.used) {
-        let wanted = cut.get(&shape.id);
-        for (number, triangle) in (0u32..).zip(&shape.triangles) {
-            if wanted.is_some_and(|wanted| wanted.contains(&number)) {
-                continue;
-            }
-            let Some(corners) = mesh_corners(shape, *triangle) else {
-                continue;
-            };
-            staying.push((low(&corners), high(&corners), corners));
-        }
-    }
+    let staying = Cover::without(near, cut);
     let mut bare = Vec::new();
     for shape in near.navmeshes.iter().filter(|shape| shape.used) {
         let (Some(wanted), Place::Exterior { worldspace }) = (cut.get(&shape.id), &shape.place)
@@ -60,25 +55,7 @@ pub fn bare_ground(near: &NearHidden, cut: &BTreeMap<RecordId, BTreeSet<u32>>) -
                 continue;
             };
             let middle = triangle_middle(&corners);
-            let Some((land, relief)) = ground.height_and_relief(worldspace, middle[0], middle[1])
-            else {
-                continue;
-            };
-            let dry = ground
-                .water(worldspace, middle[0], middle[1])
-                .is_none_or(|water| land > water);
-            if !dry || relief > MOST_RELIEF {
-                continue;
-            }
-            let covered = staying.iter().any(|(low, high, corners)| {
-                middle[0] >= low[0]
-                    && middle[0] <= high[0]
-                    && middle[1] >= low[1]
-                    && middle[1] <= high[1]
-                    && covers(corners, middle)
-                    && (triangle_middle(corners)[2] - land).abs() <= COVERS_WITHIN
-            });
-            if !covered {
+            if let Some(land) = staying.bare(&ground, worldspace, middle) {
                 bare.push([middle[0], middle[1], land]);
             }
         }
@@ -91,7 +68,7 @@ pub fn bare_ground(near: &NearHidden, cut: &BTreeMap<RecordId, BTreeSet<u32>>) -
 /// Blackreach 3,4 paths lie under land that 2 to 28 units of water cover.
 pub const WADE_DEPTH: f64 = 64.0;
 
-/// The paths the game uses, to ask whether ground has any on it.
+/// Some paths the game uses, to ask whether ground has any of them on it.
 #[derive(Debug, Clone)]
 pub struct Cover {
     /// Every triangle, seen from above: its box and corners.
@@ -102,9 +79,20 @@ impl Cover {
     /// The triangles of the meshes of `near` that the game uses.
     #[must_use]
     pub fn new(near: &NearHidden) -> Self {
+        Self::without(near, &BTreeMap::new())
+    }
+
+    /// The triangles of the meshes of `near` that the game uses, less those
+    /// in `cut` (by mesh): the paths that stay after a cut.
+    #[must_use]
+    pub fn without(near: &NearHidden, cut: &BTreeMap<RecordId, BTreeSet<u32>>) -> Self {
         let mut triangles = Vec::new();
         for shape in near.navmeshes.iter().filter(|shape| shape.used) {
-            for triangle in &shape.triangles {
+            let gone = cut.get(&shape.id);
+            for (number, triangle) in (0u32..).zip(&shape.triangles) {
+                if gone.is_some_and(|gone| gone.contains(&number)) {
+                    continue;
+                }
                 if let Some(corners) = mesh_corners(shape, *triangle) {
                     triangles.push((low(&corners), high(&corners), corners));
                 }
@@ -270,5 +258,57 @@ mod tests {
         }
         let found = bare_ground(&near(vec![mesh(1, -500)], steep), &cut_of(1));
         assert!(found.is_empty());
+    }
+
+    #[test]
+    fn land_characters_wade_over_is_walked_and_deeper_water_is_not() {
+        // 64 units of water over the land: waded.
+        let found = bare_ground(&near(vec![mesh(1, -500)], land(-64, Some(0))), &cut_of(1));
+        assert_eq!(found, vec![[400.0 / 3.0, 400.0 / 3.0, -64.0]]);
+        let found = bare_ground(&near(vec![mesh(1, -500)], land(-65, Some(0))), &cut_of(1));
+        assert!(found.is_empty());
+    }
+
+    #[test]
+    fn paths_that_stay_but_are_buried_themselves_cover_nothing() {
+        // From 64 under the land to 192 over it a path lies on it.
+        for (height, covers) in [
+            (-65, false),
+            (-64, true),
+            (0, true),
+            (192, true),
+            (193, false),
+        ] {
+            let found = bare_ground(
+                &near(vec![mesh(1, -500), mesh(2, height)], land(0, None)),
+                &cut_of(1),
+            );
+            assert_eq!(found.is_empty(), covers, "a path at {height}");
+        }
+    }
+
+    #[test]
+    fn what_a_cut_leaves_bare_is_what_no_staying_path_covers() {
+        // The same rule answers both questions: where the cut is the paths
+        // that are buried, the ground it leaves bare is the ground they serve.
+        let waters = [None, Some(0), Some(40), Some(64), Some(65), Some(500)];
+        let others = [None, Some(-300), Some(-64), Some(10), Some(192), Some(900)];
+        for water in waters {
+            for other in others {
+                let mut shapes = vec![mesh(1, -500)];
+                shapes.extend(other.map(|height| mesh(2, height)));
+                let near = near(shapes, land(0, water));
+                let ground = Ground::new(&near);
+                let middle = [400.0 / 3.0, 400.0 / 3.0, -500.0];
+                // Asked of all paths: the cut one is buried and covers nothing.
+                let serves = Cover::new(&near).bare(&ground, &world(), middle);
+                let bare = bare_ground(&near, &cut_of(1));
+                assert_eq!(
+                    bare.first().map(|point| point[2]),
+                    serves,
+                    "water {water:?}, another path at {other:?}"
+                );
+            }
+        }
     }
 }

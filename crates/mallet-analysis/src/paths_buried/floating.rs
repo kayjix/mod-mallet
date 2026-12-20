@@ -23,6 +23,7 @@
 
 use std::collections::BTreeSet;
 
+use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape, NearHidden};
 use mallet_core::facts::objects::Place;
 
@@ -297,8 +298,14 @@ fn sorted_corners(shape: &NavmeshShape, triangle: [u32; 3]) -> Option<[[i32; 3];
 /// Takes the triangles of a net on the sea floor out of what is to be cut: a
 /// triangle whose middle lies under the water of its cell and not more than
 /// [`SWIM_DEPTH`] under the land is for swimming ([`Reason::Water`]), whoever
-/// made it. Deeper ones are parked and stay as they are. Returns how many were
-/// taken out.
+/// made it. Deeper ones are parked and stay as they are.
+///
+/// That holds for the triangles only a link keeps too ([`Buried::pending`]):
+/// one of the sea floor no longer waits for its far side, so
+/// [`super::parts::dead_parts`] cannot free it, and what leads onto it across
+/// a border stays with it. The guard is therefore asked last, after
+/// everything that fills the two lists. Returns how many triangles were taken
+/// out of them.
 pub fn swim_guard(near: &NearHidden, mesh: usize, found: &mut Buried) -> usize {
     let Some(shape) = near.navmeshes.get(mesh).filter(|shape| shape.used) else {
         return 0;
@@ -310,20 +317,7 @@ pub fn swim_guard(near: &NearHidden, mesh: usize, found: &mut Buried) -> usize {
     let mut kept = Vec::with_capacity(found.candidates.len());
     let mut taken = 0;
     for number in std::mem::take(&mut found.candidates) {
-        let swims = usize::try_from(number)
-            .ok()
-            .and_then(|index| shape.triangles.get(index))
-            .and_then(|triangle| mesh_corners(shape, *triangle))
-            .map(|corners| triangle_middle(&corners))
-            .is_some_and(|middle| {
-                ground
-                    .water(worldspace, middle[0], middle[1])
-                    .is_some_and(|water| middle[2] < water)
-                    && ground
-                        .height(worldspace, middle[0], middle[1])
-                        .is_some_and(|land| land - middle[2] <= SWIM_DEPTH)
-            });
-        if swims {
+        if swims(&ground, worldspace, shape, number) {
             found.refused.push((number, Reason::Water));
             found.protected += 1;
             taken += 1;
@@ -332,7 +326,33 @@ pub fn swim_guard(near: &NearHidden, mesh: usize, found: &mut Buried) -> usize {
         }
     }
     found.candidates = kept;
-    taken
+    // A triangle only a link keeps is among the protected ones already, with
+    // the link as its reason: it only stops waiting to be freed.
+    let waiting = found.pending.len();
+    found
+        .pending
+        .retain(|number| !swims(&ground, worldspace, shape, *number));
+    taken + waiting.saturating_sub(found.pending.len())
+}
+
+/// Whether the triangle `number` of `shape` belongs to a net on the sea
+/// floor: its middle lies under the water of its cell and not more than
+/// [`SWIM_DEPTH`] under the land. A triangle that cannot be read, or whose
+/// land was not read, does not.
+fn swims(ground: &Ground<'_>, world: &RecordId, shape: &NavmeshShape, number: u32) -> bool {
+    usize::try_from(number)
+        .ok()
+        .and_then(|index| shape.triangles.get(index))
+        .and_then(|triangle| mesh_corners(shape, *triangle))
+        .map(|corners| triangle_middle(&corners))
+        .is_some_and(|middle| {
+            ground
+                .water(world, middle[0], middle[1])
+                .is_some_and(|water| middle[2] < water)
+                && ground
+                    .height(world, middle[0], middle[1])
+                    .is_some_and(|land| land - middle[2] <= SWIM_DEPTH)
+        })
 }
 
 /// Puts what [`floating`] found into what was found of the same mesh as buried:
@@ -635,6 +655,98 @@ mod tests {
         };
         let buried = near(vec![square(0x10, "Mod.esp", -500)], 0, None);
         assert_eq!(swim_guard(&buried, 0, &mut dry), 0);
+    }
+
+    /// Two meshes whose first triangles lead onto each other across a border,
+    /// at height `z`, with what [`super::super::buried`] would find in each
+    /// where nothing but the link holds the first triangle.
+    fn linked_pair(z: i32) -> (Vec<NavmeshShape>, Vec<Buried>) {
+        let mut shapes = vec![square(0x10, "Mod.esp", z), square(0x11, "Mod.esp", z)];
+        let ids: Vec<RecordId> = shapes.iter().map(|shape| shape.id.clone()).collect();
+        for (shape, other) in shapes.iter_mut().zip(ids.iter().rev()) {
+            shape.edges[0][1] = Beyond::Link {
+                navmesh: other.clone(),
+                triangle: 0,
+            };
+        }
+        let found = Buried {
+            triangles: 2,
+            buried: 2,
+            protected: 1,
+            candidates: vec![1],
+            refused: vec![(0, Reason::Linked)],
+            pending: vec![0],
+            ..Buried::default()
+        };
+        (shapes, vec![found.clone(), found])
+    }
+
+    /// What is cut in the end of `shapes` with `founds`, by mesh.
+    fn cut_in_the_end(
+        shapes: &[NavmeshShape],
+        founds: &[Buried],
+    ) -> std::collections::BTreeMap<RecordId, BTreeSet<u32>> {
+        let list: Vec<crate::paths_buried::parts::PartMesh<'_>> = shapes
+            .iter()
+            .zip(founds)
+            .map(|(shape, buried)| crate::paths_buried::parts::PartMesh { shape, buried })
+            .collect();
+        crate::paths_buried::parts::dead_parts(&list).cut
+    }
+
+    #[test]
+    fn a_net_on_the_sea_floor_that_only_a_link_keeps_is_not_freed_across_a_border() {
+        // Sea floor at -5000, water at 0, the nets 100 under the sea floor.
+        let (shapes, mut founds) = linked_pair(-5100);
+        // Without the guard the two triangles free each other: the hole.
+        assert_eq!(
+            cut_in_the_end(&shapes, &founds)
+                .values()
+                .map(BTreeSet::len)
+                .sum::<usize>(),
+            4
+        );
+        let sea = near(shapes.clone(), -5000, Some(0));
+        for (mesh, found) in founds.iter_mut().enumerate() {
+            assert_eq!(swim_guard(&sea, mesh, found), 2);
+            assert!(found.candidates.is_empty());
+            assert!(found.pending.is_empty());
+            // Both are still told as left alone, each once.
+            assert_eq!(found.protected, 2);
+            assert_eq!(found.refused.len(), 2);
+        }
+        // Nothing of the sea floor is in the final cut.
+        assert!(cut_in_the_end(&shapes, &founds).is_empty());
+    }
+
+    #[test]
+    fn parked_paths_far_under_the_sea_floor_are_still_freed_across_a_border() {
+        let (shapes, mut founds) = linked_pair(-30000);
+        let sea = near(shapes.clone(), -5000, Some(0));
+        for (mesh, found) in founds.iter_mut().enumerate() {
+            assert_eq!(swim_guard(&sea, mesh, found), 0);
+        }
+        let cut = cut_in_the_end(&shapes, &founds);
+        assert_eq!(cut.values().map(BTreeSet::len).sum::<usize>(), 4);
+    }
+
+    #[test]
+    fn what_stays_for_swimming_keeps_what_leads_onto_it_across_a_border() {
+        // One mesh on the sea floor, its neighbour parked far under it: the
+        // parked triangle that leads onto the net stays with it.
+        let (mut shapes, mut founds) = linked_pair(-30000);
+        if let Some(shape) = shapes.first_mut() {
+            for corner in &mut shape.vertices {
+                corner[2] = -5100;
+            }
+        }
+        let sea = near(shapes.clone(), -5000, Some(0));
+        for (mesh, found) in founds.iter_mut().enumerate() {
+            swim_guard(&sea, mesh, found);
+        }
+        let cut = cut_in_the_end(&shapes, &founds);
+        assert_eq!(cut.get(&id("skyrim.esm", 0x10)), None);
+        assert_eq!(cut.get(&id("skyrim.esm", 0x11)), Some(&BTreeSet::from([1])));
     }
 
     #[test]

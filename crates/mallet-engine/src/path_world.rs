@@ -545,8 +545,6 @@ fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
             found = with_objects(options, read, index, &found, &protection)
                 .unwrap_or_else(|| found.held_back());
         }
-        // Nets on the sea floor are for swimming and never cut.
-        floating::swim_guard(&read.near, index, &mut found);
         // Paths in the air that nothing holds: asked with the large objects
         // around, which hold what stands on a mountain or a wall.
         // The game's own version is never cut, so its objects are not read.
@@ -566,6 +564,9 @@ fn judge_in(options: &ScanOptions, read: &Read, window: bool) -> Outcome {
                 }
             }
         }
+        // Nets on the sea floor are for swimming and never cut, nor freed by a
+        // link: asked last, of everything that may be cut or wait to be.
+        floating::swim_guard(&read.near, index, &mut found);
         founds.push((index, found));
     }
     let waiting = founds.iter().any(|(index, found)| {
@@ -1357,7 +1358,9 @@ fn dissolve_records(
         }
         let id = id.clone();
         let taken = taken.clone();
-        let after = paths_buried::dissolved(&used, &id, &taken);
+        // A mesh that is not among the paths read cannot be cut: told, not
+        // written as if nothing had changed.
+        let after = paths_buried::dissolved(&used, &id, &taken).ok_or(PathFixRefusal::NotRead)?;
         // Nothing but this mesh changes: what hangs on other meshes is
         // protected, so a neighbour that changes is a surprise. What leads
         // from a dead part of another mesh into this one is that part's own,
