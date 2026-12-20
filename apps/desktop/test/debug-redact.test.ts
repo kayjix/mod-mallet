@@ -13,7 +13,7 @@ test("the user's name leaves a path and the folders are cut short", () => {
 });
 
 test("the user's name leaves a path written with slashes or doubled backslashes", () => {
-  assert.equal(redact("C:/Users/Moritz/Documents/x.json"), "C:\\Users\\<user>\\…\\x.json");
+  assert.equal(redact("C:/Users/Moritz/Documents/x.json"), "C:\\Users\\<user>\\…\\<file>.json");
   assert.equal(redact('{"p":"C:\\\\Users\\\\Moritz\\\\a.log"}').includes("Moritz"), false);
 });
 
@@ -26,7 +26,7 @@ test("a path on another drive keeps the drive and the last part", () => {
 });
 
 test("a path stops before the characters that end it in a sentence", () => {
-  assert.equal(redact("(see D:\\a\\b.log), then"), "(see D:\\…\\b.log), then");
+  assert.equal(redact("(see D:\\a\\b.log), then"), "(see D:\\…\\<file>.log), then");
 });
 
 test("plugins and archives named in a sentence lose their names", () => {
@@ -92,4 +92,22 @@ test("the user's name leaves a Linux home path", () => {
   const text = redact("read /home/moritz/.local/share/mod-mallet/cache.sqlite");
   assert.equal(text.includes("moritz"), false);
   assert.ok(text.includes("/home/<user>"));
+});
+
+test("only the files Mod Mallet writes keep their names", () => {
+  assert.equal(
+    redact("C:\\Users\\Moritz\\x\\SkyUI_Config.ini and D:\\a\\Cool.dll"),
+    "C:\\Users\\<user>\\…\\<file>.ini and D:\\…\\<file>.dll",
+  );
+  assert.equal(
+    redact("read SkyUI_Config.ini, Cool.json and notes.txt"),
+    "read <file>.ini, <file>.json and <file>.txt",
+  );
+  assert.equal(
+    redact("C:\\Users\\Moritz\\AppData\\Local\\mod-mallet\\logs\\mod-mallet.log"),
+    "C:\\Users\\<user>\\…\\mod-mallet.log",
+  );
+  const own = "read settings.json, cache-fallout4.sqlite, extension.log, Plugins.txt";
+  assert.equal(redact(own), own);
+  assert.equal(redact("see D:\\a\\mod-mallet.log.ini"), "see D:\\…\\<file>.ini");
 });

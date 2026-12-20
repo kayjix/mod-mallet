@@ -279,8 +279,11 @@ impl Shortener {
             .flat_map(|c| c.to_lowercase())
             .collect();
         let shared = ["public", "default", "default user", "all users"];
+        // `Public is missing`: the shared folder, then a sentence.
+        let first_word = folder.split_whitespace().next().unwrap_or_default();
         if folder.is_empty()
-            || (placeholder == Placeholder::User && shared.contains(&folder.as_str()))
+            || (placeholder == Placeholder::User
+                && (shared.contains(&folder.as_str()) || first_word == "public"))
         {
             return None;
         }
@@ -289,21 +292,20 @@ impl Shortener {
 }
 
 /// Where the folder that starts at `start` ends: at the next separator,
-/// or, in a path that ends in this folder, at the first space.
+/// or, in a path that ends in this folder, at the end of the line or the
+/// next character that cannot be part of a name. A folder with a space
+/// (`Anna Smith`) is taken whole, so no part of a person's name is left;
+/// the words after it in the same sentence go with it, which hides a
+/// little too much and never too little.
 fn folder_end(text: &[char], start: usize) -> usize {
     let mut at = start;
     while let Some(&c) = text.get(at) {
-        if is_separator(c) {
+        if is_separator(c) || is_stop(c) {
             return at;
-        }
-        if is_stop(c) {
-            break;
         }
         at += 1;
     }
-    (start..at)
-        .find(|index| text.get(*index).is_some_and(|c| c.is_whitespace()))
-        .unwrap_or(at)
+    at
 }
 
 /// The folders of the path that `out` ends in, the nearest first and in
@@ -441,6 +443,31 @@ mod tests {
         assert_eq!(
             short(r"D:\Steam\steamapps\common\Skyrim is missing, see C:\x"),
             r"<game> is missing, see C:\x"
+        );
+    }
+
+    #[test]
+    fn a_folder_with_a_space_is_taken_whole() {
+        // A full name as the user's folder leaves no part of it.
+        for text in [
+            r"C:\Users\Anna Smithers",
+            r"C:\Users\Anna Smithers\Documents",
+            r"see C:\Users\Anna Smithers",
+            r"see C:\Users\Anna Smithers, then",
+        ] {
+            let shortened = short(text);
+            assert!(!shortened.contains("Smithers"), "{shortened}");
+            assert!(!shortened.contains("Anna"), "{shortened}");
+        }
+        assert_eq!(
+            short(r"see C:\Users\Anna Smithers, then"),
+            r"see C:\Users\<user>, then"
+        );
+        assert_eq!(short(r"/home/anna smithers"), "/home/<user>");
+        // The shared folder is still shared.
+        assert_eq!(
+            short(r"C:\Users\Public is missing"),
+            r"C:\Users\Public is missing"
         );
     }
 
