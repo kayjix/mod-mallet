@@ -713,13 +713,15 @@ pub fn install_extension(vortex_data_dir: &Path) -> std::io::Result<PathBuf> {
 }
 
 /// A name for a request that no other request has: the time and the
-/// process. Only hexadecimal digits and `-`, which is all the extension
-/// accepts.
+/// process, and a counter for two requests in the same instant. Only
+/// hexadecimal digits and `-`, which is all the extension accepts.
 fn request_id() -> String {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_nanos());
-    format!("{nanos:x}-{:x}", std::process::id())
+    let count = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{nanos:x}-{:x}-{count:x}", std::process::id())
 }
 
 fn now_ms() -> u64 {

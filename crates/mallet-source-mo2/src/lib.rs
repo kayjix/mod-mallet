@@ -93,9 +93,19 @@ pub struct Mo2Profile {
     pub load_order: Vec<String>,
     /// What the profile keeps for itself.
     pub settings: ProfileSettings,
-    /// The files of the profile that are there but could not be read. Their
-    /// facts above are empty, which is not the same as the file being empty.
-    pub unreadable: Vec<PathBuf>,
+    /// The files of the profile and the folders of mods that are there but
+    /// could not be read or listed. Their facts are empty, which is not the
+    /// same as the file being empty.
+    pub unreadable: Vec<UnreadablePath>,
+}
+
+/// A file or folder of the instance that is there but could not be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadablePath {
+    /// Where it lies.
+    pub path: PathBuf,
+    /// What went wrong, in the words of the system.
+    pub reason: String,
 }
 
 /// The mods of one profile of a Mod Organizer instance, the files each
@@ -233,8 +243,11 @@ impl Mo2Setup {
                 {
                     String::new()
                 }
-                Err(_) => {
-                    unreadable.push(path);
+                Err(error) => {
+                    unreadable.push(UnreadablePath {
+                        path,
+                        reason: error.to_string(),
+                    });
                     String::new()
                 }
             }
@@ -243,7 +256,7 @@ impl Mo2Setup {
         let load_order_text = optional(profile::LOAD_ORDER_FILE);
         let settings_text = optional(profile::SETTINGS_FILE);
         let format = profile::PluginsFormat::of_game(settings.game_id());
-        let profile_facts = Mo2Profile {
+        let mut profile_facts = Mo2Profile {
             plugins: profile::parse_plugins(&plugins_text, format),
             load_order: profile::parse_load_order(&load_order_text),
             settings: ProfileSettings::parse(&settings_text),
@@ -264,10 +277,10 @@ impl Mo2Setup {
             }
             files.insert(
                 entry.name.clone(),
-                list_mod_folder(&folder).unwrap_or_default(),
+                list_or_note(&folder, &mut profile_facts.unreadable),
             );
         }
-        let overwrite = list_mod_folder(&settings.overwrite_dir).unwrap_or_default();
+        let overwrite = list_or_note(&settings.overwrite_dir, &mut profile_facts.unreadable);
         Ok(Self::new(
             settings,
             profile_facts,
@@ -489,6 +502,23 @@ pub fn list_mod_folder(folder: &Path) -> std::io::Result<Vec<String>> {
     }
     files.sort_unstable();
     Ok(files)
+}
+
+/// The files of `folder`. A folder that is not there has none; one that is
+/// there and cannot be listed is noted in `unreadable`, so that it is not
+/// taken for an empty one.
+fn list_or_note(folder: &Path, unreadable: &mut Vec<UnreadablePath>) -> Vec<String> {
+    match list_mod_folder(folder) {
+        Ok(files) => files,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => {
+            unreadable.push(UnreadablePath {
+                path: folder.to_path_buf(),
+                reason: error.to_string(),
+            });
+            Vec::new()
+        }
+    }
 }
 
 /// Reads a text file. Bytes that are not UTF-8 are replaced.

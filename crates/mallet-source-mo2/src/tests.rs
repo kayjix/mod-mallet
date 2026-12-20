@@ -429,6 +429,31 @@ fn a_profile_file_that_cannot_be_read_is_noted_and_a_missing_one_is_not() {
     // A folder where the file should be cannot be read as one.
     std::fs::create_dir_all(profile.join("plugins.txt")).unwrap();
     let setup = read(dir.path());
-    assert_eq!(setup.profile().unreadable, [profile.join("plugins.txt")]);
+    let noted: Vec<_> = setup
+        .profile()
+        .unreadable
+        .iter()
+        .map(|found| found.path.clone())
+        .collect();
+    assert_eq!(noted, [profile.join("plugins.txt")]);
     assert_eq!(setup.profile().plugins.len(), 0);
+}
+
+#[test]
+fn a_mod_folder_that_cannot_be_listed_is_noted_and_a_missing_one_is_not() {
+    let dir = portable_instance();
+    let mods = dir.path().join("mods");
+    let _ = std::fs::remove_dir_all(mods.join("Sky Textures"));
+    assert_eq!(read(dir.path()).profile().unreadable.len(), 0);
+
+    // A file where the folder should be cannot be listed as one.
+    write(dir.path(), "mods/Sky Textures", "not a folder");
+    let setup = read(dir.path());
+    let noted: Vec<_> = setup
+        .profile()
+        .unreadable
+        .iter()
+        .map(|found| found.path.clone())
+        .collect();
+    assert_eq!(noted, [mods.join("Sky Textures")]);
 }
