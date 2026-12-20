@@ -66,6 +66,8 @@ export interface Preferences {
   kept: PatchPreferences;
   /** Why the stored preferences are not read or kept (nothing is saved then), or null. */
   problem: string | null;
+  /** Whether the stored preferences could not be read: no rule is offered then. */
+  unread: boolean;
   learned: Learned[];
   rules: Rule[];
   /** The preferences worth offering now, strongest first. */
@@ -417,6 +419,7 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
     () => ({
       kept,
       problem,
+      unread: !read && problem !== null,
       learned,
       rules,
       offers,
@@ -466,6 +469,7 @@ export function PreferencesHost({ report }: { report: RenderedReport | null }) {
     [
       kept,
       problem,
+      read,
       learned,
       rules,
       offers,

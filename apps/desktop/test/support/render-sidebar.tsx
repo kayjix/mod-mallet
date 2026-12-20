@@ -74,7 +74,12 @@ function toolboxOf(setup: Setup) {
 
 /** One page's sidebar, as markup. */
 export function renderSidebar(view: ViewName, setup: Setup): string {
-  const games = { choice: { active: "skyrim-se" }, active: null, select: async () => {} };
+  const games = {
+    choice: { active: "skyrim-se" },
+    active: null,
+    select: async () => {},
+    retry: () => {},
+  };
   return renderToStaticMarkup(
     // biome-ignore lint/suspicious/noExplicitAny: a stand-in session
     <SessionContext value={sessionOf(setup) as any}>

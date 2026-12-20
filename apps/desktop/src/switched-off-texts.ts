@@ -171,8 +171,8 @@ export const switchedOffTexts: Record<Lang, SwitchedOffTexts> = {
     confirmYes: "Ausschalten",
     cancel: "Abbrechen",
     showFiles: "Im Data-Ordner zeigen",
-    moveOut: () =>
-      "Mod Mallet verschiebt und löscht sie nicht. Zum Aufräumen verschiebe sie selbst aus dem Data-Ordner, zum Beispiel in einen Ordner „_aussortiert“ daneben, und scanne erneut.",
+    moveOut: (files) =>
+      `Mod Mallet verschiebt oder löscht ${files === 1 ? "die Datei" : "die Dateien"} nicht. Zum Aufräumen verschiebe sie selbst aus dem Data-Ordner, zum Beispiel in einen Ordner „_aussortiert“ daneben, und scanne erneut.`,
     leftLead: (mod, files) =>
       `${mod} ist aus dem Spiel, aber ${
         files === 1 ? "eine Datei davon liegt" : `${files} Dateien davon liegen`

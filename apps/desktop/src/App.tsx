@@ -1059,7 +1059,15 @@ export default function App({ api, startLang }: AppProps) {
               </Notice>
             )}
             {games.error !== null && (
-              <Notice tone="danger" role="alert">
+              <Notice
+                tone="danger"
+                role="alert"
+                actions={
+                  <button type="button" onClick={games.retry}>
+                    {actionTexts[lang].unknown.retry}
+                  </button>
+                }
+              >
                 <p>{actionTexts[lang].gamesFailed(games.error)}</p>
               </Notice>
             )}

@@ -16,6 +16,8 @@ import type { AreaPaths } from "./generated/area-paths";
 import type { AreaRoutes } from "./generated/area-routes";
 import type { PathBuild } from "./generated/path-build-check";
 import type { MapSpot, ObjectMove, ObjectRef } from "./generated/rendered-report";
+import { IncompleteChip } from "./incomplete-chip";
+import { incompleteTexts } from "./incomplete-texts";
 import { useKeyHint } from "./key-settings";
 import { CELL } from "./map-places";
 import type { PatchChoices } from "./patch";
@@ -1031,6 +1033,7 @@ function RoutesLegend(props: {
   problems: ReactNode;
 }) {
   const { routes, w } = props;
+  const { lang } = useSession();
   const editKey = useKeyHint("view.editTarget");
   const counts = countRoutes(routes);
   const changed = changedRoutes(routes);
@@ -1117,6 +1120,14 @@ function RoutesLegend(props: {
       {props.marks}
       {props.problems}
       {routes.leftOut > 0 && <p className="aside">{w.leftOut(routes.leftOut)}</p>}
+      {(routes.buildsFailed ?? 0) > 0 && (
+        <p>
+          <IncompleteChip
+            text={incompleteTexts[lang].buildsFailed(routes.buildsFailed ?? 0)}
+            info={incompleteTexts[lang].buildsFailedInfo}
+          />
+        </p>
+      )}
       <p className="aside">{w.meshHint(editKey)}</p>
     </>
   );

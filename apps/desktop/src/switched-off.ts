@@ -16,7 +16,11 @@ import type { PatchChoices } from "./patch";
 export interface Waiting {
   /** The choices that wait, as they are kept. */
   choices: PatchChoices;
-  /** How many decisions wait: per collision, per spot, per object; pins left out. */
+  /**
+   * How many decisions wait: per collision, per spot, per object. Pins are
+   * left out, and so are objects whose entry is null (kept as not hidden):
+   * the choices that wait hold them all, the count only what was decided.
+   */
   decisions: number;
   /** The mods they wait for, by the names the mod manager shows. */
   mods: string[];

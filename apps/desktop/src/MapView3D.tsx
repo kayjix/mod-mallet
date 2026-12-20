@@ -55,6 +55,8 @@ import {
   HeightCutSlider,
   useHeightCutOn,
 } from "./height-cut-controls";
+import { IncompleteChip } from "./incomplete-chip";
+import { incompleteTexts } from "./incomplete-texts";
 import { InfoTip } from "./info-tip";
 import { LoadingMallet } from "./LoadingMallet";
 import { LandLayer } from "./land-layer";
@@ -103,6 +105,7 @@ import { paintRoutes } from "./routes-view";
 import { groundAt, pickHowOf } from "./selection";
 import { ToggleChip } from "./ui/kit";
 import { useViewFoot } from "./view-foot";
+import { gapCount, NO_GAPS, type ViewGap, type ViewGaps, withGap } from "./view-gaps";
 import { useExtraViewTools, useToolControl, useViewPaths } from "./view-tool-control";
 import {
   ActionsTool,
@@ -622,7 +625,7 @@ export function MapView3D({
   carriedUndone = false,
 }: MapView3DProps) {
   const footRef = useViewFoot();
-  const { t, api, patchChoices, scannedAt } = useSession();
+  const { t, api, patchChoices, scannedAt, lang } = useSession();
   // The spots pinned to solve later, read while drawing.
   const pinsNow = useRef<Set<string>>(new Set());
   pinsNow.current = pinsOf(patchChoices);
@@ -726,6 +729,9 @@ export function MapView3D({
     lower: bandLower,
   };
   const [failed, setFailed] = useState(false);
+  // What the view could not read or make, for the quiet chip in its foot.
+  const [gaps, setGaps] = useState<ViewGaps>(NO_GAPS);
+  const noteGap = useCallback((gap: ViewGap) => setGaps((now) => withGap(now, gap)), []);
   const mesh = useMemo(() => buildMesh(terrain), [terrain]);
   // How each object of the area is drawn, by its key.
   const marked = useMemo(
@@ -894,12 +900,17 @@ export function MapView3D({
               return;
             }
             flora.current = floraOf(found);
+            noteGap({ kind: "unreadable", names: found.unreadable });
             layer.show(found, lookOf.current);
             told.current?.(found);
             setAreaState(found.objects.length);
             redraw();
           })
-          .catch(() => setAreaState("far"));
+          .catch((error: unknown) => {
+            console.warn("objects of the area unavailable", error);
+            noteGap({ kind: "failed", layer: "objects" });
+            setAreaState("far");
+          });
       },
       at === null ? FIRST_AREA_WAIT : AREA_WAIT,
     );
@@ -1476,12 +1487,15 @@ export function MapView3D({
       return;
     }
     scene.current = made;
+    setGaps(NO_GAPS);
     redraw();
     try {
       area.current = new AreaLayer(gl, api, redraw);
       area.current.setMoves(moveKeysOf(choicesNow.current));
       area.current.setRestores(restoresOf(choicesNow.current));
-    } catch {
+    } catch (error: unknown) {
+      console.warn("layer of the objects could not be made", error);
+      noteGap({ kind: "failed", layer: "area" });
       area.current = null;
     }
     toldLayer.current?.(area.current);
@@ -1491,12 +1505,16 @@ export function MapView3D({
       pathsLayer.current = new PathsLayer(gl);
       pathsLayer.current.set(pathsNow.current);
       pathsLayer.current.setSlice(bandNow.current);
-    } catch {
+    } catch (error: unknown) {
+      console.warn("layer of the paths could not be made", error);
+      noteGap({ kind: "failed", layer: "paths" });
       pathsLayer.current = null;
     }
     try {
-      land.current = new LandLayer(gl, api, world.name, redraw);
-    } catch {
+      land.current = new LandLayer(gl, api, world.name, redraw, noteGap);
+    } catch (error: unknown) {
+      console.warn("layer of the land could not be made", error);
+      noteGap({ kind: "failed", layer: "land" });
       land.current = null;
     }
     areaAt.current = null;
@@ -1516,6 +1534,7 @@ export function MapView3D({
         if (gone) {
           return;
         }
+        noteGap({ kind: "unreadable", names: found.unreadable });
         if (found.tiles.length === 0) {
           fromLand();
           return;
@@ -1530,8 +1549,10 @@ export function MapView3D({
             layer.dispose();
             fromLand();
           }
-        } catch {
+        } catch (error: unknown) {
           // The relief of the height samples stays.
+          console.warn("level of detail could not be drawn", error);
+          noteGap({ kind: "failed", layer: "level" });
           fromLand();
         }
       },
@@ -1539,6 +1560,7 @@ export function MapView3D({
         // The level of detail could not be read: the land stands in for it.
         if (!gone) {
           console.warn("level of detail unavailable", error);
+          noteGap({ kind: "failed", layer: "level" });
           fromLand();
         }
       },
@@ -1572,7 +1594,7 @@ export function MapView3D({
       gl.deleteProgram(made.pins);
       scene.current = null;
     };
-  }, [mesh, terrain, redraw, api, world.name, scannedAt]);
+  }, [mesh, terrain, redraw, api, world.name, scannedAt, noteGap]);
 
   // The game's picture of the land, laid over it.
   useEffect(() => {
@@ -2476,6 +2498,28 @@ export function MapView3D({
                     : t.mapNearCount(areaState)}
           </span>
         </span>
+        {gapCount(gaps) > 0 && (
+          <IncompleteChip
+            above
+            text={
+              gaps.failed.length > 0
+                ? incompleteTexts[lang].viewFailed(gaps.failed.length)
+                : incompleteTexts[lang].unreadable(gaps.unreadable.length)
+            }
+            info={[
+              gaps.failed.length > 0
+                ? incompleteTexts[lang].viewFailedInfo(
+                    gaps.failed.map((layer) => incompleteTexts[lang].layers[layer]),
+                  )
+                : "",
+              gaps.unreadable.length > 0
+                ? incompleteTexts[lang].unreadableInfo(gaps.unreadable)
+                : "",
+            ]
+              .filter((part) => part !== "")
+              .join(" ")}
+          />
+        )}
         <InfoTip text={t.mapReliefHint} above />
       </div>
     </div>

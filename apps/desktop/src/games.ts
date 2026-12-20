@@ -15,6 +15,8 @@ export interface Games {
   active: KnownGame | null;
   /** Makes `id` the game to look at and starts the window over for it. */
   select: (id: string) => Promise<void>;
+  /** Asks for the games again after they could not be read. */
+  retry: () => void;
 }
 
 /**
@@ -25,6 +27,8 @@ export interface Games {
 export function useGames(api: Api): Games {
   const [choice, setChoice] = useState<GameChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` asks again.
   useEffect(() => {
     let outdated = false;
     api
@@ -43,7 +47,8 @@ export function useGames(api: Api): Games {
     return () => {
       outdated = true;
     };
-  }, [api]);
+  }, [api, attempt]);
+  const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
   const select = useCallback(
     async (id: string) => {
@@ -57,7 +62,7 @@ export function useGames(api: Api): Games {
   );
 
   const active = choice?.games.find((game) => game.id === choice.active) ?? null;
-  return { choice, error, active, select };
+  return { choice, error, active, select, retry };
 }
 
 /** Whether a game can be looked at: Mod Mallet reads it and it is here. */

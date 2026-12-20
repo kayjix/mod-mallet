@@ -92,7 +92,7 @@ export function useObjectTools({
         values: STEPS,
         value: move.panel.step,
         set: move.panel.setStep,
-        say: stepLabel,
+        say: (units: number) => stepLabel(units, lang),
       },
       strength: {
         name: c.turnBy,

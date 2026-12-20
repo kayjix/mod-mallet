@@ -25,6 +25,7 @@ import {
 import { type ApartTexts, useApartTexts } from "./apart-texts";
 import { reachLost } from "./carried-paths";
 import type { SeparationProposals } from "./generated/separation-proposals";
+import { MovePathsGaps } from "./incomplete-chip";
 import { type Move, withMoves } from "./moves";
 import { useMovesTexts } from "./moves-texts";
 import { matchKey, pairsOf } from "./patch";
@@ -443,6 +444,7 @@ function Variants({
           {m.carried({ ...paths, ...reachLost(paths) })} {a.pathsFollow}
         </p>
       )}
+      {paths !== null && <MovePathsGaps paths={paths} />}
       <div className="work-apart-actions">
         {apart.accepted === null ? (
           <>
