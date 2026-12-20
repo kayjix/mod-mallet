@@ -116,17 +116,7 @@ pub fn path_edit(
         .collect();
     let read = read(options, &locations)?;
     let mut editor = Editor::new(&read.near, &read.destinations).with_swimming(&read.swimming);
-    let mut made = Vec::new();
-    let mut earlier_refused = Vec::new();
-    for other in &before_it {
-        match editor.apply(other) {
-            Ok(applied) => made.push(applied.edit),
-            Err(reason) => earlier_refused.push(RefusedEdit {
-                id: other.id.clone(),
-                reason,
-            }),
-        }
-    }
+    let (made, earlier_refused) = apply_earlier(&mut editor, &before_it);
     let before = editor.used_shapes();
     let mut check = match editor.apply(edit) {
         Err(reason) => refused(edit.clone(), reason),
@@ -154,6 +144,27 @@ pub fn path_edit(
         "checked an edit of the paths"
     );
     Some(check)
+}
+
+/// Makes the `earlier` edits in `editor`, in order: those made, as they
+/// were made, and those refused with the reason, so that an edit left out
+/// is told and not silently missing from what the asked edit builds on.
+fn apply_earlier(
+    editor: &mut Editor<'_>,
+    earlier: &[PathEdit],
+) -> (Vec<PathEdit>, Vec<RefusedEdit>) {
+    let mut made = Vec::new();
+    let mut refused_edits = Vec::new();
+    for other in earlier {
+        match editor.apply(other) {
+            Ok(applied) => made.push(applied.edit),
+            Err(reason) => refused_edits.push(RefusedEdit {
+                id: other.id.clone(),
+                reason,
+            }),
+        }
+    }
+    (made, refused_edits)
 }
 
 /// A check that says `edit` is refused for `reason`.
@@ -473,6 +484,30 @@ fn object(id: &RecordId) -> ObjectRef {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mallet_core::path_edits::PathTool;
+
+    #[test]
+    fn an_earlier_edit_that_cannot_be_made_is_told_with_its_id() {
+        let near = NearHidden::default();
+        let mut editor = Editor::new(&near, &[]);
+        let edit = |id: &str| PathEdit {
+            id: id.to_owned(),
+            order: 1,
+            location: PathLocation::Interior {
+                cell: "SyntheticCell".to_owned(),
+            },
+            // No triangles: an edit that is always refused.
+            tool: PathTool::Block {
+                triangles: Vec::new(),
+            },
+        };
+        let (made, refused) = apply_earlier(&mut editor, &[edit("a"), edit("b")]);
+        assert_eq!(made, Vec::<PathEdit>::new());
+        let ids: Vec<&str> = refused.iter().map(|each| each.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b"]);
+        // Nothing earlier: nothing refused.
+        assert_eq!(apply_earlier(&mut editor, &[]), (Vec::new(), Vec::new()));
+    }
 
     #[test]
     fn earlier_edits_near_the_one_asked_about_are_made_first() {

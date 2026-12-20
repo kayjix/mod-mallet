@@ -4,7 +4,9 @@
 use std::sync::{Arc, Mutex};
 
 use mallet_core::ObjectRef;
-use mallet_core::anchors::{AnchorVerdict, ObjectAnchors};
+use mallet_core::anchors::{
+    AnchorVerdict, AnchorsAnswer, AnchorsUnknown, AnchorsUnknownWhy, ObjectAnchors,
+};
 use mallet_core::facts::RecordId;
 use mallet_game_bethesda::anchors::AnchorReader;
 
@@ -60,9 +62,40 @@ pub fn object_anchors(
     world_or_cell: &str,
     objects: &[ObjectRef],
 ) -> Option<Vec<ObjectAnchors>> {
+    object_anchors_answer(options, world_or_cell, objects).anchors
+}
+
+/// As [`object_anchors`], and says why when the ties are not known: which
+/// plugins could not be read, or that the answers did not match.
+pub fn object_anchors_answer(
+    options: &ScanOptions,
+    world_or_cell: &str,
+    objects: &[ObjectRef],
+) -> AnchorsAnswer {
+    match found_anchors(options, world_or_cell, objects) {
+        Ok(anchors) => AnchorsAnswer {
+            anchors: Some(anchors),
+            unknown: None,
+        },
+        Err(unknown) => AnchorsAnswer {
+            anchors: None,
+            unknown: Some(unknown),
+        },
+    }
+}
+
+fn found_anchors(
+    options: &ScanOptions,
+    world_or_cell: &str,
+    objects: &[ObjectRef],
+) -> Result<Vec<ObjectAnchors>, AnchorsUnknown> {
     let started = std::time::Instant::now();
-    let reader = reader(options)?;
-    let mut reader = reader.lock().ok()?;
+    let unknown = |why, plugins: Vec<String>| AnchorsUnknown { why, plugins };
+    let reader =
+        reader(options).ok_or_else(|| unknown(AnchorsUnknownWhy::SetupUnknown, Vec::new()))?;
+    let mut reader = reader
+        .lock()
+        .map_err(|_| unknown(AnchorsUnknownWhy::SetupUnknown, Vec::new()))?;
     let ids: Vec<RecordId> = objects
         .iter()
         .map(|object| RecordId {
@@ -76,7 +109,10 @@ pub fn object_anchors(
             plugins = ?reader.unreadable(),
             "what ties objects to the game is unknown: plugins not read whole"
         );
-        return None;
+        return Err(unknown(
+            AnchorsUnknownWhy::PluginsUnreadable,
+            reader.unreadable().to_vec(),
+        ));
     };
     // One answer per object, in order: a short list is no answer, and an
     // object without one must not read as free.
@@ -86,7 +122,7 @@ pub fn object_anchors(
             answered = found.len(),
             "what ties objects to the game is unknown: the answers do not match the objects"
         );
-        return None;
+        return Err(unknown(AnchorsUnknownWhy::NotMatched, Vec::new()));
     }
     let answers: Vec<ObjectAnchors> = objects
         .iter()
@@ -103,5 +139,33 @@ pub fn object_anchors(
         elapsed_ms = started.elapsed().as_millis(),
         "found what ties objects to the game"
     );
-    Some(answers)
+    Ok(answers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Options for a game that does not exist, so that no setup is found
+    /// whatever is installed on the machine.
+    fn nowhere() -> ScanOptions {
+        ScanOptions {
+            game: Some("no-such-game".to_owned()),
+            ..ScanOptions::default()
+        }
+    }
+
+    #[test]
+    fn an_unknown_setup_is_said_not_read_as_free() {
+        let answer = object_anchors_answer(&nowhere(), "Tamriel", &[]);
+        assert_eq!(answer.anchors, None);
+        assert_eq!(
+            answer.unknown,
+            Some(AnchorsUnknown {
+                why: AnchorsUnknownWhy::SetupUnknown,
+                plugins: Vec::new(),
+            })
+        );
+        assert_eq!(object_anchors(&nowhere(), "Tamriel", &[]), None);
+    }
 }

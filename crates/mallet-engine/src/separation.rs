@@ -316,16 +316,22 @@ pub fn carried_moves(options: &ScanOptions, place: &str, moves: &[ObjectMove]) -
     );
     // A partial answer is not kept under the key of the whole one: asked
     // again, the scenes are read again.
+    keep_if_whole(key, unread, &found);
+    found
+}
+
+/// Keeps `found` under `key` for the next ask, only if every scene was
+/// read: a partial answer is not kept in place of the whole one.
+fn keep_if_whole(key: Option<String>, unread: usize, found: &[ObjectMove]) {
     if unread == 0
         && let (Some(key), Ok(mut kept)) = (key, KEPT_CARRIED.lock())
     {
         kept.retain(|(known, _)| *known != key);
-        kept.push((key, std::sync::Arc::new(found.clone())));
+        kept.push((key, std::sync::Arc::new(found.to_vec())));
         if kept.len() > KEPT {
             kept.remove(0);
         }
     }
-    found
 }
 
 /// What `read_scene` hands over besides the scene: each placed object's id
@@ -636,4 +642,45 @@ pub fn carried_by_boats(
         }
         lines
     })
+}
+
+#[cfg(test)]
+mod keep_tests {
+    use super::*;
+
+    fn kept_under(key: &str) -> Option<Vec<ObjectMove>> {
+        let kept = KEPT_CARRIED.lock().ok()?;
+        kept.iter()
+            .find(|(known, _)| known == key)
+            .map(|(_, found)| found.as_ref().clone())
+    }
+
+    fn moved(local_id: u32) -> ObjectMove {
+        ObjectMove {
+            object: ObjectRef {
+                plugin: "synthetic.esp".to_owned(),
+                local_id,
+            },
+            cell: None,
+            from: [0, 0, 0],
+            offset: [10, 0, 0],
+            turn: 0,
+            teleport: None,
+            restore: None,
+        }
+    }
+
+    #[test]
+    fn a_partial_answer_is_not_kept_but_a_whole_one_is() {
+        let found = [moved(1), moved(2)];
+        keep_if_whole(Some("test-partial".to_owned()), 1, &found);
+        assert_eq!(kept_under("test-partial"), None);
+        keep_if_whole(Some("test-whole".to_owned()), 0, &found);
+        assert_eq!(kept_under("test-whole"), Some(found.to_vec()));
+        // A whole answer replaces an older one under the same key.
+        keep_if_whole(Some("test-whole".to_owned()), 0, &found[..1]);
+        assert_eq!(kept_under("test-whole"), Some(found[..1].to_vec()));
+        // No key, nothing kept.
+        keep_if_whole(None, 0, &found);
+    }
 }

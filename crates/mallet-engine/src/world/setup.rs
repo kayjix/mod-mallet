@@ -42,6 +42,9 @@ pub struct SetupReader {
     plugins: Vec<(String, PathBuf)>,
     /// The landscape textures, to tell the roads painted into the land.
     textures: Option<Arc<LandTextures>>,
+    /// Where the models are read from, to tell a mesh that was replaced
+    /// under the same name ([`WorldObject::model_identity`]).
+    models: Option<Arc<LodLibrary>>,
 }
 
 impl SetupReader {
@@ -64,6 +67,7 @@ impl SetupReader {
             official,
             plugins,
             textures: crate::area::land_textures(options),
+            models: None,
         })
     }
 
@@ -71,9 +75,41 @@ impl SetupReader {
     /// run. `None` if the setup is not known.
     #[must_use]
     pub fn for_options(options: &ScanOptions) -> Option<(Self, Arc<dyn ModelSource>)> {
-        let reader = Self::new(options)?;
+        let mut reader = Self::new(options)?;
         let library = crate::area::library(options)?;
+        reader.models = Some(Arc::clone(&library));
         Some((reader, Arc::new(LibraryModels { library })))
+    }
+
+    /// Sets [`WorldObject::model_identity`] on every object of `snapshot`
+    /// that has a model, from the file the game would read it from.
+    fn identify_models(&self, snapshot: &mut WorldSnapshot) {
+        let Some(library) = &self.models else {
+            return;
+        };
+        let mut known: HashMap<String, Hash128> = HashMap::new();
+        let mut identify = |object: &mut WorldObject| {
+            let Some(model) = &object.model else {
+                return;
+            };
+            object.model_identity = *known.entry(model.clone()).or_insert_with(|| {
+                library
+                    .identity(model)
+                    .map_or_else(Hash128::default, |text| {
+                        let mut hasher = Hasher128::new();
+                        hasher.text(&text);
+                        hasher.finish()
+                    })
+            });
+        };
+        for place in snapshot.places.values_mut() {
+            for cell in place.cells.values_mut() {
+                cell.objects.iter_mut().for_each(&mut identify);
+                if let Some(official) = &mut cell.official {
+                    official.added.iter_mut().for_each(&mut identify);
+                }
+            }
+        }
     }
 }
 
@@ -156,6 +192,7 @@ fn world_object(
     Some(WorldObject {
         object: placed,
         model: (!base.passable && !base.model.is_empty()).then(|| base.model.clone()),
+        model_identity: Hash128::default(),
         bounds: base.bounds,
         kind: base.kind,
         passable: base.passable,
@@ -512,6 +549,7 @@ impl SetupReader {
                 data.entry(cell).or_default().objects.push(WorldObject {
                     object: placed,
                     model: (!base.passable && !base.model.is_empty()).then(|| base.model.clone()),
+                    model_identity: Hash128::default(),
                     bounds: base.bounds,
                     kind: base.kind,
                     passable: base.passable,
@@ -582,6 +620,7 @@ impl SetupReader {
             cell.objects.push(WorldObject {
                 object: placed,
                 model: (!base.passable && !base.model.is_empty()).then(|| base.model.clone()),
+                model_identity: Hash128::default(),
                 bounds: base.bounds,
                 kind: base.kind,
                 passable: base.passable,
@@ -634,6 +673,7 @@ impl WorldReader for SetupReader {
                 snapshot.places.insert(place.clone(), data);
             }
         }
+        self.identify_models(&mut snapshot);
         snapshot.approx_bytes = approx_bytes(&snapshot);
         snapshot
     }
@@ -652,6 +692,7 @@ impl WorldReader for SetupReader {
                 self.read_official_world(name, data, cells);
             }
         }
+        self.identify_models(snapshot);
         snapshot.approx_bytes = approx_bytes(snapshot);
     }
 
