@@ -1161,9 +1161,11 @@ impl Switches {
         let mut flipped = false;
         for _ in 0..MAX_PARENTS {
             let Some(switch) = self.0.get(current) else {
-                // Not read: it counts as switched on, so an opposite link
-                // below it is switched off.
-                return !flipped;
+                // Not read: its state is unknown. The child is drawn either
+                // way, ordinary or opposite: an enable marker is often off
+                // at the start (then the opposite child shows), and leaving
+                // out an object the game may show hides real collisions.
+                return true;
             };
             if switch.off {
                 return flipped;
@@ -1715,7 +1717,7 @@ mod tests {
         }
 
         #[test]
-        fn an_opposite_child_of_an_unread_parent_is_switched_off() {
+        fn a_child_of_an_unread_parent_is_drawn_either_way() {
             let mut switches = Switches::default();
             let record = |opposite: bool| {
                 let mut field = 0x0000_0C00u32.to_le_bytes().to_vec();
@@ -1736,7 +1738,7 @@ mod tests {
             switches.note(&record(false), &[], "a.esp", &same);
             switches.note(&record(true), &[], "a.esp", &opposite);
             assert!(switches.starts_on(&same));
-            assert!(!switches.starts_on(&opposite));
+            assert!(switches.starts_on(&opposite));
         }
 
         #[test]

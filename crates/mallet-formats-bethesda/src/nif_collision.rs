@@ -1257,7 +1257,7 @@ mod tests {
         // Two chunks are announced, the second is not there: a part of the
         // mesh would look complete.
         let mesh = compressed_mesh_of(compressed_data(2));
-        assert!(collision(&mesh).unwrap().indices.is_empty());
+        assert_eq!(collision(&mesh).unwrap().indices, [] as [u32; 0]);
     }
 
     #[test]
