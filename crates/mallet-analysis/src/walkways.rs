@@ -267,6 +267,10 @@ pub struct HiddenNeeds {
     pub worlds: BTreeMap<RecordId, BTreeSet<(i32, i32)>>,
     /// Inside: the cells.
     pub interiors: BTreeSet<RecordId>,
+    /// The objects outside that reach further than the cells read for
+    /// them ([`CellsReached::cut`]): the paths over the rest of each are
+    /// not looked at.
+    pub cut_short: Vec<RecordId>,
 }
 
 /// The models and cells of the objects Mod Mallet's patch hides.
@@ -283,12 +287,16 @@ pub fn hidden_needs(facts: &Facts) -> HiddenNeeds {
             Place::Exterior { worldspace } => {
                 // The models are not read yet: their boxes tell the cells.
                 let cells = needs.worlds.entry(worldspace.clone()).or_default();
-                cells.extend(cells_reached(&Hidden {
+                let reached = cells_reached(&Hidden {
                     object,
                     mesh: None,
                     bounds: solid_box(base),
                     kind: base.map(|base| base.kind),
-                }));
+                });
+                cells.extend(reached.cells);
+                if reached.cut {
+                    needs.cut_short.push(object.id.clone());
+                }
             }
         }
     }
@@ -493,10 +501,27 @@ fn hidden_objects(facts: &Facts) -> Vec<(&PlacedObject, Option<&BaseObject>)> {
         .collect()
 }
 
+/// How many cells away from its own a hidden object's cells are followed,
+/// each way. The largest things the games place, such as a mountainside,
+/// span a few cells; beyond this the box or model is taken for wrong data
+/// and not followed, which [`CellsReached::cut`] says.
+pub const MOST_CELLS_AWAY: i32 = 8;
+
+/// The outside cells a hidden object reaches into ([`cells_reached`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CellsReached {
+    /// The cells, as column and row.
+    pub cells: Vec<(i32, i32)>,
+    /// Whether the object reaches further than [`MOST_CELLS_AWAY`] cells
+    /// from its own, so that `cells` are not all of them: the paths over
+    /// the rest of it are not looked at.
+    pub cut: bool,
+}
+
 /// The outside cells the model or else the box of `hidden` reaches into;
 /// its own cell if neither is known. Where it lies outside, these are the
 /// cells whose navigation meshes may run over it.
-pub fn cells_reached(hidden: &Hidden<'_>) -> Vec<(i32, i32)> {
+pub fn cells_reached(hidden: &Hidden<'_>) -> CellsReached {
     let position = hidden.object.position.map(f64::from);
     let (mut west, mut south, mut east, mut north) =
         (position[0], position[1], position[0], position[1]);
@@ -506,12 +531,23 @@ pub fn cells_reached(hidden: &Hidden<'_>) -> Vec<(i32, i32)> {
         east = east.max(surface.max[0]);
         north = north.max(surface.max[1]);
     }
-    // Nothing the games place spans more than a few cells.
-    let (west, east) = (cell_of(west), cell_of(east).min(cell_of(west) + 3));
-    let (south, north) = (cell_of(south), cell_of(north).min(cell_of(south) + 3));
-    (west..=east)
-        .flat_map(|x| (south..=north).map(move |y| (x, y)))
-        .collect()
+    let own = (cell_of(position[0]), cell_of(position[1]));
+    let (west, east, cut_x) = within_reach(cell_of(west), cell_of(east), own.0);
+    let (south, north, cut_y) = within_reach(cell_of(south), cell_of(north), own.1);
+    CellsReached {
+        cells: (west..=east)
+            .flat_map(|x| (south..=north).map(move |y| (x, y)))
+            .collect(),
+        cut: cut_x || cut_y,
+    }
+}
+
+/// The cells from `low` to `high` along one axis that lie within
+/// [`MOST_CELLS_AWAY`] of the cell `own`, and whether some do not.
+fn within_reach(low: i32, high: i32, own: i32) -> (i32, i32, bool) {
+    let least = own.saturating_sub(MOST_CELLS_AWAY);
+    let most = own.saturating_add(MOST_CELLS_AWAY);
+    (low.max(least), high.min(most), low < least || high > most)
 }
 
 /// The surface of a placed object, its triangles sorted into squares.
@@ -1672,6 +1708,50 @@ mod tests {
             BTreeMap::from([(world(), BTreeSet::from([(0, 0), (1, 0)]))])
         );
         assert_eq!(needs.interiors, BTreeSet::new());
+        assert_eq!(needs.cut_short, Vec::new());
+    }
+
+    #[test]
+    fn a_long_object_s_cells_are_all_reached_and_a_boundless_one_is_cut() {
+        // Six cells long, standing in the middle of cell 0,0.
+        let (object, _) = pier(0x801, [2048, 2048, 0]);
+        let long = Bounds {
+            min: [-3 * 4096, -100, 0],
+            max: [3 * 4096, 100, 100],
+        };
+        let reached = cells_reached(&Hidden {
+            object: &object,
+            mesh: None,
+            bounds: Some(&long),
+            kind: Some(BaseKind::Static),
+        });
+        assert!(!reached.cut);
+        assert_eq!(reached.cells, (-3..=3).map(|x| (x, 0)).collect::<Vec<_>>());
+        // A box no object has: followed so far each way, and said to be cut.
+        let endless = Bounds {
+            min: [-30_000, -100, 0],
+            max: [30_000, 100, 100],
+        };
+        let mut far = object.clone();
+        far.scale = 4000;
+        let reached = cells_reached(&Hidden {
+            object: &far,
+            mesh: None,
+            bounds: Some(&endless),
+            kind: Some(BaseKind::Static),
+        });
+        assert!(reached.cut);
+        assert_eq!(
+            reached.cells,
+            (-MOST_CELLS_AWAY..=MOST_CELLS_AWAY)
+                .map(|x| (x, 0))
+                .collect::<Vec<_>>()
+        );
+        let mut facts = facts(true);
+        facts.objects.bases[0].bounds = endless;
+        facts.objects.placed[0].scale = 4000;
+        let needs = hidden_needs(&facts);
+        assert_eq!(needs.cut_short, vec![facts.objects.placed[0].id.clone()]);
     }
 
     /// A hall: a solid block 400 wide with a cavity 300 wide inside, its walls

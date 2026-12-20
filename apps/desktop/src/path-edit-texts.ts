@@ -108,6 +108,8 @@ const en: PathEditTexts = {
         return "This edge already leads on. Pick an edge at the end of a path.";
       case "edges-do-not-face":
         return "These two edges do not face each other: a strip between them would twist.";
+      case "nothing-selected":
+        return "No triangle is picked. Pick the triangles to take out.";
       case "too-large":
         return `That is more than a small repair (${refusal.size}, at most ${refusal.most}). Larger paths are work for the Creation Kit.`;
       case "too-steep":
@@ -126,6 +128,8 @@ const en: PathEditTexts = {
         return "There are no paths in this cell to add to. New paths for a whole cell are work for the Creation Kit.";
       case "door-not-found":
         return "This door was not found here.";
+      case "door-elsewhere":
+        return "This door stands in another place than these paths, for example inside a house. Choose a door of this place.";
       case "door-attached":
         return "Characters already walk through this door.";
       case "no-triangle-near":
@@ -239,6 +243,8 @@ const de: PathEditTexts = {
         return "Dieser Rand führt schon weiter. Wähle einen Rand am Ende eines Wegs.";
       case "edges-do-not-face":
         return "Diese beiden Ränder liegen sich nicht gegenüber: Ein Streifen dazwischen würde sich verdrehen.";
+      case "nothing-selected":
+        return "Kein Dreieck ist gewählt. Wähle die Dreiecke, die herausgenommen werden sollen.";
       case "too-large":
         return `Das ist mehr als eine kleine Reparatur (${refusal.size}, höchstens ${refusal.most}). Größere Wege sind Arbeit für das Creation Kit.`;
       case "too-steep":
@@ -257,6 +263,8 @@ const de: PathEditTexts = {
         return "In dieser Zelle gibt es keine Wege, an die angebaut werden kann. Neue Wege für eine ganze Zelle sind Arbeit für das Creation Kit.";
       case "door-not-found":
         return "Diese Tür wurde hier nicht gefunden.";
+      case "door-elsewhere":
+        return "Diese Tür steht an einem anderen Ort als diese Wege, etwa in einem Haus. Wähle eine Tür dieses Orts.";
       case "door-attached":
         return "Figuren gehen schon durch diese Tür.";
       case "no-triangle-near":

@@ -505,6 +505,7 @@ pub fn spots_reach_relaid(
     Some(SpotsReach {
         place: place.to_owned(),
         spots,
+        builds_failed: 0,
     })
 }
 

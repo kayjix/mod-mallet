@@ -545,12 +545,10 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
             continue;
         }
         let shape = ObjectShape::of(&mut reader, object);
-        if shape.model.is_none() && shape.bounds.is_none() {
+        if shape.is_shapeless() {
             // An object asked for that has no shape could not be given
             // ground to stand on: refuse, do not drop it quietly.
-            if mine {
-                return Err(PathBuildRefusal::NotRead);
-            }
+            ObjectShape::without_shape(mine)?;
             continue;
         }
         let Some(found) = placed_object(object, cell.as_ref()) else {
@@ -586,7 +584,16 @@ fn made(options: &ScanOptions, build: &PathBuild, own: &str) -> Result<Made, Pat
     let wanted_cells: BTreeSet<(i32, i32)> = if outside {
         new_hidden
             .iter()
-            .flat_map(|hidden| mallet_analysis::walkways::cells_reached(hidden))
+            .flat_map(|hidden| {
+                let into = mallet_analysis::walkways::cells_reached(hidden);
+                if into.cut {
+                    tracing::warn!(
+                        object = %hidden.object.id,
+                        "object reaches further than the cells looked at for new paths"
+                    );
+                }
+                into.cells
+            })
             .collect()
     } else {
         BTreeSet::new()

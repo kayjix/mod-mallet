@@ -474,6 +474,19 @@
           ]
         },
         {
+          "description": "No triangle was named to take out of the paths.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "nothing-selected"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
           "description": "The strip, the outline or the number of triangles is larger than a\nsmall repair; such work is the Creation Kit's.",
           "type": "object",
           "properties": {
@@ -592,6 +605,19 @@
             "type": {
               "type": "string",
               "const": "door-not-found"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The door stands in another place than the paths it is to be joined\nto: another interior cell, another worldspace, or inside where the\npaths are outside.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "door-elsewhere"
             }
           },
           "required": [

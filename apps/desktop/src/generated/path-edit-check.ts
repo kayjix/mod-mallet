@@ -39,6 +39,9 @@ export type PathEditRefusal =
       type: "edges-do-not-face";
     }
   | {
+      type: "nothing-selected";
+    }
+  | {
       /**
        * The most that is done.
        */
@@ -74,6 +77,9 @@ export type PathEditRefusal =
     }
   | {
       type: "door-not-found";
+    }
+  | {
+      type: "door-elsewhere";
     }
   | {
       type: "door-attached";
@@ -233,6 +239,9 @@ export interface RefusedEdit {
         type: "edges-do-not-face";
       }
     | {
+        type: "nothing-selected";
+      }
+    | {
         /**
          * The most that is done.
          */
@@ -268,6 +277,9 @@ export interface RefusedEdit {
       }
     | {
         type: "door-not-found";
+      }
+    | {
+        type: "door-elsewhere";
       }
     | {
         type: "door-attached";

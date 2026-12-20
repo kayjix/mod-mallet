@@ -43,7 +43,7 @@ use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
 
 use crate::contact::Point;
-use crate::geometry::mesh_corners;
+use crate::geometry::{TriangleKey as Key, mesh_corners, triangle_key};
 use crate::tin::Tin;
 use crate::walkways::{Hidden, Surface};
 
@@ -114,9 +114,6 @@ const BUCKET: f64 = 256.0;
 /// The most triangles and corners a mesh can have: they are numbered with
 /// 16 bits, the highest number meaning none.
 const MOST: usize = 0xFFFF;
-
-/// A triangle by its three corners, in a fixed order.
-type Key = [[i32; 3]; 3];
 
 /// What the graft does with the loser's triangles.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1718,11 +1715,7 @@ pub(crate) fn corners_of(shape: &NavmeshShape, index: usize) -> Option<[Point; 3
 
 /// The corners of triangle `index` in a fixed order, as whole units.
 fn key_of(shape: &NavmeshShape, index: usize) -> Option<Key> {
-    let corners = shape.triangles.get(index)?;
-    let at = |vertex: u32| shape.vertices.get(usize::try_from(vertex).ok()?).copied();
-    let mut key = [at(corners[0])?, at(corners[1])?, at(corners[2])?];
-    key.sort_unstable();
-    Some(key)
+    triangle_key(shape, index)
 }
 
 /// Each triangle by its corners, with its number.

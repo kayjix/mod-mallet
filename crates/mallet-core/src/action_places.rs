@@ -84,6 +84,11 @@ pub struct SpotsReach {
     pub place: String,
     /// Each spot asked about, in the order asked.
     pub spots: Vec<SpotReach>,
+    /// How many regions of paths to build could not be worked out: the
+    /// spots are judged as if those were not built, so one that only the
+    /// new paths would reach is told as not reached.
+    #[serde(default)]
+    pub builds_failed: u32,
 }
 
 /// A spot asked about: an object, and where it stands or would stand.

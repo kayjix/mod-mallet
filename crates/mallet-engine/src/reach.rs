@@ -224,8 +224,7 @@ pub fn door_reach(
             }
         }
     }
-    let gone: HashSet<RecordId> = hidden.iter().map(record_id).collect();
-    destinations.retain(|destination| !gone.contains(&destination.id));
+    without_hidden(&mut destinations, hidden);
     let check = reachability::door_check(&shapes, &destinations, &kept);
     let known = shapes.iter().any(|shape| shape.used);
     tracing::info!(
@@ -283,9 +282,11 @@ pub fn spots_reach(
     let Looked {
         placed,
         near,
-        destinations,
+        mut destinations,
         ..
     } = look(options, place, centre, hidden, &flat)?;
+    // A hidden door leads nowhere, as in [`spots_reach_after`].
+    without_hidden(&mut destinations, hidden);
     let meshes = meshes_of(options, &placed)?;
     let hidden_objects: Vec<Hidden<'_>> = placed
         .iter()
@@ -332,7 +333,16 @@ pub fn spots_reach(
     Some(SpotsReach {
         place: place.to_owned(),
         spots,
+        builds_failed: 0,
     })
+}
+
+/// Takes the doors and markers the patch hides out of `destinations`: no
+/// way leads through or to what is no longer there. Every check of what
+/// characters reach with objects hidden uses it, so that they agree.
+fn without_hidden(destinations: &mut Vec<PlacedDestination>, hidden: &[ObjectRef]) {
+    let hidden: HashSet<RecordId> = hidden.iter().map(record_id).collect();
+    destinations.retain(|destination| !hidden.contains(&destination.id));
 }
 
 /// Whether characters reach `spots` once the patch is made: each spot where
@@ -405,8 +415,7 @@ pub fn spots_reach_after(
     }
     let shapes: &[NavmeshShape] = after.as_deref().unwrap_or(&near.navmeshes);
     // The doors and markers as the patch leaves them.
-    let hidden_ids: HashSet<RecordId> = hidden.iter().map(record_id).collect();
-    destinations.retain(|destination| !hidden_ids.contains(&destination.id));
+    without_hidden(&mut destinations, hidden);
     for destination in &mut destinations {
         destination.position = put(&destination.id, destination.position);
     }
@@ -453,6 +462,7 @@ pub fn spots_reach_after(
     Some(SpotsReach {
         place: place.to_owned(),
         spots,
+        builds_failed: u32::try_from(builds_failed).unwrap_or(u32::MAX),
     })
 }
 
@@ -567,7 +577,14 @@ fn look(
                 bounds: shape.bounds.as_ref(),
                 kind: shape.kind,
             };
-            for (x, y) in walkways::cells_reached(&hidden) {
+            let reached = walkways::cells_reached(&hidden);
+            if reached.cut {
+                tracing::warn!(
+                    object = %hidden.object.id,
+                    "object reaches further than the cells read around it"
+                );
+            }
+            for (x, y) in reached.cells {
                 for dx in -MARGIN..=MARGIN {
                     for dy in -MARGIN..=MARGIN {
                         cells.insert((x + dx, y + dy));
@@ -698,6 +715,38 @@ mod tests {
         assert_eq!(metres(700.0), 10);
         assert_eq!(metres(-5.0), 0);
         assert_eq!(metres(f64::INFINITY), u32::MAX);
+    }
+
+    #[test]
+    fn hidden_doors_and_markers_are_no_destinations() {
+        let destination = |local_id: u32| PlacedDestination {
+            id: RecordId {
+                plugin: "made.esp".to_owned(),
+                local_id,
+            },
+            plugin: "Made.esp".to_owned(),
+            kind: DestinationKind::Door,
+            name: None,
+            spoken: false,
+            place: Place::Interior {
+                cell: RecordId {
+                    plugin: "made.esp".to_owned(),
+                    local_id: 2,
+                },
+            },
+            position: [0, 0, 0],
+            leads_to: None,
+        };
+        let mut destinations = vec![destination(0x800), destination(0x801)];
+        // Named as the window names it, in the load order's spelling.
+        let hidden = [ObjectRef {
+            plugin: "Made.esp".to_owned(),
+            local_id: 0x800,
+        }];
+        without_hidden(&mut destinations, &hidden);
+        assert_eq!(destinations, vec![destination(0x801)]);
+        without_hidden(&mut destinations, &[]);
+        assert_eq!(destinations.len(), 1);
     }
 
     #[test]

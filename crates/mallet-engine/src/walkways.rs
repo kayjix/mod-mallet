@@ -44,6 +44,13 @@ pub(crate) fn hidden_by(patch: Option<&InstalledPatch>) -> Vec<RecordId> {
 /// `models`, to be read with the other models. `None` where there are none.
 pub(crate) fn near_hidden_places(facts: &Facts, models: &mut BTreeSet<String>) -> Option<Around> {
     let needs = walkways::hidden_needs(facts);
+    for object in &needs.cut_short {
+        tracing::warn!(
+            object = %object,
+            cells_each_way = walkways::MOST_CELLS_AWAY,
+            "hidden object reaches further than the cells read for it: the paths over the rest of it are not looked at"
+        );
+    }
     models.extend(needs.models);
     let names: BTreeMap<&RecordId, &str> = facts
         .objects
@@ -100,6 +107,7 @@ pub fn hidden_walkways(
     let hidden = gathered.hidden();
     let carried = walkways::carried(&hidden, near);
     let repair = path_repair(near, &carried);
+    let found_paths = carried.len();
     let walkways: Vec<Walkway> = carried
         .into_iter()
         .filter_map(|carried| {
@@ -116,6 +124,19 @@ pub fn hidden_walkways(
                 triangles: u32::try_from(carried.triangles.len()).unwrap_or(u32::MAX),
             })
         })
+        .collect();
+    let not_told = not_told(found_paths, walkways.len());
+    if not_told > 0 {
+        tracing::warn!(
+            place,
+            not_told,
+            "paths over objects to hide could not be told: their object or mesh was not matched"
+        );
+    }
+    let cut_short: Vec<ObjectRef> = objects
+        .iter()
+        .filter(|asked| gathered.cut_short.contains(&record_id(asked)))
+        .cloned()
         .collect();
     tracing::info!(
         place,
@@ -135,7 +156,15 @@ pub fn hidden_walkways(
             .collect(),
         walkways,
         repair,
+        not_told,
+        cut_short,
     })
+}
+
+/// How many of the `found` paths over hidden objects are not among the
+/// `told` ones.
+fn not_told(found: usize, told: usize) -> u32 {
+    u32::try_from(found.saturating_sub(told)).unwrap_or(u32::MAX)
 }
 
 /// The objects asked about as the analyses know them, their models, and
@@ -148,6 +177,8 @@ struct Gathered {
     /// By mesh of `near`, the triangles the plugins flag as water.
     swimming: mallet_game_bethesda::walkways::Swimming,
     around: Around,
+    /// The objects that reach further than the cells read for them.
+    cut_short: Vec<RecordId>,
 }
 
 impl Gathered {
@@ -201,15 +232,27 @@ fn gather(
         near: NearHidden::default(),
         swimming: Vec::new(),
         around: Around::default(),
+        cut_short: Vec::new(),
     };
     let mut around = Around::default();
     if let Some(cell) = &cell {
         around.interiors.insert(cell.clone());
     } else {
         let cells = around.worlds.entry(place.to_owned()).or_default();
+        let mut cut_short = Vec::new();
         for object in &gathered.hidden() {
-            cells.extend(walkways::cells_reached(object));
+            let reached = walkways::cells_reached(object);
+            cells.extend(reached.cells);
+            if reached.cut {
+                tracing::warn!(
+                    object = %object.object.id,
+                    cells_each_way = walkways::MOST_CELLS_AWAY,
+                    "object to hide reaches further than the cells read for it: the paths over the rest of it are not looked at"
+                );
+                cut_short.push(object.object.id.clone());
+            }
         }
+        gathered.cut_short = cut_short;
         if wider {
             let reached: Vec<(i32, i32)> = cells.iter().copied().collect();
             for (x, y) in reached {
@@ -254,6 +297,30 @@ pub(crate) struct ObjectShape {
 }
 
 impl ObjectShape {
+    /// Whether nothing is known of what the object looks like: neither a
+    /// model nor a box, as for a marker, or for an object whose base was
+    /// not found.
+    pub(crate) fn is_shapeless(&self) -> bool {
+        self.model.is_none() && self.bounds.is_none()
+    }
+
+    /// The one rule for an object without a shape where paths are built
+    /// or laid anew (ADR 0118): one that was asked for (`wanted`) could
+    /// not be given ground to stand on, so the work is refused as not
+    /// read; any other takes no place and is left out, which `Ok` says.
+    ///
+    /// # Errors
+    ///
+    /// [`PathBuildRefusal::NotRead`] for a wanted object.
+    pub(crate) fn without_shape(
+        wanted: bool,
+    ) -> Result<(), mallet_core::path_build::PathBuildRefusal> {
+        if wanted {
+            return Err(mallet_core::path_build::PathBuildRefusal::NotRead);
+        }
+        Ok(())
+    }
+
     /// The shape of what `object` places, as the setup `reader` reads knows
     /// it.
     pub(crate) fn of(reader: &mut AreaReader, object: &AreaObject) -> Self {

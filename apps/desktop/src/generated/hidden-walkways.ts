@@ -7,9 +7,20 @@
  */
 export interface HiddenWalkways {
   /**
+   * The objects found that reach further than the cells read for them:
+   * the paths over the rest of each were not looked at.
+   */
+  cutShort?: ObjectRef[];
+  /**
    * The objects asked about that were found there.
    */
   found: ObjectRef[];
+  /**
+   * How many paths over the objects were found but are not in
+   * [`Self::walkways`], because their object or mesh could not be
+   * named: the list is then not complete.
+   */
+  notTold?: number;
   /**
    * The worldspace or interior cell asked about, as in
    * [`AreaObjects::world`].

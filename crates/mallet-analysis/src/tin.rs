@@ -18,6 +18,10 @@ const EPSILON: f64 = 1e-9;
 /// How close to an edge, in game units, a point counts as lying on it.
 const ON_EDGE: f64 = 0.5;
 
+/// Nearer than this to a corner of the net, seen from above, a point is
+/// that corner: a second one there would make triangles without area.
+const SAME_POINT: f64 = 1e-6;
+
 /// At most this many edges are turned per point or kept edge.
 const MAX_TURNS: usize = 100_000;
 
@@ -45,10 +49,16 @@ pub(crate) struct Tin {
     corner_of: Vec<usize>,
     /// The triangle made or changed last.
     last: usize,
+    /// The points left out of the net because another stands in the same
+    /// spot, each with the point that stands for it.
+    same_as: HashMap<usize, usize>,
 }
 
 impl Tin {
-    /// The even net through `points`. `None` for fewer than three.
+    /// The even net through `points`. `None` for fewer than three. Of
+    /// points in the same spot seen from above, the first is in the net
+    /// and stands for the others: no triangle names them, and an edge kept
+    /// to one of them is kept to the first.
     pub(crate) fn new(points: Vec<Point>) -> Option<Self> {
         if points.len() < 3 {
             return None;
@@ -70,6 +80,7 @@ impl Tin {
             kept: HashSet::new(),
             corner_of: Vec::new(),
             last: 0,
+            same_as: HashMap::new(),
         };
         tin.points.extend([
             [centre[0] - 20.0 * span, centre[1] - 10.0 * span, 0.0],
@@ -115,6 +126,7 @@ impl Tin {
     /// One step of [`Self::keep`]: the edge is kept, or it is split at a
     /// point that lies on its way.
     fn keep_one(&mut self, a: usize, b: usize) -> Kept {
+        let (a, b) = (self.in_the_net(a), self.in_the_net(b));
         if a == b || a >= self.given || b >= self.given {
             return Kept::Done(false);
         }
@@ -125,6 +137,7 @@ impl Tin {
         let between = (0..self.given).find(|&other| {
             other != a
                 && other != b
+                && !self.same_as.contains_key(&other)
                 && self
                     .point(other)
                     .is_some_and(|point| lies_between(pa, pb, point))
@@ -278,6 +291,12 @@ impl Tin {
         self.points.get(index).copied()
     }
 
+    /// The point that is in the net for `index`: itself, or the one in
+    /// the same spot that was there first.
+    fn in_the_net(&self, index: usize) -> usize {
+        self.same_as.get(&index).copied().unwrap_or(index)
+    }
+
     fn add(&mut self, triangle: [usize; 3]) -> usize {
         let index = self.triangles.len();
         self.triangles.push(triangle);
@@ -358,6 +377,15 @@ impl Tin {
         let Some((index, [a, b, c])) = found else {
             return;
         };
+        // In the spot of a corner: that corner stands for it.
+        let twin = [a, b, c].into_iter().find(|corner| {
+            self.point(*corner)
+                .is_some_and(|known| (known[0] - at[0]).hypot(known[1] - at[1]) < SAME_POINT)
+        });
+        if let Some(twin) = twin {
+            self.same_as.insert(point, twin);
+            return;
+        }
         // On an edge: split both triangles beside it.
         let on_edge = [(a, b, c), (b, c, a), (c, a, b)]
             .into_iter()
@@ -559,6 +587,26 @@ mod tests {
     }
 
     #[test]
+    fn a_point_in_the_spot_of_another_makes_no_triangle_without_area() {
+        // The middle twice, at two heights, and a corner again.
+        let mut points = square_with_middle();
+        points.push([50.0, 50.0, 30.0]);
+        points.push([100.0, 100.0, 0.0]);
+        let mut tin = Tin::new(points).unwrap();
+        let triangles = tin.triangles();
+        assert_eq!(triangles.len(), 4);
+        for [a, b, c] in &triangles {
+            assert!(orient(tin.points[*a], tin.points[*b], tin.points[*c]) > 1.0);
+            assert!([a, b, c].iter().all(|corner| **corner < 5));
+        }
+        assert!((area(&tin) - 10_000.0).abs() < 1e-6);
+        // An edge kept to the second one is kept to the first.
+        assert!(tin.keep(0, 5));
+        assert!(tin.kept.contains(&(0, 4)));
+        assert!(!tin.keep(4, 5));
+    }
+
+    #[test]
     fn too_few_points_make_no_net() {
         assert!(Tin::new(vec![[0.0; 3], [1.0, 0.0, 0.0]]).is_none());
     }
@@ -569,10 +617,9 @@ mod tests {
             points in prop::collection::vec((-500i32..500, -500i32..500), 3..40),
             keep in prop::collection::vec((0usize..40, 0usize..40), 0..6),
         ) {
-            let mut seen = HashSet::new();
+            // Points in the same spot stay in: the net leaves them out.
             let points: Vec<Point> = points
                 .into_iter()
-                .filter(|point| seen.insert(*point))
                 .map(|(x, y)| [f64::from(x), f64::from(y), 0.0])
                 .collect();
             if let Some(mut tin) = Tin::new(points) {

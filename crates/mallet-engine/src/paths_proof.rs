@@ -277,6 +277,22 @@ pub(crate) fn read_back_repairs(
     proofs
 }
 
+/// What is told of the paths over hidden objects of `place` when the place
+/// could not be read: nothing of it is written, nothing is as planned and
+/// nothing was compared. It is never proven, so the patch's list of proofs
+/// shows the place instead of leaving it out as if it needed no repair.
+pub(crate) fn unread_place(place: &str) -> RepairProof {
+    RepairProof {
+        kind: mallet_core::repair_proof::RepairKind::OverHidden,
+        key: place.to_owned(),
+        meshes: 0,
+        written: 0,
+        as_planned: false,
+        reach_checked: false,
+        lost: Vec::new(),
+    }
+}
+
 /// The paths and the places characters walk to around the repairs of
 /// `origins`, with the plugin `own` at `file` after every other plugin.
 fn read_around(
@@ -583,6 +599,17 @@ mod tests {
         };
         let proof = proof_of(&read, OWN, &choice(), &[shape()]);
         assert!(proof.reach_checked);
+    }
+
+    #[test]
+    fn a_place_that_could_not_be_read_is_told_and_never_proven() {
+        let proof = unread_place("SyntheticWorld");
+        assert_eq!(
+            proof.kind,
+            mallet_core::repair_proof::RepairKind::OverHidden
+        );
+        assert_eq!(proof.key, "SyntheticWorld");
+        assert!(!proof.proven() && !proof.reach_kept() && !proof.reach_checked);
     }
 
     #[test]

@@ -385,6 +385,79 @@ fn a_strip_leads_to_a_door_and_characters_step_through_it_there() {
 }
 
 #[test]
+fn a_strip_to_a_door_close_by_is_one_triangle_that_carries_the_door() {
+    let near = near();
+    // 40 units beyond the middle of the edge.
+    let doors = [door(0x800, [1240, 1100, 0])];
+    let mut editor = Editor::new(&near, &doors);
+    let applied = editor
+        .apply(&edit(PathTool::Connect {
+            from: edge(0x100, 0, 1),
+            to: ConnectTo::Door {
+                door: house_door(0x800),
+            },
+        }))
+        .unwrap();
+    assert_eq!(applied.added.len(), 1);
+    assert_eq!(applied.door_triangles, applied.added);
+    assert!(holds_together(&editor, &near));
+}
+
+#[test]
+fn a_door_of_another_place_is_not_joined_to_the_paths() {
+    let near = near();
+    // Inside a house, at coordinates the paths outside run past.
+    let inside = |position| PlacedDestination {
+        place: Place::Interior {
+            cell: id("house.esp", 0x900),
+        },
+        ..door(0x800, position)
+    };
+    let doors = [inside([1500, 1100, 0])];
+    let mut editor = Editor::new(&near, &doors);
+    assert_eq!(
+        editor.apply(&edit(PathTool::Connect {
+            from: edge(0x100, 0, 1),
+            to: ConnectTo::Door {
+                door: house_door(0x800),
+            },
+        })),
+        Err(PathEditRefusal::DoorElsewhere)
+    );
+    // Nor attached to a triangle picked outside, though it lies on it.
+    let doors = [inside([1150, 1050, 10])];
+    let mut editor = Editor::new(&near, &doors);
+    assert_eq!(
+        editor.apply(&edit(PathTool::AttachDoor {
+            door: house_door(0x800),
+            triangle: Some(triangle(0x100, 0)),
+        })),
+        Err(PathEditRefusal::DoorElsewhere)
+    );
+    // Without a picked triangle, none of its own place is near.
+    assert_eq!(
+        editor.apply(&edit(PathTool::AttachDoor {
+            door: house_door(0x800),
+            triangle: None,
+        })),
+        Err(PathEditRefusal::NoTriangleNear)
+    );
+    assert!(editor.edited().is_empty());
+}
+
+#[test]
+fn taking_out_no_triangle_is_refused_as_nothing_selected() {
+    let near = near();
+    let mut editor = Editor::new(&near, &[]);
+    assert_eq!(
+        editor.apply(&edit(PathTool::Block {
+            triangles: Vec::new(),
+        })),
+        Err(PathEditRefusal::NothingSelected)
+    );
+}
+
+#[test]
 fn an_outline_between_two_paths_is_filled_on_the_land_and_joins_both() {
     let near = near();
     let mut editor = Editor::new(&near, &[]);

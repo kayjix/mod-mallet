@@ -580,6 +580,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
                 planned: _,
                 origins: _,
                 records: _,
+                unread: _,
             },
             proofs,
             others,
@@ -676,7 +677,7 @@ fn proved_paths(
     let mut dropped: Vec<mallet_core::walkway_repair::RefusedPath> = Vec::new();
     loop {
         let mut built = crate::paths::paths_plugin(scan, repairs, own, moved)?;
-        let (proofs, others) = match &built.plugin.bytes {
+        let (proofs, mut others) = match &built.plugin.bytes {
             Some(bytes) => (
                 if asked.is_empty() {
                     Vec::new()
@@ -687,10 +688,15 @@ fn proved_paths(
             ),
             None => (Vec::new(), Vec::new()),
         };
-        let differ: Vec<&mallet_core::paths_between::PathProof> = proofs
-            .iter()
-            .filter(|proof| proof.written && !proof.as_planned)
-            .collect();
+        // A place that could not be read is told, never passed over.
+        others.extend(
+            built
+                .unread
+                .iter()
+                .map(|place| crate::paths_proof::unread_place(place)),
+        );
+        let differ: Vec<&mallet_core::paths_between::PathProof> =
+            proofs.iter().filter(|proof| left_out(proof)).collect();
         let off: Vec<&mallet_core::repair_proof::RepairProof> = others
             .iter()
             .filter(|proof| proof.written > 0 && !proof.as_planned)
@@ -733,7 +739,9 @@ fn proved_paths(
         for proof in &differ {
             tracing::warn!(
                 navmesh = proof.navmesh,
-                "repair of paths reads back otherwise than planned; left out"
+                as_planned = proof.as_planned,
+                reach_checked = proof.reach_checked,
+                "repair of paths not read back as planned or its places not compared; left out"
             );
         }
         let before = repair_count(repairs);
@@ -765,6 +773,14 @@ fn proved_paths(
         // a proof that names nothing of the repairs would repeat for ever.
         ensure_progress(before, repair_count(repairs))?;
     }
+}
+
+/// Whether a repair between mods the plugin carries is taken out of it
+/// again: it reads back otherwise than planned, or the places characters
+/// walk to could not be compared with and without it. Nothing is installed
+/// whose effect on those places was never looked at.
+fn left_out(proof: &mallet_core::paths_between::PathProof) -> bool {
+    proof.written && !(proof.as_planned && proof.reach_checked)
 }
 
 /// Fails if a pass of [`proved_paths`] left as many repairs as it started
@@ -1073,6 +1089,33 @@ mod world_drop_tests {
             },
         });
         assert_eq!(repair_count(&repairs), 1);
+    }
+
+    #[test]
+    fn a_repair_between_mods_stays_only_if_as_planned_and_compared() {
+        let proof = |written: bool, as_planned: bool, reach_checked: bool| {
+            mallet_core::paths_between::PathProof {
+                navmesh: "made.esp:000800".to_owned(),
+                location: mallet_core::paths_between::PathLocation::Interior {
+                    cell: "SyntheticCell".to_owned(),
+                },
+                loser: "Made.esp".to_owned(),
+                written,
+                as_planned,
+                restored: Vec::new(),
+                still_lost: Vec::new(),
+                newly_lost: 0,
+                reach_checked,
+            }
+        };
+        assert!(!left_out(&proof(true, true, true)));
+        // Reads back otherwise, or could not be read back at all.
+        assert!(left_out(&proof(true, false, true)));
+        assert!(left_out(&proof(true, false, false)));
+        // As planned, but no mod's version to compare the places with.
+        assert!(left_out(&proof(true, true, false)));
+        // Not in the plugin: nothing to take out.
+        assert!(!left_out(&proof(false, false, false)));
     }
 
     fn proof(as_planned: bool, reach_checked: bool, lost: &[&str]) -> RepairProof {

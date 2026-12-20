@@ -4,6 +4,13 @@
   "description": "Whether characters can reach places where they do something, with the\npaths as they are or with objects hidden (ADR 0069).",
   "type": "object",
   "properties": {
+    "buildsFailed": {
+      "description": "How many regions of paths to build could not be worked out: the\nspots are judged as if those were not built, so one that only the\nnew paths would reach is told as not reached.",
+      "type": "integer",
+      "format": "uint32",
+      "default": 0,
+      "minimum": 0
+    },
     "place": {
       "description": "The worldspace or interior cell asked about.",
       "type": "string"

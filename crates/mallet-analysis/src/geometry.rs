@@ -23,6 +23,22 @@ pub(crate) fn mesh_corners(shape: &NavmeshShape, triangle: [u32; 3]) -> Option<[
     ])
 }
 
+/// A triangle of a navigation mesh by its three corners in whole game
+/// units, sorted: the same for every mesh that has a triangle between
+/// those corners, whatever number it has there and whichever corner it
+/// starts at.
+pub(crate) type TriangleKey = [[i32; 3]; 3];
+
+/// The [`TriangleKey`] of triangle `index` of `shape`; `None` if the mesh
+/// has no such triangle or lacks one of its corners.
+pub(crate) fn triangle_key(shape: &NavmeshShape, index: usize) -> Option<TriangleKey> {
+    let [a, b, c] = *shape.triangles.get(index)?;
+    let at = |vertex: u32| shape.vertices.get(usize::try_from(vertex).ok()?).copied();
+    let mut key = [at(a)?, at(b)?, at(c)?];
+    key.sort_unstable();
+    Some(key)
+}
+
 /// The middle of a triangle: the mean of its corners.
 pub(crate) fn triangle_middle([a, b, c]: &[Point; 3]) -> Point {
     [

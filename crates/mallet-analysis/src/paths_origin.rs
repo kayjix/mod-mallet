@@ -8,6 +8,8 @@ use std::collections::HashSet;
 
 use mallet_core::facts::navmeshes::{Beyond, NavmeshShape};
 
+use crate::geometry::{TriangleKey as Key, triangle_key};
+
 /// Who made the triangles of the last of several versions of one mesh.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Origins {
@@ -23,21 +25,11 @@ pub struct Origins {
     pub gone: usize,
 }
 
-/// A triangle by its three corners, in a fixed order.
-type Key = [[i32; 3]; 3];
-
 /// The triangles of `shape` by their corners; `None` for one whose corners
 /// are not all there.
 fn keys(shape: &NavmeshShape) -> Vec<Option<Key>> {
-    shape
-        .triangles
-        .iter()
-        .map(|corners| {
-            let at = |vertex: u32| shape.vertices.get(usize::try_from(vertex).ok()?).copied();
-            let mut key = [at(corners[0])?, at(corners[1])?, at(corners[2])?];
-            key.sort_unstable();
-            Some(key)
-        })
+    (0..shape.triangles.len())
+        .map(|index| triangle_key(shape, index))
         .collect()
 }
 

@@ -410,6 +410,25 @@ fn missing_official<'a>(
     wanted
 }
 
+/// Reads what the game alone has for the cells of `cells` and their
+/// neighbours that lack it ([`missing_official`]) into `snapshot`, and
+/// counts the cells and the time in `summary`.
+fn read_missing_official<'a>(
+    services: &mut WorldServices,
+    snapshot: &mut WorldSnapshot,
+    summary: &mut RunSummary,
+    cells: impl IntoIterator<Item = (&'a PlaceKey, Cell)>,
+) {
+    let wanted = missing_official(snapshot, cells);
+    if wanted.is_empty() {
+        return;
+    }
+    let asked = Instant::now();
+    summary.official_cells = summary.official_cells.saturating_add(count_of(&wanted));
+    services.reader.read_official(snapshot, &wanted);
+    summary.official_ms = summary.official_ms.saturating_add(elapsed_ms(asked));
+}
+
 /// The roads of the cell and the ring of cells around it.
 fn roads_of(snapshot: &WorldSnapshot, place: &PlaceKey, cell: Cell) -> Roads {
     let mut roads = Roads::new();
@@ -597,13 +616,12 @@ fn run_inner(
             })
             .collect();
         if !rechecked.is_empty() && control.checkpoint() {
-            let wanted = missing_official(&snapshot, rechecked.iter().copied());
-            if !wanted.is_empty() {
-                let asked = Instant::now();
-                summary.official_cells = summary.official_cells.saturating_add(count_of(&wanted));
-                services.reader.read_official(&mut snapshot, &wanted);
-                summary.official_ms = summary.official_ms.saturating_add(elapsed_ms(asked));
-            }
+            read_missing_official(
+                services,
+                &mut snapshot,
+                &mut summary,
+                rechecked.iter().copied(),
+            );
         }
     }
     for (tile, entries) in planned {
@@ -747,13 +765,7 @@ fn run_inner(
                 })
             })
             .collect();
-        let wanted = missing_official(&snapshot, cells);
-        if !wanted.is_empty() {
-            let asked = Instant::now();
-            summary.official_cells = summary.official_cells.saturating_add(count_of(&wanted));
-            services.reader.read_official(&mut snapshot, &wanted);
-            summary.official_ms = summary.official_ms.saturating_add(elapsed_ms(asked));
-        }
+        read_missing_official(services, &mut snapshot, &mut summary, cells);
         let again: Vec<Vec<(usize, Option<CellDetection>)>> = run_indexed(
             second.len(),
             workers,
