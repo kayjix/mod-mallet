@@ -1,7 +1,10 @@
 //! What one big read of the setup holds, cut into cells (ADR 0124).
 //!
-//! The read is done once, one thread, and the tile workers then only look at
-//! this: it is never changed again, so any number of threads can share it.
+//! The read is done once, on one thread. It may be added to between the
+//! passes of a run (the game's side of the cells where damage was found,
+//! `WorldReader::read_official`), always before the workers of the next
+//! pass start; while workers run they only look at it, so any number of
+//! threads can share it.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -44,8 +47,9 @@ impl PlaceKey {
     }
 
     /// A text that names the place in a file name: lower case letters,
-    /// digits, `-` and `_`; anything else is spelt out so that two names
-    /// never share one.
+    /// digits, `-` and `_`; anything else is spelt out. Names are compared
+    /// without regard to case (the stem is lower case), as the game does, so
+    /// two names that differ only in case share one.
     #[must_use]
     pub fn file_stem(&self) -> String {
         let (kind, name) = match self {

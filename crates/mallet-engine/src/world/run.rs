@@ -58,6 +58,8 @@ pub enum Phase {
     Finished,
     /// Stopped by the user before all work was done.
     Stopped,
+    /// The run could not be started (no thread); nothing was done.
+    Failed,
 }
 
 /// How far a run is, for the window to show: `cells_done` of `cells_total`.
@@ -104,6 +106,8 @@ pub enum RunState {
     /// It went through, but some cells could not be judged (they have no
     /// result; see `cells_failed`).
     Incomplete,
+    /// The run did not happen: its thread could not be started.
+    Failed,
 }
 
 /// What a run did, in numbers. Timings are for people to read; they are not
@@ -251,13 +255,13 @@ impl Tracker {
     }
 }
 
-/// A cell to judge, the hash its result is kept under and the result kept
-/// under it, if there is one.
 /// What a damaged result is kept under when the second pass did not get to
 /// judge it: no game's side ever hashes to this, so the cell is judged again
 /// by the next run, and a check sees that it differs.
 const NOT_JUDGED_ALONE: Hash128 = Hash128(1);
 
+/// A cell to judge, the hash its result is kept under and the result kept
+/// under it, if there is one.
 type PlannedCell = (Cell, Hash128, Option<KeptCell>);
 
 /// One tile with cells still to judge.
@@ -496,6 +500,7 @@ fn run_with(
         progress.phase = match outcome.summary.state {
             RunState::Finished | RunState::Incomplete => Phase::Finished,
             RunState::Stopped => Phase::Stopped,
+            RunState::Failed => Phase::Failed,
         };
     });
     if let Some(sink) = &tracker.sink {
@@ -843,10 +848,14 @@ fn run_inner(
     let mut judged_now: Vec<(PlaceKey, Cell)> = Vec::new();
     for (item, finished) in work.iter().zip(done) {
         let Some(finished) = finished else {
-            // The tile's work failed as a whole: its cells have no result.
-            summary.cells_failed = summary
-                .cells_failed
-                .saturating_add(u32::try_from(item.misses.len()).unwrap_or(u32::MAX));
+            // A tile without a result: either its work failed as a whole, or
+            // the run was stopped before it began. A stop is no failure: its
+            // cells are only not done yet.
+            if !control.is_cancelled() {
+                summary.cells_failed = summary
+                    .cells_failed
+                    .saturating_add(u32::try_from(item.misses.len()).unwrap_or(u32::MAX));
+            }
             continue;
         };
         for (cell, _, detection) in finished.detected {
@@ -888,12 +897,23 @@ fn run_inner(
                 }
             }
             // The stamp says that every cell of the place was looked at under
-            // these plugins. A run of a part of the place cannot say that:
-            // the other cells keep the stamp (and so the doubt) they had.
-            let covered = store
-                .cells
-                .keys()
-                .all(|key| parse_cell_key(key).is_some_and(|cell| cells.contains(&cell)));
+            // these plugins. A run that did not judge every cell it was asked
+            // to (it was stopped, or a cell failed), or only a part of what is
+            // kept, cannot say that: the cells without a fresh result keep
+            // the stamp (and so the doubt) they had.
+            let asked_all = snapshot.places.get(place).is_none_or(|data| {
+                data.scope.iter().all(|cell| {
+                    cells.contains(cell)
+                        || snapshot
+                            .cell(place, *cell)
+                            .is_none_or(|data| !data.has_navmesh())
+                })
+            });
+            let covered = asked_all
+                && store
+                    .cells
+                    .keys()
+                    .all(|key| parse_cell_key(key).is_some_and(|cell| cells.contains(&cell)));
             if covered {
                 store.stamp.clone_from(&snapshot.stamp);
             }
@@ -976,6 +996,18 @@ impl WorldRun {
                 })
                 .ok()
         };
+        if thread.is_none() {
+            // The run did not happen. Say so, so that the window does not
+            // wait for a run that never starts.
+            let summary = RunSummary {
+                state: RunState::Failed,
+                ..RunSummary::default()
+            };
+            tracker.change(true, |progress| progress.phase = Phase::Failed);
+            if let Some(sink) = &tracker.sink {
+                sink(&WorldEvent::Finished(summary));
+            }
+        }
         Self {
             control,
             tracker,

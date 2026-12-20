@@ -625,6 +625,36 @@ fn a_stopped_run_keeps_what_it_did_and_the_next_goes_on() {
 }
 
 #[test]
+fn a_stopped_first_run_does_not_stamp_the_place_and_counts_no_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let control = Arc::new(Control::new());
+    let mut stopping = Counting::new("d1");
+    stopping.stop_after = Some((10, Arc::clone(&control)));
+    let stopping: Arc<dyn CellDetector> = Arc::new(stopping);
+    let stopped = run_world(
+        services(world(8), stopping, Some(dir.path())),
+        &request(1),
+        &control,
+        None,
+    );
+    assert_eq!(stopped.summary.state, RunState::Stopped);
+    // Cells that were not reached are not failures.
+    assert_eq!(stopped.summary.cells_failed, 0);
+    // The cells that were judged are kept, but the place is not marked as
+    // looked at under these plugins: most of it was not.
+    let cache = WorldCache::new(dir.path(), "skyrimse");
+    let store = cache.load_store(&tamriel()).unwrap();
+    assert!(!store.cells.is_empty());
+    assert!(store.stamp.is_empty(), "{:?}", store.stamp);
+
+    let (_, second) = detector("d1");
+    let finished = run(&world(8), &second, Some(dir.path()), 1);
+    assert_eq!(finished.summary.state, RunState::Finished);
+    let store = cache.load_store(&tamriel()).unwrap();
+    assert_eq!(store.stamp, "stamp-1");
+}
+
+#[test]
 fn a_run_that_was_stopped_before_it_began_does_nothing() {
     let control = Arc::new(Control::new());
     control.cancel();

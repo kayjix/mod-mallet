@@ -1,8 +1,8 @@
 //! The workers: how many, how they are started and how they are stopped
 //! (ADR 0124).
 //!
-//! A pool only exists while one run is working. It starts its threads when
-//! the run starts and joins them when the run ends; nothing waits in the
+//! There is no pool that lives on: [`run_indexed`] starts its threads when a
+//! batch of work starts and joins them when it ends; nothing waits in the
 //! background, and nothing starts by itself.
 
 use std::panic::AssertUnwindSafe;
@@ -140,8 +140,10 @@ impl Control {
 /// Runs `work(index)` for the indexes `0..count`, on `workers` threads,
 /// each taking the next index in order. Returns the results by index: `None`
 /// for an item that was not started (the run was cancelled) or whose work
-/// failed. With `low_priority` the threads ask the system for the lowest
-/// priority, so that the game and the window stay smooth.
+/// failed. With `low_priority` the threads it starts ask the system for the
+/// lowest priority, so that the game and the window stay smooth; with one
+/// worker the work runs on the caller's thread, whose priority is left as
+/// the caller set it.
 pub fn run_indexed<R: Send>(
     count: usize,
     workers: usize,
@@ -151,8 +153,11 @@ pub fn run_indexed<R: Send>(
 ) -> Vec<Option<R>> {
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<Option<R>>> = Mutex::new((0..count).map(|_| None).collect());
-    let worker = || {
-        if low_priority {
+    // `own_thread`: the worker runs on a thread started here, so lowering its
+    // priority touches nothing else. On the caller's thread the caller's own
+    // priority stays (the caller decides it for itself).
+    let worker = |own_thread: bool| {
+        if low_priority && own_thread {
             // Where the system does not allow it the thread simply keeps its
             // priority.
             let _ =
@@ -178,15 +183,17 @@ pub fn run_indexed<R: Send>(
         }
     };
     if workers <= 1 || count <= 1 {
-        worker();
+        worker(false);
     } else {
         std::thread::scope(|scope| {
             for _ in 0..workers.min(count) {
-                scope.spawn(worker);
+                scope.spawn(|| worker(true));
             }
         });
     }
-    results.into_inner().unwrap_or_default()
+    results
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[cfg(test)]
