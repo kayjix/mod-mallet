@@ -279,12 +279,15 @@ impl Shortener {
             .flat_map(|c| c.to_lowercase())
             .collect();
         let shared = ["public", "default", "default user", "all users"];
-        // `Public is missing`: the shared folder, then a sentence.
-        let first_word = folder.split_whitespace().next().unwrap_or_default();
-        if folder.is_empty()
-            || (placeholder == Placeholder::User
-                && (shared.contains(&folder.as_str()) || first_word == "public"))
-        {
+        // `Public is missing`, `Default is missing`: a shared folder, then a
+        // sentence.
+        let is_shared = shared.iter().any(|name| {
+            folder == *name
+                || folder
+                    .strip_prefix(name)
+                    .is_some_and(|rest| rest.starts_with(char::is_whitespace))
+        });
+        if folder.is_empty() || (placeholder == Placeholder::User && is_shared) {
             return None;
         }
         Some((end, placeholder))
@@ -468,6 +471,34 @@ mod tests {
         assert_eq!(
             short(r"C:\Users\Public is missing"),
             r"C:\Users\Public is missing"
+        );
+    }
+
+    #[test]
+    fn a_shared_folder_followed_by_a_sentence_is_not_hidden_whole() {
+        for text in [
+            r"C:\Users\Default is missing",
+            r"C:\Users\Default User is missing",
+            r"C:\Users\All Users is missing",
+            r"C:\Users\Default",
+        ] {
+            assert_eq!(short(text), text);
+        }
+        // Another name that only starts with the same letters is a person.
+        assert_eq!(short(r"C:\Users\Defaulty\x"), r"C:\Users\<user>\x");
+    }
+
+    #[test]
+    fn a_profile_name_with_a_space_is_taken_whole() {
+        let instance = Shortener::new().with_root(r"E:\MO2\Skyrim", Placeholder::Instance);
+        let shortened = instance.shorten(
+            r"E:\MO2\Skyrim\profiles\Anna Smith run\modlist.txt",
+            &mut BTreeSet::new(),
+        );
+        assert_eq!(shortened, r"<instance>\profiles\<profile>\modlist.txt");
+        assert_eq!(
+            short(r"%APPDATA%\Vortex\skyrimse\profiles\xYz12\x"),
+            r"%APPDATA%\Vortex\skyrimse\profiles\<profile>\x"
         );
     }
 

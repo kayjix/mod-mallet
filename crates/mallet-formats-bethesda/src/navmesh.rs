@@ -195,7 +195,8 @@ const WATER_FLAG: u16 = 0x0200;
 
 /// The vertices, triangles, edges and doors of a navigation mesh. `None`
 /// if the field is not in Skyrim's or Fallout 4's format or does not hold
-/// together, as when a triangle names a vertex the mesh does not have. An
+/// together, as when a triangle names a vertex or a door a triangle the mesh
+/// does not have. An
 /// edge that names a triangle or link the mesh does not have leads
 /// nowhere.
 pub fn geometry(nvnm: &[u8]) -> Option<Geometry> {
@@ -257,9 +258,12 @@ pub fn geometry(nvnm: &[u8]) -> Option<Geometry> {
         let triangle = bytes.u16()?;
         bytes.skip(4)?;
         let door = bytes.u32()?;
-        if usize::from(triangle) < layout.triangle_count {
-            doors.push((triangle, door));
+        // As in [`door_triangles`]: a door on a triangle the mesh does not have
+        // is damage, not something to leave out.
+        if usize::from(triangle) >= layout.triangle_count {
+            return None;
         }
+        doors.push((triangle, door));
     }
     Some(Geometry {
         vertices,
@@ -628,6 +632,17 @@ mod tests {
         assert_eq!(geometry(&data).unwrap().water, vec![1, 2]);
         let fallout_4 = mesh_in(FALLOUT_4_VERSION, &vertices, &written, &[], &[]);
         assert_eq!(geometry(&fallout_4).unwrap().water, vec![1, 2]);
+    }
+
+    #[test]
+    fn a_door_on_a_missing_triangle_breaks_the_surface_as_it_breaks_the_door_list() {
+        let vertices = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let written: Vec<Written> = vec![([0, 1, 2], [NONE; 3], 0)];
+        let data = mesh(&vertices, &written, &[], &[(5, 0x0100_0810)]);
+        assert_eq!(geometry(&data), None);
+        assert_eq!(door_triangles(&data), None);
+        let good = mesh(&vertices, &written, &[], &[(0, 0x0100_0810)]);
+        assert_eq!(geometry(&good).unwrap().doors, vec![(0, 0x0100_0810)]);
     }
 
     #[test]

@@ -1227,6 +1227,7 @@ mod tests {
                 plugin("Temple.esp"),
             ],
             objects: ObjectFacts {
+                unresolved_game_objects: 0,
                 removed_game_objects: removed,
                 placed,
                 bases: vec![

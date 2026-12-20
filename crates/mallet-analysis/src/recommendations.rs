@@ -484,6 +484,32 @@ impl<'a> Rooms<'a> {
     }
 }
 
+/// Names shorter than this (bytes) are not looked for in LOOT's messages:
+/// a short name is a common word.
+const MIN_NAME_LEN: usize = 4;
+
+/// Whether `name` stands in `text` as a whole token: not as part of a
+/// longer word. Both are lower case.
+fn names_token(text: &str, name: &str) -> bool {
+    let mut from = 0;
+    while let Some(found) = text.get(from..).and_then(|rest| rest.find(name)) {
+        let start = from + found;
+        let end = start + name.len();
+        let before = text.get(..start).and_then(|head| head.chars().next_back());
+        let after = text.get(end..).and_then(|tail| tail.chars().next());
+        if before.is_none_or(|c| !c.is_alphanumeric()) && after.is_none_or(|c| !c.is_alphanumeric())
+        {
+            return true;
+        }
+        from = start
+            + text
+                .get(start..)
+                .and_then(|t| t.chars().next())
+                .map_or(1, char::len_utf8);
+    }
+    false
+}
+
 /// What LOOT says about `owner` and the mods it collides with: its general
 /// messages that name a plugin of `owner`, and the messages on a plugin of
 /// either side that name the other side. Each once, at most
@@ -505,14 +531,14 @@ fn loot_about(
         if let Owner::Mod(side) = side {
             names.push(side.name.to_lowercase());
         }
-        names.retain(|name| name.len() >= 4);
+        names.retain(|name| name.len() >= MIN_NAME_LEN);
         names
     };
     let own_names = names_of(&own);
     let other_names: Vec<String> = others.iter().flat_map(names_of).collect();
     let mentions = |text: &str, names: &[String]| {
         let text = text.to_lowercase();
-        names.iter().any(|name| text.contains(name.as_str()))
+        names.iter().any(|name| names_token(&text, name))
     };
 
     let mut texts: Vec<String> = Vec::new();
@@ -983,6 +1009,17 @@ mod tests {
     use mallet_core::{Action, ArgValue, Facts, GamePath, NoModSource};
 
     use super::*;
+
+    #[test]
+    fn a_name_counts_only_as_a_whole_token_of_a_message() {
+        assert!(names_token("incompatible with fancyrocks.", "fancyrocks"));
+        assert!(names_token("use fancyrocks or not", "fancyrocks"));
+        assert!(names_token("fancyrocks.esp is old", "fancyrocks"));
+        assert!(!names_token("fancyrocksplus is old", "fancyrocks"));
+        assert!(!names_token("megafancyrocks is old", "fancyrocks"));
+        assert!(names_token("megafancyrocks and fancyrocks", "fancyrocks"));
+        assert!(!names_token("", "fancyrocks"));
+    }
     use crate::assets::testing::Mods;
 
     const HOUSE: u32 = 0x10;
@@ -1026,6 +1063,7 @@ mod tests {
         Facts {
             plugins,
             objects: ObjectFacts {
+                unresolved_game_objects: 0,
                 removed_game_objects: Vec::new(),
                 placed,
                 bases: vec![BaseObject {

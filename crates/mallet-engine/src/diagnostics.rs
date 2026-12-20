@@ -317,4 +317,23 @@ mod tests {
         assert!(!dir.path().join("cache-fallout4.sqlite").exists());
         assert!(dir.path().join("cache-notes.sqlite").exists());
     }
+
+    proptest::proptest! {
+        #[test]
+        fn a_log_line_of_any_text_is_read_or_declined(
+            source in ".{0,12}",
+            line in ".{0,200}",
+        ) {
+            let _ = problem_of(&source, &line);
+        }
+
+        #[test]
+        fn a_line_shaped_like_the_logs_but_with_odd_text_is_read_or_declined(
+            time in "[0-9TZ:.-]{0,30}",
+            level in "[a-zA-Zä]{0,8}",
+            rest in ".{0,80}",
+        ) {
+            let _ = problem_of("app", &format!("{time}  {level} {rest}"));
+        }
+    }
 }

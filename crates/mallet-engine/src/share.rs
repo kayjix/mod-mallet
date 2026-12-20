@@ -9,8 +9,22 @@ use serde_json::Value;
 use crate::EngineError;
 
 /// Fields whose text is data rather than words or paths, such as the
-/// heights of the land in Base64. Shortening them could only break them.
+/// heights of the land in Base64, when the text is shaped like Base64.
+/// Shortening them could only break them.
 const DATA_FIELDS: [&str; 3] = ["heights", "water", "image"];
+
+/// Whether `text` is Base64 as data fields hold it: long enough, only the
+/// alphabet, padding at the end only. Anything else under such a key is
+/// text and is shortened like any other.
+fn looks_like_data(text: &str) -> bool {
+    let body = text.trim_end_matches('=');
+    text.len() >= 16
+        && text.len().is_multiple_of(4)
+        && text.len() - body.len() <= 2
+        && body
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/')
+}
 
 /// The private folders and names of this machine and of `report`'s
 /// setup: the game directory, the mod manager's folders, the user's
@@ -95,7 +109,9 @@ fn shorten_value(value: &mut Value, shortener: &Shortener, used: &mut BTreeSet<P
         Value::Object(fields) => {
             let old = std::mem::take(fields);
             for (key, mut field) in old {
-                if !DATA_FIELDS.contains(&key.as_str()) {
+                let data = DATA_FIELDS.contains(&key.as_str())
+                    && field.as_str().is_some_and(looks_like_data);
+                if !data {
                     shorten_value(&mut field, shortener, used);
                 }
                 fields.insert(shortener.shorten(&key, used), field);
@@ -201,7 +217,7 @@ mod tests {
                 columns: 1,
                 rows: 1,
                 samples: 1,
-                heights: "/Alice/x".to_owned(),
+                heights: DATA.to_owned(),
                 water: String::new(),
                 lowest: 0,
                 highest: 0,
@@ -210,6 +226,9 @@ mod tests {
         });
         report
     }
+
+    /// Base64 as the heights are kept; it holds a slash.
+    const DATA: &str = "QWxpY2UvQWxpY2VBbGljZS9BbGljZQ==";
 
     fn alice() -> Shortener {
         Shortener::new()
@@ -267,7 +286,27 @@ mod tests {
     fn data_is_left_alone() {
         let shared = share_report_with(&report(), &alice()).unwrap();
         let terrain = shared.report.map.worlds[0].terrain.as_ref().unwrap();
-        assert_eq!(terrain.heights, "/Alice/x");
+        assert_eq!(terrain.heights, DATA);
+    }
+
+    #[test]
+    fn a_text_under_the_name_of_a_data_field_is_still_shortened() {
+        let mut report = report();
+        if let Some(terrain) = report.map.worlds[0].terrain.as_mut() {
+            terrain.heights = r"C:\Users\Alice\Documents\heights.txt".to_owned();
+        }
+        let shared = share_report_with(&report, &alice()).unwrap();
+        let terrain = shared.report.map.worlds[0].terrain.as_ref().unwrap();
+        assert_eq!(terrain.heights, r"<documents>\heights.txt");
+    }
+
+    #[test]
+    fn only_text_shaped_like_base64_counts_as_data() {
+        assert!(looks_like_data("QWxpY2UvQWxpY2VBbGljZS9BbGljZQ=="));
+        assert!(!looks_like_data(r"C:\Users\Alice\x.txt"));
+        assert!(!looks_like_data("/home/alice/some folder"));
+        assert!(!looks_like_data("short"));
+        assert!(!looks_like_data(""));
     }
 
     #[test]

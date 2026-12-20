@@ -1329,7 +1329,7 @@ mod tests {
         );
     }
 
-    /// The real cause at the foot of the Rift Retreat tower: there is land to
+    /// The real cause at the foot of a tower: there is land to
     /// stand on (a shelf of 150 units in the middle of the region, with cliffs
     /// around): no old edge that stays is near the floor on it in plan and in
     /// height, so the join rule leaves it out as an island and the shelf is

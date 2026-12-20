@@ -45,12 +45,24 @@ pub fn changes(plugin_name: &str, plugin: &Plugin) -> Option<NavmeshChanges> {
 
     let mut connected = Vec::new();
     let mut added = Vec::new();
+    let mut deleted = Vec::new();
     let navmeshes: Vec<NavmeshChange> = plugin
         .records
         .iter()
-        .filter(|record| record.signature == NAVMESH && record.flags & FLAG_DELETED == 0)
+        .filter(|record| record.signature == NAVMESH)
         .filter_map(|record| {
             let (origin, local_id) = plugin::resolve_form_id(record.form_id, masters, plugin_name);
+            if record.flags & FLAG_DELETED != 0 {
+                // Kept as a deletion, not dropped: another plugin's mesh
+                // that this one takes away is a change.
+                if !origin.eq_ignore_ascii_case(plugin_name) {
+                    deleted.push(RecordId {
+                        plugin: origin.to_lowercase(),
+                        local_id,
+                    });
+                }
+                return None;
+            }
             let cell = record
                 .groups
                 .iter()
@@ -83,11 +95,12 @@ pub fn changes(plugin_name: &str, plugin: &Plugin) -> Option<NavmeshChanges> {
             })
         })
         .collect();
-    (!navmeshes.is_empty() || !added.is_empty()).then(|| NavmeshChanges {
+    (!navmeshes.is_empty() || !added.is_empty() || !deleted.is_empty()).then(|| NavmeshChanges {
         plugin: plugin_name.to_owned(),
         navmeshes,
         connected,
         added,
+        deleted,
     })
 }
 

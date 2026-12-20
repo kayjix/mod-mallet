@@ -628,6 +628,7 @@ mod tests {
 
     fn changes(plugin: &str, navmeshes: &[(u32, &str)]) -> NavmeshChanges {
         NavmeshChanges {
+            deleted: Vec::new(),
             plugin: plugin.to_owned(),
             navmeshes: navmeshes
                 .iter()
@@ -750,6 +751,7 @@ mod tests {
     /// The navigation mesh 0x10 in `plugin`'s version, connecting `doors`.
     fn with_doors(plugin: &str, doors: Vec<RecordId>) -> NavmeshChanges {
         NavmeshChanges {
+            deleted: Vec::new(),
             plugin: plugin.to_owned(),
             navmeshes: vec![NavmeshChange {
                 id: id("skyrim.esm", 0x10),

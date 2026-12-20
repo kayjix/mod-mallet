@@ -61,6 +61,10 @@ pub struct NavmeshChanges {
     /// The navigation meshes it adds of its own, where they lie: to find
     /// places where they lie over another plugin's paths.
     pub added: Vec<AddedNavmesh>,
+    /// The navigation meshes of other plugins it deletes. Kept apart from
+    /// `navmeshes`: a deleted mesh has no doors or place to compare, but the
+    /// deletion is a change that is not lost.
+    pub deleted: Vec<RecordId>,
 }
 
 /// One navigation mesh a plugin adds of its own.

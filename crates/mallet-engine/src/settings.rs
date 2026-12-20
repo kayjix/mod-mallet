@@ -251,7 +251,24 @@ impl SettingsFile {
             std::fs::create_dir_all(directory).map_err(failed)?;
         }
         let text = serde_json::to_string_pretty(self).map_err(|error| failed(error.into()))?;
-        std::fs::write(path, text).map_err(failed)
+        // Written beside the file and moved over it, so that a crash or a full
+        // disk never leaves half a settings file behind.
+        let mut name = path
+            .file_name()
+            .map_or_default(std::ffi::OsStr::to_os_string);
+        name.push(".tmp");
+        let temporary = path.with_file_name(name);
+        let written = (|| {
+            use std::io::Write;
+            let mut file = std::fs::File::create(&temporary)?;
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
+            std::fs::rename(&temporary, path)
+        })();
+        if written.is_err() {
+            let _ = std::fs::remove_file(&temporary);
+        }
+        written.map_err(failed)
     }
 
     /// The game to look at: the one looked at last, or else the first
@@ -853,8 +870,8 @@ mod tests {
                 runs: vec![a_run()],
                 pair_rules: vec![mallet_core::PairRule {
                     id: "a|b|world:Tamriel|Whiterun".to_owned(),
-                    mods: ["Lux Via".to_owned(), "JK's".to_owned()],
-                    prefer: Some("Lux Via".to_owned()),
+                    mods: ["Alpha Lights".to_owned(), "Beta Worlds".to_owned()],
+                    prefer: Some("Alpha Lights".to_owned()),
                     area: "world:Tamriel|Whiterun".to_owned(),
                     world: Some("Tamriel".to_owned()),
                     near: Some("Whiterun".to_owned()),

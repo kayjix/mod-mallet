@@ -241,6 +241,7 @@ fn plugin(name: &str) -> PluginFacts {
 
 fn added(plugin: &str, local_id: u32, place: &str, cell_of_other: bool) -> NavmeshChanges {
     NavmeshChanges {
+        deleted: Vec::new(),
         plugin: plugin.to_owned(),
         navmeshes: Vec::new(),
         connected: Vec::new(),
@@ -255,6 +256,7 @@ fn added(plugin: &str, local_id: u32, place: &str, cell_of_other: bool) -> Navme
 #[test]
 fn the_places_read_are_where_a_mods_own_mesh_may_lie_over_another() {
     let changed = NavmeshChanges {
+        deleted: Vec::new(),
         plugin: "Rugs.esp".to_owned(),
         navmeshes: vec![NavmeshChange {
             id: id("tower.esp", 0x10),

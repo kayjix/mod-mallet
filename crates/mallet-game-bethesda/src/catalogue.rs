@@ -28,6 +28,7 @@ use mallet_formats_bethesda::strings;
 use crate::game::{Family, Game};
 use crate::ingest;
 use crate::lod_library::LodLibrary;
+use crate::npc::inherits_appearance_of;
 use crate::records::{self, FLAG_DELETED};
 
 /// The record types read for the catalogue.
@@ -597,7 +598,7 @@ fn entry(
                 .map_or(0, u32::from_le_bytes)
                 & NPC_UNIQUE
                 != 0;
-            entry.own_face = !crate::npc::inherits_appearance_of(game, record);
+            entry.own_face = game.has_face_meshes() && !inherits_appearance_of(game, record);
         }
         b"OTFT" => {
             entry.references = record.first(b"INAM").map_or_default(form_ids);

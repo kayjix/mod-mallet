@@ -968,9 +968,14 @@ fn reference(value: u32) -> Option<usize> {
 }
 
 /// The texture paths an Oblivion mesh names, in its own spelling, without
-/// duplicates. Blocks after the first one of an unknown type are not read.
+/// duplicates. Blocks after the first one of an unknown type are not read;
+/// then the list could be missing textures and the result is
+/// [`NifError::Incomplete`], not a short list.
 pub(crate) fn texture_paths(data: &[u8]) -> Result<Vec<String>, NifError> {
-    let (blocks, _) = layout(data)?;
+    let (blocks, complete) = layout(data)?;
+    if !complete {
+        return Err(NifError::Incomplete);
+    }
     let mut paths: Vec<String> = Vec::new();
     for block in blocks
         .iter()
@@ -1413,6 +1418,19 @@ mod tests {
         assert!(!complete);
         assert_eq!(blocks.len(), 3);
         assert_eq!(shapes(&data).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn textures_of_a_mesh_that_could_not_be_read_whole_are_not_given_as_complete() {
+        let mut data = mesh(&[
+            ("NiNode", node(&[1])),
+            ("NiTriShape", shape(2, &[])),
+            ("NiTriShapeData", triangle_data()),
+            ("NiSomethingNew", vec![1, 2, 3]),
+            ("NiNode", node(&[])),
+        ]);
+        data.truncate(data.len() - 12);
+        assert_eq!(texture_paths(&data), Err(NifError::Incomplete));
     }
 
     #[test]

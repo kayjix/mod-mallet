@@ -6,6 +6,40 @@
 //! is which game and where its mods live on Nexus Mods, so that the readers
 //! of the managers do not each keep a list that can drift from the others.
 
+/// The kind of game LOOT knows a game as. Several games can share one: LOOT
+/// reads Enderal Special Edition as Skyrim Special Edition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LootKind {
+    /// Skyrim Special Edition.
+    SkyrimSe,
+    /// Skyrim VR.
+    SkyrimVr,
+    /// The original Skyrim.
+    Skyrim,
+    /// Fallout 4.
+    Fallout4,
+    /// Fallout 4 VR.
+    Fallout4Vr,
+    /// Fallout: New Vegas.
+    FalloutNv,
+    /// Fallout 3.
+    Fallout3,
+    /// Oblivion.
+    Oblivion,
+    /// Oblivion Remastered.
+    OblivionRemastered,
+}
+
+/// How LOOT knows a game: its kind, and the name of the folder LOOT keeps
+/// the game's data in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LootGame {
+    /// LOOT's kind of game.
+    pub kind: LootKind,
+    /// The folder below LOOT's data folder.
+    pub folder: &'static str,
+}
+
 /// One game and the names the mod managers know it by.
 struct KnownGame {
     /// Mod Mallet's identifier of the game, which is Vortex's; `None` for a
@@ -24,6 +58,12 @@ struct KnownGame {
     /// active ones with `*` (the games since Skyrim Special Edition), or
     /// lists only the active ones (the older games).
     plugins_starred: bool,
+    /// How LOOT knows the game.
+    loot: Option<LootGame>,
+}
+
+const fn loot(kind: LootKind, folder: &'static str) -> LootGame {
+    LootGame { kind, folder }
 }
 
 const GAMES: &[KnownGame] = &[
@@ -33,6 +73,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["skyrimse", "skyrimspecialedition"],
         nexus_domain: "skyrimspecialedition",
         plugins_starred: true,
+        loot: Some(loot(LootKind::SkyrimSe, "Skyrim Special Edition")),
     },
     KnownGame {
         // Skyrim VR plays the mods made for the Special Edition.
@@ -41,6 +82,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["skyrimvr"],
         nexus_domain: "skyrimspecialedition",
         plugins_starred: true,
+        loot: Some(loot(LootKind::SkyrimVr, "Skyrim VR")),
     },
     KnownGame {
         id: Some("skyrim"),
@@ -48,6 +90,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["skyrim"],
         nexus_domain: "skyrim",
         plugins_starred: false,
+        loot: Some(loot(LootKind::Skyrim, "Skyrim")),
     },
     KnownGame {
         id: Some("fallout4"),
@@ -55,6 +98,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["fallout4"],
         nexus_domain: "fallout4",
         plugins_starred: true,
+        loot: Some(loot(LootKind::Fallout4, "Fallout4")),
     },
     KnownGame {
         id: Some("fallout4vr"),
@@ -62,6 +106,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["fallout4vr"],
         nexus_domain: "fallout4",
         plugins_starred: true,
+        loot: Some(loot(LootKind::Fallout4Vr, "Fallout4VR")),
     },
     KnownGame {
         // Tale of Two Wastelands is played in New Vegas.
@@ -70,6 +115,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["falloutnv", "newvegas"],
         nexus_domain: "newvegas",
         plugins_starred: false,
+        loot: Some(loot(LootKind::FalloutNv, "FalloutNV")),
     },
     KnownGame {
         id: Some("fallout3"),
@@ -77,6 +123,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["fallout3"],
         nexus_domain: "fallout3",
         plugins_starred: false,
+        loot: Some(loot(LootKind::Fallout3, "Fallout3")),
     },
     KnownGame {
         id: Some("oblivion"),
@@ -84,6 +131,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["oblivion"],
         nexus_domain: "oblivion",
         plugins_starred: false,
+        loot: Some(loot(LootKind::Oblivion, "Oblivion")),
     },
     KnownGame {
         id: Some("oblivionremastered"),
@@ -91,6 +139,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["oblivionremastered"],
         nexus_domain: "oblivionremastered",
         plugins_starred: true,
+        loot: Some(loot(LootKind::OblivionRemastered, "Oblivion Remastered")),
     },
     KnownGame {
         id: Some("enderalspecialedition"),
@@ -98,6 +147,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["enderalse", "enderalspecialedition"],
         nexus_domain: "enderalspecialedition",
         plugins_starred: true,
+        loot: Some(loot(LootKind::SkyrimSe, "Enderal Special Edition")),
     },
     KnownGame {
         id: None,
@@ -105,6 +155,7 @@ const GAMES: &[KnownGame] = &[
         short_names: &["enderal"],
         nexus_domain: "enderal",
         plugins_starred: false,
+        loot: None,
     },
 ];
 
@@ -148,6 +199,15 @@ pub fn plugins_txt_is_starred(id: &str) -> Option<bool> {
         .iter()
         .find(|game| game.id == Some(id))
         .map(|game| game.plugins_starred)
+}
+
+/// How LOOT knows the game with Mod Mallet's identifier `id`. `None` for a
+/// game LOOT does not know.
+pub fn loot_game_of_id(id: &str) -> Option<LootGame> {
+    GAMES
+        .iter()
+        .find(|game| game.id == Some(id))
+        .and_then(|game| game.loot)
 }
 
 /// The identifiers of the games in the table.

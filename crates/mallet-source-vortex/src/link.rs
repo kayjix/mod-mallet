@@ -46,6 +46,12 @@ const ALIVE_WITHIN: Duration = Duration::from_secs(15);
 /// the next request is made.
 const STALE_REPLY: Duration = Duration::from_secs(600);
 
+/// The longest a request waits for its reply, whatever the caller asks
+/// for. Kept well below [`STALE_REPLY`], so that clearing old replies can
+/// never take the reply of a request another process still waits for.
+const MAX_WAIT: Duration = Duration::from_secs(300);
+const _: () = assert!(MAX_WAIT.as_secs() * 2 <= STALE_REPLY.as_secs());
+
 /// How often the reply is looked for while waiting.
 const POLL_EVERY: Duration = Duration::from_millis(100);
 
@@ -503,6 +509,7 @@ impl Link {
             return Err(LinkError::NotRunning);
         }
 
+        let timeout = timeout.min(MAX_WAIT);
         self.remove_stale_replies();
         let id = request_id();
         let file_name = format!("{id}.json");

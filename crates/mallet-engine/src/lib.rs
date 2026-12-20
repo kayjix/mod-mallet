@@ -1240,6 +1240,12 @@ fn gather_facts(
             facts.foreign_meshes = setup.foreign_meshes;
             facts.mesh_textures = setup.mesh_textures;
             facts.objects = setup.objects;
+            if facts.objects.unresolved_game_objects > 0 {
+                tracing::warn!(
+                    count = facts.objects.unresolved_game_objects,
+                    "changes to objects of the game were left out: its own version was not found"
+                );
+            }
             facts.terrain = setup.terrain;
             facts.markers = setup.markers;
             facts.navmeshes = setup.navmeshes;

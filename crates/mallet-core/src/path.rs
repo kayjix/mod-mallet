@@ -132,4 +132,20 @@ mod tests {
         let path: GamePath = serde_json::from_str(r#""Data\\Example.ESP""#).unwrap();
         assert_eq!(path.as_str(), "data/example.esp");
     }
+
+    proptest::proptest! {
+        #[test]
+        fn a_path_of_any_text_is_normalized_and_stripped_without_panicking(
+            raw in ".*",
+            base in ".*",
+        ) {
+            let path = GamePath::new(&raw);
+            // Normalizing twice changes nothing.
+            proptest::prop_assert_eq!(GamePath::new(path.as_str()), path.clone());
+            let base = GamePath::new(&base);
+            if let Some(rest) = path.strip_base(&base) {
+                proptest::prop_assert!(path.as_str().ends_with(rest.as_str()));
+            }
+        }
+    }
 }

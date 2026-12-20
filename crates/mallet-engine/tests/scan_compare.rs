@@ -30,10 +30,10 @@ fn scan_report_as_json() {
     let cache =
         PathBuf::from(std::env::var("PROBE_CACHE").expect("PROBE_CACHE: a copy of cache.sqlite"));
     let out = PathBuf::from(std::env::var("PROBE_OUT").expect("PROBE_OUT: where the JSON goes"));
-    let mut options = mallet_engine::default_settings_path()
-        .and_then(|path| mallet_engine::load_settings(&path).ok())
-        .map(|settings| settings.scan_options())
-        .unwrap_or_default();
+    let settings_path = mallet_engine::default_settings_path().expect("no settings path");
+    let mut options = mallet_engine::load_settings(&settings_path)
+        .unwrap_or_else(|error| panic!("the settings could not be read: {error}"))
+        .scan_options();
     let game = mallet_game_bethesda::game::Game::default();
     options.game_dir = Some(
         options

@@ -564,6 +564,11 @@ const MANAGER_STATE: &str = r#"{
 #[test]
 fn reports_a_patch_the_installer_would_tick_now() {
     let Some(unpacker) = mallet_unpack::Unpacker::locate() else {
+        // On CI the 7-Zip is there; a missing one must not pass as a success.
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "no 7-Zip found on CI: the test cannot run"
+        );
         eprintln!("no 7-Zip found, skipping");
         return;
     };

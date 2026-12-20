@@ -4,6 +4,10 @@
   "description": "Every version of a thing the setup has: what the game and each mod\nmake it look like (ADR 0054).",
   "type": "object",
   "properties": {
+    "deploymentUnknown": {
+      "description": "Whether Vortex's record of where files come from could not be\nread: which mod a file belongs to is then unknown.",
+      "type": "boolean"
+    },
     "files": {
       "description": "The files the thing is made of, below the data directory: its\nmodels, then the textures they name.",
       "type": "array",
@@ -21,6 +25,10 @@
           "type": "null"
         }
       ]
+    },
+    "truncated": {
+      "description": "Whether the thing has more files than were looked at; the versions\nthen cover only the first ones.",
+      "type": "boolean"
     },
     "versions": {
       "description": "The versions, the one the game shows most of first.",

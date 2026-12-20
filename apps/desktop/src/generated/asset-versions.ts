@@ -152,6 +152,11 @@ export type WorldStep =
  */
 export interface AssetVersions {
   /**
+   * Whether Vortex's record of where files come from could not be
+   * read: which mod a file belongs to is then unknown.
+   */
+  deploymentUnknown?: boolean;
+  /**
    * The files the thing is made of, below the data directory: its
    * models, then the textures they name.
    */
@@ -162,6 +167,11 @@ export interface AssetVersions {
    * brings them loose.
    */
   reset?: Action | null;
+  /**
+   * Whether the thing has more files than were looked at; the versions
+   * then cover only the first ones.
+   */
+  truncated?: boolean;
   /**
    * The versions, the one the game shows most of first.
    */
