@@ -41,7 +41,7 @@ import { GameCheck } from "./game-check-list";
 import type { BookPatch, PatchBook, RunRequest, RunRule, StepRun } from "./generated/patch-book";
 import type { Action, Patch, RenderedReport } from "./generated/rendered-report";
 import { healthOf, reportSpots } from "./health";
-import { proposeInBackground } from "./navmesh-automation";
+import { onProposalsProgress, proposeInBackground } from "./navmesh-automation";
 import { fileDuels } from "./Overview";
 import { usePromiseTexts } from "./overview-promise-texts";
 import { pairAreas } from "./pair-areas";
@@ -56,6 +56,15 @@ import { pathChecksOf } from "./path-repairs";
 import { proofSummary } from "./repair-proofs";
 import { collisionClusters, openIn } from "./review-clusters";
 import {
+  advance,
+  elapsedLabel,
+  fractionOf,
+  type PhaseKey,
+  phaseLine,
+  phaseOfPatch,
+  type RunPhaseInfo,
+} from "./run-feedback";
+import {
   decisionsDiff,
   handedOn,
   ruleChanges,
@@ -65,12 +74,15 @@ import {
   untickedDiff,
   withRun,
 } from "./run-journal";
+import { isWorking, stopNeedsConfirm } from "./run-lifecycle";
+import { runPanel, useRunPanel } from "./run-panel";
 import { createRunStore, useRunStore } from "./run-state";
 import type { StageSegment } from "./segments";
 import { useStepModesTexts } from "./step-modes-texts";
 import { takeEverySuggestion } from "./take-suggestions-run";
 import { LoadingLine, Notice } from "./ui/kit";
 import { useWizardTexts } from "./use-home-texts";
+import { useRunFeedbackTexts } from "./use-run-feedback-texts";
 import { BatchProgress } from "./wizard";
 
 /** Where a step stands. */
@@ -95,6 +107,10 @@ interface Progress {
   proofs: { proven: number; total: number } | null;
   /** How far the places have been looked at, while they are. */
   taking: { done: number; total: number; rules: boolean } | null;
+  /** What the step that works does now, and how far (overview-and-tasks R1). */
+  phase: RunPhaseInfo | null;
+  /** Whether the user stopped the run, which ended after the step it was in. */
+  stopped: boolean;
 }
 
 const runStore = createRunStore<Progress>();
@@ -118,7 +134,12 @@ const fresh = (): Progress => ({
   error: null,
   proofs: null,
   taking: null,
+  phase: null,
+  stopped: false,
 });
+
+/** Thrown at a step's start after the user asked to stop; it ends the run like a failure, without one. */
+class StoppedByUser extends Error {}
 
 /** Kinds about paths between mods, left for the Paths page unless a hook repairs them. */
 const PATH_KINDS = new Set([
@@ -197,6 +218,19 @@ export function AutomaticRun({
   const { progress, running, undone } = useRunStore(runStore);
   const { setProgress, setRunning, setUndone } = runStore;
   const [confirming, setConfirming] = useState(false);
+  const [confirmingStop, setConfirmingStop] = useState(false);
+  const panel = useRunPanel();
+  const feedback = useRunFeedbackTexts();
+  const now = useNow(running);
+  /** Asks to stop; after something was written, only after a question (R2). */
+  const stop = () => {
+    if (stopNeedsConfirm(panel) && !confirmingStop) {
+      setConfirmingStop(true);
+      return;
+    }
+    setConfirmingStop(false);
+    runPanel.dispatch({ type: "stop" });
+  };
   const started = useRef(false);
   const q = useAutomaticQuestionTexts();
   const steps = stepsOfScope(scope);
@@ -217,6 +251,10 @@ export function AutomaticRun({
 
   /** Finds the few questions the run needs answered; none means it starts at once. */
   const prepare = async () => {
+    if (isWorking(runPanel.get().phase)) {
+      // A run that works is shown, never started a second time (R3).
+      return;
+    }
     if (scope !== "all") {
       // A tile asked for one sort of problem and was confirmed: no questions.
       void run([], {});
@@ -276,13 +314,17 @@ export function AutomaticRun({
       states: { ...before.states, [step]: state },
       lines: { ...before.lines, [step]: [...before.lines[step], ...lines] },
     }));
+  /** Says what the run does now, and how far where that is counted. */
+  const doing = (key: PhaseKey, done = 0, of = 0) =>
+    update((before) => ({ ...before, phase: advance(before.phase, key, Date.now(), done, of) }));
   /** Lets React commit what the run just changed, so the next step reads it. */
   const settle = () => sleep(60);
   /**
    * Waits for Vortex to act, then has the window read again what changed,
    * as much of it as the engine says (ADR 0120), not the whole setup.
    */
-  const waitForScan = async () => {
+  const waitForScan = async (key: PhaseKey = "settling") => {
+    doing(key);
     update((before) => ({ ...before, waiting: true }));
     const control = latest.current.session.run;
     const since = latest.current.session.scannedAt;
@@ -323,6 +365,9 @@ export function AutomaticRun({
   };
 
   const run = async (questions: readonly AutoQuestion[], given: Record<string, Answer>) => {
+    if (isWorking(runPanel.get().phase)) {
+      return;
+    }
     setAsking(null);
     setRunning(true);
     setUndone(null);
@@ -339,6 +384,7 @@ export function AutomaticRun({
       setUndone(s.noPatchToRun);
       return;
     }
+    runPanel.dispatch({ type: "begin" });
     const bookBefore = book;
     const beforeDecisions = { ...patch.decisions };
     const requests: RunRequest[] = [];
@@ -380,6 +426,9 @@ export function AutomaticRun({
     const keep = (request: RunRequest) => {
       requests.push(request);
       failed += handedOn(request) ? 0 : 1;
+      if (handedOn(request)) {
+        runPanel.dispatch({ type: "wrote" });
+      }
     };
     /** Hands requests to Vortex and keeps them in the journal; whether any was taken. */
     const ask = async (planned: { action: Action; undo: Action | null }[]): Promise<boolean> => {
@@ -406,12 +455,41 @@ export function AutomaticRun({
       return taken;
     };
 
+    /** The user's stop takes effect at the start of the next step, never halfway through one. */
+    const checkpoint = () => {
+      if (runPanel.get().phase === "stopping") {
+        throw new StoppedByUser();
+      }
+    };
+    // What the engine reports while it writes and installs the patch, and how far the paths are checked.
+    const stopPatch = api.onPatchProgress?.((progress) =>
+      update((before) =>
+        before.states.patch === "running"
+          ? {
+              ...before,
+              phase: advance(
+                before.phase,
+                phaseOfPatch(progress),
+                Date.now(),
+                progress.done,
+                progress.of,
+              ),
+            }
+          : before,
+      ),
+    );
+    const stopChecking = onProposalsProgress((done, total) => {
+      if (runStore.get().progress?.states.paths === "running") {
+        doing("paths", done, total);
+      }
+    });
     session0.run?.setActive(true);
     let crashed: string | null = null;
     // Where the run stood when something went wrong: what was done is still journaled.
     try {
       // 0. Ready check.
       mark("ready", "running");
+      doing("ready");
       const link = await api.managerLink(lang).catch(() => null);
       const byHand = atStart.mods.some((info) => info.mod.source === "mo2");
       const vortex =
@@ -430,6 +508,7 @@ export function AutomaticRun({
       let carried = "";
       let modsMarked = false;
       if (questions.length > 0) {
+        doing("answers");
         const clustersOf = (choices: typeof first.patchChoices) =>
           collisionClusters(reportSpots(atStart, ignored, choices), atStart.map.passages ?? []);
         const applied = await applyAnswers(api, {
@@ -484,6 +563,7 @@ export function AutomaticRun({
         carried = q.carried(applied.counts);
       }
 
+      checkpoint();
       // 1.–4. What the findings say: blockers, clean-up, installers, whole mods.
       // After answers that removed mods the scan is a new one: what follows
       // reads it, never the report of the run's start.
@@ -528,6 +608,7 @@ export function AutomaticRun({
         left: [...before.left, ...findings.left, ...unasked],
       }));
       mark("cleanup", "running");
+      doing("cleanup");
       if (vortex && findings.requests.length > 0) {
         // One deployment, after the rest, however many findings ask for it.
         const deploys = findings.requests.some((request) => request.action.type === "deploy");
@@ -544,12 +625,14 @@ export function AutomaticRun({
       }
 
       // 5.–6. Load order and files: a sort with LOOT, then the duels that are safe.
+      checkpoint();
       if (!steps.has("files")) {
         mark("order", "skipped");
         mark("files", "skipped");
       } else {
         mark("order", "running");
         mark("files", "running");
+        doing("files");
         const now = latest.current;
         const byId = new Map(
           now.report.findings.map((rendered) => [rendered.finding.id, rendered]),
@@ -568,6 +651,7 @@ export function AutomaticRun({
           let toDeploy = false;
           let decided = 0;
           for (const pick of duels.picks) {
+            doing("files", decided, duels.picks.length);
             const current = latest.current.session;
             const rendered = fileDuels(latest.current.report).find(
               (each) => each.duel.id === pick.duel.id,
@@ -619,10 +703,12 @@ export function AutomaticRun({
       // 7. Places: first what the user's rules answer (the same function the
       // questions use), then every clear suggestion, the careful way, then the
       // game's version where the kept mod stands on a swapped game object.
+      checkpoint();
       if (!steps.has("places")) {
         mark("places", "skipped");
       } else {
         mark("places", "running");
+        doing("places");
         const { session: current, report: scanned } = latest.current;
         const modOf = modNamer(scanned);
         const done = await decidePlaces(api, takeEverySuggestion, {
@@ -637,7 +723,11 @@ export function AutomaticRun({
           survey,
           modOf,
           onProgress: (finished, total, rules) =>
-            update((before) => ({ ...before, taking: { done: finished, total, rules } })),
+            update((before) => ({
+              ...before,
+              taking: { done: finished, total, rules },
+              phase: advance(before.phase, rules ? "rules" : "places", Date.now(), finished, total),
+            })),
         });
         update((before) => ({ ...before, taking: null }));
         current.setPatchChoices(done.choices);
@@ -655,10 +745,12 @@ export function AutomaticRun({
       }
 
       // 8. Paths: "repair all safe" through its hook; the patch's own repairs always.
+      checkpoint();
       if (!steps.has("paths")) {
         mark("paths", "skipped");
       } else {
         mark("paths", "running");
+        doing("paths");
         const lines = [s.pathsOwn];
         const repair = automaticHooks.repairPaths;
         let repairedCount = 0;
@@ -702,10 +794,12 @@ export function AutomaticRun({
       }
 
       // 9. Write the patch, install it, switch it on, load it last.
+      checkpoint();
       if (!steps.has("patch")) {
         mark("patch", "skipped");
       } else {
         mark("patch", "running");
+        doing("patch-moves");
         await installPatch({
           latest,
           patchId: patch.id,
@@ -714,16 +808,19 @@ export function AutomaticRun({
           keep,
           waitForScan,
           mark,
+          doing,
           onProofs: (proven, total) =>
             update((before) => ({ ...before, proofs: { proven, total } })),
           texts: s,
         });
       }
     } catch (error: unknown) {
-      crashed = error instanceof Error ? error.message : String(error);
+      const stopped = error instanceof StoppedByUser;
+      crashed = stopped ? null : error instanceof Error ? error.message : String(error);
       update((before) => ({
         ...before,
         error: crashed,
+        stopped,
         states: Object.fromEntries(
           AUTO_STEPS.map((step) => [
             step,
@@ -736,6 +833,7 @@ export function AutomaticRun({
     // what was done so far can be taken back.
     try {
       mark("check", "running");
+      doing("check");
       const end = latest.current;
       const scoreAfter = healthOf(end.report, end.session.ignored, end.session.patchChoices).score;
       const endBook = end.session.book;
@@ -761,8 +859,12 @@ export function AutomaticRun({
       // The journal could not be kept; the report below still says what happened.
     } finally {
       ended = true;
+      stopPatch?.();
+      stopChecking();
+      update((before) => ({ ...before, phase: null }));
       session0.run?.setActive(false);
       setRunning(false);
+      runPanel.dispatch({ type: "end" });
     }
   };
 
@@ -872,16 +974,27 @@ export function AutomaticRun({
               shownSteps.length,
             )}
           />
-          {progress.taking !== null && (
-            <BatchProgress
-              done={progress.taking.done}
-              total={progress.taking.total}
-              label={
-                progress.taking.rules
-                  ? w.rulesProgress(progress.taking.done, progress.taking.total)
-                  : w.takeProgress(progress.taking.done, progress.taking.total)
-              }
-            />
+        </div>
+      )}
+      {running && (
+        <div className="automatic-control">
+          {panel.open && panel.reopened && <p role="status">{feedback.sameRun}</p>}
+          {panel.phase === "stopping" ? (
+            <p role="status">{feedback.stopping}</p>
+          ) : confirmingStop ? (
+            <>
+              <p>{feedback.stopSure}</p>
+              <button type="button" className="danger" onClick={stop}>
+                {feedback.stopYes}
+              </button>
+              <button type="button" onClick={() => setConfirmingStop(false)}>
+                {feedback.stopNo}
+              </button>
+            </>
+          ) : (
+            <button type="button" title={feedback.stopHint} onClick={stop}>
+              {feedback.stop}
+            </button>
           )}
         </div>
       )}
@@ -901,6 +1014,9 @@ export function AutomaticRun({
                         ? s.stepLeft
                         : s.stepWaiting}
               </span>
+              {running && progress.states[step] === "running" && progress.phase !== null && (
+                <RunNow phase={progress.phase} now={now} />
+              )}
               {progress.lines[step].map((line) => (
                 <p key={line} className="aside">
                   {line}
@@ -910,7 +1026,7 @@ export function AutomaticRun({
           ))}
         </ol>
       )}
-      {progress?.waiting === true && <p role="status">{s.waitingForVortex}</p>}
+      {!running && progress?.stopped === true && <p role="status">{feedback.stopped}</p>}
       {progress?.error != null && <p role="alert">{s.runFailed(progress.error)}</p>}
       {!running && progress !== null && (
         <RunReport report={report} progress={progress} onGuided={onGuided} />
@@ -954,6 +1070,51 @@ export function AutomaticRun({
         </Notice>
       )}
     </section>
+  );
+}
+
+/** The time now, renewed every second while `on`, for the elapsed time of a phase. */
+function useNow(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) {
+      return;
+    }
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+  return now;
+}
+
+/**
+ * What the working step does now: the phase with its count, a thin bar where
+ * a count is known, and the time it has gone after ten seconds (R1).
+ */
+function RunNow({ phase, now }: { phase: RunPhaseInfo; now: number }) {
+  const words = useRunFeedbackTexts();
+  const fraction = fractionOf(phase);
+  const elapsed = elapsedLabel(phase.since, now, words);
+  return (
+    <div className="automatic-now" role="status">
+      <span className="automatic-now-line">
+        {phaseLine(phase, words)}
+        {elapsed !== null && <span className="automatic-now-time"> · {elapsed}</span>}
+      </span>
+      <span
+        className="automatic-now-bar"
+        data-counted={fraction !== null}
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={phase.of > 0 ? phase.of : undefined}
+        aria-valuenow={phase.of > 0 ? phase.done : undefined}
+      >
+        <span
+          className="automatic-now-fill"
+          style={fraction === null ? undefined : { width: `${Math.round(fraction * 100)}%` }}
+        />
+      </span>
+    </div>
   );
 }
 
@@ -1152,6 +1313,7 @@ async function installPatch({
   keep,
   waitForScan,
   mark,
+  doing,
   onProofs,
   texts: s,
 }: {
@@ -1160,8 +1322,9 @@ async function installPatch({
   vortex: boolean;
   ask: (planned: { action: Action; undo: Action | null }[]) => Promise<boolean>;
   keep: (request: RunRequest) => void;
-  waitForScan: () => Promise<void>;
+  waitForScan: (key?: PhaseKey) => Promise<void>;
   mark: (step: AutoStep, state: StepState, ...lines: string[]) => void;
+  doing: (key: PhaseKey, done?: number, of?: number) => void;
   onProofs: (proven: number, total: number) => void;
   texts: ReturnType<typeof useStepModesTexts>;
 }) {
@@ -1225,7 +1388,7 @@ async function installPatch({
   }
   session.setBook(marked);
   await sleep(60);
-  await waitForScan();
+  await waitForScan("patch-scan");
   const after = latest.current.report;
   const now = latest.current.session.book?.patches.find((each) => each.id === patchId) ?? patch;
   const state = stateOf(after, now);
@@ -1233,14 +1396,16 @@ async function installPatch({
     const mod = patchMod(after, installedName(after, now));
     if (mod !== null) {
       const ref = { id: mod.id, name: mod.name, source: mod.source };
+      doing("patch-switch-on");
       await ask([
         { action: { type: "enable-mod", mod: ref }, undo: { type: "disable-mod", mod: ref } },
       ]);
-      await waitForScan();
+      await waitForScan("patch-scan");
     }
   }
   const last = loadLastAction(latest.current.report, now);
   if (last !== null) {
+    doing("patch-load-last");
     await ask([{ action: last, undo: undoOf(last) }]);
     lines.push(s.loadedLast);
   }

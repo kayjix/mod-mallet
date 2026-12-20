@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PatchProgress",
+  "description": "Where the writing and installing of a patch stands: the phase, and how\nmany of its items are done where they are counted.",
+  "type": "object",
+  "properties": {
+    "done": {
+      "description": "How many items of the phase are done.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "of": {
+      "description": "How many items the phase has; 0 if that is not known.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "phase": {
+      "description": "The phase the work is in.",
+      "$ref": "#/$defs/PatchPhase"
+    }
+  },
+  "required": [
+    "phase",
+    "done",
+    "of"
+  ],
+  "$defs": {
+    "PatchPhase": {
+      "description": "The phases of writing a patch and handing it to the mod manager, in the\norder they are taken. Like a scan's step, a phase carries no prose.",
+      "oneOf": [
+        {
+          "description": "Writing the plugin that moves objects.",
+          "type": "string",
+          "const": "moves"
+        },
+        {
+          "description": "Writing the plugin of paths.",
+          "type": "string",
+          "const": "paths"
+        },
+        {
+          "description": "Reading the written paths back, to see whether they are as planned.",
+          "type": "string",
+          "const": "read-back"
+        },
+        {
+          "description": "Packing the patch into its archive.",
+          "type": "string",
+          "const": "archive"
+        },
+        {
+          "description": "Handing the archive to the mod manager.",
+          "type": "string",
+          "const": "asking"
+        },
+        {
+          "description": "The mod manager has the request and installs the patch.",
+          "type": "string",
+          "const": "installing"
+        }
+      ]
+    }
+  }
+}

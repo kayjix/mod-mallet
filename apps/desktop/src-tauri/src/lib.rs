@@ -1601,6 +1601,12 @@ pub fn run() -> tauri::Result<()> {
             if let Some(window) = app.get_webview_window("main") {
                 fit_window(&window);
             }
+            // The window follows the writing and installing of a patch; a
+            // window that is gone cannot be told, and the work goes on.
+            let handle = app.handle().clone();
+            mallet_engine::set_patch_progress_sink(Some(std::sync::Arc::new(move |progress| {
+                let _ = handle.emit("patch-progress", progress);
+            })));
             // So that the Vortex link can list this app among Vortex's tools.
             if let Err(error) = mallet_engine::announce_app(&manager_options()) {
                 tracing::warn!(%error, "could not tell the Vortex link where Mod Mallet is");

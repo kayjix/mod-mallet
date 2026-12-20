@@ -6,13 +6,19 @@ import { HomeSheet } from "./home-sheet";
 import { InfoTip } from "./info-tip";
 import type { Tile } from "./overview-tiles";
 import { useTileTexts } from "./overview-tiles-texts";
+import { isWorking } from "./run-lifecycle";
+import { useRunPanel } from "./run-panel";
 import { measuredPlaces } from "./take-suggestions-run";
+import { useRunFeedbackTexts } from "./use-run-feedback-texts";
 
 /**
  * "Fix it now" on a tile: first the question with what the run does and what
  * it should bring, then the automatic run limited to that sort of problem,
  * with the same progress and the same one button to take it all back as in
- * Step by step. Nothing is written before the click on "Yes".
+ * Step by step. Nothing is written before the click on "Yes". The panel
+ * belongs to the run, not to the tile clicked last: closing it leaves a
+ * working run going, and opening it again shows that run (overview-and-tasks
+ * R2 and R3).
  */
 export function TileRunSheet({
   tile,
@@ -27,8 +33,12 @@ export function TileRunSheet({
   onClose: () => void;
 }) {
   const t = useTileTexts();
-  const [stage, setStage] = useState<"ask" | "run">("ask");
-  const [starting, setStarting] = useState(true);
+  const feedback = useRunFeedbackTexts();
+  const panel = useRunPanel();
+  // The click on "Yes" starts the run once; a panel opened on a run never does.
+  const [asked, setAsked] = useState(false);
+  const stage = asked || panel.phase !== "idle" ? "run" : "ask";
+  const working = isWorking(panel.phase);
   const scope = tile.scope ?? "patch";
   const scoped: Forecast = useMemo(() => forecastOf({ ...input, scope }), [input, scope]);
   const name = t.name[tile.kind];
@@ -37,6 +47,7 @@ export function TileRunSheet({
     <HomeSheet
       wide={stage === "run"}
       title={stage === "ask" ? t.askTitle(name) : t.runTitle(name)}
+      closeLabel={working ? feedback.closeKeepsRunning : feedback.closeResult}
       onClose={onClose}
     >
       {stage === "ask" ? (
@@ -45,7 +56,7 @@ export function TileRunSheet({
           <p>{t.does[scope]}</p>
           <p>{t.brings(scoped.now, scoped.oneClick)}</p>
           <div className="tile-ask-actions">
-            <button type="button" className="primary" onClick={() => setStage("run")}>
+            <button type="button" className="primary" onClick={() => setAsked(true)}>
               {t.yes}
             </button>
             <InfoTip text={t.undoNote} />
@@ -58,9 +69,9 @@ export function TileRunSheet({
         <AutomaticRun
           report={report}
           survey={survey}
-          start={starting}
+          start={asked}
           scope={scope}
-          onStarted={() => setStarting(false)}
+          onStarted={() => {}}
           onGuided={onClose}
         />
       )}

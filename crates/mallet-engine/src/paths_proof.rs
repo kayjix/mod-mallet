@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use mallet_analysis::paths_between::{self, Plugins};
 use mallet_analysis::paths_lost::{self, Proof};
+use mallet_core::PatchPhase;
 use mallet_core::facts::RecordId;
 use mallet_core::facts::navmeshes::{NavmeshShape, PlacedDestination};
 use mallet_core::facts::objects::Place;
@@ -54,6 +55,7 @@ pub(crate) fn read_back(
         // Nothing of the plugin to read back: only what it does not carry.
         return not_written.collect();
     }
+    crate::patch_progress::report(PatchPhase::ReadBack, 0, planned.len());
     let Some(read) = read_with(scan, own, bytes, planned) else {
         tracing::warn!(
             plugin = own,
@@ -66,7 +68,11 @@ pub(crate) fn read_back(
     };
     let mut proofs: Vec<PathProof> = planned
         .iter()
-        .map(|(choice, shapes)| proof_of(&read, own, choice, shapes))
+        .enumerate()
+        .map(|(at, (choice, shapes))| {
+            crate::patch_progress::report(PatchPhase::ReadBack, at, planned.len());
+            proof_of(&read, own, choice, shapes)
+        })
         .collect();
     proofs.extend(not_written);
     tracing::info!(
@@ -201,6 +207,7 @@ pub(crate) fn read_back_repairs(
         return Vec::new();
     }
     let started = std::time::Instant::now();
+    crate::patch_progress::report(PatchPhase::ReadBack, 0, origins.len());
     let folder = unique_folder("mod-mallet-read-back-repairs");
     let file = folder.join(own);
     let written_ok =
@@ -220,7 +227,9 @@ pub(crate) fn read_back_repairs(
     let masters = &built.plugin.masters;
     let proofs: Vec<RepairProof> = origins
         .iter()
-        .map(|origin| {
+        .enumerate()
+        .map(|(at, origin)| {
+            crate::patch_progress::report(PatchPhase::ReadBack, at, origins.len());
             let mut as_planned = true;
             let mut found = 0u32;
             for mesh in &origin.meshes {

@@ -22,9 +22,12 @@ import { PinnedButton } from "./pinned-list";
 import { pinnedTexts } from "./pinned-texts";
 import { placeFileTexts } from "./place-file-texts";
 import { useReviewTexts } from "./review-texts";
+import { showsRunningSign } from "./run-lifecycle";
+import { useRunPanel } from "./run-panel";
 import { topBarTexts } from "./topbar-texts";
 import { Icon } from "./ui/icon";
 import { registerPageActionsSlot } from "./ui/page-actions";
+import { useRunFeedbackTexts } from "./use-run-feedback-texts";
 import type { ViewName } from "./views";
 import "./topbar.css";
 
@@ -214,6 +217,29 @@ interface TopBarProps {
   scannedAt: number | null;
   scanning: boolean;
   live: boolean;
+  /** Opens the run that goes on, where it is shown. */
+  onOpenRun: () => void;
+}
+
+/** The small sign that a run goes on in the background; it opens the run again. */
+function RunningSign({ view, onOpen }: { view: ViewName; onOpen: () => void }) {
+  const panel = useRunPanel();
+  const words = useRunFeedbackTexts();
+  if (!showsRunningSign(panel, { fromTile: panel.tile !== null }, view)) {
+    return null;
+  }
+  return (
+    <button
+      type="button"
+      className="running-sign quiet small"
+      title={words.runningSign}
+      aria-label={words.runningSign}
+      onClick={onOpen}
+    >
+      <span className="running-sign-dot" aria-hidden="true" />
+      {words.runningSignShort}
+    </button>
+  );
 }
 
 /** The slim bar above the page. */
@@ -239,6 +265,7 @@ export function TopBar(props: TopBarProps) {
       <div className="topbar-end">
         <PinnedButton />
         <EditingChip />
+        <RunningSign view={props.place.view} onOpen={props.onOpenRun} />
         <ManagerStatus
           toolbox={props.toolbox}
           link={props.link}

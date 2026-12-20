@@ -79,7 +79,7 @@ pub use patch::{
 };
 pub use path::GamePath;
 pub use preferences::{PatchPreferences, PreferenceAnswer, PreferenceAnswerKind, PreferenceRule};
-pub use progress::{Progress, ScanProgress, ScanStep};
+pub use progress::{PatchPhase, PatchProgress, Progress, ScanProgress, ScanStep};
 pub use recheck::{ChangeSource, RecheckPart, RecheckPlan, WatchPoll};
 pub use report::{
     FilePreview, GameChoice, GameInfo, GameLack, GameSupport, HealthVerdict, InstalledPatch,

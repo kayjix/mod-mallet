@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use mallet_core::action::{Action, ActionOutcome, ActionStatus, OptionToTick};
 use mallet_core::moves::ObjectMove;
-use mallet_core::{DEFAULT_PATCH_NAME, Patch};
+use mallet_core::{DEFAULT_PATCH_NAME, Patch, PatchPhase};
 use mallet_game_bethesda::moves::MovedAt;
 use mallet_game_bethesda::swap;
 use mallet_source_vortex::SOURCE_ID;
@@ -542,6 +542,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     let mut carried_moves: Vec<(ObjectMove, MovedAt)> = Vec::new();
     if let Some(mut wanted) = patch.moves.clone().filter(|moves| !moves.moves.is_empty()) {
         let scan = options.setup.as_ref().ok_or(EngineError::SetupUnknown)?;
+        crate::patch_progress::report(PatchPhase::Moves, 0, wanted.moves.len());
         let mut built = crate::moves::moves_plugin(scan, &wanted)?;
         // What stands on a moved object and has no move of its own goes
         // with it: a move made before that was the rule left the places to
@@ -616,6 +617,7 @@ pub fn create_patch(patch: &Patch, options: &ManagerOptions) -> Result<CreatedPa
     }
     let archive = patch_file_named(&patch.name, options).ok_or(EngineError::ManagerNotFound)?;
     crate::create_folder_of(&archive)?;
+    crate::patch_progress::report(PatchPhase::Archive, 0, 0);
     let clashes = crate::patch_clashes::clashes_beside(&patch, &archive);
     for clash in &clashes {
         tracing::info!(other = clash.patch, kind = ?clash.kind, record = clash.record, "patch clashes with another");
@@ -676,6 +678,7 @@ fn proved_paths(
     // The places of "Mallet your world" taken out, each with its reason.
     let mut dropped: Vec<mallet_core::walkway_repair::RefusedPath> = Vec::new();
     loop {
+        crate::patch_progress::report(PatchPhase::Paths, 0, repair_count(repairs));
         let mut built = crate::paths::paths_plugin(scan, repairs, own, moved)?;
         let (proofs, mut others) = match &built.plugin.bytes {
             Some(bytes) => (
@@ -936,11 +939,13 @@ fn hide_objects(patch: &Patch, options: &ManagerOptions) -> ActionOutcome {
         switches_on,
         "asking Vortex to install the patch"
     );
-    let outcome = outcome_of(Link::new(link_dir).install_archive(
+    crate::patch_progress::report(PatchPhase::Asking, 0, 0);
+    let outcome = outcome_of(Link::new(link_dir).install_archive_observed(
         options.vortex_game(),
         &created.path,
         switches_on.then_some(plugins.as_slice()),
         timeout,
+        &|| crate::patch_progress::report(PatchPhase::Installing, 0, 0),
     ));
     if let Some(announced) = announced {
         crate::recheck::finish_announced(announced, took_effect(outcome.status));

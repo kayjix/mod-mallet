@@ -70,6 +70,7 @@ import { pinTexts } from "./pins";
 import type { PlaceRef } from "./place-file";
 import { PreferencesHost } from "./preferences-ui";
 import { Review } from "./Review";
+import { runPanel } from "./run-panel";
 import { SettingsView } from "./Settings";
 import { scanStepLine, useScanProgress } from "./scan-progress";
 import {
@@ -641,6 +642,15 @@ export default function App({ api, startLang }: AppProps) {
     });
   }, []);
   const go = useCallback((next: ViewName) => navigate({ view: next }), [navigate]);
+  // The sign of a run in the background opens the run where it is shown.
+  const openRun = useCallback(() => {
+    if (runPanel.get().tile === null) {
+      go("review");
+    } else {
+      go("overview");
+      runPanel.dispatch({ type: "open" });
+    }
+  }, [go]);
   const goBack = useCallback(
     () => setHistory(({ places: list, at }) => ({ places: list, at: Math.max(0, at - 1) })),
     [],
@@ -1025,6 +1035,7 @@ export default function App({ api, startLang }: AppProps) {
               scannedAt={report?.scannedAt ?? null}
               scanning={scanning}
               live={recheckMode === "auto"}
+              onOpenRun={openRun}
             />
           )}
           <main className="content" data-view={current}>
